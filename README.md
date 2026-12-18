@@ -7,6 +7,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
 
+- **1.0.26** — Navigation is now layered (no full-page reloads for chats, Keys, Settings, Back/Forward or forms) and agent replies/hand-overs update open chats live over SSE, preserving drafts, focus and scroll.
 - **1.0.25** — Optional marketing-only host: the same public page with GitHub download/install links prominent in the header and hero, no login buttons, and other paths 404; deploy.sh accepts an optional third domain for its nginx site and certificate; docs use generic placeholders.
 - **1.0.24** — Chat list search is now typo-tolerant fuzzy search (same matcher as Workspace) and shows a no-matches line.
 - **1.0.23** — Close chat moved from the drawer footer to the top of the open chat header (text pill on desktop, icon button on phone).
@@ -195,6 +196,10 @@ render.
   environment values only seed the first run and never overwrite a change.
 
 Both themes follow the system setting and can be switched in Settings (saved per device).
+
+### Live updates and navigation
+
+Clicking chats, Keys, Settings, Back/Forward, or submitting app forms is layered over the server-rendered pages: the JS fetches the next page and swaps `.app` in place without reloading the document, preserving drafts, focus and scroll. Agent posts and assistant actions publish a tiny `update` event on the session-authenticated SSE stream (`GET /api/events`, heartbeat every 15s); open tabs re-fetch the current view and update the thread, turn line and sidebar live. Reconnects and window focus also resync. Without JavaScript, every link and form still works normally.
 
 ## If you lose the password
 

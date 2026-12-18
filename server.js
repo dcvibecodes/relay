@@ -12,6 +12,7 @@ const server = app.listen(port, () => {
 
 function shutdown(signal) {
   console.log(`relay: ${signal}, closing`);
+  if (typeof app.locals.closeSse === 'function') app.locals.closeSse();
   server.close(() => {
     try {
       db.close();

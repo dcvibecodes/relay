@@ -1,10 +1,34 @@
-// The whole client: auto-growing composer, chat filter, the paste panel,
-// the theme switch and a copy button. Every action also works without JS,
-// except the filter and the two toggles, which only hide things.
+// The whole client: layered navigation and live updates over the
+// server-rendered app, plus auto-growing composer, chat filter, the paste
+// panel, the theme switch and copy buttons. Every action also still works
+// without JS through the normal links and forms.
 (function () {
   'use strict';
 
   var THEME_ORDER = ['auto', 'light', 'dark'];
+  var CLIENT_ID = (function () {
+    try {
+      var existing = window.sessionStorage.getItem('relay-client');
+      if (existing) return existing;
+      var fresh =
+        window.crypto && typeof window.crypto.randomUUID === 'function'
+          ? window.crypto.randomUUID()
+          : 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2);
+      window.sessionStorage.setItem('relay-client', fresh);
+      return fresh;
+    } catch (error) {
+      return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2);
+    }
+  })();
+
+  var liveState = {
+    sse: null,
+    connectedOnce: false,
+    timer: null,
+    loading: false,
+    pending: false,
+  };
+  var globalsReady = false;
 
   function storedTheme() {
     try {
@@ -376,7 +400,6 @@
     return true;
   }
 
-
   // ---- phone drawer -------------------------------------------------------
   var drawerReturnFocus = null;
 
@@ -397,7 +420,6 @@
     document.querySelectorAll('[data-action="toggle-drawer"]').forEach(function (btn) {
       btn.setAttribute('aria-expanded', 'true');
     });
-    // Focus lands inside the drawer, whatever it holds.
     requestAnimationFrame(function () {
       var candidates = drawer.querySelectorAll('input:not([type=hidden]), a, button');
       var target = null;
@@ -448,7 +470,6 @@
         var row = document.querySelector('.filter-row');
         if (row && field) {
           row.hidden = false;
-          // After the drawer's own focus pass, so the field wins.
           requestAnimationFrame(function () {
             field.focus({ preventScroll: true });
           });
@@ -460,14 +481,10 @@
         closeDrawer();
         return;
       }
-      // Choosing a chat closes the drawer; the link still navigates.
       var row = event.target.closest('#chats-drawer a.chat-row');
       if (row && drawerOpen()) closeDrawer();
     });
 
-    // An edge swipe opens it, and a swipe left on the open drawer closes it.
-    // It starts a little inside the edge so the browser's own back gesture keeps
-    // the strip that belongs to it.
     var startX = null;
     var startY = null;
     var tracking = false;
@@ -506,8 +523,324 @@
     );
   }
 
-  function setupShortcuts() {
+  // ---- layered navigation, live refresh ----------------------------------
+
+  function navigateTo(url) {
+    var target = new URL(url, location.href);
+    loadWithStatus(target.href, { history: 'push' }).catch(function () {
+      window.location.href = target.href;
+    });
+  }
+
+  function fieldSelector(field) {
+    if (field.closest('.paste-form')) return '.paste-form .composer-input';
+    if (field.id === 'topic') return '#topic';
+    return '.composer-row .composer-input';
+  }
+
+  function captureDraft() {
+    var fields = [];
+    document.querySelectorAll('.composer-input').forEach(function (field) {
+      fields.push({
+        selector: fieldSelector(field),
+        value: field.value,
+        focused: field === document.activeElement,
+        start: typeof field.selectionStart === 'number' ? field.selectionStart : null,
+        end: typeof field.selectionEnd === 'number' ? field.selectionEnd : null,
+      });
+    });
+    var paste = document.querySelector('.paste-form');
+    return { fields: fields, pasteOpen: Boolean(paste && !paste.hidden) };
+  }
+
+  function restoreDraft(draft) {
+    draft.fields.forEach(function (item) {
+      var field = document.querySelector(item.selector);
+      if (field) field.value = item.value;
+    });
+    if (draft.pasteOpen) {
+      var paste = document.querySelector('.paste-form');
+      if (paste) paste.hidden = false;
+    }
+  }
+
+  function restoreFocus(draft) {
+    for (var i = 0; i < draft.fields.length; i += 1) {
+      var item = draft.fields[i];
+      if (!item.focused) continue;
+      var field = document.querySelector(item.selector);
+      if (!field) return;
+      field.focus({ preventScroll: true });
+      if (item.start !== null && typeof field.setSelectionRange === 'function') {
+        try {
+          field.setSelectionRange(item.start, item.end);
+        } catch (error) {
+          /* not a text control */
+        }
+      }
+      return;
+    }
+  }
+
+  function initAppDom() {
+    document.querySelectorAll('.composer-input').forEach(setupComposer);
+    setupFilter();
+    setupPaste();
+    setupTheme();
+    setupCopy();
+    setupDeleteConfirm();
+    setupChatRename();
+    setupFocus();
+    setupSearchLanding();
+  }
+
+  function finishLoading() {
+    liveState.loading = false;
+    if (liveState.pending) {
+      liveState.pending = false;
+      scheduleLiveRefresh(60);
+    }
+  }
+
+  function updateHistory(finalUrl, mode) {
+    if (!mode || mode === 'none') return;
+    var dest = finalUrl.pathname + finalUrl.search + finalUrl.hash;
+    try {
+      if (mode === 'push') history.pushState({}, '', dest);
+      else history.replaceState({}, '', dest);
+    } catch (error) {
+      /* history may be unavailable in a sandbox */
+    }
+  }
+
+  function swapPage(doc, finalUrl, opts) {
+    var oldApp = document.querySelector('.app');
+    var newApp = doc.querySelector('.app');
+    if (!oldApp || !newApp) {
+      window.location.href = finalUrl.href;
+      return;
+    }
+    var draft = opts.preserveDraft ? captureDraft() : null;
+    var oldThread = document.querySelector('.thread');
+    var oldScroll = oldThread
+      ? {
+          path: location.pathname,
+          top: oldThread.scrollTop,
+          nearBottom: oldThread.scrollHeight - oldThread.scrollTop - oldThread.clientHeight < 80,
+        }
+      : null;
+    document.body.className = doc.body.className;
+    oldApp.replaceWith(document.importNode(newApp, true));
+    document.title = doc.title;
+    if (draft) restoreDraft(draft);
+    initAppDom();
+    var newThread = document.querySelector('.thread');
+    if (newThread) {
+      if (opts.preserveScroll && oldScroll && oldScroll.path === finalUrl.pathname) {
+        newThread.scrollTop = oldScroll.nearBottom ? newThread.scrollHeight : oldScroll.top;
+      } else if (opts.scrollBottom || !opts.preserveScroll) {
+        newThread.scrollTop = newThread.scrollHeight;
+      }
+    }
+    if (draft) {
+      restoreFocus(draft);
+    } else if (window.location.hash !== '#search') {
+      var auto = document.querySelector('.app [autofocus]');
+      if (auto) auto.focus({ preventScroll: true });
+    }
+    updateHistory(finalUrl, opts.history);
+  }
+
+  async function loadPage(url, opts = {}) {
+    var target = new URL(url, location.href);
+    var response = await fetch(target.href, {
+      credentials: 'same-origin',
+      redirect: 'follow',
+      headers: { Accept: 'text/html', 'X-Relay-Client': CLIENT_ID },
+    });
+    var html = await response.text();
+    var finalUrl = new URL(response.url || target.href, location.href);
+    if (!finalUrl.hash && target.pathname === finalUrl.pathname && target.search === finalUrl.search) {
+      finalUrl.hash = target.hash;
+    }
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    if (!doc.querySelector('.app') || !document.querySelector('.app')) {
+      window.location.href = finalUrl.href;
+      return;
+    }
+    swapPage(doc, finalUrl, opts || {});
+  }
+
+  async function loadWithStatus(url, opts = {}) {
+    liveState.loading = true;
+    try {
+      await loadPage(url, opts);
+    } finally {
+      finishLoading();
+    }
+  }
+
+  async function submitFormAjax(form, url, submitter) {
+    var method = String(form.getAttribute('method') || 'GET').toUpperCase();
+    var headers = { Accept: 'text/html', 'X-Relay-Client': CLIENT_ID };
+    var body = null;
+    if (method !== 'GET') body = new URLSearchParams(new FormData(form));
+    liveState.loading = true;
+    try {
+      var response = await fetch(url.href, {
+        method: method,
+        body: body,
+        headers: headers,
+        credentials: 'same-origin',
+        redirect: 'follow',
+      });
+      var html = await response.text();
+      var finalUrl = new URL(response.url || url.href, location.href);
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      if (!doc.querySelector('.app') || !document.querySelector('.app')) {
+        window.location.href = finalUrl.href;
+        return;
+      }
+      var scrollBottom = /\/(messages|paste)$/.test(url.pathname) || url.pathname === '/chats';
+      swapPage(doc, finalUrl, { history: 'push', preserveScroll: false, scrollBottom: scrollBottom });
+    } catch (error) {
+      if (submitter) submitter.disabled = false;
+      HTMLFormElement.prototype.submit.call(form);
+    } finally {
+      finishLoading();
+    }
+  }
+
+  function setupNavigation() {
+    document.addEventListener('click', function (event) {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      var link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+      if (!link || !link.closest('.app')) return;
+      if (link.target && link.target !== '_self') return;
+      if (link.hasAttribute('download')) return;
+      var href = link.getAttribute('href') || '';
+      if (!href || href.charAt(0) === '#' || /^(mailto|tel|javascript):/i.test(href)) return;
+      var url = new URL(link.href, location.href);
+      if (url.origin !== location.origin) return;
+      if (url.pathname.indexOf('/api/') === 0 || url.pathname === '/agents.md') return;
+      event.preventDefault();
+      loadWithStatus(url.href, { history: 'push' }).catch(function () {
+        window.location.href = url.href;
+      });
+    });
+
+    document.addEventListener('submit', function (event) {
+      if (event.defaultPrevented) return;
+      var form = event.target && event.target.closest ? event.target.closest('form') : null;
+      if (!form || !form.closest('.app')) return;
+      var action = form.getAttribute('action') || '';
+      if (action === '/logout') return;
+      if (form.target && form.target !== '_self') return;
+      var url = new URL(form.action, location.href);
+      if (url.origin !== location.origin) return;
+      event.preventDefault();
+      var submitter = event.submitter || null;
+      if (submitter) submitter.disabled = true;
+      submitFormAjax(form, url, submitter);
+    });
+
+    window.addEventListener('popstate', function () {
+      loadWithStatus(location.href, { history: 'none' }).catch(function () {
+        window.location.reload();
+      });
+    });
+  }
+
+  function livePath() {
+    var path = location.pathname;
+    return path === '/start' || /^\/chats\/\d+$/.test(path);
+  }
+
+  function liveRefreshSafe() {
+    if (!livePath()) return false;
+    var active = document.activeElement;
+    if (active && active.closest && active.closest('.app')) {
+      if (typingInField(active) && !active.closest('.composer-row') && !active.closest('.paste-form')) return false;
+      if (active.closest('.chat-rename-form')) return false;
+    }
+    var filterRow = document.querySelector('.filter-row');
+    if (filterRow && !filterRow.hidden) return false;
+    if (document.querySelector('.app details[open]')) return false;
+    return true;
+  }
+
+  function scheduleLiveRefresh(delay) {
+    if (!document.querySelector('.app') || !livePath()) return;
+    if (!liveRefreshSafe()) {
+      liveState.pending = true;
+      return;
+    }
+    if (document.hidden || liveState.loading) {
+      liveState.pending = true;
+      return;
+    }
+    if (liveState.timer) window.clearTimeout(liveState.timer);
+    liveState.timer = window.setTimeout(function () {
+      liveState.timer = null;
+      runLiveRefresh();
+    }, delay || 0);
+  }
+
+  async function runLiveRefresh() {
+    if (!document.querySelector('.app') || !liveRefreshSafe()) return;
+    liveState.loading = true;
+    try {
+      await loadPage(location.href, { history: 'none', preserveDraft: true, preserveScroll: true });
+    } catch (error) {
+      /* keep the current view; the next event or focus retries */
+    } finally {
+      finishLoading();
+    }
+  }
+
+  function setupLiveUpdates() {
     if (!document.querySelector('.app')) return;
+    if (window.EventSource && !liveState.sse) {
+      var source = new EventSource('/api/events?client=' + encodeURIComponent(CLIENT_ID));
+      liveState.sse = source;
+      source.addEventListener('open', function () {
+        if (liveState.connectedOnce) scheduleLiveRefresh(0);
+        liveState.connectedOnce = true;
+      });
+      source.addEventListener('update', function (event) {
+        var payload = null;
+        try {
+          payload = JSON.parse(event.data);
+        } catch (error) {
+          return;
+        }
+        if (!payload || (payload.type !== 'chat' && payload.type !== 'keys')) return;
+        scheduleLiveRefresh(60);
+      });
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      if (liveState.pending) {
+        liveState.pending = false;
+        scheduleLiveRefresh(0);
+      } else {
+        scheduleLiveRefresh(0);
+      }
+    });
+    window.addEventListener('focus', function () {
+      if (!document.hidden) scheduleLiveRefresh(0);
+    });
+    document.addEventListener('focusout', function () {
+      window.setTimeout(function () {
+        if (liveState.pending && liveRefreshSafe()) {
+          liveState.pending = false;
+          scheduleLiveRefresh(30);
+        }
+      }, 0);
+    });
+  }
+
+  function setupShortcuts() {
     document.addEventListener('keydown', function (event) {
       if (event.defaultPrevented || event.isComposing) return;
       var key = String(event.key || '').toLowerCase();
@@ -522,13 +855,12 @@
             input.focus();
             input.select();
           } else {
-            window.location.href = '/chats#search';
+            navigateTo('/start#search');
           }
         }
         return;
       }
       if (event.key === 'Escape') {
-        // A panel closes first, then search, then Settings backs out to the app.
         if (drawerOpen()) {
           closeDrawer();
           return;
@@ -544,23 +876,30 @@
         }
         if (window.location.pathname === '/settings') {
           event.preventDefault();
-          window.location.href = '/chats';
+          navigateTo('/start');
         }
         return;
       }
       if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
       if (typingInField(event.target) || typingInField(document.activeElement)) return;
       if (key === 'n') {
-        var topic = document.querySelector('.composer-input');
-        var isNewPane = window.location.pathname === '/chats' && topic && topic.offsetParent !== null;
+        var topic = document.querySelector('.composer-row .composer-input');
+        var onNew = window.location.pathname === '/start' && topic && topic.offsetParent !== null;
         event.preventDefault();
-        if (isNewPane) {
-          topic.focus();
-        } else {
-          window.location.href = '/chats?new=1';
-        }
+        if (onNew) topic.focus();
+        else navigateTo('/start');
       }
     });
+  }
+
+  function setupAppGlobals() {
+    if (globalsReady || !document.querySelector('.app')) return;
+    globalsReady = true;
+    setupMenus();
+    setupRowMenuPosition();
+    setupShortcuts();
+    setupDrawer();
+    setupNavigation();
   }
 
   function setupScroll() {
@@ -569,19 +908,9 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('.composer-input').forEach(setupComposer);
-    setupFilter();
-    setupPaste();
-    setupTheme();
-    setupCopy();
-    setupMenus();
-    setupDeleteConfirm();
-    setupChatRename();
-    setupRowMenuPosition();
-    setupFocus();
-    setupSearchLanding();
-    setupShortcuts();
-  setupDrawer();
+    initAppDom();
     setupScroll();
+    setupAppGlobals();
+    setupLiveUpdates();
   });
 })();

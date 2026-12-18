@@ -3,6 +3,12 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.26 — 18 December 2026
+
+- App navigation no longer reloads the page: sidebar chats, New chat, Keys, Settings, Rename/Delete, Back/Forward, composer posts, Paste reply, Hand over, Close chat and account forms are fetched and swapped in place with `history.pushState`/`popstate`; composer drafts, focus and thread scroll are preserved. Links and forms still work normally if JavaScript is off.
+- Live updates over Server-Sent Events (`GET /api/events`, session-authenticated, heartbeat, nginx `X-Accel-Buffering: no`): agent posts, Paste reply, Hand over, Close chat, rename/delete, key changes and display-name changes notify open tabs; the current thread and sidebar refresh in place without a reload. Own actions are acknowledged by their direct response and skipped by client id. Reconnects and tab focus resync; composer/paste drafts, focus, scroll and open menus/filters are protected.
+- `server.js` closes live streams on shutdown. Added SSE endpoint/publish tests (56 total) and verified in Chromium: zero full page loads across navigation/back/settings/forms, API agent reply appears live, and a second browser's Hand over updates the first browser immediately.
+
 ## 1.0.25 — 18 December 2026
 
 - Added an optional marketing-only host (`RELAY_MARKETING_HOST`): it serves the same landing page with GitHub download/install calls to action in the header and hero, no login buttons or panel, no app JavaScript, and 404 for every other path. The normal host is unchanged.

@@ -1057,6 +1057,64 @@ test('a chat whose holder was revoked says so and refuses every post until a han
   assert.equal(detail.chat.current_turn.name, null);
 });
 
+test('live events stream sends chat updates and needs a session', async (t) => {
+  const http = require('node:http');
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const guest = await fetch(`${base}/api/events`, { redirect: 'manual' });
+  assert.equal(guest.status, 302);
+  assert.equal(guest.headers.get('location'), '/login');
+
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Live stream', who_starts: '1' },
+  });
+  const chatId = created.location.split('/').pop();
+  let streamText = '';
+  let status = 0;
+  let contentType = '';
+  let bufferingHeader = '';
+  const req = http.get(
+    `${base}/api/events?client=tab-a`,
+    { headers: { cookie: browser.cookie(), accept: 'text/event-stream' } },
+    (res) => {
+      status = res.statusCode;
+      contentType = res.headers['content-type'] || '';
+      bufferingHeader = res.headers['x-accel-buffering'] || '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => {
+        streamText += chunk;
+      });
+    },
+  );
+  t.after(() => req.destroy());
+  const waitFor = async (predicate, label) => {
+    for (let i = 0; i < 40; i += 1) {
+      if (predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail(`timed out waiting for ${label}`);
+  };
+  await waitFor(() => streamText.includes(': connected'), 'SSE connect');
+  assert.equal(status, 200);
+  assert.match(contentType, /text\/event-stream/);
+  assert.equal(bufferingHeader, 'no');
+
+  const posted = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'This should publish an update.' }),
+  });
+  assert.equal(posted.status, 201);
+  await waitFor(() => streamText.includes('event: update'), 'SSE chat update');
+  const frame = streamText.split('event: update\ndata: ')[1].split('\n')[0];
+  const payload = JSON.parse(frame);
+  assert.equal(payload.type, 'chat');
+  assert.equal(payload.chat_id, Number(chatId));
+  req.destroy();
+});
+
 test('a chat can be renamed from the web sidebar and by an agent through the API', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);

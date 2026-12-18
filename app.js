@@ -128,6 +128,40 @@ function createApp(options = {}) {
   app.disable('x-powered-by');
   if (options.trustProxy ?? process.env.RELAY_TRUST_PROXY === '1') app.set('trust proxy', 1);
 
+  // Live updates travel as Server-Sent Events. A small in-memory client set is
+  // enough: Relay is a single Node process, and every event is only a hint for
+  // the browser to re-fetch the current server-rendered view.
+  const sseClients = new Set();
+  function originOf(req) {
+    return String(req.get('x-relay-client') || '').trim().slice(0, 120);
+  }
+  function cleanupSseClient(client) {
+    if (!sseClients.has(client)) return;
+    sseClients.delete(client);
+    if (client.timer) clearInterval(client.timer);
+  }
+  function publish(type, chatId = null, origin = '') {
+    const frame = `event: update\ndata: ${JSON.stringify({ type, chat_id: chatId ?? null, at: Date.now() })}\n\n`;
+    for (const client of sseClients) {
+      if (origin && client.id && client.id === origin) continue;
+      try {
+        client.res.write(frame);
+      } catch {
+        cleanupSseClient(client);
+      }
+    }
+  }
+  app.locals.closeSse = () => {
+    for (const client of [...sseClients]) {
+      try {
+        client.res.end();
+      } catch {
+        /* already closed */
+      }
+      cleanupSseClient(client);
+    }
+  };
+
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff',
@@ -206,6 +240,32 @@ function createApp(options = {}) {
   function baseUrlOf(req) {
     return `${req.protocol}://${req.get('host')}`;
   }
+
+  // ---- live updates --------------------------------------------------------
+
+  app.get('/api/events', requireOwner, (req, res) => {
+    res.status(200).set({
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    if (typeof res.flushHeaders === 'function') res.flushHeaders();
+    res.write(': connected\n\n');
+    const client = { id: String(req.query.client || '').slice(0, 120), res, timer: null };
+    client.timer = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        cleanupSseClient(client);
+      }
+    }, 15000);
+    if (typeof client.timer.unref === 'function') client.timer.unref();
+    sseClients.add(client);
+    const cleanup = () => cleanupSseClient(client);
+    res.on('close', cleanup);
+    res.on('error', cleanup);
+  });
 
   function pageCtx(extra = {}) {
     return { chats: store.listChats(), keys: store.listActiveKeys(), ...extra };
@@ -393,6 +453,7 @@ function createApp(options = {}) {
       });
       return id;
     })();
+    publish('chat', chatId, originOf(req));
     res.redirect(`/chats/${chatId}`);
   });
 
@@ -442,7 +503,10 @@ function createApp(options = {}) {
       store.touchChat(chatId);
       return { status: 201 };
     })();
-    if (result.status === 201) return res.redirect(`/chats/${chatId}#bottom`);
+    if (result.status === 201) {
+      publish('chat', chatId, originOf(req));
+      return res.redirect(`/chats/${chatId}#bottom`);
+    }
     res.redirect(`/chats/${chatId}?error=${result.error}`);
   });
 
@@ -472,7 +536,10 @@ function createApp(options = {}) {
       store.touchChat(chatId);
       return { status: 201 };
     })();
-    if (result.status === 201) return res.redirect(`/chats/${chatId}#bottom`);
+    if (result.status === 201) {
+      publish('chat', chatId, originOf(req));
+      return res.redirect(`/chats/${chatId}#bottom`);
+    }
     res.redirect(`/chats/${chatId}?error=${result.error}`);
   });
 
@@ -492,12 +559,13 @@ function createApp(options = {}) {
       if (result.error === 'chat_not_found') return res.redirect('/chats');
       return res.redirect(`/chats/${chatId}?error=${result.error}`);
     }
+    publish('chat', chatId, originOf(req));
     res.redirect(`/chats/${chatId}`);
   });
 
   app.post('/chats/:id/close', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
-    store.closeChat(chatId);
+    if (store.closeChat(chatId)) publish('chat', chatId, originOf(req));
     res.redirect(`/chats/${chatId}`);
   });
 
@@ -508,16 +576,19 @@ function createApp(options = {}) {
     const title = cleanTitle(req.body.title);
     if (!title) return res.redirect(`/chats/${chatId}?error=bad_title`);
     store.renameChat(chatId, title);
+    publish('chat', chatId, originOf(req));
     res.redirect(safeReturnPath(req.body.return_to, `/chats/${chatId}`));
   });
 
   app.post('/chats/:id/delete', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
-    if (store.getChat(chatId)) {
+    const existed = Boolean(store.getChat(chatId));
+    if (existed) {
       store.tx(() => {
         store.deleteChat(chatId);
       })();
     }
+    if (existed) publish('chat', chatId, originOf(req));
     res.redirect('/start');
   });
 
@@ -553,6 +624,7 @@ function createApp(options = {}) {
     const generated = generateApiKey();
     const id = store.createKey({ name, hash: generated.hash, prefix: generated.prefix });
     const key = store.getKey(id);
+    publish('keys', null, originOf(req));
     res.send(
       appPage({
         returnTo: req.originalUrl,
@@ -579,6 +651,7 @@ function createApp(options = {}) {
     store.tx(() => {
       store.revokeKey(keyId);
     })();
+    publish('keys', null, originOf(req));
     res.redirect('/keys');
   });
 
@@ -608,6 +681,7 @@ function createApp(options = {}) {
     const name = String(req.body.display_name || '').trim().replace(/\s+/g, ' ');
     if (name.length < 1 || name.length > 40) return res.redirect('/settings?error=bad_name');
     store.updateOwnerDisplayName(name);
+    publish('chat', null, originOf(req));
     res.redirect('/settings?changed=name');
   });
 
@@ -792,6 +866,7 @@ function createApp(options = {}) {
       });
     }
     store.renameChat(chatId, title);
+    publish('chat', chatId, '');
     const updated = store.getChat(chatId);
     res.json({
       chat: {
@@ -869,6 +944,7 @@ function createApp(options = {}) {
       return { status: 201, message, next_turn: next ? { key_id: next.id, name: next.name } : null };
     })();
     if (result.status !== 201) return res.status(result.status).json(result);
+    publish('chat', chatId, '');
     res.status(201).json({
       message: {
         id: result.message.id,
