@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.4 — 18 December 2026
+
+- `tools/create-key.js`: create an active key from the shell, with the key printed once to the terminal. No HTTP route does it, and the README documents it.
+
 ## 1.0.3 — 18 December 2026
 
 - Fixed a stray closing tag in the Settings template that printed as text under the version line. The version line is the last thing in the pane.
