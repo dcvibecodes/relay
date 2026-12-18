@@ -7,6 +7,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
 
+- **1.0.1** — Settings fills the width with balanced columns and one spacing rhythm; assets are cache-busted by version; Escape and Ctrl/Cmd+K bound to the document.
 - **1.0.0** — Recovery code and a Forgot password flow; `tools/reset-owner.js` for when the code is lost; the running version in Settings.
 - **0.7.0** — Settings fills the pane, Escape backs out of Settings and closes search, theme control moved to Settings only, landing page rewritten around a portfolio conversation.
 - **0.6.0** — Settings page, one search control per screen, Ctrl/Cmd+K and n shortcuts, phone screens finished, Keys as its own page.

@@ -218,19 +218,6 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <a class="pill pill-quiet" href="/keys">Manage keys</a>
       </section>
 
-      <section class="card settings-card">
-        <h2 class="card-title">Recovery code</h2>
-        <p class="pane-note">${owner.recovery_hash ? 'A code is set. Making a new one replaces it, and the old code stops working.' : 'No code is set yet. Make one now: without it, only the server reset script can get you back in.'}</p>
-        ${recoveryCode ? `<code class="created-value recovery-code">${esc(recoveryCode)}</code><p class="pane-note">Copy it now. It is not shown again.</p>` : ''}
-        <form method="post" action="/settings/recovery" class="inline-form">
-          <input type="hidden" name="csrf" value="${esc(csrf)}">
-          <label class="field"><span>Current password</span>
-            <input name="current_password" type="password" required minlength="10" maxlength="200" autocomplete="current-password">
-          </label>
-          <button class="pill pill-primary" type="submit">${owner.recovery_hash ? 'Make a new code' : 'Create a recovery code'}</button>
-        </form>
-      </section>
-
       <form class="card settings-card" method="post" action="/settings/username">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <h2 class="card-title">Username</h2>
@@ -262,8 +249,20 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         </label>
         <button class="pill pill-primary" type="submit">Change password</button>
       </form>
-      <p class="pane-note settings-foot">Changing either one signs out every other session; this device stays signed in. Shortcuts: Ctrl or Cmd + K searches chats, Escape closes the search, n starts a new chat.</p>
+      <section class="card settings-card settings-wide">
+        <h2 class="card-title">Recovery code</h2>
+        <p class="pane-note">${owner.recovery_hash ? 'A code is set. Making a new one replaces it, and the old code stops working.' : 'No code is set yet. Make one now: without it, only the server reset script can get you back in.'}</p>
+        ${recoveryCode ? `<code class="created-value recovery-code">${esc(recoveryCode)}</code><p class="pane-note">Copy it now. It is not shown again.</p>` : ''}
+        <form method="post" action="/settings/recovery">
+          <input type="hidden" name="csrf" value="${esc(csrf)}">
+          <label class="field"><span>Current password</span>
+            <input name="current_password" type="password" required minlength="10" maxlength="200" autocomplete="current-password">
+          </label>
+          <button class="pill pill-primary" type="submit">${owner.recovery_hash ? 'Make a new code' : 'Create a recovery code'}</button>
+        </form>
+      </section>
       <p class="pane-note settings-version">Relay ${esc(version)}</p>
+/p>
       </div>
     </div>
   </main>`;

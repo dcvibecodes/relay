@@ -3,6 +3,13 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.1 — 18 December 2026
+
+- Settings uses the width it has: two populated columns balanced by height, the recovery card across the full width, the grid centred in the pane.
+- One spacing rhythm on every Settings card: padding, label to field, field to action, card to card.
+- Static assets carry the release version in their URL, so a deploy cannot leave a browser on the old stylesheet or script.
+- Escape and Ctrl/Cmd+K are bound to the document when the script loads, so they behave the same on Settings, a thread and Keys.
+
 ## 1.0.0 — 18 December 2026
 
 - Recovery: a single-use recovery code made when the account is set, stored hashed, and regenerable from Settings with the current password.
