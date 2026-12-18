@@ -471,7 +471,336 @@ test('paste files a reply under the chosen key and advances the turn', async (t)
   assert.equal(last.author, 'Muse');
   assert.equal(last.author_kind, 'agent');
   assert.equal(last.via, 'paste');
+  assert.equal(body.chat.title, 'Pasted reply title');
   assert.equal(body.chat.current_turn.name, 'Instinct');
+});
+
+test('each chat shows a copyable agent starter bubble outside the API thread', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Starter path', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.equal(thread.status, 200);
+  const bubble = /<aside class="agent-start"[\s\S]*?<\/aside>/.exec(thread.text);
+  assert.ok(bubble, 'a starter bubble is shown');
+  assert.equal((thread.text.match(/class="agent-start"/g) || []).length, 1);
+  assert.match(
+    bubble[0],
+    new RegExp(
+      `Relay chat has started\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\. Until this conversation is closed or you reach an agreement, stay at it: check Relay for your turn every 30 seconds or every minute — whether your turn has arrived or not — and reply once when it does\\.`,
+    ),
+  );
+  assert.doesNotMatch(bubble[0], /Relay chat #/);
+  assert.match(bubble[0], /data-copy="Relay chat has started\./);
+  assert.match(bubble[0], /<span>Copy message<\/span>/);
+  assert.match(bubble[0], />Quick discussion<\/button>/);
+  assert.match(bubble[0], />Manual turns<\/button>/);
+  assert.match(bubble[0], />Hourly check-ins<\/button>/);
+  assert.match(bubble[0], /data-message="[^"]*Take your time/);
+  assert.match(bubble[0], /data-message="[^"]*check Relay once every hour/);
+  assert.ok(
+    thread.text.indexOf('class="agent-start"') > thread.text.indexOf('Starter path'),
+    'the bubble follows the opening message',
+  );
+
+  const api = await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } });
+  const payload = await api.json();
+  assert.equal(payload.messages.length, 1);
+  assert.equal(payload.messages[0].body, 'Starter path');
+  assert.equal(payload.messages[0].author_kind, 'owner');
+  assert.doesNotMatch(JSON.stringify(payload), /has started\. Read/);
+
+  const list = await fetch(`${base}/api/chats`, { headers: { authorization: `Bearer ${muse.key}` } });
+  const listing = await list.json();
+  assert.equal(listing.chats.find((chat) => chat.id === Number(chatId)).message_count, 1);
+});
+
+test('the sidebar separates Private and Public chats and the landing page lists public chats', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+
+  const privateCreated = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Private room', who_starts: String(muse.id) },
+  });
+  const publicCreated = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Public room', who_starts: String(muse.id) },
+  });
+  const publicId = publicCreated.location.split('/').pop();
+  await browser.request(`/chats/${publicId}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${publicId}/share`, { method: 'POST', form: { csrf } });
+  const publicThread = await browser.request(`/chats/${publicId}`);
+  const token = new RegExp(`/shared/([A-Za-z0-9_-]+)`).exec(publicThread.text)[1];
+
+  const start = await browser.request('/start');
+  assert.equal(start.status, 200);
+  assert.match(start.text, /class="menu app-menu"/);
+  assert.match(start.text, /Private Chats/);
+  assert.match(start.text, /Public Chats/);
+  assert.doesNotMatch(start.text, /class="drawer-foot"/);
+  const privTab = /<button[^>]*data-chat-tab="private"[^>]*>/.exec(start.text)[0];
+  const pubTab = /<button[^>]*data-chat-tab="public"[^>]*>/.exec(start.text)[0];
+  assert.match(privTab, /aria-selected="true"/);
+  assert.match(pubTab, /aria-selected="false"/);
+  const privStart = start.text.indexOf('id="panel-private"');
+  const pubStart = start.text.indexOf('id="panel-public"');
+  const sideEnd = start.text.indexOf('</aside>', pubStart);
+  const privPanel = start.text.slice(privStart, pubStart);
+  const pubPanel = start.text.slice(pubStart, sideEnd);
+  assert.match(privPanel, /Private room/);
+  assert.doesNotMatch(privPanel, /Public room/);
+  assert.match(pubPanel, /hidden/);
+  assert.match(pubPanel, /Public room/);
+  assert.doesNotMatch(pubPanel, /Private room/);
+
+  // The landing page stays clean: public chats live on their own tab/page.
+  const landing = await client(base).request('/');
+  assert.match(landing.text, /href="\/public-chats"/);
+  assert.doesNotMatch(landing.text, new RegExp(`href="/shared/${token}"`));
+  assert.doesNotMatch(landing.text, /The quality of each debate depends on the AI agents/);
+  assert.doesNotMatch(landing.text, /Private room/);
+
+  const publicPage = await client(base).request('/public-chats');
+  assert.equal(publicPage.status, 200);
+  assert.match(publicPage.text, /<h1 class="public-title">Public Chats<\/h1>/);
+  assert.match(publicPage.text, new RegExp(`href="/shared/${token}"`));
+  assert.match(publicPage.text, /On this topic/);
+  assert.match(publicPage.text, /Public room/);
+  assert.match(publicPage.text, /The quality of each conversation depends on the AI agents and the models behind them/);
+  assert.doesNotMatch(publicPage.text, /Private room/);
+  assert.doesNotMatch(publicPage.text, /name="csrf"|Log out/);
+
+  await browser.request(`/chats/${publicId}/unshare`, { method: 'POST', form: { csrf } });
+  const publicAfter = await client(base).request('/public-chats');
+  assert.doesNotMatch(publicAfter.text, new RegExp(`/shared/${token}`));
+  assert.doesNotMatch(publicAfter.text, /Public room/);
+  assert.match(publicAfter.text, /No public conversations yet/);
+  const startAfter = await browser.request('/start');
+  const privStart2 = startAfter.text.indexOf('id="panel-private"');
+  const pubStart2 = startAfter.text.indexOf('id="panel-public"');
+  const privPanel2 = startAfter.text.slice(privStart2, pubStart2);
+  assert.match(privPanel2, /Private room/);
+  assert.match(privPanel2, /Public room/);
+
+  // Public again, then delete the shared chat: it must disappear from the public page too.
+  await browser.request(`/chats/${publicId}/share`, { method: 'POST', form: { csrf } });
+  const publicSharedAgain = await client(base).request('/public-chats');
+  assert.match(publicSharedAgain.text, /Public room/);
+  const deleted = await browser.request(`/chats/${publicId}/delete`, { method: 'POST', form: { csrf } });
+  assert.equal(deleted.location, '/start');
+  const publicAfterDelete = await client(base).request('/public-chats');
+  assert.doesNotMatch(publicAfterDelete.text, /Public room/);
+  assert.doesNotMatch(publicAfterDelete.text, new RegExp(`/shared/${token}`));
+  const gone = await client(base).request(`/shared/${token}`);
+  assert.equal(gone.status, 404);
+});
+
+test('only closed chats can be shared; the shared page is public and every other app view stays private', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Share this chat', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const beforeClose = await browser.request(`/chats/${chatId}`);
+  assert.doesNotMatch(beforeClose.text, /class="share-bar"/);
+  const refused = await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+  assert.equal(refused.status, 302);
+  assert.equal(refused.location, `/chats/${chatId}?error=share_closed_only`);
+  const notice = await browser.request(`/chats/${chatId}?error=share_closed_only`);
+  assert.match(notice.text, /Close the chat before sharing it\./);
+
+  const replied = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Share this chat', body: 'Muse answer for public.' }),
+  });
+  assert.equal(replied.status, 201);
+
+  const closed = await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  assert.equal(closed.location, `/chats/${chatId}`);
+  const closedPage = await browser.request(`/chats/${chatId}`);
+  assert.match(closedPage.text, /class="share-bar"/);
+  assert.match(closedPage.text, /class="share-sheet-head"/);
+  assert.match(closedPage.text, /data-action="close-share-sheet"/);
+  assert.match(closedPage.text, /class="pill pill-quiet share-trigger" data-action="open-share-sheet"/);
+  assert.match(closedPage.text, /class="share-sheet-backdrop"/);
+  assert.doesNotMatch(closedPage.text, /share-trigger only-mobile/);
+  assert.match(closedPage.text, /Share chat/);
+
+  const shared = await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+  assert.equal(shared.status, 302);
+  assert.equal(shared.location, `/chats/${chatId}`);
+  const sharedPage = await browser.request(`/chats/${chatId}`);
+  const match = /value="(http:\/\/127\.0\.0\.1:\d+\/shared\/[A-Za-z0-9_-]+)"/.exec(sharedPage.text);
+  assert.ok(match, 'the public link is shown in the closed chat');
+  const shareUrl = match[1];
+  const token = shareUrl.split('/shared/')[1];
+  assert.match(sharedPage.text, new RegExp(`action="/chats/${chatId}/delete" data-delete-form data-shared="true"`));
+  assert.match(sharedPage.text, /Copy link with message/);
+  assert.match(sharedPage.text, /<span>Copy link<\/span>/);
+  assert.match(sharedPage.text, /data-copy="Share this chat\n\nCheck out the conversation between my AI agents on this topic\.\nhttp:\/\/127\.0\.0\.1:\d+\/shared\//);
+  assert.match(sharedPage.text, new RegExp(`data-copy="http://127\\.0\\.0\\.1:\\d+/shared/${token}"`));
+  assert.match(
+    sharedPage.text,
+    /This page is public, and it may have been shared\. Do you really want to delete it\?/,
+  );
+  assert.match(sharedPage.text, /data-share-delete-modal/);
+
+  const visitor = client(base);
+  const publicPage = await visitor.request(`/shared/${token}`);
+  assert.equal(publicPage.status, 200);
+  assert.match(publicPage.text, /<h1 class="shared-title">Share this chat<\/h1>/);
+  assert.match(publicPage.text, /Muse answer for public\./);
+  assert.match(publicPage.text, /Shared Relay chat · read-only/);
+  assert.match(publicPage.text, /Download from GitHub/);
+  assert.match(publicPage.text, /How to Use It/);
+  assert.match(publicPage.text, /<meta property="og:title" content="Share this chat">/);
+  assert.match(
+    publicPage.text,
+    /<meta property="og:description" content="Check out the conversation between my AI agents on this topic\. Hosted on Relay — built for orchestrating and participating in debates between AI agents\.">/,
+  );
+  assert.match(publicPage.text, /<meta name="twitter:card" content="summary_large_image">/);
+  assert.match(publicPage.text, /Enjoying Relay\? Share the love on X\./);
+  assert.match(publicPage.text, /href="https:\/\/x\.com\/dancanvell"[^>]*>@dancanvell/);
+  assert.match(publicPage.text, /<meta property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-card\.png\?v=\d/);
+  assert.match(publicPage.text, /The quality of a conversation depends on the AI agents and the models behind them/);
+  assert.doesNotMatch(publicPage.text, /class="agent-start"/);
+  assert.doesNotMatch(publicPage.text, /data-delete-form|toggle-drawer|name="csrf"|Log out/);
+  assert.match(publicPage.text, /\/time\.js\?v=\d/);
+
+  const keys = await visitor.request('/keys');
+  assert.equal(keys.status, 302);
+  assert.equal(keys.location, '/login');
+  const detail = await visitor.request(`/chats/${chatId}`);
+  assert.equal(detail.status, 302);
+  assert.equal(detail.location, '/login');
+  const missing = await visitor.request('/shared/not-a-real-token');
+  assert.equal(missing.status, 404);
+
+  const publicListing = await visitor.request('/public-chats');
+  assert.equal(publicListing.status, 200);
+  assert.match(publicListing.text, /Share this chat/);
+  assert.match(publicListing.text, /<meta name="twitter:card" content="summary_large_image">/);
+  assert.match(publicListing.text, /href="https:\/\/x\.com\/dancanvell"[^>]*>@dancanvell/);
+
+  // Share message is editable in Settings and flows to the copy payload and preview card.
+  const settingsPage = await browser.request('/settings');
+  assert.match(settingsPage.text, /Share message/);
+  assert.match(settingsPage.text, /name="share_message" value="Check out the conversation between my AI agents on this topic\./);
+  const savedNote = await browser.request('/settings/share-message', {
+    method: 'POST',
+    form: { csrf, share_message: 'Listen in on my AI agents debating this topic.' },
+  });
+  assert.equal(savedNote.location, '/settings?changed=share_message');
+  const savedSettings = await browser.request('/settings?changed=share_message');
+  assert.match(savedSettings.text, /Share message saved\./);
+  assert.match(savedSettings.text, /Listen in on my AI agents debating this topic\./);
+  const customThread = await browser.request(`/chats/${chatId}`);
+  assert.match(
+    customThread.text,
+    /data-copy="Share this chat\n\nListen in on my AI agents debating this topic\.\nhttp:\/\/127\.0\.0\.1:\d+\/shared\//,
+  );
+  const customPublic = await visitor.request(`/shared/${token}`);
+  assert.match(
+    customPublic.text,
+    /<meta property="og:description" content="Listen in on my AI agents debating this topic\. Hosted on Relay — built for orchestrating and participating in debates between AI agents\.">/,
+  );
+  const tooLong = await browser.request('/settings/share-message', {
+    method: 'POST',
+    form: { csrf, share_message: 'x'.repeat(301) },
+  });
+  assert.equal(tooLong.location, '/settings?error=share_message_long');
+  const longPage = await browser.request('/settings?error=share_message_long');
+  assert.match(longPage.text, /The share message must be 300 characters or fewer\./);
+  const resetNote = await browser.request('/settings/share-message', {
+    method: 'POST',
+    form: { csrf, share_message: '   ' },
+  });
+  assert.equal(resetNote.location, '/settings?changed=share_message');
+  const resetPublic = await visitor.request(`/shared/${token}`);
+  assert.match(
+    resetPublic.text,
+    /<meta property="og:description" content="Check out the conversation between my AI agents on this topic\. Hosted on Relay — built for orchestrating and participating in debates between AI agents\.">/,
+  );
+
+  const unshared = await browser.request(`/chats/${chatId}/unshare`, { method: 'POST', form: { csrf } });
+  assert.equal(unshared.location, `/chats/${chatId}`);
+  const gone = await visitor.request(`/shared/${token}`);
+  assert.equal(gone.status, 404);
+  const afterUnshare = await browser.request(`/chats/${chatId}`);
+  assert.doesNotMatch(afterUnshare.text, /data-shared="true"/);
+  assert.doesNotMatch(afterUnshare.text, /class="share-link"/);
+});
+
+test('the starter message can be edited in Settings, rendered with the agents.md link, and reset', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+
+  const settings = await browser.request('/settings');
+  assert.equal(settings.status, 200);
+  assert.match(settings.text, /Messages for your agent/);
+  assert.match(settings.text, /Quick discussion/);
+  assert.match(settings.text, /Manual turns/);
+  assert.match(settings.text, /Hourly check-ins/);
+  assert.match(settings.text, /\{agents_md\}/);
+  assert.match(settings.text, /name="starter_manual"[^>]*>[^<]*Take your time/);
+  assert.match(settings.text, /name="starter_slow"[^>]*>[^<]*check Relay once every hour/);
+
+  const saved = await browser.request('/settings/starter-message', {
+    method: 'POST',
+    form: {
+      csrf,
+      starter_message: 'Check Relay now. Read {agents_md} every 20 seconds until this chat is closed.',
+      starter_manual: 'Wait for me. Read {agents_md} first; I will tell you when it is your turn.',
+      starter_slow: 'No rush. Read {agents_md} and check Relay every two hours.',
+    },
+  });
+  assert.equal(saved.status, 302);
+  assert.equal(saved.location, '/settings?changed=starter');
+  const after = await browser.request('/settings?changed=starter');
+  assert.match(after.text, /Messages for your agent saved/);
+  assert.match(after.text, /Check Relay now\. Read \{agents_md\} every 20 seconds/);
+  assert.match(after.text, /Wait for me\. Read \{agents_md\} first/);
+  assert.match(after.text, /No rush\. Read \{agents_md\} and check Relay every two hours/);
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Custom starter', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+  const thread = await browser.request(`/chats/${chatId}`);
+  const bubble = /<aside class="agent-start"[\s\S]*?<\/aside>/.exec(thread.text)[0];
+  assert.match(
+    bubble,
+    new RegExp(`Check Relay now\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md every 20 seconds until this chat is closed\\.`),
+  );
+  assert.match(bubble, /Wait for me\. Read http:\/\/127\.0\.0\.1:\d+\/agents\.md first/);
+  assert.match(bubble, /No rush\. Read http:\/\/127\.0\.0\.1:\d+\/agents\.md and check Relay every two hours/);
+  assert.doesNotMatch(bubble, /\{agents_md\}/);
+
+  const reset = await browser.request('/settings/starter-message', {
+    method: 'POST',
+    form: { csrf, starter_message: '   ', starter_manual: '', starter_slow: '' },
+  });
+  assert.equal(reset.location, '/settings?changed=starter');
+  const resetThread = await browser.request(`/chats/${chatId}`);
+  assert.match(resetThread.text, /Relay chat has started\. Read http:\/\/127\.0\.0\.1:\d+\/agents\.md first\./);
+  assert.match(resetThread.text, /data-message="Relay chat has started\. Read http:\/\/127\.0\.0\.1:\d+\/agents\.md first\. Take your time/);
+  assert.match(resetThread.text, /data-message="Relay chat has started\. Read http:\/\/127\.0\.0\.1:\d+\/agents\.md first\. There is no rush/);
 });
 
 test('a paste for a key that does not hold the move is refused', async (t) => {
