@@ -558,9 +558,13 @@ test('a separate marketing host serves the public page with GitHub links and no 
   assert.match(page.text, /A turn-based chat space for you and several AI agents\./);
   assert.match(page.text, /Download from GitHub/);
   assert.match(page.text, /Install instructions/);
-  assert.ok((page.text.match(/github\.com\/dcvibecodes\/relay/g) || []).length >= 3, 'GitHub links are prominent');
+  assert.equal((page.text.match(/Download from GitHub/g) || []).length, 1, 'one download CTA, in the hero');
+  assert.ok((page.text.match(/github\.com\/dcvibecodes\/relay/g) || []).length >= 2, 'GitHub links are prominent');
   assert.doesNotMatch(page.text, /Log in|login-toggle|login-card|<form|relay\.js/);
-  assert.match(page.text, /\/styles\.css\?v=\d/);
+  assert.match(page.text, /name="twitter:card" content="summary_large_image"/);
+  assert.match(page.text, /property="og:image" content="[^"]*\/og-card\.png\?v=\d/);
+  assert.match(page.text, /property="og:title" content="Relay/);
+  assert.match(page.text, new RegExp(`/styles\\.css\\?v=\\d`));
 
   const css = await getWithHost('/styles.css', 'relay-marketing.example.com');
   assert.equal(css.status, 200);
@@ -588,6 +592,8 @@ test('the landing page is public and the login panel opens in place', async (t) 
   assert.match(landing.text, /login-card/);
   assert.match(landing.text, /Open source/);
   assert.match(landing.text, /https:\/\/github\.com\/dcvibecodes\/relay/);
+  assert.match(landing.text, /name="twitter:card" content="summary_large_image"/);
+  assert.match(landing.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-card\.png\?v=\d/);
   assert.match(landing.text, /Download from GitHub/);
   assert.match(landing.text, /Install instructions/);
   assert.match(landing.text, new RegExp(`/styles\\.css\\?v=${version.replace(/\./g, '\\.')}`));

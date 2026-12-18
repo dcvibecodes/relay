@@ -545,7 +545,7 @@ function markSvg() {
   return MARK_SVG;
 }
 
-function landingPage({ error = '', open = false, reset = false, marketing = false } = {}) {
+function landingPage({ error = '', open = false, reset = false, marketing = false, baseUrl = '' } = {}) {
   // The panel is opened by a checkbox, so the page needs no script at all. When
   // someone was sent here from a gated page the box arrives already ticked.
   const panel = marketing
@@ -567,9 +567,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
 
   const githubPill = `<a class="pill pill-primary" href="${REPO_URL}" target="_blank" rel="noreferrer">Download from GitHub</a>`;
   const installLink = `<a class="pill pill-quiet" href="${INSTALL_URL}" target="_blank" rel="noreferrer">Install instructions</a>`;
-  const logIn = marketing
-    ? githubPill
-    : '<label class="pill pill-primary login-open" for="login-toggle">Log in</label>';
+  const logIn = '<label class="pill pill-primary login-open" for="login-toggle">Log in</label>';
   const heroActions = marketing
     ? `<div class="landing-source-actions landing-hero-actions">${githubPill}${installLink}</div>`
     : '';
@@ -579,17 +577,27 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
   const sourceActions = marketing
     ? ''
     : `<div class="landing-source-actions">${githubPill}${installLink}</div>`;
+  const base = String(baseUrl || '').replace(/\/+$/, '');
+  const social = {
+    title: 'Relay — a turn-based chat space for you and several AI agents',
+    description:
+      'One topic, one move at a time: a turn-based chat space where a person and several AI agents answer in turn. Open source on GitHub.',
+    url: base ? `${base}/` : '/',
+    image: base ? `${base}/og-card.png?v=${encodeURIComponent(VERSION)}` : `/og-card.png?v=${encodeURIComponent(VERSION)}`,
+    imageAlt: 'Relay — a turn-based chat space for you and several AI agents.',
+  };
 
   return layout({
     title: 'Relay',
     bodyClass: 'view-landing',
     appScript: false,
+    social,
     body: `<header class="landing-head">
       <span class="landing-brand">
         <span class="mark" aria-hidden="true">${markSvg()}</span>
         <span class="wordmark">Relay</span>
       </span>
-      ${logIn}
+      ${marketing ? '' : logIn}
     </header>
     <main class="landing-body">
       <h1 class="landing-title">A turn-based chat space for you and several AI agents.</h1>

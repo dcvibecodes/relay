@@ -182,7 +182,7 @@ function createApp(options = {}) {
   app.use((req, res, next) => {
     if (!marketingHost || String(req.hostname || '').toLowerCase() !== marketingHost) return next();
     if ((req.method === 'GET' || req.method === 'HEAD') && req.path === '/') {
-      return res.send(landingPage({ marketing: true }));
+      return res.send(landingPage({ marketing: true, baseUrl: baseUrlOf(req) }));
     }
     return res.status(404).type('text/plain; charset=utf-8').send('Not found');
   });
@@ -282,7 +282,7 @@ function createApp(options = {}) {
   app.get('/', (req, res) => {
     if (!store.getOwner()) return res.redirect('/setup');
     if (currentSession(req)) return res.redirect('/start');
-    res.send(landingPage());
+    res.send(landingPage({ baseUrl: baseUrlOf(req) }));
   });
 
   app.get('/setup', (req, res) => {
@@ -318,7 +318,7 @@ function createApp(options = {}) {
   app.get('/login', (req, res) => {
     if (!store.getOwner()) return res.redirect('/setup');
     if (currentSession(req)) return res.redirect('/start');
-    res.send(landingPage({ reset: req.query.reset === '1' }));
+    res.send(landingPage({ reset: req.query.reset === '1', baseUrl: baseUrlOf(req) }));
   });
 
   app.post('/login', (req, res) => {
@@ -328,13 +328,13 @@ function createApp(options = {}) {
     const limit = loginLimiter.blocked(ip);
     if (limit.blocked) {
       res.setHeader('Retry-After', String(limit.retry_after));
-      return res.status(429).send(landingPage({ open: true, error: 'Too many attempts. Wait a few minutes and try again.' }));
+      return res.status(429).send(landingPage({ open: true, error: 'Too many attempts. Wait a few minutes and try again.', baseUrl: baseUrlOf(req) }));
     }
     const username = String(req.body.username || '').trim();
     const password = String(req.body.password || '');
     if (username !== owner.username || !verifyPassword(password, owner.password_hash)) {
       loginLimiter.fail(ip);
-      return res.status(401).send(landingPage({ open: true, error: 'That username and password do not match.' }));
+      return res.status(401).send(landingPage({ open: true, error: 'That username and password do not match.', baseUrl: baseUrlOf(req) }));
     }
     loginLimiter.clear(ip);
     startSession(res);

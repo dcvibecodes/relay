@@ -122,15 +122,34 @@ function icon(name, className = '') {
   return `<svg${cls} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
-function layout({ title, body, bodyClass = '', appScript = true }) {
+function layout({ title, body, bodyClass = '', appScript = true, social = null }) {
   const v = encodeURIComponent(ASSET_VERSION);
+  const socialTags = social
+    ? `
+<meta name="description" content="${esc(social.description)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Relay">
+<meta property="og:title" content="${esc(social.title)}">
+<meta property="og:description" content="${esc(social.description)}">
+<meta property="og:url" content="${esc(social.url)}">
+<meta property="og:image" content="${esc(social.image)}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(social.imageAlt)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(social.title)}">
+<meta name="twitter:description" content="${esc(social.description)}">
+<meta name="twitter:image" content="${esc(social.image)}">
+<meta name="twitter:image:alt" content="${esc(social.imageAlt)}">`
+    : '';
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>${esc(title)}</title>
+<title>${esc(title)}</title>${socialTags}
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#faf7f2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#171614" media="(prefers-color-scheme: dark)">

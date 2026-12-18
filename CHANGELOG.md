@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.27 — 18 December 2026
+
+- Marketing-only page: removed the duplicate top-right Download from GitHub button from the header; the hero's single Download from GitHub + Install instructions pair is the only call to action, so mobile no longer shows two stacked download buttons. The normal login page keeps its top-right Log in.
+- Added social preview cards for the public landing and marketing pages: Open Graph and Twitter summary_large_image tags plus a 1200×630 `public/og-card.png` (source `public/og-card.svg`) using the Relay mark, serif headline and palette. Image URLs are absolute from the request host and cache-busted by version.
+
 ## 1.0.26 — 18 December 2026
 
 - App navigation no longer reloads the page: sidebar chats, New chat, Keys, Settings, Rename/Delete, Back/Forward, composer posts, Paste reply, Hand over, Close chat and account forms are fetched and swapped in place with `history.pushState`/`popstate`; composer drafts, focus and thread scroll are preserved. Links and forms still work normally if JavaScript is off.
