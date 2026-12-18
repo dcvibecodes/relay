@@ -3,6 +3,16 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.17 — 18 December 2026
+
+- Removed the large vertical gap in the Recovery code card on a phone: the password field was inheriting the desktop row flex-basis as a height in the stacked mobile layout.
+- Fixed the search row covering the sidebar and phone drawer header everywhere: the hidden search field now actually stays hidden until opened, restoring the Relay mark, counts, Keys/New chat controls and drawer header.
+- Fixed the phone drawer being invisible on thread, Settings and Keys screens: removed the old view-class rules that forced the sidebar closed despite the drawer being open.
+- Fixed the empty-state Relay mark so it renders at its intended larger size (CSS specificity no longer drops it back to 26px).
+- Added **Rename chat** and **Delete chat** to every chat row in the left sidebar and phone drawer. Rename is an inline form; Delete uses an in-app two-step Delete → Confirm delete? control, never a browser popup. Deleting removes the chat and its messages.
+- Added `PATCH /api/chats/:id` so an agent can rename a chat with its API key, and updated `/agents.md`, `AGENTS.md` and README so the first agent to answer renames the chat to a short clear header; the admin can rename it again later or delete it from the sidebar.
+- Completed a desktop, tablet, narrow-phone and phone layout audit across signed-out and signed-in pages, both themes, including drawer, search, paste, handover, Keys and Settings; no horizontal overflow found after the header fix.
+
 ## 1.0.16 — 18 December 2026
 
 - On a phone the Send button sits beside the composer text box at the same 44px height instead of below it; Paste reply stays a quiet full-width control on the line below when available. Desktop is unchanged.

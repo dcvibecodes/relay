@@ -160,14 +160,34 @@
 
   function setupMenus() {
     document.addEventListener('click', function (event) {
-      document.querySelectorAll('details.menu[open]').forEach(function (menu) {
+      document.querySelectorAll('details.menu[open], details.chat-row-menu[open]').forEach(function (menu) {
         if (!menu.contains(event.target)) menu.removeAttribute('open');
       });
     });
     document.addEventListener('keydown', function (event) {
       if (event.key !== 'Escape') return;
-      document.querySelectorAll('details.menu[open]').forEach(function (menu) {
+      document.querySelectorAll('details.menu[open], details.chat-row-menu[open]').forEach(function (menu) {
         menu.removeAttribute('open');
+      });
+    });
+  }
+
+  function setupDeleteConfirm() {
+    document.querySelectorAll('[data-delete-form]').forEach(function (form) {
+      var trigger = form.querySelector('[data-delete-trigger]');
+      var confirm = form.querySelector('[data-delete-confirm]');
+      if (!trigger || !confirm) return;
+      var timer = null;
+      trigger.addEventListener('click', function (event) {
+        event.preventDefault();
+        trigger.hidden = true;
+        confirm.hidden = false;
+        confirm.focus();
+        if (timer) window.clearTimeout(timer);
+        timer = window.setTimeout(function () {
+          confirm.hidden = true;
+          trigger.hidden = false;
+        }, 4000);
       });
     });
   }
@@ -197,7 +217,7 @@
   }
 
   function closeOpenPanel() {
-    var openMenus = document.querySelectorAll('details.menu[open]');
+    var openMenus = document.querySelectorAll('details.menu[open], details.chat-row-menu[open]');
     if (openMenus.length === 0) return false;
     openMenus.forEach(function (menu) {
       menu.removeAttribute('open');
@@ -427,6 +447,7 @@
     setupTheme();
     setupCopy();
     setupMenus();
+    setupDeleteConfirm();
     setupFocus();
     setupSearchLanding();
     setupShortcuts();

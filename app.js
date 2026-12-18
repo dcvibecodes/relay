@@ -80,6 +80,20 @@ function titleFromTopic(topic) {
   return collapsed.length > TITLE_MAX ? `${collapsed.slice(0, TITLE_MAX - 1).trimEnd()}…` : collapsed;
 }
 
+function cleanTitle(value) {
+  if (typeof value !== 'string') return null;
+  const title = value.replace(/\s+/g, ' ').trim();
+  if (title === '' || title.length > TITLE_MAX) return null;
+  return title;
+}
+
+function safeReturnPath(value, fallback) {
+  if (typeof value !== 'string') return fallback;
+  const path = value.trim();
+  if (!path.startsWith('/') || path.startsWith('//') || /[\r\n]/.test(path)) return fallback;
+  return path;
+}
+
 function createApp(options = {}) {
   const dbPath = options.dbPath ?? process.env.RELAY_DB ?? path.join(process.cwd(), 'data', 'relay.db');
   const secureCookies = options.secureCookies ?? process.env.RELAY_SECURE_COOKIES === '1';
@@ -333,6 +347,7 @@ function createApp(options = {}) {
     const chats = store.listChats();
     res.send(
       appPage({
+        returnTo: req.originalUrl,
         owner: req.owner,
         chats,
         activeId: -1,
@@ -376,6 +391,7 @@ function createApp(options = {}) {
     const keys = store.listActiveKeys();
     res.send(
       appPage({
+        returnTo: req.originalUrl,
         owner: req.owner,
         chats: store.listChats(),
         activeId: chat.id,
@@ -472,9 +488,30 @@ function createApp(options = {}) {
     res.redirect(`/chats/${chatId}`);
   });
 
+  app.post('/chats/:id/rename', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const chat = store.getChat(chatId);
+    if (!chat) return res.redirect('/start');
+    const title = cleanTitle(req.body.title);
+    if (!title) return res.redirect(`/chats/${chatId}?error=bad_title`);
+    store.renameChat(chatId, title);
+    res.redirect(safeReturnPath(req.body.return_to, `/chats/${chatId}`));
+  });
+
+  app.post('/chats/:id/delete', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    if (store.getChat(chatId)) {
+      store.tx(() => {
+        store.deleteChat(chatId);
+      })();
+    }
+    res.redirect('/start');
+  });
+
   app.get('/keys', requireOwner, (req, res) => {
     res.send(
       appPage({
+        returnTo: req.originalUrl,
         owner: req.owner,
         chats: store.listChats(),
         activeId: -1,
@@ -490,6 +527,7 @@ function createApp(options = {}) {
     if (!name) {
       return res.send(
         appPage({
+        returnTo: req.originalUrl,
           owner: req.owner,
           chats: store.listChats(),
           activeId: -1,
@@ -504,6 +542,7 @@ function createApp(options = {}) {
     const key = store.getKey(id);
     res.send(
       appPage({
+        returnTo: req.originalUrl,
         owner: req.owner,
         chats: store.listChats(),
         activeId: -1,
@@ -535,6 +574,7 @@ function createApp(options = {}) {
     const changed = ['name', 'username', 'password'].includes(req.query.changed) ? req.query.changed : '';
     res.send(
       appPage({
+        returnTo: req.originalUrl,
         owner,
         chats: store.listChats(),
         activeId: -1,
@@ -599,6 +639,7 @@ function createApp(options = {}) {
     store.setRecoveryHash(recovery.hash);
     res.send(
       appPage({
+        returnTo: req.originalUrl,
         owner: store.getOwner(),
         chats: store.listChats(),
         activeId: -1,
@@ -725,6 +766,30 @@ function createApp(options = {}) {
     });
   });
 
+  app.patch('/api/chats/:id', apiAuth, (req, res) => {
+    const chatId = Number(req.params.id);
+    const chat = store.getChat(chatId);
+    if (!chat) return res.status(404).json({ error: 'chat_not_found' });
+    const title = cleanTitle(req.body?.title);
+    if (!title) {
+      return res.status(400).json({
+        error: 'invalid_title',
+        message: `Send JSON {"title": "..."} with 1 to ${TITLE_MAX} characters.`,
+        agents_md: `${baseUrlOf(req)}/agents.md`,
+      });
+    }
+    store.renameChat(chatId, title);
+    const updated = store.getChat(chatId);
+    res.json({
+      chat: {
+        id: updated.id,
+        title: updated.title,
+        status: updated.status,
+        updated_at: updated.updated_at,
+      },
+    });
+  });
+
   app.post('/api/chats/:id/messages', apiAuth, (req, res) => {
     const chatId = Number(req.params.id);
     const body = cleanBody(req.body?.body);
@@ -845,6 +910,8 @@ function noticeFor(code) {
       return 'The two new passwords do not match.';
     case 'bad_name':
       return 'A name needs 1 to 40 characters.';
+    case 'bad_title':
+      return 'A chat title needs 1 to 80 characters.';
     default:
       return '';
   }

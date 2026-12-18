@@ -998,3 +998,81 @@ test('a chat whose holder was revoked says so and refuses every post until a han
   assert.equal(detail.chat.holder_revoked, true);
   assert.equal(detail.chat.current_turn.name, null);
 });
+
+test('a chat can be renamed from the web sidebar and by an agent through the API', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Raw opening topic line', who_starts: '1' },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const renamed = await browser.request(`/chats/${chatId}/rename`, {
+    method: 'POST',
+    form: { csrf, title: 'Release checklist', return_to: '/start' },
+  });
+  assert.equal(renamed.status, 302);
+  assert.equal(renamed.location, '/start');
+  const start = await browser.request('/start');
+  assert.match(start.text, /Release checklist/);
+  assert.match(start.text, /Rename chat/);
+  assert.match(start.text, /Delete chat/);
+
+  const apiRenamed = await fetch(`${base}/api/chats/${chatId}`, {
+    method: 'PATCH',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Agent chosen header' }),
+  });
+  assert.equal(apiRenamed.status, 200);
+  assert.equal((await apiRenamed.json()).chat.title, 'Agent chosen header');
+
+  const bad = await fetch(`${base}/api/chats/${chatId}`, {
+    method: 'PATCH',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: '   ' }),
+  });
+  assert.equal(bad.status, 400);
+  assert.equal((await bad.json()).error, 'invalid_title');
+
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /<h2 class="pane-title">Agent chosen header<\/h2>/);
+
+  const briefing = await browser.request('/agents.md');
+  assert.match(briefing.text, /PATCH https?:\/\/[^\s]+\/api\/chats\/:id/);
+  assert.match(briefing.text, /first agent/i);
+});
+
+test('the owner can delete a chat and its messages', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Temporary chat', who_starts: '1' },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const deleted = await browser.request(`/chats/${chatId}/delete`, { method: 'POST', form: { csrf } });
+  assert.equal(deleted.status, 302);
+  assert.equal(deleted.location, '/start');
+
+  const missing = await browser.request(`/chats/${chatId}`);
+  assert.equal(missing.status, 404);
+  const apiMissing = await fetch(`${base}/api/chats/${chatId}`, {
+    headers: { authorization: `Bearer ${muse.key}` },
+  });
+  assert.equal(apiMissing.status, 404);
+  const start = await browser.request('/start');
+  assert.doesNotMatch(start.text, /Temporary chat/);
+});
+
+test('layout guards: hidden fields stay hidden, the phone drawer is not display-none, and the empty mark keeps its size', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\[hidden\]\s*\{[^}]*display:\s*none\s*!important/s);
+  assert.doesNotMatch(css, /body\.view-thread\s+\.sidebar\s*\{[^}]*display:\s*none/s);
+  assert.match(css, /\.mark\.empty-mark\s*\{[^}]*font-size:\s*64px/s);
+});

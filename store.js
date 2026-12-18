@@ -60,6 +60,8 @@ function createStore(db) {
       "INSERT INTO chats (title, status, current_turn_key_id, created_at, updated_at) VALUES (?, 'open', ?, ?, ?)",
     ),
     setTurn: db.prepare('UPDATE chats SET current_turn_key_id = ? WHERE id = ?'),
+    renameChat: db.prepare('UPDATE chats SET title = ? WHERE id = ?'),
+    deleteChat: db.prepare('DELETE FROM chats WHERE id = ?'),
     touchChat: db.prepare('UPDATE chats SET updated_at = ? WHERE id = ?'),
     closeChat: db.prepare("UPDATE chats SET status = 'closed', closed_at = ?, updated_at = ? WHERE id = ?"),
     openChatsHeldBy: db.prepare("SELECT id FROM chats WHERE status = 'open' AND current_turn_key_id = ?"),
@@ -119,6 +121,8 @@ function createStore(db) {
       return Number(info.lastInsertRowid);
     },
     setTurn: (chatId, keyId) => q.setTurn.run(keyId, chatId),
+    renameChat: (chatId, title) => q.renameChat.run(title, chatId).changes > 0,
+    deleteChat: (chatId) => q.deleteChat.run(chatId).changes > 0,
     touchChat: (chatId) => q.touchChat.run(nowIso(), chatId),
     closeChat: (chatId) => q.closeChat.run(nowIso(), nowIso(), chatId).changes > 0,
     openChatsHeldBy: (keyId) => q.openChatsHeldBy.all(keyId).map((row) => row.id),
