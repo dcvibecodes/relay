@@ -819,12 +819,29 @@ svg {
 
 /* ---------- settings ---------- */
 
+/* Settings fills the pane: two columns on a desktop, one on a phone. */
+.settings-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  max-width: 1180px;
+}
+
+.settings-foot {
+  grid-column: 1 / -1;
+  margin: 0 2px;
+}
+
 .settings-card {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-width: 520px;
-  margin-bottom: 14px;
+  margin: 0;
+}
+
+.settings-card .field {
+  max-width: 420px;
 }
 
 .settings-card .pill {
@@ -914,6 +931,10 @@ svg {
 
   .segmented button {
     height: 32px;
+  }
+
+  .settings-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .pane-head {

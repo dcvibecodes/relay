@@ -174,6 +174,29 @@
     return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable;
   }
 
+  function closeOpenPanel() {
+    var openMenu = document.querySelector('details.menu[open]');
+    if (openMenu) {
+      openMenu.removeAttribute('open');
+      return true;
+    }
+    return false;
+  }
+
+  function closeSearch() {
+    var row = document.querySelector('.filter-row');
+    var input = document.getElementById('chat-filter');
+    if (!row || row.hidden) return false;
+    row.hidden = true;
+    if (input) input.value = '';
+    document.querySelectorAll('.chat-row').forEach(function (chatRow) {
+      chatRow.style.display = '';
+    });
+    var toggle = document.querySelector('[data-action="toggle-filter"]');
+    if (toggle) toggle.focus();
+    return true;
+  }
+
   function setupShortcuts() {
     document.addEventListener('keydown', function (event) {
       if (event.defaultPrevented || event.isComposing) return;
@@ -187,6 +210,19 @@
           row.hidden = false;
           input.focus();
           input.select();
+        }
+        return;
+      }
+      if (event.key === 'Escape') {
+        // A panel closes first, then search, then Settings backs out to the app.
+        if (closeOpenPanel()) return;
+        if (closeSearch()) {
+          event.preventDefault();
+          return;
+        }
+        if (window.location.pathname === '/settings') {
+          event.preventDefault();
+          window.location.href = '/chats';
         }
         return;
       }
