@@ -531,6 +531,10 @@ test('the landing page is public and the login panel opens in place', async (t) 
   assert.match(landing.text, /A turn-based chat space/);
   assert.match(landing.text, /Log in/);
   assert.match(landing.text, /login-card/);
+  assert.match(landing.text, /Open source/);
+  assert.match(landing.text, /https:\/\/github\.com\/dcvibecodes\/relay/);
+  assert.match(landing.text, /Download from GitHub/);
+  assert.match(landing.text, /Install instructions/);
   assert.match(landing.text, new RegExp(`/styles\\.css\\?v=${version.replace(/\./g, '\\.')}`));
   assert.doesNotMatch(landing.text, /relay\.js/);
 

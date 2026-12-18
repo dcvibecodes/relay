@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.15 — 18 December 2026
+
+- The landing page now says Relay is open source, with a Download from GitHub link to the repository and an Install instructions link to the README's local setup section.
+
 ## 1.0.14 — 18 December 2026
 
 - Menu items now carry a small stroke SVG icon before their label: New chat, Keys, Settings, Close chat and Log out in the hamburger menu and in the phone drawer footer.

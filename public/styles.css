@@ -1625,6 +1625,34 @@ svg {
   margin: 6px 0 2px;
 }
 
+.landing-source {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.landing-source h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.landing-source p {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+
+.landing-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
 .landing-close {
   margin: 8px 0 0;
   font-size: 15px;
