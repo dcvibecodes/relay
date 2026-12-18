@@ -207,14 +207,14 @@ test('a post in turn advances the round-robin past the author', async (t) => {
   });
   const chatId = created.location.split('/').pop();
 
-  const post = async (key, body) =>
+  const post = async (key, body, extra = {}) =>
     fetch(`${base}/api/chats/${chatId}/messages`, {
       method: 'POST',
       headers: { authorization: `Bearer ${key.key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ body }),
+      body: JSON.stringify({ ...extra, body }),
     });
 
-  const one = await post(muse, 'Muse first.');
+  const one = await post(muse, 'Muse first.', { title: 'Three-agent round robin' });
   assert.equal(one.status, 201);
   assert.equal((await one.json()).next_turn.name, 'Instinct');
 
@@ -297,7 +297,7 @@ test('hand over moves the baton, and only the new holder can post', async (t) =>
   const instinctPost = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
     headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ body: 'Instinct has the move.' }),
+    body: JSON.stringify({ title: 'Hand over test', body: 'Instinct has the move.' }),
   });
   assert.equal(instinctPost.status, 201);
 });
@@ -316,7 +316,7 @@ test('paste files a reply under the chosen key and advances the turn', async (t)
 
   const pasted = await browser.request(`/chats/${chatId}/paste`, {
     method: 'POST',
-    form: { csrf, key_id: '1', body: 'Muse cannot call out, so Alex pasted this.' },
+    form: { csrf, key_id: '1', title: 'Pasted reply title', body: 'Muse cannot call out, so Alex pasted this.' },
   });
   assert.equal(pasted.status, 302);
 
@@ -370,7 +370,7 @@ test('revoking the holder stops the move until someone hands it over', async (t)
   const refused = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
     headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ body: 'Revoked key posting' }),
+    body: JSON.stringify({ title: 'Revoked holder', body: 'Revoked key posting' }),
   });
   assert.equal(refused.status, 401);
   assert.equal((await refused.json()).error, 'revoked_key');
@@ -396,7 +396,7 @@ test('revoking the holder stops the move until someone hands it over', async (t)
   const works = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
     headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ body: 'Instinct carries on after the hand over.' }),
+    body: JSON.stringify({ title: 'Revoked holder', body: 'Instinct carries on after the hand over.' }),
   });
   assert.equal(works.status, 201);
 });
@@ -453,7 +453,7 @@ test('message bodies are escaped on render', async (t) => {
   const post = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
     headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ body: '<script>alert(1)</script> **bold**\n\n- item' }),
+    body: JSON.stringify({ title: 'Escaping test', body: '<script>alert(1)</script> **bold**\n\n- item' }),
   });
   assert.equal(post.status, 201);
 
@@ -638,6 +638,9 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.equal(briefing.status, 200);
   assert.match(briefing.text, /## Checking for your turn/);
   assert.match(briefing.text, /no webhook/i);
+  const alias = await visitor.request('/agents');
+  assert.equal(alias.status, 301);
+  assert.equal(alias.location, '/agents.md');
 });
 
 test('the landing page is public and the login panel opens in place', async (t) => {
@@ -1088,25 +1091,99 @@ test('revoked keys are not offered in any picker and sit apart on the Keys page'
   assert.match(revoked[1], /Revoked/);
 });
 
-test('two active keys with the same name read differently in every picker', async (t) => {
+test('revoked keys can be permanently deleted once they no longer hold a move', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
-  await makeKey(browser, csrf, 'Muse');
-  await makeKey(browser, csrf, 'Muse');
+  const doomed = await makeKey(browser, csrf, 'Doomed');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'History stays', who_starts: String(doomed.id) },
+  });
+  const chatId = created.location.split('/').pop();
+  const posted = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${doomed.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'History stays', body: 'Words from the doomed key.' }),
+  });
+  assert.equal(posted.status, 201);
+  const keeper = await makeKey(browser, csrf, 'Keeper');
+
+  await browser.request(`/keys/${doomed.id}/revoke`, { method: 'POST', form: { csrf } });
+  const keysPage = await browser.request('/keys');
+  assert.match(keysPage.text, /data-local-time="moment"/);
+  assert.match(keysPage.text, /data-local-zone>Times on this page are shown in UTC\.</);
+  const revoked = /<section class="key-group" aria-label="Revoked keys">([\s\S]*?)<\/section>/.exec(keysPage.text)[1];
+  assert.match(revoked, /action="\/keys\/\d+\/delete" data-delete-form/);
+  assert.match(revoked, /Delete permanently/);
+
+  const activeDelete = await browser.request(`/keys/${keeper.id}/delete`, { method: 'POST', form: { csrf } });
+  assert.equal(activeDelete.location, '/keys?error=key_active');
+  const activePage = await browser.request('/keys?error=key_active');
+  assert.match(activePage.text, /Only revoked keys can be deleted/);
+
+  const blocked = await browser.request(`/keys/${doomed.id}/delete`, { method: 'POST', form: { csrf } });
+  assert.equal(blocked.location, '/keys?error=key_holds_turn');
+  const blockedPage = await browser.request('/keys?error=key_holds_turn');
+  assert.match(blockedPage.text, /still holds the move in an open chat/);
+  assert.match(blockedPage.text, /Doomed/);
+
+  const handed = await browser.request(`/chats/${chatId}/handover`, {
+    method: 'POST',
+    form: { csrf, key_id: String(keeper.id) },
+  });
+  assert.equal(handed.location, `/chats/${chatId}`);
+
+  const deleted = await browser.request(`/keys/${doomed.id}/delete`, { method: 'POST', form: { csrf } });
+  assert.equal(deleted.location, '/keys?notice=key_deleted');
+  const after = await browser.request('/keys?notice=key_deleted');
+  assert.match(after.text, /Revoked key deleted permanently\./);
+  assert.doesNotMatch(after.text, /aria-label="Revoked keys"/);
+  assert.doesNotMatch(after.text, /class="key-name">Doomed/);
+
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /Words from the doomed key\./);
+  assert.match(thread.text, /Doomed/);
+  const me = await fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${doomed.key}` } });
+  assert.equal(me.status, 401);
+  assert.equal((await me.json()).error, 'invalid_key');
+
+  const again = await makeKey(browser, csrf, 'Doomed');
+  assert.ok(again.key, 'the display name can be used again');
+});
+
+test('a second active key with the same name is refused and agent names stay clean', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+
+  const duplicate = await browser.request('/keys', { method: 'POST', form: { csrf, name: 'Muse' } });
+  assert.equal(duplicate.status, 200);
+  assert.match(duplicate.text, /already exists/);
+  const duplicateCase = await browser.request('/keys', { method: 'POST', form: { csrf, name: 'muse' } });
+  assert.match(duplicateCase.text, /already exists/);
 
   const newChat = await browser.request('/start');
   const whoStarts = /<select id="who-starts" name="who_starts">([\s\S]*?)<\/select>/.exec(newChat.text)[1];
   const labels = [...whoStarts.matchAll(/<option value="\d+"[^>]*>([^<]+)</g)].map((m) => m[1]);
-  assert.equal(labels.length, 2);
-  assert.notEqual(labels[0], labels[1], 'the two rows must not read the same');
-  labels.forEach((label) => assert.match(label, /^Muse · relay_sk_/));
+  assert.deepEqual(labels, ['Muse', 'Instinct']);
+  assert.doesNotMatch(newChat.text, /relay_sk_\w+·/);
 
-  const created = await browser.request('/chats', { method: 'POST', form: { csrf, topic: 'Twin names', who_starts: '1' } });
+  const created = await browser.request('/chats', { method: 'POST', form: { csrf, topic: 'Name picker', who_starts: String(muse.id) } });
   const chatId = created.location.split('/').pop();
   const thread = await browser.request(`/chats/${chatId}`);
-  const handover = /<select name="key_id">([\s\S]*?)<\/select>/.exec(thread.text)[1];
-  const handoverLabels = [...handover.matchAll(/<option value="\d+"[^>]*>([^<]+)</g)].map((m) => m[1]);
-  assert.equal(new Set(handoverLabels).size, handoverLabels.length);
+  assert.match(thread.text, /class="paste-label">File as</);
+  const pasteForm = /<form class="paste-form"[\s\S]*?<\/form>/.exec(thread.text)[0];
+  assert.match(pasteForm, new RegExp(`<input type="hidden" name="key_id" value="${muse.id}">`));
+  assert.match(pasteForm, new RegExp(`class="agent-picker-option" role="option" data-agent-id="${muse.id}" aria-selected="true" title="Muse">Muse</button>`));
+  assert.match(pasteForm, new RegExp(`class="agent-picker-option" role="option" data-agent-id="${instinct.id}" aria-selected="false" title="Instinct">Instinct</button>`));
+  assert.match(pasteForm, /class="agent-picker-value">Muse</);
+  assert.doesNotMatch(thread.text, /relay_sk_/);
+  const handover = /<details class="menu handover">([\s\S]*?)<\/details>/.exec(thread.text)[1];
+  assert.match(handover, />Muse<\/button>/);
+  assert.match(handover, />Instinct<\/button>/);
+  assert.doesNotMatch(handover, /relay_sk_/);
 });
 
 test('a chat whose holder was revoked says so and refuses every post until a hand over', async (t) => {
@@ -1188,7 +1265,7 @@ test('live events stream sends chat updates and needs a session', async (t) => {
   const posted = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
     headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ body: 'This should publish an update.' }),
+    body: JSON.stringify({ title: 'Live stream', body: 'This should publish an update.' }),
   });
   assert.equal(posted.status, 201);
   await waitFor(() => streamText.includes('event: update'), 'SSE chat update');
@@ -1199,16 +1276,70 @@ test('live events stream sends chat updates and needs a session', async (t) => {
   req.destroy();
 });
 
-test('a chat can be renamed from the web sidebar and by an agent through the API', async (t) => {
+test('the first agent reply names the chat; the owner can rename; later agents cannot', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
   const created = await browser.request('/chats', {
     method: 'POST',
-    form: { csrf, topic: 'Raw opening topic line', who_starts: '1' },
+    form: { csrf, topic: 'Raw opening topic line that needs a clean title', who_starts: String(muse.id) },
   });
   const chatId = created.location.split('/').pop();
 
+  // PATCH before any agent reply is refused: the first reply carries the title.
+  const tooEarly = await fetch(`${base}/api/chats/${chatId}`, {
+    method: 'PATCH',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Too early' }),
+  });
+  assert.equal(tooEarly.status, 409);
+  assert.equal((await tooEarly.json()).error, 'title_set_on_first_reply');
+
+  // First reply without a title is rejected and writes nothing.
+  const noTitle = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'First reply with no title.' }),
+  });
+  assert.equal(noTitle.status, 400);
+  assert.equal((await noTitle.json()).error, 'title_required');
+  const unchanged = await browser.request(`/chats/${chatId}`);
+  assert.match(unchanged.text, /<h2 class="pane-title">Raw opening topic line that needs a clean title<\/h2>/);
+  assert.doesNotMatch(unchanged.text, /First reply with no title/);
+
+  const tooLong = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'x'.repeat(61), body: 'Still no title.' }),
+  });
+  assert.equal(tooLong.status, 400);
+  assert.equal((await tooLong.json()).error, 'invalid_title');
+
+  const first = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Agent chosen header', body: 'Muse names the chat.' }),
+  });
+  assert.equal(first.status, 201);
+  const firstBody = await first.json();
+  assert.equal(firstBody.chat.title, 'Agent chosen header');
+  assert.equal(firstBody.renamed, true);
+
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /<h2 class="pane-title">Agent chosen header<\/h2>/);
+  assert.match(thread.text, /Muse names the chat\./);
+
+  // A later agent cannot rename via PATCH.
+  const otherPatch = await fetch(`${base}/api/chats/${chatId}`, {
+    method: 'PATCH',
+    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Instinct hijack' }),
+  });
+  assert.equal(otherPatch.status, 403);
+  assert.equal((await otherPatch.json()).error, 'not_title_owner');
+
+  // The owner can always rename further from the sidebar.
   const renamed = await browser.request(`/chats/${chatId}/rename`, {
     method: 'POST',
     form: { csrf, title: 'Release checklist', return_to: '/start' },
@@ -1220,13 +1351,14 @@ test('a chat can be renamed from the web sidebar and by an agent through the API
   assert.match(start.text, /data-rename-trigger/);
   assert.match(start.text, /data-delete-trigger/);
 
+  // First responder may still refine via PATCH; invalid titles are refused.
   const apiRenamed = await fetch(`${base}/api/chats/${chatId}`, {
     method: 'PATCH',
     headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ title: 'Agent chosen header' }),
+    body: JSON.stringify({ title: 'Agent refined header' }),
   });
   assert.equal(apiRenamed.status, 200);
-  assert.equal((await apiRenamed.json()).chat.title, 'Agent chosen header');
+  assert.equal((await apiRenamed.json()).chat.title, 'Agent refined header');
 
   const bad = await fetch(`${base}/api/chats/${chatId}`, {
     method: 'PATCH',
@@ -1236,12 +1368,21 @@ test('a chat can be renamed from the web sidebar and by an agent through the API
   assert.equal(bad.status, 400);
   assert.equal((await bad.json()).error, 'invalid_title');
 
-  const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /<h2 class="pane-title">Agent chosen header<\/h2>/);
+  // Second agent reply does not need or change the title.
+  const second = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Ignored on later replies', body: 'Instinct replies.' }),
+  });
+  assert.equal(second.status, 201);
+  const secondBody = await second.json();
+  assert.equal(secondBody.renamed, false);
+  assert.equal(secondBody.chat.title, 'Agent refined header');
 
   const briefing = await browser.request('/agents.md');
-  assert.match(briefing.text, /PATCH https?:\/\/[^\s]+\/api\/chats\/:id/);
+  assert.match(briefing.text, /title_required/);
   assert.match(briefing.text, /first agent/i);
+  assert.match(briefing.text, /"title":"Short precise title","body":"Your reply\."/);
 });
 
 test('the owner can delete a chat and its messages', async (t) => {

@@ -87,6 +87,17 @@ function cleanTitle(value) {
   return title;
 }
 
+function cleanAgentTitle(value) {
+  if (typeof value !== 'string') return null;
+  const title = value
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^["“”]+|["“”]+$/g, '')
+    .trim();
+  if (title === '' || title.length > AGENT_TITLE_MAX) return null;
+  return title;
+}
+
 function safeReturnPath(value, fallback) {
   if (typeof value !== 'string') return fallback;
   const path = value.trim();
@@ -581,6 +592,13 @@ function createApp(options = {}) {
       if (!body) return { status: 400, error: 'empty_body' };
       const turn = resolveTurn(chat, keys);
       if (!turn || turn.key_id !== key.id) return { status: 409, error: 'not_their_turn' };
+      const firstReply = !store.hasAgentMessage(chatId);
+      let title = null;
+      if (firstReply) {
+        if (!String(req.body.title ?? '').trim()) return { status: 400, error: 'title_required' };
+        title = cleanAgentTitle(req.body.title);
+        if (!title) return { status: 400, error: 'invalid_title' };
+      }
       store.insertMessage({
         chatId,
         authorKind: 'agent',
@@ -589,6 +607,7 @@ function createApp(options = {}) {
         body,
         via: 'paste',
       });
+      if (firstReply) store.renameChat(chatId, title);
       store.setTurn(chatId, nextKeyId(keys, key.id));
       store.touchChat(chatId);
       return { status: 201 };
@@ -671,6 +690,14 @@ function createApp(options = {}) {
   });
 
   app.get('/keys', requireOwner, (req, res) => {
+    const keyError =
+      req.query.error === 'key_active'
+        ? 'Only revoked keys can be deleted. Revoke the key first.'
+        : req.query.error === 'key_holds_turn'
+          ? 'This key still holds the move in an open chat. Hand the move over there first, then delete it.'
+          : req.query.error === 'key_missing'
+            ? 'That key does not exist.'
+            : '';
     res.send(
       appPage({
         returnTo: req.originalUrl,
@@ -679,7 +706,14 @@ function createApp(options = {}) {
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
-        main: keysPane({ keys: store.listKeys(), csrf: req.csrf, createdKey: null, baseUrl: baseUrlOf(req) }),
+        main: keysPane({
+          keys: store.listKeys(),
+          csrf: req.csrf,
+          createdKey: null,
+          notice: req.query.notice === 'key_deleted' ? 'Revoked key deleted permanently.' : '',
+          error: keyError,
+          baseUrl: baseUrlOf(req),
+        }),
       }),
     );
   });
@@ -700,7 +734,29 @@ function createApp(options = {}) {
       );
     }
     const generated = generateApiKey();
-    const id = store.createKey({ name, hash: generated.hash, prefix: generated.prefix });
+    const id = store.tx(() => {
+      const clash = store.listActiveKeys().some((key) => key.name.trim().toLowerCase() === name.toLowerCase());
+      if (clash) return null;
+      return store.createKey({ name, hash: generated.hash, prefix: generated.prefix });
+    })();
+    if (!id) {
+      return res.send(
+        appPage({
+          returnTo: req.originalUrl,
+          owner: req.owner,
+          chats: store.listChats(),
+          activeId: -1,
+          view: 'thread',
+          csrf: req.csrf,
+          main: keysPane({
+            keys: store.listKeys(),
+            csrf: req.csrf,
+            error: `A key named "${name}" already exists. Choose a different name, or revoke the existing key first.`,
+            baseUrl: baseUrlOf(req),
+          }),
+        }),
+      );
+    }
     const key = store.getKey(id);
     publish('keys', null, originOf(req));
     res.send(
@@ -733,9 +789,20 @@ function createApp(options = {}) {
     res.redirect('/keys');
   });
 
+  app.post('/keys/:id/delete', requireOwner, checkCsrf, (req, res) => {
+    const keyId = Number(req.params.id);
+    const key = store.getKey(keyId);
+    if (!key) return res.redirect('/keys?error=key_missing');
+    if (!key.revoked_at) return res.redirect('/keys?error=key_active');
+    if (store.openChatsHeldBy(keyId).length > 0) return res.redirect('/keys?error=key_holds_turn');
+    const deleted = store.deleteRevokedKey(keyId);
+    if (deleted) publish('keys', null, originOf(req));
+    res.redirect('/keys?notice=key_deleted');
+  });
+
   app.get('/settings', requireOwner, (req, res) => {
     const owner = store.getOwner();
-    const changed = ['name', 'username', 'password'].includes(req.query.changed) ? req.query.changed : '';
+    const changed = ['name', 'username', 'password', 'starter', 'share_message'].includes(req.query.changed) ? req.query.changed : '';
     res.send(
       appPage({
         returnTo: req.originalUrl,
@@ -959,11 +1026,27 @@ function createApp(options = {}) {
     const chatId = Number(req.params.id);
     const chat = store.getChat(chatId);
     if (!chat) return res.status(404).json({ error: 'chat_not_found' });
-    const title = cleanTitle(req.body?.title);
+    const firstKeyId = store.firstAgentKeyId(chatId);
+    if (firstKeyId === null) {
+      return res.status(409).json({
+        error: 'title_set_on_first_reply',
+        message:
+          'The first agent to reply names the chat by including "title" in its first POST /api/chats/:id/messages request. Nothing was changed.',
+        agents_md: `${baseUrlOf(req)}/agents.md`,
+      });
+    }
+    if (firstKeyId !== req.apiKey.id) {
+      return res.status(403).json({
+        error: 'not_title_owner',
+        message: 'Only the first agent to reply can change the chat title. The person who runs this Relay can rename it in the app.',
+        agents_md: `${baseUrlOf(req)}/agents.md`,
+      });
+    }
+    const title = cleanAgentTitle(req.body?.title);
     if (!title) {
       return res.status(400).json({
         error: 'invalid_title',
-        message: `Send JSON {"title": "..."} with 1 to ${TITLE_MAX} characters.`,
+        message: `Send JSON {"title": "..."} with 1 to ${AGENT_TITLE_MAX} characters.`,
         agents_md: `${baseUrlOf(req)}/agents.md`,
       });
     }
@@ -1031,6 +1114,27 @@ function createApp(options = {}) {
           hint: 'Read the chat, then post when the move reaches you.',
         };
       }
+      const firstReply = !store.hasAgentMessage(chatId);
+      let title = null;
+      if (firstReply) {
+        if (!String(req.body?.title ?? '').trim()) {
+          return {
+            status: 400,
+            error: 'title_required',
+            message: `The first agent reply must include a short title. Send JSON {"title":"Short precise title","body":"..."} (1 to ${AGENT_TITLE_MAX} characters, usually 3 to 8 words). Nothing was written.`,
+            agents_md: `${baseUrlOf(req)}/agents.md`,
+          };
+        }
+        title = cleanAgentTitle(req.body?.title);
+        if (!title) {
+          return {
+            status: 400,
+            error: 'invalid_title',
+            message: `The chat title must be 1 to ${AGENT_TITLE_MAX} characters. Nothing was written.`,
+            agents_md: `${baseUrlOf(req)}/agents.md`,
+          };
+        }
+      }
       const message = store.insertMessage({
         chatId,
         authorKind: 'agent',
@@ -1039,11 +1143,18 @@ function createApp(options = {}) {
         body,
         via: 'api',
       });
+      if (firstReply) store.renameChat(chatId, title);
       const nextId = nextKeyId(keys, req.apiKey.id);
       store.setTurn(chatId, nextId);
       store.touchChat(chatId);
       const next = keys.find((key) => key.id === nextId) || null;
-      return { status: 201, message, next_turn: next ? { key_id: next.id, name: next.name } : null };
+      return {
+        status: 201,
+        message,
+        next_turn: next ? { key_id: next.id, name: next.name } : null,
+        title: firstReply ? title : chat.title,
+        renamed: firstReply,
+      };
     })();
     if (result.status !== 201) return res.status(result.status).json(result);
     publish('chat', chatId, '');
@@ -1055,6 +1166,8 @@ function createApp(options = {}) {
         at: result.message.created_at,
       },
       next_turn: result.next_turn,
+      chat: { id: chatId, title: result.title },
+      renamed: result.renamed,
     });
   });
 
@@ -1089,6 +1202,12 @@ function noticeFor(code) {
       return 'That key is not active.';
     case 'empty_body':
       return 'Nothing to send: the message was empty.';
+    case 'title_required':
+      return 'The first agent reply needs a short chat title.';
+    case 'invalid_title':
+      return `The chat title must be 1 to ${AGENT_TITLE_MAX} characters.`;
+    case 'message_not_found':
+      return 'That message could not be deleted.';
     case 'chat_not_found':
       return 'That chat does not exist.';
     case 'wrong_password':

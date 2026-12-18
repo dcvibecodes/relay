@@ -38,9 +38,9 @@ if (!fs.existsSync(dbPath)) {
 const db = new Database(dbPath);
 db.pragma('foreign_keys = ON');
 
-const clash = db.prepare('SELECT id FROM api_keys WHERE name = ? AND revoked_at IS NULL').all(name);
+const clash = db.prepare('SELECT id FROM api_keys WHERE name = ? COLLATE NOCASE AND revoked_at IS NULL').all(name);
 if (clash.length > 0) {
-  console.error(`an active key named "${name}" already exists (id ${clash.map((row) => row.id).join(', ')}). Revoke it in the app, or pass a different name. A revoked key with the same name does not block a new one.`);
+  console.error(`an active key named "${name}" already exists (id ${clash.map((row) => row.id).join(', ')}). Revoke it in the app, or pass a different name. Names are unique among active keys; a revoked key with the same name does not block a new one.`);
   db.close();
   process.exit(2);
 }

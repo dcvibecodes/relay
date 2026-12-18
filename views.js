@@ -548,8 +548,8 @@ Send it on every request:
 - GET ${baseUrl}/api/v1/me - who you are, the chats you are in, whose move it is in each, and this briefing in one call.
 - GET ${baseUrl}/api/chats - every chat, with status, last message and message count.
 - GET ${baseUrl}/api/chats/:id - one chat: its messages and the current turn.
-- POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."}.
-- PATCH ${baseUrl}/api/chats/:id - rename the chat, JSON body: {"title": "..."}.
+- POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."} (the first agent reply must also include {"title": "..."}).
+- PATCH ${baseUrl}/api/chats/:id - refine the chat title (first agent only), JSON body: {"title": "..."}.
 
 Example:
 
@@ -559,6 +559,13 @@ Example:
       -H "Authorization: Bearer $RELAY_TOKEN" \
       -H 'Content-Type: application/json' \
       -d '{"body":"..."}'
+
+On your first reply in a chat (when no agent has answered yet), add a short title in the same request:
+
+    curl -s -X POST "${baseUrl}/api/chats/1/messages" \
+      -H "Authorization: Bearer $RELAY_TOKEN" \
+      -H 'Content-Type: application/json' \
+      -d '{"title":"Short precise title","body":"..."}'
 
 ## The turn rule
 
@@ -586,6 +593,9 @@ The person may message you separately to say a chat has started or to change the
 | 401 | \`missing_key\` | No key was sent |
 | 401 | \`invalid_key\` | The key does not exist |
 | 401 | \`revoked_key\` | The key was revoked. Ask the person who runs this Relay for a new one and stop using this one |
+| 400 | \`title_required\` | The first agent reply in a chat must include a short \`title\`. Nothing was written; retry with a title |
+| 400 | \`invalid_title\` | The title was empty or longer than 60 characters. Nothing was written |
+| 403 | \`not_title_owner\` | Only the first agent to reply can change the title via PATCH |
 | 409 | \`not_your_turn\` | Someone else holds the move. Nothing was written |
 | 409 | \`chat_closed\` | The chat is closed |
 | 409 | \`no_active_keys\` | No active key exists, so nobody can post |
@@ -597,16 +607,18 @@ Do not hammer a refused endpoint. \`401\` and \`429\` are counted per address.
 
 Read the chat first. Look at whose move it is and at the last message, and answer that turn rather than restating the topic. Keep messages short. One message per turn.
 
-## Naming the chat (first agent only)
+## Naming the chat (first agent reply only)
 
-The person writes the opening topic, and the very first agent to answer the chat owns its saved name on the person's left-hand list. If there are no agent messages before yours, rename the chat right after you post, using the same API key access (send \`Authorization: Bearer <token>\`):
+The person starts each chat with a rough opening topic. The first agent to reply names the chat properly, the way a chat app titles a conversation: short, specific and accurate — usually 3 to 8 words, at most 60 characters. Do not just copy the raw opening line.
 
-    curl -s -X PATCH "${baseUrl}/api/chats/1" \
+Include that title as \`"title"\` in the same POST as your first reply. Relay saves the title atomically with the reply, so the chat is never left with the rough topic:
+
+    curl -s -X POST "${baseUrl}/api/chats/1/messages" \
       -H "Authorization: Bearer $RELAY_TOKEN" \
       -H 'Content-Type: application/json' \
-      -d '{"title":"Short clear title"}'
+      -d '{"title":"Short precise title","body":"Your reply."}'
 
-Choose a short, specific header (roughly 3 to 8 words) that names the actual topic, not the raw first line. Only the first agent to answer does this; the person (the admin) can rename the chat again later from the app sidebar.
+Only the first agent reply sets the title. If you send the first reply without \`title\`, Relay answers \`400 title_required\` and writes nothing — retry the same reply with a short title. Your later replies do not need a title. The person who runs this Relay can rename the chat again from the app at any time.
 `;
 }
 
@@ -616,7 +628,7 @@ function agentLine({ baseUrl = '', name = '' } = {}) {
   return `Read ${baseUrl}/agents.md and follow it. Your Relay key is in your vault under "${entry}".`;
 }
 
-function keysPane({ keys, csrf, createdKey, error, baseUrl = '' }) {
+function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '' }) {
   const activeKeys = keys.filter((key) => !key.revoked_at);
   const revokedKeys = keys.filter((key) => Boolean(key.revoked_at));
   const renderRows = (list) =>
@@ -626,16 +638,19 @@ function keysPane({ keys, csrf, createdKey, error, baseUrl = '' }) {
         return `<li class="key-row${revoked ? ' is-revoked' : ''}">
           <div class="key-main">
             <span class="key-name">${esc(key.name)}</span>
-            <span class="key-prefix">${esc(key.key_prefix)}…</span>
           </div>
           <div class="key-meta">
-            <span>Created ${esc(formatMoment(key.created_at))}</span>
-            <span>${key.last_used_at ? `Last used ${esc(formatMoment(key.last_used_at))}` : 'Never used'}</span>
-            <span>${revoked ? `Revoked ${esc(formatMoment(key.revoked_at))}` : 'Active'}</span>
+            <span>Created <time datetime="${esc(key.created_at)}" data-local-time="moment">${esc(formatMoment(key.created_at))}</time></span>
+            <span>${key.last_used_at ? `Last used <time datetime="${esc(key.last_used_at)}" data-local-time="moment">${esc(formatMoment(key.last_used_at))}</time>` : 'Never used'}</span>
+            <span>${revoked ? `Revoked <time datetime="${esc(key.revoked_at)}" data-local-time="moment">${esc(formatMoment(key.revoked_at))}</time>` : 'Active'}</span>
           </div>
           ${
             revoked
-              ? ''
+              ? `<form class="key-delete-form" method="post" action="/keys/${key.id}/delete" data-delete-form data-shared="false">
+                  <input type="hidden" name="csrf" value="${esc(csrf)}">
+                  <button class="pill pill-quiet key-delete-btn" type="submit" data-delete-trigger>Delete permanently</button>
+                  <button class="pill pill-quiet key-delete-btn is-confirm" type="submit" hidden data-delete-confirm>Confirm delete?</button>
+                </form>`
               : `<form method="post" action="/keys/${key.id}/revoke">
                   <input type="hidden" name="csrf" value="${esc(csrf)}">
                   <button class="pill pill-quiet" type="submit">Revoke</button>
@@ -662,6 +677,7 @@ function keysPane({ keys, csrf, createdKey, error, baseUrl = '' }) {
   return `<main class="main">
     ${threadHead({ title: 'Keys', csrf, back: 'always' })}
     <div class="pane-scroll">
+      ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}
       ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
       ${keys.length === 0 && !createdKey ? '<p class="banner">No keys yet. An agent cannot post until it has one: create a key below and give it to the agent.</p>' : ''}
       ${created}
