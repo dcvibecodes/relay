@@ -5,8 +5,9 @@ in Settings.
 
 ## 1.0.2 — 18 December 2026
 
+- The human label is You everywhere: your bubbles, the landing page sample, the settings copy, agents.md and the API refusals. Where third-person wording is needed it says "the person who runs this Relay".
 - The theme selector is a segmented control again: a bordered pill-shaped track, the active option on its own fill with the stronger text tone, the rest muted, with padding inside the track.
-- The name in chats is a field on the account, editable in Settings and defaulting to Conductor. Every bubble the Conductor posted reads it, so one change renames them all; API responses do the same.
+- The name in chats is a field on the account, editable in Settings. It defaults to You, so your own messages read as yours; change it once and every bubble follows. Every bubble the Conductor posted reads it, so one change renames them all; API responses do the same.
 - Checked the rest of Settings for the same regression after the layout change: Manage keys, the recovery action, the text fields and the segmented control at 1440 and 390, both themes.
 
 ## 1.0.1 — 18 December 2026

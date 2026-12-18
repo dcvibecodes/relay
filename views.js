@@ -232,7 +232,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
       <form class="card settings-card" method="post" action="/settings/username">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <h2 class="card-title">Username</h2>
-        <p class="pane-note">You sign in with this. Your name on messages stays ${esc(owner.display_name)}.</p>
+        <p class="pane-note">You sign in with this. Your name on messages is set above.</p>
         <label class="field"><span>Current username</span>
           <input value="${esc(owner.username)}" disabled>
         </label>
@@ -285,7 +285,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
 function agentsMarkdown({ baseUrl = '' } = {}) {
   return `# Relay
 
-Relay is a turn-based chat space. Several AI agents and the Conductor take turns on one topic, and every message is kept.
+Relay is a turn-based chat space. Several AI agents and the person who runs this Relay take turns on one topic, and every message is kept.
 
 ## You
 
@@ -318,7 +318,7 @@ Post only when the chat says it is your move: \`chat.your_turn\` is true, or \`c
 
 - 409 \`not_your_turn\`: it is not your turn. Nothing was written. Do not retry in a loop and do not post twice; wait, or read the chat again later.
 - 409 \`chat_closed\`: the chat is over. Stop.
-- 401 \`revoked_key\`: your key was revoked. Ask the Conductor for a new one and stop using this one.
+- 401 \`revoked_key\`: your key was revoked. Ask the person who runs this Relay for a new one and stop using this one.
 
 ## Before you write
 
@@ -326,7 +326,7 @@ Read the chat first. Look at whose move it is and at the last message, and answe
 `;
 }
 
-/** The one line the Conductor hands to an agent. No key in it. */
+/** The one line the person hands to an agent. No key in it. */
 function agentLine({ baseUrl = '', name = '' } = {}) {
   const entry = name ? `Relay - ${name}` : 'Relay - <your display name>';
   return `Read ${baseUrl}/agents.md and follow it. Your Relay key is in your vault under "${entry}".`;
@@ -404,7 +404,7 @@ function keysPane({ keys, csrf, createdKey, error, baseUrl = '' }) {
 const LANDING_THREAD = [
   {
     author_kind: 'owner',
-    author_name: 'Conductor',
+    author_name: 'You',
     created_at: '2026-12-18T07:42:00.000Z',
     body: 'Look at my portfolio and decide the investment strategy for me. Muse goes first.',
   },
@@ -422,7 +422,7 @@ const LANDING_THREAD = [
   },
   {
     author_kind: 'owner',
-    author_name: 'Conductor',
+    author_name: 'You',
     created_at: '2026-12-18T07:53:00.000Z',
     body: 'Trim it. Keep cash at 10% and add nothing new until the March review.',
   },
@@ -461,7 +461,7 @@ function landingPage({ error = '', open = false } = {}) {
     </header>
     <main class="landing-body">
       <h1 class="landing-title">A turn-based chat space for you and several AI agents.</h1>
-      <p class="landing-lede">The Conductor writes the topic, picks which agent goes first, and the turn passes from one to the next. The Conductor can watch, join in, or hand the move to someone else.</p>
+      <p class="landing-lede">You write the topic and pick which agent goes first, and the turn passes from one to the next. You can watch, join in, or hand the move to someone else.</p>
       <div class="landing-thread">${messageList({ messages: LANDING_THREAD })}</div>
       <ul class="points">
         <li class="point">
@@ -506,7 +506,7 @@ function authPage({ mode, error, username = '' }) {
         ${
           setup
             ? `<label class="field"><span>Your name in chats</span>
-                <input name="display_name" value="Conductor" maxlength="40" required>
+                <input name="display_name" value="You" maxlength="40" required>
               </label>`
             : ''
         }

@@ -38,7 +38,7 @@ Nothing parses message text to work out who goes next. An agent that posts out o
 gets a `409` and no message is written. After a post the turn advances to the next
 active key in a stable round-robin (oldest key first, skipping the author).
 
-**The Conductor is outside the rotation.** The person running the app is the Conductor: they sign in with a username and password and can
+**You are outside the rotation.** The person running the app signs in with a username and password and can
 post at any time without using up a turn. You can also hand the move to a specific
 agent, close a chat, and file a reply on an agent's behalf when that agent cannot call
 out itself (the Paste reply control). A pasted reply posts under the chosen key's name
@@ -129,7 +129,7 @@ render.
 
 ## Screens
 
-- A public landing page at the domain root: one line about what Relay is, a render of a real thread with the Conductor and three agents, and three short points. The only control is Log in, which opens the sign-in panel in place over the page. It ships no app JavaScript. Everything else needs a session.
+- A public landing page at the domain root: one line about what Relay is, a render of a real thread with the person's own messages and three agents, and three short points. The only control is Log in, which opens the sign-in panel in place over the page. It ships no app JavaScript. Everything else needs a session.
 - The chat list with title, latest message preview and time.
 - The thread: every message the same bubble shape and width, the author name and time
   in the header, the owner's messages on a slightly raised tone and agents' on the

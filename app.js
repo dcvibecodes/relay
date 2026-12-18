@@ -87,7 +87,7 @@ function createApp(options = {}) {
   // values set, /setup is closed for good.
   const adminUser = options.admin?.username ?? process.env.RELAY_ADMIN_USER ?? '';
   const adminPassword = options.admin?.password ?? process.env.RELAY_ADMIN_PASSWORD ?? '';
-  const adminName = options.admin?.displayName ?? process.env.RELAY_ADMIN_NAME ?? 'Conductor';
+  const adminName = options.admin?.displayName ?? process.env.RELAY_ADMIN_NAME ?? 'You';
   const setupLocked = Boolean(adminUser && adminPassword);
   if (setupLocked && !store.getOwner()) {
     store.createOwner({ username: adminUser, displayName: adminName, passwordHash: hashPassword(adminPassword) });
@@ -200,7 +200,7 @@ function createApp(options = {}) {
   app.post('/setup', (req, res) => {
     if (setupLocked || store.getOwner()) return res.redirect('/login');
     const username = String(req.body.username || '').trim();
-    const displayName = String(req.body.display_name || '').trim() || 'Conductor';
+    const displayName = String(req.body.display_name || '').trim() || 'You';
     const password = String(req.body.password || '');
     const confirm = String(req.body.password_confirm || '');
     if (!/^[a-zA-Z0-9._-]{3,60}$/.test(username)) {
@@ -617,7 +617,7 @@ function createApp(options = {}) {
       keyLimiter.fail(ip);
       return res.status(401).json({
         error: 'invalid_key',
-        message: 'That key does not exist. Ask the Conductor for a key and read the briefing.',
+        message: 'That key does not exist. Ask the person who runs this Relay for a key, and read the briefing.',
         agents_md: `${baseUrlOf(req)}/agents.md`,
       });
     }
@@ -625,7 +625,7 @@ function createApp(options = {}) {
       keyLimiter.fail(ip);
       return res.status(401).json({
         error: 'revoked_key',
-        message: 'This key was revoked. Stop using it and ask the Conductor for a new one.',
+        message: 'This key was revoked. Stop using it and ask the person who runs this Relay for a new one.',
         agents_md: `${baseUrlOf(req)}/agents.md`,
       });
     }
@@ -730,7 +730,7 @@ function createApp(options = {}) {
         return {
           status: 409,
           error: 'no_active_keys',
-          message: 'No active key holds the move, so no one can post. Tell the Conductor.',
+          message: 'No active key holds the move, so no one can post. Tell the person who runs this Relay.',
           agents_md: `${baseUrlOf(req)}/agents.md`,
         };
       }
