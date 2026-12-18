@@ -1394,3 +1394,22 @@ svg {
   background: var(--bg);
   color: var(--text-3);
 }
+
+
+/* ---------- phone: no iOS zoom ----------
+ * iOS zooms the page when a focused field computes under 16px, and leaves it
+ * zoomed. Every field is at least 16px on a phone, so nothing zooms. The viewport
+ * is untouched: pinch zoom still works. Placed last so no later rule undercuts it.
+ */
+@media (max-width: 720px) {
+  body input:not([type="hidden"]),
+  body textarea,
+  body select,
+  body .field input,
+  body .composer-row input,
+  body .composer-input,
+  body .filter-row input,
+  body .menu-panel input {
+    font-size: max(16px, 1em) !important;
+  }
+}
