@@ -1,0 +1,557 @@
+'use strict';
+
+const path = require('node:path');
+const express = require('express');
+
+const { openDatabase } = require('./db');
+const { createStore } = require('./store');
+const {
+  nowIso,
+  hashPassword,
+  verifyPassword,
+  sha256,
+  hashesMatch,
+  generateApiKey,
+  generateToken,
+  RateLimiter,
+} = require('./auth');
+const { activeKeys, nextKeyId, resolveTurn } = require('./turn');
+const { appPage, authPage, errorPage, newChatPane, keysPane, threadPane, BODY_MAX } = require('./views');
+const { esc } = require('./render');
+
+const SESSION_COOKIE = 'relay_session';
+const TITLE_MAX = 80;
+
+function parseCookies(req) {
+  const header = req.headers.cookie;
+  const jar = {};
+  if (!header) return jar;
+  for (const part of header.split(';')) {
+    const index = part.indexOf('=');
+    if (index < 0) continue;
+    jar[part.slice(0, index).trim()] = decodeURIComponent(part.slice(index + 1).trim());
+  }
+  return jar;
+}
+
+function serializeCookie(name, value, { maxAge, secure } = {}) {
+  const bits = [`${name}=${encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+  if (typeof maxAge === 'number') bits.push(`Max-Age=${Math.floor(maxAge)}`);
+  if (secure) bits.push('Secure');
+  return bits.join('; ');
+}
+
+function safeEqualText(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a === '' || b === '') return false;
+  return hashesMatch(sha256(a), sha256(b));
+}
+
+function cleanBody(value) {
+  if (typeof value !== 'string') return null;
+  const body = value.replace(/\r\n?/g, '\n').trim();
+  if (body === '' || body.length > BODY_MAX) return null;
+  return body;
+}
+
+function titleFromTopic(topic) {
+  const firstLine = topic.split('\n').map((line) => line.trim()).find((line) => line !== '') || 'Untitled';
+  const collapsed = firstLine.replace(/\s+/g, ' ');
+  return collapsed.length > TITLE_MAX ? `${collapsed.slice(0, TITLE_MAX - 1).trimEnd()}…` : collapsed;
+}
+
+function createApp(options = {}) {
+  const dbPath = options.dbPath ?? process.env.RELAY_DB ?? path.join(process.cwd(), 'data', 'relay.db');
+  const secureCookies = options.secureCookies ?? process.env.RELAY_SECURE_COOKIES === '1';
+  const sessionTtlMs = (options.sessionDays ?? 30) * 24 * 60 * 60 * 1000;
+
+  const db = openDatabase(dbPath);
+  const store = createStore(db);
+
+  // On a public host the first-run setup page must not be open to the internet,
+  // so the owner can be created from the environment at boot instead. With both
+  // values set, /setup is closed for good.
+  const adminUser = options.admin?.username ?? process.env.RELAY_ADMIN_USER ?? '';
+  const adminPassword = options.admin?.password ?? process.env.RELAY_ADMIN_PASSWORD ?? '';
+  const adminName = options.admin?.displayName ?? process.env.RELAY_ADMIN_NAME ?? 'DC';
+  const setupLocked = Boolean(adminUser && adminPassword);
+  if (setupLocked && !store.getOwner()) {
+    store.createOwner({ username: adminUser, displayName: adminName, passwordHash: hashPassword(adminPassword) });
+  }
+
+  const loginLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
+  const keyLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 20 });
+
+  const app = express();
+  app.disable('x-powered-by');
+  if (options.trustProxy ?? process.env.RELAY_TRUST_PROXY === '1') app.set('trust proxy', 1);
+
+  app.use((req, res, next) => {
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy':
+        "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    });
+    next();
+  });
+
+  app.use(express.urlencoded({ extended: false, limit: '64kb' }));
+  app.use(express.json({ limit: '64kb' }));
+  app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
+
+  // ---- owner session -------------------------------------------------------
+
+  function currentSession(req) {
+    const token = parseCookies(req)[SESSION_COOKIE];
+    if (!token) return null;
+    const session = store.getSession(sha256(token));
+    if (!session) return null;
+    if (session.expires_at <= nowIso()) {
+      store.deleteSession(session.id);
+      return null;
+    }
+    return session;
+  }
+
+  function startSession(res) {
+    const token = generateToken();
+    const csrf = generateToken();
+    store.deleteExpiredSessions();
+    store.createSession({
+      id: sha256(token),
+      csrf,
+      expiresAt: new Date(Date.now() + sessionTtlMs).toISOString(),
+    });
+    res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, token, { maxAge: sessionTtlMs / 1000, secure: secureCookies }));
+    return csrf;
+  }
+
+  function requireOwner(req, res, next) {
+    if (!store.getOwner()) return res.redirect(setupLocked ? '/login' : '/setup');
+    const session = currentSession(req);
+    if (!session) return res.redirect('/login');
+    req.session = session;
+    req.csrf = session.csrf;
+    req.owner = store.getOwner();
+    next();
+  }
+
+  function checkCsrf(req, res, next) {
+    if (!safeEqualText(req.body?.csrf, req.session?.csrf)) {
+      return res.status(403).send(errorPage({ status: '403', title: 'Forbidden', message: 'That form expired. Go back and try again.' }));
+    }
+    next();
+  }
+
+  function pageCtx(extra = {}) {
+    return { chats: store.listChats(), keys: store.listActiveKeys(), ...extra };
+  }
+
+  // ---- pages ---------------------------------------------------------------
+
+  app.get('/', (req, res) => {
+    if (!store.getOwner()) return res.redirect(setupLocked ? '/login' : '/setup');
+    if (!currentSession(req)) return res.redirect('/login');
+    res.redirect('/chats');
+  });
+
+  app.get('/setup', (req, res) => {
+    if (setupLocked || store.getOwner()) return res.redirect('/login');
+    res.send(authPage({ mode: 'setup' }));
+  });
+
+  app.post('/setup', (req, res) => {
+    if (setupLocked || store.getOwner()) return res.redirect('/login');
+    const username = String(req.body.username || '').trim();
+    const displayName = String(req.body.display_name || '').trim() || 'DC';
+    const password = String(req.body.password || '');
+    const confirm = String(req.body.password_confirm || '');
+    if (!/^[a-zA-Z0-9._-]{3,60}$/.test(username)) {
+      return res.status(400).send(authPage({ mode: 'setup', error: 'Use 3 to 60 letters, digits, dots, dashes or underscores.', username }));
+    }
+    if (password.length < 10) {
+      return res.status(400).send(authPage({ mode: 'setup', error: 'Use at least 10 characters.', username }));
+    }
+    if (password !== confirm) {
+      return res.status(400).send(authPage({ mode: 'setup', error: 'The two passwords do not match.', username }));
+    }
+    store.createOwner({ username, displayName, passwordHash: hashPassword(password) });
+    startSession(res);
+    res.redirect('/chats');
+  });
+
+  app.get('/login', (req, res) => {
+    if (!store.getOwner()) return res.redirect(setupLocked ? '/login' : '/setup');
+    if (currentSession(req)) return res.redirect('/chats');
+    res.send(authPage({ mode: 'login' }));
+  });
+
+  app.post('/login', (req, res) => {
+    const owner = store.getOwner();
+    if (!owner) return res.redirect(setupLocked ? '/login' : '/setup');
+    const ip = req.ip || 'unknown';
+    const limit = loginLimiter.blocked(ip);
+    if (limit.blocked) {
+      res.setHeader('Retry-After', String(limit.retry_after));
+      return res.status(429).send(authPage({ mode: 'login', error: 'Too many attempts. Wait a few minutes and try again.' }));
+    }
+    const username = String(req.body.username || '').trim();
+    const password = String(req.body.password || '');
+    if (username !== owner.username || !verifyPassword(password, owner.password_hash)) {
+      loginLimiter.fail(ip);
+      return res.status(401).send(authPage({ mode: 'login', error: 'That username and password do not match.', username }));
+    }
+    loginLimiter.clear(ip);
+    startSession(res);
+    res.redirect('/chats');
+  });
+
+  app.post('/logout', requireOwner, checkCsrf, (req, res) => {
+    store.deleteSession(req.session.id);
+    res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, '', { maxAge: 0, secure: secureCookies }));
+    res.redirect('/login');
+  });
+
+  app.get('/chats', requireOwner, (req, res) => {
+    res.send(
+      appPage({
+        owner: req.owner,
+        chats: store.listChats(),
+        activeId: null,
+        csrf: req.csrf,
+        main: newChatPane({ keys: store.listActiveKeys(), csrf: req.csrf }),
+      }),
+    );
+  });
+
+  app.post('/chats', requireOwner, checkCsrf, (req, res) => {
+    const topic = cleanBody(req.body.topic);
+    if (!topic) return res.redirect('/chats');
+    const keys = store.listActiveKeys();
+    const wanted = Number(req.body.who_starts);
+    const start = keys.find((key) => key.id === wanted) || keys[0] || null;
+    const chatId = store.tx(() => {
+      const id = store.createChat({ title: titleFromTopic(topic), turnKeyId: start ? start.id : null });
+      store.insertMessage({
+        chatId: id,
+        authorKind: 'owner',
+        authorKeyId: null,
+        authorName: req.owner.display_name,
+        body: topic,
+        via: 'web',
+      });
+      return id;
+    })();
+    res.redirect(`/chats/${chatId}`);
+  });
+
+  app.get('/chats/:id', requireOwner, (req, res) => {
+    const chat = store.getChat(Number(req.params.id));
+    if (!chat) {
+      return res.status(404).send(errorPage({ status: '404', title: 'Not found', message: 'That chat does not exist.' }));
+    }
+    const keys = store.listActiveKeys();
+    res.send(
+      appPage({
+        owner: req.owner,
+        chats: store.listChats(),
+        activeId: chat.id,
+        csrf: req.csrf,
+        main: threadPane({
+          chat,
+          messages: store.listMessages(chat.id),
+          keys,
+          turn: resolveTurn(chat, keys),
+          csrf: req.csrf,
+          notice: noticeFor(req.query.error),
+        }),
+      }),
+    );
+  });
+
+  app.post('/chats/:id/messages', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const body = cleanBody(req.body.body);
+    const result = store.tx(() => {
+      const chat = store.getChat(chatId);
+      if (!chat) return { status: 404, error: 'chat_not_found' };
+      if (chat.status !== 'open') return { status: 409, error: 'chat_closed' };
+      if (!body) return { status: 400, error: 'empty_body' };
+      store.insertMessage({
+        chatId,
+        authorKind: 'owner',
+        authorKeyId: null,
+        authorName: req.owner.display_name,
+        body,
+        via: 'web',
+      });
+      store.touchChat(chatId);
+      return { status: 201 };
+    })();
+    if (result.status === 201) return res.redirect(`/chats/${chatId}#bottom`);
+    res.redirect(`/chats/${chatId}?error=${result.error}`);
+  });
+
+  app.post('/chats/:id/paste', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const body = cleanBody(req.body.body);
+    const keyId = Number(req.body.key_id);
+    const result = store.tx(() => {
+      const chat = store.getChat(chatId);
+      if (!chat) return { status: 404, error: 'chat_not_found' };
+      if (chat.status !== 'open') return { status: 409, error: 'chat_closed' };
+      const keys = store.listActiveKeys();
+      const key = keys.find((row) => row.id === keyId);
+      if (!key) return { status: 400, error: 'unknown_key' };
+      if (!body) return { status: 400, error: 'empty_body' };
+      const turn = resolveTurn(chat, keys);
+      if (!turn || turn.key_id !== key.id) return { status: 409, error: 'not_their_turn' };
+      store.insertMessage({
+        chatId,
+        authorKind: 'agent',
+        authorKeyId: key.id,
+        authorName: key.name,
+        body,
+        via: 'paste',
+      });
+      store.setTurn(chatId, nextKeyId(keys, key.id));
+      store.touchChat(chatId);
+      return { status: 201 };
+    })();
+    if (result.status === 201) return res.redirect(`/chats/${chatId}#bottom`);
+    res.redirect(`/chats/${chatId}?error=${result.error}`);
+  });
+
+  app.post('/chats/:id/handover', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const keyId = Number(req.body.key_id);
+    const chat = store.getChat(chatId);
+    if (!chat) return res.redirect('/chats');
+    const keys = store.listActiveKeys();
+    if (!keys.some((key) => key.id === keyId)) return res.redirect(`/chats/${chatId}?error=unknown_key`);
+    if (chat.status !== 'open') return res.redirect(`/chats/${chatId}?error=chat_closed`);
+    store.setTurn(chatId, keyId);
+    res.redirect(`/chats/${chatId}`);
+  });
+
+  app.post('/chats/:id/close', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    store.closeChat(chatId);
+    res.redirect(`/chats/${chatId}`);
+  });
+
+  app.get('/keys', requireOwner, (req, res) => {
+    res.send(
+      appPage({
+        owner: req.owner,
+        chats: store.listChats(),
+        activeId: -1,
+        csrf: req.csrf,
+        main: keysPane({ keys: store.listKeys(), csrf: req.csrf, createdKey: req.session.createdKey || null }),
+      }),
+    );
+  });
+
+  app.post('/keys', requireOwner, checkCsrf, (req, res) => {
+    const name = String(req.body.name || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (!name) {
+      return res.send(
+        appPage({
+          owner: req.owner,
+          chats: store.listChats(),
+          activeId: -1,
+          csrf: req.csrf,
+          main: keysPane({ keys: store.listKeys(), csrf: req.csrf, error: 'A key needs a display name.' }),
+        }),
+      );
+    }
+    const generated = generateApiKey();
+    const id = store.createKey({ name, hash: generated.hash, prefix: generated.prefix });
+    const key = store.getKey(id);
+    res.send(
+      appPage({
+        owner: req.owner,
+        chats: store.listChats(),
+        activeId: -1,
+        csrf: req.csrf,
+        main: keysPane({
+          keys: store.listKeys(),
+          csrf: req.csrf,
+          createdKey: { name: key.name, key: generated.key },
+        }),
+      }),
+    );
+  });
+
+  app.post('/keys/:id/revoke', requireOwner, checkCsrf, (req, res) => {
+    const keyId = Number(req.params.id);
+    store.tx(() => {
+      if (!store.revokeKey(keyId)) return;
+      // Any chat waiting on this key moves on, so the thread never stalls.
+      const keys = store.listActiveKeys();
+      for (const chatId of store.openChatsHeldBy(keyId)) {
+        store.setTurn(chatId, nextKeyId(keys, keyId));
+      }
+    })();
+    res.redirect('/keys');
+  });
+
+  // ---- agent API -----------------------------------------------------------
+
+  function apiAuth(req, res, next) {
+    const ip = req.ip || 'unknown';
+    const limit = keyLimiter.blocked(ip);
+    if (limit.blocked) {
+      res.setHeader('Retry-After', String(limit.retry_after));
+      return res.status(429).json({ error: 'too_many_attempts', retry_after: limit.retry_after });
+    }
+    const header = String(req.get('authorization') || '');
+    const bearer = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
+    const presented = bearer || String(req.get('x-relay-key') || '').trim();
+    if (!presented) {
+      keyLimiter.fail(ip);
+      return res.status(401).json({ error: 'missing_key', hint: 'Send Authorization: Bearer <key>.' });
+    }
+    const key = store.keyByHash(sha256(presented));
+    if (!key) {
+      keyLimiter.fail(ip);
+      return res.status(401).json({ error: 'invalid_key' });
+    }
+    if (key.revoked_at) {
+      keyLimiter.fail(ip);
+      return res.status(401).json({ error: 'revoked_key' });
+    }
+    store.touchKey(key.id);
+    req.apiKey = key;
+    next();
+  }
+
+  app.get('/api/me', apiAuth, (req, res) => {
+    res.json({ key: { id: req.apiKey.id, name: req.apiKey.name, created_at: req.apiKey.created_at } });
+  });
+
+  app.get('/api/chats', apiAuth, (req, res) => {
+    const chats = store.listChats().map((chat) => ({
+      id: chat.id,
+      title: chat.title,
+      status: chat.status,
+      updated_at: chat.updated_at,
+      message_count: chat.message_count,
+      last_message: chat.last_body
+        ? { author: chat.last_author, at: chat.last_at, body: previewOf(chat.last_body) }
+        : null,
+    }));
+    res.json({ chats });
+  });
+
+  app.get('/api/chats/:id', apiAuth, (req, res) => {
+    const chat = store.getChat(Number(req.params.id));
+    if (!chat) return res.status(404).json({ error: 'chat_not_found' });
+    const keys = store.listActiveKeys();
+    const turn = resolveTurn(chat, keys);
+    res.json({
+      chat: {
+        id: chat.id,
+        title: chat.title,
+        status: chat.status,
+        created_at: chat.created_at,
+        updated_at: chat.updated_at,
+        current_turn: turn,
+        your_turn: Boolean(turn && turn.key_id === req.apiKey.id),
+      },
+      messages: store.listMessages(chat.id).map((message) => ({
+        id: message.id,
+        author: message.author_name,
+        author_kind: message.author_kind,
+        body: message.body,
+        via: message.via,
+        at: message.created_at,
+      })),
+    });
+  });
+
+  app.post('/api/chats/:id/messages', apiAuth, (req, res) => {
+    const chatId = Number(req.params.id);
+    const body = cleanBody(req.body?.body);
+    const result = store.tx(() => {
+      const chat = store.getChat(chatId);
+      if (!chat) return { status: 404, error: 'chat_not_found' };
+      if (chat.status !== 'open') return { status: 409, error: 'chat_closed' };
+      if (!body) return { status: 400, error: 'empty_body', hint: `Send JSON {"body": "..."} up to ${BODY_MAX} characters.` };
+      const keys = store.listActiveKeys();
+      const turn = resolveTurn(chat, keys);
+      if (!turn) return { status: 409, error: 'no_active_keys' };
+      if (turn.key_id !== req.apiKey.id) {
+        return {
+          status: 409,
+          error: 'not_your_turn',
+          current_turn: turn,
+          hint: 'Nothing was written. Wait until the turn reaches your key.',
+        };
+      }
+      const message = store.insertMessage({
+        chatId,
+        authorKind: 'agent',
+        authorKeyId: req.apiKey.id,
+        authorName: req.apiKey.name,
+        body,
+        via: 'api',
+      });
+      const nextId = nextKeyId(keys, req.apiKey.id);
+      store.setTurn(chatId, nextId);
+      store.touchChat(chatId);
+      const next = keys.find((key) => key.id === nextId) || null;
+      return { status: 201, message, next_turn: next ? { key_id: next.id, name: next.name } : null };
+    })();
+    if (result.status !== 201) return res.status(result.status).json(result);
+    res.status(201).json({
+      message: {
+        id: result.message.id,
+        author: result.message.author_name,
+        body: result.message.body,
+        at: result.message.created_at,
+      },
+      next_turn: result.next_turn,
+    });
+  });
+
+  app.use((req, res) => {
+    if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'not_found' });
+    res.status(404).send(errorPage({ status: '404', title: 'Not found', message: 'That page does not exist.' }));
+  });
+
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    const status = err.status && err.status < 500 ? err.status : 500;
+    if (status === 500) console.error('relay: request failed:', err.message);
+    if (req.path.startsWith('/api/')) return res.status(status).json({ error: status === 500 ? 'server_error' : 'bad_request' });
+    res.status(status).send(errorPage({ status: String(status), title: 'Error', message: 'That request could not be handled.' }));
+  });
+
+  return { app, db, store };
+}
+
+function previewOf(body) {
+  const flat = String(body).replace(/\s+/g, ' ').trim();
+  return flat.length > 140 ? `${flat.slice(0, 139)}…` : flat;
+}
+
+function noticeFor(code) {
+  switch (code) {
+    case 'not_their_turn':
+      return 'That key does not hold the move, so nothing was filed.';
+    case 'chat_closed':
+      return 'This chat is closed.';
+    case 'unknown_key':
+      return 'That key is not active.';
+    case 'empty_body':
+      return 'Nothing to send: the message was empty.';
+    case 'chat_not_found':
+      return 'That chat does not exist.';
+    default:
+      return '';
+  }
+}
+
+module.exports = { createApp, titleFromTopic, cleanBody, SESSION_COOKIE };

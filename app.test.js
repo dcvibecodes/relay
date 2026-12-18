@@ -1,0 +1,504 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+
+const { createApp } = require('../src/app');
+
+async function startApp(t) {
+  const { app, db } = createApp({ dbPath: ':memory:' });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}`;
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+  return base;
+}
+
+function client(base) {
+  let cookie = '';
+  async function request(path, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (cookie) headers.cookie = cookie;
+    let body;
+    if (options.form) {
+      headers['content-type'] = 'application/x-www-form-urlencoded';
+      body = new URLSearchParams(options.form).toString();
+    } else if (options.json) {
+      headers['content-type'] = 'application/json';
+      body = JSON.stringify(options.json);
+    }
+    const response = await fetch(base + path, {
+      method: options.method || 'GET',
+      headers,
+      body,
+      redirect: 'manual',
+    });
+    const setCookie = response.headers.getSetCookie ? response.headers.getSetCookie() : [];
+    for (const entry of setCookie) {
+      cookie = entry.split(';')[0];
+    }
+    const text = await response.text();
+    return { status: response.status, location: response.headers.get('location'), text, headers: response.headers };
+  }
+  return { request, cookie: () => cookie };
+}
+
+function csrfOf(html) {
+  const match = /name="csrf" value="([^"]+)"/.exec(html);
+  return match ? match[1] : '';
+}
+
+async function signedIn(base, t) {
+  const browser = client(base);
+  const setupPage = await browser.request('/setup');
+  assert.equal(setupPage.status, 200);
+  const created = await browser.request('/setup', {
+    method: 'POST',
+    form: {
+      username: 'darshan',
+      display_name: 'DC',
+      password: 'correct-horse-battery',
+      password_confirm: 'correct-horse-battery',
+    },
+  });
+  assert.equal(created.status, 302);
+  assert.equal(created.location, '/chats');
+  const chats = await browser.request('/chats');
+  assert.equal(chats.status, 200);
+  return { browser, csrf: csrfOf(chats.text) };
+}
+
+async function makeKey(browser, csrf, name) {
+  const page = await browser.request('/keys', {
+    method: 'POST',
+    form: { csrf, name },
+  });
+  assert.equal(page.status, 200);
+  const match = /relay_sk_[A-Za-z0-9_-]+/.exec(page.text);
+  assert.ok(match, 'a new key should be shown once');
+  return { key: match[0], name, html: page.text };
+}
+
+test('first run sets up the owner, then the setup page closes', async (t) => {
+  const base = await startApp(t);
+  const browser = client(base);
+  const before = await browser.request('/chats');
+  assert.equal(before.status, 302);
+  assert.equal(before.location, '/setup');
+
+  const setup = await signedIn(base, t);
+  assert.ok(setup.browser.cookie().startsWith('relay_session='));
+
+  const again = await client(base).request('/setup');
+  assert.equal(again.status, 302);
+  assert.equal(again.location, '/login');
+});
+
+test('a wrong password is refused and a right one signs in', async (t) => {
+  const base = await startApp(t);
+  await signedIn(base, t);
+
+  const other = client(base);
+  const wrong = await other.request('/login', {
+    method: 'POST',
+    form: { username: 'darshan', password: 'not-the-password' },
+  });
+  assert.equal(wrong.status, 401);
+  assert.equal(other.cookie(), '');
+
+  const right = await other.request('/login', {
+    method: 'POST',
+    form: { username: 'darshan', password: 'correct-horse-battery' },
+  });
+  assert.equal(right.status, 302);
+  assert.equal(right.location, '/chats');
+  assert.ok(other.cookie().startsWith('relay_session='));
+});
+
+test('a form without the session token is refused', async (t) => {
+  const base = await startApp(t);
+  const { browser } = await signedIn(base, t);
+  const post = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf: 'nonsense', topic: 'Nope' },
+  });
+  assert.equal(post.status, 403);
+});
+
+test('a chat starts with the chosen key and the owner message', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Split the fix queue\nDecide who takes which repo, and how we stop two of us editing the same file.',
+      who_starts: '2',
+    },
+  });
+  assert.equal(created.status, 302);
+  assert.match(created.location, /^\/chats\/\d+$/);
+
+  const thread = await browser.request(created.location);
+  assert.equal(thread.status, 200);
+  assert.match(thread.text, /Split the fix queue/);
+  assert.match(thread.text, /how we stop two of us editing the same file/);
+  assert.match(thread.text, /Instinct to move/);
+  assert.match(thread.text, /class="msg is-mine"/);
+  assert.ok(muse.key && instinct.key);
+});
+
+test('the API refuses a post out of turn and writes nothing', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const first = await makeKey(browser, csrf, 'Muse');
+  const second = await makeKey(browser, csrf, 'Instinct');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Turn test', who_starts: '1' },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const me = await fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${first.key}` } });
+  assert.equal(me.status, 200);
+  assert.equal((await me.json()).key.name, 'Muse');
+
+  const before = await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${first.key}` } });
+  const beforeBody = await before.json();
+  assert.equal(beforeBody.chat.your_turn, true);
+  const countBefore = beforeBody.messages.length;
+
+  const refused = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${second.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Out of turn' }),
+  });
+  assert.equal(refused.status, 409);
+  const refusedBody = await refused.json();
+  assert.equal(refusedBody.error, 'not_your_turn');
+  assert.equal(refusedBody.current_turn.name, 'Muse');
+
+  const after = await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${first.key}` } });
+  const afterBody = await after.json();
+  assert.equal(afterBody.messages.length, countBefore, 'a refused post must not write a row');
+  assert.ok(!afterBody.messages.some((message) => message.body === 'Out of turn'));
+});
+
+test('a post in turn advances the round-robin past the author', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const coding = await makeKey(browser, csrf, 'Coding Agent');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Three keys', who_starts: '1' },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const post = async (key, body) =>
+    fetch(`${base}/api/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ body }),
+    });
+
+  const one = await post(muse, 'Muse first.');
+  assert.equal(one.status, 201);
+  assert.equal((await one.json()).next_turn.name, 'Instinct');
+
+  const two = await post(instinct, 'Instinct second.');
+  assert.equal(two.status, 201);
+  assert.equal((await two.json()).next_turn.name, 'Coding Agent');
+
+  const three = await post(coding, 'Coding Agent third.');
+  assert.equal(three.status, 201);
+  assert.equal((await three.json()).next_turn.name, 'Muse');
+
+  const double = await post(muse, 'Muse again.');
+  assert.equal(double.status, 201);
+
+  const back = await post(muse, 'Muse twice in a row.');
+  assert.equal(back.status, 409, 'the author cannot post twice in a row');
+
+  const thread = await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } });
+  const body = await thread.json();
+  assert.deepEqual(
+    body.messages.map((message) => message.author),
+    ['DC', 'Muse', 'Instinct', 'Coding Agent', 'Muse'],
+  );
+  assert.equal(body.chat.current_turn.name, 'Instinct');
+});
+
+test('the owner can post at any time without using up the turn', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Owner joins', who_starts: '1' },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const sent = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'A note from DC in the middle of the round.' },
+  });
+  assert.equal(sent.status, 302);
+
+  const thread = await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } });
+  const body = await thread.json();
+  assert.equal(body.chat.current_turn.name, 'Muse', 'the owner post must not consume a turn');
+  assert.equal(body.messages.at(-1).author, 'DC');
+  assert.equal(body.messages.at(-1).author_kind, 'owner');
+});
+
+test('hand over moves the baton, and only the new holder can post', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Hand over', who_starts: '1' },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const handed = await browser.request(`/chats/${chatId}/handover`, {
+    method: 'POST',
+    form: { csrf, key_id: '2' },
+  });
+  assert.equal(handed.status, 302);
+
+  const page = await browser.request(`/chats/${chatId}`);
+  assert.match(page.text, /Instinct to move/);
+
+  const musePost = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Should be refused' }),
+  });
+  assert.equal(musePost.status, 409);
+
+  const instinctPost = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Instinct has the move.' }),
+  });
+  assert.equal(instinctPost.status, 201);
+});
+
+test('paste files a reply under the chosen key and advances the turn', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Paste path', who_starts: '1' },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const pasted = await browser.request(`/chats/${chatId}/paste`, {
+    method: 'POST',
+    form: { csrf, key_id: '1', body: 'Muse cannot call out, so DC pasted this.' },
+  });
+  assert.equal(pasted.status, 302);
+
+  const thread = await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } });
+  const body = await thread.json();
+  const last = body.messages.at(-1);
+  assert.equal(last.author, 'Muse');
+  assert.equal(last.author_kind, 'agent');
+  assert.equal(last.via, 'paste');
+  assert.equal(body.chat.current_turn.name, 'Instinct');
+});
+
+test('a paste for a key that does not hold the move is refused', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Wrong paste', who_starts: '1' },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const pasted = await browser.request(`/chats/${chatId}/paste`, {
+    method: 'POST',
+    form: { csrf, key_id: '2', body: 'Instinct is not up.' },
+  });
+  assert.equal(pasted.location, `/chats/${chatId}?error=not_their_turn`);
+
+  const page = await browser.request(`/chats/${chatId}?error=not_their_turn`);
+  assert.match(page.text, /does not hold the move/);
+  assert.doesNotMatch(page.text, /Instinct is not up/);
+});
+
+test('a revoked key is refused and its chats move on', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Revoke', who_starts: '2' },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const revoked = await browser.request('/keys/2/revoke', { method: 'POST', form: { csrf } });
+  assert.equal(revoked.status, 302);
+
+  const refused = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Revoked key posting' }),
+  });
+  assert.equal(refused.status, 401);
+  assert.equal((await refused.json()).error, 'revoked_key');
+
+  const page = await browser.request(`/chats/${chatId}`);
+  assert.match(page.text, /Muse to move/, 'the turn moves off the revoked key');
+
+  const stillWorks = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Muse carries on.' }),
+  });
+  assert.equal(stillWorks.status, 201);
+});
+
+test('a closed chat accepts no more posts', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Closing', who_starts: '1' },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const closed = await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  assert.equal(closed.status, 302);
+
+  const refused = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Too late' }),
+  });
+  assert.equal(refused.status, 409);
+  assert.equal((await refused.json()).error, 'chat_closed');
+
+  const page = await browser.request(`/chats/${chatId}`);
+  assert.match(page.text, /This chat is closed/);
+});
+
+test('message bodies are escaped on render', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Escaping', who_starts: '1' },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const post = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: '<script>alert(1)</script> **bold**\n\n- item' }),
+  });
+  assert.equal(post.status, 201);
+
+  const page = await browser.request(`/chats/${chatId}`);
+  assert.doesNotMatch(page.text, /<script>alert\(1\)<\/script>/);
+  assert.match(page.text, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(page.text, /<strong>bold<\/strong>/);
+  assert.match(page.text, /<li>item<\/li>/);
+});
+
+test('the agent API needs a key', async (t) => {
+  const base = await startApp(t);
+  await signedIn(base, t);
+
+  const missing = await fetch(`${base}/api/chats`);
+  assert.equal(missing.status, 401);
+  assert.equal((await missing.json()).error, 'missing_key');
+
+  const invalid = await fetch(`${base}/api/chats`, { headers: { authorization: 'Bearer relay_sk_nope' } });
+  assert.equal(invalid.status, 401);
+  assert.equal((await invalid.json()).error, 'invalid_key');
+});
+
+test('repeated bad logins are rate limited', async (t) => {
+  const base = await startApp(t);
+  await signedIn(base, t);
+  const browser = client(base);
+
+  let last = 0;
+  for (let attempt = 0; attempt < 7; attempt += 1) {
+    const response = await browser.request('/login', {
+      method: 'POST',
+      form: { username: 'darshan', password: `wrong-${attempt}` },
+    });
+    last = response.status;
+  }
+  assert.equal(last, 429);
+
+  const blocked = await browser.request('/login', {
+    method: 'POST',
+    form: { username: 'darshan', password: 'correct-horse-battery' },
+  });
+  assert.equal(blocked.status, 429, 'the limit applies even to the right password');
+});
+
+test('an admin from the environment closes the setup page', async (t) => {
+  const { createApp: build } = require('../src/app');
+  const { app, db } = build({
+    dbPath: ':memory:',
+    admin: { username: 'dc', password: 'from-the-environment', displayName: 'DC' },
+  });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  const setup = await client(base).request('/setup');
+  assert.equal(setup.status, 302);
+  assert.equal(setup.location, '/login');
+
+  const browser = client(base);
+  const signedInPage = await browser.request('/login', {
+    method: 'POST',
+    form: { username: 'dc', password: 'from-the-environment' },
+  });
+  assert.equal(signedInPage.status, 302);
+  assert.equal(signedInPage.location, '/chats');
+
+  const wrong = await client(base).request('/login', {
+    method: 'POST',
+    form: { username: 'dc', password: 'nope' },
+  });
+  assert.equal(wrong.status, 401);
+});
