@@ -1145,24 +1145,30 @@ svg {
 
   .composer-row {
     flex-wrap: wrap;
+    align-items: flex-end;
     justify-content: flex-end;
     gap: 8px;
   }
 
   .composer-input {
-    flex: 1 1 100%;
+    flex: 1 1 0;
+    min-width: 0;
     min-height: 44px;
   }
 
   .composer-row .pill-ghost {
-    margin-left: auto;
-    height: 36px;
+    order: 3;
+    flex: 0 0 100%;
+    justify-content: flex-end;
+    margin-left: 0;
+    height: 32px;
     padding: 0 8px;
   }
 
   .composer-row .pill-primary {
+    order: 2;
     margin-left: 0;
-    height: 36px;
+    height: 44px;
     padding: 0 20px;
   }
 

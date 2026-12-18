@@ -7,6 +7,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
 
+- **1.0.16** — On a phone the Send button sits beside the composer box; Paste reply sits on the line below.
 - **1.0.15** — The landing page links to GitHub as open source with download and install-instruction links.
 - **1.0.14** — Menu items (New chat, Keys, Settings, Close chat, Log out) show a small stroke SVG icon before their label.
 - **1.0.13** — The empty state uses the Relay three-bubble mark SVG instead of an empty outlined circle.
