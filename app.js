@@ -18,7 +18,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, newChatPane, keysPane, threadPane, BODY_MAX } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, newChatPane, keysPane, threadPane, BODY_MAX } = require('./views');
 const { esc } = require('./render');
 
 const SESSION_COOKIE = 'relay_session';
@@ -177,12 +177,20 @@ function createApp(options = {}) {
   app.use(express.json({ limit: '64kb' }));
   app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
 
+  function isMarketingHost(req) {
+    return Boolean(marketingHost) && String(req.hostname || '').toLowerCase() === marketingHost;
+  }
+
   // A separate marketing-only host serves the public page with GitHub calls to
-  // action and no sign-in controls; every other path answers 404 there.
+  // action and no sign-in controls. The public guide and agent briefing are
+  // allowed there too; every app route answers 404 on that host.
   app.use((req, res, next) => {
-    if (!marketingHost || String(req.hostname || '').toLowerCase() !== marketingHost) return next();
+    if (!isMarketingHost(req)) return next();
     if ((req.method === 'GET' || req.method === 'HEAD') && req.path === '/') {
       return res.send(landingPage({ marketing: true, baseUrl: baseUrlOf(req) }));
+    }
+    if ((req.method === 'GET' || req.method === 'HEAD') && (req.path === '/how-to-use' || req.path === '/agents.md')) {
+      return next();
     }
     return res.status(404).type('text/plain; charset=utf-8').send('Not found');
   });
@@ -275,6 +283,10 @@ function createApp(options = {}) {
 
   app.get('/agents.md', (req, res) => {
     res.type('text/markdown; charset=utf-8').send(agentsMarkdown({ baseUrl: baseUrlOf(req) }));
+  });
+
+  app.get('/how-to-use', (req, res) => {
+    res.send(guidePage({ baseUrl: baseUrlOf(req), signedIn: Boolean(currentSession(req)), marketing: isMarketingHost(req) }));
   });
 
   // ---- pages ---------------------------------------------------------------
