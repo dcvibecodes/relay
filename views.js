@@ -129,7 +129,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '' }) {
     : `<form class="composer-row" method="post" action="/chats/${chat.id}/messages">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <textarea class="composer-input" name="body" rows="1" maxlength="${BODY_MAX}" placeholder="Write to the chat" required></textarea>
-        <button class="pill pill-quiet paste-toggle" type="button" data-action="toggle-paste">${icon('paste')}<span>Paste reply</span></button>
+        <button class="pill pill-ghost paste-toggle" type="button" data-action="toggle-paste">${icon('paste')}<span>Paste reply</span></button>
         <button class="pill pill-primary" type="submit">Send</button>
       </form>
       <form class="paste-form" method="post" action="/chats/${chat.id}/paste" hidden>
