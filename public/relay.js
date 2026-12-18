@@ -228,6 +228,121 @@
     return true;
   }
 
+
+  // ---- phone drawer -------------------------------------------------------
+  var drawerReturnFocus = null;
+
+  function drawerOpen() {
+    var app = document.querySelector('.app');
+    return Boolean(app && app.classList.contains('drawer-open'));
+  }
+
+  function openDrawer(returnTo) {
+    var app = document.querySelector('.app');
+    var drawer = document.getElementById('chats-drawer');
+    var backdrop = document.querySelector('.drawer-backdrop');
+    if (!app || !drawer || drawerOpen()) return;
+    drawerReturnFocus = returnTo || document.activeElement;
+    app.classList.add('drawer-open');
+    document.body.classList.add('drawer-open');
+    if (backdrop) backdrop.hidden = false;
+    document.querySelectorAll('[data-action="toggle-drawer"]').forEach(function (btn) {
+      btn.setAttribute('aria-expanded', 'true');
+    });
+    // Focus lands inside the drawer, whatever it holds.
+    requestAnimationFrame(function () {
+      var candidates = drawer.querySelectorAll('input:not([type=hidden]), a, button');
+      var target = null;
+      for (var i = 0; i < candidates.length; i += 1) {
+        if (candidates[i].offsetParent !== null) {
+          target = candidates[i];
+          break;
+        }
+      }
+      if (!target) {
+        drawer.setAttribute('tabindex', '-1');
+        target = drawer;
+      }
+      target.focus({ preventScroll: true });
+    });
+  }
+
+  function closeDrawer() {
+    var app = document.querySelector('.app');
+    var backdrop = document.querySelector('.drawer-backdrop');
+    if (!app || !drawerOpen()) return;
+    app.classList.remove('drawer-open');
+    document.body.classList.remove('drawer-open');
+    if (backdrop) backdrop.hidden = true;
+    document.querySelectorAll('[data-action="toggle-drawer"]').forEach(function (btn) {
+      btn.setAttribute('aria-expanded', 'false');
+    });
+    if (drawerReturnFocus && typeof drawerReturnFocus.focus === 'function') {
+      drawerReturnFocus.focus({ preventScroll: true });
+    }
+    drawerReturnFocus = null;
+  }
+
+  function setupDrawer() {
+    document.addEventListener('click', function (event) {
+      var toggle = event.target.closest('[data-action="toggle-drawer"]');
+      if (toggle) {
+        event.preventDefault();
+        if (drawerOpen()) closeDrawer();
+        else openDrawer(toggle);
+        return;
+      }
+      if (event.target.closest('[data-action="close-drawer"]')) {
+        event.preventDefault();
+        closeDrawer();
+        return;
+      }
+      // Choosing a chat closes the drawer; the link still navigates.
+      var row = event.target.closest('#chats-drawer a.chat-row');
+      if (row && drawerOpen()) closeDrawer();
+    });
+
+    // An edge swipe opens it, and a swipe left on the open drawer closes it.
+    // It starts a little inside the edge so the browser's own back gesture keeps
+    // the strip that belongs to it.
+    var startX = null;
+    var startY = null;
+    var tracking = false;
+    document.addEventListener(
+      'touchstart',
+      function (event) {
+        if (event.touches.length !== 1) return;
+        var t = event.touches[0];
+        var fromEdge = t.clientX <= 44 && t.clientX >= 12;
+        if (!drawerOpen() && fromEdge) {
+          startX = t.clientX;
+          startY = t.clientY;
+          tracking = true;
+        } else if (drawerOpen() && t.clientX < 320) {
+          startX = t.clientX;
+          startY = t.clientY;
+          tracking = true;
+        }
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'touchend',
+      function (event) {
+        if (!tracking || startX === null) return;
+        var t = event.changedTouches[0];
+        var dx = t.clientX - startX;
+        var dy = Math.abs(t.clientY - startY);
+        tracking = false;
+        startX = null;
+        if (dy > 60) return;
+        if (!drawerOpen() && dx > 40) openDrawer();
+        else if (drawerOpen() && dx < -40) closeDrawer();
+      },
+      { passive: true },
+    );
+  }
+
   function setupShortcuts() {
     if (!document.querySelector('.app')) return;
     document.addEventListener('keydown', function (event) {
@@ -251,6 +366,10 @@
       }
       if (event.key === 'Escape') {
         // A panel closes first, then search, then Settings backs out to the app.
+        if (drawerOpen()) {
+          closeDrawer();
+          return;
+        }
         if (closeOpenPanel()) return;
         if (closePaste()) {
           event.preventDefault();
@@ -296,6 +415,7 @@
     setupFocus();
     setupSearchLanding();
     setupShortcuts();
+  setupDrawer();
     setupScroll();
   });
 })();
