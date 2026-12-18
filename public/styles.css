@@ -896,12 +896,14 @@ svg {
   font-size: 13px;
   color: var(--text-3);
   text-align: center;
-  text-decoration: underline;
+  text-decoration: none;
   text-underline-offset: 3px;
 }
 
-.auth-link:hover {
+.auth-link:hover,
+.auth-link:focus-visible {
   color: var(--text-2);
+  text-decoration: underline;
 }
 
 .recovery-code {
