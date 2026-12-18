@@ -822,10 +822,57 @@ svg {
 /* Settings fills the pane: two columns on a desktop, one on a phone. */
 .settings-grid {
   display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.settings-card {
+  display: flex;
+  flex-direction: column;
   gap: 14px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  max-width: 1180px;
+  margin: 0;
+  padding: 20px 22px;
+}
+
+.settings-card > form,
+.settings-card form.inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+}
+
+.settings-card .field {
+  gap: 6px;
+  max-width: 420px;
+}
+
+.settings-card .pill {
+  align-self: flex-start;
+  margin: 6px 0 0;
+}
+
+.settings-wide {
+  grid-column: 1 / -1;
+}
+
+.settings-wide .recovery-form {
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.settings-wide .recovery-form .field {
+  flex: 1 1 280px;
+}
+
+.settings-wide .recovery-form .pill {
+  margin: 0;
+  height: 40px;
 }
 
 .settings-version {
@@ -838,46 +885,6 @@ svg {
 .settings-foot {
   grid-column: 1 / -1;
   margin: 0 2px;
-}
-
-.settings-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0;
-}
-
-.settings-card .field {
-  max-width: 420px;
-}
-
-.settings-card .pill {
-  align-self: flex-start;
-  margin-top: 2px;
-}
-
-.segmented {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--bg);
-  align-self: flex-start;
-}
-
-.segmented button {
-  height: 30px;
-  padding: 0 14px;
-  border-radius: 999px;
-  font-size: 13px;
-  color: var(--text-3);
-}
-
-.segmented button[aria-pressed="true"] {
-  background: var(--elev);
-  color: var(--text);
-  font-weight: 600;
 }
 
 /* The thread header's search belongs to the phone, where the sidebar is hidden. */
@@ -966,6 +973,20 @@ svg {
 
   .settings-grid {
     grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .settings-card {
+    padding: 16px 16px 18px;
+  }
+
+  .settings-wide .recovery-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .settings-wide .recovery-form .pill {
+    align-self: flex-start;
   }
 
   .pane-head {
