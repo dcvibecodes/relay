@@ -184,16 +184,16 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
 function newChatPane({ keys, csrf, hasChats = false, openingNew = false }) {
   const empty = openingNew
     ? `<div class="empty-state">
-        <span class="empty-bubble" aria-hidden="true"></span>
+        <span class="mark empty-mark" aria-hidden="true">${markSvg()}</span>
         <p class="empty-line">Write a topic and pick who starts.</p>
       </div>`
     : hasChats
       ? `<div class="empty-state">
-        <span class="empty-bubble" aria-hidden="true"></span>
+        <span class="mark empty-mark" aria-hidden="true">${markSvg()}</span>
         <p class="empty-line">Pick a chat to read it.</p>
       </div>`
       : `<div class="empty-state">
-        <span class="empty-bubble" aria-hidden="true"></span>
+        <span class="mark empty-mark" aria-hidden="true">${markSvg()}</span>
         <p class="empty-line">You and your agents, one turn at a time.</p>
         <button class="pill pill-primary" type="button" data-action="focus-topic">New chat</button>
       </div>`;

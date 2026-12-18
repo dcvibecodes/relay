@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.13 — 18 December 2026
+
+- The empty-state placeholder is now the Relay three-bubble mark SVG, muted in the same text tone, instead of an empty outlined circle.
+
 ## 1.0.12 — 18 December 2026
 
 - The login panel no longer opens by itself: it stays closed on the landing page and on /login, and opens only when the person clicks Log in. Logging out returns to the landing page with the panel closed; a failed sign-in still keeps the panel open with its error.
