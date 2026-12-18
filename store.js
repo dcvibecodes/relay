@@ -16,6 +16,14 @@ function createStore(db) {
       'INSERT INTO owner (id, username, display_name, password_hash, created_at) VALUES (1, ?, ?, ?, ?)',
     ),
 
+    setRecoveryHash: db.prepare('UPDATE owner SET recovery_hash = ? WHERE id = 1'),
+    insertResetToken: db.prepare(
+      'INSERT INTO reset_tokens (id, owner_id, created_at, expires_at) VALUES (?, 1, ?, ?)',
+    ),
+    getResetToken: db.prepare('SELECT * FROM reset_tokens WHERE id = ?'),
+    deleteResetToken: db.prepare('DELETE FROM reset_tokens WHERE id = ?'),
+    deleteAllResetTokens: db.prepare('DELETE FROM reset_tokens'),
+    deleteExpiredResetTokens: db.prepare('DELETE FROM reset_tokens WHERE expires_at <= ?'),
     insertSession: db.prepare(
       'INSERT INTO sessions (id, owner_id, csrf, created_at, expires_at) VALUES (?, 1, ?, ?, ?)',
     ),
@@ -73,6 +81,13 @@ function createStore(db) {
     deleteAllSessions: () => q.deleteAllSessions.run(),
     createOwner: ({ username, displayName, passwordHash }) =>
       q.insertOwner.run(username, displayName, passwordHash, nowIso()),
+
+    setRecoveryHash: (hash) => q.setRecoveryHash.run(hash),
+    createResetToken: ({ id, expiresAt }) => q.insertResetToken.run(id, nowIso(), expiresAt),
+    getResetToken: (id) => q.getResetToken.get(id),
+    deleteResetToken: (id) => q.deleteResetToken.run(id),
+    deleteAllResetTokens: () => q.deleteAllResetTokens.run(),
+    deleteExpiredResetTokens: () => q.deleteExpiredResetTokens.run(nowIso()),
 
     createSession: ({ id, csrf, expiresAt }) => q.insertSession.run(id, csrf, nowIso(), expiresAt),
     getSession: (id) => q.getSession.get(id),

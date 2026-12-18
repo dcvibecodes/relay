@@ -12,11 +12,12 @@ const {
   sha256,
   hashesMatch,
   generateApiKey,
+  generateRecoveryCode,
   generateToken,
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, resolveTurn } = require('./turn');
-const { appPage, authPage, settingsPane, errorPage, landingPage, newChatPane, keysPane, threadPane, BODY_MAX } = require('./views');
+const { appPage, authPage, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, newChatPane, keysPane, threadPane, BODY_MAX } = require('./views');
 const { esc } = require('./render');
 
 const SESSION_COOKIE = 'relay_session';
@@ -89,9 +90,14 @@ function createApp(options = {}) {
   const setupLocked = Boolean(adminUser && adminPassword);
   if (setupLocked && !store.getOwner()) {
     store.createOwner({ username: adminUser, displayName: adminName, passwordHash: hashPassword(adminPassword) });
+    const recovery = generateRecoveryCode();
+    store.setRecoveryHash(recovery.hash);
+    // On a public box there is no screen to show it on, so it goes to the journal once.
+    console.log(`relay: recovery code for ${adminUser}: ${recovery.code} (shown once, stored hashed)`);
   }
 
   const loginLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
+  const recoveryLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
   const keyLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 20 });
 
   const app = express();
@@ -197,8 +203,10 @@ function createApp(options = {}) {
       return res.status(400).send(authPage({ mode: 'setup', error: 'The two passwords do not match.', username }));
     }
     store.createOwner({ username, displayName, passwordHash: hashPassword(password) });
+    const recovery = generateRecoveryCode();
+    store.setRecoveryHash(recovery.hash);
     startSession(res);
-    res.redirect('/chats');
+    res.send(recoveryPage({ code: recovery.code }));
   });
 
   // /login is the landing page with the sign-in panel already open, so a link to
@@ -233,6 +241,73 @@ function createApp(options = {}) {
     store.deleteSession(req.session.id);
     res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, '', { maxAge: 0, secure: secureCookies }));
     res.redirect('/login');
+  });
+
+  app.get('/forgot', (req, res) => {
+    if (!store.getOwner()) return res.redirect('/setup');
+    res.send(forgotPage({ step: 'code' }));
+  });
+
+  app.post('/forgot', (req, res) => {
+    const owner = store.getOwner();
+    if (!owner) return res.redirect('/setup');
+    const ip = req.ip || 'unknown';
+    const limit = recoveryLimiter.blocked(ip);
+    if (limit.blocked) {
+      res.setHeader('Retry-After', String(limit.retry_after));
+      return res.status(429).send(forgotPage({ step: 'code', error: 'Too many attempts. Wait a few minutes and try again.' }));
+    }
+    const code = String(req.body.code || '').trim().toUpperCase();
+    if (!owner.recovery_hash || !hashesMatch(sha256(code), owner.recovery_hash)) {
+      recoveryLimiter.fail(ip);
+      // Deliberately says nothing about whether a code is set or what it should be.
+      return res.status(401).send(forgotPage({ step: 'code', error: 'That recovery code is not right.' }));
+    }
+    recoveryLimiter.clear(ip);
+    const token = generateToken();
+    store.deleteExpiredResetTokens();
+    store.createResetToken({ id: sha256(token), expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString() });
+    res.redirect(`/forgot/reset?token=${encodeURIComponent(token)}`);
+  });
+
+  app.get('/forgot/reset', (req, res) => {
+    const token = String(req.query.token || '');
+    const row = token ? store.getResetToken(sha256(token)) : null;
+    if (!row || row.expires_at <= nowIso()) {
+      return res.redirect('/forgot');
+    }
+    res.send(forgotPage({ step: 'reset', token }));
+  });
+
+  app.post('/forgot/reset', (req, res) => {
+    const owner = store.getOwner();
+    if (!owner) return res.redirect('/setup');
+    const token = String(req.body.token || '');
+    const row = token ? store.getResetToken(sha256(token)) : null;
+    if (!row || row.expires_at <= nowIso()) {
+      return res.status(400).send(forgotPage({ step: 'code', error: 'That reset link expired. Start again.' }));
+    }
+    const username = String(req.body.username || '').trim();
+    const password = String(req.body.password || '');
+    const confirm = String(req.body.password_confirm || '');
+    if (!/^[a-zA-Z0-9._-]{3,60}$/.test(username)) {
+      return res.status(400).send(forgotPage({ step: 'reset', token, error: 'Use 3 to 60 letters, digits, dots, dashes or underscores.', username }));
+    }
+    const problem = passwordProblem(password, username);
+    if (problem) {
+      return res.status(400).send(forgotPage({ step: 'reset', token, error: problem, username }));
+    }
+    if (password !== confirm) {
+      return res.status(400).send(forgotPage({ step: 'reset', token, error: 'The two passwords do not match.', username }));
+    }
+    store.tx(() => {
+      store.updateOwnerUsername(username);
+      store.updateOwnerPassword(hashPassword(password));
+      store.deleteResetToken(sha256(token));
+      store.deleteAllResetTokens();
+      store.deleteAllSessions();
+    })();
+    res.redirect('/login?reset=1');
   });
 
   app.get('/chats', requireOwner, (req, res) => {
@@ -471,6 +546,26 @@ function createApp(options = {}) {
     store.updateOwnerPassword(hashPassword(password));
     rotateSession(res);
     res.redirect('/settings?changed=password');
+  });
+
+  app.post('/settings/recovery', requireOwner, checkCsrf, (req, res) => {
+    const owner = store.getOwner();
+    const current = String(req.body.current_password || '');
+    if (!verifyPassword(current, owner.password_hash)) {
+      return res.redirect('/settings?error=wrong_password');
+    }
+    const recovery = generateRecoveryCode();
+    store.setRecoveryHash(recovery.hash);
+    res.send(
+      appPage({
+        owner: store.getOwner(),
+        chats: store.listChats(),
+        activeId: -1,
+        view: 'thread',
+        csrf: req.csrf,
+        main: settingsPane({ owner: store.getOwner(), csrf: req.csrf, recoveryCode: recovery.code }),
+      }),
+    );
   });
 
   app.get('/account', requireOwner, (req, res) => res.redirect('/settings'));

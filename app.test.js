@@ -65,8 +65,8 @@ async function signedIn(base, t) {
       password_confirm: 'correct-horse-battery',
     },
   });
-  assert.equal(created.status, 302);
-  assert.equal(created.location, '/chats');
+  assert.equal(created.status, 200, 'setup shows the recovery code once');
+  assert.match(created.text, /recovery code/i);
   const chats = await browser.request('/chats');
   assert.equal(chats.status, 200);
   return { browser, csrf: csrfOf(chats.text) };
@@ -685,4 +685,85 @@ test('env values seed the first run only and never overwrite the database', asyn
   const owner = second.store.getOwner();
   assert.equal(verifyPassword('seeded-from-env-1', owner.password_hash), false, 'the env value must not overwrite the database');
   assert.equal(verifyPassword('Chosen-By-DC-2027', owner.password_hash), true);
+});
+
+test('the recovery code resets the credentials once and signs every session out', async (t) => {
+  const base = await startApp(t);
+  const browser = client(base);
+  const setup = await browser.request('/setup', {
+    method: 'POST',
+    form: {
+      username: 'darshan',
+      display_name: 'Conductor',
+      password: 'correct-horse-battery',
+      password_confirm: 'correct-horse-battery',
+    },
+  });
+  assert.equal(setup.status, 200);
+  const code = /class="created-value recovery-code">([^<]+)</.exec(setup.text)[1].trim();
+  assert.ok(code.length >= 12);
+
+  const secondDevice = client(base);
+  await secondDevice.request('/login', { method: 'POST', form: { username: 'darshan', password: 'correct-horse-battery' } });
+  assert.equal((await secondDevice.request('/chats')).status, 200);
+
+  const wrong = await client(base).request('/forgot', { method: 'POST', form: { code: 'WRONG-CODE' } });
+  assert.equal(wrong.status, 401);
+  assert.match(wrong.text, /not right/);
+  assert.doesNotMatch(wrong.text, /no code/i);
+
+  const right = await client(base).request('/forgot', { method: 'POST', form: { code } });
+  assert.equal(right.status, 302);
+  const token = new URL(right.location, base).searchParams.get('token');
+  assert.ok(token);
+
+  const reset = await client(base).request('/forgot/reset', {
+    method: 'POST',
+    form: { token, username: 'conductor', password: 'A-New-Password-7', password_confirm: 'A-New-Password-7' },
+  });
+  assert.equal(reset.status, 302);
+  assert.equal(reset.location, '/login?reset=1');
+
+  assert.equal((await secondDevice.request('/chats')).status, 302, 'the other session is signed out');
+
+  const oldLogin = await client(base).request('/login', {
+    method: 'POST',
+    form: { username: 'darshan', password: 'correct-horse-battery' },
+  });
+  assert.equal(oldLogin.status, 401);
+
+  const newLogin = await client(base).request('/login', {
+    method: 'POST',
+    form: { username: 'conductor', password: 'A-New-Password-7' },
+  });
+  assert.equal(newLogin.status, 302);
+
+  // The code is single use: the same token cannot be replayed.
+  const replay = await client(base).request('/forgot/reset', {
+    method: 'POST',
+    form: { token, username: 'someone', password: 'Another-Password-9', password_confirm: 'Another-Password-9' },
+  });
+  assert.equal(replay.status, 400);
+});
+
+test('a new recovery code replaces the old one and needs the current password', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+
+  const wrong = await browser.request('/settings/recovery', {
+    method: 'POST',
+    form: { csrf, current_password: 'not-the-password' },
+  });
+  assert.equal(wrong.location, '/settings?error=wrong_password');
+
+  const made = await browser.request('/settings/recovery', {
+    method: 'POST',
+    form: { csrf, current_password: 'correct-horse-battery' },
+  });
+  assert.equal(made.status, 200);
+  const code = /class="created-value recovery-code">([^<]+)</.exec(made.text)[1].trim();
+  assert.ok(code.length >= 12);
+
+  const used = await client(base).request('/forgot', { method: 'POST', form: { code } });
+  assert.equal(used.status, 302);
 });

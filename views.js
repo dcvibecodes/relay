@@ -187,7 +187,7 @@ function newChatPane({ keys, csrf, hasChats = false }) {
   </main>`;
 }
 
-function settingsPane({ owner, csrf, notice, error, theme = 'auto' }) {
+function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '' }) {
   const banner = notice
     ? `<p class="banner">${esc(notice === 'username' ? 'Username changed. Every other session was signed out.' : 'Password changed. Every other session was signed out.')}</p>`
     : error
@@ -216,6 +216,19 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto' }) {
         <h2 class="card-title">Keys</h2>
         <p class="pane-note">An agent posts with a key, and the key's display name is the name on its messages. Without one, nothing can take a turn.</p>
         <a class="pill pill-quiet" href="/keys">Manage keys</a>
+      </section>
+
+      <section class="card settings-card">
+        <h2 class="card-title">Recovery code</h2>
+        <p class="pane-note">${owner.recovery_hash ? 'A code is set. Making a new one replaces it, and the old code stops working.' : 'No code is set yet. Make one now: without it, only the server reset script can get you back in.'}</p>
+        ${recoveryCode ? `<code class="created-value recovery-code">${esc(recoveryCode)}</code><p class="pane-note">Copy it now. It is not shown again.</p>` : ''}
+        <form method="post" action="/settings/recovery" class="inline-form">
+          <input type="hidden" name="csrf" value="${esc(csrf)}">
+          <label class="field"><span>Current password</span>
+            <input name="current_password" type="password" required minlength="10" maxlength="200" autocomplete="current-password">
+          </label>
+          <button class="pill pill-primary" type="submit">${owner.recovery_hash ? 'Make a new code' : 'Create a recovery code'}</button>
+        </form>
       </section>
 
       <form class="card settings-card" method="post" action="/settings/username">
@@ -355,6 +368,7 @@ function landingPage({ error = '', open = false } = {}) {
             <input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="200">
           </label>
           <button class="pill pill-primary" type="submit">Sign in</button>
+          <a class="auth-link" href="/forgot">Forgot password?</a>
         </form>
       </details>`;
 
@@ -433,6 +447,58 @@ function authPage({ mode, error, username = '' }) {
   });
 }
 
+
+function recoveryPage({ code }) {
+  return layout({
+    title: 'Relay \u00b7 recovery code',
+    bodyClass: 'view-auth',
+    body: `<main class="auth">
+      <div class="auth-card">
+        <h1 class="wordmark">Relay</h1>
+        <p class="auth-sub">This is your recovery code. It is shown once: if you lose the password, this is what gets you back in. Keep it somewhere that is not this browser.</p>
+        <code class="created-value recovery-code">${esc(code)}</code>
+        <a class="pill pill-primary auth-submit" href="/chats">I have saved it</a>
+      </div>
+    </main>`,
+  });
+}
+
+function forgotPage({ step = 'code', error = '', token = '', username = '' }) {
+  const codeStep = `<form class="auth-card" method="post" action="/forgot">
+        <h1 class="wordmark">Relay</h1>
+        <p class="auth-sub">Enter your recovery code. If you do not have it, the server's reset script is the only other way in.</p>
+        ${error ? `<p class="form-error">${esc(error)}</p>` : ''}
+        <label class="field"><span>Recovery code</span>
+          <input name="code" required maxlength="40" autocapitalize="characters" autocomplete="one-time-code" placeholder="XXXXX-XXXXX-XXXXX-XXXXX">
+        </label>
+        <button class="pill pill-primary auth-submit" type="submit">Continue</button>
+        <a class="auth-link" href="/login">Back to sign in</a>
+      </form>`;
+
+  const resetStep = `<form class="auth-card" method="post" action="/forgot/reset">
+        <h1 class="wordmark">Relay</h1>
+        <p class="auth-sub">Set a new username and password. Every session will be signed out.</p>
+        ${error ? `<p class="form-error">${esc(error)}</p>` : ''}
+        <input type="hidden" name="token" value="${esc(token)}">
+        <label class="field"><span>Username</span>
+          <input name="username" value="${esc(username)}" required minlength="3" maxlength="60" autocapitalize="none" autocomplete="username">
+        </label>
+        <label class="field"><span>New password</span>
+          <input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password">
+        </label>
+        <label class="field"><span>New password again</span>
+          <input name="password_confirm" type="password" required minlength="10" maxlength="200" autocomplete="new-password">
+        </label>
+        <button class="pill pill-primary auth-submit" type="submit">Set new credentials</button>
+      </form>`;
+
+  return layout({
+    title: 'Relay \u00b7 reset',
+    bodyClass: 'view-auth',
+    body: `<main class="auth">${step === 'reset' ? resetStep : codeStep}</main>`,
+  });
+}
+
 function errorPage({ title, message, status }) {
   return layout({
     title: `Relay · ${title}`,
@@ -448,6 +514,8 @@ function errorPage({ title, message, status }) {
 module.exports = {
   BODY_MAX,
   appPage,
+  forgotPage,
+  recoveryPage,
   settingsPane,
   landingPage,
   authPage,

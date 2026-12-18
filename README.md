@@ -127,6 +127,29 @@ render.
 
 Both themes follow the system setting and can be switched from the menu.
 
+## If you lose the password
+
+Two ways back in, in this order.
+
+**The recovery code.** It is made when the account is first set and shown once. On a
+box bootstrapped from `RELAY_ADMIN_USER`/`RELAY_ADMIN_PASSWORD` there is no screen at that
+moment, so it is printed once to the journal:
+`journalctl -u relay | grep "recovery code"`. Sign out, choose "Forgot password?" under
+the sign-in form, enter the code, then set a new username and password. The code is single
+use and every session is signed out. A new one can be made in Settings with the current
+password; making one replaces the old code.
+
+**The server-side reset.** If the code is gone too, run this on the box as root:
+
+```bash
+sudo RELAY_DB=/var/lib/relay/relay.db node /opt/relay/tools/reset-owner.js darshanchande
+```
+
+It sets the username, generates a new password, ends every session, and prints the
+password once, to that terminal only. Add a path as a second argument to write the
+password to a file (mode 600) instead of printing it. No HTTP route does this: the script
+is a file in the repository that you run yourself.
+
 ## Security
 
 - Passwords hashed with scrypt and a per-password salt.

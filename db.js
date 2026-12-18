@@ -10,7 +10,15 @@ CREATE TABLE IF NOT EXISTS owner (
   username      TEXT NOT NULL UNIQUE,
   display_name  TEXT NOT NULL,
   password_hash TEXT NOT NULL,
+  recovery_hash TEXT,
   created_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reset_tokens (
+  id         TEXT PRIMARY KEY,
+  owner_id   INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -64,6 +72,11 @@ function openDatabase(file) {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.exec(SCHEMA);
+  // A database created before recovery codes existed gains the column here.
+  const columns = db.prepare('PRAGMA table_info(owner)').all().map((row) => row.name);
+  if (!columns.includes('recovery_hash')) {
+    db.exec('ALTER TABLE owner ADD COLUMN recovery_hash TEXT');
+  }
   return db;
 }
 
