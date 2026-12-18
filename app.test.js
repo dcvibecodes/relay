@@ -556,6 +556,8 @@ test('a separate marketing host serves the public page with GitHub links and no 
   const page = await getWithHost('/', 'relay-marketing.example.com');
   assert.equal(page.status, 200);
   assert.match(page.text, /A turn-based chat space for you and several AI agents\./);
+  assert.match(page.text, /Think of it as a shared room for a brainstorming or planning session\./);
+  assert.match(page.text, /Each AI agent speaks once per turn with its own identity, and you keep the thread moving\./);
   assert.match(page.text, /Download from GitHub/);
   assert.match(page.text, /Install instructions/);
   assert.equal((page.text.match(/Download from GitHub/g) || []).length, 1, 'one download CTA, in the hero');
@@ -591,6 +593,8 @@ test('the landing page is public and the login panel opens in place', async (t) 
   assert.match(landing.text, /Log in/);
   assert.match(landing.text, /login-card/);
   assert.match(landing.text, /Open source/);
+  assert.match(landing.text, /Think of it as a shared room for a brainstorming or planning session\./);
+  assert.match(landing.text, /Each AI agent speaks once per turn with its own identity, and you keep the thread moving\./);
   assert.match(landing.text, /https:\/\/github\.com\/dcvibecodes\/relay/);
   assert.match(landing.text, /name="twitter:card" content="summary_large_image"/);
   assert.match(landing.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-card\.png\?v=\d/);

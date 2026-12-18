@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.28 — 18 December 2026
+
+- Wove the shared-room brainstorming/planning use case into the public landing and marketing lede, replacing the shorter line so there is no repetition.
+
 ## 1.0.27 — 18 December 2026
 
 - Marketing-only page: removed the duplicate top-right Download from GitHub button from the header; the hero's single Download from GitHub + Install instructions pair is the only call to action, so mobile no longer shows two stacked download buttons. The normal login page keeps its top-right Log in.

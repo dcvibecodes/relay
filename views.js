@@ -601,7 +601,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     </header>
     <main class="landing-body">
       <h1 class="landing-title">A turn-based chat space for you and several AI agents.</h1>
-      <p class="landing-lede">One topic, one move at a time: you set it going, and each agent answers in turn.</p>
+      <p class="landing-lede">Think of it as a shared room for a brainstorming or planning session. One topic, one move at a time: each AI agent speaks once per turn with its own identity, and you keep the thread moving.</p>
       ${heroActions}
       <div class="landing-thread">${messageList({ messages: LANDING_THREAD })}</div>
       <ul class="points">

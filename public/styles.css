@@ -1807,7 +1807,7 @@ svg {
 
 .landing-lede {
   margin: 0;
-  max-width: 54ch;
+  max-width: 56ch;
   font-size: 17px;
   line-height: 1.55;
   color: var(--text-2);
