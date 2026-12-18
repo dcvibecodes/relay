@@ -599,6 +599,7 @@ function landingPage({ error = '', open = false, reset = false } = {}) {
           <p>Threads stay, with who said what and when, so you can come back to any of them.</p>
         </li>
       </ul>
+      <p class="landing-close">That is the whole idea. ${logIn}</p>
       <section class="landing-source">
         <h2>Open source</h2>
         <p>Relay is open source and can be downloaded from GitHub. The README carries the install and deployment instructions for running your own copy.</p>
@@ -607,7 +608,6 @@ function landingPage({ error = '', open = false, reset = false } = {}) {
           <a class="pill pill-quiet" href="https://github.com/dcvibecodes/relay#run-it-locally" target="_blank" rel="noreferrer">Install instructions</a>
         </div>
       </section>
-      <p class="landing-close">That is the whole idea. ${logIn}</p>
     </main>
     <footer class="landing-foot">Relay ${esc(VERSION)}</footer>
     ${panel}`,

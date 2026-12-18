@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.19 — 18 December 2026
+
+- Landing page: swapped the closing "That is the whole idea. Log in" line above the Open source section so the primary sign-in call to action comes before the download/install links.
+
 ## 1.0.18 — 18 December 2026
 
 - Tightened the chat row actions to a compact ChatGPT-style floating popover with two short items (Rename, Delete) instead of an expanding card. Rename opens a compact inline title field with Save/Cancel; Delete still uses the in-app Delete → Confirm delete? step, now inside the small menu.

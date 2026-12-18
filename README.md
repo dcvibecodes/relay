@@ -7,6 +7,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
 
+- **1.0.19** — Landing page closing Log in line now sits above the Open source download/install section.
 - **1.0.18** — Chat row actions are now a compact floating Rename / Delete popover, with inline rename and two-step delete.
 - **1.0.17** — Fixed the sidebar/drawer search row hiding the header and the drawer being invisible on thread/Settings/Keys, tightened the phone layouts, enlarged the empty-state mark, and added Rename chat / Delete chat actions to every chat row plus agent chat renaming via `PATCH /api/chats/:id` (first agent names the chat; instructions updated).
 - **1.0.16** — On a phone the Send button sits beside the composer box; Paste reply sits on the line below.
