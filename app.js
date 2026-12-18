@@ -108,6 +108,9 @@ function createApp(options = {}) {
   const adminUser = options.admin?.username ?? process.env.RELAY_ADMIN_USER ?? '';
   const adminPassword = options.admin?.password ?? process.env.RELAY_ADMIN_PASSWORD ?? '';
   const adminName = options.admin?.displayName ?? process.env.RELAY_ADMIN_NAME ?? 'You';
+  const marketingHost = String(options.marketingHost ?? process.env.RELAY_MARKETING_HOST ?? '')
+    .trim()
+    .toLowerCase();
   const setupLocked = Boolean(adminUser && adminPassword);
   if (setupLocked && !store.getOwner()) {
     store.createOwner({ username: adminUser, displayName: adminName, passwordHash: hashPassword(adminPassword) });
@@ -139,6 +142,16 @@ function createApp(options = {}) {
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
   app.use(express.json({ limit: '64kb' }));
   app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
+
+  // A separate marketing-only host serves the public page with GitHub calls to
+  // action and no sign-in controls; every other path answers 404 there.
+  app.use((req, res, next) => {
+    if (!marketingHost || String(req.hostname || '').toLowerCase() !== marketingHost) return next();
+    if ((req.method === 'GET' || req.method === 'HEAD') && req.path === '/') {
+      return res.send(landingPage({ marketing: true }));
+    }
+    return res.status(404).type('text/plain; charset=utf-8').send('Not found');
+  });
 
   // ---- owner session -------------------------------------------------------
 

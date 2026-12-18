@@ -6,8 +6,8 @@ const { once } = require('node:events');
 
 const { createApp } = require('./app');
 
-async function startApp(t) {
-  const { app, db } = createApp({ dbPath: ':memory:' });
+async function startApp(t, options = {}) {
+  const { app, db } = createApp({ dbPath: ':memory:', ...options });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -59,8 +59,8 @@ async function signedIn(base, t) {
   const created = await browser.request('/setup', {
     method: 'POST',
     form: {
-      username: 'darshan',
-      display_name: 'DC',
+      username: 'tester',
+      display_name: 'Alex',
       password: 'correct-horse-battery',
       password_confirm: 'correct-horse-battery',
     },
@@ -107,14 +107,14 @@ test('a wrong password is refused and a right one signs in', async (t) => {
   const other = client(base);
   const wrong = await other.request('/login', {
     method: 'POST',
-    form: { username: 'darshan', password: 'not-the-password' },
+    form: { username: 'tester', password: 'not-the-password' },
   });
   assert.equal(wrong.status, 401);
   assert.equal(other.cookie(), '');
 
   const right = await other.request('/login', {
     method: 'POST',
-    form: { username: 'darshan', password: 'correct-horse-battery' },
+    form: { username: 'tester', password: 'correct-horse-battery' },
   });
   assert.equal(right.status, 302);
   assert.equal(right.location, '/start');
@@ -236,7 +236,7 @@ test('a post in turn advances the round-robin past the author', async (t) => {
   const body = await thread.json();
   assert.deepEqual(
     body.messages.map((message) => message.author),
-    ['DC', 'Muse', 'Instinct', 'Coding Agent', 'Muse'],
+    ['Alex', 'Muse', 'Instinct', 'Coding Agent', 'Muse'],
   );
   assert.equal(body.chat.current_turn.name, 'Instinct');
 });
@@ -255,14 +255,14 @@ test('the owner can post at any time without using up the turn', async (t) => {
 
   const sent = await browser.request(`/chats/${chatId}/messages`, {
     method: 'POST',
-    form: { csrf, body: 'A note from DC in the middle of the round.' },
+    form: { csrf, body: 'A note from Alex in the middle of the round.' },
   });
   assert.equal(sent.status, 302);
 
   const thread = await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } });
   const body = await thread.json();
   assert.equal(body.chat.current_turn.name, 'Muse', 'the owner post must not consume a turn');
-  assert.equal(body.messages.at(-1).author, 'DC');
+  assert.equal(body.messages.at(-1).author, 'Alex');
   assert.equal(body.messages.at(-1).author_kind, 'owner');
 });
 
@@ -316,7 +316,7 @@ test('paste files a reply under the chosen key and advances the turn', async (t)
 
   const pasted = await browser.request(`/chats/${chatId}/paste`, {
     method: 'POST',
-    form: { csrf, key_id: '1', body: 'Muse cannot call out, so DC pasted this.' },
+    form: { csrf, key_id: '1', body: 'Muse cannot call out, so Alex pasted this.' },
   });
   assert.equal(pasted.status, 302);
 
@@ -480,7 +480,7 @@ test('repeated bad logins are rate limited', async (t) => {
   for (let attempt = 0; attempt < 7; attempt += 1) {
     const response = await browser.request('/login', {
       method: 'POST',
-      form: { username: 'darshan', password: `wrong-${attempt}` },
+      form: { username: 'tester', password: `wrong-${attempt}` },
     });
     last = response.status;
   }
@@ -488,7 +488,7 @@ test('repeated bad logins are rate limited', async (t) => {
 
   const blocked = await browser.request('/login', {
     method: 'POST',
-    form: { username: 'darshan', password: 'correct-horse-battery' },
+    form: { username: 'tester', password: 'correct-horse-battery' },
   });
   assert.equal(blocked.status, 429, 'the limit applies even to the right password');
 });
@@ -497,7 +497,7 @@ test('an admin from the environment closes the setup page', async (t) => {
   const { createApp: build } = require('./app');
   const { app, db } = build({
     dbPath: ':memory:',
-    admin: { username: 'dc', password: 'from-the-environment', displayName: 'DC' },
+    admin: { username: 'owner', password: 'from-the-environment', displayName: 'Alex' },
   });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -514,16 +514,65 @@ test('an admin from the environment closes the setup page', async (t) => {
   const browser = client(base);
   const signedInPage = await browser.request('/login', {
     method: 'POST',
-    form: { username: 'dc', password: 'from-the-environment' },
+    form: { username: 'owner', password: 'from-the-environment' },
   });
   assert.equal(signedInPage.status, 302);
   assert.equal(signedInPage.location, '/start');
 
   const wrong = await client(base).request('/login', {
     method: 'POST',
-    form: { username: 'dc', password: 'nope' },
+    form: { username: 'owner', password: 'nope' },
   });
   assert.equal(wrong.status, 401);
+});
+
+test('a separate marketing host serves the public page with GitHub links and no login controls', async (t) => {
+  const http = require('node:http');
+  const base = await startApp(t, { marketingHost: 'relay-marketing.example.com' });
+  const getWithHost = (path, host) =>
+    new Promise((resolve, reject) => {
+      const url = new URL(base + path);
+      const req = http.request(
+        {
+          hostname: url.hostname,
+          port: url.port,
+          path: url.pathname + url.search,
+          method: 'GET',
+          headers: { Host: host },
+        },
+        (res) => {
+          let text = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk) => {
+            text += chunk;
+          });
+          res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }));
+        },
+      );
+      req.on('error', reject);
+      req.end();
+    });
+
+  const page = await getWithHost('/', 'relay-marketing.example.com');
+  assert.equal(page.status, 200);
+  assert.match(page.text, /A turn-based chat space for you and several AI agents\./);
+  assert.match(page.text, /Download from GitHub/);
+  assert.match(page.text, /Install instructions/);
+  assert.ok((page.text.match(/github\.com\/dcvibecodes\/relay/g) || []).length >= 3, 'GitHub links are prominent');
+  assert.doesNotMatch(page.text, /Log in|login-toggle|login-card|<form|relay\.js/);
+  assert.match(page.text, /\/styles\.css\?v=\d/);
+
+  const css = await getWithHost('/styles.css', 'relay-marketing.example.com');
+  assert.equal(css.status, 200);
+  const closed = await getWithHost('/login', 'relay-marketing.example.com');
+  assert.equal(closed.status, 404);
+  const appRoute = await getWithHost('/start', 'relay-marketing.example.com');
+  assert.equal(appRoute.status, 404);
+
+  // The normal host still behaves as the app host, not the marketing host.
+  const normal = await client(base).request('/');
+  assert.equal(normal.status, 302);
+  assert.equal(normal.location, '/setup');
 });
 
 test('the landing page is public and the login panel opens in place', async (t) => {
@@ -554,7 +603,7 @@ test('the landing page is public and the login panel opens in place', async (t) 
 
   const wrong = await visitor.request('/login', {
     method: 'POST',
-    form: { username: 'darshan', password: 'wrong-password' },
+    form: { username: 'tester', password: 'wrong-password' },
   });
   assert.equal(wrong.status, 401);
   assert.match(wrong.text, /do not match/);
@@ -563,7 +612,7 @@ test('the landing page is public and the login panel opens in place', async (t) 
 
   const right = await visitor.request('/login', {
     method: 'POST',
-    form: { username: 'darshan', password: 'correct-horse-battery' },
+    form: { username: 'tester', password: 'correct-horse-battery' },
   });
   assert.equal(right.status, 302);
   assert.equal(right.location, '/start');
@@ -625,7 +674,7 @@ test('the owner changes the username and the old one stops working', async (t) =
 
   const oldLogin = await client(base).request('/login', {
     method: 'POST',
-    form: { username: 'darshan', password: 'correct-horse-battery' },
+    form: { username: 'tester', password: 'correct-horse-battery' },
   });
   assert.equal(oldLogin.status, 401);
 
@@ -644,7 +693,7 @@ test('the owner changes the password, other sessions end, the new one signs in',
   const otherDevice = client(base);
   await otherDevice.request('/login', {
     method: 'POST',
-    form: { username: 'darshan', password: 'correct-horse-battery' },
+    form: { username: 'tester', password: 'correct-horse-battery' },
   });
   assert.equal((await otherDevice.request('/start')).status, 200);
 
@@ -666,13 +715,13 @@ test('the owner changes the password, other sessions end, the new one signs in',
 
   const oldPassword = await client(base).request('/login', {
     method: 'POST',
-    form: { username: 'darshan', password: 'correct-horse-battery' },
+    form: { username: 'tester', password: 'correct-horse-battery' },
   });
   assert.equal(oldPassword.status, 401);
 
   const newPassword = await client(base).request('/login', {
     method: 'POST',
-    form: { username: 'darshan', password: 'Another-Good-One9' },
+    form: { username: 'tester', password: 'Another-Good-One9' },
   });
   assert.equal(newPassword.status, 302);
 });
@@ -716,15 +765,15 @@ test('env values seed the first run only and never overwrite the database', asyn
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-'));
   const dbPath = path.join(dir, 'relay.db');
-  const admin = { username: 'dc', password: 'seeded-from-env-1', displayName: 'DC' };
+  const admin = { username: 'owner', password: 'seeded-from-env-1', displayName: 'Alex' };
 
   const first = createApp({ dbPath, admin });
   const seeded = first.store.getOwner();
-  assert.equal(seeded.username, 'dc');
+  assert.equal(seeded.username, 'owner');
   assert.equal(verifyPassword('seeded-from-env-1', seeded.password_hash), true);
 
   // What the account screen does, without the HTTP round trip.
-  first.store.updateOwnerPassword(hashPassword('Chosen-By-DC-2027'));
+  first.store.updateOwnerPassword(hashPassword('Chosen-By-Alex-2027'));
   first.db.close();
 
   const second = createApp({ dbPath, admin });
@@ -734,7 +783,7 @@ test('env values seed the first run only and never overwrite the database', asyn
   });
   const owner = second.store.getOwner();
   assert.equal(verifyPassword('seeded-from-env-1', owner.password_hash), false, 'the env value must not overwrite the database');
-  assert.equal(verifyPassword('Chosen-By-DC-2027', owner.password_hash), true);
+  assert.equal(verifyPassword('Chosen-By-Alex-2027', owner.password_hash), true);
 });
 
 test('the recovery code resets the credentials once and signs every session out', async (t) => {
@@ -743,7 +792,7 @@ test('the recovery code resets the credentials once and signs every session out'
   const setup = await browser.request('/setup', {
     method: 'POST',
     form: {
-      username: 'darshan',
+      username: 'tester',
       display_name: 'Conductor',
       password: 'correct-horse-battery',
       password_confirm: 'correct-horse-battery',
@@ -754,7 +803,7 @@ test('the recovery code resets the credentials once and signs every session out'
   assert.ok(code.length >= 12);
 
   const secondDevice = client(base);
-  await secondDevice.request('/login', { method: 'POST', form: { username: 'darshan', password: 'correct-horse-battery' } });
+  await secondDevice.request('/login', { method: 'POST', form: { username: 'tester', password: 'correct-horse-battery' } });
   assert.equal((await secondDevice.request('/start')).status, 200);
 
   const wrong = await client(base).request('/forgot', { method: 'POST', form: { code: 'WRONG-CODE' } });
@@ -778,7 +827,7 @@ test('the recovery code resets the credentials once and signs every session out'
 
   const oldLogin = await client(base).request('/login', {
     method: 'POST',
-    form: { username: 'darshan', password: 'correct-horse-battery' },
+    form: { username: 'tester', password: 'correct-horse-battery' },
   });
   assert.equal(oldLogin.status, 401);
 
@@ -853,7 +902,7 @@ test('the owner changes the display name shown on their messages', async (t) => 
 
   const thread = await browser.request(`/chats/${chatId}`);
   assert.match(thread.text, /msg-author">New Name</);
-  assert.doesNotMatch(thread.text, /msg-author">DC</);
+  assert.doesNotMatch(thread.text, /msg-author">Alex</);
 
   const list = await browser.request('/start');
   assert.match(list.text, /preview-author">New Name:</);

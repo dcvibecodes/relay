@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Relay deploy: one pass, safe to re-run.
 #
-#   sudo RELAY_ADMIN_USER=dc RELAY_ADMIN_PASSWORD='...' ./deploy.sh relay.example.com 3010
+#   sudo RELAY_ADMIN_USER=owner RELAY_ADMIN_PASSWORD='...' ./deploy.sh relay.example.com 3010 relay-marketing.example.com
 #
 # It installs the app under /opt/relay as its own system user, keeps the SQLite
 # database in /var/lib/relay, writes /etc/relay/relay.env (mode 600), installs a
@@ -11,8 +11,9 @@
 
 set -Eeuo pipefail
 
-DOMAIN="${1:-relay.darshanchan.de}"
+DOMAIN="${1:-relay.example.com}"
 PORT="${2:-3010}"
+MARKETING_DOMAIN="${3:-${RELAY_MARKETING_DOMAIN:-}}"
 REPO="${RELAY_REPO:-https://github.com/dcvibecodes/relay.git}"
 BRANCH="${RELAY_BRANCH:-main}"
 
@@ -81,7 +82,15 @@ if [ -f "$ENV_FILE" ]; then
   set +a
 fi
 
-ADMIN_USER="${RELAY_ADMIN_USER:-${ADMIN_USER:-dc}}"
+if [ -z "$MARKETING_DOMAIN" ] && [ -n "${RELAY_MARKETING_HOST:-}" ]; then
+  MARKETING_DOMAIN="$RELAY_MARKETING_HOST"
+fi
+if [ -n "$MARKETING_DOMAIN" ]; then
+  [[ "$MARKETING_DOMAIN" =~ ^[a-zA-Z0-9.-]+$ ]] || die "marketing domain looks wrong: $MARKETING_DOMAIN"
+  [ "$MARKETING_DOMAIN" != "$DOMAIN" ] || die "marketing domain must differ from the app domain: $MARKETING_DOMAIN"
+fi
+
+ADMIN_USER="${RELAY_ADMIN_USER:-${ADMIN_USER:-owner}}"
 ADMIN_PASSWORD="${RELAY_ADMIN_PASSWORD:-${ADMIN_PASSWORD:-}}"
 ADMIN_NAME="${RELAY_ADMIN_NAME:-}"
 GENERATED=no
@@ -95,6 +104,10 @@ NAME_LINE=""
 if [ -n "$ADMIN_NAME" ]; then
   NAME_LINE="RELAY_ADMIN_NAME=\"$(esc "$ADMIN_NAME")\""
 fi
+MARKETING_LINE=""
+if [ -n "$MARKETING_DOMAIN" ]; then
+  MARKETING_LINE="RELAY_MARKETING_HOST=\"$(esc "$MARKETING_DOMAIN")\""
+fi
 
 umask 077
 cat > "$ENV_FILE" <<ENVEOF
@@ -106,6 +119,7 @@ RELAY_TRUST_PROXY=1
 RELAY_ADMIN_USER="$(esc "$ADMIN_USER")"
 RELAY_ADMIN_PASSWORD="$(esc "$ADMIN_PASSWORD")"
 ${NAME_LINE}
+${MARKETING_LINE}
 ENVEOF
 umask 022
 chown "root:${RUN_USER}" "$ENV_FILE"
@@ -156,26 +170,34 @@ if [ "$READY" != "yes" ]; then
 fi
 echo "app answers with 200 on 127.0.0.1:${PORT}"
 
-log "nginx site for ${DOMAIN}"
-if [ -d /etc/nginx/sites-available ]; then
-  SITE_AVAILABLE="/etc/nginx/sites-available/${DOMAIN}"
-  SITE_ENABLED="/etc/nginx/sites-enabled/${DOMAIN}"
-else
-  SITE_AVAILABLE="/etc/nginx/conf.d/${DOMAIN}.conf"
-  SITE_ENABLED=""
+SITE_DOMAINS=("$DOMAIN")
+if [ -n "$MARKETING_DOMAIN" ]; then
+  SITE_DOMAINS+=("$MARKETING_DOMAIN")
 fi
+CREATED_LINKS=""
+CREATED_FILES=""
+for site_domain in "${SITE_DOMAINS[@]}"; do
+  log "nginx site for ${site_domain}"
+  if [ -d /etc/nginx/sites-available ]; then
+    SITE_AVAILABLE="/etc/nginx/sites-available/${site_domain}"
+    SITE_ENABLED="/etc/nginx/sites-enabled/${site_domain}"
+  else
+    SITE_AVAILABLE="/etc/nginx/conf.d/${site_domain}.conf"
+    SITE_ENABLED=""
+  fi
 
-if [ -f "$SITE_AVAILABLE" ] && grep -q 'ssl_certificate' "$SITE_AVAILABLE"; then
-  echo "keeping existing nginx site for ${DOMAIN}: it already has TLS configured"
-else
-  cat > "$SITE_AVAILABLE" <<NGINXEOF
+  if [ -f "$SITE_AVAILABLE" ] && grep -q 'ssl_certificate' "$SITE_AVAILABLE"; then
+    echo "keeping existing nginx site for ${site_domain}: it already has TLS configured"
+  else
+    if [ ! -f "$SITE_AVAILABLE" ]; then CREATED_FILES="${CREATED_FILES} ${SITE_AVAILABLE}"; fi
+    cat > "$SITE_AVAILABLE" <<NGINXEOF
 server {
     listen 80;
     listen [::]:80;
-    server_name ${DOMAIN};
+    server_name ${site_domain};
 
-    access_log /var/log/nginx/${DOMAIN}.access.log;
-    error_log  /var/log/nginx/${DOMAIN}.error.log;
+    access_log /var/log/nginx/${site_domain}.access.log;
+    error_log  /var/log/nginx/${site_domain}.error.log;
 
     location / {
         proxy_pass http://127.0.0.1:${PORT};
@@ -188,33 +210,34 @@ server {
     }
 }
 NGINXEOF
-fi
+  fi
 
-SITE_LINK_CREATED=no
-if [ -n "$SITE_ENABLED" ]; then
-  if [ ! -e "$SITE_ENABLED" ]; then SITE_LINK_CREATED=yes; fi
-  ln -sfn "$SITE_AVAILABLE" "$SITE_ENABLED"
-fi
+  if [ -n "$SITE_ENABLED" ]; then
+    if [ ! -e "$SITE_ENABLED" ]; then CREATED_LINKS="${CREATED_LINKS} ${SITE_ENABLED}"; fi
+    ln -sfn "$SITE_AVAILABLE" "$SITE_ENABLED"
+  fi
+done
 
 log "Testing nginx before touching the running config"
 if ! nginx -t; then
-  if [ "$SITE_LINK_CREATED" = yes ] && [ -n "$SITE_ENABLED" ]; then
-    rm -f "$SITE_ENABLED"
-  fi
+  for link in $CREATED_LINKS; do rm -f "$link"; done
+  for file in $CREATED_FILES; do rm -f "$file"; done
   die "nginx rejected the new site, so nothing was reloaded. Check /etc/nginx for a conflicting server_name."
 fi
 systemctl reload nginx
 echo "nginx reloaded"
 
-log "Certificate for ${DOMAIN}"
-if [ -d "/etc/letsencrypt/live/${DOMAIN}" ]; then
-  echo "certificate already present"
-  certbot --nginx -d "$DOMAIN" --non-interactive --keep-until-expiring --redirect >/dev/null || true
-else
-  EMAIL_ARG=(--register-unsafely-without-email)
-  if [ -n "${LETSENCRYPT_EMAIL:-}" ]; then EMAIL_ARG=(-m "$LETSENCRYPT_EMAIL"); fi
-  certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos "${EMAIL_ARG[@]}" --redirect
-fi
+for cert_domain in "${SITE_DOMAINS[@]}"; do
+  log "Certificate for ${cert_domain}"
+  if [ -d "/etc/letsencrypt/live/${cert_domain}" ]; then
+    echo "certificate already present"
+    certbot --nginx -d "$cert_domain" --non-interactive --keep-until-expiring --redirect >/dev/null || true
+  else
+    EMAIL_ARG=(--register-unsafely-without-email)
+    if [ -n "${LETSENCRYPT_EMAIL:-}" ]; then EMAIL_ARG=(-m "$LETSENCRYPT_EMAIL"); fi
+    certbot --nginx -d "$cert_domain" --non-interactive --agree-tos "${EMAIL_ARG[@]}" --redirect
+  fi
+done
 
 log "Health checks"
 FAIL=0
@@ -240,6 +263,11 @@ else
 fi
 check "public https /login" "200" "$(curl -s -o /dev/null -w '%{http_code}' "https://${DOMAIN}/login" || echo 000)"
 check "setup page is closed" "302" "$(curl -s -o /dev/null -w '%{http_code}' "https://${DOMAIN}/setup" || echo 000)"
+if [ -n "$MARKETING_DOMAIN" ]; then
+  check "local marketing /" "200" "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: ${MARKETING_DOMAIN}" "http://127.0.0.1:${PORT}/" || echo 000)"
+  check "public https marketing /" "200" "$(curl -s -o /dev/null -w '%{http_code}' "https://${MARKETING_DOMAIN}/" || echo 000)"
+  check "marketing /login is closed" "404" "$(curl -s -o /dev/null -w '%{http_code}' "https://${MARKETING_DOMAIN}/login" || echo 000)"
+fi
 check "nginx config" "ok" "$(nginx -t >/dev/null 2>&1 && echo ok || echo broken)"
 
 if [ "$FAIL" -ne 0 ]; then
@@ -248,9 +276,15 @@ if [ "$FAIL" -ne 0 ]; then
   die "one or more checks failed. The app is installed but not verified; nothing else on the box was touched."
 fi
 
+LIVE_LINES="Relay is live at https://${DOMAIN}"
+if [ -n "$MARKETING_DOMAIN" ]; then
+  LIVE_LINES="${LIVE_LINES}
+  marketing page: https://${MARKETING_DOMAIN}"
+fi
+
 cat <<DONE
 
-Relay is live at https://${DOMAIN}
+${LIVE_LINES}
   admin user: ${ADMIN_USER}
   admin password: $( [ "$GENERATED" = "yes" ] && echo "generated just now" || echo "as supplied" ), stored in ${ENV_FILE} and never printed
   database: ${DATA_DIR}/relay.db

@@ -1845,6 +1845,15 @@ svg {
   margin-top: 4px;
 }
 
+.landing-hero-actions {
+  margin-top: -4px;
+}
+
+.landing-hero-actions .pill {
+  height: 36px;
+  padding: 0 18px;
+}
+
 .landing-close {
   margin: 8px 0 0;
   font-size: 15px;

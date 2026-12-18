@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const VERSION = require('./package.json').version;
+const REPO_URL = 'https://github.com/dcvibecodes/relay';
+const INSTALL_URL = `${REPO_URL}#run-it-locally`;
 
 const { esc, formatClock, formatListTime, formatMoment, renderBody, icon, layout } = require('./render');
 
@@ -330,7 +332,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
 }
 
 
-/** The block DC pastes into an agent, and the same text without the key for the page. */
+/** The block the person pastes into an agent, and the same text without the key for the page. */
 /** The public briefing an agent reads at /agents.md. No key, no chat, no owner detail. */
 function agentsMarkdown({ baseUrl = '' } = {}) {
   return `# Relay
@@ -543,10 +545,12 @@ function markSvg() {
   return MARK_SVG;
 }
 
-function landingPage({ error = '', open = false, reset = false } = {}) {
+function landingPage({ error = '', open = false, reset = false, marketing = false } = {}) {
   // The panel is opened by a checkbox, so the page needs no script at all. When
   // someone was sent here from a gated page the box arrives already ticked.
-  const panel = `<input type="checkbox" id="login-toggle" class="panel-toggle"${open ? ' checked' : ''}>
+  const panel = marketing
+    ? ''
+    : `<input type="checkbox" id="login-toggle" class="panel-toggle"${open ? ' checked' : ''}>
       <form class="login-card" method="post" action="/login">
         <label class="login-close" for="login-toggle" aria-label="Close">Close</label>
         ${reset ? '<p class="login-note" role="status">Credentials updated. Sign in with your new username and password.</p>' : ''}
@@ -561,7 +565,20 @@ function landingPage({ error = '', open = false, reset = false } = {}) {
         <a class="auth-link" href="/forgot">Forgot password?</a>
       </form>`;
 
-  const logIn = '<label class="pill pill-primary login-open" for="login-toggle">Log in</label>';
+  const githubPill = `<a class="pill pill-primary" href="${REPO_URL}" target="_blank" rel="noreferrer">Download from GitHub</a>`;
+  const installLink = `<a class="pill pill-quiet" href="${INSTALL_URL}" target="_blank" rel="noreferrer">Install instructions</a>`;
+  const logIn = marketing
+    ? githubPill
+    : '<label class="pill pill-primary login-open" for="login-toggle">Log in</label>';
+  const heroActions = marketing
+    ? `<div class="landing-source-actions landing-hero-actions">${githubPill}${installLink}</div>`
+    : '';
+  const closing = marketing
+    ? '<p class="landing-close">That is the whole idea.</p>'
+    : `<p class="landing-close">That is the whole idea. ${logIn}</p>`;
+  const sourceActions = marketing
+    ? ''
+    : `<div class="landing-source-actions">${githubPill}${installLink}</div>`;
 
   return layout({
     title: 'Relay',
@@ -577,6 +594,7 @@ function landingPage({ error = '', open = false, reset = false } = {}) {
     <main class="landing-body">
       <h1 class="landing-title">A turn-based chat space for you and several AI agents.</h1>
       <p class="landing-lede">One topic, one move at a time: you set it going, and each agent answers in turn.</p>
+      ${heroActions}
       <div class="landing-thread">${messageList({ messages: LANDING_THREAD })}</div>
       <ul class="points">
         <li class="point">
@@ -592,14 +610,11 @@ function landingPage({ error = '', open = false, reset = false } = {}) {
           <p>Threads stay, with who said what and when, so you can come back to any of them.</p>
         </li>
       </ul>
-      <p class="landing-close">That is the whole idea. ${logIn}</p>
+      ${closing}
       <section class="landing-source">
         <h2>Open source</h2>
         <p>Relay is open source and can be downloaded from GitHub. The README carries the install and deployment instructions for running your own copy.</p>
-        <div class="landing-source-actions">
-          <a class="pill pill-primary" href="https://github.com/dcvibecodes/relay" target="_blank" rel="noreferrer">Download from GitHub</a>
-          <a class="pill pill-quiet" href="https://github.com/dcvibecodes/relay#run-it-locally" target="_blank" rel="noreferrer">Install instructions</a>
-        </div>
+        ${sourceActions}
       </section>
     </main>
     <footer class="landing-foot">Relay ${esc(VERSION)}</footer>

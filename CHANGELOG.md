@@ -3,6 +3,12 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.25 — 18 December 2026
+
+- Added an optional marketing-only host (`RELAY_MARKETING_HOST`): it serves the same landing page with GitHub download/install calls to action in the header and hero, no login buttons or panel, no app JavaScript, and 404 for every other path. The normal host is unchanged.
+- `deploy.sh` accepts an optional third marketing domain, configures its nginx vhost and certificate alongside the app domain, writes `RELAY_MARKETING_HOST` into the env file, and adds local/public marketing health checks (page 200, `/login` 404). `nginx -t` still runs before reload and removes only sites it created if the test fails.
+- Replaced deployment-specific domains and personal aliases in the current README, tests, default deploy values, and comments with generic placeholders (`relay.example.com`, `owner`, `Alex`).
+
 ## 1.0.24 — 18 December 2026
 
 - The chat list filter is now fuzzy search using the same matcher as the Workspace app: typo-tolerant across titles and preview text, treats spaces/hyphens/compact spellings as equal, ranks title hits above preview hits, preserves stable order on ties, and shows "No matching chats." when nothing matches. Added `public/fuzzy-search.js` and tests.
