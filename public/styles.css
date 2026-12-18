@@ -878,6 +878,30 @@ svg {
   display: none;
 }
 
+.auth-link {
+  font-size: 13px;
+  color: var(--text-3);
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-link:hover {
+  color: var(--text-2);
+}
+
+.recovery-code {
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 /* ---------- phone ---------- */
 
 @media (max-width: 720px) {
