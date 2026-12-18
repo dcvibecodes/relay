@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.2 — 18 December 2026
+
+- The theme selector is a segmented control again: a bordered pill-shaped track, the active option on its own fill with the stronger text tone, the rest muted, with padding inside the track.
+- Checked the rest of Settings for the same regression after the layout change: Manage keys, the recovery action, the text fields and the segmented control at 1440 and 390, both themes.
+
 ## 1.0.1 — 18 December 2026
 
 - Settings uses the width it has: two populated columns balanced by height, the recovery card across the full width, the grid centred in the pane.
