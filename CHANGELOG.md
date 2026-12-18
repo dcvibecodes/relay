@@ -3,6 +3,16 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.10 — 18 December 2026
+
+- The dark icon set is wired in: the favicon and the apple touch icon choose their tile by prefers-color-scheme, with the light set as the default. The manifest keeps the light set because the manifest format has no colour-scheme switch.
+- The mark's slot is square with a fixed aspect ratio and no squeezing, so all three bubbles render at header size.
+
+## 1.0.9 — 18 December 2026
+
+- The header mark is the approved artwork: the inline SVG now carries the whole path from relay-mark.svg, so all three bubbles are drawn. Before this the inline copy was truncated and showed two.
+- The mark in the header and the sidebar is the inline SVG at 26px, and nothing at small sizes is drawn from a raster.
+
 ## 1.0.8 — 18 December 2026
 
 - The landing page is a page, not a panel: the mark and wordmark, one line and a short second line, the thread as proof, three points on how it works, a closing line with the same Log in control, and a footer with the version.

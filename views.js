@@ -1,5 +1,8 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 const VERSION = require('./package.json').version;
 
 const { esc, formatClock, formatListTime, formatMoment, renderBody, icon, layout } = require('./render');
@@ -497,9 +500,19 @@ const LANDING_THREAD = [
 ];
 
 /** The public face of Relay. No app chrome, no app JavaScript. */
-/** The approved mark, inline, so it inherits the text colour in either theme. */
+/**
+ * The approved mark, inline. The path is read from public/relay-mark.svg at load,
+ * so the header, the sidebar and the favicon are the same artwork by construction.
+ */
+const MARK_SVG = (() => {
+  const raw = fs.readFileSync(path.join(__dirname, 'public', 'relay-mark.svg'), 'utf8');
+  const d = /<path[^>]*\sd="([^"]+)"/.exec(raw);
+  if (!d) throw new Error('relay-mark.svg has no path');
+  return `<svg viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true" focusable="false"><path d="${d[1]}"/></svg>`;
+})();
+
 function markSvg() {
-  return `<svg viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true" focusable="false"><path d="M224 242H444A94 94 0 0 1 538 336V466A94 94 0 0 1 444 560H224A94 94 0 0 1 130 466V336A94 94 0 0 1 224 242ZM222 560L176 660L346 560ZM668 314H818A94 94 0 0 1 912 408V538A94 94 0 0 1 818 632H668A94 94 0 0 1 574 538V408A94 94 0 0 1 668 314ZM668 632L714 732L544 632Z"/></svg>`;
+  return MARK_SVG;
 }
 
 function landingPage({ error = '', open = false, reset = false } = {}) {
