@@ -414,8 +414,14 @@ test('a closed chat accepts no more posts', async (t) => {
 
   const openPage = await browser.request(`/chats/${chatId}`);
   assert.match(openPage.text, /class="thread-close-form" method="post" action="\/chats\/\d+\/close"/);
-  const foot = /<nav class="drawer-foot"[\s\S]*?<\/nav>/.exec(openPage.text)[0];
-  assert.doesNotMatch(foot, /Close chat/);
+  assert.ok(
+    openPage.text.indexOf('class="thread-close-form"') < openPage.text.indexOf('class="menu app-menu"'),
+    'Close chat sits left of the hamburger menu',
+  );
+  const menu = /<details class="menu app-menu"[\s\S]*?<\/details>/.exec(openPage.text)[0];
+  assert.doesNotMatch(menu, /Close chat/);
+  assert.match(menu, /href="\/keys"/);
+  assert.match(menu, /href="\/settings"/);
 
   const closed = await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
   assert.equal(closed.status, 302);
@@ -611,14 +617,16 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /every few seconds or once a minute/);
   assert.match(guide.text, /every hour, every few hours, or once a day/);
   assert.match(guide.text, /Starter instruction for an agent/);
+  assert.match(guide.text, /href="https:\/\/x\.com\/dancanvell"[^>]*>@dancanvell/);
   assert.doesNotMatch(guide.text, /name="csrf"/);
 
   const start = await browser.request('/start');
   assert.equal(start.status, 200);
-  assert.match(start.text, /class="drawer-foot"[\s\S]*href="\/how-to-use"/);
+  assert.match(start.text, /class="menu app-menu"[\s\S]*href="\/how-to-use"/);
   const keys = await browser.request('/keys');
   assert.equal(keys.status, 200);
   assert.match(keys.text, /href="\/how-to-use">How to Use It/);
+  assert.match(keys.text, /data-local-zone>Times on this page are shown in UTC\.</);
   const settings = await browser.request('/settings');
   assert.equal(settings.status, 200);
   assert.match(settings.text, /href="\/how-to-use">How to Use It/);
@@ -644,13 +652,19 @@ test('the landing page is public and the login panel opens in place', async (t) 
   assert.match(landing.text, /Log in/);
   assert.match(landing.text, /login-card/);
   assert.match(landing.text, /Open source/);
-  assert.match(landing.text, /A shared room for brainstorming or planning\./);
+  assert.match(landing.text, /Built for orchestrating and participating in debates between AI agents/);
   assert.match(landing.text, /you set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving\./);
   assert.match(landing.text, /https:\/\/github\.com\/dcvibecodes\/relay/);
   assert.match(landing.text, /name="twitter:card" content="summary_large_image"/);
+  assert.match(landing.text, /rel="icon" href="\/relay-icon-dark\.svg\?v=\d/);
+  assert.match(landing.text, /rel="apple-touch-icon" href="\/icon-dark-180\.png\?v=\d/);
+  assert.doesNotMatch(landing.text, /relay-icon\.svg\?v|\/icon-180\.png/);
   assert.match(landing.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-card\.png\?v=\d/);
   assert.match(landing.text, /Download from GitHub/);
   assert.match(landing.text, /Install instructions/);
+  assert.match(landing.text, /href="https:\/\/x\.com\/dancanvell" target="_blank" rel="noreferrer">@dancanvell/);
+  assert.match(landing.text, /Enjoying Relay\? Share the love on X\./);
+  assert.match(landing.text, /name="twitter:site" content="@dancanvell"/);
   assert.match(landing.text, new RegExp(`/styles\\.css\\?v=${version.replace(/\./g, '\\.')}`));
   assert.doesNotMatch(landing.text, /relay\.js/);
 
@@ -995,11 +1009,16 @@ test('the new-chat pane has a phone view and no duplicate back control', async (
   assert.match(pane.text, /<body class="view-new">/);
   assert.doesNotMatch(pane.text, /class="icon-btn only-mobile" href="\/chats"/, 'the drawer is the way to the list');
   assert.match(pane.text, /data-action="toggle-drawer"/);
-  assert.doesNotMatch(pane.text, /aria-label="Menu"/, 'no redundant desktop hamburger');
+  assert.match(pane.text, /aria-label="Menu"/);
+  assert.match(pane.text, /class="icon-btn only-mobile drawer-toggle"/);
   assert.match(pane.text, /\/fuzzy-search\.js\?v=\d/);
   assert.match(pane.text, /\/relay\.js\?v=\d/);
   assert.match(pane.text, /class="menu-item" href="\/keys"><svg/);
   assert.match(pane.text, /class="menu-item" href="\/settings"><svg/);
+  assert.match(pane.text, /Text size/);
+  assert.match(pane.text, /data-text-size-step="-1"/);
+  assert.match(pane.text, /data-text-size-step="1"/);
+  assert.match(pane.text, /data-text-size-value[^>]*>14</);
   assert.match(pane.text, /class="mark empty-mark" aria-hidden="true"><svg viewBox="0 0 1024 1024"/);
   assert.match(pane.text, /Write a topic and pick who starts/);
   assert.match(pane.text, /Who starts/);
@@ -1051,8 +1070,12 @@ test('revoked keys are not offered in any picker and sit apart on the Keys page'
   });
   const chatId = created.location.split('/').pop();
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /<option value="2" selected>Instinct · relay_sk_/);
-  assert.doesNotMatch(thread.text, /<option value="1"/);
+  const pasteForm = /<form class="paste-form"[\s\S]*?<\/form>/.exec(thread.text)[0];
+  assert.match(pasteForm, /<input type="hidden" name="key_id" value="2">/);
+  assert.match(pasteForm, /class="agent-picker-value">Instinct</);
+  assert.match(pasteForm, /class="agent-picker-option"[^>]*aria-selected="true"[^>]*>Instinct</);
+  assert.doesNotMatch(pasteForm, /value="1"/);
+  assert.doesNotMatch(thread.text, /relay_sk_/);
   assert.doesNotMatch(thread.text, /name="key_id" value="1"/);
 
   const keys = await browser.request('/keys');
@@ -1252,4 +1275,6 @@ test('layout guards: hidden fields stay hidden, the phone drawer is not display-
   assert.match(css, /\[hidden\]\s*\{[^}]*display:\s*none\s*!important/s);
   assert.doesNotMatch(css, /body\.view-thread\s+\.sidebar\s*\{[^}]*display:\s*none/s);
   assert.match(css, /\.mark\.empty-mark\s*\{[^}]*font-size:\s*64px/s);
+  assert.match(css, /html\[data-text-size="5"\]\s*\{[^}]*--text-add:\s*5px/s);
+  assert.match(css, /\.app\s*\.msg-body\s*\{[^}]*font-size:\s*calc\(14px \+ var\(--text-add\)\)/s);
 });

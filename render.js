@@ -8,10 +8,12 @@ function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ESCAPES[char]);
 }
 
-const clockFormat = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
-const weekdayFormat = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
-const dayMonthFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
-const dayMonthYearFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+// Server-side fallback is always UTC; public/time.js rewrites these to the
+// viewer's device time zone in the browser.
+const clockFormat = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' });
+const weekdayFormat = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
+const dayMonthFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const dayMonthYearFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 function asDate(iso) {
   const date = iso instanceof Date ? iso : new Date(iso);
@@ -24,7 +26,7 @@ function formatClock(iso) {
 }
 
 function startOfDay(date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
 }
 
 /** The time column of a chat row: clock today, "yesterday", a weekday, or a date. */
@@ -34,7 +36,7 @@ function formatListTime(iso, now = new Date()) {
   if (days <= 0) return formatClock(date);
   if (days === 1) return 'yesterday';
   if (days < 7) return weekdayFormat.format(date);
-  if (date.getFullYear() === now.getFullYear()) return dayMonthFormat.format(date);
+  if (date.getUTCFullYear() === now.getUTCFullYear()) return dayMonthFormat.format(date);
   return dayMonthYearFormat.format(date);
 }
 
@@ -156,18 +158,18 @@ function layout({ title, body, bodyClass = '', appScript = true, social = null }
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title>${socialTags}
-<link rel="manifest" href="/manifest.webmanifest">
+<link rel="manifest" href="/manifest.webmanifest?v=${v}">
 <meta name="theme-color" content="#faf7f2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#171614" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Relay">
-<link rel="icon" href="/relay-icon.svg" type="image/svg+xml" media="(prefers-color-scheme: light)">
-<link rel="icon" href="/relay-icon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
-<link rel="icon" href="/icon-32.png" sizes="32x32" type="image/png">
-<link rel="icon" href="/icon-16.png" sizes="16x16" type="image/png">
-<link rel="apple-touch-icon" href="/icon-dark-180.png" sizes="180x180">
+<link rel="icon" href="/relay-icon-dark.svg?v=${v}" type="image/svg+xml">
+<link rel="icon" href="/icon-dark-32.png?v=${v}" sizes="32x32" type="image/png">
+<link rel="icon" href="/icon-dark-16.png?v=${v}" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/icon-dark-180.png?v=${v}" sizes="180x180">
 <link rel="stylesheet" href="/styles.css?v=${v}">
 <script src="/theme.js?v=${v}"></script>
+<script src="/time.js?v=${v}" defer></script>
 </head>
 <body class="${esc(bodyClass)}">
 ${body}

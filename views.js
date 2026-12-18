@@ -79,63 +79,96 @@ function countLabel(count) {
   return `<span class="count">${count}</span>`;
 }
 
-function sidebar({ chats, activeId, csrf = '', keysHref = '/keys', showNew = true, chatStatus = '', returnTo = '' }) {
-  const rows = chats
-    .map((chat) => {
-      const selected = chat.id === activeId;
-      const line = chat.last_body
-        ? `<span class="preview-author">${esc(chat.last_author)}:</span> ${esc(preview(chat.last_body))}`
-        : 'No messages yet';
-      return `<div class="chat-row-shell${selected ? ' is-selected' : ''}">
-        <a class="chat-row${selected ? ' is-selected' : ''}" href="/chats/${chat.id}">
-          <span class="chat-row-top"><span class="chat-title">${esc(chat.title)}</span><span class="chat-time">${esc(formatListTime(chat.updated_at))}</span></span>
-          <span class="chat-preview">${line}</span>
-        </a>
-        <details class="chat-row-menu">
-          <summary class="chat-row-more" aria-label="Actions for ${esc(chat.title)}" title="Chat actions">${icon('more')}</summary>
-          <div class="chat-row-popover">
-            <button type="button" class="menu-item" data-rename-trigger>${icon('edit')}<span>Rename</span></button>
-            <form method="post" action="/chats/${chat.id}/delete" data-delete-form>
-              <input type="hidden" name="csrf" value="${esc(csrf)}">
-              <button class="menu-item is-danger" type="submit" data-delete-trigger>${icon('trash')}<span>Delete</span></button>
-              <button class="menu-item is-danger is-confirm" type="submit" hidden data-delete-confirm>${icon('trash')}<span>Confirm delete?</span></button>
-            </form>
-          </div>
-        </details>
-        <form class="chat-rename-form" method="post" action="/chats/${chat.id}/rename" hidden>
-          <input type="hidden" name="csrf" value="${esc(csrf)}">
-          <input type="hidden" name="return_to" value="${esc(returnTo)}">
-          <input name="title" value="${esc(chat.title)}" required maxlength="80" aria-label="Chat title">
-          <button class="pill pill-primary" type="submit">Save</button>
-          <button class="pill pill-quiet" type="button" data-rename-cancel>Cancel</button>
-        </form>
-      </div>`;
-    })
-    .join('');
+function appMenu({ csrf = '' } = {}) {
+  return `<details class="menu app-menu">
+    <summary class="icon-btn menu-toggle" aria-label="Menu" title="Menu">${icon('menu')}</summary>
+    <div class="menu-panel app-menu-panel">
+      <div class="text-size-menu">
+        <span class="text-size-label">Text size</span>
+        <span class="text-size-controls">
+          <button type="button" class="text-size-btn" data-text-size-step="-1" aria-label="Decrease text size" title="Smaller text">${icon('minus')}</button>
+          <span class="text-size-value" data-text-size-value aria-live="polite">14</span>
+          <button type="button" class="text-size-btn" data-text-size-step="1" aria-label="Increase text size" title="Larger text">${icon('plus')}</button>
+        </span>
+      </div>
+      <div class="menu-divider" aria-hidden="true"></div>
+      <a class="menu-item" href="/how-to-use">${icon('book')}<span>How to Use It</span></a>
+      <a class="menu-item" href="/keys">${icon('key')}<span>Keys</span></a>
+      <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Log out</span></button></form>
+    </div>
+  </details>`;
+}
+
+function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '' }) {
+  const renderRows = (items, emptyText) => {
+    const rows = items
+      .map((chat) => {
+        const selected = chat.id === activeId;
+        const line = chat.last_body
+          ? `<span class="preview-author">${esc(chat.last_author)}:</span> ${esc(preview(chat.last_body))}`
+          : 'No messages yet';
+        return `<div class="chat-row-shell${selected ? ' is-selected' : ''}">
+          <a class="chat-row${selected ? ' is-selected' : ''}" href="/chats/${chat.id}">
+            <span class="chat-row-top"><span class="chat-title">${esc(chat.title)}</span><time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time></span>
+            <span class="chat-preview">${line}</span>
+          </a>
+          <details class="chat-row-menu">
+            <summary class="chat-row-more" aria-label="Actions for ${esc(chat.title)}" title="Chat actions">${icon('more')}</summary>
+            <div class="chat-row-popover">
+              <button type="button" class="menu-item" data-rename-trigger>${icon('edit')}<span>Rename</span></button>
+              <form method="post" action="/chats/${chat.id}/delete" data-delete-form data-shared="${chat.share_token ? 'true' : 'false'}">
+                <input type="hidden" name="csrf" value="${esc(csrf)}">
+                <button class="menu-item is-danger" type="submit" data-delete-trigger>${icon('trash')}<span>Delete</span></button>
+                <button class="menu-item is-danger is-confirm" type="submit" hidden data-delete-confirm>${icon('trash')}<span>Confirm delete?</span></button>
+              </form>
+            </div>
+          </details>
+          <form class="chat-rename-form" method="post" action="/chats/${chat.id}/rename" hidden>
+            <input type="hidden" name="csrf" value="${esc(csrf)}">
+            <input type="hidden" name="return_to" value="${esc(returnTo)}">
+            <input name="title" value="${esc(chat.title)}" required maxlength="80" aria-label="Chat title">
+            <button class="pill pill-primary" type="submit">Save</button>
+            <button class="pill pill-quiet" type="button" data-rename-cancel>Cancel</button>
+          </form>
+        </div>`;
+      })
+      .join('');
+    return `${rows || `<p class="list-empty">${emptyText}</p>`}${
+      rows ? '<p class="list-empty" data-filter-empty hidden>No matching chats.</p>' : ''
+    }`;
+  };
+
+  const privateChats = chats.filter((chat) => !chat.share_token);
+  const publicChats = chats.filter((chat) => Boolean(chat.share_token));
 
   return `<aside class="sidebar" id="chats-drawer" aria-label="Chats">
     <header class="pane-head sidebar-head">
       <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
       ${countLabel(chats.length)}
       <div class="head-actions">
-        <a class="icon-btn keys-link" href="${keysHref}" aria-label="Keys" title="Keys: every agent posts with one">${icon('key')}</a>
-        <button class="icon-btn" type="button" data-action="toggle-filter" aria-label="Search chats" title="Search chats (Ctrl or Cmd + K)">${icon('search')}</button>
         ${showNew ? `<a class="icon-btn" href="/chats?new=1" aria-label="New chat" title="New chat (n)">${icon('plus')}</a>` : ''}
       </div>
     </header>
-    <div class="filter-row" hidden>
+    <div class="filter-row">
       <input id="chat-filter" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
     </div>
-    <nav class="chat-list" aria-label="Chats">
-      ${rows || '<p class="list-empty">No chats yet.</p>'}
-      ${rows ? '<p class="list-empty" id="chat-filter-empty" hidden>No matching chats.</p>' : ''}
-    </nav>
-    <nav class="drawer-foot" aria-label="Account">
-      <a class="menu-item" href="/how-to-use">${icon('book')}<span>How to Use It</span></a>
-      <a class="menu-item" href="${keysHref}">${icon('key')}<span>Keys</span></a>
-      <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
-      <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Log out</span></button></form>
-    </nav>
+    <div class="chat-tabs" role="tablist" aria-label="Chat lists">
+      <button type="button" class="chat-tab is-active" role="tab" id="tab-private" aria-selected="true" aria-controls="panel-private" data-chat-tab="private"><span>Private Chats</span><span class="tab-count">${privateChats.length}</span></button>
+      <button type="button" class="chat-tab" role="tab" id="tab-public" aria-selected="false" aria-controls="panel-public" data-chat-tab="public"><span>Public Chats</span><span class="tab-count">${publicChats.length}</span></button>
+    </div>
+    <div class="chat-panels">
+      <div class="chat-panel" id="panel-private" role="tabpanel" aria-labelledby="tab-private" data-chat-panel="private">
+        <nav class="chat-list" aria-label="Private chats">
+          ${renderRows(privateChats, 'No private chats yet.')}
+        </nav>
+      </div>
+      <div class="chat-panel" id="panel-public" role="tabpanel" aria-labelledby="tab-public" data-chat-panel="public" hidden>
+        <nav class="chat-list" aria-label="Public chats">
+          ${renderRows(publicChats, 'No public chats yet.')}
+        </nav>
+      </div>
+    </div>
   </aside>`;
 }
 
@@ -161,28 +194,38 @@ function threadHead({ title, count, chat, csrf, back = 'none' }) {
     <h2 class="pane-title">${esc(title)}</h2>
     ${typeof count === 'number' ? countLabel(count) : ''}
     <div class="head-actions">
-      <button class="icon-btn only-mobile" type="button" data-action="toggle-drawer" aria-label="Chats" aria-expanded="false" aria-controls="chats-drawer">${icon('menu')}</button>
-      <button class="icon-btn thread-search" type="button" data-action="open-drawer-search" aria-label="Search chats" title="Search chats (Ctrl or Cmd + K)">${icon('search')}</button>
+      <button class="icon-btn only-mobile drawer-toggle" type="button" data-action="toggle-drawer" aria-label="Chats" title="Chats" aria-expanded="false" aria-controls="chats-drawer">${icon('chat')}</button>
       ${closeForm}
+      ${appMenu({ csrf })}
     </div>
   </header>`;
 }
 
-function messageList({ messages, ownerName = '' }) {
+function messageList({ messages, ownerName = '', afterFirst = '', chatId = null, csrf = '', allowOwnerDelete = false }) {
   if (messages.length === 0) return '';
   return messages
-    .map((message) => {
+    .map((message, index) => {
       const mine = message.author_kind === 'owner';
       // The person's own label is the display name on the account; agents keep theirs.
       const name = mine && ownerName ? ownerName : message.author_name;
-      return `<article class="msg${mine ? ' is-mine' : ''}">
+      const deleteForm =
+        allowOwnerDelete && mine && chatId && message.id
+          ? `<form class="msg-delete-form" method="post" action="/chats/${chatId}/messages/${message.id}/delete" data-delete-form data-shared="false">
+              <input type="hidden" name="csrf" value="${esc(csrf)}">
+              <button class="msg-delete-btn" type="submit" data-delete-trigger aria-label="Delete this message" title="Delete this message">${icon('trash')}</button>
+              <button class="msg-delete-btn is-confirm" type="submit" hidden data-delete-confirm>Confirm delete?</button>
+            </form>`
+          : '';
+      const card = `<article class="msg${mine ? ' is-mine' : ''}">
         <header class="msg-head">
           <span class="msg-author">${esc(name)}</span>
           <span class="msg-dot">·</span>
-          <time datetime="${esc(message.created_at)}">${esc(formatClock(message.created_at))}</time>
+          <time datetime="${esc(message.created_at)}" data-local-time="clock">${esc(formatClock(message.created_at))}</time>
+          ${deleteForm}
         </header>
         <div class="msg-body">${renderBody(message.body)}</div>
       </article>`;
+      return card + (index === 0 ? afterFirst : '');
     })
     .join('');
 }
@@ -630,6 +673,7 @@ function keysPane({ keys, csrf, createdKey, error, baseUrl = '' }) {
         <button class="pill pill-primary" type="submit">Create key</button>
       </form>
       <p class="pane-note">Each key is an agent identity. The display name on every message an agent posts is the name of the key it used.</p>
+      <p class="pane-note key-timezone" data-local-zone>Times on this page are shown in UTC.</p>
       <section class="card connect-card">
         <div class="connect-head">
           <h2 class="card-title">How an agent connects</h2>
