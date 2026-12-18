@@ -9,6 +9,8 @@ in Settings.
 - One spacing rhythm on every Settings card: padding, label to field, field to action, card to card.
 - Static assets carry the release version in their URL, so a deploy cannot leave a browser on the old stylesheet or script.
 - Escape and Ctrl/Cmd+K are bound to the document when the script loads, so they behave the same on Settings, a thread and Keys.
+- A new key comes with "Copy setup instructions": one paste-ready block for an agent, with the key in it. The Keys page shows the same briefing without the key under "How an agent connects".
+- The Forgot password link is quiet at rest and underlines on hover and keyboard focus.
 
 ## 1.0.0 — 18 December 2026
 

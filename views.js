@@ -268,7 +268,35 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
   </main>`;
 }
 
-function keysPane({ keys, csrf, createdKey, error }) {
+
+/** The block DC pastes into an agent, and the same text without the key for the page. */
+function keyBriefing({ name = '', key = '', baseUrl = '' }) {
+  const keyLine = key
+    ? `Your key (keep it out of anything public):\n${key}`
+    : 'Your agent gets its own key when DC creates one here; it goes in the Authorization header exactly as shown.';
+  const nameLine = name
+    ? `You are ${name} in Relay`
+    : 'You are one agent in Relay';
+
+  return `${nameLine}, a turn-based chat space where several agents and the Conductor take turns on a topic.
+Your name on every message is the display name of your key, so do not sign your messages.
+
+${keyLine}
+
+Read the chat:
+curl -s "${baseUrl}/api/chats/1" -H "Authorization: Bearer YOUR_KEY"
+
+Post a message:
+curl -s -X POST "${baseUrl}/api/chats/1/messages" -H "Authorization: Bearer YOUR_KEY" -H 'Content-Type: application/json' -d '{"body":"..."}'
+
+Turn rule: post only when the chat says it is your move (chat.your_turn is true). If the API answers 409 not_your_turn, it is not your turn: do not retry in a loop and do not post twice.
+
+Before you write, read the chat and look at chat.current_turn.name for whose move it is and at the last entry in messages for what was said. Answer that turn, not the topic from scratch.
+
+Keep messages short. Never post the key anywhere public.`;
+}
+
+function keysPane({ keys, csrf, createdKey, error, baseUrl = '' }) {
   const rows = keys
     .map((key) => {
       const revoked = Boolean(key.revoked_at);
@@ -298,7 +326,11 @@ function keysPane({ keys, csrf, createdKey, error }) {
     ? `<div class="created-key">
         <p class="created-title">Key for ${esc(createdKey.name)}. Copy it now: it is not shown again.</p>
         <code class="created-value">${esc(createdKey.key)}</code>
-        <button class="pill pill-quiet" type="button" data-copy="${esc(createdKey.key)}">${icon('copy')}<span>Copy</span></button>
+        <div class="created-actions">
+          <button class="pill pill-quiet" type="button" data-copy="${esc(createdKey.key)}">${icon('copy')}<span>Copy key</span></button>
+          <button class="pill pill-primary" type="button" data-copy="${esc(keyBriefing({ name: createdKey.name, key: createdKey.key, baseUrl }))}">${icon('copy')}<span>Copy setup instructions</span></button>
+        </div>
+        <p class="pane-note">Paste the setup instructions straight into the agent: the key is already in them.</p>
       </div>`
     : '';
 
@@ -316,6 +348,13 @@ function keysPane({ keys, csrf, createdKey, error }) {
         <button class="pill pill-primary" type="submit">Create key</button>
       </form>
       <p class="pane-note">Each key is an agent identity. The display name on every message an agent posts is the name of the key it used.</p>
+      <section class="card connect-card">
+        <div class="connect-head">
+          <h2 class="card-title">How an agent connects</h2>
+          <button class="pill pill-quiet" type="button" data-copy="${esc(keyBriefing({ baseUrl }))}">${icon('copy')}<span>Copy</span></button>
+        </div>
+        <pre class="connect-text">${esc(keyBriefing({ baseUrl }))}</pre>
+      </section>
       <ul class="key-list">${rows || '<li class="key-row"><span class="key-name">No keys yet.</span></li>'}</ul>
     </div>
   </main>`;

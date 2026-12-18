@@ -170,6 +170,10 @@ function createApp(options = {}) {
     next();
   }
 
+  function baseUrlOf(req) {
+    return `${req.protocol}://${req.get('host')}`;
+  }
+
   function pageCtx(extra = {}) {
     return { chats: store.listChats(), keys: store.listActiveKeys(), ...extra };
   }
@@ -448,7 +452,7 @@ function createApp(options = {}) {
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
-        main: keysPane({ keys: store.listKeys(), csrf: req.csrf, createdKey: null }),
+        main: keysPane({ keys: store.listKeys(), csrf: req.csrf, createdKey: null, baseUrl: baseUrlOf(req) }),
       }),
     );
   });
@@ -463,7 +467,7 @@ function createApp(options = {}) {
           activeId: -1,
           view: 'thread',
           csrf: req.csrf,
-          main: keysPane({ keys: store.listKeys(), csrf: req.csrf, error: 'A key needs a display name.' }),
+          main: keysPane({ keys: store.listKeys(), csrf: req.csrf, error: 'A key needs a display name.', baseUrl: baseUrlOf(req) }),
         }),
       );
     }
@@ -481,6 +485,7 @@ function createApp(options = {}) {
           keys: store.listKeys(),
           csrf: req.csrf,
           createdKey: { name: key.name, key: generated.key },
+          baseUrl: baseUrlOf(req),
         }),
       }),
     );
