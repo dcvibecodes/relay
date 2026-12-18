@@ -9,6 +9,9 @@ const { nowIso } = require('./auth');
 function createStore(db) {
   const q = {
     getOwner: db.prepare('SELECT * FROM owner WHERE id = 1'),
+    updateOwnerUsername: db.prepare('UPDATE owner SET username = ? WHERE id = 1'),
+    updateOwnerPassword: db.prepare('UPDATE owner SET password_hash = ? WHERE id = 1'),
+    deleteAllSessions: db.prepare('DELETE FROM sessions'),
     insertOwner: db.prepare(
       'INSERT INTO owner (id, username, display_name, password_hash, created_at) VALUES (1, ?, ?, ?, ?)',
     ),
@@ -65,6 +68,9 @@ function createStore(db) {
     tx,
 
     getOwner: () => q.getOwner.get(),
+    updateOwnerUsername: (username) => q.updateOwnerUsername.run(username),
+    updateOwnerPassword: (hash) => q.updateOwnerPassword.run(hash),
+    deleteAllSessions: () => q.deleteAllSessions.run(),
     createOwner: ({ username, displayName, passwordHash }) =>
       q.insertOwner.run(username, displayName, passwordHash, nowIso()),
 

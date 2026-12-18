@@ -28,7 +28,6 @@ function sidebar({ chats, activeId, keysHref = '/keys' }) {
 
   return `<aside class="sidebar">
     <header class="pane-head sidebar-head">
-      <a class="icon-btn" href="/chats" title="All chats" aria-label="All chats">${icon('back')}</a>
       <h1 class="wordmark">Relay</h1>
       ${countLabel(chats.length)}
       <div class="head-actions">
@@ -54,6 +53,7 @@ function menu({ chat, csrf }) {
     <div class="menu-panel">
       <a class="menu-item" href="/chats">New chat</a>
       <a class="menu-item" href="/keys">Keys</a>
+      <a class="menu-item" href="/account">Account</a>
       <button class="menu-item" type="button" data-action="toggle-theme">Theme: <span data-theme-label>system</span></button>
       ${chat && chat.status === 'open' ? `<form method="post" action="/chats/${chat.id}/close"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">Close chat</button></form>` : ''}
       <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">Log out</button></form>
@@ -61,13 +61,19 @@ function menu({ chat, csrf }) {
   </details>`;
 }
 
-function threadHead({ title, count, chat, csrf }) {
+function threadHead({ title, count, chat, csrf, back = 'mobile' }) {
+  const backLink =
+    back === 'always'
+      ? `<a class="icon-btn" href="/chats" aria-label="Back to chats">${icon('back')}</a>`
+      : back === 'mobile'
+        ? `<a class="icon-btn only-mobile" href="/chats" aria-label="Back to chats">${icon('back')}</a>`
+        : '';
   return `<header class="pane-head thread-head">
-    <a class="icon-btn only-mobile" href="/chats" aria-label="All chats">${icon('back')}</a>
+    ${backLink}
     <h2 class="pane-title">${esc(title)}</h2>
     ${typeof count === 'number' ? countLabel(count) : ''}
     <div class="head-actions">
-      <a class="icon-btn" href="/chats" data-action="focus-search" aria-label="Search chats">${icon('search')}</a>
+      <a class="icon-btn" href="/chats#search" aria-label="Search chats">${icon('search')}</a>
       ${menu({ chat, csrf })}
     </div>
   </header>`;
@@ -151,10 +157,22 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '' }) {
   </main>`;
 }
 
-function newChatPane({ keys, csrf }) {
+function newChatPane({ keys, csrf, hasChats = false }) {
+  const empty = hasChats
+    ? `<div class="empty-state">
+        <p class="empty-mark">Relay</p>
+        <p class="empty-line">Pick a chat on the left to read it, or start a new one.</p>
+        <button class="pill pill-quiet" type="button" data-action="focus-topic">Start a new chat</button>
+      </div>`
+    : `<div class="empty-state">
+        <p class="empty-mark">Relay</p>
+        <p class="empty-line">Relay is where you and your agents talk in turns. Write a topic below and choose who speaks first.</p>
+        <button class="pill pill-primary" type="button" data-action="focus-topic">New chat</button>
+      </div>`;
+
   return `<main class="main">
     ${threadHead({ title: 'New chat', csrf })}
-    <div class="thread thread-empty"></div>
+    <div class="thread thread-empty">${empty}</div>
     <footer class="composer">
       <form method="post" action="/chats">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
@@ -169,6 +187,54 @@ function newChatPane({ keys, csrf }) {
         ${keys.length === 0 ? '<p class="composer-note">Add a key first: no agent can take a turn until one exists.</p>' : ''}
       </form>
     </footer>
+  </main>`;
+}
+
+
+function accountPane({ owner, csrf, notice, error }) {
+  const banner = notice
+    ? `<p class="banner">${esc(notice === 'username' ? 'Username changed. Every other session was signed out.' : 'Password changed. Every other session was signed out.')}</p>`
+    : error
+      ? `<p class="form-error">${esc(error)}</p>`
+      : '';
+
+  return `<main class="main">
+    ${threadHead({ title: 'Account', csrf, back: 'always' })}
+    <div class="pane-scroll">
+      ${banner}
+      <form class="card account-card" method="post" action="/account/username">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <h2 class="card-title">Username</h2>
+        <p class="pane-note">You sign in with this. Your name on messages stays ${esc(owner.display_name)}.</p>
+        <label class="field"><span>Current username</span>
+          <input value="${esc(owner.username)}" disabled>
+        </label>
+        <label class="field"><span>New username</span>
+          <input name="username" required minlength="3" maxlength="60" autocapitalize="none" autocomplete="username">
+        </label>
+        <label class="field"><span>Current password</span>
+          <input name="current_password" type="password" required minlength="10" maxlength="200" autocomplete="current-password">
+        </label>
+        <button class="pill pill-primary" type="submit">Change username</button>
+      </form>
+
+      <form class="card account-card" method="post" action="/account/password">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <h2 class="card-title">Password</h2>
+        <p class="pane-note">At least 10 characters, mixing upper case, lower case, digits or symbols.</p>
+        <label class="field"><span>Current password</span>
+          <input name="current_password" type="password" required minlength="10" maxlength="200" autocomplete="current-password">
+        </label>
+        <label class="field"><span>New password</span>
+          <input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password">
+        </label>
+        <label class="field"><span>New password again</span>
+          <input name="password_confirm" type="password" required minlength="10" maxlength="200" autocomplete="new-password">
+        </label>
+        <button class="pill pill-primary" type="submit">Change password</button>
+      </form>
+      <p class="pane-note">Changing either one signs out every other session. This device stays signed in.</p>
+    </div>
   </main>`;
 }
 
@@ -207,7 +273,7 @@ function keysPane({ keys, csrf, createdKey, error }) {
     : '';
 
   return `<main class="main">
-    ${threadHead({ title: 'Keys', csrf })}
+    ${threadHead({ title: 'Keys', csrf, back: 'always' })}
     <div class="pane-scroll">
       ${error ? `<p class="form-error">${esc(error)}</p>` : ''}
       ${created}
@@ -304,10 +370,11 @@ function landingPage({ error = '', open = false } = {}) {
   });
 }
 
-function appPage({ owner, chats, activeId, main, csrf }) {
+function appPage({ owner, chats, activeId, main, csrf, view }) {
+  const bodyClass = view ? `view-${view}` : activeId ? 'view-thread' : 'view-list';
   return layout({
-    title: activeId ? 'Relay' : 'Relay',
-    bodyClass: activeId ? 'view-thread' : 'view-list',
+    title: 'Relay',
+    bodyClass,
     body: `<div class="app">${sidebar({ chats, activeId })}${main}</div>`,
   });
 }
@@ -363,6 +430,7 @@ function errorPage({ title, message, status }) {
 module.exports = {
   BODY_MAX,
   appPage,
+  accountPane,
   landingPage,
   authPage,
   errorPage,

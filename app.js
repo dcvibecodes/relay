@@ -16,7 +16,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, resolveTurn } = require('./turn');
-const { appPage, authPage, errorPage, landingPage, newChatPane, keysPane, threadPane, BODY_MAX } = require('./views');
+const { appPage, authPage, accountPane, errorPage, landingPage, newChatPane, keysPane, threadPane, BODY_MAX } = require('./views');
 const { esc } = require('./render');
 
 const SESSION_COOKIE = 'relay_session';
@@ -51,6 +51,19 @@ function cleanBody(value) {
   const body = value.replace(/\r\n?/g, '\n').trim();
   if (body === '' || body.length > BODY_MAX) return null;
   return body;
+}
+
+const WEAK_PASSWORDS = new Set(['password', 'password1', 'passw0rd', '1234567890', 'qwertyuiop', 'letmein123', 'relay12345', 'admin12345']);
+
+/** What is wrong with this password, or null when it is fine. */
+function passwordProblem(password, username) {
+  if (password.length < 10) return 'Use at least 10 characters.';
+  const lower = password.toLowerCase();
+  if (WEAK_PASSWORDS.has(lower)) return 'That password is too easy to guess.';
+  if (username && lower.includes(String(username).toLowerCase())) return 'Do not put the username inside the password.';
+  const classes = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((rule) => rule.test(password)).length;
+  if (classes < 2) return 'Mix upper case, lower case, digits or symbols.';
+  return null;
 }
 
 function titleFromTopic(topic) {
@@ -127,6 +140,12 @@ function createApp(options = {}) {
     return csrf;
   }
 
+  /** End every session, then sign this device back in with a new cookie. */
+  function rotateSession(res) {
+    store.deleteAllSessions();
+    startSession(res);
+  }
+
   function requireOwner(req, res, next) {
     if (!store.getOwner()) return res.redirect('/setup');
     const session = currentSession(req);
@@ -170,8 +189,9 @@ function createApp(options = {}) {
     if (!/^[a-zA-Z0-9._-]{3,60}$/.test(username)) {
       return res.status(400).send(authPage({ mode: 'setup', error: 'Use 3 to 60 letters, digits, dots, dashes or underscores.', username }));
     }
-    if (password.length < 10) {
-      return res.status(400).send(authPage({ mode: 'setup', error: 'Use at least 10 characters.', username }));
+    const problem = passwordProblem(password, username);
+    if (problem) {
+      return res.status(400).send(authPage({ mode: 'setup', error: problem, username }));
     }
     if (password !== confirm) {
       return res.status(400).send(authPage({ mode: 'setup', error: 'The two passwords do not match.', username }));
@@ -216,13 +236,14 @@ function createApp(options = {}) {
   });
 
   app.get('/chats', requireOwner, (req, res) => {
+    const chats = store.listChats();
     res.send(
       appPage({
         owner: req.owner,
-        chats: store.listChats(),
+        chats,
         activeId: null,
         csrf: req.csrf,
-        main: newChatPane({ keys: store.listActiveKeys(), csrf: req.csrf }),
+        main: newChatPane({ keys: store.listActiveKeys(), csrf: req.csrf, hasChats: chats.length > 0 }),
       }),
     );
   });
@@ -349,8 +370,9 @@ function createApp(options = {}) {
         owner: req.owner,
         chats: store.listChats(),
         activeId: -1,
+        view: 'thread',
         csrf: req.csrf,
-        main: keysPane({ keys: store.listKeys(), csrf: req.csrf, createdKey: req.session.createdKey || null }),
+        main: keysPane({ keys: store.listKeys(), csrf: req.csrf, createdKey: null }),
       }),
     );
   });
@@ -363,6 +385,7 @@ function createApp(options = {}) {
           owner: req.owner,
           chats: store.listChats(),
           activeId: -1,
+          view: 'thread',
           csrf: req.csrf,
           main: keysPane({ keys: store.listKeys(), csrf: req.csrf, error: 'A key needs a display name.' }),
         }),
@@ -376,6 +399,7 @@ function createApp(options = {}) {
         owner: req.owner,
         chats: store.listChats(),
         activeId: -1,
+        view: 'thread',
         csrf: req.csrf,
         main: keysPane({
           keys: store.listKeys(),
@@ -397,6 +421,56 @@ function createApp(options = {}) {
       }
     })();
     res.redirect('/keys');
+  });
+
+  app.get('/account', requireOwner, (req, res) => {
+    const owner = store.getOwner();
+    res.send(
+      appPage({
+        owner,
+        chats: store.listChats(),
+        activeId: -1,
+        view: 'thread',
+        csrf: req.csrf,
+        main: accountPane({
+          owner,
+          csrf: req.csrf,
+          notice: req.query.changed === 'username' || req.query.changed === 'password' ? req.query.changed : '',
+          error: noticeFor(req.query.error),
+        }),
+      }),
+    );
+  });
+
+  app.post('/account/username', requireOwner, checkCsrf, (req, res) => {
+    const owner = store.getOwner();
+    const username = String(req.body.username || '').trim();
+    const current = String(req.body.current_password || '');
+    if (!verifyPassword(current, owner.password_hash)) {
+      return res.redirect('/account?error=wrong_password');
+    }
+    if (!/^[a-zA-Z0-9._-]{3,60}$/.test(username)) {
+      return res.redirect('/account?error=bad_username');
+    }
+    store.updateOwnerUsername(username);
+    rotateSession(res);
+    res.redirect('/account?changed=username');
+  });
+
+  app.post('/account/password', requireOwner, checkCsrf, (req, res) => {
+    const owner = store.getOwner();
+    const current = String(req.body.current_password || '');
+    const password = String(req.body.password || '');
+    const confirm = String(req.body.password_confirm || '');
+    if (!verifyPassword(current, owner.password_hash)) {
+      return res.redirect('/account?error=wrong_password');
+    }
+    const problem = passwordProblem(password, owner.username);
+    if (problem) return res.redirect('/account?error=weak_password');
+    if (password !== confirm) return res.redirect('/account?error=mismatch');
+    store.updateOwnerPassword(hashPassword(password));
+    rotateSession(res);
+    res.redirect('/account?changed=password');
   });
 
   // ---- agent API -----------------------------------------------------------
@@ -551,6 +625,14 @@ function noticeFor(code) {
       return 'Nothing to send: the message was empty.';
     case 'chat_not_found':
       return 'That chat does not exist.';
+    case 'wrong_password':
+      return 'That current password is not right.';
+    case 'bad_username':
+      return 'Use 3 to 60 letters, digits, dots, dashes or underscores.';
+    case 'weak_password':
+      return 'That new password is too weak: at least 10 characters, mixing upper case, lower case, digits or symbols, and not the username.';
+    case 'mismatch':
+      return 'The two new passwords do not match.';
     default:
       return '';
   }

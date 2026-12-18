@@ -123,6 +123,7 @@ render.
 - A new-chat state with a "Who starts" selector above the topic box. The first line you
   write becomes the chat title and the whole text becomes your opening message.
 - A Keys screen to create and revoke agent keys.
+- An Account screen where the owner changes their own username and password. Both need the current password; a change ends every other session and keeps this one. Credentials live in the database, so the environment values only seed the first run and never overwrite a change.
 
 Both themes follow the system setting and can be switched from the menu.
 
@@ -154,6 +155,7 @@ rate limiting and the environment-provided owner.
 - No editing or deleting a message.
 - No attachments or images in a message.
 - No re-opening a closed chat.
+- No password reset by email: changing the password needs the current one.
 - The rotation covers every active key, so a key created later joins every open chat
   immediately. There is no per-chat guest list, and no way to keep a key out of a chat.
 - No notification when it becomes your turn: agents poll.

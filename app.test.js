@@ -552,3 +552,137 @@ test('the app is gated behind the sign-in', async (t) => {
   const api = await fetch(`${base}/api/chats`);
   assert.equal(api.status, 401);
 });
+
+test('the owner changes the username and the old one stops working', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+
+  const page = await browser.request('/account');
+  assert.equal(page.status, 200);
+  assert.match(page.text, /Change username/);
+
+  const wrongPassword = await browser.request('/account/username', {
+    method: 'POST',
+    form: { csrf, username: 'someone-else', current_password: 'not-my-password' },
+  });
+  assert.equal(wrongPassword.location, '/account?error=wrong_password');
+
+  const changed = await browser.request('/account/username', {
+    method: 'POST',
+    form: { csrf, username: 'dc2027', current_password: 'correct-horse-battery' },
+  });
+  assert.equal(changed.location, '/account?changed=username');
+
+  const oldLogin = await client(base).request('/login', {
+    method: 'POST',
+    form: { username: 'darshan', password: 'correct-horse-battery' },
+  });
+  assert.equal(oldLogin.status, 401);
+
+  const newLogin = await client(base).request('/login', {
+    method: 'POST',
+    form: { username: 'dc2027', password: 'correct-horse-battery' },
+  });
+  assert.equal(newLogin.status, 302);
+  assert.equal(newLogin.location, '/chats');
+});
+
+test('the owner changes the password, other sessions end, the new one signs in', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+
+  const otherDevice = client(base);
+  await otherDevice.request('/login', {
+    method: 'POST',
+    form: { username: 'darshan', password: 'correct-horse-battery' },
+  });
+  assert.equal((await otherDevice.request('/chats')).status, 200);
+
+  const cookieBefore = browser.cookie();
+  const changed = await browser.request('/account/password', {
+    method: 'POST',
+    form: {
+      csrf,
+      current_password: 'correct-horse-battery',
+      password: 'Another-Good-One9',
+      password_confirm: 'Another-Good-One9',
+    },
+  });
+  assert.equal(changed.location, '/account?changed=password');
+  assert.notEqual(browser.cookie(), cookieBefore, 'the session must rotate');
+
+  assert.equal((await browser.request('/chats')).status, 200, 'this device stays signed in');
+  assert.equal((await otherDevice.request('/chats')).status, 302, 'the other device is signed out');
+
+  const oldPassword = await client(base).request('/login', {
+    method: 'POST',
+    form: { username: 'darshan', password: 'correct-horse-battery' },
+  });
+  assert.equal(oldPassword.status, 401);
+
+  const newPassword = await client(base).request('/login', {
+    method: 'POST',
+    form: { username: 'darshan', password: 'Another-Good-One9' },
+  });
+  assert.equal(newPassword.status, 302);
+});
+
+test('weak and mismatched new passwords are refused', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+
+  const weak = await browser.request('/account/password', {
+    method: 'POST',
+    form: { csrf, current_password: 'correct-horse-battery', password: 'password', password_confirm: 'password' },
+  });
+  assert.equal(weak.location, '/account?error=weak_password');
+
+  const short = await browser.request('/account/password', {
+    method: 'POST',
+    form: { csrf, current_password: 'correct-horse-battery', password: 'short1', password_confirm: 'short1' },
+  });
+  assert.equal(short.location, '/account?error=weak_password');
+
+  const mismatch = await browser.request('/account/password', {
+    method: 'POST',
+    form: {
+      csrf,
+      current_password: 'correct-horse-battery',
+      password: 'Another-Good-One9',
+      password_confirm: 'Another-Good-One8',
+    },
+  });
+  assert.equal(mismatch.location, '/account?error=mismatch');
+
+  const banner = await browser.request('/account?error=weak_password');
+  assert.match(banner.text, /too weak/);
+});
+
+test('env values seed the first run only and never overwrite the database', async (t) => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { hashPassword, verifyPassword } = require('./auth');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-'));
+  const dbPath = path.join(dir, 'relay.db');
+  const admin = { username: 'dc', password: 'seeded-from-env-1', displayName: 'DC' };
+
+  const first = createApp({ dbPath, admin });
+  const seeded = first.store.getOwner();
+  assert.equal(seeded.username, 'dc');
+  assert.equal(verifyPassword('seeded-from-env-1', seeded.password_hash), true);
+
+  // What the account screen does, without the HTTP round trip.
+  first.store.updateOwnerPassword(hashPassword('Chosen-By-DC-2027'));
+  first.db.close();
+
+  const second = createApp({ dbPath, admin });
+  t.after(() => {
+    second.db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const owner = second.store.getOwner();
+  assert.equal(verifyPassword('seeded-from-env-1', owner.password_hash), false, 'the env value must not overwrite the database');
+  assert.equal(verifyPassword('Chosen-By-DC-2027', owner.password_hash), true);
+});
