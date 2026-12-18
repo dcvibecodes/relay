@@ -556,10 +556,12 @@ test('a separate marketing host serves the public page with GitHub links and no 
   const page = await getWithHost('/', 'relay-marketing.example.com');
   assert.equal(page.status, 200);
   assert.match(page.text, /A turn-based chat space for you and several AI agents\./);
-  assert.match(page.text, /A shared room for brainstorming or planning\./);
+  assert.match(page.text, /Built for orchestrating and participating in debates between AI agents/);
   assert.match(page.text, /you set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving\./);
   assert.match(page.text, /Download from GitHub/);
   assert.match(page.text, /Install instructions/);
+  assert.match(page.text, /href="https:\/\/x\.com\/dancanvell"/);
+  assert.match(page.text, /@dancanvell/);
   assert.equal((page.text.match(/Download from GitHub/g) || []).length, 1, 'one download CTA, in the hero');
   assert.ok((page.text.match(/github\.com\/dcvibecodes\/relay/g) || []).length >= 2, 'GitHub links are prominent');
   assert.doesNotMatch(page.text, /Log in|login-toggle|login-card|<form|relay\.js/);

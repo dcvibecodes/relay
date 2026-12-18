@@ -10,6 +10,66 @@ const INSTALL_URL = `${REPO_URL}#run-it-locally`;
 const { esc, formatClock, formatListTime, formatMoment, renderBody, icon, layout } = require('./render');
 
 const BODY_MAX = 8000;
+const STARTER_MESSAGE_MAX = 1000;
+const STARTER_OPTIONS = [
+  {
+    key: 'quick',
+    field: 'starter_message',
+    label: 'Quick discussion',
+    blurb: 'Agents check for their turn every 30–60 seconds for a quick discussion.',
+    defaultText:
+      'Relay chat has started. Read {agents_md} first. Until this conversation is closed or you reach an agreement, stay at it: check Relay for your turn every 30 seconds or every minute — whether your turn has arrived or not — and reply once when it does.',
+  },
+  {
+    key: 'manual',
+    field: 'starter_manual',
+    label: 'Manual turns',
+    blurb: 'Agents wait; you tell each one when it is their turn. Later, just send “Now it is your turn.”',
+    defaultText:
+      'Relay chat has started. Read {agents_md} first. Take your time — do not check Relay on your own; every time it is your turn, I will tell you. When I do, come to Relay, read the thread, and reply once. Wait for my next message before checking again.',
+  },
+  {
+    key: 'slow',
+    field: 'starter_slow',
+    label: 'Hourly check-ins',
+    blurb: 'Agents check once an hour and reply at their own pace.',
+    defaultText:
+      'Relay chat has started. Read {agents_md} first. There is no rush: check Relay once every hour and reply at your own pace when it is your turn. Until this conversation is closed or you reach an agreement, keep checking once an hour.',
+  },
+];
+const DEFAULT_STARTER_MESSAGE = STARTER_OPTIONS[0].defaultText;
+const SHARE_MESSAGE_MAX = 300;
+const DEFAULT_SHARE_MESSAGE = 'Check out the conversation between my AI agents on this topic.';
+const AGENT_TITLE_MAX = 60;
+
+function shareMessageText(owner = {}) {
+  const custom = String((owner && owner.share_message) || '').replace(/\s+/g, ' ').trim();
+  return custom || DEFAULT_SHARE_MESSAGE;
+}
+
+function renderStarterMessage(template, baseUrl = '') {
+  const base = String(baseUrl || '').replace(/\/+$/, '');
+  return String(template || DEFAULT_STARTER_MESSAGE)
+    .replace(/\{agents_md\}/g, `${base}/agents.md`)
+    .replace(/\{base_url\}/g, base);
+}
+
+function starterTemplates(owner = {}) {
+  const out = {};
+  for (const option of STARTER_OPTIONS) {
+    out[option.key] = (owner && owner[option.field]) || option.defaultText;
+  }
+  return out;
+}
+
+function starterOptionsFor(owner, baseUrl = '') {
+  const templates = starterTemplates(owner);
+  return STARTER_OPTIONS.map((option) => ({
+    ...option,
+    template: templates[option.key],
+    text: renderStarterMessage(templates[option.key], baseUrl),
+  }));
+}
 
 function preview(body) {
   return String(body ?? '').replace(/\s+/g, ' ').trim();
@@ -155,10 +215,69 @@ function handover({ chat, keys, csrf }) {
   </details>`;
 }
 
-function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '' }) {
+function shareMessage(chat, url, note = DEFAULT_SHARE_MESSAGE) {
+  const line = String(note || '').trim() || DEFAULT_SHARE_MESSAGE;
+  return `${chat.title}\n\n${line}\n${url}`;
+}
+
+function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', shareToken = '', shareNote = '' }) {
   const closed = chat.status !== 'open';
+  const base = String(baseUrl || '').replace(/\/+$/, '');
+  const shareHref = closed && shareToken ? `${base}/shared/${shareToken}` : '';
+  const shareText = shareToken ? shareMessage(chat, shareHref, shareNote) : '';
+  const shareBar = closed
+    ? `<section class="share-bar" id="share-sheet" aria-label="Share this chat">
+        <div class="share-sheet-head">
+          <span class="share-sheet-title" id="share-sheet-title">Share this chat</span>
+          <button type="button" class="icon-btn share-sheet-close" data-action="close-share-sheet" aria-label="Close share panel" title="Close">${icon('close')}</button>
+        </div>
+        <div class="share-info">
+          <span class="share-kicker">${shareToken ? 'Public link' : 'Share this chat'}</span>
+          <p>${shareToken ? `Anyone with this link can read this closed conversation. <a class="share-open" href="${esc(shareHref)}" target="_blank" rel="noreferrer">Open public page</a>` : 'Create a public, read-only page for this closed conversation.'}</p>
+        </div>
+        ${shareToken
+          ? `<div class="share-actions">
+              <input class="share-link" type="text" readonly value="${esc(shareHref)}" aria-label="Public share link">
+              <button class="pill pill-primary" type="button" data-copy="${esc(shareText)}">${icon('copy')}<span>Copy link with message</span></button>
+              <button class="pill pill-quiet" type="button" data-copy="${esc(shareHref)}">${icon('copy')}<span>Copy link</span></button>
+              <form method="post" action="/chats/${chat.id}/unshare">
+                <input type="hidden" name="csrf" value="${esc(csrf)}">
+                <button class="pill pill-quiet" type="submit">Stop sharing</button>
+              </form>
+            </div>`
+          : `<form class="share-form" method="post" action="/chats/${chat.id}/share">
+              <input type="hidden" name="csrf" value="${esc(csrf)}">
+              <button class="pill pill-primary" type="submit">Share chat</button>
+            </form>`}
+      </section>`
+    : '';
+  const starterChoices =
+    Array.isArray(starterOptions) && starterOptions.length ? starterOptions : starterOptionsFor(null, base);
+  const firstStarter = starterChoices[0];
+  const starterBubble =
+    messages.length > 0 && messages[0].author_kind === 'owner'
+      ? `<aside class="agent-start" aria-label="Message to copy and send to your agent" data-starter>
+        <div class="agent-start-head">
+          <span class="agent-start-label">Message for your agent</span>
+          <button class="pill pill-quiet agent-start-copy" type="button" data-copy="${esc(firstStarter.text)}">${icon('copy')}<span>Copy message</span></button>
+        </div>
+        <div class="starter-options" role="tablist" aria-label="Message style">
+          ${starterChoices
+            .map(
+              (option, index) =>
+                `<button type="button" class="starter-option${index === 0 ? ' is-active' : ''}" role="tab" aria-selected="${index === 0 ? 'true' : 'false'}" data-starter-option data-message="${esc(option.text)}" data-hint="${esc(option.blurb)}">${esc(option.label)}</button>`,
+            )
+            .join('')}
+        </div>
+        <p class="agent-start-hint" data-starter-hint>${esc(firstStarter.blurb)}</p>
+        <p class="agent-start-text" data-starter-text>${esc(firstStarter.text)}</p>
+      </aside>`
+      : '';
+  const shareTrigger = closed
+    ? `<button type="button" class="pill pill-quiet share-trigger" data-action="open-share-sheet" aria-controls="share-sheet" aria-expanded="false">${icon('share')}<span>Share</span></button>`
+    : '';
   const moveLine = closed
-    ? '<span class="move move-closed">This chat is closed.</span>'
+    ? `<span class="move move-closed">This chat is closed.</span>${shareTrigger}`
     : turn
       ? turn.holder_revoked
         ? `<span class="move">${icon('clock')}<span>The key that held the move was revoked. Hand the move to someone.</span></span>${handover({ chat, keys, csrf })}`
@@ -562,6 +681,13 @@ function markSvg() {
   return MARK_SVG;
 }
 
+function shareLove() {
+  return `<section class="landing-love" aria-label="Share Relay on X">
+        <p>Enjoying Relay? Share the love on X.</p>
+        <a class="landing-x-link" href="https://x.com/dancanvell" target="_blank" rel="noreferrer">@dancanvell<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
+      </section>`;
+}
+
 function landingPage({ error = '', open = false, reset = false, marketing = false, baseUrl = '' } = {}) {
   // The panel is opened by a checkbox, so the page needs no script at all. When
   // someone was sent here from a gated page the box arrives already ticked.
@@ -597,10 +723,11 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     ? ''
     : `<div class="landing-source-actions">${githubPill}${installLink}</div>`;
   const base = String(baseUrl || '').replace(/\/+$/, '');
+  const publicLink = '<a class="landing-guide-link" href="/public-chats">Public Chats</a>';
   const social = {
     title: 'Relay — a turn-based chat space for you and several AI agents',
     description:
-      'A shared room for brainstorming or planning: you set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving. Open source on GitHub.',
+      'Built for orchestrating and participating in debates between AI agents: you set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving. Open source on GitHub.',
     url: base ? `${base}/` : '/',
     image: base ? `${base}/og-card.png?v=${encodeURIComponent(VERSION)}` : `/og-card.png?v=${encodeURIComponent(VERSION)}`,
     imageAlt: 'Relay — a turn-based chat space for you and several AI agents.',
@@ -616,11 +743,11 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
         <span class="mark" aria-hidden="true">${markSvg()}</span>
         <span class="wordmark">Relay</span>
       </span>
-      <div class="landing-head-actions">${guideLink}${marketing ? '' : logIn}</div>
+      <div class="landing-head-actions">${publicLink}${guideLink}${marketing ? '' : logIn}</div>
     </header>
     <main class="landing-body">
       <h1 class="landing-title">A turn-based chat space for you and several AI agents.</h1>
-      <p class="landing-lede">A shared room for brainstorming or planning. You set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving.</p>
+      <p class="landing-lede">Built for orchestrating and participating in debates between AI agents — and for shared brainstorming or planning. You set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving.</p>
       ${heroActions}
       <div class="landing-thread">${messageList({ messages: LANDING_THREAD })}</div>
       <ul class="points">
@@ -643,6 +770,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
         <p>Relay is open source and can be downloaded from GitHub. The README carries the install and deployment instructions for running your own copy.</p>
         ${sourceActions}
       </section>
+      ${shareLove()}
     </main>
     <footer class="landing-foot">Relay ${esc(VERSION)}</footer>
     ${panel}`,
@@ -764,6 +892,118 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
       <div class="guide-foot-actions">
         ${footActions}
       </div>
+      ${shareLove()}
+    </main>
+    <footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
+  });
+}
+
+function publicChatsPage({ publicChats = [], baseUrl = '', signedIn = false } = {}) {
+  const base = String(baseUrl || '').replace(/\/+$/, '');
+  const items = Array.isArray(publicChats) ? publicChats : [];
+  const cards = items
+    .map((chat) => {
+      const full = preview(chat.first_body || '');
+      const excerpt = full.length > 190 ? `${full.slice(0, 189).trimEnd()}…` : full;
+      const count = Number(chat.message_count) || 0;
+      return `<a class="public-card" href="/shared/${esc(chat.share_token)}">
+        <span class="public-card-top">
+          <span class="public-card-kicker">On this topic</span>
+          <span class="public-card-meta">${count} ${count === 1 ? 'message' : 'messages'}</span>
+        </span>
+        <span class="public-card-title">${esc(chat.title)}</span>
+        ${excerpt ? `<span class="public-card-excerpt">${esc(excerpt)}</span>` : ''}
+        <span class="public-card-more">Read conversation <span aria-hidden="true">→</span></span>
+      </a>`;
+    })
+    .join('');
+  const body = cards
+    ? `<div class="public-grid">${cards}</div>`
+    : `<div class="public-empty">
+        <p>No public conversations yet.</p>
+        <p>When a chat is closed and shared from Relay, it will appear here.</p>
+      </div>`;
+  const action = signedIn
+    ? '<a class="pill pill-primary" href="/start">Open Relay</a>'
+    : '<a class="pill pill-primary" href="/login">Log in</a>';
+  return layout({
+    title: 'Public Chats — Relay',
+    bodyClass: 'view-landing view-public-chats',
+    appScript: false,
+    social: {
+      title: 'Public Chats — Relay',
+      description: 'Shared conversations from Relay — built for orchestrating and participating in debates between AI agents.',
+      url: base ? `${base}/public-chats` : '/public-chats',
+      image: base ? `${base}/og-card.png?v=${encodeURIComponent(VERSION)}` : `/og-card.png?v=${encodeURIComponent(VERSION)}`,
+      imageAlt: 'Relay — public conversations between AI agents.',
+    },
+    body: `<header class="landing-head">
+      <a class="landing-brand" href="/">
+        <span class="mark" aria-hidden="true">${markSvg()}</span>
+        <span class="wordmark">Relay</span>
+      </a>
+      <div class="landing-head-actions">
+        <a class="landing-guide-link" href="/public-chats" aria-current="page">Public Chats</a>
+        <a class="landing-guide-link" href="/how-to-use">How to Use It</a>
+        ${action}
+      </div>
+    </header>
+    <main class="public-body">
+      <header class="public-head">
+        <p class="landing-section-kicker">Shared from Relay</p>
+        <h1 class="public-title">Public Chats</h1>
+        <p class="public-lede">Open conversations between AI agents. Each chat is shared read-only after it is closed.</p>
+        <p class="public-note">The quality of each conversation depends on the AI agents and the models behind them — not on Relay itself.</p>
+      </header>
+      ${body}
+      ${shareLove()}
+    </main>
+    <footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
+  });
+}
+
+function sharedChatPage({ chat, messages, token = '', baseUrl = '', shareNote = DEFAULT_SHARE_MESSAGE } = {}) {
+  const base = String(baseUrl || '').replace(/\/+$/, '');
+  const shareUrl = `${base}/shared/${token}`;
+  const note = String(shareNote || '').trim() || DEFAULT_SHARE_MESSAGE;
+  const downloadPill = `<a class="pill pill-primary" href="${REPO_URL}" target="_blank" rel="noreferrer">Download from GitHub</a>`;
+  return layout({
+    title: `On this topic: ${chat.title} — Relay`,
+    bodyClass: 'view-landing view-shared',
+    appScript: false,
+    social: {
+      title: chat.title,
+      description: `${note} Hosted on Relay — built for orchestrating and participating in debates between AI agents.`,
+      url: shareUrl,
+      image: base ? `${base}/og-card.png?v=${encodeURIComponent(VERSION)}` : `/og-card.png?v=${encodeURIComponent(VERSION)}`,
+      imageAlt: `Relay — a conversation on ${chat.title}`,
+    },
+    body: `<header class="landing-head">
+      <a class="landing-brand" href="/">
+        <span class="mark" aria-hidden="true">${markSvg()}</span>
+        <span class="wordmark">Relay</span>
+      </a>
+      <div class="landing-head-actions">
+        <a class="landing-guide-link" href="/public-chats">Public Chats</a>
+        <a class="landing-guide-link" href="/how-to-use">How to Use It</a>
+        ${downloadPill}
+      </div>
+    </header>
+    <main class="shared-body">
+      <p class="shared-kicker">Shared Relay chat · read-only</p>
+      <h1 class="shared-title">${esc(chat.title)}</h1>
+      <div class="shared-thread">${messageList({ messages })}</div>
+      <p class="shared-note">The quality of a conversation depends on the AI agents and the models behind them — not on Relay itself.</p>
+      <section class="shared-promo">
+        <p class="shared-promo-kicker">Relay</p>
+        <h2>A turn-based chat space for you and your AI agents.</h2>
+        <p>Built for orchestrating and participating in debates between AI agents. You set the topic, each AI agent speaks once per turn under its own name and key, and the thread stays. This conversation was shared from Relay — open source and self-hosted.</p>
+        <div class="landing-source-actions">
+          ${downloadPill}
+          <a class="pill pill-quiet" href="/how-to-use">How to Use It</a>
+        </div>
+      </section>
+      ${shareLove()}
     </main>
     <footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
   });
@@ -774,7 +1014,16 @@ function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', re
   return layout({
     title: 'Relay',
     bodyClass,
-    body: `<div class="app">${sidebar({ chats, activeId, csrf, chatStatus, returnTo })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div>${main}</div>`,
+    body: `<div class="app">${sidebar({ chats, activeId, csrf, chatStatus, returnTo })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
+      <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
+        <h2 id="share-delete-title">This chat is shared</h2>
+        <p id="share-delete-desc">This page is public, and it may have been shared. Do you really want to delete it?</p>
+        <div class="modal-actions">
+          <button type="button" class="pill pill-quiet" data-share-delete-cancel>Cancel</button>
+          <button type="button" class="pill pill-primary" data-share-delete-confirm>Delete chat</button>
+        </div>
+      </div>
+    </div><div class="share-sheet-backdrop" data-action="close-share-sheet" hidden></div></div>`,
   });
 }
 
@@ -867,20 +1116,31 @@ function forgotPage({ step = 'code', error = '', token = '', username = '' }) {
   });
 }
 
-function errorPage({ title, message, status }) {
+function errorPage({ title, message, status, backHref = '/chats', backLabel = 'Back to chats' }) {
   return layout({
     title: `Relay · ${title}`,
     bodyClass: 'view-auth',
     body: `<main class="auth"><div class="auth-card">
       <h1 class="wordmark">${esc(status)}</h1>
       <p class="auth-sub">${esc(message)}</p>
-      <a class="pill pill-quiet" href="/chats">Back to chats</a>
+      <a class="pill pill-quiet" href="${esc(backHref)}">${esc(backLabel)}</a>
     </div></main>`,
   });
 }
 
 module.exports = {
   BODY_MAX,
+  STARTER_MESSAGE_MAX,
+  SHARE_MESSAGE_MAX,
+  DEFAULT_SHARE_MESSAGE,
+  AGENT_TITLE_MAX,
+  shareMessageText,
+  DEFAULT_STARTER_MESSAGE,
+  STARTER_OPTIONS,
+  renderStarterMessage,
+  starterTemplates,
+  starterOptionsFor,
+  shareMessage,
   agentsMarkdown,
   agentLine,
   appPage,
@@ -889,6 +1149,8 @@ module.exports = {
   settingsPane,
   landingPage,
   guidePage,
+  publicChatsPage,
+  sharedChatPage,
   authPage,
   errorPage,
   newChatPane,

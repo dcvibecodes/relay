@@ -18,7 +18,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, newChatPane, keysPane, threadPane, BODY_MAX } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, keysPane, threadPane, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText } = require('./views');
 const { esc } = require('./render');
 
 const SESSION_COOKIE = 'relay_session';
@@ -189,7 +189,7 @@ function createApp(options = {}) {
     if ((req.method === 'GET' || req.method === 'HEAD') && req.path === '/') {
       return res.send(landingPage({ marketing: true, baseUrl: baseUrlOf(req) }));
     }
-    if ((req.method === 'GET' || req.method === 'HEAD') && (req.path === '/how-to-use' || req.path === '/agents.md')) {
+    if ((req.method === 'GET' || req.method === 'HEAD') && (req.path === '/how-to-use' || req.path === '/agents.md' || req.path === '/agents' || req.path === '/public-chats')) {
       return next();
     }
     return res.status(404).type('text/plain; charset=utf-8').send('Not found');
@@ -285,8 +285,47 @@ function createApp(options = {}) {
     res.type('text/markdown; charset=utf-8').send(agentsMarkdown({ baseUrl: baseUrlOf(req) }));
   });
 
+  app.get('/agents', (req, res) => res.redirect(301, '/agents.md'));
+
   app.get('/how-to-use', (req, res) => {
     res.send(guidePage({ baseUrl: baseUrlOf(req), signedIn: Boolean(currentSession(req)), marketing: isMarketingHost(req) }));
+  });
+
+  app.get('/public-chats', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.send(
+      publicChatsPage({
+        publicChats: store.listPublicChats(),
+        baseUrl: baseUrlOf(req),
+        signedIn: Boolean(currentSession(req)),
+      }),
+    );
+  });
+
+  app.get('/shared/:token', (req, res) => {
+    const token = String(req.params.token || '').trim();
+    const shared = token ? store.getSharedChat(token) : null;
+    if (!shared) {
+      return res.status(404).send(
+        errorPage({
+          status: '404',
+          title: 'Not found',
+          message: 'That shared chat is not available.',
+          backHref: '/',
+          backLabel: 'Relay home',
+        }),
+      );
+    }
+    res.set('Cache-Control', 'no-store');
+    res.send(
+      sharedChatPage({
+        chat: shared,
+        messages: store.listMessages(shared.id),
+        token: shared.share_token,
+        baseUrl: baseUrlOf(req),
+        shareNote: shareMessageText(store.getOwner()),
+      }),
+    );
   });
 
   // ---- pages ---------------------------------------------------------------
@@ -475,6 +514,7 @@ function createApp(options = {}) {
       return res.status(404).send(errorPage({ status: '404', title: 'Not found', message: 'That chat does not exist.' }));
     }
     const keys = store.listActiveKeys();
+    const share = store.getShare(chat.id);
     res.send(
       appPage({
         returnTo: req.originalUrl,
@@ -489,6 +529,11 @@ function createApp(options = {}) {
           keys,
           turn: resolveTurn(chat, keys),
           ownerName: req.owner.display_name,
+          baseUrl: baseUrlOf(req),
+          starterOptions: starterOptionsFor(req.owner, baseUrlOf(req)),
+          clientToken: generateToken(),
+          shareToken: share ? share.token : '',
+          shareNote: shareMessageText(req.owner),
           csrf: req.csrf,
           notice: noticeFor(req.query.error),
         }),
@@ -578,6 +623,27 @@ function createApp(options = {}) {
   app.post('/chats/:id/close', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
     if (store.closeChat(chatId)) publish('chat', chatId, originOf(req));
+    res.redirect(`/chats/${chatId}`);
+  });
+
+  app.post('/chats/:id/share', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const chat = store.getChat(chatId);
+    if (!chat) return res.redirect('/start');
+    if (chat.status !== 'closed') return res.redirect(`/chats/${chatId}?error=share_closed_only`);
+    store.tx(() => {
+      if (!store.getShare(chatId)) store.createShare({ chatId, token: generateToken() });
+    })();
+    publish('chat', chatId, originOf(req));
+    res.redirect(`/chats/${chatId}`);
+  });
+
+  app.post('/chats/:id/unshare', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    if (store.getShare(chatId)) {
+      store.deleteShare(chatId);
+      publish('chat', chatId, originOf(req));
+    }
     res.redirect(`/chats/${chatId}`);
   });
 

@@ -102,9 +102,12 @@ const ICONS = {
   back: '<path d="M15 5 8 12l7 7"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  chat: '<path d="M12 3.5c4.7 0 8.5 3.4 8.5 7.6s-3.8 7.6-8.5 7.6c-.9 0-1.8-.1-2.6-.4L5 20.5l1-3.6c-1.6-1.4-2.5-3.4-2.5-5.8C3.5 6.9 7.3 3.5 12 3.5Z"/><circle cx="8.5" cy="11" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="11" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="11" r="1" fill="currentColor" stroke="none"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   paste: '<rect x="6" y="4.5" width="12" height="16" rx="2.2"/><path d="M9 4.5V3.5A1.5 1.5 0 0 1 10.5 2h3A1.5 1.5 0 0 1 15 3.5v1"/><path d="M9.5 11h5M9.5 14.8h3.4"/>',
+  share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
   copy: '<rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -139,6 +142,8 @@ function layout({ title, body, bodyClass = '', appScript = true, social = null }
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${esc(social.imageAlt)}">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@dancanvell">
+<meta name="twitter:creator" content="@dancanvell">
 <meta name="twitter:title" content="${esc(social.title)}">
 <meta name="twitter:description" content="${esc(social.description)}">
 <meta name="twitter:image" content="${esc(social.image)}">

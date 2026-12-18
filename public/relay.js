@@ -28,7 +28,11 @@
     loading: false,
     pending: false,
   };
+  var LIVE_RETRY_MS = 2000;
+  var LIVE_POLL_MS = 30000;
   var globalsReady = false;
+  var shareSheetOpen = false;
+  var shareSheetKeepOpen = false;
 
   function storedTheme() {
     try {
@@ -257,7 +261,48 @@
     });
   }
 
+  function closeShareDeleteDialog(restoreFocus) {
+    var modal = document.querySelector('[data-share-delete-modal]');
+    if (!modal || modal.hidden) return false;
+    var trigger = modal._relayTrigger;
+    modal.hidden = true;
+    modal._relayForm = null;
+    modal._relayTrigger = null;
+    document.body.classList.remove('modal-open');
+    if (restoreFocus && trigger && typeof trigger.focus === 'function') {
+      trigger.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
   function setupDeleteConfirm() {
+    var modal = document.querySelector('[data-share-delete-modal]');
+    if (modal) {
+      var cancelButton = modal.querySelector('[data-share-delete-cancel]');
+      var confirmButton = modal.querySelector('[data-share-delete-confirm]');
+      if (cancelButton) {
+        cancelButton.addEventListener('click', function () {
+          closeShareDeleteDialog(true);
+        });
+      }
+      if (confirmButton) {
+        confirmButton.addEventListener('click', function () {
+          var form = modal._relayForm;
+          modal.hidden = true;
+          modal._relayForm = null;
+          modal._relayTrigger = null;
+          document.body.classList.remove('modal-open');
+          if (form) {
+            if (typeof form.requestSubmit === 'function') form.requestSubmit();
+            else form.submit();
+          }
+        });
+      }
+      modal.addEventListener('click', function (event) {
+        if (event.target === modal) closeShareDeleteDialog(true);
+      });
+    }
+
     document.querySelectorAll('[data-delete-form]').forEach(function (form) {
       var trigger = form.querySelector('[data-delete-trigger]');
       var confirm = form.querySelector('[data-delete-confirm]');
@@ -265,6 +310,15 @@
       var timer = null;
       trigger.addEventListener('click', function (event) {
         event.preventDefault();
+        if (form.getAttribute('data-shared') === 'true' && modal) {
+          modal._relayForm = form;
+          modal._relayTrigger = trigger;
+          modal.hidden = false;
+          document.body.classList.add('modal-open');
+          var modalConfirm = modal.querySelector('[data-share-delete-confirm]');
+          if (modalConfirm) modalConfirm.focus({ preventScroll: true });
+          return;
+        }
         trigger.hidden = true;
         confirm.hidden = false;
         confirm.focus();
@@ -453,6 +507,74 @@
     drawerReturnFocus = null;
   }
 
+  function syncShareSheet() {
+    var sheet = document.querySelector('.share-bar');
+    if (!sheet) {
+      shareSheetOpen = false;
+      document.body.classList.remove('share-sheet-open');
+      return;
+    }
+    var backdrop = document.querySelector('.share-sheet-backdrop');
+    var trigger = document.querySelector('[data-action="open-share-sheet"]');
+    if (shareSheetOpen) {
+      sheet.classList.add('is-open');
+      sheet.removeAttribute('inert');
+      sheet.removeAttribute('aria-hidden');
+      if (backdrop) backdrop.hidden = false;
+      document.body.classList.add('share-sheet-open');
+      if (trigger) trigger.setAttribute('aria-expanded', 'true');
+    } else {
+      sheet.classList.remove('is-open');
+      sheet.setAttribute('inert', '');
+      sheet.setAttribute('aria-hidden', 'true');
+      if (backdrop) backdrop.hidden = true;
+      document.body.classList.remove('share-sheet-open');
+      if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function openShareSheet() {
+    shareSheetOpen = true;
+    syncShareSheet();
+    var close = document.querySelector('.share-sheet-close');
+    if (close) close.focus({ preventScroll: true });
+  }
+
+  function closeShareSheet(restoreFocus) {
+    if (!shareSheetOpen) return;
+    shareSheetOpen = false;
+    syncShareSheet();
+    if (restoreFocus) {
+      var trigger = document.querySelector('[data-action="open-share-sheet"]');
+      if (trigger) trigger.focus({ preventScroll: true });
+    }
+  }
+
+  function setupShareSheet() {
+    document.addEventListener('click', function (event) {
+      var open = event.target.closest && event.target.closest('[data-action="open-share-sheet"]');
+      if (open) {
+        event.preventDefault();
+        openShareSheet();
+        return;
+      }
+      var close = event.target.closest && event.target.closest('[data-action="close-share-sheet"]');
+      if (close) {
+        event.preventDefault();
+        closeShareSheet(true);
+      }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || !shareSheetOpen) return;
+      event.preventDefault();
+      closeShareSheet(true);
+    });
+    window.addEventListener('resize', function () {
+      syncShareSheet();
+    });
+    syncShareSheet();
+  }
+
   function setupDrawer() {
     document.addEventListener('click', function (event) {
       var toggle = event.target.closest('[data-action="toggle-drawer"]');
@@ -592,6 +714,8 @@
     setupChatRename();
     setupFocus();
     setupSearchLanding();
+    syncShareSheet();
+    if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
   }
 
   function finishLoading() {
@@ -629,11 +753,26 @@
           nearBottom: oldThread.scrollHeight - oldThread.scrollTop - oldThread.clientHeight < 80,
         }
       : null;
+    var keepShareSheet = shareSheetKeepOpen;
+    shareSheetKeepOpen = false;
     document.body.className = doc.body.className;
     oldApp.replaceWith(document.importNode(newApp, true));
     document.title = doc.title;
+    shareSheetOpen = keepShareSheet;
     if (draft) restoreDraft(draft);
     initAppDom();
+    if (wasDrawerOpen) {
+      var newFilter = document.getElementById('chat-filter');
+      if (newFilter && filterValue.trim() !== '') {
+        newFilter.value = filterValue;
+        newFilter.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      openDrawer();
+      var newList =
+        document.querySelector('[data-chat-panel]:not([hidden]) .chat-list') ||
+        document.querySelector('.chat-list');
+      if (newList) newList.scrollTop = drawerScroll;
+    }
     var newThread = document.querySelector('.thread');
     if (newThread) {
       if (opts.preserveScroll && oldScroll && oldScroll.path === finalUrl.pathname) {
@@ -739,7 +878,10 @@
       var url = new URL(form.action, location.href);
       if (url.origin !== location.origin) return;
       event.preventDefault();
+      if (form._relaySubmitting) return;
+      form._relaySubmitting = true;
       var submitter = event.submitter || null;
+      shareSheetKeepOpen = Boolean(shareSheetOpen && form.closest('.share-bar'));
       if (submitter) submitter.disabled = true;
       submitFormAjax(form, url, submitter);
     });
@@ -861,6 +1003,10 @@
         return;
       }
       if (event.key === 'Escape') {
+        if (closeShareDeleteDialog(true)) {
+          event.preventDefault();
+          return;
+        }
         if (drawerOpen()) {
           closeDrawer();
           return;
@@ -898,6 +1044,7 @@
     setupMenus();
     setupRowMenuPosition();
     setupShortcuts();
+    setupShareSheet();
     setupDrawer();
     setupNavigation();
   }
