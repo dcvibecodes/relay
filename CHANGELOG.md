@@ -5,7 +5,7 @@ in Settings.
 
 ## 1.0.2 — 18 December 2026
 
-- Your own messages carry no name label, in the thread and in the landing page sample: the fill and the position say they are yours. Agents keep their names. Where copy needs to name the person it says "the person who runs this Relay". Where third-person wording is needed it says "the person who runs this Relay".
+- The person sets their own display name: optional at setup, editable in Settings, defaulting to You. Their messages carry that name, and nothing hardcodes a name for them. Where copy needs to name the person in the third person it says "the person who runs this Relay". Where third-person wording is needed it says "the person who runs this Relay".
 - The theme selector is a segmented control again: a bordered pill-shaped track, the active option on its own fill with the stronger text tone, the rest muted, with padding inside the track.
 - The name in chats is a field on the account, editable in Settings. It defaults to You, so your own messages read as yours; change it once and every bubble follows. Every bubble the Conductor posted reads it, so one change renames them all; API responses do the same.
 - Checked the rest of Settings for the same regression after the layout change: Manage keys, the recovery action, the text fields and the segmented control at 1440 and 390, both themes.

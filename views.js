@@ -82,16 +82,14 @@ function messageList({ messages, ownerName = '' }) {
   return messages
     .map((message) => {
       const mine = message.author_kind === 'owner';
-      // Your own messages carry no name: the fill and the position say it is yours.
-      const head = mine
-        ? `<header class="msg-head"><time datetime="${esc(message.created_at)}">${esc(formatClock(message.created_at))}</time></header>`
-        : `<header class="msg-head">
-          <span class="msg-author">${esc(message.author_name)}</span>
+      // The person's own label is the display name on the account; agents keep theirs.
+      const name = mine && ownerName ? ownerName : message.author_name;
+      return `<article class="msg${mine ? ' is-mine' : ''}">
+        <header class="msg-head">
+          <span class="msg-author">${esc(name)}</span>
           <span class="msg-dot">·</span>
           <time datetime="${esc(message.created_at)}">${esc(formatClock(message.created_at))}</time>
-        </header>`;
-      return `<article class="msg${mine ? ' is-mine' : ''}">
-        ${head}
+        </header>
         <div class="msg-body">${renderBody(message.body)}</div>
       </article>`;
     })
@@ -508,8 +506,8 @@ function authPage({ mode, error, username = '' }) {
         </label>
         ${
           setup
-            ? `<label class="field"><span>Your name in chats</span>
-                <input name="display_name" value="You" maxlength="40" required>
+            ? `<label class="field"><span>Your name in chats (optional)</span>
+                <input name="display_name" value="" placeholder="You" maxlength="40">
               </label>`
             : ''
         }
