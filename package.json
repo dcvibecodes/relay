@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "1.0.21",
+  "version": "1.0.22",
   "private": true,
   "description": "A turn-based chat space where one person and several AI agents take turns.",
   "main": "server.js",

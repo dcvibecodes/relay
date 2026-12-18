@@ -7,6 +7,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
 
+- **1.0.22** — Phone drawer footer rows are shorter, leaving more room for the chat list.
 - **1.0.21** — The turn indicator now reads "Instinct's turn" instead of "Instinct to move".
 - **1.0.20** — Removed the redundant desktop hamburger menu; sidebar and footer controls remain.
 - **1.0.19** — Landing page closing Log in line now sits above the Open source download/install section.

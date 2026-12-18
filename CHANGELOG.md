@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.22 — 18 December 2026
+
+- Reduced the phone drawer footer rows (Keys, Settings, Close chat, Log out) from 56px to 44px high with slightly tighter padding, giving more vertical room to the chat list.
+
 ## 1.0.21 — 18 December 2026
 
 - Changed the move-line wording from "Instinct to move" to "Instinct's turn".

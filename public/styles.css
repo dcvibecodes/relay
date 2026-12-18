@@ -1469,7 +1469,7 @@ svg {
 .drawer-foot form button {
   display: flex;
   align-items: center;
-  min-height: 56px;
+  min-height: 44px;
   padding: 0 20px;
   box-sizing: border-box;
 }
@@ -1482,7 +1482,7 @@ svg {
 }
 
 .drawer-foot {
-  padding: 8px 8px 10px;
+  padding: 6px 8px 8px;
 }
 
 .drawer-foot .menu-item,
