@@ -36,7 +36,7 @@ function createStore(db) {
       'SELECT id, name, key_prefix, created_at, last_used_at, revoked_at FROM api_keys ORDER BY created_at ASC, id ASC',
     ),
     listActiveKeys: db.prepare(
-      'SELECT id, name, created_at, revoked_at FROM api_keys WHERE revoked_at IS NULL ORDER BY created_at ASC, id ASC',
+      'SELECT id, name, key_prefix, created_at, revoked_at FROM api_keys WHERE revoked_at IS NULL ORDER BY created_at ASC, id ASC',
     ),
     getKey: db.prepare('SELECT * FROM api_keys WHERE id = ?'),
     insertKey: db.prepare('INSERT INTO api_keys (name, key_hash, key_prefix, created_at) VALUES (?, ?, ?, ?)'),

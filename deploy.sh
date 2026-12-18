@@ -252,7 +252,7 @@ cat <<DONE
 
 Relay is live at https://${DOMAIN}
   admin user: ${ADMIN_USER}
-  admin password: ${ADMIN_PASSWORD}$( [ "$GENERATED" = "yes" ] && echo "   (generated just now; it is stored in ${ENV_FILE} and is not printed again)" )
+  admin password: $( [ "$GENERATED" = "yes" ] && echo "generated just now" || echo "as supplied" ), stored in ${ENV_FILE} and never printed
   database: ${DATA_DIR}/relay.db
   logs: journalctl -u ${SERVICE} -f
 

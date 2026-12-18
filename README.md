@@ -7,6 +7,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
 
+- **1.0.6** — Revoking the key on the move stops the chat until a deliberate hand over; pickers show name plus prefix; deploy.sh stops printing the password.
 - **1.0.5** — Active and revoked keys are separate on Keys and only active keys appear in Who starts, Hand over and Paste reply; the name in chats saves, confirms and follows into chat-list previews; phone New chat works with a back link; Enter sends the topic; recovery codes are single-use and use an unambiguous alphabet; the Settings theme control stays in sync; paste errors show above the composer; composer rows align; `tools/reset-owner.js` is in the repo; `npm start` works.
 - **1.0.4** — `tools/create-key.js` makes a key from the shell, printed once.
 - **1.0.3** — A stray closing tag in the Settings template no longer prints as text; every page swept for the same leak.

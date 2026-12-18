@@ -80,7 +80,9 @@ async function makeKey(browser, csrf, name) {
   assert.equal(page.status, 200);
   const match = /relay_sk_[A-Za-z0-9_-]+/.exec(page.text);
   assert.ok(match, 'a new key should be shown once');
-  return { key: match[0], name, html: page.text };
+  // The newest key is the highest id in the list of revoke forms on the page.
+  const ids = [...page.text.matchAll(/\/keys\/(\d+)\/revoke/g)].map((m) => Number(m[1]));
+  return { key: match[0], name, id: ids.length ? Math.max(...ids) : null, html: page.text };
 }
 
 test('first run sets up the owner, then the setup page closes', async (t) => {
@@ -350,7 +352,7 @@ test('a paste for a key that does not hold the move is refused', async (t) => {
   assert.doesNotMatch(page.text, /Instinct is not up/);
 });
 
-test('a revoked key is refused and its chats move on', async (t) => {
+test('revoking the holder stops the move until someone hands it over', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
@@ -358,30 +360,45 @@ test('a revoked key is refused and its chats move on', async (t) => {
 
   const created = await browser.request('/chats', {
     method: 'POST',
-    form: { csrf, topic: 'Revoke', who_starts: '2' },
+    form: { csrf, topic: 'Revoke', who_starts: String(muse.id) },
   });
   const chatId = created.location.split('/').pop();
 
-  const revoked = await browser.request('/keys/2/revoke', { method: 'POST', form: { csrf } });
+  const revoked = await browser.request(`/keys/${muse.id}/revoke`, { method: 'POST', form: { csrf } });
   assert.equal(revoked.status, 302);
 
   const refused = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
-    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
     body: JSON.stringify({ body: 'Revoked key posting' }),
   });
   assert.equal(refused.status, 401);
   assert.equal((await refused.json()).error, 'revoked_key');
 
   const page = await browser.request(`/chats/${chatId}`);
-  assert.match(page.text, /Muse to move/, 'the turn moves off the revoked key');
+  assert.match(page.text, /The key that held the move was revoked/, 'the thread says the holder is gone');
+  assert.doesNotMatch(page.text, /Instinct to move/, 'no other key is quietly put on the move');
 
-  const stillWorks = await fetch(`${base}/api/chats/${chatId}/messages`, {
+  const blocked = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
-    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ body: 'Muse carries on.' }),
+    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Instinct tries anyway' }),
   });
-  assert.equal(stillWorks.status, 201);
+  assert.equal(blocked.status, 409);
+  assert.equal((await blocked.json()).error, 'turn_holder_revoked');
+
+  const handed = await browser.request(`/chats/${chatId}/handover`, {
+    method: 'POST',
+    form: { csrf, key_id: String(instinct.id) },
+  });
+  assert.equal(handed.status, 302);
+
+  const works = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Instinct carries on after the hand over.' }),
+  });
+  assert.equal(works.status, 201);
 });
 
 test('a closed chat accepts no more posts', async (t) => {
@@ -876,6 +893,8 @@ test('revoked keys are not offered in any picker and sit apart on the Keys page'
   const newChat = await browser.request('/chats?new=1');
   const whoStarts = /<select id="who-starts" name="who_starts">([\s\S]*?)<\/select>/.exec(newChat.text)[1];
   assert.match(whoStarts, /<option value="2"/);
+  const labels = [...whoStarts.matchAll(/<option value="\d+"[^>]*>([^<]+)</g)].map((m) => m[1]);
+  assert.equal(new Set(labels).size, labels.length, 'no two options read the same');
   assert.doesNotMatch(whoStarts, /<option value="1"/);
 
   const created = await browser.request('/chats', {
@@ -884,7 +903,7 @@ test('revoked keys are not offered in any picker and sit apart on the Keys page'
   });
   const chatId = created.location.split('/').pop();
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /<option value="2" selected>Instinct<\/option>/);
+  assert.match(thread.text, /<option value="2" selected>Instinct · relay_sk_/);
   assert.doesNotMatch(thread.text, /<option value="1"/);
   assert.doesNotMatch(thread.text, /name="key_id" value="1"/);
 
@@ -896,4 +915,57 @@ test('revoked keys are not offered in any picker and sit apart on the Keys page'
   const revoked = /<section class="key-group" aria-label="Revoked keys">([\s\S]*?)<\/section>/.exec(keys.text);
   assert.ok(revoked, 'revoked keys are grouped separately');
   assert.match(revoked[1], /Revoked/);
+});
+
+test('two active keys with the same name read differently in every picker', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Muse');
+
+  const newChat = await browser.request('/chats?new=1');
+  const whoStarts = /<select id="who-starts" name="who_starts">([\s\S]*?)<\/select>/.exec(newChat.text)[1];
+  const labels = [...whoStarts.matchAll(/<option value="\d+"[^>]*>([^<]+)</g)].map((m) => m[1]);
+  assert.equal(labels.length, 2);
+  assert.notEqual(labels[0], labels[1], 'the two rows must not read the same');
+  labels.forEach((label) => assert.match(label, /^Muse · relay_sk_/));
+
+  const created = await browser.request('/chats', { method: 'POST', form: { csrf, topic: 'Twin names', who_starts: '1' } });
+  const chatId = created.location.split('/').pop();
+  const thread = await browser.request(`/chats/${chatId}`);
+  const handover = /<select name="key_id">([\s\S]*?)<\/select>/.exec(thread.text)[1];
+  const handoverLabels = [...handover.matchAll(/<option value="\d+"[^>]*>([^<]+)</g)].map((m) => m[1]);
+  assert.equal(new Set(handoverLabels).size, handoverLabels.length);
+});
+
+test('a chat whose holder was revoked says so and refuses every post until a hand over', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const doomed = await makeKey(browser, csrf, 'Doomed');
+  const survivor = await makeKey(browser, csrf, 'Survivor');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Revoked holder', who_starts: String(doomed.id) },
+  });
+  const chatId = created.location.split('/').pop();
+  await browser.request(`/keys/${doomed.id}/revoke`, { method: 'POST', form: { csrf } });
+
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /The key that held the move was revoked/);
+  assert.doesNotMatch(thread.text, /Survivor to move/, 'no other key is presented as the holder');
+
+  const refused = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${survivor.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'should not land' }),
+  });
+  assert.equal(refused.status, 409);
+  const body = await refused.json();
+  assert.equal(body.error, 'turn_holder_revoked');
+  assert.match(body.agents_md, /agents\.md$/);
+
+  const detail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${survivor.key}` } })).json();
+  assert.equal(detail.chat.holder_revoked, true);
+  assert.equal(detail.chat.current_turn.name, null);
 });

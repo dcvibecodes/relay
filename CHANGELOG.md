@@ -3,6 +3,12 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.6 — 18 December 2026
+
+- Revoking the key that holds the move no longer hands the move to another key. The chat keeps its stored holder, the thread says the holder was revoked, and nobody can post until someone hands the move over on purpose. The API answers 409 `turn_holder_revoked` with the agents.md address, and the chat JSON carries `holder_revoked`.
+- Every place a key is chosen shows the display name plus its prefix, so two live keys with the same name can never read as the same row.
+- `deploy.sh` no longer prints the admin password at the end of a run, on a first boot or a redeploy: it is in the env file, and the summary says so without echoing the value.
+
 ## 1.0.5 — 18 December 2026
 
 - Fixed the Keys page so active keys and revoked keys are separate groups, and the Who starts, Hand over and Paste reply pickers only ever offer active keys (a revoked key with the same display name can no longer appear beside its replacement).

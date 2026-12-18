@@ -97,11 +97,13 @@ function messageList({ messages, ownerName = '' }) {
 }
 
 function keyOptions(keys, selectedId) {
+  // Two live keys can share a display name, so every option carries the prefix:
+  // quiet, but no two rows can read the same.
   return keys
-    .map(
-      (key) =>
-        `<option value="${key.id}"${key.id === selectedId ? ' selected' : ''}>${esc(key.name)}</option>`,
-    )
+    .map((key) => {
+      const label = key.key_prefix ? `${key.name} · ${key.key_prefix}` : key.name;
+      return `<option value="${key.id}"${key.id === selectedId ? ' selected' : ''}>${esc(label)}</option>`;
+    })
     .join('');
 }
 
@@ -127,7 +129,9 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   const moveLine = closed
     ? '<span class="move move-closed">This chat is closed.</span>'
     : turn
-      ? `<span class="move">${icon('clock')}<span>${esc(turn.name)} to move</span></span>${handover({ chat, keys, csrf })}`
+      ? turn.holder_revoked
+        ? `<span class="move">${icon('clock')}<span>The key that held the move was revoked. Hand the move to someone.</span></span>${handover({ chat, keys, csrf })}`
+        : `<span class="move">${icon('clock')}<span>${esc(turn.name)} to move</span></span>${handover({ chat, keys, csrf })}`
       : '<span class="move">No active key, so no one can post.</span>';
 
   const pasteAvailable = keys.length > 0;

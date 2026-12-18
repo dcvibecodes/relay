@@ -50,15 +50,21 @@ test('no keys means no turn', () => {
 
 test('the stored field decides who holds the move', () => {
   const chat = { status: 'open', current_turn_key_id: 2 };
-  assert.deepEqual(resolveTurn(chat, activeKeys(keys)), { key_id: 2, name: 'Instinct' });
+  assert.deepEqual(resolveTurn(chat, activeKeys(keys)), { key_id: 2, name: 'Instinct', holder_id: 2, holder_revoked: false });
   assert.equal(canPost(chat, activeKeys(keys), 2), true);
   assert.equal(canPost(chat, activeKeys(keys), 1), false);
 });
 
-test('a revoked holder is repaired to the first active key', () => {
+test('a revoked holder stops the move instead of passing it on', () => {
   const withRevoked = keys.map((key) => (key.id === 2 ? { ...key, revoked_at: '2026-12-18T09:00:00.000Z' } : key));
   const chat = { status: 'open', current_turn_key_id: 2 };
-  assert.deepEqual(resolveTurn(chat, activeKeys(withRevoked)), { key_id: 1, name: 'Muse' });
+  const turn = resolveTurn(chat, activeKeys(withRevoked));
+  assert.equal(turn.key_id, null, 'no key holds the move');
+  assert.equal(turn.name, null, 'no name is borrowed from another key');
+  assert.equal(turn.holder_revoked, true);
+  assert.equal(turn.holder_id, 2);
+  assert.equal(canPost(chat, activeKeys(withRevoked), 1), false, 'nobody can post until the move is handed over');
+  assert.equal(canPost(chat, activeKeys(withRevoked), 2), false);
 });
 
 test('a closed chat gives nobody the move', () => {

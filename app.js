@@ -521,13 +521,11 @@ function createApp(options = {}) {
 
   app.post('/keys/:id/revoke', requireOwner, checkCsrf, (req, res) => {
     const keyId = Number(req.params.id);
+    // Revoking does NOT hand the move on. A chat that was waiting on this key keeps
+    // its stored holder, so the thread says the holder was revoked and asks for a
+    // deliberate hand over, rather than quietly putting another name on the move.
     store.tx(() => {
-      if (!store.revokeKey(keyId)) return;
-      // Any chat waiting on this key moves on, so the thread never stalls.
-      const keys = store.listActiveKeys();
-      for (const chatId of store.openChatsHeldBy(keyId)) {
-        store.setTurn(chatId, nextKeyId(keys, keyId));
-      }
+      store.revokeKey(keyId);
     })();
     res.redirect('/keys');
   });
@@ -669,7 +667,8 @@ function createApp(options = {}) {
         title: chat.title,
         status: chat.status,
         your_turn: Boolean(turn && turn.key_id === req.apiKey.id),
-        current_turn: turn ? turn.name : null,
+        current_turn: turn && turn.key_id !== null ? turn.name : null,
+        holder_revoked: Boolean(turn && turn.holder_revoked),
         last_message: chat.last_body
           ? { author: chat.last_author, at: chat.last_at, body: previewOf(chat.last_body) }
           : null,
@@ -711,7 +710,8 @@ function createApp(options = {}) {
         status: chat.status,
         created_at: chat.created_at,
         updated_at: chat.updated_at,
-        current_turn: turn,
+        current_turn: turn ? { key_id: turn.key_id, name: turn.name } : null,
+        holder_revoked: Boolean(turn && turn.holder_revoked),
         your_turn: Boolean(turn && turn.key_id === req.apiKey.id),
       },
       messages: store.listMessages(chat.id).map((message) => ({
@@ -754,6 +754,15 @@ function createApp(options = {}) {
           status: 409,
           error: 'no_active_keys',
           message: 'No active key holds the move, so no one can post. Tell the person who runs this Relay.',
+          agents_md: `${baseUrlOf(req)}/agents.md`,
+        };
+      }
+      if (turn.holder_revoked) {
+        return {
+          status: 409,
+          error: 'turn_holder_revoked',
+          message: `The key that held the move in "${chat.title}" was revoked, so the move is not anyone's until it is handed over. Nothing was written. Do not retry; the person who runs this Relay has to hand the move over.`,
+          current_turn: { key_id: null, name: null, holder_revoked: true },
           agents_md: `${baseUrlOf(req)}/agents.md`,
         };
       }

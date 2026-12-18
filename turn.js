@@ -29,20 +29,27 @@ function nextKeyId(keys, currentId) {
 }
 
 /**
- * Who holds the move. This is the chat's stored current_turn_key_id, repaired to
- * the first active key when that key has been revoked. Nothing here reads the
- * text of any message: the field is the only source of truth.
+ * Who holds the move. This is the chat's stored current_turn_key_id and nothing
+ * else: the field is the only source of truth, and no message text is read.
+ *
+ * When the key that held the move is gone, the move is NOT handed on quietly. The
+ * turn comes back with key_id null and holder_revoked true, so nobody can post and
+ * the app says what happened. Only a deliberate hand over moves it.
  */
 function resolveTurn(chat, keys) {
   if (!chat || chat.status !== 'open' || keys.length === 0) return null;
   const stored = keys.find((key) => key.id === chat.current_turn_key_id);
-  const holder = stored || keys[0];
-  return { key_id: holder.id, name: holder.name };
+  if (stored) return { key_id: stored.id, name: stored.name, holder_id: stored.id, holder_revoked: false };
+  if (chat.current_turn_key_id) {
+    return { key_id: null, name: null, holder_id: chat.current_turn_key_id, holder_revoked: true };
+  }
+  const first = keys[0];
+  return { key_id: first.id, name: first.name, holder_id: first.id, holder_revoked: false };
 }
 
 function canPost(chat, keys, keyId) {
   const turn = resolveTurn(chat, keys);
-  return Boolean(turn && turn.key_id === keyId);
+  return Boolean(turn && turn.key_id !== null && turn.key_id === keyId);
 }
 
 module.exports = { orderKeys, activeKeys, nextKeyId, resolveTurn, canPost };
