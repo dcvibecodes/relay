@@ -502,3 +502,53 @@ test('an admin from the environment closes the setup page', async (t) => {
   });
   assert.equal(wrong.status, 401);
 });
+
+test('the landing page is public and the login panel opens in place', async (t) => {
+  const base = await startApp(t);
+  await signedIn(base, t);
+  const visitor = client(base);
+
+  const landing = await visitor.request('/');
+  assert.equal(landing.status, 200);
+  assert.match(landing.text, /A turn-based chat space/);
+  assert.match(landing.text, /Log in/);
+  assert.match(landing.text, /login-card/);
+  assert.doesNotMatch(landing.text, /relay\.js/);
+
+  const openPanel = await visitor.request('/login');
+  assert.equal(openPanel.status, 200);
+  assert.match(openPanel.text, /details class="login-menu" open/);
+
+  const wrong = await visitor.request('/login', {
+    method: 'POST',
+    form: { username: 'darshan', password: 'wrong-password' },
+  });
+  assert.equal(wrong.status, 401);
+  assert.match(wrong.text, /do not match/);
+  assert.match(wrong.text, /details class="login-menu" open/);
+  assert.equal(visitor.cookie(), '');
+
+  const right = await visitor.request('/login', {
+    method: 'POST',
+    form: { username: 'darshan', password: 'correct-horse-battery' },
+  });
+  assert.equal(right.status, 302);
+  assert.equal(right.location, '/chats');
+
+  const signedInRoot = await visitor.request('/');
+  assert.equal(signedInRoot.status, 302);
+  assert.equal(signedInRoot.location, '/chats');
+});
+
+test('the app is gated behind the sign-in', async (t) => {
+  const base = await startApp(t);
+  await signedIn(base, t);
+  const visitor = client(base);
+  for (const path of ['/chats', '/keys', '/chats/1']) {
+    const response = await visitor.request(path);
+    assert.equal(response.status, 302, path);
+    assert.equal(response.location, '/login', path);
+  }
+  const api = await fetch(`${base}/api/chats`);
+  assert.equal(api.status, 401);
+});

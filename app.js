@@ -16,7 +16,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, resolveTurn } = require('./turn');
-const { appPage, authPage, errorPage, newChatPane, keysPane, threadPane, BODY_MAX } = require('./views');
+const { appPage, authPage, errorPage, landingPage, newChatPane, keysPane, threadPane, BODY_MAX } = require('./views');
 const { esc } = require('./render');
 
 const SESSION_COOKIE = 'relay_session';
@@ -128,7 +128,7 @@ function createApp(options = {}) {
   }
 
   function requireOwner(req, res, next) {
-    if (!store.getOwner()) return res.redirect(setupLocked ? '/login' : '/setup');
+    if (!store.getOwner()) return res.redirect('/setup');
     const session = currentSession(req);
     if (!session) return res.redirect('/login');
     req.session = session;
@@ -151,9 +151,9 @@ function createApp(options = {}) {
   // ---- pages ---------------------------------------------------------------
 
   app.get('/', (req, res) => {
-    if (!store.getOwner()) return res.redirect(setupLocked ? '/login' : '/setup');
-    if (!currentSession(req)) return res.redirect('/login');
-    res.redirect('/chats');
+    if (!store.getOwner()) return res.redirect('/setup');
+    if (currentSession(req)) return res.redirect('/chats');
+    res.send(landingPage());
   });
 
   app.get('/setup', (req, res) => {
@@ -181,10 +181,12 @@ function createApp(options = {}) {
     res.redirect('/chats');
   });
 
+  // /login is the landing page with the sign-in panel already open, so a link to
+  // it never bounces anyone to a different page.
   app.get('/login', (req, res) => {
-    if (!store.getOwner()) return res.redirect(setupLocked ? '/login' : '/setup');
+    if (!store.getOwner()) return res.redirect('/setup');
     if (currentSession(req)) return res.redirect('/chats');
-    res.send(authPage({ mode: 'login' }));
+    res.send(landingPage({ open: true }));
   });
 
   app.post('/login', (req, res) => {
@@ -194,13 +196,13 @@ function createApp(options = {}) {
     const limit = loginLimiter.blocked(ip);
     if (limit.blocked) {
       res.setHeader('Retry-After', String(limit.retry_after));
-      return res.status(429).send(authPage({ mode: 'login', error: 'Too many attempts. Wait a few minutes and try again.' }));
+      return res.status(429).send(landingPage({ open: true, error: 'Too many attempts. Wait a few minutes and try again.' }));
     }
     const username = String(req.body.username || '').trim();
     const password = String(req.body.password || '');
     if (username !== owner.username || !verifyPassword(password, owner.password_hash)) {
       loginLimiter.fail(ip);
-      return res.status(401).send(authPage({ mode: 'login', error: 'That username and password do not match.', username }));
+      return res.status(401).send(landingPage({ open: true, error: 'That username and password do not match.' }));
     }
     loginLimiter.clear(ip);
     startSession(res);

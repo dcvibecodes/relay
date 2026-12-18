@@ -115,7 +115,7 @@ function icon(name, className = '') {
   return `<svg${cls} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
-function layout({ title, body, bodyClass = '', scripts = '' }) {
+function layout({ title, body, bodyClass = '', appScript = true }) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -128,8 +128,7 @@ function layout({ title, body, bodyClass = '', scripts = '' }) {
 </head>
 <body class="${esc(bodyClass)}">
 ${body}
-${scripts}
-<script src="/relay.js" defer></script>
+${appScript ? '<script src="/relay.js" defer></script>' : ''}
 </body>
 </html>`;
 }

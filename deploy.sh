@@ -48,6 +48,8 @@ else
 fi
 
 log "Code in ${APP_DIR}"
+# git refuses to work in a directory owned by another user unless it is marked safe.
+git config --global --add safe.directory "$APP_DIR" 2>/dev/null || true
 if [ -d "${APP_DIR}/.git" ]; then
   git -C "$APP_DIR" fetch --quiet origin "$BRANCH"
   git -C "$APP_DIR" checkout --quiet "$BRANCH"
@@ -214,7 +216,14 @@ check() {
 
 check "service is active" "active" "$(systemctl is-active "$SERVICE" || true)"
 check "local /login" "200" "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/login" || echo 000)"
-check "public http /login" "200" "$(curl -s -o /dev/null -w '%{http_code}' "http://${DOMAIN}/login" || echo 000)"
+HTTP_CODE="$(curl -s -o /dev/null -w '%{http_code}' "http://${DOMAIN}/login" || echo 000)"
+# 301 is correct here: certbot redirects http to https.
+if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "301" ] || [ "$HTTP_CODE" = "308" ]; then
+  echo "  ok   public http /login (${HTTP_CODE}, https redirect)"
+else
+  echo "  FAIL public http /login (got ${HTTP_CODE})"
+  FAIL=1
+fi
 check "public https /login" "200" "$(curl -s -o /dev/null -w '%{http_code}' "https://${DOMAIN}/login" || echo 000)"
 check "setup page is closed" "302" "$(curl -s -o /dev/null -w '%{http_code}' "https://${DOMAIN}/setup" || echo 000)"
 check "nginx config" "ok" "$(nginx -t >/dev/null 2>&1 && echo ok || echo broken)"

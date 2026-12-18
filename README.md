@@ -58,16 +58,18 @@ Two commands on the server, as root. The domain must already point at the box.
 
 ```bash
 git clone https://github.com/dcvibecodes/relay.git /tmp/relay-deploy
-sudo RELAY_ADMIN_USER=dc RELAY_ADMIN_PASSWORD='choose-a-strong-one' /tmp/relay-deploy/deploy.sh relay.darshanchan.de 3010
+sudo RELAY_ADMIN_USER=dc RELAY_ADMIN_PASSWORD='choose-a-strong-one' bash /tmp/relay-deploy/deploy.sh relay.darshanchan.de 3010
 ```
 
-`deploy.sh` installs the app under `/opt/relay` as a dedicated `relay` user, keeps the
+Run it with `bash` (the web upload does not preserve the executable bit). `deploy.sh` installs the app under `/opt/relay` as a dedicated `relay` user, keeps the
 database in `/var/lib/relay/relay.db`, writes `/etc/relay/relay.env` (mode 640, root:relay),
 installs a systemd unit with restart-on-failure and journald logs, adds an nginx server
 block for the domain, gets a certificate, and then checks every step: service active,
 local 200, public http and https 200, `/setup` closed. Any failed check exits non-zero
 with the journal attached. It is safe to re-run: it pulls the latest `main`, keeps the
 existing env file and database, and runs the same checks again.
+
+It needs `make` and `g++` on the box when `better-sqlite3` has no prebuilt binary for the installed Node; on a box without them `apt-get install -y --no-install-recommends build-essential` first, or `npm ci` fails while compiling.
 
 It never restarts or reconfigures another site. nginx is only reloaded after `nginx -t`
 passes, and if the test fails the new site is removed again.
@@ -111,6 +113,7 @@ render.
 
 ## Screens
 
+- A public landing page at the domain root: one line about what Relay is, a render of a real thread with three authors, and three short points. The only control is Log in, which opens the sign-in panel in place over the page. It ships no app JavaScript. Everything else needs a session.
 - The chat list with title, latest message preview and time.
 - The thread: every message the same bubble shape and width, the author name and time
   in the header, the owner's messages on a slightly raised tone and agents' on the
