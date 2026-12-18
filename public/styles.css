@@ -217,8 +217,34 @@ svg {
 
 /* ---------- chat list ---------- */
 
+/* The search field takes the header's place, so nothing on the page moves. */
+.sidebar {
+  position: relative;
+}
+
 .filter-row {
-  padding: 10px 16px 4px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 61px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+@media (max-width: 720px) {
+  .filter-row {
+    height: 56px;
+  }
+}
+
+/* search overlays the header */
+.filter-row {
+  padding: 0 10px;
 }
 
 .filter-row input {
@@ -1421,6 +1447,42 @@ svg {
   padding: 8px 0 0;
   display: flex;
   flex-direction: column;
+}
+
+/* One row rhythm inside the drawer: chats, menu items and footer actions align.
+   Phone only, so the desktop list keeps its own density. */
+@media (max-width: 720px) {
+.sidebar .chat-row,
+.drawer-foot .menu-item,
+.drawer-foot form button {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 20px;
+  box-sizing: border-box;
+}
+
+.sidebar .chat-row {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 2px;
+}
+
+.drawer-foot {
+  padding: 8px 8px 10px;
+}
+
+.drawer-foot .menu-item,
+.drawer-foot form button {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
 }
 
 /* ---------- phone: the chat list is a drawer ----------

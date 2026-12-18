@@ -292,6 +292,21 @@
         else openDrawer(toggle);
         return;
       }
+      var drawerSearch = event.target.closest('[data-action="open-drawer-search"]');
+      if (drawerSearch) {
+        event.preventDefault();
+        openDrawer(drawerSearch);
+        var field = document.getElementById('chat-filter');
+        var row = document.querySelector('.filter-row');
+        if (row && field) {
+          row.hidden = false;
+          // After the drawer's own focus pass, so the field wins.
+          requestAnimationFrame(function () {
+            field.focus({ preventScroll: true });
+          });
+        }
+        return;
+      }
       if (event.target.closest('[data-action="close-drawer"]')) {
         event.preventDefault();
         closeDrawer();
