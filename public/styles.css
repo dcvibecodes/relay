@@ -1513,10 +1513,13 @@ svg {
 
 .mark {
   display: inline-flex;
+  flex: 0 0 auto;
   width: 1em;
   height: 1em;
+  aspect-ratio: 1 / 1;
   font-size: 26px;
   line-height: 1;
+  overflow: visible;
 }
 
 .mark svg {
