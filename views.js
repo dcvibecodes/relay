@@ -49,10 +49,10 @@ function sidebar({ chats, activeId, csrf = '', keysHref = '/keys', showNew = tru
       ${rows || '<p class="list-empty">No chats yet.</p>'}
     </nav>
     <nav class="drawer-foot" aria-label="Account">
-      <a class="menu-item" href="${keysHref}">Keys</a>
-      <a class="menu-item" href="/settings">Settings</a>
-      ${chatStatus === 'open' && activeId > 0 ? `<form method="post" action="/chats/${activeId}/close"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">Close chat</button></form>` : ''}
-      <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">Log out</button></form>
+      <a class="menu-item" href="${keysHref}">${icon('key')}<span>Keys</span></a>
+      <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
+      ${chatStatus === 'open' && activeId > 0 ? `<form method="post" action="/chats/${activeId}/close"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('close')}<span>Close chat</span></button></form>` : ''}
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Log out</span></button></form>
     </nav>
   </aside>`;
 }
@@ -61,11 +61,11 @@ function menu({ chat, csrf, mobileOnly = false, showNew = true }) {
   return `<details class="menu${mobileOnly ? ' only-mobile' : ''}">
     <summary class="icon-btn" aria-label="Menu">${icon('menu')}</summary>
     <div class="menu-panel">
-      ${showNew ? '<a class="menu-item" href="/chats?new=1">New chat</a>' : ''}
-      <a class="menu-item" href="/keys">Keys</a>
-      <a class="menu-item" href="/settings">Settings</a>
-      ${chat && chat.status === 'open' ? `<form method="post" action="/chats/${chat.id}/close"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">Close chat</button></form>` : ''}
-      <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">Log out</button></form>
+      ${showNew ? `<a class="menu-item" href="/chats?new=1">${icon('plus')}<span>New chat</span></a>` : ''}
+      <a class="menu-item" href="/keys">${icon('key')}<span>Keys</span></a>
+      <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
+      ${chat && chat.status === 'open' ? `<form method="post" action="/chats/${chat.id}/close"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('close')}<span>Close chat</span></button></form>` : ''}
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Log out</span></button></form>
     </div>
   </details>`;
 }

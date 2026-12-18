@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.14 — 18 December 2026
+
+- Menu items now carry a small stroke SVG icon before their label: New chat, Keys, Settings, Close chat and Log out in the hamburger menu and in the phone drawer footer.
+
 ## 1.0.13 — 18 December 2026
 
 - The empty-state placeholder is now the Relay three-bubble mark SVG, muted in the same text tone, instead of an empty outlined circle.

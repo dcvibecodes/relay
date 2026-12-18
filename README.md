@@ -7,6 +7,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
 
+- **1.0.14** — Menu items (New chat, Keys, Settings, Close chat, Log out) show a small stroke SVG icon before their label.
 - **1.0.13** — The empty state uses the Relay three-bubble mark SVG instead of an empty outlined circle.
 - **1.0.12** — Logging out returns to the landing page with the login panel closed; the panel opens only when Log in is clicked, and its Close control has no underline.
 - **1.0.11** — Removed the thick focus borders from inputs, buttons, selects and menus everywhere.

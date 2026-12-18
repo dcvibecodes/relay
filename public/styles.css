@@ -655,12 +655,19 @@ svg {
 .menu-item {
   display: flex;
   align-items: center;
+  gap: 9px;
   width: 100%;
   padding: 8px 10px;
   border-radius: 7px;
   font-size: 13px;
   color: var(--text-2);
   text-align: left;
+}
+
+.menu-item svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
 }
 
 .menu-item:hover {
