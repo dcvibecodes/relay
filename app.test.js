@@ -846,7 +846,7 @@ test('the owner changes the display name shown on their messages', async (t) => 
   assert.match(badPage.text, /1 to 40 characters/);
 });
 
-test('the new-chat pane has a phone view and a back link', async (t) => {
+test('the new-chat pane has a phone view and no duplicate back control', async (t) => {
   const base = await startApp(t);
   const { browser } = await signedIn(base, t);
 
@@ -856,7 +856,8 @@ test('the new-chat pane has a phone view and a back link', async (t) => {
 
   const pane = await browser.request('/chats?new=1');
   assert.match(pane.text, /<body class="view-thread">/);
-  assert.match(pane.text, /class="icon-btn only-mobile" href="\/chats"/);
+  assert.doesNotMatch(pane.text, /class="icon-btn only-mobile" href="\/chats"/, 'the drawer is the way to the list');
+  assert.match(pane.text, /data-action="toggle-drawer"/);
   assert.match(pane.text, /Write a topic and pick who starts/);
   assert.match(pane.text, /Who starts/);
 });

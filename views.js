@@ -70,7 +70,10 @@ function menu({ chat, csrf, mobileOnly = false, showNew = true }) {
   </details>`;
 }
 
-function threadHead({ title, count, chat, csrf, back = 'mobile' }) {
+function threadHead({ title, count, chat, csrf, back = 'none' }) {
+  // On a phone the drawer is the only way to the list, so a thread and the new
+  // chat carry no back chevron: Settings and Keys keep theirs, because they have
+  // a real parent to return to and are not part of the drawer's flow.
   const backLink =
     back === 'always'
       ? `<a class="icon-btn" href="/chats" aria-label="Back to chats">${icon('back')}</a>`

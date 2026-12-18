@@ -7,6 +7,7 @@ in Settings.
 
 - The dark icon set is wired in: the favicon and the apple touch icon choose their tile by prefers-color-scheme, with the light set as the default. The manifest keeps the light set because the manifest format has no colour-scheme switch.
 - The mark's slot is square with a fixed aspect ratio and no squeezing, so all three bubbles render at header size.
+- On a phone the new chat and the thread no longer carry a back chevron: the drawer is the only way to the list. Settings and Keys keep theirs, because they have a real parent to return to.
 
 ## 1.0.9 — 18 December 2026
 
