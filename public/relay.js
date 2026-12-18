@@ -938,11 +938,46 @@
     }
   }
 
+  function lockFormForSubmit(form) {
+    form._relayDisabledButtons = [];
+    form.querySelectorAll('button[type="submit"]').forEach(function (button) {
+      if (!button.disabled) {
+        button.disabled = true;
+        form._relayDisabledButtons.push(button);
+      }
+    });
+    var field = form.querySelector('textarea.composer-input');
+    if (field) {
+      form._relayDraftValue = field.value;
+      field.value = '';
+      field.style.height = 'auto';
+      field.readOnly = true;
+    }
+  }
+
+  function restoreFormSubmit(form) {
+    form._relaySubmitting = false;
+    (form._relayDisabledButtons || []).forEach(function (button) {
+      button.disabled = false;
+    });
+    delete form._relayDisabledButtons;
+    if (form._relayDraftValue !== undefined) {
+      var field = form.querySelector('textarea.composer-input');
+      if (field) {
+        field.readOnly = false;
+        field.value = form._relayDraftValue;
+        grow(field);
+      }
+      delete form._relayDraftValue;
+    }
+  }
+
   async function submitFormAjax(form, url, submitter) {
     var method = String(form.getAttribute('method') || 'GET').toUpperCase();
     var headers = { Accept: 'text/html', 'X-Relay-Client': CLIENT_ID };
     var body = null;
     if (method !== 'GET') body = new URLSearchParams(new FormData(form));
+    lockFormForSubmit(form);
     liveState.loading = true;
     try {
       var response = await fetch(url.href, {
@@ -962,6 +997,7 @@
       var scrollBottom = /\/(messages|paste)$/.test(url.pathname) || url.pathname === '/chats';
       swapPage(doc, finalUrl, { history: 'push', preserveScroll: false, scrollBottom: scrollBottom });
     } catch (error) {
+      restoreFormSubmit(form);
       if (submitter) submitter.disabled = false;
       HTMLFormElement.prototype.submit.call(form);
     } finally {

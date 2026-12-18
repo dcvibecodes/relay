@@ -231,14 +231,27 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
 }
 
 function keyOptions(keys, selectedId) {
-  // Two live keys can share a display name, so every option carries the prefix:
-  // quiet, but no two rows can read the same.
   return keys
-    .map((key) => {
-      const label = key.key_prefix ? `${key.name} · ${key.key_prefix}` : key.name;
-      return `<option value="${key.id}"${key.id === selectedId ? ' selected' : ''}>${esc(label)}</option>`;
-    })
+    .map((key) => `<option value="${key.id}"${key.id === selectedId ? ' selected' : ''}>${esc(key.name)}</option>`)
     .join('');
+}
+
+function agentPicker(keys, selectedId) {
+  const chosen = keys.find((key) => key.id === selectedId) || keys[0] || null;
+  const options = keys
+    .map(
+      (key) =>
+        `<button type="button" class="agent-picker-option" role="option" data-agent-id="${key.id}" aria-selected="${chosen && key.id === chosen.id ? 'true' : 'false'}" title="${esc(key.name)}">${esc(key.name)}</button>`,
+    )
+    .join('');
+  return `<div class="paste-who">
+          <span class="paste-label">File as</span>
+          <input type="hidden" name="key_id" value="${chosen ? chosen.id : ''}">
+          <details class="menu agent-picker" data-agent-picker>
+            <summary class="agent-picker-toggle"><span class="agent-picker-value">${chosen ? esc(chosen.name) : ''}</span>${icon('chevron')}</summary>
+            <div class="agent-picker-menu" role="listbox" aria-label="File reply as agent">${options}</div>
+          </details>
+        </div>`;
 }
 
 function handover({ chat, keys, csrf }) {
@@ -328,21 +341,28 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
       : '<span class="move">No active key, so no one can post.</span>';
 
   const pasteAvailable = keys.length > 0;
+  const firstAgentReplyPending = !messages.some((message) => message.author_kind === 'agent');
   const composer = closed
     ? ''
     : `<form class="composer-row" method="post" action="/chats/${chat.id}/messages">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" name="client_token" value="${esc(clientToken)}">
         <textarea class="composer-input" name="body" rows="1" maxlength="${BODY_MAX}" placeholder="Write to the chat" aria-label="Message" required></textarea>
-        ${pasteAvailable ? `<button class="pill pill-ghost paste-toggle" type="button" data-action="toggle-paste">${icon('paste')}<span>Paste reply</span></button>` : ''}
+        ${pasteAvailable ? `<button class="pill pill-ghost paste-toggle" type="button" data-action="toggle-paste" aria-controls="paste-reply-form" aria-expanded="false">${icon('paste')}<span>Paste reply</span></button>` : ''}
         <button class="pill pill-primary" type="submit">Send</button>
       </form>
       ${
         pasteAvailable
-          ? `<form class="paste-form" method="post" action="/chats/${chat.id}/paste" hidden>
+          ? `<form class="paste-form" id="paste-reply-form" method="post" action="/chats/${chat.id}/paste" hidden>
         <input type="hidden" name="csrf" value="${esc(csrf)}">
-        <label class="paste-who"><span>File as</span>
-          <select name="key_id">${keyOptions(keys, turn ? turn.key_id : null)}</select>
-        </label>
+        ${
+          firstAgentReplyPending
+            ? `<label class="field paste-title-field"><span>Chat title</span>
+          <input name="title" maxlength="${AGENT_TITLE_MAX}" placeholder="Short, precise title" required>
+        </label>`
+            : ''
+        }
+        ${agentPicker(keys, turn ? turn.key_id : null)}
         <textarea class="composer-input" name="body" rows="3" maxlength="${BODY_MAX}" placeholder="Paste the agent's reply" aria-label="Agent reply" required></textarea>
         <div class="paste-actions">
           <button class="pill pill-quiet" type="button" data-action="cancel-paste">Cancel</button>
@@ -354,8 +374,8 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
 
   return `<main class="main">
     ${threadHead({ title: chat.title, count: messages.length, chat, csrf })}
-    <div class="thread">${messageList({ messages, ownerName })}</div>
-    <footer class="composer">${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${composer}</footer>
+    <div class="thread">${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true })}</div>
+    <footer class="composer${closed ? ' composer-closed' : ''}">${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${shareBar}${composer}</footer>
   </main>`;
 }
 

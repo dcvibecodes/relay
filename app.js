@@ -555,11 +555,15 @@ function createApp(options = {}) {
   app.post('/chats/:id/messages', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
     const body = cleanBody(req.body.body);
+    const clientToken = String(req.body.client_token || '').trim().slice(0, 120) || null;
     const result = store.tx(() => {
       const chat = store.getChat(chatId);
       if (!chat) return { status: 404, error: 'chat_not_found' };
       if (chat.status !== 'open') return { status: 409, error: 'chat_closed' };
       if (!body) return { status: 400, error: 'empty_body' };
+      if (clientToken && store.getMessageByClientToken(chatId, clientToken)) {
+        return { status: 201, duplicate: true };
+      }
       store.insertMessage({
         chatId,
         authorKind: 'owner',
@@ -567,15 +571,27 @@ function createApp(options = {}) {
         authorName: req.owner.display_name,
         body,
         via: 'web',
+        clientToken,
       });
       store.touchChat(chatId);
       return { status: 201 };
     })();
     if (result.status === 201) {
-      publish('chat', chatId, originOf(req));
+      if (!result.duplicate) publish('chat', chatId, originOf(req));
       return res.redirect(`/chats/${chatId}#bottom`);
     }
     res.redirect(`/chats/${chatId}?error=${result.error}`);
+  });
+
+  app.post('/chats/:id/messages/:messageId/delete', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const messageId = Number(req.params.messageId);
+    const chat = store.getChat(chatId);
+    if (!chat) return res.redirect('/start');
+    const deleted = store.deleteOwnerMessage(chatId, messageId);
+    if (!deleted) return res.redirect(`/chats/${chatId}?error=message_not_found`);
+    publish('chat', chatId, originOf(req));
+    res.redirect(`/chats/${chatId}`);
   });
 
   app.post('/chats/:id/paste', requireOwner, checkCsrf, (req, res) => {

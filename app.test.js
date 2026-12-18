@@ -241,6 +241,103 @@ test('a post in turn advances the round-robin past the author', async (t) => {
   assert.equal(body.chat.current_turn.name, 'Instinct');
 });
 
+test('the owner message form is locked to one send per page token, even when submitted twice', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Duplicate send check', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const page = await browser.request(`/chats/${chatId}`);
+  assert.match(page.text, /name="client_token" value="[A-Za-z0-9_-]+"/);
+
+  const first = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'Send this exactly once.', client_token: 'same-send-token' },
+  });
+  assert.equal(first.location, `/chats/${chatId}#bottom`);
+  const second = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'Send this exactly once.', client_token: 'same-send-token' },
+  });
+  assert.equal(second.location, `/chats/${chatId}#bottom`);
+  const detail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(
+    detail.messages.filter((message) => message.body === 'Send this exactly once.').length,
+    1,
+    'duplicate token must not add a second message',
+  );
+
+  const freshToken = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'Send this exactly once.', client_token: 'new-send-token' },
+  });
+  assert.equal(freshToken.location, `/chats/${chatId}#bottom`);
+  const detailFresh = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(
+    detailFresh.messages.filter((message) => message.body === 'Send this exactly once.').length,
+    2,
+    'a fresh page send token still sends',
+  );
+});
+
+test('the owner can delete only their own messages', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Message delete check', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+  await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'Owner follow-up to remove.', client_token: 'delete-token-1' },
+  });
+
+  const before = await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } });
+  const beforeBody = await before.json();
+  const ownerMessage = beforeBody.messages.find((message) => message.body === 'Owner follow-up to remove.');
+  assert.ok(ownerMessage, 'owner message exists');
+  const pageBefore = await browser.request(`/chats/${chatId}`);
+  assert.match(pageBefore.text, new RegExp(`action="/chats/${chatId}/messages/${ownerMessage.id}/delete"`));
+  assert.equal(
+    (pageBefore.text.match(/class="msg-delete-form"/g) || []).length,
+    2,
+    'opening owner message and follow-up each get delete controls',
+  );
+
+  const deleted = await browser.request(`/chats/${chatId}/messages/${ownerMessage.id}/delete`, {
+    method: 'POST',
+    form: { csrf },
+  });
+  assert.equal(deleted.location, `/chats/${chatId}`);
+  const afterDelete = await browser.request(`/chats/${chatId}`);
+  assert.doesNotMatch(afterDelete.text, /Owner follow-up to remove\./);
+
+  const firstReply = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Message delete check', body: 'Agent reply that must stay.' }),
+  });
+  assert.equal(firstReply.status, 201);
+  const detail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  const agentMessage = detail.messages.find((message) => message.body === 'Agent reply that must stay.');
+  assert.ok(agentMessage);
+
+  const refused = await browser.request(`/chats/${chatId}/messages/${agentMessage.id}/delete`, {
+    method: 'POST',
+    form: { csrf },
+  });
+  assert.equal(refused.location, `/chats/${chatId}?error=message_not_found`);
+  const afterRefused = await browser.request(`/chats/${chatId}?error=message_not_found`);
+  assert.match(afterRefused.text, /Agent reply that must stay\./);
+  assert.match(afterRefused.text, /That message could not be deleted\./);
+});
+
 test('the owner can post at any time without using up the turn', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
