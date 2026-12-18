@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.23 — 18 December 2026
+
+- Moved **Close chat** out of the sidebar/drawer footer and onto the top of the open chat header: a quiet "Close chat" pill on desktop and a compact close icon button on phones. It only appears on open chats.
+
 ## 1.0.22 — 18 December 2026
 
 - Reduced the phone drawer footer rows (Keys, Settings, Close chat, Log out) from 56px to 44px high with slightly tighter padding, giving more vertical room to the chat list.

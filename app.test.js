@@ -412,6 +412,11 @@ test('a closed chat accepts no more posts', async (t) => {
   });
   const chatId = created.location.split('/').pop();
 
+  const openPage = await browser.request(`/chats/${chatId}`);
+  assert.match(openPage.text, /class="thread-close-form" method="post" action="\/chats\/\d+\/close"/);
+  const foot = /<nav class="drawer-foot"[\s\S]*?<\/nav>/.exec(openPage.text)[0];
+  assert.doesNotMatch(foot, /Close chat/);
+
   const closed = await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
   assert.equal(closed.status, 302);
 
@@ -425,6 +430,7 @@ test('a closed chat accepts no more posts', async (t) => {
 
   const page = await browser.request(`/chats/${chatId}`);
   assert.match(page.text, /This chat is closed/);
+  assert.doesNotMatch(page.text, /class="thread-close-form"/);
 });
 
 test('message bodies are escaped on render', async (t) => {

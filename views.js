@@ -70,7 +70,6 @@ function sidebar({ chats, activeId, csrf = '', keysHref = '/keys', showNew = tru
     <nav class="drawer-foot" aria-label="Account">
       <a class="menu-item" href="${keysHref}">${icon('key')}<span>Keys</span></a>
       <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
-      ${chatStatus === 'open' && activeId > 0 ? `<form method="post" action="/chats/${activeId}/close"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('close')}<span>Close chat</span></button></form>` : ''}
       <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Log out</span></button></form>
     </nav>
   </aside>`;
@@ -86,6 +85,13 @@ function threadHead({ title, count, chat, csrf, back = 'none' }) {
       : back === 'mobile'
         ? `<a class="icon-btn only-mobile" href="/chats" aria-label="Back to chats">${icon('back')}</a>`
         : '';
+  const closeForm =
+    chat && chat.status === 'open'
+      ? `<form class="thread-close-form" method="post" action="/chats/${chat.id}/close">
+          <input type="hidden" name="csrf" value="${esc(csrf)}">
+          <button class="pill pill-quiet thread-close" type="submit" aria-label="Close chat" title="Close chat">${icon('close')}<span>Close chat</span></button>
+        </form>`
+      : '';
   return `<header class="pane-head thread-head">
     ${backLink}
     <h2 class="pane-title">${esc(title)}</h2>
@@ -93,6 +99,7 @@ function threadHead({ title, count, chat, csrf, back = 'none' }) {
     <div class="head-actions">
       <button class="icon-btn only-mobile" type="button" data-action="toggle-drawer" aria-label="Chats" aria-expanded="false" aria-controls="chats-drawer">${icon('menu')}</button>
       <button class="icon-btn thread-search" type="button" data-action="open-drawer-search" aria-label="Search chats" title="Search chats (Ctrl or Cmd + K)">${icon('search')}</button>
+      ${closeForm}
     </div>
   </header>`;
 }

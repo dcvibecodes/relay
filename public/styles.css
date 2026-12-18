@@ -1563,6 +1563,38 @@ svg {
 }
 
 
+.thread-close-form {
+  display: flex;
+  margin: 0;
+}
+
+.thread-close {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  gap: 5px;
+}
+
+.thread-close svg {
+  width: 13px;
+  height: 13px;
+}
+
+@media (max-width: 720px) {
+  .thread-close {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-2);
+  }
+
+  .thread-close span {
+    display: none;
+  }
+}
+
 /* Row actions (rename / delete) live quietly inside each sidebar chat row. */
 .chat-row-shell {
   position: relative;
