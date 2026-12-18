@@ -1,0 +1,292 @@
+'use strict';
+
+const { esc, formatClock, formatListTime, formatMoment, renderBody, icon, layout } = require('./render');
+
+const BODY_MAX = 8000;
+
+function preview(body) {
+  return String(body ?? '').replace(/\s+/g, ' ').trim();
+}
+
+function countLabel(count) {
+  return `<span class="count">${count}</span>`;
+}
+
+function sidebar({ chats, activeId, keysHref = '/keys' }) {
+  const rows = chats
+    .map((chat) => {
+      const selected = chat.id === activeId;
+      const line = chat.last_body
+        ? `<span class="preview-author">${esc(chat.last_author)}:</span> ${esc(preview(chat.last_body))}`
+        : 'No messages yet';
+      return `<a class="chat-row${selected ? ' is-selected' : ''}" href="/chats/${chat.id}">
+        <span class="chat-row-top"><span class="chat-title">${esc(chat.title)}</span><span class="chat-time">${esc(formatListTime(chat.updated_at))}</span></span>
+        <span class="chat-preview">${line}</span>
+      </a>`;
+    })
+    .join('');
+
+  return `<aside class="sidebar">
+    <header class="pane-head sidebar-head">
+      <a class="icon-btn" href="/chats" title="All chats" aria-label="All chats">${icon('back')}</a>
+      <h1 class="wordmark">Relay</h1>
+      ${countLabel(chats.length)}
+      <div class="head-actions">
+        <button class="icon-btn" type="button" data-action="toggle-filter" aria-label="Search chats">${icon('search')}</button>
+        <a class="icon-btn" href="/chats" aria-label="New chat" title="New chat">${icon('plus')}</a>
+      </div>
+    </header>
+    <div class="filter-row" hidden>
+      <input id="chat-filter" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
+    </div>
+    <nav class="chat-list" aria-label="Chats">
+      ${rows || '<p class="list-empty">No chats yet.</p>'}
+    </nav>
+    <footer class="sidebar-foot">
+      <a class="foot-link" href="${keysHref}">${icon('key')}<span>Keys</span></a>
+    </footer>
+  </aside>`;
+}
+
+function menu({ chat, csrf }) {
+  return `<details class="menu">
+    <summary class="icon-btn" aria-label="Menu">${icon('menu')}</summary>
+    <div class="menu-panel">
+      <a class="menu-item" href="/chats">New chat</a>
+      <a class="menu-item" href="/keys">Keys</a>
+      <button class="menu-item" type="button" data-action="toggle-theme">Theme: <span data-theme-label>system</span></button>
+      ${chat && chat.status === 'open' ? `<form method="post" action="/chats/${chat.id}/close"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">Close chat</button></form>` : ''}
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">Log out</button></form>
+    </div>
+  </details>`;
+}
+
+function threadHead({ title, count, chat, csrf }) {
+  return `<header class="pane-head thread-head">
+    <a class="icon-btn only-mobile" href="/chats" aria-label="All chats">${icon('back')}</a>
+    <h2 class="pane-title">${esc(title)}</h2>
+    ${typeof count === 'number' ? countLabel(count) : ''}
+    <div class="head-actions">
+      <a class="icon-btn" href="/chats" data-action="focus-search" aria-label="Search chats">${icon('search')}</a>
+      ${menu({ chat, csrf })}
+    </div>
+  </header>`;
+}
+
+function messageList({ messages, ownerName }) {
+  if (messages.length === 0) return '';
+  return messages
+    .map((message) => {
+      const mine = message.author_kind === 'owner';
+      return `<article class="msg${mine ? ' is-mine' : ''}">
+        <header class="msg-head">
+          <span class="msg-author">${esc(message.author_name || ownerName)}</span>
+          <span class="msg-dot">·</span>
+          <time datetime="${esc(message.created_at)}">${esc(formatClock(message.created_at))}</time>
+        </header>
+        <div class="msg-body">${renderBody(message.body)}</div>
+      </article>`;
+    })
+    .join('');
+}
+
+function keyOptions(keys, selectedId) {
+  return keys
+    .map(
+      (key) =>
+        `<option value="${key.id}"${key.id === selectedId ? ' selected' : ''}>${esc(key.name)}</option>`,
+    )
+    .join('');
+}
+
+function handover({ chat, keys, csrf }) {
+  if (keys.length === 0) return '';
+  const buttons = keys
+    .map(
+      (key) => `<form method="post" action="/chats/${chat.id}/handover">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" name="key_id" value="${key.id}">
+        <button class="menu-item" type="submit">${esc(key.name)}</button>
+      </form>`,
+    )
+    .join('');
+  return `<details class="menu handover">
+    <summary class="pill pill-quiet">Hand over</summary>
+    <div class="menu-panel menu-panel-up">${buttons}</div>
+  </details>`;
+}
+
+function threadPane({ chat, messages, keys, turn, csrf, notice = '' }) {
+  const closed = chat.status !== 'open';
+  const moveLine = closed
+    ? '<span class="move move-closed">This chat is closed.</span>'
+    : turn
+      ? `<span class="move">${icon('clock')}<span>${esc(turn.name)} to move</span></span>${handover({ chat, keys, csrf })}`
+      : '<span class="move">No active key, so no one can post.</span>';
+
+  const composer = closed
+    ? ''
+    : `<form class="composer-row" method="post" action="/chats/${chat.id}/messages">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <textarea class="composer-input" name="body" rows="1" maxlength="${BODY_MAX}" placeholder="Write to the chat" required></textarea>
+        <button class="pill pill-quiet paste-toggle" type="button" data-action="toggle-paste">${icon('paste')}<span>Paste reply</span></button>
+        <button class="pill pill-primary" type="submit">Send</button>
+      </form>
+      <form class="paste-form" method="post" action="/chats/${chat.id}/paste" hidden>
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <label class="paste-who"><span>File as</span>
+          <select name="key_id">${keyOptions(keys, turn ? turn.key_id : null)}</select>
+        </label>
+        <textarea class="composer-input" name="body" rows="3" maxlength="${BODY_MAX}" placeholder="Paste the agent's reply" required></textarea>
+        <div class="paste-actions">
+          <button class="pill pill-quiet" type="button" data-action="cancel-paste">Cancel</button>
+          <button class="pill pill-primary" type="submit">File reply</button>
+        </div>
+      </form>`;
+
+  return `<main class="main">
+    ${threadHead({ title: chat.title, count: messages.length, chat, csrf })}
+    <div class="thread">${notice ? `<p class="banner">${esc(notice)}</p>` : ''}${messageList({ messages })}</div>
+    <footer class="composer">${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${composer}</footer>
+  </main>`;
+}
+
+function newChatPane({ keys, csrf }) {
+  return `<main class="main">
+    ${threadHead({ title: 'New chat', csrf })}
+    <div class="thread thread-empty"></div>
+    <footer class="composer">
+      <form method="post" action="/chats">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <div class="who-starts">
+          <label for="who-starts">Who starts</label>
+          <select id="who-starts" name="who_starts">${keyOptions(keys, keys[0] ? keys[0].id : null)}</select>
+        </div>
+        <div class="composer-row">
+          <textarea class="composer-input" name="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" required></textarea>
+          <button class="pill pill-primary" type="submit">Send</button>
+        </div>
+        ${keys.length === 0 ? '<p class="composer-note">Add a key first: no agent can take a turn until one exists.</p>' : ''}
+      </form>
+    </footer>
+  </main>`;
+}
+
+function keysPane({ keys, csrf, createdKey, error }) {
+  const rows = keys
+    .map((key) => {
+      const revoked = Boolean(key.revoked_at);
+      return `<li class="key-row${revoked ? ' is-revoked' : ''}">
+        <div class="key-main">
+          <span class="key-name">${esc(key.name)}</span>
+          <span class="key-prefix">${esc(key.key_prefix)}…</span>
+        </div>
+        <div class="key-meta">
+          <span>Created ${esc(formatMoment(key.created_at))}</span>
+          <span>${key.last_used_at ? `Last used ${esc(formatMoment(key.last_used_at))}` : 'Never used'}</span>
+          <span>${revoked ? `Revoked ${esc(formatMoment(key.revoked_at))}` : 'Active'}</span>
+        </div>
+        ${
+          revoked
+            ? ''
+            : `<form method="post" action="/keys/${key.id}/revoke">
+                <input type="hidden" name="csrf" value="${esc(csrf)}">
+                <button class="pill pill-quiet" type="submit">Revoke</button>
+              </form>`
+        }
+      </li>`;
+    })
+    .join('');
+
+  const created = createdKey
+    ? `<div class="created-key">
+        <p class="created-title">Key for ${esc(createdKey.name)}. Copy it now: it is not shown again.</p>
+        <code class="created-value">${esc(createdKey.key)}</code>
+        <button class="pill pill-quiet" type="button" data-copy="${esc(createdKey.key)}">${icon('copy')}<span>Copy</span></button>
+      </div>`
+    : '';
+
+  return `<main class="main">
+    ${threadHead({ title: 'Keys', csrf })}
+    <div class="pane-scroll">
+      ${error ? `<p class="form-error">${esc(error)}</p>` : ''}
+      ${created}
+      <form class="card key-form" method="post" action="/keys">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <label class="field"><span>Display name</span>
+          <input name="name" maxlength="40" required placeholder="Muse">
+        </label>
+        <button class="pill pill-primary" type="submit">Create key</button>
+      </form>
+      <p class="pane-note">Each key is an agent identity. The display name on every message an agent posts is the name of the key it used.</p>
+      <ul class="key-list">${rows || '<li class="key-row"><span class="key-name">No keys yet.</span></li>'}</ul>
+    </div>
+  </main>`;
+}
+
+function appPage({ owner, chats, activeId, main, csrf }) {
+  return layout({
+    title: activeId ? 'Relay' : 'Relay',
+    bodyClass: activeId ? 'view-thread' : 'view-list',
+    body: `<div class="app">${sidebar({ chats, activeId })}${main}</div>`,
+  });
+}
+
+function authPage({ mode, error, username = '' }) {
+  const setup = mode === 'setup';
+  return layout({
+    title: setup ? 'Relay · set up' : 'Relay · sign in',
+    bodyClass: 'view-auth',
+    body: `<main class="auth">
+      <form class="auth-card" method="post" action="${setup ? '/setup' : '/login'}">
+        <h1 class="wordmark">Relay</h1>
+        <p class="auth-sub">${setup ? 'Set up the owner account. This is the only account: you, not the agents. Agents use keys.' : 'Sign in to open your chats.'}</p>
+        ${error ? `<p class="form-error">${esc(error)}</p>` : ''}
+        <label class="field"><span>Username</span>
+          <input name="username" value="${esc(username)}" autocomplete="username" required maxlength="60" autocapitalize="none">
+        </label>
+        ${
+          setup
+            ? `<label class="field"><span>Your name in chats</span>
+                <input name="display_name" value="DC" maxlength="40" required>
+              </label>`
+            : ''
+        }
+        <label class="field"><span>Password</span>
+          <input name="password" type="password" autocomplete="${setup ? 'new-password' : 'current-password'}" required minlength="10" maxlength="200">
+        </label>
+        ${
+          setup
+            ? `<label class="field"><span>Password again</span>
+                <input name="password_confirm" type="password" autocomplete="new-password" required minlength="10" maxlength="200">
+              </label>`
+            : ''
+        }
+        <button class="pill pill-primary auth-submit" type="submit">${setup ? 'Create account' : 'Sign in'}</button>
+      </form>
+    </main>`,
+  });
+}
+
+function errorPage({ title, message, status }) {
+  return layout({
+    title: `Relay · ${title}`,
+    bodyClass: 'view-auth',
+    body: `<main class="auth"><div class="auth-card">
+      <h1 class="wordmark">${esc(status)}</h1>
+      <p class="auth-sub">${esc(message)}</p>
+      <a class="pill pill-quiet" href="/chats">Back to chats</a>
+    </div></main>`,
+  });
+}
+
+module.exports = {
+  BODY_MAX,
+  appPage,
+  authPage,
+  errorPage,
+  newChatPane,
+  keysPane,
+  threadPane,
+  sidebar,
+};
