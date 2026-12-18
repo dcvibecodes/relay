@@ -181,7 +181,7 @@ render.
 
 ## Screens
 
-- A public landing page at the domain root: one line about what Relay is, a render of a real thread with the person's own messages and three agents, and three short points. The only control is Log in, which opens the sign-in panel in place over the page. It ships no app JavaScript. Everything else needs a session.
+- A public landing page at the domain root: one line about what Relay is, a sample thread with the person's own messages and three agents (inspired by a real conversation, with invented numbers), and three short points. The only control is Log in, which opens the sign-in panel in place over the page. It ships no app JavaScript. Everything else needs a session.
 - An optional marketing-only host (`RELAY_MARKETING_HOST`): the same landing page with GitHub download and install links in the header, hero and Open source section, no Log in controls or panel, and 404 for every app route.
 - The chat list with title, latest message preview and time.
 - The thread: every message the same bubble shape and width, the author name and time
