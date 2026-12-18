@@ -12,7 +12,7 @@
       if (stored === 'system') stored = 'auto';
       return stored || 'auto';
     } catch (error) {
-      return 'system';
+      return 'auto';
     }
   }
 
@@ -23,10 +23,18 @@
     });
   }
 
+  function syncThemeChoice(choice) {
+    document.querySelectorAll('[data-theme-choice]').forEach(function (button) {
+      button.setAttribute('aria-pressed', button.getAttribute('data-theme-choice') === choice ? 'true' : 'false');
+    });
+  }
+
   function grow(field) {
+    if (!field.offsetParent) return;
     field.style.height = 'auto';
-    var next = Math.min(field.scrollHeight, 180);
-    field.style.height = (next > 44 ? next : 40) + 'px';
+    var border = field.offsetHeight - field.clientHeight;
+    var next = Math.min(field.scrollHeight + border, 180);
+    field.style.height = next + 'px';
   }
 
   function setupComposer(field) {
@@ -34,7 +42,8 @@
     field.addEventListener('input', function () {
       grow(field);
     });
-    var form = field.closest('.composer-row');
+    if (!field.closest('.composer-row')) return;
+    var form = field.closest('form');
     if (!form) return;
     field.addEventListener('keydown', function (event) {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -52,8 +61,17 @@
 
     if (toggle) {
       toggle.addEventListener('click', function () {
-        row.hidden = !row.hidden;
-        if (!row.hidden) input.focus();
+        if (row.hidden) {
+          row.hidden = false;
+          input.focus();
+          return;
+        }
+        input.value = '';
+        document.querySelectorAll('.chat-row').forEach(function (chatRow) {
+          chatRow.style.display = '';
+        });
+        row.hidden = true;
+        toggle.focus();
       });
     }
 
@@ -74,7 +92,10 @@
     document.querySelectorAll('[data-action="toggle-paste"]').forEach(function (button) {
       button.addEventListener('click', function () {
         panel.hidden = !panel.hidden;
-        if (!panel.hidden && textarea) textarea.focus();
+        if (!panel.hidden && textarea) {
+          grow(textarea);
+          textarea.focus();
+        }
       });
     });
 
@@ -96,13 +117,12 @@
     if (choice === 'auto') delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = choice;
     applyThemeLabel();
-    document.querySelectorAll('[data-theme-choice]').forEach(function (button) {
-      button.setAttribute('aria-pressed', button.getAttribute('data-theme-choice') === choice ? 'true' : 'false');
-    });
+    syncThemeChoice(choice);
   }
 
   function setupTheme() {
     applyThemeLabel();
+    syncThemeChoice(storedTheme());
     document.querySelectorAll('[data-theme-choice]').forEach(function (button) {
       button.addEventListener('click', function () {
         applyTheme(button.getAttribute('data-theme-choice'));
@@ -118,16 +138,18 @@
 
   function setupCopy() {
     document.querySelectorAll('[data-copy]').forEach(function (button) {
+      var label = button.querySelector('span');
+      var original = label ? label.textContent : '';
+      var timer = null;
       button.addEventListener('click', function () {
         var value = button.getAttribute('data-copy') || '';
-        var label = button.querySelector('span');
         var done = function () {
-          if (label) {
-            label.textContent = 'Copied';
-            window.setTimeout(function () {
-              label.textContent = 'Copy';
-            }, 1600);
-          }
+          if (!label) return;
+          label.textContent = 'Copied';
+          if (timer) window.clearTimeout(timer);
+          timer = window.setTimeout(function () {
+            label.textContent = original;
+          }, 1600);
         };
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(value).then(done, function () {});
@@ -175,12 +197,21 @@
   }
 
   function closeOpenPanel() {
-    var openMenu = document.querySelector('details.menu[open]');
-    if (openMenu) {
-      openMenu.removeAttribute('open');
-      return true;
-    }
-    return false;
+    var openMenus = document.querySelectorAll('details.menu[open]');
+    if (openMenus.length === 0) return false;
+    openMenus.forEach(function (menu) {
+      menu.removeAttribute('open');
+    });
+    return true;
+  }
+
+  function closePaste() {
+    var panel = document.querySelector('.paste-form');
+    if (!panel || panel.hidden) return false;
+    panel.hidden = true;
+    var toggle = document.querySelector('[data-action="toggle-paste"]');
+    if (toggle) toggle.focus();
+    return true;
   }
 
   function closeSearch() {
@@ -193,11 +224,12 @@
       chatRow.style.display = '';
     });
     var toggle = document.querySelector('[data-action="toggle-filter"]');
-    if (toggle) toggle.focus();
+    if (toggle && toggle.offsetParent !== null) toggle.focus();
     return true;
   }
 
   function setupShortcuts() {
+    if (!document.querySelector('.app')) return;
     document.addEventListener('keydown', function (event) {
       if (event.defaultPrevented || event.isComposing) return;
       var key = String(event.key || '').toLowerCase();
@@ -208,14 +240,22 @@
         var input = document.getElementById('chat-filter');
         if (row && input) {
           row.hidden = false;
-          input.focus();
-          input.select();
+          if (input.offsetParent !== null) {
+            input.focus();
+            input.select();
+          } else {
+            window.location.href = '/chats#search';
+          }
         }
         return;
       }
       if (event.key === 'Escape') {
         // A panel closes first, then search, then Settings backs out to the app.
         if (closeOpenPanel()) return;
+        if (closePaste()) {
+          event.preventDefault();
+          return;
+        }
         if (closeSearch()) {
           event.preventDefault();
           return;
@@ -230,12 +270,12 @@
       if (typingInField(event.target) || typingInField(document.activeElement)) return;
       if (key === 'n') {
         var topic = document.querySelector('.composer-input');
-        if (topic && window.location.pathname === '/chats') {
-          event.preventDefault();
+        var isNewPane = window.location.pathname === '/chats' && topic && topic.offsetParent !== null;
+        event.preventDefault();
+        if (isNewPane) {
           topic.focus();
-        } else if (!topic) {
-          event.preventDefault();
-          window.location.href = '/chats';
+        } else {
+          window.location.href = '/chats?new=1';
         }
       }
     });

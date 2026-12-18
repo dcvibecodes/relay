@@ -1,5 +1,7 @@
 'use strict';
 
+const { version: ASSET_VERSION } = require('./package.json');
+
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
 function esc(value) {
@@ -116,6 +118,7 @@ function icon(name, className = '') {
 }
 
 function layout({ title, body, bodyClass = '', appScript = true }) {
+  const v = encodeURIComponent(ASSET_VERSION);
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -123,12 +126,12 @@ function layout({ title, body, bodyClass = '', appScript = true }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title>
-<link rel="stylesheet" href="/styles.css">
-<script src="/theme.js"></script>
+<link rel="stylesheet" href="/styles.css?v=${v}">
+<script src="/theme.js?v=${v}"></script>
 </head>
 <body class="${esc(bodyClass)}">
 ${body}
-${appScript ? '<script src="/relay.js" defer></script>' : ''}
+${appScript ? `<script src="/relay.js?v=${v}" defer></script>` : ''}
 </body>
 </html>`;
 }

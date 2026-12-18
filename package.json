@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
   "description": "A turn-based chat space where one person and several AI agents take turns.",
   "main": "server.js",
@@ -8,8 +8,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
+    "start": "node server.js",
+    "dev": "node --watch server.js",
     "test": "node --test"
   },
   "keywords": [

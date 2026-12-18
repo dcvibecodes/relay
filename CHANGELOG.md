@@ -3,6 +3,17 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.5 — 18 December 2026
+
+- Fixed the Keys page so active keys and revoked keys are separate groups, and the Who starts, Hand over and Paste reply pickers only ever offer active keys (a revoked key with the same display name can no longer appear beside its replacement).
+- Fixed changing the name in chats: saving it used to fail with a 500. It now confirms, updates every message bubble and chat-list preview, and flows through the API responses.
+- Fixed the New chat screen on a phone: the New chat control and the `n` shortcut open `/chats?new=1` as a full pane with a back link, and Enter in the topic field submits the form.
+- Fixed recovery codes: a code used for a password reset is spent along with any reset tokens, and new codes are 20 characters from an unambiguous alphabet.
+- Fixed the Settings theme control showing the wrong selected option after a reload, copy buttons losing the rest of their label after "Copied", and paste refusals appearing at the top of a long thread out of view. The Settings recovery form uses its intended row layout, the composer textarea shares the row height at every width, and focus outlines are consistent.
+- Static assets now carry the release version in their URL.
+- Added the documented `tools/reset-owner.js` to the repository; it now also clears the recovery code and reset tokens and leaves the display name alone.
+- `npm start` and `npm run dev` point at `server.js`; `deploy.sh` keeps an existing TLS vhost and `RELAY_ADMIN_NAME` on re-run; added `.gitignore`; corrected README notes.
+
 ## 1.0.4 — 18 December 2026
 
 - `tools/create-key.js`: create an active key from the shell, with the key printed once to the terminal. No HTTP route does it, and the README documents it.
@@ -21,7 +32,7 @@ in Settings.
 
 ## 1.0.1 — 18 December 2026
 
-- Settings uses the width it has: two populated columns balanced by height, the recovery card across the full width, the grid centred in the pane.
+- Settings uses the width it has: one full-width column with the recovery card across the width and the grid centred in the pane.
 - One spacing rhythm on every Settings card: padding, label to field, field to action, card to card.
 - Static assets carry the release version in their URL, so a deploy cannot leave a browser on the old stylesheet or script.
 - Escape and Ctrl/Cmd+K are bound to the document when the script loads, so they behave the same on Settings, a thread and Keys.

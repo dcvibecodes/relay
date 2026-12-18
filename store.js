@@ -10,6 +10,7 @@ function createStore(db) {
   const q = {
     getOwner: db.prepare('SELECT * FROM owner WHERE id = 1'),
     updateOwnerUsername: db.prepare('UPDATE owner SET username = ? WHERE id = 1'),
+    updateOwnerDisplayName: db.prepare('UPDATE owner SET display_name = ? WHERE id = 1'),
     updateOwnerPassword: db.prepare('UPDATE owner SET password_hash = ? WHERE id = 1'),
     deleteAllSessions: db.prepare('DELETE FROM sessions'),
     insertOwner: db.prepare(
@@ -45,7 +46,11 @@ function createStore(db) {
 
     listChats: db.prepare(`
       SELECT c.id, c.title, c.status, c.updated_at,
-             m.author_name AS last_author, m.body AS last_body, m.created_at AS last_at,
+             CASE WHEN m.author_kind = 'owner'
+               THEN (SELECT display_name FROM owner WHERE id = 1)
+               ELSE m.author_name
+             END AS last_author,
+             m.body AS last_body, m.created_at AS last_at,
              (SELECT COUNT(*) FROM messages WHERE chat_id = c.id) AS message_count
       FROM chats c
       LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE chat_id = c.id)
@@ -77,6 +82,7 @@ function createStore(db) {
 
     getOwner: () => q.getOwner.get(),
     updateOwnerUsername: (username) => q.updateOwnerUsername.run(username),
+    updateOwnerDisplayName: (displayName) => q.updateOwnerDisplayName.run(displayName),
     updateOwnerPassword: (hash) => q.updateOwnerPassword.run(hash),
     deleteAllSessions: () => q.deleteAllSessions.run(),
     createOwner: ({ username, displayName, passwordHash }) =>

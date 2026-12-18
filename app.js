@@ -31,7 +31,13 @@ function parseCookies(req) {
   for (const part of header.split(';')) {
     const index = part.indexOf('=');
     if (index < 0) continue;
-    jar[part.slice(0, index).trim()] = decodeURIComponent(part.slice(index + 1).trim());
+    const name = part.slice(0, index).trim();
+    const raw = part.slice(index + 1).trim();
+    try {
+      jar[name] = decodeURIComponent(raw);
+    } catch {
+      jar[name] = raw;
+    }
   }
   return jar;
 }
@@ -225,7 +231,7 @@ function createApp(options = {}) {
   app.get('/login', (req, res) => {
     if (!store.getOwner()) return res.redirect('/setup');
     if (currentSession(req)) return res.redirect('/chats');
-    res.send(landingPage({ open: true }));
+    res.send(landingPage({ open: true, reset: req.query.reset === '1' }));
   });
 
   app.post('/login', (req, res) => {
@@ -314,6 +320,7 @@ function createApp(options = {}) {
     store.tx(() => {
       store.updateOwnerUsername(username);
       store.updateOwnerPassword(hashPassword(password));
+      store.setRecoveryHash(null);
       store.deleteResetToken(sha256(token));
       store.deleteAllResetTokens();
       store.deleteAllSessions();
@@ -323,13 +330,20 @@ function createApp(options = {}) {
 
   app.get('/chats', requireOwner, (req, res) => {
     const chats = store.listChats();
+    const openingNew = req.query.new === '1';
     res.send(
       appPage({
         owner: req.owner,
         chats,
         activeId: null,
+        view: openingNew ? 'thread' : undefined,
         csrf: req.csrf,
-        main: newChatPane({ keys: store.listActiveKeys(), csrf: req.csrf, hasChats: chats.length > 0 }),
+        main: newChatPane({
+          keys: store.listActiveKeys(),
+          csrf: req.csrf,
+          hasChats: chats.length > 0,
+          openingNew,
+        }),
       }),
     );
   });
@@ -436,12 +450,19 @@ function createApp(options = {}) {
   app.post('/chats/:id/handover', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
     const keyId = Number(req.body.key_id);
-    const chat = store.getChat(chatId);
-    if (!chat) return res.redirect('/chats');
-    const keys = store.listActiveKeys();
-    if (!keys.some((key) => key.id === keyId)) return res.redirect(`/chats/${chatId}?error=unknown_key`);
-    if (chat.status !== 'open') return res.redirect(`/chats/${chatId}?error=chat_closed`);
-    store.setTurn(chatId, keyId);
+    const result = store.tx(() => {
+      const chat = store.getChat(chatId);
+      if (!chat) return { error: 'chat_not_found' };
+      if (chat.status !== 'open') return { error: 'chat_closed' };
+      const keys = store.listActiveKeys();
+      if (!keys.some((key) => key.id === keyId)) return { error: 'unknown_key' };
+      store.setTurn(chatId, keyId);
+      return { ok: true };
+    })();
+    if (!result.ok) {
+      if (result.error === 'chat_not_found') return res.redirect('/chats');
+      return res.redirect(`/chats/${chatId}?error=${result.error}`);
+    }
     res.redirect(`/chats/${chatId}`);
   });
 
@@ -513,6 +534,7 @@ function createApp(options = {}) {
 
   app.get('/settings', requireOwner, (req, res) => {
     const owner = store.getOwner();
+    const changed = ['name', 'username', 'password'].includes(req.query.changed) ? req.query.changed : '';
     res.send(
       appPage({
         owner,
@@ -523,7 +545,7 @@ function createApp(options = {}) {
         main: settingsPane({
           owner,
           csrf: req.csrf,
-          notice: req.query.changed === 'username' || req.query.changed === 'password' ? req.query.changed : '',
+          notice: changed,
           error: noticeFor(req.query.error),
           version: pkg.version,
         }),
@@ -639,8 +661,8 @@ function createApp(options = {}) {
   });
 
   app.get('/api/v1/me', apiAuth, (req, res) => {
+    const keys = store.listActiveKeys();
     const chats = store.listChats().map((chat) => {
-      const keys = store.listActiveKeys();
       const turn = resolveTurn(chat, keys);
       return {
         id: chat.id,
@@ -681,6 +703,7 @@ function createApp(options = {}) {
     if (!chat) return res.status(404).json({ error: 'chat_not_found' });
     const keys = store.listActiveKeys();
     const turn = resolveTurn(chat, keys);
+    const owner = store.getOwner();
     res.json({
       chat: {
         id: chat.id,
@@ -693,7 +716,7 @@ function createApp(options = {}) {
       },
       messages: store.listMessages(chat.id).map((message) => ({
         id: message.id,
-        author: message.author_kind === 'owner' ? store.getOwner().display_name : message.author_name,
+        author: message.author_kind === 'owner' ? owner?.display_name ?? message.author_name : message.author_name,
         author_kind: message.author_kind,
         body: message.body,
         via: message.via,

@@ -507,12 +507,14 @@ test('the landing page is public and the login panel opens in place', async (t) 
   const base = await startApp(t);
   await signedIn(base, t);
   const visitor = client(base);
+  const { version } = require('./package.json');
 
   const landing = await visitor.request('/');
   assert.equal(landing.status, 200);
   assert.match(landing.text, /A turn-based chat space/);
   assert.match(landing.text, /Log in/);
   assert.match(landing.text, /login-card/);
+  assert.match(landing.text, new RegExp(`/styles\\.css\\?v=${version.replace(/\./g, '\\.')}`));
   assert.doesNotMatch(landing.text, /relay\.js/);
 
   const openPanel = await visitor.request('/login');
@@ -744,6 +746,17 @@ test('the recovery code resets the credentials once and signs every session out'
     form: { token, username: 'someone', password: 'Another-Password-9', password_confirm: 'Another-Password-9' },
   });
   assert.equal(replay.status, 400);
+
+  // The code itself is spent too, and no replacement is silently kept.
+  const reusedCode = await client(base).request('/forgot', { method: 'POST', form: { code } });
+  assert.equal(reusedCode.status, 401);
+  const signedInAgain = client(base);
+  await signedInAgain.request('/login', {
+    method: 'POST',
+    form: { username: 'conductor', password: 'A-New-Password-7' },
+  });
+  const settings = await signedInAgain.request('/settings');
+  assert.match(settings.text, /No code is set yet/);
 });
 
 test('a new recovery code replaces the old one and needs the current password', async (t) => {
@@ -766,4 +779,121 @@ test('a new recovery code replaces the old one and needs the current password', 
 
   const used = await client(base).request('/forgot', { method: 'POST', form: { code } });
   assert.equal(used.status, 302);
+});
+
+test('the owner changes the display name shown on their messages', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Name change', who_starts: '1' },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const changed = await browser.request('/settings/display-name', {
+    method: 'POST',
+    form: { csrf, display_name: 'New Name' },
+  });
+  assert.equal(changed.status, 302);
+  assert.equal(changed.location, '/settings?changed=name');
+
+  const settings = await browser.request('/settings?changed=name');
+  assert.match(settings.text, /name in chats was changed/);
+  assert.match(settings.text, /value="New Name"/);
+
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /msg-author">New Name</);
+  assert.doesNotMatch(thread.text, /msg-author">DC</);
+
+  const list = await browser.request('/chats');
+  assert.match(list.text, /preview-author">New Name:</);
+
+  const api = await fetch(`${base}/api/chats/${chatId}`, {
+    headers: { authorization: `Bearer ${muse.key}` },
+  });
+  const apiBody = await api.json();
+  assert.equal(apiBody.messages[0].author, 'New Name');
+
+  const bad = await browser.request('/settings/display-name', {
+    method: 'POST',
+    form: { csrf, display_name: '   ' },
+  });
+  assert.equal(bad.location, '/settings?error=bad_name');
+  const badPage = await browser.request('/settings?error=bad_name');
+  assert.match(badPage.text, /1 to 40 characters/);
+});
+
+test('the new-chat pane has a phone view and a back link', async (t) => {
+  const base = await startApp(t);
+  const { browser } = await signedIn(base, t);
+
+  const list = await browser.request('/chats');
+  assert.match(list.text, /<body class="view-list">/);
+  assert.match(list.text, /href="\/chats\?new=1"/);
+
+  const pane = await browser.request('/chats?new=1');
+  assert.match(pane.text, /<body class="view-thread">/);
+  assert.match(pane.text, /class="icon-btn only-mobile" href="\/chats"/);
+  assert.match(pane.text, /Write a topic and pick who starts/);
+  assert.match(pane.text, /Who starts/);
+});
+
+test('with no active keys the thread hides paste but the owner can still post', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  await makeKey(browser, csrf, 'Muse');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'No keys left', who_starts: '1' },
+  });
+  const chatId = created.location.split('/').pop();
+
+  await browser.request('/keys/1/revoke', { method: 'POST', form: { csrf } });
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /No active key, so no one can post/);
+  assert.doesNotMatch(thread.text, /Paste reply/);
+
+  const posted = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'The person can always speak.' },
+  });
+  assert.equal(posted.status, 302);
+  const after = await browser.request(`/chats/${chatId}`);
+  assert.match(after.text, /The person can always speak/);
+});
+
+test('revoked keys are not offered in any picker and sit apart on the Keys page', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  await makeKey(browser, csrf, 'Instinct');
+  await browser.request('/keys/1/revoke', { method: 'POST', form: { csrf } });
+  const replacement = await makeKey(browser, csrf, 'Instinct');
+  assert.ok(replacement.key);
+
+  const newChat = await browser.request('/chats?new=1');
+  const whoStarts = /<select id="who-starts" name="who_starts">([\s\S]*?)<\/select>/.exec(newChat.text)[1];
+  assert.match(whoStarts, /<option value="2"/);
+  assert.doesNotMatch(whoStarts, /<option value="1"/);
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Only active keys', who_starts: '2' },
+  });
+  const chatId = created.location.split('/').pop();
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /<option value="2" selected>Instinct<\/option>/);
+  assert.doesNotMatch(thread.text, /<option value="1"/);
+  assert.doesNotMatch(thread.text, /name="key_id" value="1"/);
+
+  const keys = await browser.request('/keys');
+  const active = /<ul class="key-list" aria-label="Active keys">([\s\S]*?)<\/ul>/.exec(keys.text);
+  assert.ok(active, 'active keys are grouped');
+  assert.match(active[1], /<span class="key-name">Instinct<\/span>/);
+  assert.doesNotMatch(active[1], /Revoked/);
+  const revoked = /<section class="key-group" aria-label="Revoked keys">([\s\S]*?)<\/section>/.exec(keys.text);
+  assert.ok(revoked, 'revoked keys are grouped separately');
+  assert.match(revoked[1], /Revoked/);
 });

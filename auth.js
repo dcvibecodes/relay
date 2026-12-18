@@ -57,9 +57,14 @@ function generateApiKey() {
   return { key, hash: sha256(key), prefix: KEY_PREFIX + secret.slice(0, 4) };
 }
 
+const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
 /** A long, random, single-use recovery code. Shown once, stored as a hash. */
 function generateRecoveryCode() {
-  const raw = crypto.randomBytes(15).toString('base64url').replace(/[-_]/g, '').slice(0, 20).toUpperCase();
+  let raw = '';
+  for (let index = 0; index < 20; index += 1) {
+    raw += RECOVERY_ALPHABET[crypto.randomInt(RECOVERY_ALPHABET.length)];
+  }
   const grouped = raw.match(/.{1,5}/g).join('-');
   return { code: grouped, hash: sha256(grouped) };
 }

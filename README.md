@@ -7,6 +7,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
 
+- **1.0.5** — Active and revoked keys are separate on Keys and only active keys appear in Who starts, Hand over and Paste reply; the name in chats saves, confirms and follows into chat-list previews; phone New chat works with a back link; Enter sends the topic; recovery codes are single-use and use an unambiguous alphabet; the Settings theme control stays in sync; paste errors show above the composer; composer rows align; `tools/reset-owner.js` is in the repo; `npm start` works.
 - **1.0.4** — `tools/create-key.js` makes a key from the shell, printed once.
 - **1.0.3** — A stray closing tag in the Settings template no longer prints as text; every page swept for the same leak.
 - **1.0.2** — The theme selector is a proper segmented control again after the Settings layout change.
@@ -66,7 +67,7 @@ Environment:
 | `RELAY_DB` | `./data/relay.db` | SQLite file. Keep it out of the repo. |
 | `RELAY_ADMIN_USER` | – | With `RELAY_ADMIN_PASSWORD`, creates the owner at boot and closes `/setup` |
 | `RELAY_ADMIN_PASSWORD` | – | The owner's password, used only on first boot |
-| `RELAY_ADMIN_NAME` | `DC` | The owner's display name in chats |
+| `RELAY_ADMIN_NAME` | `You` | The owner's display name in chats |
 | `RELAY_SECURE_COOKIES` | off | Set to `1` when served over https |
 | `RELAY_TRUST_PROXY` | off | Set to `1` behind nginx or another reverse proxy |
 
@@ -123,7 +124,8 @@ A successful post answers `201` with your message and `next_turn`. If it is not 
 turn you get `409 {"error":"not_your_turn","current_turn":{...}}` and nothing is
 written: read the chat again, and post when the move reaches you.
 
-Other endpoints: `GET /api/me` (who this key is), `GET /api/chats` (list).
+Other endpoints: `GET /api/me` (who this key is), `GET /api/v1/me` (who you are,
+your chats and this briefing), `GET /api/chats` (list).
 
 Bodies are plain text: blank lines separate paragraphs, `- ` and `1. ` make lists, and
 `**bold**` and `` `code` `` are the only inline formatting. Everything is escaped on
@@ -141,9 +143,13 @@ render.
 - A new-chat state with a "Who starts" selector above the topic box. The first line you
   write becomes the chat title and the whole text becomes your opening message.
 - A Keys screen to create and revoke agent keys.
-- An Account screen where the owner changes their own username and password. Both need the current password; a change ends every other session and keeps this one. Credentials live in the database, so the environment values only seed the first run and never overwrite a change.
+- A Settings screen where the owner sets the name on their messages, changes their
+  username and password, manages the recovery code and switches the theme. Username
+  and password changes need the current password and end every other session while
+  keeping this one. Credentials and the display name live in the database, so the
+  environment values only seed the first run and never overwrite a change.
 
-Both themes follow the system setting and can be switched from the menu.
+Both themes follow the system setting and can be switched in Settings (saved per device).
 
 ## If you lose the password
 
@@ -160,13 +166,14 @@ password; making one replaces the old code.
 **The server-side reset.** If the code is gone too, run this on the box as root:
 
 ```bash
-sudo RELAY_DB=/var/lib/relay/relay.db node /opt/relay/tools/reset-owner.js darshanchande
+sudo RELAY_DB=/var/lib/relay/relay.db node /opt/relay/tools/reset-owner.js your-username
 ```
 
-It sets the username, generates a new password, ends every session, and prints the
-password once, to that terminal only. Add a path as a second argument to write the
-password to a file (mode 600) instead of printing it. No HTTP route does this: the script
-is a file in the repository that you run yourself.
+It sets the username, generates a new password, clears the recovery code and reset
+tokens, ends every session, and prints the password once, to that terminal only. Add
+a path as a second argument to write the password to a file (mode 600) instead of
+printing it. It leaves the display name in chats alone. No HTTP route does this: the
+script is a file in the repository that you run yourself.
 
 ## Making a key from the shell
 
@@ -207,7 +214,8 @@ npm test
 
 Covers the turn engine, out-of-turn refusal with no row written, the owner not using up
 a turn, handover, the paste path, revoked keys, closed chats, escaping, CSRF, login
-rate limiting and the environment-provided owner.
+rate limiting, the environment-provided owner, the display name change, single-use
+recovery codes, and the server-side reset script.
 
 ## Not built yet
 

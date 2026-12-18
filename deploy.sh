@@ -83,6 +83,7 @@ fi
 
 ADMIN_USER="${RELAY_ADMIN_USER:-${ADMIN_USER:-dc}}"
 ADMIN_PASSWORD="${RELAY_ADMIN_PASSWORD:-${ADMIN_PASSWORD:-}}"
+ADMIN_NAME="${RELAY_ADMIN_NAME:-}"
 GENERATED=no
 if [ -z "$ADMIN_PASSWORD" ]; then
   ADMIN_PASSWORD="$(openssl rand -base64 24 | tr -d '\n/+=' | cut -c1-24)"
@@ -90,6 +91,10 @@ if [ -z "$ADMIN_PASSWORD" ]; then
 fi
 
 esc() { printf '%s' "$1" | sed 's/[\\"$`]/\\&/g'; }
+NAME_LINE=""
+if [ -n "$ADMIN_NAME" ]; then
+  NAME_LINE="RELAY_ADMIN_NAME=\"$(esc "$ADMIN_NAME")\""
+fi
 
 umask 077
 cat > "$ENV_FILE" <<ENVEOF
@@ -100,6 +105,7 @@ RELAY_SECURE_COOKIES=1
 RELAY_TRUST_PROXY=1
 RELAY_ADMIN_USER="$(esc "$ADMIN_USER")"
 RELAY_ADMIN_PASSWORD="$(esc "$ADMIN_PASSWORD")"
+${NAME_LINE}
 ENVEOF
 umask 022
 chown "root:${RUN_USER}" "$ENV_FILE"
@@ -159,7 +165,10 @@ else
   SITE_ENABLED=""
 fi
 
-cat > "$SITE_AVAILABLE" <<NGINXEOF
+if [ -f "$SITE_AVAILABLE" ] && grep -q 'ssl_certificate' "$SITE_AVAILABLE"; then
+  echo "keeping existing nginx site for ${DOMAIN}: it already has TLS configured"
+else
+  cat > "$SITE_AVAILABLE" <<NGINXEOF
 server {
     listen 80;
     listen [::]:80;
@@ -179,15 +188,20 @@ server {
     }
 }
 NGINXEOF
+fi
 
+SITE_LINK_CREATED=no
 if [ -n "$SITE_ENABLED" ]; then
+  if [ ! -e "$SITE_ENABLED" ]; then SITE_LINK_CREATED=yes; fi
   ln -sfn "$SITE_AVAILABLE" "$SITE_ENABLED"
 fi
 
 log "Testing nginx before touching the running config"
 if ! nginx -t; then
-  rm -f "$SITE_ENABLED"
-  die "nginx rejected the new site, so it was removed again and nothing was reloaded. Check /etc/nginx for a conflicting server_name."
+  if [ "$SITE_LINK_CREATED" = yes ] && [ -n "$SITE_ENABLED" ]; then
+    rm -f "$SITE_ENABLED"
+  fi
+  die "nginx rejected the new site, so nothing was reloaded. Check /etc/nginx for a conflicting server_name."
 fi
 systemctl reload nginx
 echo "nginx reloaded"

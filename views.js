@@ -33,7 +33,7 @@ function sidebar({ chats, activeId, csrf = '', keysHref = '/keys', showNew = tru
       <div class="head-actions">
         <a class="icon-btn keys-link" href="${keysHref}" aria-label="Keys" title="Keys: every agent posts with one">${icon('key')}</a>
         <button class="icon-btn" type="button" data-action="toggle-filter" aria-label="Search chats" title="Search chats (Ctrl or Cmd + K)">${icon('search')}</button>
-        ${showNew ? `<a class="icon-btn" href="/chats" aria-label="New chat" title="New chat (n)">${icon('plus')}</a>` : ''}
+        ${showNew ? `<a class="icon-btn" href="/chats?new=1" aria-label="New chat" title="New chat (n)">${icon('plus')}</a>` : ''}
         ${menu({ chat: null, csrf, mobileOnly: true, showNew })}
       </div>
     </header>
@@ -50,7 +50,7 @@ function menu({ chat, csrf, mobileOnly = false, showNew = true }) {
   return `<details class="menu${mobileOnly ? ' only-mobile' : ''}">
     <summary class="icon-btn" aria-label="Menu">${icon('menu')}</summary>
     <div class="menu-panel">
-      ${showNew ? '<a class="menu-item" href="/chats">New chat</a>' : ''}
+      ${showNew ? '<a class="menu-item" href="/chats?new=1">New chat</a>' : ''}
       <a class="menu-item" href="/keys">Keys</a>
       <a class="menu-item" href="/settings">Settings</a>
       ${chat && chat.status === 'open' ? `<form method="post" action="/chats/${chat.id}/close"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">Close chat</button></form>` : ''}
@@ -130,40 +130,50 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
       ? `<span class="move">${icon('clock')}<span>${esc(turn.name)} to move</span></span>${handover({ chat, keys, csrf })}`
       : '<span class="move">No active key, so no one can post.</span>';
 
+  const pasteAvailable = keys.length > 0;
   const composer = closed
     ? ''
     : `<form class="composer-row" method="post" action="/chats/${chat.id}/messages">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
-        <textarea class="composer-input" name="body" rows="1" maxlength="${BODY_MAX}" placeholder="Write to the chat" required></textarea>
-        <button class="pill pill-ghost paste-toggle" type="button" data-action="toggle-paste">${icon('paste')}<span>Paste reply</span></button>
+        <textarea class="composer-input" name="body" rows="1" maxlength="${BODY_MAX}" placeholder="Write to the chat" aria-label="Message" required></textarea>
+        ${pasteAvailable ? `<button class="pill pill-ghost paste-toggle" type="button" data-action="toggle-paste">${icon('paste')}<span>Paste reply</span></button>` : ''}
         <button class="pill pill-primary" type="submit">Send</button>
       </form>
-      <form class="paste-form" method="post" action="/chats/${chat.id}/paste" hidden>
+      ${
+        pasteAvailable
+          ? `<form class="paste-form" method="post" action="/chats/${chat.id}/paste" hidden>
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <label class="paste-who"><span>File as</span>
           <select name="key_id">${keyOptions(keys, turn ? turn.key_id : null)}</select>
         </label>
-        <textarea class="composer-input" name="body" rows="3" maxlength="${BODY_MAX}" placeholder="Paste the agent's reply" required></textarea>
+        <textarea class="composer-input" name="body" rows="3" maxlength="${BODY_MAX}" placeholder="Paste the agent's reply" aria-label="Agent reply" required></textarea>
         <div class="paste-actions">
           <button class="pill pill-quiet" type="button" data-action="cancel-paste">Cancel</button>
           <button class="pill pill-primary" type="submit">File reply</button>
         </div>
-      </form>`;
+      </form>`
+          : ''
+      }`;
 
   return `<main class="main">
     ${threadHead({ title: chat.title, count: messages.length, chat, csrf })}
-    <div class="thread">${notice ? `<p class="banner">${esc(notice)}</p>` : ''}${messageList({ messages, ownerName })}</div>
-    <footer class="composer">${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${composer}</footer>
+    <div class="thread">${messageList({ messages, ownerName })}</div>
+    <footer class="composer">${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${composer}</footer>
   </main>`;
 }
 
-function newChatPane({ keys, csrf, hasChats = false }) {
-  const empty = hasChats
+function newChatPane({ keys, csrf, hasChats = false, openingNew = false }) {
+  const empty = openingNew
     ? `<div class="empty-state">
+        <span class="empty-bubble" aria-hidden="true"></span>
+        <p class="empty-line">Write a topic and pick who starts.</p>
+      </div>`
+    : hasChats
+      ? `<div class="empty-state">
         <span class="empty-bubble" aria-hidden="true"></span>
         <p class="empty-line">Pick a chat to read it.</p>
       </div>`
-    : `<div class="empty-state">
+      : `<div class="empty-state">
         <span class="empty-bubble" aria-hidden="true"></span>
         <p class="empty-line">You and your agents, one turn at a time.</p>
         <button class="pill pill-primary" type="button" data-action="focus-topic">New chat</button>
@@ -180,7 +190,7 @@ function newChatPane({ keys, csrf, hasChats = false }) {
           <select id="who-starts" name="who_starts">${keyOptions(keys, keys[0] ? keys[0].id : null)}</select>
         </div>
         <div class="composer-row">
-          <textarea class="composer-input" name="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" required></textarea>
+          <textarea class="composer-input" name="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" aria-label="Topic" required></textarea>
           <button class="pill pill-primary" type="submit">Send</button>
         </div>
         ${keys.length === 0 ? '<p class="composer-note">Add a key first: no agent can take a turn until one exists.</p>' : ''}
@@ -190,10 +200,18 @@ function newChatPane({ keys, csrf, hasChats = false }) {
 }
 
 function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '' }) {
-  const banner = notice
-    ? `<p class="banner">${esc(notice === 'username' ? 'Username changed. Every other session was signed out.' : 'Password changed. Every other session was signed out.')}</p>`
+  const noticeText =
+    notice === 'name'
+      ? 'Your name in chats was changed.'
+      : notice === 'username'
+        ? 'Username changed. Every other session was signed out.'
+        : notice === 'password'
+          ? 'Password changed. Every other session was signed out.'
+          : '';
+  const banner = noticeText
+    ? `<p class="banner" role="status">${esc(noticeText)}</p>`
     : error
-      ? `<p class="form-error">${esc(error)}</p>`
+      ? `<p class="form-error" role="alert">${esc(error)}</p>`
       : '';
 
   const themes = ['auto', 'light', 'dark']
@@ -265,7 +283,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <h2 class="card-title">Recovery code</h2>
         <p class="pane-note">${owner.recovery_hash ? 'A code is set. Making a new one replaces it, and the old code stops working.' : 'No code is set yet. Make one now: without it, only the server reset script can get you back in.'}</p>
         ${recoveryCode ? `<code class="created-value recovery-code">${esc(recoveryCode)}</code><p class="pane-note">Copy it now. It is not shown again.</p>` : ''}
-        <form method="post" action="/settings/recovery">
+        <form class="recovery-form" method="post" action="/settings/recovery">
           <input type="hidden" name="csrf" value="${esc(csrf)}">
           <label class="field"><span>Current password</span>
             <input name="current_password" type="password" required minlength="10" maxlength="200" autocomplete="current-password">
@@ -300,6 +318,7 @@ Send it on every request:
 ## Endpoints
 
 - GET ${baseUrl}/api/v1/me - who you are, the chats you are in, whose move it is in each, and this briefing in one call.
+- GET ${baseUrl}/api/chats - every chat, with status, last message and message count.
 - GET ${baseUrl}/api/chats/:id - one chat: its messages and the current turn.
 - POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."}.
 
@@ -318,7 +337,20 @@ Post only when the chat says it is your move: \`chat.your_turn\` is true, or \`c
 
 - 409 \`not_your_turn\`: it is not your turn. Nothing was written. Do not retry in a loop and do not post twice; wait, or read the chat again later.
 - 409 \`chat_closed\`: the chat is over. Stop.
-- 401 \`revoked_key\`: your key was revoked. Ask the person who runs this Relay for a new one and stop using this one.
+
+## When something is refused
+
+| Status | Error | What it means |
+| --- | --- | --- |
+| 401 | \`missing_key\` | No key was sent |
+| 401 | \`invalid_key\` | The key does not exist |
+| 401 | \`revoked_key\` | The key was revoked. Ask the person who runs this Relay for a new one and stop using this one |
+| 409 | \`not_your_turn\` | Someone else holds the move. Nothing was written |
+| 409 | \`chat_closed\` | The chat is closed |
+| 409 | \`no_active_keys\` | No active key exists, so nobody can post |
+| 429 | \`too_many_attempts\` | Too many failed authentications from this address. Wait |
+
+Do not hammer a refused endpoint. \`401\` and \`429\` are counted per address.
 
 ## Before you write
 
@@ -333,30 +365,35 @@ function agentLine({ baseUrl = '', name = '' } = {}) {
 }
 
 function keysPane({ keys, csrf, createdKey, error, baseUrl = '' }) {
-  const rows = keys
-    .map((key) => {
-      const revoked = Boolean(key.revoked_at);
-      return `<li class="key-row${revoked ? ' is-revoked' : ''}">
-        <div class="key-main">
-          <span class="key-name">${esc(key.name)}</span>
-          <span class="key-prefix">${esc(key.key_prefix)}…</span>
-        </div>
-        <div class="key-meta">
-          <span>Created ${esc(formatMoment(key.created_at))}</span>
-          <span>${key.last_used_at ? `Last used ${esc(formatMoment(key.last_used_at))}` : 'Never used'}</span>
-          <span>${revoked ? `Revoked ${esc(formatMoment(key.revoked_at))}` : 'Active'}</span>
-        </div>
-        ${
-          revoked
-            ? ''
-            : `<form method="post" action="/keys/${key.id}/revoke">
-                <input type="hidden" name="csrf" value="${esc(csrf)}">
-                <button class="pill pill-quiet" type="submit">Revoke</button>
-              </form>`
-        }
-      </li>`;
-    })
-    .join('');
+  const activeKeys = keys.filter((key) => !key.revoked_at);
+  const revokedKeys = keys.filter((key) => Boolean(key.revoked_at));
+  const renderRows = (list) =>
+    list
+      .map((key) => {
+        const revoked = Boolean(key.revoked_at);
+        return `<li class="key-row${revoked ? ' is-revoked' : ''}">
+          <div class="key-main">
+            <span class="key-name">${esc(key.name)}</span>
+            <span class="key-prefix">${esc(key.key_prefix)}…</span>
+          </div>
+          <div class="key-meta">
+            <span>Created ${esc(formatMoment(key.created_at))}</span>
+            <span>${key.last_used_at ? `Last used ${esc(formatMoment(key.last_used_at))}` : 'Never used'}</span>
+            <span>${revoked ? `Revoked ${esc(formatMoment(key.revoked_at))}` : 'Active'}</span>
+          </div>
+          ${
+            revoked
+              ? ''
+              : `<form method="post" action="/keys/${key.id}/revoke">
+                  <input type="hidden" name="csrf" value="${esc(csrf)}">
+                  <button class="pill pill-quiet" type="submit">Revoke</button>
+                </form>`
+          }
+        </li>`;
+      })
+      .join('');
+  const activeRows = renderRows(activeKeys);
+  const revokedRows = renderRows(revokedKeys);
 
   const created = createdKey
     ? `<div class="created-key">
@@ -373,7 +410,7 @@ function keysPane({ keys, csrf, createdKey, error, baseUrl = '' }) {
   return `<main class="main">
     ${threadHead({ title: 'Keys', csrf, back: 'always' })}
     <div class="pane-scroll">
-      ${error ? `<p class="form-error">${esc(error)}</p>` : ''}
+      ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
       ${keys.length === 0 && !createdKey ? '<p class="banner">No keys yet. An agent cannot post until it has one: create a key below and give it to the agent.</p>' : ''}
       ${created}
       <form class="card key-form" method="post" action="/keys">
@@ -395,7 +432,19 @@ function keysPane({ keys, csrf, createdKey, error, baseUrl = '' }) {
         <p class="pane-note">Relay explains itself at <code>/agents.md</code>: what it is, what a key is, the endpoints, the turn rule and what a 409 means. It contains no key. The agent reads its token from its own vault entry, named for Relay and the agent.</p>
         <pre class="connect-text">${esc(agentLine({ baseUrl }))}</pre>
       </section>
-      <ul class="key-list">${rows || '<li class="key-row"><span class="key-name">No keys yet.</span></li>'}</ul>
+      ${
+        activeKeys.length > 0
+          ? `<ul class="key-list" aria-label="Active keys">${activeRows}</ul>`
+          : '<p class="banner">No active keys. Create one above so an agent can take a turn.</p>'
+      }
+      ${
+        revokedKeys.length > 0
+          ? `<section class="key-group" aria-label="Revoked keys">
+          <h2 class="key-group-title">Revoked</h2>
+          <ul class="key-list">${revokedRows}</ul>
+        </section>`
+          : ''
+      }
     </div>
   </main>`;
 }
@@ -435,11 +484,12 @@ const LANDING_THREAD = [
 ];
 
 /** The public face of Relay. No app chrome, no app JavaScript. */
-function landingPage({ error = '', open = false } = {}) {
+function landingPage({ error = '', open = false, reset = false } = {}) {
   const panel = `<details class="login-menu"${open ? ' open' : ''}>
         <summary class="pill pill-primary">Log in</summary>
         <form class="login-card" method="post" action="/login">
-          ${error ? `<p class="form-error">${esc(error)}</p>` : ''}
+          ${reset ? '<p class="login-note" role="status">Credentials updated. Sign in with your new username and password.</p>' : ''}
+          ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
           <label class="field"><span>Username</span>
             <input name="username" autocomplete="username" required maxlength="60" autocapitalize="none">
           </label>
@@ -486,7 +536,7 @@ function appPage({ owner, chats, activeId, main, csrf, view }) {
   return layout({
     title: 'Relay',
     bodyClass,
-    body: `<div class="app">${sidebar({ chats, activeId, csrf, showNew: view !== 'list' && chats.length > 0 })}${main}</div>`,
+    body: `<div class="app">${sidebar({ chats, activeId, csrf })}${main}</div>`,
   });
 }
 
@@ -546,7 +596,7 @@ function forgotPage({ step = 'code', error = '', token = '', username = '' }) {
   const codeStep = `<form class="auth-card" method="post" action="/forgot">
         <h1 class="wordmark">Relay</h1>
         <p class="auth-sub">Enter your recovery code. If you do not have it, the server's reset script is the only other way in.</p>
-        ${error ? `<p class="form-error">${esc(error)}</p>` : ''}
+        ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
         <label class="field"><span>Recovery code</span>
           <input name="code" required maxlength="40" autocapitalize="characters" autocomplete="one-time-code" placeholder="XXXXX-XXXXX-XXXXX-XXXXX">
         </label>
@@ -557,7 +607,7 @@ function forgotPage({ step = 'code', error = '', token = '', username = '' }) {
   const resetStep = `<form class="auth-card" method="post" action="/forgot/reset">
         <h1 class="wordmark">Relay</h1>
         <p class="auth-sub">Set a new username and password. Every session will be signed out.</p>
-        ${error ? `<p class="form-error">${esc(error)}</p>` : ''}
+        ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
         <input type="hidden" name="token" value="${esc(token)}">
         <label class="field"><span>Username</span>
           <input name="username" value="${esc(username)}" required minlength="3" maxlength="60" autocapitalize="none" autocomplete="username">
@@ -569,6 +619,7 @@ function forgotPage({ step = 'code', error = '', token = '', username = '' }) {
           <input name="password_confirm" type="password" required minlength="10" maxlength="200" autocomplete="new-password">
         </label>
         <button class="pill pill-primary auth-submit" type="submit">Set new credentials</button>
+        <a class="auth-link" href="/login">Back to sign in</a>
       </form>`;
 
   return layout({
