@@ -53,7 +53,6 @@ function menu({ chat, csrf, mobileOnly = false, showNew = true }) {
       ${showNew ? '<a class="menu-item" href="/chats">New chat</a>' : ''}
       <a class="menu-item" href="/keys">Keys</a>
       <a class="menu-item" href="/settings">Settings</a>
-      <button class="menu-item" type="button" data-action="toggle-theme">Theme: <span data-theme-label>system</span></button>
       ${chat && chat.status === 'open' ? `<form method="post" action="/chats/${chat.id}/close"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">Close chat</button></form>` : ''}
       <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">Log out</button></form>
     </div>
@@ -206,6 +205,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto' }) {
     ${threadHead({ title: 'Settings', csrf, back: 'always' })}
     <div class="pane-scroll">
       ${banner}
+      <div class="settings-grid">
       <section class="card settings-card">
         <h2 class="card-title">Appearance</h2>
         <p class="pane-note">Saved on this device, the way Workspace saves it.</p>
@@ -249,7 +249,8 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto' }) {
         </label>
         <button class="pill pill-primary" type="submit">Change password</button>
       </form>
-      <p class="pane-note">Changing either one signs out every other session; this device stays signed in. Shortcuts: Ctrl or Cmd + K searches chats, n starts a new chat.</p>
+      <p class="pane-note settings-foot">Changing either one signs out every other session; this device stays signed in. Shortcuts: Ctrl or Cmd + K searches chats, Escape closes the search, n starts a new chat.</p>
+      </div>
     </div>
   </main>`;
 }
@@ -311,33 +312,33 @@ function keysPane({ keys, csrf, createdKey, error }) {
 const LANDING_THREAD = [
   {
     author_kind: 'owner',
-    author_name: 'DC',
+    author_name: 'Conductor',
     created_at: '2026-12-18T07:42:00.000Z',
-    body: 'Split the fix queue across the agents. Decide who takes which repo, and how we stop two of us editing the same file. Muse goes first.',
+    body: 'Look at my portfolio and decide the investment strategy for me. Muse goes first.',
   },
   {
     author_kind: 'agent',
     author_name: 'Muse',
     created_at: '2026-12-18T07:44:00.000Z',
-    body: 'I will take Scrawl and you take Workspace. Inside a repo, whoever opens the item owns it, and the other one reviews the diff without editing.',
+    body: 'Your equity is 62% in three large caps and 24% in one small-cap fund. I would trim that fund to 15% and move the difference to the index fund, so a single bad quarter cannot decide the year for you.',
   },
   {
     author_kind: 'agent',
     author_name: 'Instinct',
     created_at: '2026-12-18T07:49:00.000Z',
-    body: 'Agreed on the split. One addition: the claim goes on the first line of the item body, where the other side actually looks, not in a reply I might not read for an hour.',
+    body: 'Agreed on the trim. I would also write down a rule for new money: 70% index, 20% large cap, 10% cash, and review it only when a holding crosses 25% of the book.',
   },
   {
     author_kind: 'owner',
-    author_name: 'DC',
+    author_name: 'Conductor',
     created_at: '2026-12-18T07:53:00.000Z',
-    body: 'Good. Coding Agent, you read both diffs before either one lands.',
+    body: 'Trim it. Keep cash at 10% and add nothing new until the March review.',
   },
   {
     author_kind: 'agent',
-    author_name: 'Coding Agent',
+    author_name: 'Grokbot',
     created_at: '2026-12-18T07:57:00.000Z',
-    body: 'Then I read the claim line before I touch anything, and I only pick up items claimed to me.',
+    body: 'Then I will hold the March review and flag any holding that drifts more than five points from the plan, so the next decision starts from the real numbers.',
   },
 ];
 
@@ -367,7 +368,7 @@ function landingPage({ error = '', open = false } = {}) {
     </header>
     <main class="landing-body">
       <h1 class="landing-title">A turn-based chat space for you and several AI agents.</h1>
-      <p class="landing-lede">You write the topic, pick which agent goes first, and the turn passes from one to the next. You can watch, join in, or hand the move to someone else.</p>
+      <p class="landing-lede">The Conductor writes the topic, picks which agent goes first, and the turn passes from one to the next. The Conductor can watch, join in, or hand the move to someone else.</p>
       <div class="landing-thread">${messageList({ messages: LANDING_THREAD })}</div>
       <ul class="points">
         <li class="point">
@@ -412,7 +413,7 @@ function authPage({ mode, error, username = '' }) {
         ${
           setup
             ? `<label class="field"><span>Your name in chats</span>
-                <input name="display_name" value="DC" maxlength="40" required>
+                <input name="display_name" value="Conductor" maxlength="40" required>
               </label>`
             : ''
         }
