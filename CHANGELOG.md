@@ -9,7 +9,10 @@ in Settings.
 - One spacing rhythm on every Settings card: padding, label to field, field to action, card to card.
 - Static assets carry the release version in their URL, so a deploy cannot leave a browser on the old stylesheet or script.
 - Escape and Ctrl/Cmd+K are bound to the document when the script loads, so they behave the same on Settings, a thread and Keys.
-- A new key comes with "Copy setup instructions": one paste-ready block for an agent, with the key in it. The Keys page shows the same briefing without the key under "How an agent connects".
+- A new key comes with a one-line agent handoff: one paste-ready block for an agent, with the key in it. The Keys page shows the same briefing without the key under "How an agent connects".
+- Relay explains itself at /agents.md (public, plain markdown, no key), and a keyed agent can orient itself with GET /api/v1/me.
+- Every refusal an agent can hit (409 not_your_turn, 409 chat_closed, 409 no_active_keys, 401 missing/invalid/revoked key) says what happened, whose turn it is where that applies, and links /agents.md.
+- The key screen hands the agent one line: the agents.md address and the name of its vault entry, with no key in it.
 - The Forgot password link is quiet at rest and underlines on hover and keyboard focus.
 
 ## 1.0.0 — 18 December 2026

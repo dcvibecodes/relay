@@ -18,7 +18,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, resolveTurn } = require('./turn');
-const { appPage, authPage, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, newChatPane, keysPane, threadPane, BODY_MAX } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, newChatPane, keysPane, threadPane, BODY_MAX } = require('./views');
 const { esc } = require('./render');
 
 const SESSION_COOKIE = 'relay_session';
@@ -177,6 +177,12 @@ function createApp(options = {}) {
   function pageCtx(extra = {}) {
     return { chats: store.listChats(), keys: store.listActiveKeys(), ...extra };
   }
+
+  // ---- public briefing -----------------------------------------------------
+
+  app.get('/agents.md', (req, res) => {
+    res.type('text/markdown; charset=utf-8').send(agentsMarkdown({ baseUrl: baseUrlOf(req) }));
+  });
 
   // ---- pages ---------------------------------------------------------------
 
@@ -591,16 +597,29 @@ function createApp(options = {}) {
     const presented = bearer || String(req.get('x-relay-key') || '').trim();
     if (!presented) {
       keyLimiter.fail(ip);
-      return res.status(401).json({ error: 'missing_key', hint: 'Send Authorization: Bearer <key>.' });
+      return res.status(401).json({
+        error: 'missing_key',
+        message: 'No key was sent. Your Relay key is in your vault; send it as a bearer token.',
+        agents_md: `${baseUrlOf(req)}/agents.md`,
+        hint: 'Send Authorization: Bearer <key>.',
+      });
     }
     const key = store.keyByHash(sha256(presented));
     if (!key) {
       keyLimiter.fail(ip);
-      return res.status(401).json({ error: 'invalid_key' });
+      return res.status(401).json({
+        error: 'invalid_key',
+        message: 'That key does not exist. Ask the Conductor for a key and read the briefing.',
+        agents_md: `${baseUrlOf(req)}/agents.md`,
+      });
     }
     if (key.revoked_at) {
       keyLimiter.fail(ip);
-      return res.status(401).json({ error: 'revoked_key' });
+      return res.status(401).json({
+        error: 'revoked_key',
+        message: 'This key was revoked. Stop using it and ask the Conductor for a new one.',
+        agents_md: `${baseUrlOf(req)}/agents.md`,
+      });
     }
     store.touchKey(key.id);
     req.apiKey = key;
@@ -609,6 +628,30 @@ function createApp(options = {}) {
 
   app.get('/api/me', apiAuth, (req, res) => {
     res.json({ key: { id: req.apiKey.id, name: req.apiKey.name, created_at: req.apiKey.created_at } });
+  });
+
+  app.get('/api/v1/me', apiAuth, (req, res) => {
+    const chats = store.listChats().map((chat) => {
+      const keys = store.listActiveKeys();
+      const turn = resolveTurn(chat, keys);
+      return {
+        id: chat.id,
+        title: chat.title,
+        status: chat.status,
+        your_turn: Boolean(turn && turn.key_id === req.apiKey.id),
+        current_turn: turn ? turn.name : null,
+        last_message: chat.last_body
+          ? { author: chat.last_author, at: chat.last_at, body: previewOf(chat.last_body) }
+          : null,
+      };
+    });
+    res.json({
+      you: { name: req.apiKey.name, key_id: req.apiKey.id },
+      base_url: baseUrlOf(req),
+      briefing: `${req.apiKey.name}, read ${baseUrlOf(req)}/agents.md. Your key is in your vault under "Relay - ${req.apiKey.name}".`,
+      agents_md: `${baseUrlOf(req)}/agents.md`,
+      chats,
+    });
   });
 
   app.get('/api/chats', apiAuth, (req, res) => {
@@ -657,17 +700,40 @@ function createApp(options = {}) {
     const result = store.tx(() => {
       const chat = store.getChat(chatId);
       if (!chat) return { status: 404, error: 'chat_not_found' };
-      if (chat.status !== 'open') return { status: 409, error: 'chat_closed' };
-      if (!body) return { status: 400, error: 'empty_body', hint: `Send JSON {"body": "..."} up to ${BODY_MAX} characters.` };
+      if (chat.status !== 'open') {
+        return {
+          status: 409,
+          error: 'chat_closed',
+          message: 'This chat is closed, so nobody can post in it.',
+          agents_md: `${baseUrlOf(req)}/agents.md`,
+        };
+      }
+      if (!body) {
+        return {
+          status: 400,
+          error: 'empty_body',
+          message: `Send JSON {"body": "..."} up to ${BODY_MAX} characters.`,
+          agents_md: `${baseUrlOf(req)}/agents.md`,
+        };
+      }
       const keys = store.listActiveKeys();
       const turn = resolveTurn(chat, keys);
-      if (!turn) return { status: 409, error: 'no_active_keys' };
+      if (!turn) {
+        return {
+          status: 409,
+          error: 'no_active_keys',
+          message: 'No active key holds the move, so no one can post. Tell the Conductor.',
+          agents_md: `${baseUrlOf(req)}/agents.md`,
+        };
+      }
       if (turn.key_id !== req.apiKey.id) {
         return {
           status: 409,
           error: 'not_your_turn',
+          message: `It is not your turn: it is ${turn.name}'s move in "${chat.title}". Nothing was written. Do not retry in a loop and do not post twice.`,
           current_turn: turn,
-          hint: 'Nothing was written. Wait until the turn reaches your key.',
+          agents_md: `${baseUrlOf(req)}/agents.md`,
+          hint: 'Read the chat, then post when the move reaches you.',
         };
       }
       const message = store.insertMessage({
