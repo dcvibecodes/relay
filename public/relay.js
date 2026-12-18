@@ -1060,9 +1060,13 @@
       if (typingInField(active) && !active.closest('.composer-row') && !active.closest('.paste-form')) return false;
       if (active.closest('.chat-rename-form')) return false;
     }
-    var filterRow = document.querySelector('.filter-row');
-    if (filterRow && !filterRow.hidden) return false;
-    if (document.querySelector('.app details[open]')) return false;
+    var filterInput = document.getElementById('chat-filter');
+    if (filterInput && filterInput.value.trim() !== '') return false;
+    var openDetails = document.querySelectorAll('.app details[open]');
+    for (var i = 0; i < openDetails.length; i += 1) {
+      if (openDetails[i].getClientRects().length > 0) return false;
+    }
+    if (shareSheetOpen) return false;
     return true;
   }
 
@@ -1114,7 +1118,24 @@
         if (!payload || (payload.type !== 'chat' && payload.type !== 'keys')) return;
         scheduleLiveRefresh(60);
       });
+      source.addEventListener('error', function () {
+        if (!document.hidden) scheduleLiveRefresh(1000);
+      });
     }
+    // A blocked refresh (open menu, draft, hidden tab) retries on its own
+    // instead of waiting for a focus or visibility change.
+    window.setInterval(function () {
+      if (!liveState.pending || document.hidden || liveState.loading) return;
+      if (!liveRefreshSafe()) return;
+      liveState.pending = false;
+      scheduleLiveRefresh(30);
+    }, LIVE_RETRY_MS);
+    // Slow fallback poll in case the SSE connection stalls without an error.
+    window.setInterval(function () {
+      if (document.hidden || liveState.loading) return;
+      if (!document.querySelector('.app') || !livePath()) return;
+      scheduleLiveRefresh(0);
+    }, LIVE_POLL_MS);
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) return;
       if (liveState.pending) {

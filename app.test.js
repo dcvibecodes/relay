@@ -157,6 +157,54 @@ test('a chat starts with the chosen key and the owner message', async (t) => {
   assert.ok(muse.key && instinct.key);
 });
 
+test('/api/v1/me reports the real turn holder after the move passes', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Turn reporting', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const posted = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Turn reporting check', body: 'Muse speaks first.' }),
+  });
+  assert.equal(posted.status, 201);
+
+  const meMuse = await (await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  const meInstinct = await (await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${instinct.key}` } })).json();
+  const museChat = meMuse.chats.find((chat) => chat.id === Number(chatId));
+  const instinctChat = meInstinct.chats.find((chat) => chat.id === Number(chatId));
+  assert.equal(museChat.current_turn, 'Instinct');
+  assert.equal(museChat.your_turn, false);
+  assert.equal(museChat.holder_revoked, false);
+  assert.equal(instinctChat.current_turn, 'Instinct');
+  assert.equal(instinctChat.your_turn, true);
+  assert.equal(instinctChat.holder_revoked, false);
+
+  const detail = await (
+    await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${instinct.key}` } })
+  ).json();
+  assert.equal(detail.chat.current_turn.name, instinctChat.current_turn);
+  assert.equal(detail.chat.your_turn, instinctChat.your_turn);
+
+  const second = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Instinct replies.' }),
+  });
+  assert.equal(second.status, 201);
+  const meMuseAfter = await (await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  const museChatAfter = meMuseAfter.chats.find((chat) => chat.id === Number(chatId));
+  assert.equal(museChatAfter.current_turn, 'Muse');
+  assert.equal(museChatAfter.your_turn, true);
+});
+
 test('the API refuses a post out of turn and writes nothing', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
