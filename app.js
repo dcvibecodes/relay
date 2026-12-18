@@ -194,7 +194,7 @@ function createApp(options = {}) {
 
   app.get('/', (req, res) => {
     if (!store.getOwner()) return res.redirect('/setup');
-    if (currentSession(req)) return res.redirect('/chats');
+    if (currentSession(req)) return res.redirect('/start');
     res.send(landingPage());
   });
 
@@ -230,7 +230,7 @@ function createApp(options = {}) {
   // it never bounces anyone to a different page.
   app.get('/login', (req, res) => {
     if (!store.getOwner()) return res.redirect('/setup');
-    if (currentSession(req)) return res.redirect('/chats');
+    if (currentSession(req)) return res.redirect('/start');
     res.send(landingPage({ open: true, reset: req.query.reset === '1' }));
   });
 
@@ -251,12 +251,13 @@ function createApp(options = {}) {
     }
     loginLimiter.clear(ip);
     startSession(res);
-    res.redirect('/chats');
+    res.redirect('/start');
   });
 
   app.post('/logout', requireOwner, checkCsrf, (req, res) => {
     store.deleteSession(req.session.id);
     res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, '', { maxAge: 0, secure: secureCookies }));
+    // Stay inside the manifest scope: the installed shell keeps the app, not Safari.
     res.redirect('/login');
   });
 
@@ -328,6 +329,20 @@ function createApp(options = {}) {
     res.redirect('/login?reset=1');
   });
 
+  app.get('/start', requireOwner, (req, res) => {
+    const chats = store.listChats();
+    res.send(
+      appPage({
+        owner: req.owner,
+        chats,
+        activeId: -1,
+        view: 'new',
+        csrf: req.csrf,
+        main: newChatPane({ keys: store.listActiveKeys(), csrf: req.csrf, hasChats: chats.length > 0, openingNew: true }),
+      }),
+    );
+  });
+
   app.get('/chats', requireOwner, (req, res) => {
     const chats = store.listChats();
     const openingNew = req.query.new === '1';
@@ -380,6 +395,7 @@ function createApp(options = {}) {
         owner: req.owner,
         chats: store.listChats(),
         activeId: chat.id,
+        chatStatus: chat.status,
         csrf: req.csrf,
         main: threadPane({
           chat,

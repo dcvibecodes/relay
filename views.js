@@ -12,7 +12,7 @@ function countLabel(count) {
   return `<span class="count">${count}</span>`;
 }
 
-function sidebar({ chats, activeId, csrf = '', keysHref = '/keys', showNew = true }) {
+function sidebar({ chats, activeId, csrf = '', keysHref = '/keys', showNew = true, chatStatus = '' }) {
   const rows = chats
     .map((chat) => {
       const selected = chat.id === activeId;
@@ -26,7 +26,7 @@ function sidebar({ chats, activeId, csrf = '', keysHref = '/keys', showNew = tru
     })
     .join('');
 
-  return `<aside class="sidebar">
+  return `<aside class="sidebar" id="chats-drawer" aria-label="Chats">
     <header class="pane-head sidebar-head">
       <h1 class="wordmark">Relay</h1>
       ${countLabel(chats.length)}
@@ -42,6 +42,12 @@ function sidebar({ chats, activeId, csrf = '', keysHref = '/keys', showNew = tru
     </div>
     <nav class="chat-list" aria-label="Chats">
       ${rows || '<p class="list-empty">No chats yet.</p>'}
+    </nav>
+    <nav class="drawer-foot" aria-label="Account">
+      <a class="menu-item" href="${keysHref}">Keys</a>
+      <a class="menu-item" href="/settings">Settings</a>
+      ${chatStatus === 'open' && activeId > 0 ? `<form method="post" action="/chats/${activeId}/close"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">Close chat</button></form>` : ''}
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">Log out</button></form>
     </nav>
   </aside>`;
 }
@@ -71,6 +77,7 @@ function threadHead({ title, count, chat, csrf, back = 'mobile' }) {
     <h2 class="pane-title">${esc(title)}</h2>
     ${typeof count === 'number' ? countLabel(count) : ''}
     <div class="head-actions">
+      <button class="icon-btn only-mobile" type="button" data-action="toggle-drawer" aria-label="Chats" aria-expanded="false" aria-controls="chats-drawer">${icon('menu')}</button>
       <a class="icon-btn thread-search" href="/chats#search" aria-label="Search chats" title="Search chats (Ctrl or Cmd + K)">${icon('search')}</a>
       ${menu({ chat, csrf })}
     </div>
@@ -194,7 +201,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false }) {
           <select id="who-starts" name="who_starts">${keyOptions(keys, keys[0] ? keys[0].id : null)}</select>
         </div>
         <div class="composer-row">
-          <textarea class="composer-input" name="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" aria-label="Topic" required></textarea>
+          <textarea class="composer-input" name="topic" id="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" aria-label="Topic" ${openingNew ? 'autofocus' : ''} required></textarea>
           <button class="pill pill-primary" type="submit">Send</button>
         </div>
         ${keys.length === 0 ? '<p class="composer-note">Add a key first: no agent can take a turn until one exists.</p>' : ''}
@@ -535,12 +542,12 @@ function landingPage({ error = '', open = false, reset = false } = {}) {
   });
 }
 
-function appPage({ owner, chats, activeId, main, csrf, view }) {
+function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '' }) {
   const bodyClass = view ? `view-${view}` : activeId ? 'view-thread' : 'view-list';
   return layout({
     title: 'Relay',
     bodyClass,
-    body: `<div class="app">${sidebar({ chats, activeId, csrf })}${main}</div>`,
+    body: `<div class="app">${sidebar({ chats, activeId, csrf, chatStatus })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div>${main}</div>`,
   });
 }
 

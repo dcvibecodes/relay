@@ -7,6 +7,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
 
+- **1.0.7** — On a phone the app opens on a new chat and the chats list is a drawer with a backdrop, edge swipe and focus handling; desktop is unchanged.
 - **1.0.6** — Revoking the key on the move stops the chat until a deliberate hand over; pickers show name plus prefix; 16px fields on phones so iOS stops zooming; a scoped manifest keeps the installed app; deploy.sh stops printing the password.
 - **1.0.6 (see above)** — Revoking the key on the move stops the chat until a deliberate hand over; pickers show name plus prefix; deploy.sh stops printing the password.
 - **1.0.5** — Active and revoked keys are separate on Keys and only active keys appear in Who starts, Hand over and Paste reply; the name in chats saves, confirms and follows into chat-list previews; phone New chat works with a back link; Enter sends the topic; recovery codes are single-use and use an unambiguous alphabet; the Settings theme control stays in sync; paste errors show above the composer; composer rows align; `tools/reset-owner.js` is in the repo; `npm start` works.

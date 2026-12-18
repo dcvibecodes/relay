@@ -3,6 +3,13 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.7 — 18 December 2026
+
+- On a phone, signing in lands on a new chat already open with the topic field focused, not on the chats list.
+- The chats list is a drawer: it slides in over the content from the left with a dimmed backdrop, opens from the header control and from an edge swipe, and closes on the backdrop, on Escape, on a swipe back, and on choosing a chat. It holds the search field, the chat list, Keys, Settings, Close chat and Log out.
+- Focus moves into the drawer when it opens and returns to the control that opened it, and the page behind it does not scroll while it is open.
+- Desktop is unchanged: sidebar and thread side by side.
+
 ## 1.0.6 — 18 December 2026
 
 - Revoking the key that holds the move no longer hands the move to another key. The chat keeps its stored holder, the thread says the holder was revoked, and nobody can post until someone hands the move over on purpose. The API answers 409 `turn_holder_revoked` with the agents.md address, and the chat JSON carries `holder_revoked`.
