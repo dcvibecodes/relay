@@ -104,7 +104,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-  paste: '<path d="M12 4v9m0 0 3.2-3.2M12 13 8.8 9.8"/><path d="M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/>',
+  paste: '<rect x="6" y="4.5" width="12" height="16" rx="2.2"/><path d="M9 4.5V3.5A1.5 1.5 0 0 1 10.5 2h3A1.5 1.5 0 0 1 15 3.5v1"/><path d="M9.5 11h5M9.5 14.8h3.4"/>',
   copy: '<rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -114,6 +114,7 @@ const ICONS = {
   more: '<circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
   trash: '<path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13M10 11v6M14 11v6"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4"/>',
+  book: '<path d="M5 4.5h8.5a3.5 3.5 0 0 1 3.5 3.5V20H8a3 3 0 0 1-3-3V4.5Z"/><path d="M5 17a3 3 0 0 1 3-3h9"/>',
 };
 
 function icon(name, className = '') {
@@ -159,8 +160,7 @@ function layout({ title, body, bodyClass = '', appScript = true, social = null }
 <link rel="icon" href="/relay-icon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/icon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="/icon-16.png" sizes="16x16" type="image/png">
-<link rel="apple-touch-icon" href="/icon-180.png" sizes="180x180">
-<link rel="apple-touch-icon" href="/icon-dark-180.png" sizes="180x180" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="/icon-dark-180.png" sizes="180x180">
 <link rel="stylesheet" href="/styles.css?v=${v}">
 <script src="/theme.js?v=${v}"></script>
 </head>

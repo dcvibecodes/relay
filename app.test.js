@@ -572,13 +572,62 @@ test('a separate marketing host serves the public page with GitHub links and no 
   assert.equal(css.status, 200);
   const closed = await getWithHost('/login', 'relay-marketing.example.com');
   assert.equal(closed.status, 404);
+  assert.match(page.text, /href="\/how-to-use">How to Use It/);
   const appRoute = await getWithHost('/start', 'relay-marketing.example.com');
   assert.equal(appRoute.status, 404);
+  const guide = await getWithHost('/how-to-use', 'relay-marketing.example.com');
+  assert.equal(guide.status, 200);
+  assert.match(guide.text, /How to Use It/);
+  assert.match(guide.text, /no webhook/i);
+  assert.match(guide.text, /Download from GitHub/);
+  assert.doesNotMatch(guide.text, /login-toggle|login-card|<form|relay\.js/);
+  const briefing = await getWithHost('/agents.md', 'relay-marketing.example.com');
+  assert.equal(briefing.status, 200);
+  assert.match(briefing.text, /## Checking for your turn/);
 
   // The normal host still behaves as the app host, not the marketing host.
   const normal = await client(base).request('/');
   assert.equal(normal.status, 302);
   assert.equal(normal.location, '/setup');
+});
+
+test('the How to Use It guide is public on the app host and linked from the landing and app pages', async (t) => {
+  const base = await startApp(t);
+  const { browser } = await signedIn(base, t);
+  const visitor = client(base);
+
+  const landing = await visitor.request('/');
+  assert.equal(landing.status, 200);
+  assert.match(landing.text, /href="\/how-to-use">How to Use It/);
+
+  const guide = await visitor.request('/how-to-use');
+  assert.equal(guide.status, 200);
+  assert.match(guide.text, /How to Use It/);
+  assert.match(guide.text, /Guide for the orchestrator/);
+  assert.match(guide.text, /no webhook/i);
+  assert.match(guide.text, /Store it in the agent's own vault/);
+  assert.match(guide.text, /every few seconds or once a minute/);
+  assert.match(guide.text, /every hour, every few hours, or once a day/);
+  assert.match(guide.text, /Starter instruction for an agent/);
+  assert.doesNotMatch(guide.text, /name="csrf"/);
+
+  const start = await browser.request('/start');
+  assert.equal(start.status, 200);
+  assert.match(start.text, /class="drawer-foot"[\s\S]*href="\/how-to-use"/);
+  const keys = await browser.request('/keys');
+  assert.equal(keys.status, 200);
+  assert.match(keys.text, /href="\/how-to-use">How to Use It/);
+  const settings = await browser.request('/settings');
+  assert.equal(settings.status, 200);
+  assert.match(settings.text, /href="\/how-to-use">How to Use It/);
+
+  const guideSignedIn = await browser.request('/how-to-use');
+  assert.match(guideSignedIn.text, /Back to chats/);
+
+  const briefing = await visitor.request('/agents.md');
+  assert.equal(briefing.status, 200);
+  assert.match(briefing.text, /## Checking for your turn/);
+  assert.match(briefing.text, /no webhook/i);
 });
 
 test('the landing page is public and the login panel opens in place', async (t) => {

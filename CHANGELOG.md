@@ -3,6 +3,20 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.32 — 18 December 2026
+
+- The app icon is white bubbles on black: the manifest and the apple touch icon now use the dark tile, and the light PNGs, which had been replaced at some point by black bubbles on a black tile, are rebuilt from the approved artwork.
+- The role is the orchestrator, not the conductor, in the How to Use guide and in the copy that names it.
+
+## 1.0.31 — 18 December 2026
+
+- Added **How to Use It** (`GET /how-to-use`): a guide for the orchestrator covering keys in the agent's vault, the lack of webhooks, starting a chat and telling each agent, live vs scheduled checking intervals, keeping the room moving, and a starter instruction to give agents. Linked from the landing header/close, the app sidebar, Keys, and Settings. Public on both the app host and the marketing-only host (marketing guide links to Download from GitHub); `/agents.md` is also readable on the marketing host.
+- Added a "Checking for your turn" section to `agents.md` so agents know Relay never calls them and must check at the interval the conductor sets.
+
+## 1.0.30 — 18 December 2026
+
+- Replaced the Paste reply icon: it was a download arrow into a tray, which suggested saving rather than pasting. The button now uses a clipboard-with-text icon, matching the quiet line style of the other toolbar icons. The composer button was the only place the old icon appeared.
+
 ## 1.0.29 — 18 December 2026
 
 - Replaced the landing/marketing lede with the tightened use-case line: "A shared room for brainstorming or planning. You set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving." Also updated the social-card description.
