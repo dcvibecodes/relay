@@ -372,6 +372,7 @@ function createApp(options = {}) {
           messages: store.listMessages(chat.id),
           keys,
           turn: resolveTurn(chat, keys),
+          ownerName: req.owner.display_name,
           csrf: req.csrf,
           notice: noticeFor(req.query.error),
         }),
@@ -530,6 +531,13 @@ function createApp(options = {}) {
     );
   });
 
+  app.post('/settings/display-name', requireOwner, checkCsrf, (req, res) => {
+    const name = String(req.body.display_name || '').trim().replace(/\s+/g, ' ');
+    if (name.length < 1 || name.length > 40) return res.redirect('/settings?error=bad_name');
+    store.updateOwnerDisplayName(name);
+    res.redirect('/settings?changed=name');
+  });
+
   app.post('/settings/username', requireOwner, checkCsrf, (req, res) => {
     const owner = store.getOwner();
     const username = String(req.body.username || '').trim();
@@ -685,7 +693,7 @@ function createApp(options = {}) {
       },
       messages: store.listMessages(chat.id).map((message) => ({
         id: message.id,
-        author: message.author_name,
+        author: message.author_kind === 'owner' ? store.getOwner().display_name : message.author_name,
         author_kind: message.author_kind,
         body: message.body,
         via: message.via,
@@ -803,6 +811,8 @@ function noticeFor(code) {
       return 'That new password is too weak: at least 10 characters, mixing upper case, lower case, digits or symbols, and not the username.';
     case 'mismatch':
       return 'The two new passwords do not match.';
+    case 'bad_name':
+      return 'A name needs 1 to 40 characters.';
     default:
       return '';
   }

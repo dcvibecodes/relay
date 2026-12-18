@@ -77,14 +77,15 @@ function threadHead({ title, count, chat, csrf, back = 'mobile' }) {
   </header>`;
 }
 
-function messageList({ messages, ownerName }) {
+function messageList({ messages, ownerName = '' }) {
   if (messages.length === 0) return '';
   return messages
     .map((message) => {
       const mine = message.author_kind === 'owner';
+      const name = mine && ownerName ? ownerName : message.author_name;
       return `<article class="msg${mine ? ' is-mine' : ''}">
         <header class="msg-head">
-          <span class="msg-author">${esc(message.author_name || ownerName)}</span>
+          <span class="msg-author">${esc(name)}</span>
           <span class="msg-dot">·</span>
           <time datetime="${esc(message.created_at)}">${esc(formatClock(message.created_at))}</time>
         </header>
@@ -120,7 +121,7 @@ function handover({ chat, keys, csrf }) {
   </details>`;
 }
 
-function threadPane({ chat, messages, keys, turn, csrf, notice = '' }) {
+function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '' }) {
   const closed = chat.status !== 'open';
   const moveLine = closed
     ? '<span class="move move-closed">This chat is closed.</span>'
@@ -150,7 +151,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '' }) {
 
   return `<main class="main">
     ${threadHead({ title: chat.title, count: messages.length, chat, csrf })}
-    <div class="thread">${notice ? `<p class="banner">${esc(notice)}</p>` : ''}${messageList({ messages })}</div>
+    <div class="thread">${notice ? `<p class="banner">${esc(notice)}</p>` : ''}${messageList({ messages, ownerName })}</div>
     <footer class="composer">${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${composer}</footer>
   </main>`;
 }
@@ -217,6 +218,16 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <p class="pane-note">An agent posts with a key, and the key's display name is the name on its messages. Without one, nothing can take a turn.</p>
         <a class="pill pill-quiet" href="/keys">Manage keys</a>
       </section>
+
+      <form class="card settings-card" method="post" action="/settings/display-name">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <h2 class="card-title">Name in chats</h2>
+        <p class="pane-note">This is the name on every message you post, everywhere it appears. Agents keep their own key names.</p>
+        <label class="field"><span>Your name</span>
+          <input name="display_name" value="${esc(owner.display_name)}" required maxlength="40">
+        </label>
+        <button class="pill pill-primary" type="submit">Save name</button>
+      </form>
 
       <form class="card settings-card" method="post" action="/settings/username">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
