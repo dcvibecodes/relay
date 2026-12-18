@@ -1033,7 +1033,7 @@ svg {
 /* Settings fills the pane: two columns on a desktop, one on a phone. */
 .settings-grid {
   display: grid;
-  gap: 16px;
+  gap: 12px;
   grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
   max-width: 1120px;
@@ -1043,27 +1043,32 @@ svg {
 .settings-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   margin: 0;
-  padding: 20px 22px;
+  padding: 16px 20px 18px;
+}
+
+.settings-card > .card-title,
+.settings-card > .pane-note {
+  margin: 0;
 }
 
 .settings-card > form,
 .settings-card form.inline-form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   margin: 0;
 }
 
 .settings-card .field {
-  gap: 6px;
-  max-width: 420px;
+  gap: 5px;
+  max-width: 440px;
 }
 
 .settings-card .pill {
   align-self: flex-start;
-  margin: 6px 0 0;
+  margin: 4px 0 0;
 }
 
 .settings-wide {
@@ -1071,18 +1076,21 @@ svg {
 }
 
 .settings-wide .recovery-form {
-  flex-direction: row;
-  align-items: flex-end;
-  gap: 14px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  flex-wrap: nowrap;
 }
 
 .settings-wide .recovery-form .field {
-  flex: 1 1 280px;
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 440px;
 }
 
 .settings-wide .recovery-form .pill {
-  margin: 0;
+  align-self: flex-start;
+  margin: 4px 0 0;
   height: 40px;
 }
 
@@ -1223,6 +1231,7 @@ svg {
 
   .settings-wide .recovery-form .field {
     flex: 0 0 auto;
+    max-width: 440px;
   }
 
   .settings-wide .recovery-form .pill {
