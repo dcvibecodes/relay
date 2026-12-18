@@ -117,7 +117,7 @@ test('a wrong password is refused and a right one signs in', async (t) => {
     form: { username: 'darshan', password: 'correct-horse-battery' },
   });
   assert.equal(right.status, 302);
-  assert.equal(right.location, '/chats');
+  assert.equal(right.location, '/start');
   assert.ok(other.cookie().startsWith('relay_session='));
 });
 
@@ -511,7 +511,7 @@ test('an admin from the environment closes the setup page', async (t) => {
     form: { username: 'dc', password: 'from-the-environment' },
   });
   assert.equal(signedInPage.status, 302);
-  assert.equal(signedInPage.location, '/chats');
+  assert.equal(signedInPage.location, '/start');
 
   const wrong = await client(base).request('/login', {
     method: 'POST',
@@ -536,7 +536,11 @@ test('the landing page is public and the login panel opens in place', async (t) 
 
   const openPanel = await visitor.request('/login');
   assert.equal(openPanel.status, 200);
-  assert.match(openPanel.text, /details class="login-menu" open/);
+  assert.match(openPanel.text, /id="login-toggle" class="panel-toggle" checked/, 'the panel is open when they were sent here');
+
+  const gated = await visitor.request('/chats');
+  assert.equal(gated.status, 302);
+  assert.equal(gated.location, '/login', 'a gated route sends them to the panel');
 
   const wrong = await visitor.request('/login', {
     method: 'POST',
@@ -544,7 +548,7 @@ test('the landing page is public and the login panel opens in place', async (t) 
   });
   assert.equal(wrong.status, 401);
   assert.match(wrong.text, /do not match/);
-  assert.match(wrong.text, /details class="login-menu" open/);
+  assert.match(wrong.text, /id="login-toggle" class="panel-toggle" checked/);
   assert.equal(visitor.cookie(), '');
 
   const right = await visitor.request('/login', {
@@ -552,11 +556,11 @@ test('the landing page is public and the login panel opens in place', async (t) 
     form: { username: 'darshan', password: 'correct-horse-battery' },
   });
   assert.equal(right.status, 302);
-  assert.equal(right.location, '/chats');
+  assert.equal(right.location, '/start');
 
   const signedInRoot = await visitor.request('/');
   assert.equal(signedInRoot.status, 302);
-  assert.equal(signedInRoot.location, '/chats');
+  assert.equal(signedInRoot.location, '/start');
 });
 
 test('the app is gated behind the sign-in', async (t) => {
@@ -603,7 +607,7 @@ test('the owner changes the username and the old one stops working', async (t) =
     form: { username: 'dc2027', password: 'correct-horse-battery' },
   });
   assert.equal(newLogin.status, 302);
-  assert.equal(newLogin.location, '/chats');
+  assert.equal(newLogin.location, '/start');
 });
 
 test('the owner changes the password, other sessions end, the new one signs in', async (t) => {

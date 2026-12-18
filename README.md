@@ -7,6 +7,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
 
+- **1.0.8** — The landing page is a real page with the approved mark and favicon set; the sign-in panel stays hidden until asked for.
 - **1.0.7** — On a phone the app opens on a new chat and the chats list is a drawer with a backdrop, edge swipe and focus handling; desktop is unchanged.
 - **1.0.6** — Revoking the key on the move stops the chat until a deliberate hand over; pickers show name plus prefix; 16px fields on phones so iOS stops zooming; a scoped manifest keeps the installed app; deploy.sh stops printing the password.
 - **1.0.6 (see above)** — Revoking the key on the move stops the chat until a deliberate hand over; pickers show name plus prefix; deploy.sh stops printing the password.

@@ -3,6 +3,12 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.8 — 18 December 2026
+
+- The landing page is a page, not a panel: the mark and wordmark, one line and a short second line, the thread as proof, three points on how it works, a closing line with the same Log in control, and a footer with the version.
+- The sign-in panel is hidden until Log in is pressed, and opens by itself when someone arrives from a gated route. It still needs no script.
+- The approved Relay artwork is in: the mark inline in the landing header and the app chrome, the SVG favicon with PNG fallbacks, the apple touch icon, and the manifest carrying the 192, 512 and maskable icons.
+
 ## 1.0.7 — 18 December 2026
 
 - On a phone, signing in lands on a new chat already open with the topic field focused, not on the chats list.

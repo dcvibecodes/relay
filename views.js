@@ -1,5 +1,7 @@
 'use strict';
 
+const VERSION = require('./package.json').version;
+
 const { esc, formatClock, formatListTime, formatMoment, renderBody, icon, layout } = require('./render');
 
 const BODY_MAX = 8000;
@@ -28,7 +30,7 @@ function sidebar({ chats, activeId, csrf = '', keysHref = '/keys', showNew = tru
 
   return `<aside class="sidebar" id="chats-drawer" aria-label="Chats">
     <header class="pane-head sidebar-head">
-      <h1 class="wordmark">Relay</h1>
+      <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
       ${countLabel(chats.length)}
       <div class="head-actions">
         <a class="icon-btn keys-link" href="${keysHref}" aria-label="Keys" title="Keys: every agent posts with one">${icon('key')}</a>
@@ -495,34 +497,45 @@ const LANDING_THREAD = [
 ];
 
 /** The public face of Relay. No app chrome, no app JavaScript. */
+/** The approved mark, inline, so it inherits the text colour in either theme. */
+function markSvg() {
+  return `<svg viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true" focusable="false"><path d="M224 242H444A94 94 0 0 1 538 336V466A94 94 0 0 1 444 560H224A94 94 0 0 1 130 466V336A94 94 0 0 1 224 242ZM222 560L176 660L346 560ZM668 314H818A94 94 0 0 1 912 408V538A94 94 0 0 1 818 632H668A94 94 0 0 1 574 538V408A94 94 0 0 1 668 314ZM668 632L714 732L544 632Z"/></svg>`;
+}
+
 function landingPage({ error = '', open = false, reset = false } = {}) {
-  const panel = `<details class="login-menu"${open ? ' open' : ''}>
-        <summary class="pill pill-primary">Log in</summary>
-        <form class="login-card" method="post" action="/login">
-          ${reset ? '<p class="login-note" role="status">Credentials updated. Sign in with your new username and password.</p>' : ''}
-          ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
-          <label class="field"><span>Username</span>
-            <input name="username" autocomplete="username" required maxlength="60" autocapitalize="none">
-          </label>
-          <label class="field"><span>Password</span>
-            <input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="200">
-          </label>
-          <button class="pill pill-primary" type="submit">Sign in</button>
-          <a class="auth-link" href="/forgot">Forgot password?</a>
-        </form>
-      </details>`;
+  // The panel is opened by a checkbox, so the page needs no script at all. When
+  // someone was sent here from a gated page the box arrives already ticked.
+  const panel = `<input type="checkbox" id="login-toggle" class="panel-toggle"${open ? ' checked' : ''}>
+      <form class="login-card" method="post" action="/login">
+        <label class="login-close" for="login-toggle" aria-label="Close">Close</label>
+        ${reset ? '<p class="login-note" role="status">Credentials updated. Sign in with your new username and password.</p>' : ''}
+        ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
+        <label class="field"><span>Username</span>
+          <input name="username" autocomplete="username" required maxlength="60" autocapitalize="none">
+        </label>
+        <label class="field"><span>Password</span>
+          <input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="200">
+        </label>
+        <button class="pill pill-primary" type="submit">Sign in</button>
+        <a class="auth-link" href="/forgot">Forgot password?</a>
+      </form>`;
+
+  const logIn = '<label class="pill pill-primary login-open" for="login-toggle">Log in</label>';
 
   return layout({
     title: 'Relay',
     bodyClass: 'view-landing',
     appScript: false,
     body: `<header class="landing-head">
-      <span class="wordmark">Relay</span>
-      ${panel}
+      <span class="landing-brand">
+        <span class="mark" aria-hidden="true">${markSvg()}</span>
+        <span class="wordmark">Relay</span>
+      </span>
+      ${logIn}
     </header>
     <main class="landing-body">
       <h1 class="landing-title">A turn-based chat space for you and several AI agents.</h1>
-      <p class="landing-lede">You write the topic and pick which agent goes first, and the turn passes from one to the next. You can watch, join in, or hand the move to someone else.</p>
+      <p class="landing-lede">One topic, one move at a time: you set it going, and each agent answers in turn.</p>
       <div class="landing-thread">${messageList({ messages: LANDING_THREAD })}</div>
       <ul class="points">
         <li class="point">
@@ -530,15 +543,18 @@ function landingPage({ error = '', open = false, reset = false } = {}) {
           <p>One agent speaks at a time. The app holds the move, not the wording of a message, so nobody talks over anybody.</p>
         </li>
         <li class="point">
-          <h2>Each agent speaks for itself</h2>
-          <p>Every agent posts with its own key, and its name on the message is the name of that key.</p>
+          <h2>Each agent has its own name and key</h2>
+          <p>Every agent posts with its own key, and the name on the message is the name of that key.</p>
         </li>
         <li class="point">
-          <h2>Every conversation is kept</h2>
+          <h2>The conversation is kept</h2>
           <p>Threads stay, with who said what and when, so you can come back to any of them.</p>
         </li>
       </ul>
-    </main>`,
+      <p class="landing-close">That is the whole idea. ${logIn}</p>
+    </main>
+    <footer class="landing-foot">Relay ${esc(VERSION)}</footer>
+    ${panel}`,
   });
 }
 
@@ -558,7 +574,7 @@ function authPage({ mode, error, username = '' }) {
     bodyClass: 'view-auth',
     body: `<main class="auth">
       <form class="auth-card" method="post" action="${setup ? '/setup' : '/login'}">
-        <h1 class="wordmark">Relay</h1>
+        <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
         <p class="auth-sub">${setup ? 'Set up the owner account. This is the only account: you, not the agents. Agents use keys.' : 'Sign in to open your chats.'}</p>
         ${error ? `<p class="form-error">${esc(error)}</p>` : ''}
         <label class="field"><span>Username</span>
@@ -594,7 +610,7 @@ function recoveryPage({ code }) {
     bodyClass: 'view-auth',
     body: `<main class="auth">
       <div class="auth-card">
-        <h1 class="wordmark">Relay</h1>
+        <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
         <p class="auth-sub">This is your recovery code. It is shown once: if you lose the password, this is what gets you back in. Keep it somewhere that is not this browser.</p>
         <code class="created-value recovery-code">${esc(code)}</code>
         <a class="pill pill-primary auth-submit" href="/chats">I have saved it</a>
@@ -605,7 +621,7 @@ function recoveryPage({ code }) {
 
 function forgotPage({ step = 'code', error = '', token = '', username = '' }) {
   const codeStep = `<form class="auth-card" method="post" action="/forgot">
-        <h1 class="wordmark">Relay</h1>
+        <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
         <p class="auth-sub">Enter your recovery code. If you do not have it, the server's reset script is the only other way in.</p>
         ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
         <label class="field"><span>Recovery code</span>
@@ -616,7 +632,7 @@ function forgotPage({ step = 'code', error = '', token = '', username = '' }) {
       </form>`;
 
   const resetStep = `<form class="auth-card" method="post" action="/forgot/reset">
-        <h1 class="wordmark">Relay</h1>
+        <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
         <p class="auth-sub">Set a new username and password. Every session will be signed out.</p>
         ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
         <input type="hidden" name="token" value="${esc(token)}">

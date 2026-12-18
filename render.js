@@ -131,8 +131,10 @@ function layout({ title, body, bodyClass = '', appScript = true }) {
 <meta name="theme-color" content="#171614" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Relay">
-<link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="icon" href="/icon-192.png" type="image/png">
+<link rel="icon" href="/relay-icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/icon-16.png" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/icon-180.png" sizes="180x180">
 <link rel="stylesheet" href="/styles.css?v=${v}">
 <script src="/theme.js?v=${v}"></script>
 </head>
