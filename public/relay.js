@@ -136,6 +136,24 @@
     });
   }
 
+  function setupFocus() {
+    document.querySelectorAll('[data-action="focus-topic"]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var field = document.querySelector('.composer-input');
+        if (field) field.focus();
+      });
+    });
+  }
+
+  function setupSearchLanding() {
+    if (window.location.hash !== '#search') return;
+    var row = document.querySelector('.filter-row');
+    var input = document.getElementById('chat-filter');
+    if (!row || !input) return;
+    row.hidden = false;
+    input.focus();
+  }
+
   function setupScroll() {
     var thread = document.querySelector('.thread');
     if (thread) thread.scrollTop = thread.scrollHeight;
@@ -148,6 +166,8 @@
     setupTheme();
     setupCopy();
     setupMenus();
+    setupFocus();
+    setupSearchLanding();
     setupScroll();
   });
 })();
