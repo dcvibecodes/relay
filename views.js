@@ -12,7 +12,7 @@ function countLabel(count) {
   return `<span class="count">${count}</span>`;
 }
 
-function sidebar({ chats, activeId, csrf = '', keysHref = '/keys' }) {
+function sidebar({ chats, activeId, csrf = '', keysHref = '/keys', showNew = true }) {
   const rows = chats
     .map((chat) => {
       const selected = chat.id === activeId;
@@ -33,8 +33,8 @@ function sidebar({ chats, activeId, csrf = '', keysHref = '/keys' }) {
       <div class="head-actions">
         <a class="icon-btn keys-link" href="${keysHref}" aria-label="Keys" title="Keys: every agent posts with one">${icon('key')}</a>
         <button class="icon-btn" type="button" data-action="toggle-filter" aria-label="Search chats" title="Search chats (Ctrl or Cmd + K)">${icon('search')}</button>
-        <a class="icon-btn" href="/chats" aria-label="New chat" title="New chat (n)">${icon('plus')}</a>
-        ${menu({ chat: null, csrf, mobileOnly: true })}
+        ${showNew ? `<a class="icon-btn" href="/chats" aria-label="New chat" title="New chat (n)">${icon('plus')}</a>` : ''}
+        ${menu({ chat: null, csrf, mobileOnly: true, showNew })}
       </div>
     </header>
     <div class="filter-row" hidden>
@@ -46,11 +46,11 @@ function sidebar({ chats, activeId, csrf = '', keysHref = '/keys' }) {
   </aside>`;
 }
 
-function menu({ chat, csrf, mobileOnly = false }) {
+function menu({ chat, csrf, mobileOnly = false, showNew = true }) {
   return `<details class="menu${mobileOnly ? ' only-mobile' : ''}">
     <summary class="icon-btn" aria-label="Menu">${icon('menu')}</summary>
     <div class="menu-panel">
-      <a class="menu-item" href="/chats">New chat</a>
+      ${showNew ? '<a class="menu-item" href="/chats">New chat</a>' : ''}
       <a class="menu-item" href="/keys">Keys</a>
       <a class="menu-item" href="/settings">Settings</a>
       <button class="menu-item" type="button" data-action="toggle-theme">Theme: <span data-theme-label>system</span></button>
@@ -159,13 +159,12 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '' }) {
 function newChatPane({ keys, csrf, hasChats = false }) {
   const empty = hasChats
     ? `<div class="empty-state">
-        <p class="empty-mark">Relay</p>
-        <p class="empty-line">Pick a chat on the left to read it, or start a new one.</p>
-        <button class="pill pill-quiet" type="button" data-action="focus-topic">Start a new chat</button>
+        <span class="empty-bubble" aria-hidden="true"></span>
+        <p class="empty-line">Pick a chat to read it.</p>
       </div>`
     : `<div class="empty-state">
-        <p class="empty-mark">Relay</p>
-        <p class="empty-line">Relay is where you and your agents talk in turns. Write a topic below and choose who speaks first.</p>
+        <span class="empty-bubble" aria-hidden="true"></span>
+        <p class="empty-line">You and your agents, one turn at a time.</p>
         <button class="pill pill-primary" type="button" data-action="focus-topic">New chat</button>
       </div>`;
 
@@ -181,7 +180,6 @@ function newChatPane({ keys, csrf, hasChats = false }) {
         </div>
         <div class="composer-row">
           <textarea class="composer-input" name="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" required></textarea>
-          <a class="pill pill-ghost only-mobile" href="/chats">Cancel</a>
           <button class="pill pill-primary" type="submit">Send</button>
         </div>
         ${keys.length === 0 ? '<p class="composer-note">Add a key first: no agent can take a turn until one exists.</p>' : ''}
@@ -189,7 +187,6 @@ function newChatPane({ keys, csrf, hasChats = false }) {
     </footer>
   </main>`;
 }
-
 
 function settingsPane({ owner, csrf, notice, error, theme = 'auto' }) {
   const banner = notice
@@ -395,7 +392,7 @@ function appPage({ owner, chats, activeId, main, csrf, view }) {
   return layout({
     title: 'Relay',
     bodyClass,
-    body: `<div class="app">${sidebar({ chats, activeId, csrf })}${main}</div>`,
+    body: `<div class="app">${sidebar({ chats, activeId, csrf, showNew: view !== 'list' && chats.length > 0 })}${main}</div>`,
   });
 }
 
