@@ -828,6 +828,13 @@ svg {
   max-width: 1180px;
 }
 
+.settings-version {
+  grid-column: 1 / -1;
+  margin: 0 2px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
 .settings-foot {
   grid-column: 1 / -1;
   margin: 0 2px;
