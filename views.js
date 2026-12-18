@@ -274,7 +274,6 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         </form>
       </section>
       <p class="pane-note settings-version">Relay ${esc(version)}</p>
-/p>
       </div>
     </div>
   </main>`;

@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.3 — 18 December 2026
+
+- Fixed a stray closing tag in the Settings template that printed as text under the version line. The version line is the last thing in the pane.
+- Swept every rendered page (landing, login, forgot, setup, chats, thread, keys, settings, error pages) for escaped or malformed tags in the output: none remain. The only escaped angle brackets left are the deliberate placeholder in the agent handoff line.
+
 ## 1.0.2 — 18 December 2026
 
 - The person sets their own display name: optional at setup, editable in Settings, defaulting to You. Their messages carry that name, and nothing hardcodes a name for them. Where copy needs to name the person in the third person it says "the person who runs this Relay". Where third-person wording is needed it says "the person who runs this Relay".
