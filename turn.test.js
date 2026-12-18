@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { orderKeys, activeKeys, nextKeyId, resolveTurn, canPost } = require('../src/turn');
+const { orderKeys, activeKeys, nextKeyId, resolveTurn, canPost } = require('./turn');
 
 const keys = [
   { id: 3, name: 'Coding Agent', created_at: '2026-12-18T08:00:02.000Z', revoked_at: null },

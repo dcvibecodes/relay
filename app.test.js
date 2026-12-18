@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 
-const { createApp } = require('../src/app');
+const { createApp } = require('./app');
 
 async function startApp(t) {
   const { app, db } = createApp({ dbPath: ':memory:' });
@@ -471,7 +471,7 @@ test('repeated bad logins are rate limited', async (t) => {
 });
 
 test('an admin from the environment closes the setup page', async (t) => {
-  const { createApp: build } = require('../src/app');
+  const { createApp: build } = require('./app');
   const { app, db } = build({
     dbPath: ':memory:',
     admin: { username: 'dc', password: 'from-the-environment', displayName: 'DC' },

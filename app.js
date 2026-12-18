@@ -98,7 +98,7 @@ function createApp(options = {}) {
 
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
   app.use(express.json({ limit: '64kb' }));
-  app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
+  app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
 
   // ---- owner session -------------------------------------------------------
 
