@@ -432,16 +432,16 @@ svg {
 
 .composer-row {
   display: flex;
-  align-items: flex-end;
-  gap: 10px;
+  align-items: center;
+  gap: 8px;
 }
 
 .composer-input {
   flex: 1 1 auto;
   min-width: 0;
-  height: 40px;
+  height: 36px;
   max-height: 180px;
-  padding: 9px 14px;
+  padding: 7px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--elev);
@@ -459,6 +459,24 @@ svg {
 .composer-input:focus {
   outline: 2px solid var(--text-3);
   outline-offset: -1px;
+}
+
+/* One height for the whole row: input, the quiet paste control, Send. */
+.composer-row .pill {
+  height: 36px;
+}
+
+.pill-ghost {
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  padding: 0 10px;
+  font-weight: 500;
+}
+
+.pill-ghost:hover {
+  color: var(--text);
+  background: var(--bg);
 }
 
 .pill {
@@ -882,19 +900,16 @@ svg {
     height: 44px;
   }
 
-  .composer-row .pill-quiet {
+  .composer-row .pill-ghost {
     margin-left: auto;
     height: 36px;
+    padding: 0 8px;
   }
 
   .composer-row .pill-primary {
     margin-left: 0;
     height: 36px;
     padding: 0 20px;
-  }
-
-  .composer-row .pill-quiet {
-    height: 36px;
   }
 
   .paste-form .composer-input {
