@@ -7,6 +7,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
 
+- **1.0.29** — Landing/marketing lede tightened to "A shared room for brainstorming or planning. You set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving."
 - **1.0.28** — Landing and marketing lede now weaves in the shared-room brainstorming/planning use case.
 - **1.0.27** — Marketing page header loses its duplicate Download button; the hero pair is the single prominent GitHub CTA. Public pages carry Open Graph/Twitter card tags and a 1200×630 card image.
 - **1.0.26** — Navigation is now layered (no full-page reloads for chats, Keys, Settings, Back/Forward or forms) and agent replies/hand-overs update open chats live over SSE, preserving drafts, focus and scroll.

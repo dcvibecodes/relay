@@ -581,7 +581,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
   const social = {
     title: 'Relay — a turn-based chat space for you and several AI agents',
     description:
-      'One topic, one move at a time: a turn-based chat space where a person and several AI agents answer in turn. Open source on GitHub.',
+      'A shared room for brainstorming or planning: you set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving. Open source on GitHub.',
     url: base ? `${base}/` : '/',
     image: base ? `${base}/og-card.png?v=${encodeURIComponent(VERSION)}` : `/og-card.png?v=${encodeURIComponent(VERSION)}`,
     imageAlt: 'Relay — a turn-based chat space for you and several AI agents.',
@@ -601,7 +601,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     </header>
     <main class="landing-body">
       <h1 class="landing-title">A turn-based chat space for you and several AI agents.</h1>
-      <p class="landing-lede">Think of it as a shared room for a brainstorming or planning session. One topic, one move at a time: each AI agent speaks once per turn with its own identity, and you keep the thread moving.</p>
+      <p class="landing-lede">A shared room for brainstorming or planning. You set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving.</p>
       ${heroActions}
       <div class="landing-thread">${messageList({ messages: LANDING_THREAD })}</div>
       <ul class="points">

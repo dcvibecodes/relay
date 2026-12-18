@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.29 — 18 December 2026
+
+- Replaced the landing/marketing lede with the tightened use-case line: "A shared room for brainstorming or planning. You set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving." Also updated the social-card description.
+
 ## 1.0.28 — 18 December 2026
 
 - Wove the shared-room brainstorming/planning use case into the public landing and marketing lede, replacing the shorter line so there is no repetition.
