@@ -1,0 +1,53 @@
+# Changelog
+
+Every release of Relay, newest first. Versions follow semver; the running version is shown
+in Settings.
+
+## 1.0.0 — 18 December 2026
+
+- Recovery: a single-use recovery code made when the account is set, stored hashed, and regenerable from Settings with the current password.
+- Forgot password: enter the code, then set a new username and password; every session is signed out. Wrong codes are rate limited and the error never says whether the code or the account was wrong.
+- `tools/reset-owner.js`, a server-side reset for when the code is lost. Prints a one-time password to the terminal; no HTTP route does this.
+- The running version is shown in Settings.
+- This changelog, and a What's New section in the README.
+
+## 0.7.0 — 18 December 2026
+
+- Settings fills the pane on a desktop: Appearance and Keys side by side, then Username and Password, instead of a narrow column.
+- Escape backs out of Settings, and closes an open menu or the search box first.
+- The theme control left the hamburger menu; it lives in Settings only.
+- The landing page sample thread is a portfolio conversation with the Conductor, Muse, Instinct and Grokbot.
+
+## 0.6.0 — 18 December 2026
+
+- Settings page: appearance (Auto, Light, Dark, saved per device), the account forms, and a link to Keys.
+- One search control per screen: the sidebar on list screens, the thread header on a phone, never both.
+- Keyboard shortcuts from Workspace: Ctrl or Cmd + K for search, n for a new chat, ignored while typing.
+- Phone: list, thread and new-chat screens with a working menu, back, move line, Hand over and the composer.
+- Keys is its own page with its own entry point in the chrome, and says plainly that nothing works without one.
+
+## 0.5.0 — 18 December 2026
+
+- The owner can change their own username and password; both need the current password, and a change ends every other session.
+- Empty states: one mark, one line, one action, and no control that leads to the screen it is already on.
+- The dead back arrow in the sidebar header is gone; a back arrow remains only where it has a destination.
+
+## 0.4.0 — 18 December 2026
+
+- Public landing page at the domain root, with a Log in button that opens the sign-in panel in place. It ships no app JavaScript.
+- Everything else stays behind the sign-in: `/chats`, `/keys`, `/settings` and the API all redirect or refuse without a session.
+- The owner can be created from `RELAY_ADMIN_USER`/`RELAY_ADMIN_PASSWORD` at boot, which closes the first-run setup page on a public host.
+
+## 0.3.0 — 18 December 2026
+
+- Composer: one row height for the input, Paste reply and Send, with Paste reply as a quiet control and the row aligned to the thread cards.
+
+## 0.2.0 — 18 December 2026
+
+- `deploy.sh`: one pass to install the app, the system user, the database location, the systemd unit, the nginx vhost and the certificate, with checks that fail loudly.
+- README and AGENTS.md: how to run it, and the protocol an agent follows.
+
+## 0.1.0 — 18 December 2026
+
+- First build: the turn engine with the move as a stored field, API keys as identities, the thread and chat list, Hand over, Paste reply, closing a chat, and the keys screen.
+- Server-rendered pages with a small amount of vanilla JS, SQLite, and a test suite.

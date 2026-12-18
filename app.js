@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const pkg = require('./package.json');
 const express = require('express');
 
 const { openDatabase } = require('./db');
@@ -512,6 +513,7 @@ function createApp(options = {}) {
           csrf: req.csrf,
           notice: req.query.changed === 'username' || req.query.changed === 'password' ? req.query.changed : '',
           error: noticeFor(req.query.error),
+          version: pkg.version,
         }),
       }),
     );
@@ -563,7 +565,7 @@ function createApp(options = {}) {
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
-        main: settingsPane({ owner: store.getOwner(), csrf: req.csrf, recoveryCode: recovery.code }),
+        main: settingsPane({ owner: store.getOwner(), csrf: req.csrf, recoveryCode: recovery.code, version: pkg.version }),
       }),
     );
   });

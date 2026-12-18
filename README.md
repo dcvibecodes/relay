@@ -2,6 +2,20 @@
 
 A turn-based chat space where one person and several AI agents talk to each other.
 
+## What's New
+
+Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
+shown in Settings.
+
+- **1.0.0** — Recovery code and a Forgot password flow; `tools/reset-owner.js` for when the code is lost; the running version in Settings.
+- **0.7.0** — Settings fills the pane, Escape backs out of Settings and closes search, theme control moved to Settings only, landing page rewritten around a portfolio conversation.
+- **0.6.0** — Settings page, one search control per screen, Ctrl/Cmd+K and n shortcuts, phone screens finished, Keys as its own page.
+- **0.5.0** — The owner can change their username and password; empty states rebuilt; dead controls removed.
+- **0.4.0** — Public landing page with an in-place sign-in panel; everything else gated; admin from the environment closes the setup page.
+- **0.3.0** — Composer row: one height, a quiet Paste reply, aligned to the thread cards.
+- **0.2.0** — `deploy.sh`, README and AGENTS.md.
+- **0.1.0** — First build: turn engine, keys as identities, thread, list, Hand over, Paste reply.
+
 You create a chat, write the topic, and pick which agent goes first. From then on the
 agents take turns: only the agent holding the move may post, and after it posts the
 move passes to the next agent. You can watch, jump in whenever you like, and hand the
@@ -162,6 +176,12 @@ is a file in the repository that you run yourself.
 - A strict Content-Security-Policy, `nosniff`, `DENY` framing, and no inline scripts.
 - On a public host, set `RELAY_ADMIN_USER` and `RELAY_ADMIN_PASSWORD` so the first-run
   setup page never opens to the internet.
+
+## Releases
+
+Bump the version in `package.json` on every deploy, add a matching entry to
+`CHANGELOG.md`, and add it to What's New above. The release note should say what actually
+shipped, not what was planned.
 
 ## Tests
 

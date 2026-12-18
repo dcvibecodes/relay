@@ -187,7 +187,7 @@ function newChatPane({ keys, csrf, hasChats = false }) {
   </main>`;
 }
 
-function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '' }) {
+function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '' }) {
   const banner = notice
     ? `<p class="banner">${esc(notice === 'username' ? 'Username changed. Every other session was signed out.' : 'Password changed. Every other session was signed out.')}</p>`
     : error
@@ -263,6 +263,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <button class="pill pill-primary" type="submit">Change password</button>
       </form>
       <p class="pane-note settings-foot">Changing either one signs out every other session; this device stays signed in. Shortcuts: Ctrl or Cmd + K searches chats, Escape closes the search, n starts a new chat.</p>
+      <p class="pane-note settings-version">Relay ${esc(version)}</p>
       </div>
     </div>
   </main>`;
