@@ -12,6 +12,8 @@ function createStore(db) {
     updateOwnerUsername: db.prepare('UPDATE owner SET username = ? WHERE id = 1'),
     updateOwnerDisplayName: db.prepare('UPDATE owner SET display_name = ? WHERE id = 1'),
     updateOwnerPassword: db.prepare('UPDATE owner SET password_hash = ? WHERE id = 1'),
+    updateOwnerStarterMessages: db.prepare('UPDATE owner SET starter_message = ?, starter_manual = ?, starter_slow = ? WHERE id = 1'),
+    updateOwnerShareMessage: db.prepare('UPDATE owner SET share_message = ? WHERE id = 1'),
     deleteAllSessions: db.prepare('DELETE FROM sessions'),
     insertOwner: db.prepare(
       'INSERT INTO owner (id, username, display_name, password_hash, created_at) VALUES (1, ?, ?, ?, ?)',
@@ -43,18 +45,37 @@ function createStore(db) {
     keyByHash: db.prepare('SELECT * FROM api_keys WHERE key_hash = ?'),
     touchKey: db.prepare('UPDATE api_keys SET last_used_at = ? WHERE id = ?'),
     revokeKey: db.prepare('UPDATE api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL'),
+    clearKeyMessageRefs: db.prepare('UPDATE messages SET author_key_id = NULL WHERE author_key_id = ?'),
+    clearKeyTurnRefs: db.prepare('UPDATE chats SET current_turn_key_id = NULL WHERE current_turn_key_id = ?'),
+    deleteRevokedKey: db.prepare('DELETE FROM api_keys WHERE id = ? AND revoked_at IS NOT NULL'),
 
     listChats: db.prepare(`
-      SELECT c.id, c.title, c.status, c.updated_at,
+      SELECT c.id, c.title, c.status, c.current_turn_key_id, c.updated_at,
              CASE WHEN m.author_kind = 'owner'
                THEN (SELECT display_name FROM owner WHERE id = 1)
                ELSE m.author_name
              END AS last_author,
              m.body AS last_body, m.created_at AS last_at,
-             (SELECT COUNT(*) FROM messages WHERE chat_id = c.id) AS message_count
+             (SELECT COUNT(*) FROM messages WHERE chat_id = c.id) AS message_count,
+             s.token AS share_token
       FROM chats c
       LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE chat_id = c.id)
+      LEFT JOIN chat_shares s ON s.chat_id = c.id
       ORDER BY c.updated_at DESC, c.id DESC`),
+    getShare: db.prepare('SELECT chat_id, token, created_at FROM chat_shares WHERE chat_id = ?'),
+    insertShare: db.prepare('INSERT INTO chat_shares (chat_id, token, created_at) VALUES (?, ?, ?)'),
+    deleteShare: db.prepare('DELETE FROM chat_shares WHERE chat_id = ?'),
+    getSharedChat: db.prepare(
+      "SELECT c.*, s.token AS share_token FROM chat_shares s JOIN chats c ON c.id = s.chat_id WHERE s.token = ? AND c.status = 'closed'",
+    ),
+    listPublicChats: db.prepare(`
+      SELECT c.id, c.title, c.status, c.created_at, c.updated_at, s.token AS share_token, s.created_at AS shared_at,
+             (SELECT COUNT(*) FROM messages WHERE chat_id = c.id) AS message_count,
+             (SELECT body FROM messages WHERE chat_id = c.id ORDER BY id ASC LIMIT 1) AS first_body
+      FROM chat_shares s
+      JOIN chats c ON c.id = s.chat_id
+      WHERE c.status = 'closed'
+      ORDER BY s.created_at DESC, c.id DESC`),
     getChat: db.prepare('SELECT * FROM chats WHERE id = ?'),
     insertChat: db.prepare(
       "INSERT INTO chats (title, status, current_turn_key_id, created_at, updated_at) VALUES (?, 'open', ?, ?, ?)",
@@ -69,11 +90,21 @@ function createStore(db) {
     listMessages: db.prepare(
       'SELECT id, author_kind, author_key_id, author_name, body, via, created_at FROM messages WHERE chat_id = ? ORDER BY id ASC',
     ),
+    hasAgentMessage: db.prepare("SELECT 1 AS found FROM messages WHERE chat_id = ? AND author_kind = 'agent' LIMIT 1"),
+    firstAgentMessage: db.prepare(
+      "SELECT author_key_id FROM messages WHERE chat_id = ? AND author_kind = 'agent' ORDER BY id ASC LIMIT 1",
+    ),
     countMessages: db.prepare('SELECT COUNT(*) AS count FROM messages WHERE chat_id = ?'),
     insertMessage: db.prepare(
-      'INSERT INTO messages (chat_id, author_kind, author_key_id, author_name, body, via, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO messages (chat_id, author_kind, author_key_id, author_name, body, via, client_token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     ),
     getMessage: db.prepare('SELECT * FROM messages WHERE id = ?'),
+    getMessageByClientToken: db.prepare(
+      'SELECT * FROM messages WHERE chat_id = ? AND client_token = ? LIMIT 1',
+    ),
+    deleteOwnerMessage: db.prepare(
+      "DELETE FROM messages WHERE id = ? AND chat_id = ? AND author_kind = 'owner'",
+    ),
   };
 
   const tx = (fn) => db.transaction(fn);
@@ -86,6 +117,8 @@ function createStore(db) {
     updateOwnerUsername: (username) => q.updateOwnerUsername.run(username),
     updateOwnerDisplayName: (displayName) => q.updateOwnerDisplayName.run(displayName),
     updateOwnerPassword: (hash) => q.updateOwnerPassword.run(hash),
+    updateOwnerStarterMessages: ({ quick, manual, slow }) => q.updateOwnerStarterMessages.run(quick, manual, slow),
+    updateOwnerShareMessage: (message) => q.updateOwnerShareMessage.run(message),
     deleteAllSessions: () => q.deleteAllSessions.run(),
     createOwner: ({ username, displayName, passwordHash }) =>
       q.insertOwner.run(username, displayName, passwordHash, nowIso()),
@@ -108,6 +141,12 @@ function createStore(db) {
     keyByHash: (hash) => q.keyByHash.get(hash),
     touchKey: (id) => q.touchKey.run(nowIso(), id),
     revokeKey: (id) => q.revokeKey.run(nowIso(), id).changes > 0,
+    deleteRevokedKey: (id) =>
+      db.transaction(() => {
+        q.clearKeyMessageRefs.run(id);
+        q.clearKeyTurnRefs.run(id);
+        return q.deleteRevokedKey.run(id).changes > 0;
+      })(),
     createKey: ({ name, hash, prefix }) => {
       const info = q.insertKey.run(name, hash, prefix, nowIso());
       return Number(info.lastInsertRowid);
@@ -126,8 +165,18 @@ function createStore(db) {
     touchChat: (chatId) => q.touchChat.run(nowIso(), chatId),
     closeChat: (chatId) => q.closeChat.run(nowIso(), nowIso(), chatId).changes > 0,
     openChatsHeldBy: (keyId) => q.openChatsHeldBy.all(keyId).map((row) => row.id),
+    getShare: (chatId) => q.getShare.get(chatId) || null,
+    createShare: ({ chatId, token }) => q.insertShare.run(chatId, token, nowIso()),
+    deleteShare: (chatId) => q.deleteShare.run(chatId).changes > 0,
+    getSharedChat: (token) => q.getSharedChat.get(token) || null,
+    listPublicChats: () => q.listPublicChats.all(),
 
     listMessages: (chatId) => q.listMessages.all(chatId),
+    hasAgentMessage: (chatId) => Boolean(q.hasAgentMessage.get(chatId)),
+    firstAgentKeyId: (chatId) => {
+      const row = q.firstAgentMessage.get(chatId);
+      return row ? row.author_key_id : null;
+    },
     countMessages: (chatId) => q.countMessages.get(chatId).count,
     insertMessage: (message) => {
       const info = q.insertMessage.run(
@@ -137,10 +186,13 @@ function createStore(db) {
         message.authorName,
         message.body,
         message.via,
+        message.clientToken ?? null,
         nowIso(),
       );
       return q.getMessage.get(Number(info.lastInsertRowid));
     },
+    getMessageByClientToken: (chatId, clientToken) => q.getMessageByClientToken.get(chatId, clientToken) || null,
+    deleteOwnerMessage: (chatId, messageId) => q.deleteOwnerMessage.run(messageId, chatId).changes > 0,
   };
 }
 

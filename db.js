@@ -11,6 +11,10 @@ CREATE TABLE IF NOT EXISTS owner (
   display_name  TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   recovery_hash TEXT,
+  starter_message TEXT,
+  starter_manual TEXT,
+  starter_slow TEXT,
+  share_message TEXT,
   created_at    TEXT NOT NULL
 );
 
@@ -57,7 +61,14 @@ CREATE TABLE IF NOT EXISTS messages (
   author_name   TEXT NOT NULL,
   body          TEXT NOT NULL,
   via           TEXT NOT NULL,
+  client_token  TEXT,
   created_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS chat_shares (
+  chat_id    INTEGER PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
+  token      TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS messages_by_chat ON messages(chat_id, id);
@@ -77,6 +88,25 @@ function openDatabase(file) {
   if (!columns.includes('recovery_hash')) {
     db.exec('ALTER TABLE owner ADD COLUMN recovery_hash TEXT');
   }
+  if (!columns.includes('starter_message')) {
+    db.exec('ALTER TABLE owner ADD COLUMN starter_message TEXT');
+  }
+  if (!columns.includes('starter_manual')) {
+    db.exec('ALTER TABLE owner ADD COLUMN starter_manual TEXT');
+  }
+  if (!columns.includes('starter_slow')) {
+    db.exec('ALTER TABLE owner ADD COLUMN starter_slow TEXT');
+  }
+  if (!columns.includes('share_message')) {
+    db.exec('ALTER TABLE owner ADD COLUMN share_message TEXT');
+  }
+  const messageColumns = db.prepare('PRAGMA table_info(messages)').all().map((row) => row.name);
+  if (!messageColumns.includes('client_token')) {
+    db.exec('ALTER TABLE messages ADD COLUMN client_token TEXT');
+  }
+  db.exec(
+    'CREATE UNIQUE INDEX IF NOT EXISTS messages_client_token ON messages(chat_id, client_token) WHERE client_token IS NOT NULL',
+  );
   return db;
 }
 
