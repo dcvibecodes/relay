@@ -67,7 +67,7 @@ async function signedIn(base, t) {
   });
   assert.equal(created.status, 200, 'setup shows the recovery code once');
   assert.match(created.text, /recovery code/i);
-  const chats = await browser.request('/chats');
+  const chats = await browser.request('/start');
   assert.equal(chats.status, 200);
   return { browser, csrf: csrfOf(chats.text) };
 }
@@ -88,7 +88,7 @@ async function makeKey(browser, csrf, name) {
 test('first run sets up the owner, then the setup page closes', async (t) => {
   const base = await startApp(t);
   const browser = client(base);
-  const before = await browser.request('/chats');
+  const before = await browser.request('/start');
   assert.equal(before.status, 302);
   assert.equal(before.location, '/setup');
 
@@ -619,7 +619,7 @@ test('the owner changes the password, other sessions end, the new one signs in',
     method: 'POST',
     form: { username: 'darshan', password: 'correct-horse-battery' },
   });
-  assert.equal((await otherDevice.request('/chats')).status, 200);
+  assert.equal((await otherDevice.request('/start')).status, 200);
 
   const cookieBefore = browser.cookie();
   const changed = await browser.request('/settings/password', {
@@ -634,7 +634,7 @@ test('the owner changes the password, other sessions end, the new one signs in',
   assert.equal(changed.location, '/settings?changed=password');
   assert.notEqual(browser.cookie(), cookieBefore, 'the session must rotate');
 
-  assert.equal((await browser.request('/chats')).status, 200, 'this device stays signed in');
+  assert.equal((await browser.request('/start')).status, 200, 'this device stays signed in');
   assert.equal((await otherDevice.request('/chats')).status, 302, 'the other device is signed out');
 
   const oldPassword = await client(base).request('/login', {
@@ -728,7 +728,7 @@ test('the recovery code resets the credentials once and signs every session out'
 
   const secondDevice = client(base);
   await secondDevice.request('/login', { method: 'POST', form: { username: 'darshan', password: 'correct-horse-battery' } });
-  assert.equal((await secondDevice.request('/chats')).status, 200);
+  assert.equal((await secondDevice.request('/start')).status, 200);
 
   const wrong = await client(base).request('/forgot', { method: 'POST', form: { code: 'WRONG-CODE' } });
   assert.equal(wrong.status, 401);
@@ -828,7 +828,7 @@ test('the owner changes the display name shown on their messages', async (t) => 
   assert.match(thread.text, /msg-author">New Name</);
   assert.doesNotMatch(thread.text, /msg-author">DC</);
 
-  const list = await browser.request('/chats');
+  const list = await browser.request('/start');
   assert.match(list.text, /preview-author">New Name:</);
 
   const api = await fetch(`${base}/api/chats/${chatId}`, {
@@ -851,11 +851,11 @@ test('the new-chat pane has a phone view and no duplicate back control', async (
   const { browser } = await signedIn(base, t);
 
   const list = await browser.request('/chats');
-  assert.match(list.text, /<body class="view-list">/);
-  assert.match(list.text, /href="\/chats\?new=1"/);
+  assert.equal(list.status, 302, 'a bare list URL goes where the app starts');
+  assert.equal(list.location, '/start');
 
-  const pane = await browser.request('/chats?new=1');
-  assert.match(pane.text, /<body class="view-thread">/);
+  const pane = await browser.request('/start');
+  assert.match(pane.text, /<body class="view-new">/);
   assert.doesNotMatch(pane.text, /class="icon-btn only-mobile" href="\/chats"/, 'the drawer is the way to the list');
   assert.match(pane.text, /data-action="toggle-drawer"/);
   assert.match(pane.text, /Write a topic and pick who starts/);
@@ -895,7 +895,7 @@ test('revoked keys are not offered in any picker and sit apart on the Keys page'
   const replacement = await makeKey(browser, csrf, 'Instinct');
   assert.ok(replacement.key);
 
-  const newChat = await browser.request('/chats?new=1');
+  const newChat = await browser.request('/start');
   const whoStarts = /<select id="who-starts" name="who_starts">([\s\S]*?)<\/select>/.exec(newChat.text)[1];
   assert.match(whoStarts, /<option value="2"/);
   const labels = [...whoStarts.matchAll(/<option value="\d+"[^>]*>([^<]+)</g)].map((m) => m[1]);
@@ -928,7 +928,7 @@ test('two active keys with the same name read differently in every picker', asyn
   await makeKey(browser, csrf, 'Muse');
   await makeKey(browser, csrf, 'Muse');
 
-  const newChat = await browser.request('/chats?new=1');
+  const newChat = await browser.request('/start');
   const whoStarts = /<select id="who-starts" name="who_starts">([\s\S]*?)<\/select>/.exec(newChat.text)[1];
   const labels = [...whoStarts.matchAll(/<option value="\d+"[^>]*>([^<]+)</g)].map((m) => m[1]);
   assert.equal(labels.length, 2);

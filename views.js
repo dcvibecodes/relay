@@ -86,7 +86,7 @@ function threadHead({ title, count, chat, csrf, back = 'none' }) {
     ${typeof count === 'number' ? countLabel(count) : ''}
     <div class="head-actions">
       <button class="icon-btn only-mobile" type="button" data-action="toggle-drawer" aria-label="Chats" aria-expanded="false" aria-controls="chats-drawer">${icon('menu')}</button>
-      <a class="icon-btn thread-search" href="/chats#search" aria-label="Search chats" title="Search chats (Ctrl or Cmd + K)">${icon('search')}</a>
+      <button class="icon-btn thread-search" type="button" data-action="open-drawer-search" aria-label="Search chats" title="Search chats (Ctrl or Cmd + K)">${icon('search')}</button>
       ${menu({ chat, csrf })}
     </div>
   </header>`;

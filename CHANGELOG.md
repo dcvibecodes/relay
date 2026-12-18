@@ -8,6 +8,9 @@ in Settings.
 - The dark icon set is wired in: the favicon and the apple touch icon choose their tile by prefers-color-scheme, with the light set as the default. The manifest keeps the light set because the manifest format has no colour-scheme switch.
 - The mark's slot is square with a fixed aspect ratio and no squeezing, so all three bubbles render at header size.
 - On a phone the new chat and the thread no longer carry a back chevron: the drawer is the only way to the list. Settings and Keys keep theirs, because they have a real parent to return to.
+- A bare /chats no longer renders a pane with nothing in it on a phone: it goes to /start, which is where the app begins.
+- Search is in place: the field takes the header's place at the same height, so the list does not move, typing filters it live, and Escape or the close control restores the header and the focus. In the drawer the field opens inside it, over its header, and the drawer stays open.
+- The drawer has one row rhythm: chats, Keys, Settings and Log out share the same left edge, row height and padding.
 
 ## 1.0.9 — 18 December 2026
 

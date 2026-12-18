@@ -343,25 +343,9 @@ function createApp(options = {}) {
     );
   });
 
-  app.get('/chats', requireOwner, (req, res) => {
-    const chats = store.listChats();
-    const openingNew = req.query.new === '1';
-    res.send(
-      appPage({
-        owner: req.owner,
-        chats,
-        activeId: null,
-        view: openingNew ? 'thread' : undefined,
-        csrf: req.csrf,
-        main: newChatPane({
-          keys: store.listActiveKeys(),
-          csrf: req.csrf,
-          hasChats: chats.length > 0,
-          openingNew,
-        }),
-      }),
-    );
-  });
+  // The list lives in the drawer, so a bare list URL has nothing of its own to
+  // render on a phone. It goes where the app now starts rather than to a blank pane.
+  app.get('/chats', requireOwner, (req, res) => res.redirect('/start'));
 
   app.post('/chats', requireOwner, checkCsrf, (req, res) => {
     const topic = cleanBody(req.body.topic);
