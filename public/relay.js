@@ -4,11 +4,13 @@
 (function () {
   'use strict';
 
-  var THEME_ORDER = ['system', 'light', 'dark'];
+  var THEME_ORDER = ['auto', 'light', 'dark'];
 
   function storedTheme() {
     try {
-      return window.localStorage.getItem('relay-theme') || 'system';
+      var stored = window.localStorage.getItem('relay-theme');
+      if (stored === 'system') stored = 'auto';
+      return stored || 'auto';
     } catch (error) {
       return 'system';
     }
@@ -84,20 +86,32 @@
     }
   }
 
+  function applyTheme(choice) {
+    try {
+      if (choice === 'auto') window.localStorage.removeItem('relay-theme');
+      else window.localStorage.setItem('relay-theme', choice);
+    } catch (error) {
+      /* private mode: the choice just does not persist */
+    }
+    if (choice === 'auto') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = choice;
+    applyThemeLabel();
+    document.querySelectorAll('[data-theme-choice]').forEach(function (button) {
+      button.setAttribute('aria-pressed', button.getAttribute('data-theme-choice') === choice ? 'true' : 'false');
+    });
+  }
+
   function setupTheme() {
     applyThemeLabel();
+    document.querySelectorAll('[data-theme-choice]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        applyTheme(button.getAttribute('data-theme-choice'));
+      });
+    });
     document.querySelectorAll('[data-action="toggle-theme"]').forEach(function (button) {
       button.addEventListener('click', function () {
         var next = THEME_ORDER[(THEME_ORDER.indexOf(storedTheme()) + 1) % THEME_ORDER.length];
-        try {
-          if (next === 'system') window.localStorage.removeItem('relay-theme');
-          else window.localStorage.setItem('relay-theme', next);
-        } catch (error) {
-          /* private mode: the theme just does not persist */
-        }
-        if (next === 'system') delete document.documentElement.dataset.theme;
-        else document.documentElement.dataset.theme = next;
-        applyThemeLabel();
+        applyTheme(next);
       });
     });
   }
@@ -154,6 +168,43 @@
     input.focus();
   }
 
+  function typingInField(target) {
+    if (!target) return false;
+    var tag = (target.tagName || '').toLowerCase();
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable;
+  }
+
+  function setupShortcuts() {
+    document.addEventListener('keydown', function (event) {
+      if (event.defaultPrevented || event.isComposing) return;
+      var key = String(event.key || '').toLowerCase();
+      var commandK = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && key === 'k';
+      if (commandK) {
+        event.preventDefault();
+        var row = document.querySelector('.filter-row');
+        var input = document.getElementById('chat-filter');
+        if (row && input) {
+          row.hidden = false;
+          input.focus();
+          input.select();
+        }
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      if (typingInField(event.target) || typingInField(document.activeElement)) return;
+      if (key === 'n') {
+        var topic = document.querySelector('.composer-input');
+        if (topic && window.location.pathname === '/chats') {
+          event.preventDefault();
+          topic.focus();
+        } else if (!topic) {
+          event.preventDefault();
+          window.location.href = '/chats';
+        }
+      }
+    });
+  }
+
   function setupScroll() {
     var thread = document.querySelector('.thread');
     if (thread) thread.scrollTop = thread.scrollHeight;
@@ -168,6 +219,7 @@
     setupMenus();
     setupFocus();
     setupSearchLanding();
+    setupShortcuts();
     setupScroll();
   });
 })();

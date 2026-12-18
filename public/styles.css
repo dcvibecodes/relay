@@ -817,6 +817,50 @@ svg {
   margin-top: 4px;
 }
 
+/* ---------- settings ---------- */
+
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 520px;
+  margin-bottom: 14px;
+}
+
+.settings-card .pill {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  align-self: flex-start;
+}
+
+.segmented button {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--elev);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* The thread header's search belongs to the phone, where the sidebar is hidden. */
+.thread-search {
+  display: none;
+}
+
 /* ---------- phone ---------- */
 
 @media (max-width: 720px) {
@@ -836,6 +880,40 @@ svg {
 
   .only-mobile {
     display: inline-flex;
+  }
+
+  .thread-search {
+    display: inline-flex;
+  }
+
+  .app {
+    height: 100dvh;
+  }
+
+  .main,
+  .thread {
+    min-height: 0;
+  }
+
+  .composer {
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+
+  .head-actions {
+    gap: 0;
+  }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .sidebar-head .wordmark {
+    font-size: 21px;
+  }
+
+  .segmented button {
+    height: 32px;
   }
 
   .pane-head {
@@ -1033,6 +1111,23 @@ svg {
   margin-top: 6px;
   font-size: 14px;
   color: var(--text-2);
+}
+
+@media (max-width: 380px) {
+  .sidebar-head {
+    padding: 0 6px;
+    gap: 4px;
+  }
+
+  .icon-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  /* Keys stays one tap away in the menu at this width. */
+  .keys-link {
+    display: none;
+  }
 }
 
 @media (max-width: 720px) {

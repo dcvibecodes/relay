@@ -17,6 +17,7 @@
     document.documentElement.dataset.theme = fromLink;
     return;
   }
+  if (stored === 'system') stored = 'auto';
   if (stored === 'light' || stored === 'dark') {
     document.documentElement.dataset.theme = stored;
   }
