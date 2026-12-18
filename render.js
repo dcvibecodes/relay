@@ -147,7 +147,7 @@ function layout({ title, body, bodyClass = '', appScript = true }) {
 </head>
 <body class="${esc(bodyClass)}">
 ${body}
-${appScript ? `<script src="/relay.js?v=${v}" defer></script>` : ''}
+${appScript ? `<script src="/fuzzy-search.js?v=${v}" defer></script>\n<script src="/relay.js?v=${v}" defer></script>` : ''}
 </body>
 </html>`;
 }

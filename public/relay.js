@@ -57,7 +57,76 @@
     var row = document.querySelector('.filter-row');
     var input = document.getElementById('chat-filter');
     var toggle = document.querySelector('[data-action="toggle-filter"]');
+    var list = document.querySelector('.chat-list');
+    var noMatch = document.getElementById('chat-filter-empty');
     if (!row || !input) return;
+
+    var shells = Array.prototype.slice.call(document.querySelectorAll('.chat-row-shell'));
+    var records = shells.map(function (shell, index) {
+      var title = shell.querySelector('.chat-title');
+      var preview = shell.querySelector('.chat-preview');
+      return {
+        shell: shell,
+        index: index,
+        title: title ? title.textContent : '',
+        notes: preview ? preview.textContent : '',
+      };
+    });
+
+    function restoreAll() {
+      records.forEach(function (record) {
+        record.shell.style.display = '';
+      });
+      if (list) {
+        records
+          .slice()
+          .sort(function (a, b) {
+            return a.index - b.index;
+          })
+          .forEach(function (record) {
+            list.appendChild(record.shell);
+          });
+      }
+      if (noMatch) noMatch.hidden = true;
+    }
+
+    function applyFilter() {
+      var query = input.value.trim();
+      if (!query) {
+        restoreAll();
+        return;
+      }
+      if (!records.length) {
+        if (noMatch) noMatch.hidden = true;
+        return;
+      }
+      var ranked = [];
+      if (window.RelayFuzzy && typeof window.RelayFuzzy.rank === 'function') {
+        ranked = window.RelayFuzzy.rank(records, query, {
+          tieBreak: function (a, b) {
+            return a.index - b.index;
+          },
+        });
+      } else {
+        var needle = query.toLowerCase();
+        ranked = records
+          .filter(function (record) {
+            return (record.title + ' ' + record.notes).toLowerCase().indexOf(needle) !== -1;
+          })
+          .map(function (record) {
+            return { reminder: record, score: 1 };
+          });
+      }
+      records.forEach(function (record) {
+        record.shell.style.display = 'none';
+      });
+      ranked.forEach(function (entry) {
+        var record = entry.reminder;
+        record.shell.style.display = '';
+        if (list) list.appendChild(record.shell);
+      });
+      if (noMatch) noMatch.hidden = ranked.length > 0;
+    }
 
     if (toggle) {
       toggle.addEventListener('click', function () {
@@ -67,21 +136,13 @@
           return;
         }
         input.value = '';
-        document.querySelectorAll('.chat-row').forEach(function (chatRow) {
-          chatRow.style.display = '';
-        });
+        applyFilter();
         row.hidden = true;
         toggle.focus();
       });
     }
 
-    input.addEventListener('input', function () {
-      var needle = input.value.trim().toLowerCase();
-      document.querySelectorAll('.chat-row').forEach(function (chatRow) {
-        var haystack = chatRow.textContent.toLowerCase();
-        chatRow.style.display = needle === '' || haystack.indexOf(needle) !== -1 ? '' : 'none';
-      });
-    });
+    input.addEventListener('input', applyFilter);
   }
 
   function setupPaste() {
@@ -306,10 +367,10 @@
     var input = document.getElementById('chat-filter');
     if (!row || row.hidden) return false;
     row.hidden = true;
-    if (input) input.value = '';
-    document.querySelectorAll('.chat-row').forEach(function (chatRow) {
-      chatRow.style.display = '';
-    });
+    if (input) {
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     var toggle = document.querySelector('[data-action="toggle-filter"]');
     if (toggle && toggle.offsetParent !== null) toggle.focus();
     return true;

@@ -886,6 +886,8 @@ test('the new-chat pane has a phone view and no duplicate back control', async (
   assert.doesNotMatch(pane.text, /class="icon-btn only-mobile" href="\/chats"/, 'the drawer is the way to the list');
   assert.match(pane.text, /data-action="toggle-drawer"/);
   assert.doesNotMatch(pane.text, /aria-label="Menu"/, 'no redundant desktop hamburger');
+  assert.match(pane.text, /\/fuzzy-search\.js\?v=\d/);
+  assert.match(pane.text, /\/relay\.js\?v=\d/);
   assert.match(pane.text, /class="menu-item" href="\/keys"><svg/);
   assert.match(pane.text, /class="menu-item" href="\/settings"><svg/);
   assert.match(pane.text, /class="mark empty-mark" aria-hidden="true"><svg viewBox="0 0 1024 1024"/);

@@ -66,6 +66,7 @@ function sidebar({ chats, activeId, csrf = '', keysHref = '/keys', showNew = tru
     </div>
     <nav class="chat-list" aria-label="Chats">
       ${rows || '<p class="list-empty">No chats yet.</p>'}
+      ${rows ? '<p class="list-empty" id="chat-filter-empty" hidden>No matching chats.</p>' : ''}
     </nav>
     <nav class="drawer-foot" aria-label="Account">
       <a class="menu-item" href="${keysHref}">${icon('key')}<span>Keys</span></a>

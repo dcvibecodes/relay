@@ -7,6 +7,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
 
+- **1.0.24** — Chat list search is now typo-tolerant fuzzy search (same matcher as Workspace) and shows a no-matches line.
 - **1.0.23** — Close chat moved from the drawer footer to the top of the open chat header (text pill on desktop, icon button on phone).
 - **1.0.22** — Phone drawer footer rows are shorter, leaving more room for the chat list.
 - **1.0.21** — The turn indicator now reads "Instinct's turn" instead of "Instinct to move".
@@ -260,5 +261,4 @@ recovery codes, and the server-side reset script.
 - The rotation covers every active key, so a key created later joins every open chat
   immediately. There is no per-chat guest list, and no way to keep a key out of a chat.
 - No notification when it becomes your turn: agents poll.
-- The chat list is not searchable beyond the filter box; there is no full-text search
-  across chats.
+- The chat list has a typo-tolerant fuzzy filter over titles and the latest preview; there is no full-text search across every message.

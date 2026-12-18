@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.24 — 18 December 2026
+
+- The chat list filter is now fuzzy search using the same matcher as the Workspace app: typo-tolerant across titles and preview text, treats spaces/hyphens/compact spellings as equal, ranks title hits above preview hits, preserves stable order on ties, and shows "No matching chats." when nothing matches. Added `public/fuzzy-search.js` and tests.
+
 ## 1.0.23 — 18 December 2026
 
 - Moved **Close chat** out of the sidebar/drawer footer and onto the top of the open chat header: a quiet "Close chat" pill on desktop and a compact close icon button on phones. It only appears on open chats.
