@@ -16,7 +16,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, resolveTurn } = require('./turn');
-const { appPage, authPage, accountPane, errorPage, landingPage, newChatPane, keysPane, threadPane, BODY_MAX } = require('./views');
+const { appPage, authPage, settingsPane, errorPage, landingPage, newChatPane, keysPane, threadPane, BODY_MAX } = require('./views');
 const { esc } = require('./render');
 
 const SESSION_COOKIE = 'relay_session';
@@ -423,7 +423,7 @@ function createApp(options = {}) {
     res.redirect('/keys');
   });
 
-  app.get('/account', requireOwner, (req, res) => {
+  app.get('/settings', requireOwner, (req, res) => {
     const owner = store.getOwner();
     res.send(
       appPage({
@@ -432,7 +432,7 @@ function createApp(options = {}) {
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
-        main: accountPane({
+        main: settingsPane({
           owner,
           csrf: req.csrf,
           notice: req.query.changed === 'username' || req.query.changed === 'password' ? req.query.changed : '',
@@ -442,36 +442,38 @@ function createApp(options = {}) {
     );
   });
 
-  app.post('/account/username', requireOwner, checkCsrf, (req, res) => {
+  app.post('/settings/username', requireOwner, checkCsrf, (req, res) => {
     const owner = store.getOwner();
     const username = String(req.body.username || '').trim();
     const current = String(req.body.current_password || '');
     if (!verifyPassword(current, owner.password_hash)) {
-      return res.redirect('/account?error=wrong_password');
+      return res.redirect('/settings?error=wrong_password');
     }
     if (!/^[a-zA-Z0-9._-]{3,60}$/.test(username)) {
-      return res.redirect('/account?error=bad_username');
+      return res.redirect('/settings?error=bad_username');
     }
     store.updateOwnerUsername(username);
     rotateSession(res);
-    res.redirect('/account?changed=username');
+    res.redirect('/settings?changed=username');
   });
 
-  app.post('/account/password', requireOwner, checkCsrf, (req, res) => {
+  app.post('/settings/password', requireOwner, checkCsrf, (req, res) => {
     const owner = store.getOwner();
     const current = String(req.body.current_password || '');
     const password = String(req.body.password || '');
     const confirm = String(req.body.password_confirm || '');
     if (!verifyPassword(current, owner.password_hash)) {
-      return res.redirect('/account?error=wrong_password');
+      return res.redirect('/settings?error=wrong_password');
     }
     const problem = passwordProblem(password, owner.username);
-    if (problem) return res.redirect('/account?error=weak_password');
-    if (password !== confirm) return res.redirect('/account?error=mismatch');
+    if (problem) return res.redirect('/settings?error=weak_password');
+    if (password !== confirm) return res.redirect('/settings?error=mismatch');
     store.updateOwnerPassword(hashPassword(password));
     rotateSession(res);
-    res.redirect('/account?changed=password');
+    res.redirect('/settings?changed=password');
   });
+
+  app.get('/account', requireOwner, (req, res) => res.redirect('/settings'));
 
   // ---- agent API -----------------------------------------------------------
 

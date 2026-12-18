@@ -557,21 +557,21 @@ test('the owner changes the username and the old one stops working', async (t) =
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
 
-  const page = await browser.request('/account');
+  const page = await browser.request('/settings');
   assert.equal(page.status, 200);
   assert.match(page.text, /Change username/);
 
-  const wrongPassword = await browser.request('/account/username', {
+  const wrongPassword = await browser.request('/settings/username', {
     method: 'POST',
     form: { csrf, username: 'someone-else', current_password: 'not-my-password' },
   });
-  assert.equal(wrongPassword.location, '/account?error=wrong_password');
+  assert.equal(wrongPassword.location, '/settings?error=wrong_password');
 
-  const changed = await browser.request('/account/username', {
+  const changed = await browser.request('/settings/username', {
     method: 'POST',
     form: { csrf, username: 'dc2027', current_password: 'correct-horse-battery' },
   });
-  assert.equal(changed.location, '/account?changed=username');
+  assert.equal(changed.location, '/settings?changed=username');
 
   const oldLogin = await client(base).request('/login', {
     method: 'POST',
@@ -599,7 +599,7 @@ test('the owner changes the password, other sessions end, the new one signs in',
   assert.equal((await otherDevice.request('/chats')).status, 200);
 
   const cookieBefore = browser.cookie();
-  const changed = await browser.request('/account/password', {
+  const changed = await browser.request('/settings/password', {
     method: 'POST',
     form: {
       csrf,
@@ -608,7 +608,7 @@ test('the owner changes the password, other sessions end, the new one signs in',
       password_confirm: 'Another-Good-One9',
     },
   });
-  assert.equal(changed.location, '/account?changed=password');
+  assert.equal(changed.location, '/settings?changed=password');
   assert.notEqual(browser.cookie(), cookieBefore, 'the session must rotate');
 
   assert.equal((await browser.request('/chats')).status, 200, 'this device stays signed in');
@@ -631,19 +631,19 @@ test('weak and mismatched new passwords are refused', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
 
-  const weak = await browser.request('/account/password', {
+  const weak = await browser.request('/settings/password', {
     method: 'POST',
     form: { csrf, current_password: 'correct-horse-battery', password: 'password', password_confirm: 'password' },
   });
-  assert.equal(weak.location, '/account?error=weak_password');
+  assert.equal(weak.location, '/settings?error=weak_password');
 
-  const short = await browser.request('/account/password', {
+  const short = await browser.request('/settings/password', {
     method: 'POST',
     form: { csrf, current_password: 'correct-horse-battery', password: 'short1', password_confirm: 'short1' },
   });
-  assert.equal(short.location, '/account?error=weak_password');
+  assert.equal(short.location, '/settings?error=weak_password');
 
-  const mismatch = await browser.request('/account/password', {
+  const mismatch = await browser.request('/settings/password', {
     method: 'POST',
     form: {
       csrf,
@@ -652,9 +652,9 @@ test('weak and mismatched new passwords are refused', async (t) => {
       password_confirm: 'Another-Good-One8',
     },
   });
-  assert.equal(mismatch.location, '/account?error=mismatch');
+  assert.equal(mismatch.location, '/settings?error=mismatch');
 
-  const banner = await browser.request('/account?error=weak_password');
+  const banner = await browser.request('/settings?error=weak_password');
   assert.match(banner.text, /too weak/);
 });
 

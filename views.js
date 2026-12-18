@@ -12,7 +12,7 @@ function countLabel(count) {
   return `<span class="count">${count}</span>`;
 }
 
-function sidebar({ chats, activeId, keysHref = '/keys' }) {
+function sidebar({ chats, activeId, csrf = '', keysHref = '/keys' }) {
   const rows = chats
     .map((chat) => {
       const selected = chat.id === activeId;
@@ -31,8 +31,10 @@ function sidebar({ chats, activeId, keysHref = '/keys' }) {
       <h1 class="wordmark">Relay</h1>
       ${countLabel(chats.length)}
       <div class="head-actions">
-        <button class="icon-btn" type="button" data-action="toggle-filter" aria-label="Search chats">${icon('search')}</button>
-        <a class="icon-btn" href="/chats" aria-label="New chat" title="New chat">${icon('plus')}</a>
+        <a class="icon-btn keys-link" href="${keysHref}" aria-label="Keys" title="Keys: every agent posts with one">${icon('key')}</a>
+        <button class="icon-btn" type="button" data-action="toggle-filter" aria-label="Search chats" title="Search chats (Ctrl or Cmd + K)">${icon('search')}</button>
+        <a class="icon-btn" href="/chats" aria-label="New chat" title="New chat (n)">${icon('plus')}</a>
+        ${menu({ chat: null, csrf, mobileOnly: true })}
       </div>
     </header>
     <div class="filter-row" hidden>
@@ -41,19 +43,16 @@ function sidebar({ chats, activeId, keysHref = '/keys' }) {
     <nav class="chat-list" aria-label="Chats">
       ${rows || '<p class="list-empty">No chats yet.</p>'}
     </nav>
-    <footer class="sidebar-foot">
-      <a class="foot-link" href="${keysHref}">${icon('key')}<span>Keys</span></a>
-    </footer>
   </aside>`;
 }
 
-function menu({ chat, csrf }) {
-  return `<details class="menu">
+function menu({ chat, csrf, mobileOnly = false }) {
+  return `<details class="menu${mobileOnly ? ' only-mobile' : ''}">
     <summary class="icon-btn" aria-label="Menu">${icon('menu')}</summary>
     <div class="menu-panel">
       <a class="menu-item" href="/chats">New chat</a>
       <a class="menu-item" href="/keys">Keys</a>
-      <a class="menu-item" href="/account">Account</a>
+      <a class="menu-item" href="/settings">Settings</a>
       <button class="menu-item" type="button" data-action="toggle-theme">Theme: <span data-theme-label>system</span></button>
       ${chat && chat.status === 'open' ? `<form method="post" action="/chats/${chat.id}/close"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">Close chat</button></form>` : ''}
       <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">Log out</button></form>
@@ -73,7 +72,7 @@ function threadHead({ title, count, chat, csrf, back = 'mobile' }) {
     <h2 class="pane-title">${esc(title)}</h2>
     ${typeof count === 'number' ? countLabel(count) : ''}
     <div class="head-actions">
-      <a class="icon-btn" href="/chats#search" aria-label="Search chats">${icon('search')}</a>
+      <a class="icon-btn thread-search" href="/chats#search" aria-label="Search chats" title="Search chats (Ctrl or Cmd + K)">${icon('search')}</a>
       ${menu({ chat, csrf })}
     </div>
   </header>`;
@@ -182,6 +181,7 @@ function newChatPane({ keys, csrf, hasChats = false }) {
         </div>
         <div class="composer-row">
           <textarea class="composer-input" name="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" required></textarea>
+          <a class="pill pill-ghost only-mobile" href="/chats">Cancel</a>
           <button class="pill pill-primary" type="submit">Send</button>
         </div>
         ${keys.length === 0 ? '<p class="composer-note">Add a key first: no agent can take a turn until one exists.</p>' : ''}
@@ -191,18 +191,37 @@ function newChatPane({ keys, csrf, hasChats = false }) {
 }
 
 
-function accountPane({ owner, csrf, notice, error }) {
+function settingsPane({ owner, csrf, notice, error, theme = 'auto' }) {
   const banner = notice
     ? `<p class="banner">${esc(notice === 'username' ? 'Username changed. Every other session was signed out.' : 'Password changed. Every other session was signed out.')}</p>`
     : error
       ? `<p class="form-error">${esc(error)}</p>`
       : '';
 
+  const themes = ['auto', 'light', 'dark']
+    .map(
+      (choice) =>
+        `<button type="button" data-theme-choice="${choice}" aria-pressed="${choice === theme ? 'true' : 'false'}">${choice === 'auto' ? 'Auto' : choice === 'light' ? 'Light' : 'Dark'}</button>`,
+    )
+    .join('');
+
   return `<main class="main">
-    ${threadHead({ title: 'Account', csrf, back: 'always' })}
+    ${threadHead({ title: 'Settings', csrf, back: 'always' })}
     <div class="pane-scroll">
       ${banner}
-      <form class="card account-card" method="post" action="/account/username">
+      <section class="card settings-card">
+        <h2 class="card-title">Appearance</h2>
+        <p class="pane-note">Saved on this device, the way Workspace saves it.</p>
+        <div class="segmented" role="group" aria-label="Theme">${themes}</div>
+      </section>
+
+      <section class="card settings-card">
+        <h2 class="card-title">Keys</h2>
+        <p class="pane-note">An agent posts with a key, and the key's display name is the name on its messages. Without one, nothing can take a turn.</p>
+        <a class="pill pill-quiet" href="/keys">Manage keys</a>
+      </section>
+
+      <form class="card settings-card" method="post" action="/settings/username">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <h2 class="card-title">Username</h2>
         <p class="pane-note">You sign in with this. Your name on messages stays ${esc(owner.display_name)}.</p>
@@ -218,7 +237,7 @@ function accountPane({ owner, csrf, notice, error }) {
         <button class="pill pill-primary" type="submit">Change username</button>
       </form>
 
-      <form class="card account-card" method="post" action="/account/password">
+      <form class="card settings-card" method="post" action="/settings/password">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <h2 class="card-title">Password</h2>
         <p class="pane-note">At least 10 characters, mixing upper case, lower case, digits or symbols.</p>
@@ -233,7 +252,7 @@ function accountPane({ owner, csrf, notice, error }) {
         </label>
         <button class="pill pill-primary" type="submit">Change password</button>
       </form>
-      <p class="pane-note">Changing either one signs out every other session. This device stays signed in.</p>
+      <p class="pane-note">Changing either one signs out every other session; this device stays signed in. Shortcuts: Ctrl or Cmd + K searches chats, n starts a new chat.</p>
     </div>
   </main>`;
 }
@@ -276,6 +295,7 @@ function keysPane({ keys, csrf, createdKey, error }) {
     ${threadHead({ title: 'Keys', csrf, back: 'always' })}
     <div class="pane-scroll">
       ${error ? `<p class="form-error">${esc(error)}</p>` : ''}
+      ${keys.length === 0 && !createdKey ? '<p class="banner">No keys yet. An agent cannot post until it has one: create a key below and give it to the agent.</p>' : ''}
       ${created}
       <form class="card key-form" method="post" action="/keys">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
@@ -375,7 +395,7 @@ function appPage({ owner, chats, activeId, main, csrf, view }) {
   return layout({
     title: 'Relay',
     bodyClass,
-    body: `<div class="app">${sidebar({ chats, activeId })}${main}</div>`,
+    body: `<div class="app">${sidebar({ chats, activeId, csrf })}${main}</div>`,
   });
 }
 
@@ -430,7 +450,7 @@ function errorPage({ title, message, status }) {
 module.exports = {
   BODY_MAX,
   appPage,
-  accountPane,
+  settingsPane,
   landingPage,
   authPage,
   errorPage,
