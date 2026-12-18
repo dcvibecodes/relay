@@ -534,9 +534,9 @@ test('the landing page is public and the login panel opens in place', async (t) 
   assert.match(landing.text, new RegExp(`/styles\\.css\\?v=${version.replace(/\./g, '\\.')}`));
   assert.doesNotMatch(landing.text, /relay\.js/);
 
-  const openPanel = await visitor.request('/login');
-  assert.equal(openPanel.status, 200);
-  assert.match(openPanel.text, /id="login-toggle" class="panel-toggle" checked/, 'the panel is open when they were sent here');
+  const loginPage = await visitor.request('/login');
+  assert.equal(loginPage.status, 200);
+  assert.doesNotMatch(loginPage.text, /id="login-toggle" class="panel-toggle" checked/, 'the panel stays closed until Log in is clicked');
 
   const gated = await visitor.request('/chats');
   assert.equal(gated.status, 302);
@@ -561,6 +561,23 @@ test('the landing page is public and the login panel opens in place', async (t) 
   const signedInRoot = await visitor.request('/');
   assert.equal(signedInRoot.status, 302);
   assert.equal(signedInRoot.location, '/start');
+});
+
+test('logging out returns to the landing page with the login panel closed', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+
+  const loggedOut = await browser.request('/logout', { method: 'POST', form: { csrf } });
+  assert.equal(loggedOut.status, 302);
+  assert.equal(loggedOut.location, '/');
+
+  const landing = await browser.request('/');
+  assert.equal(landing.status, 200);
+  assert.doesNotMatch(landing.text, /id="login-toggle" class="panel-toggle" checked/);
+
+  const loginPage = await browser.request('/login');
+  assert.equal(loginPage.status, 200);
+  assert.doesNotMatch(loginPage.text, /id="login-toggle" class="panel-toggle" checked/);
 });
 
 test('the app is gated behind the sign-in', async (t) => {

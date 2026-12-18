@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.12 — 18 December 2026
+
+- The login panel no longer opens by itself: it stays closed on the landing page and on /login, and opens only when the person clicks Log in. Logging out returns to the landing page with the panel closed; a failed sign-in still keeps the panel open with its error.
+- The Close control in the login panel is no longer underlined.
+
 ## 1.0.11 — 18 December 2026
 
 - Removed the focus outlines across the app so inputs, buttons, summaries and selects no longer show a thick dark border when focused or tapped.

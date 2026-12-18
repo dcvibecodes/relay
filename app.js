@@ -226,12 +226,12 @@ function createApp(options = {}) {
     res.send(recoveryPage({ code: recovery.code }));
   });
 
-  // /login is the landing page with the sign-in panel already open, so a link to
-  // it never bounces anyone to a different page.
+  // /login is the landing page; the sign-in panel opens only when the person
+  // clicks Log in on the page. Existing sessions go straight to the app.
   app.get('/login', (req, res) => {
     if (!store.getOwner()) return res.redirect('/setup');
     if (currentSession(req)) return res.redirect('/start');
-    res.send(landingPage({ open: true, reset: req.query.reset === '1' }));
+    res.send(landingPage({ reset: req.query.reset === '1' }));
   });
 
   app.post('/login', (req, res) => {
@@ -258,7 +258,7 @@ function createApp(options = {}) {
     store.deleteSession(req.session.id);
     res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, '', { maxAge: 0, secure: secureCookies }));
     // Stay inside the manifest scope: the installed shell keeps the app, not Safari.
-    res.redirect('/login');
+    res.redirect('/');
   });
 
   app.get('/forgot', (req, res) => {

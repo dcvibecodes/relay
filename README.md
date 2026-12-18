@@ -7,6 +7,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
 
+- **1.0.12** — Logging out returns to the landing page with the login panel closed; the panel opens only when Log in is clicked, and its Close control has no underline.
 - **1.0.11** — Removed the thick focus borders from inputs, buttons, selects and menus everywhere.
 - **1.0.10** — Search happens in the header without moving the page; a bare /chats goes to /start; the phone chrome loses its duplicate back control; the drawer rows line up.
 - **1.0.10 (icons)** — The dark icon set is wired in through prefers-color-scheme; the mark slot cannot squeeze the third bubble.
