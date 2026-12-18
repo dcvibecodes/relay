@@ -755,6 +755,30 @@ function createApp(options = {}) {
     );
   });
 
+  app.post('/settings/starter-message', requireOwner, checkCsrf, (req, res) => {
+    const values = {};
+    for (const option of STARTER_OPTIONS) {
+      const raw = String(req.body[option.field] ?? '')
+        .replace(/\r\n?/g, '\n')
+        .trim();
+      if (raw.length > STARTER_MESSAGE_MAX) return res.redirect('/settings?error=starter_long');
+      values[option.key] = raw || null;
+    }
+    store.updateOwnerStarterMessages(values);
+    publish('keys', null, originOf(req));
+    res.redirect('/settings?changed=starter');
+  });
+
+  app.post('/settings/share-message', requireOwner, checkCsrf, (req, res) => {
+    const raw = String(req.body.share_message ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (raw.length > SHARE_MESSAGE_MAX) return res.redirect('/settings?error=share_message_long');
+    store.updateOwnerShareMessage(raw || null);
+    publish('keys', null, originOf(req));
+    res.redirect('/settings?changed=share_message');
+  });
+
   app.post('/settings/display-name', requireOwner, checkCsrf, (req, res) => {
     const name = String(req.body.display_name || '').trim().replace(/\s+/g, ' ');
     if (name.length < 1 || name.length > 40) return res.redirect('/settings?error=bad_name');
@@ -1079,6 +1103,12 @@ function noticeFor(code) {
       return 'A name needs 1 to 40 characters.';
     case 'bad_title':
       return 'A chat title needs 1 to 80 characters.';
+    case 'starter_long':
+      return `The starter message must be ${STARTER_MESSAGE_MAX} characters or fewer.`;
+    case 'share_message_long':
+      return `The share message must be ${SHARE_MESSAGE_MAX} characters or fewer.`;
+    case 'share_closed_only':
+      return 'Close the chat before sharing it.';
     default:
       return '';
   }

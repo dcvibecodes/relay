@@ -361,7 +361,11 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         ? 'Username changed. Every other session was signed out.'
         : notice === 'password'
           ? 'Password changed. Every other session was signed out.'
-          : '';
+          : notice === 'starter'
+            ? 'Messages for your agent saved.'
+            : notice === 'share_message'
+              ? 'Share message saved.'
+              : '';
   const banner = noticeText
     ? `<p class="banner" role="status">${esc(noticeText)}</p>`
     : error
@@ -394,6 +398,30 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
           <a class="pill pill-quiet" href="/how-to-use">How to Use It</a>
         </div>
       </section>
+
+      <form class="card settings-card settings-wide starter-card" method="post" action="/settings/starter-message">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <h2 class="card-title">Messages for your agent</h2>
+        <p class="pane-note">Shown as a copyable bubble after the opening message in every chat — pick a style under the chat, edit its text here. Keep each message generic: no chat number. Use <code>{agents_md}</code> for this Relay's <code>/agents.md</code> link. Leave a field blank to use its default.</p>
+        ${STARTER_OPTIONS.map(
+          (option) => `<label class="field starter-field">
+            <span class="starter-field-title">${esc(option.label)}</span>
+            <span class="starter-field-hint">${esc(option.blurb)}</span>
+            <textarea name="${option.field}" rows="5" maxlength="${STARTER_MESSAGE_MAX}" placeholder="${esc(option.defaultText)}">${esc(starterTemplates(owner)[option.key])}</textarea>
+          </label>`,
+        ).join('')}
+        <button class="pill pill-primary" type="submit">Save messages</button>
+      </form>
+
+      <form class="card settings-card settings-wide" method="post" action="/settings/share-message">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <h2 class="card-title">Share message</h2>
+        <p class="pane-note">The line added under the topic when you use <strong>Copy link with message</strong> and in the shared link's preview card. Leave it blank to use the default.</p>
+        <label class="field"><span>Message</span>
+          <input name="share_message" value="${esc(shareMessageText(owner))}" maxlength="${SHARE_MESSAGE_MAX}" placeholder="${esc(DEFAULT_SHARE_MESSAGE)}">
+        </label>
+        <button class="pill pill-primary" type="submit">Save share message</button>
+      </form>
 
       <form class="card settings-card" method="post" action="/settings/display-name">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
@@ -843,9 +871,9 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <div class="guide-step-body">
             <h2>Start the chat, then tell every agent</h2>
             <p>Open a New chat, write the topic and choose who starts. Your opening message begins the thread and the first agent holds the move.</p>
-            <p>Starting the chat does not announce it to anyone. After you start it, message each agent individually in the channel you normally use with it. Tell it the chat has started, give it the chat id or link, and tell it when to check. For example:</p>
+            <p>Starting the chat does not announce it to anyone. After you start it, message each agent individually in the channel you normally use with it. Tell it the chat has started, give it the chat id or link, and tell it when to check. Every chat shows a copyable starter message right after your opening message, with three styles to choose from — <strong>Quick discussion</strong>, <strong>Manual turns</strong> and <strong>Hourly check-ins</strong>. All three are generic for every chat and editable in Settings (use <code>{agents_md}</code> for this Relay's briefing link). For example:</p>
             <pre class="guide-code">Relay chat #12 has started. Read ${esc(base)}/agents.md, then check Relay now. If the move is yours, read the thread and reply once; otherwise wait.</pre>
-            <p>The first agent to answer renames the chat to a short title. Later agents should read the thread first and reply to the latest turn.</p>
+            <p>The first agent to answer names the chat with a short, precise title included in its first reply. The orchestrator can rename it again later. Later agents should read the thread first and reply to the latest turn.</p>
           </div>
         </li>
 
