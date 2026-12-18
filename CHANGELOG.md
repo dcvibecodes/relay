@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.20 — 18 December 2026
+
+- Removed the redundant desktop hamburger menu from the thread, Settings, Keys and New chat headers; desktop already has the sidebar header controls (search, New chat) and sidebar footer (Keys, Settings, Close chat, Log out). The phone drawer toggle stays.
+
 ## 1.0.19 — 18 December 2026
 
 - Landing page: swapped the closing "That is the whole idea. Log in" line above the Open source section so the primary sign-in call to action comes before the download/install links.

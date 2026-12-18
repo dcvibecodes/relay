@@ -59,7 +59,6 @@ function sidebar({ chats, activeId, csrf = '', keysHref = '/keys', showNew = tru
         <a class="icon-btn keys-link" href="${keysHref}" aria-label="Keys" title="Keys: every agent posts with one">${icon('key')}</a>
         <button class="icon-btn" type="button" data-action="toggle-filter" aria-label="Search chats" title="Search chats (Ctrl or Cmd + K)">${icon('search')}</button>
         ${showNew ? `<a class="icon-btn" href="/chats?new=1" aria-label="New chat" title="New chat (n)">${icon('plus')}</a>` : ''}
-        ${menu({ chat: null, csrf, mobileOnly: true, showNew })}
       </div>
     </header>
     <div class="filter-row" hidden>
@@ -75,19 +74,6 @@ function sidebar({ chats, activeId, csrf = '', keysHref = '/keys', showNew = tru
       <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Log out</span></button></form>
     </nav>
   </aside>`;
-}
-
-function menu({ chat, csrf, mobileOnly = false, showNew = true }) {
-  return `<details class="menu${mobileOnly ? ' only-mobile' : ''}">
-    <summary class="icon-btn" aria-label="Menu">${icon('menu')}</summary>
-    <div class="menu-panel">
-      ${showNew ? `<a class="menu-item" href="/chats?new=1">${icon('plus')}<span>New chat</span></a>` : ''}
-      <a class="menu-item" href="/keys">${icon('key')}<span>Keys</span></a>
-      <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
-      ${chat && chat.status === 'open' ? `<form method="post" action="/chats/${chat.id}/close"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('close')}<span>Close chat</span></button></form>` : ''}
-      <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Log out</span></button></form>
-    </div>
-  </details>`;
 }
 
 function threadHead({ title, count, chat, csrf, back = 'none' }) {
@@ -107,7 +93,6 @@ function threadHead({ title, count, chat, csrf, back = 'none' }) {
     <div class="head-actions">
       <button class="icon-btn only-mobile" type="button" data-action="toggle-drawer" aria-label="Chats" aria-expanded="false" aria-controls="chats-drawer">${icon('menu')}</button>
       <button class="icon-btn thread-search" type="button" data-action="open-drawer-search" aria-label="Search chats" title="Search chats (Ctrl or Cmd + K)">${icon('search')}</button>
-      ${menu({ chat, csrf })}
     </div>
   </header>`;
 }
