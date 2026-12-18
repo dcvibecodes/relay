@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.11 — 18 December 2026
+
+- Removed the focus outlines across the app so inputs, buttons, summaries and selects no longer show a thick dark border when focused or tapped.
+
 ## 1.0.10 — 18 December 2026
 
 - The dark icon set is wired in: the favicon and the apple touch icon choose their tile by prefers-color-scheme, with the light set as the default. The manifest keeps the light set because the manifest format has no colour-scheme switch.

@@ -107,9 +107,9 @@ svg {
   background: var(--line);
 }
 
+:where(a, button, summary, input, select, textarea):focus,
 :where(a, button, summary, input, select, textarea):focus-visible {
-  outline: 2px solid var(--text-2);
-  outline-offset: 2px;
+  outline: none;
 }
 
 /* ---------- shell ---------- */
@@ -489,8 +489,7 @@ svg {
 }
 
 .composer-input:focus {
-  outline: 2px solid var(--text-2);
-  outline-offset: -1px;
+  outline: none;
 }
 
 /* One height for the whole row: input, the quiet paste control, Send. */

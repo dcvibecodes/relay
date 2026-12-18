@@ -7,6 +7,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
 
+- **1.0.11** — Removed the thick focus borders from inputs, buttons, selects and menus everywhere.
 - **1.0.10** — Search happens in the header without moving the page; a bare /chats goes to /start; the phone chrome loses its duplicate back control; the drawer rows line up.
 - **1.0.10 (icons)** — The dark icon set is wired in through prefers-color-scheme; the mark slot cannot squeeze the third bubble.
 - **1.0.9** — The header and sidebar mark is the full approved path, all three bubbles.
