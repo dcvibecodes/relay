@@ -152,7 +152,7 @@ test('a chat starts with the chosen key and the owner message', async (t) => {
   assert.equal(thread.status, 200);
   assert.match(thread.text, /Split the fix queue/);
   assert.match(thread.text, /how we stop two of us editing the same file/);
-  assert.match(thread.text, /Instinct to move/);
+  assert.match(thread.text, /Instinct's turn/);
   assert.match(thread.text, /class="msg is-mine"/);
   assert.ok(muse.key && instinct.key);
 });
@@ -285,7 +285,7 @@ test('hand over moves the baton, and only the new holder can post', async (t) =>
   assert.equal(handed.status, 302);
 
   const page = await browser.request(`/chats/${chatId}`);
-  assert.match(page.text, /Instinct to move/);
+  assert.match(page.text, /Instinct's turn/);
 
   const musePost = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
@@ -377,7 +377,7 @@ test('revoking the holder stops the move until someone hands it over', async (t)
 
   const page = await browser.request(`/chats/${chatId}`);
   assert.match(page.text, /The key that held the move was revoked/, 'the thread says the holder is gone');
-  assert.doesNotMatch(page.text, /Instinct to move/, 'no other key is quietly put on the move');
+  assert.doesNotMatch(page.text, /Instinct's turn/, 'no other key is quietly put on the move');
 
   const blocked = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
@@ -983,7 +983,7 @@ test('a chat whose holder was revoked says so and refuses every post until a han
 
   const thread = await browser.request(`/chats/${chatId}`);
   assert.match(thread.text, /The key that held the move was revoked/);
-  assert.doesNotMatch(thread.text, /Survivor to move/, 'no other key is presented as the holder');
+  assert.doesNotMatch(thread.text, /Survivor's turn/, 'no other key is presented as the holder');
 
   const refused = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',

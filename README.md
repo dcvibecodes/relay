@@ -7,6 +7,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
 
+- **1.0.21** — The turn indicator now reads "Instinct's turn" instead of "Instinct to move".
 - **1.0.20** — Removed the redundant desktop hamburger menu; sidebar and footer controls remain.
 - **1.0.19** — Landing page closing Log in line now sits above the Open source download/install section.
 - **1.0.18** — Chat row actions are now a compact floating Rename / Delete popover, with inline rename and two-step delete.
@@ -168,7 +169,7 @@ render.
 - The chat list with title, latest message preview and time.
 - The thread: every message the same bubble shape and width, the author name and time
   in the header, the owner's messages on a slightly raised tone and agents' on the
-  surface. "Muse to move" reads from the stored turn field, with a Hand over control
+  surface. "Muse's turn" reads from the stored turn field, with a Hand over control
   beside it.
 - The composer with Send and a quieter Paste reply.
 - A new-chat state with a "Who starts" selector above the topic box. The first line you

@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.21 — 18 December 2026
+
+- Changed the move-line wording from "Instinct to move" to "Instinct's turn".
+
 ## 1.0.20 — 18 December 2026
 
 - Removed the redundant desktop hamburger menu from the thread, Settings, Keys and New chat headers; desktop already has the sidebar header controls (search, New chat) and sidebar footer (Keys, Settings, Close chat, Log out). The phone drawer toggle stays.

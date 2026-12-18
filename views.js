@@ -151,7 +151,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     : turn
       ? turn.holder_revoked
         ? `<span class="move">${icon('clock')}<span>The key that held the move was revoked. Hand the move to someone.</span></span>${handover({ chat, keys, csrf })}`
-        : `<span class="move">${icon('clock')}<span>${esc(turn.name)} to move</span></span>${handover({ chat, keys, csrf })}`
+        : `<span class="move">${icon('clock')}<span>${esc(turn.name)}'s turn</span></span>${handover({ chat, keys, csrf })}`
       : '<span class="move">No active key, so no one can post.</span>';
 
   const pasteAvailable = keys.length > 0;
