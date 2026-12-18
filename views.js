@@ -31,22 +31,22 @@ function sidebar({ chats, activeId, csrf = '', keysHref = '/keys', showNew = tru
         </a>
         <details class="chat-row-menu">
           <summary class="chat-row-more" aria-label="Actions for ${esc(chat.title)}" title="Chat actions">${icon('more')}</summary>
-          <div class="chat-row-panel">
-            <form method="post" action="/chats/${chat.id}/rename">
-              <input type="hidden" name="csrf" value="${esc(csrf)}">
-              <input type="hidden" name="return_to" value="${esc(returnTo)}">
-              <label class="field"><span>Rename chat</span>
-                <input name="title" value="${esc(chat.title)}" required maxlength="80">
-              </label>
-              <button class="pill pill-primary" type="submit">Save title</button>
-            </form>
+          <div class="chat-row-popover">
+            <button type="button" class="menu-item" data-rename-trigger>${icon('edit')}<span>Rename</span></button>
             <form method="post" action="/chats/${chat.id}/delete" data-delete-form>
               <input type="hidden" name="csrf" value="${esc(csrf)}">
-              <button class="menu-item is-danger" type="submit" data-delete-trigger>${icon('trash')}<span>Delete chat</span></button>
+              <button class="menu-item is-danger" type="submit" data-delete-trigger>${icon('trash')}<span>Delete</span></button>
               <button class="menu-item is-danger is-confirm" type="submit" hidden data-delete-confirm>${icon('trash')}<span>Confirm delete?</span></button>
             </form>
           </div>
         </details>
+        <form class="chat-rename-form" method="post" action="/chats/${chat.id}/rename" hidden>
+          <input type="hidden" name="csrf" value="${esc(csrf)}">
+          <input type="hidden" name="return_to" value="${esc(returnTo)}">
+          <input name="title" value="${esc(chat.title)}" required maxlength="80" aria-label="Chat title">
+          <button class="pill pill-primary" type="submit">Save</button>
+          <button class="pill pill-quiet" type="button" data-rename-cancel>Cancel</button>
+        </form>
       </div>`;
     })
     .join('');

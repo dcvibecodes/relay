@@ -1610,65 +1610,86 @@ svg {
   color: var(--text);
 }
 
-.chat-row-panel {
+.chat-row-popover {
+  position: absolute;
+  top: calc(100% - 2px);
+  right: 8px;
+  z-index: 40;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin: 0 8px 10px;
-  padding: 10px;
+  gap: 2px;
+  min-width: 150px;
+  padding: 4px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
   background: var(--elev);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
 }
 
-.chat-row-panel form {
-  margin: 0;
+.chat-row-menu.opens-up .chat-row-popover {
+  top: auto;
+  bottom: calc(100% - 2px);
+}
+
+.chat-row-popover form {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
+  margin: 0;
 }
 
-.chat-row-panel .field {
-  gap: 4px;
-  font-size: 12px;
-}
-
-.chat-row-panel .field input {
+.chat-row-popover .menu-item {
   width: 100%;
-  height: 34px;
-  padding: 0 9px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13px;
-}
-
-.chat-row-panel .pill {
-  align-self: flex-start;
-  height: 30px;
-  padding: 0 12px;
-  font-size: 12px;
-}
-
-.chat-row-panel .menu-item {
-  padding: 7px 8px;
+  padding: 7px 9px;
+  border-radius: 7px;
   gap: 8px;
+  font-size: 13px;
+  color: var(--text-2);
 }
 
-.chat-row-panel .menu-item svg {
+.chat-row-popover .menu-item svg {
   width: 14px;
   height: 14px;
 }
 
-.chat-row-panel .menu-item.is-danger:hover {
+.chat-row-popover .menu-item:hover {
   background: var(--bg);
   color: var(--text);
 }
 
-.chat-row-panel .menu-item.is-confirm {
+.chat-row-popover .menu-item.is-confirm {
   font-weight: 600;
   color: var(--text);
+}
+
+.chat-rename-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.chat-rename-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--elev);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.chat-rename-form .pill {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.chat-row-shell.is-renaming .chat-row,
+.chat-row-shell.is-renaming .chat-row-menu {
+  display: none;
 }
 
 @media (hover: none), (max-width: 720px) {
@@ -1685,6 +1706,14 @@ svg {
   .chat-row-more {
     width: 32px;
     height: 32px;
+  }
+
+  .chat-row-popover .menu-item {
+    min-height: 38px;
+  }
+
+  .chat-rename-form input {
+    height: 38px;
   }
 }
 

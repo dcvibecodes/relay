@@ -1017,8 +1017,8 @@ test('a chat can be renamed from the web sidebar and by an agent through the API
   assert.equal(renamed.location, '/start');
   const start = await browser.request('/start');
   assert.match(start.text, /Release checklist/);
-  assert.match(start.text, /Rename chat/);
-  assert.match(start.text, /Delete chat/);
+  assert.match(start.text, /data-rename-trigger/);
+  assert.match(start.text, /data-delete-trigger/);
 
   const apiRenamed = await fetch(`${base}/api/chats/${chatId}`, {
     method: 'PATCH',

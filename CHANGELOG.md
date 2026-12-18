@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.18 — 18 December 2026
+
+- Tightened the chat row actions to a compact ChatGPT-style floating popover with two short items (Rename, Delete) instead of an expanding card. Rename opens a compact inline title field with Save/Cancel; Delete still uses the in-app Delete → Confirm delete? step, now inside the small menu.
+
 ## 1.0.17 — 18 December 2026
 
 - Removed the large vertical gap in the Recovery code card on a phone: the password field was inheriting the desktop row flex-basis as a height in the stacked mobile layout.

@@ -192,6 +192,73 @@
     });
   }
 
+  function setupChatRename() {
+    function cancelRename(shell, form) {
+      form.hidden = true;
+      shell.classList.remove('is-renaming');
+      var more = shell.querySelector('.chat-row-more');
+      if (more && typeof more.focus === 'function') more.focus();
+    }
+
+    document.querySelectorAll('[data-rename-trigger]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var shell = button.closest('.chat-row-shell');
+        if (!shell) return;
+        var menu = button.closest('details.chat-row-menu');
+        if (menu) menu.removeAttribute('open');
+        var form = shell.querySelector('.chat-rename-form');
+        if (!form) return;
+        shell.classList.add('is-renaming');
+        form.hidden = false;
+        var input = form.querySelector('input[name="title"]');
+        if (input) {
+          input.focus();
+          input.select();
+        }
+      });
+    });
+
+    document.querySelectorAll('.chat-rename-form').forEach(function (form) {
+      var shell = form.closest('.chat-row-shell');
+      var cancel = form.querySelector('[data-rename-cancel]');
+      var input = form.querySelector('input[name="title"]');
+      if (!shell) return;
+      if (cancel) {
+        cancel.addEventListener('click', function () {
+          cancelRename(shell, form);
+        });
+      }
+      if (input) {
+        input.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            cancelRename(shell, form);
+          }
+        });
+      }
+    });
+  }
+
+  function setupRowMenuPosition() {
+    document.addEventListener(
+      'toggle',
+      function (event) {
+        var menu = event.target;
+        if (!menu || !menu.classList || !menu.classList.contains('chat-row-menu') || !menu.open) return;
+        var shell = menu.closest('.chat-row-shell');
+        var list = menu.closest('.chat-list');
+        if (!shell || !list) return;
+        var rowRect = shell.getBoundingClientRect();
+        var listRect = list.getBoundingClientRect();
+        var spaceBelow = listRect.bottom - rowRect.bottom;
+        var spaceAbove = rowRect.top - listRect.top;
+        menu.classList.toggle('opens-up', spaceBelow < 92 && spaceAbove > spaceBelow);
+      },
+      true,
+    );
+  }
+
   function setupFocus() {
     document.querySelectorAll('[data-action="focus-topic"]').forEach(function (button) {
       button.addEventListener('click', function () {
@@ -448,6 +515,8 @@
     setupCopy();
     setupMenus();
     setupDeleteConfirm();
+    setupChatRename();
+    setupRowMenuPosition();
     setupFocus();
     setupSearchLanding();
     setupShortcuts();
