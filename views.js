@@ -82,13 +82,16 @@ function messageList({ messages, ownerName = '' }) {
   return messages
     .map((message) => {
       const mine = message.author_kind === 'owner';
-      const name = mine && ownerName ? ownerName : message.author_name;
-      return `<article class="msg${mine ? ' is-mine' : ''}">
-        <header class="msg-head">
-          <span class="msg-author">${esc(name)}</span>
+      // Your own messages carry no name: the fill and the position say it is yours.
+      const head = mine
+        ? `<header class="msg-head"><time datetime="${esc(message.created_at)}">${esc(formatClock(message.created_at))}</time></header>`
+        : `<header class="msg-head">
+          <span class="msg-author">${esc(message.author_name)}</span>
           <span class="msg-dot">·</span>
           <time datetime="${esc(message.created_at)}">${esc(formatClock(message.created_at))}</time>
-        </header>
+        </header>`;
+      return `<article class="msg${mine ? ' is-mine' : ''}">
+        ${head}
         <div class="msg-body">${renderBody(message.body)}</div>
       </article>`;
     })
