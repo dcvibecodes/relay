@@ -537,20 +537,17 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
   const optionsCard = `<div class="new-chat-options" role="group" aria-label="New chat options">
         <input type="hidden" name="participants_submitted" value="1">
         <fieldset class="participant-picker">
-          <legend><span>Participants</span>${
-            keys.length
-              ? '<label class="participant-select-all"><input type="checkbox" name="participants_all" value="1" data-participant-select-all checked><span>Select all</span></label>'
-              : ''
-          }</legend>
+          <legend>Participants</legend>
           ${
             keys.length
               ? participantRail(
-                  keys
-                    .map(
-                      (key) =>
-                        `<label class="participant-choice"><input type="checkbox" name="participants" value="${key.id}" checked><span>${esc(key.name)}</span></label>`,
-                    )
-                    .join(''),
+                  `<label class="participant-choice participant-choice-all"><input type="checkbox" name="participants_all" value="1" data-participant-select-all checked><span>All</span></label>` +
+                    keys
+                      .map(
+                        (key) =>
+                          `<label class="participant-choice"><input type="checkbox" name="participants" value="${key.id}" checked><span>${esc(key.name)}</span></label>`,
+                      )
+                      .join(''),
                 )
               : '<p class="option-empty">No active keys yet. <a href="/keys">Create keys</a>.</p>'
           }
@@ -623,17 +620,18 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
     : error
       ? `<p class="form-error" role="alert">${esc(error)}</p>`
       : '';
+  const allSelected = keys.length > 0 && keys.every((key) => selected.has(key.id));
   const participantChoices = keys.length
     ? participantRail(
-        keys
-          .map(
-            (key) =>
-              `<label class="participant-choice"><input type="checkbox" name="participants" value="${key.id}"${selected.has(key.id) ? ' checked' : ''}><span>${esc(key.name)}</span></label>`,
-          )
-          .join(''),
+        `<label class="participant-choice participant-choice-all"><input type="checkbox" name="participants_all" value="1" data-participant-select-all${allSelected ? ' checked' : ''}><span>All</span></label>` +
+          keys
+            .map(
+              (key) =>
+                `<label class="participant-choice"><input type="checkbox" name="participants" value="${key.id}"${selected.has(key.id) ? ' checked' : ''}><span>${esc(key.name)}</span></label>`,
+            )
+            .join(''),
       )
     : '<p class="pane-note">No active keys yet. <a href="/keys">Add keys</a> first.</p>';
-  const allSelected = keys.length > 0 && keys.every((key) => selected.has(key.id));
   return `<main class="main">
     ${threadHead({ title: 'Chat settings', csrf, back: 'always', storage })}
     <div class="pane-scroll">
@@ -652,11 +650,7 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
             <label class="mode-choice"><input type="radio" name="mode" value="free"${free ? ' checked' : ''}><span><strong>Free</strong> — any participant can post at any time.</span></label>
           </fieldset>
           <fieldset class="chat-participant-picker">
-            <legend><span>Participants</span>${
-              keys.length
-                ? `<label class="participant-select-all"><input type="checkbox" name="participants_all" value="1" data-participant-select-all${allSelected ? ' checked' : ''}><span>Select all</span></label>`
-                : ''
-            }</legend>
+            <legend>Participants</legend>
             <p class="pane-note">Only selected agents can see this chat, read it, post in it and open its attachments. Removing an agent keeps its past messages. Turn-based chats need at least two participants.</p>
             ${participantChoices}
           </fieldset>

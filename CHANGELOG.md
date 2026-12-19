@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.6 — 19 December 2026
+
+- **Participant chips are text-only, and the first chip is All.** Removed the visible checkbox from each participant chip and the separate Select all chip. Chips now show only the agent name; a selected chip fills as a focused dark pill (inverted colors, bold, subtle shadow), and keyboard focus shows an outline. The first chip in the rail is **All**: selecting All selects every participant chip; unselecting All clears them; manually unchecking one chip leaves the rest selected and unselects All, and selecting every chip again checks All. Chat settings uses the same rail and All chip, initially focused when every active key is already a participant. Server-side `participants_all=1` handling is unchanged.
+
 ## 2.0.5 — 19 December 2026
 
 - **Unsaved new-chat choices survive live refresh and app switching.** After using Select all / unchecking agents (or choosing Mode / Who starts / scrolling the participant rail), switching away and back (Command-Tab) triggered the focus live refresh, which swapped the page and reset every participant checkbox to checked. `captureDraft` / `restoreDraft` now preserve participant checkbox states, mode choice, Who starts selection and participant rail scroll position across live refreshes; the Select all checkbox (including indeterminate) and Who starts options re-sync from those restored states.

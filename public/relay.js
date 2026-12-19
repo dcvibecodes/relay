@@ -967,8 +967,8 @@
         var checked = boxes.filter(function (box) {
           return box.checked;
         }).length;
-        control.checked = checked === boxes.length;
-        control.indeterminate = checked > 0 && checked < boxes.length;
+        control.checked = boxes.length > 0 && checked === boxes.length;
+        control.indeterminate = false;
       }
       control.addEventListener('change', function () {
         boxes.forEach(function (box) {

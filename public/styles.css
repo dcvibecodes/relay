@@ -4794,88 +4794,6 @@ html[data-platform="mac"] .shortcut-key-other {
   width: 100%;
 }
 
-.participant-select-all {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--bg);
-  color: var(--text-3);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
-}
-
-.participant-select-all:hover {
-  border-color: var(--text-3);
-  color: var(--text-2);
-}
-
-.participant-select-all:has(input:checked),
-.participant-select-all:has(input:indeterminate) {
-  background: var(--elev);
-  border-color: var(--text-3);
-  color: var(--text);
-}
-
-.participant-select-all input {
-  appearance: none;
-  -webkit-appearance: none;
-  position: relative;
-  flex: none;
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  border: 1.5px solid var(--text-3);
-  border-radius: 4px;
-  background: transparent;
-  cursor: pointer;
-}
-
-.participant-select-all input:checked {
-  border-color: var(--text);
-  background: var(--text);
-}
-
-.participant-select-all input:checked::after {
-  content: '';
-  position: absolute;
-  left: 3.5px;
-  top: 0.5px;
-  width: 3px;
-  height: 6px;
-  border: solid var(--surface);
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(42deg);
-}
-
-.participant-select-all input:indeterminate {
-  border-color: var(--text);
-  background: var(--text);
-}
-
-.participant-select-all input:indeterminate::after {
-  content: '';
-  position: absolute;
-  left: 2.5px;
-  top: 5px;
-  width: 7px;
-  height: 1.5px;
-  border-radius: 1px;
-  background: var(--surface);
-}
-
-.participant-select-all input:focus-visible {
-  outline: 2px solid var(--text-3);
-  outline-offset: 2px;
-}
-
 .participant-rail {
   position: relative;
   display: flex;
@@ -4970,66 +4888,45 @@ html[data-platform="mac"] .shortcut-key-other {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
   flex: none;
   min-height: 34px;
-  padding: 0 12px 0 9px;
+  padding: 0 14px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--bg);
-  color: var(--text-2);
+  color: var(--text-3);
   font-size: 13px;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .participant-choice:hover {
   border-color: var(--text-3);
-  color: var(--text);
+  color: var(--text-2);
 }
 
 .participant-choice:has(input:checked) {
-  background: var(--elev);
-  border-color: var(--text-3);
-  color: var(--text);
-  font-weight: 500;
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--surface);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 
 .participant-choice input {
-  appearance: none;
-  -webkit-appearance: none;
-  position: relative;
-  flex: none;
-  width: 17px;
-  height: 17px;
-  margin: 0;
-  border: 1.5px solid var(--text-3);
-  border-radius: 5px;
-  background: transparent;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-.participant-choice input:checked {
-  border-color: var(--text);
-  background: var(--text);
-}
-
-.participant-choice input:checked::after {
-  content: '';
   position: absolute;
-  left: 5px;
-  top: 1.5px;
-  width: 4px;
-  height: 8px;
-  border: solid var(--surface);
-  border-width: 0 2px 2px 0;
-  transform: rotate(42deg);
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
-.participant-choice input:focus-visible {
+.participant-choice:has(input:focus-visible) {
   outline: 2px solid var(--text-3);
   outline-offset: 2px;
 }
@@ -5204,22 +5101,8 @@ html[data-platform="mac"] .shortcut-key-other {
 
   .participant-choice {
     min-height: 36px;
-    padding: 0 13px 0 10px;
+    padding: 0 14px;
     font-size: 13.5px;
-  }
-
-  .participant-choice input {
-    width: 18px;
-    height: 18px;
-  }
-
-  .participant-choice input:checked::after {
-    left: 5.5px;
-    top: 2px;
-  }
-
-  .participant-select-all {
-    padding: 3px 9px;
   }
 
   .new-chat-options .mode-options {
