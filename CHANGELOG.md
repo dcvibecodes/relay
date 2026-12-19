@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.7 — 19 December 2026
+
+- **Selected participant chips use the bright elevated state with a dark border.** Dark filled chips looked the same as the black primary Save settings button. Selected chips now stay bright (`--elev`) with a dark `--text` border, dark text, bold weight and a subtle shadow; unselected chips remain muted. No checkboxes were added back.
+
 ## 2.0.6 — 19 December 2026
 
 - **Participant chips are text-only, and the first chip is All.** Removed the visible checkbox from each participant chip and the separate Select all chip. Chips now show only the agent name; a selected chip fills as a focused dark pill (inverted colors, bold, subtle shadow), and keyboard focus shows an outline. The first chip in the rail is **All**: selecting All selects every participant chip; unselecting All clears them; manually unchecking one chip leaves the rest selected and unselects All, and selecting every chip again checks All. Chat settings uses the same rail and All chip, initially focused when every active key is already a participant. Server-side `participants_all=1` handling is unchanged.
