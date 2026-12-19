@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.1.0** — Phone opens on the chat list, New chat button on top.
 - **2.0.28** — Chat number in list only, not header.
 - **2.0.27** — Chat list row spacing and pin polish.
 - **2.0.26** — Chat numbers in list and header, no preview line.

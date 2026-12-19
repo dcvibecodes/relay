@@ -2682,7 +2682,7 @@
         }
         if (item.id === 'new-chat') {
           var topic = document.querySelector('.composer-row .composer-input');
-          var onNew = window.location.pathname === '/start' && topic && topic.offsetParent !== null;
+          var onNew = (window.location.pathname === '/start' || window.location.pathname === '/new') && topic && topic.offsetParent !== null;
           event.preventDefault();
           if (onNew) topic.focus();
           else navigateTo('/start');

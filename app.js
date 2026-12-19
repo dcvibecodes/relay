@@ -1063,7 +1063,7 @@ function createApp(options = {}) {
     res.status(204).end();
   });
 
-  app.get('/start', requireOwner, (req, res) => {
+  const startPage = (view) => (req, res) => {
     const storage = storageInfo(req.owner);
     const chats = store.listChats(req.owner.id);
     let notice = noticeFor(req.query.error);
@@ -1075,7 +1075,7 @@ function createApp(options = {}) {
         owner: req.owner,
         chats,
         activeId: -1,
-        view: 'new',
+        view,
         csrf: req.csrf,
         main: newChatPane({
           keys: store.listActiveKeys(req.owner.id),
@@ -1087,15 +1087,16 @@ function createApp(options = {}) {
         }),
       }),
     );
-  });
-
-  // The list lives in the drawer, so a bare list URL has nothing of its own to
-  // render on a phone. It goes where the app now starts rather than to a blank pane.
-  app.get('/chats', requireOwner, (req, res) => res.redirect('/start'));
+  };
+  // On a phone the app opens on the chat list, WhatsApp style. Desktop shows
+  // the sidebar and the new-chat pane together either way.
+  app.get('/start', requireOwner, startPage('list'));
+  app.get('/new', requireOwner, startPage('new'));
+  app.get('/chats', requireOwner, (req, res) => res.redirect(req.query.new ? '/new' : '/start'));
 
   app.post('/chats', requireOwner, multipartUpload, checkCsrfWithUpload, async (req, res) => {
     const topic = cleanBody(req.body.topic);
-    if (!topic) return res.redirect('/start?error=empty_body');
+    if (!topic) return res.redirect('/new?error=empty_body');
     const keys = store.listActiveKeys(req.owner.id);
     const mode = req.body && req.body.mode === 'free' ? 'free' : 'turn';
     const rawParticipants = participantIdsFromBody(req.body ? req.body.participants : undefined);
@@ -1109,8 +1110,8 @@ function createApp(options = {}) {
           ? []
           : keys.map((key) => key.id);
     const participantKeys = activeParticipantSelection(keys, requestedParticipants);
-    if (mode === 'turn' && participantKeys.length < 2) return res.redirect('/start?error=need_two_keys');
-    if (mode === 'free' && participantKeys.length < 1) return res.redirect('/start?error=need_participant');
+    if (mode === 'turn' && participantKeys.length < 2) return res.redirect('/new?error=need_two_keys');
+    if (mode === 'free' && participantKeys.length < 1) return res.redirect('/new?error=need_participant');
     const stagedToken = String(req.body.attachment_token || '').trim();
     const uploaded = stagedToken ? { file: null } : uploadedAttachment(req);
     if (uploaded.error) return res.redirect(`/start?error=${uploaded.error}`);
@@ -1130,7 +1131,7 @@ function createApp(options = {}) {
         savedName = file.storedName;
       } catch (error) {
         console.error('relay: could not prepare chat attachment:', error.message);
-        return res.redirect('/start?error=attachment_invalid');
+        return res.redirect('/new?error=attachment_invalid');
       }
     }
     let created;
@@ -1176,7 +1177,7 @@ function createApp(options = {}) {
     } catch (error) {
       if (savedName) removeAttachmentFile(savedName);
       console.error('relay: could not create chat with attachment:', error.message);
-      return res.redirect('/start?error=attachment_invalid');
+      return res.redirect('/new?error=attachment_invalid');
     }
     if (created.error) {
       if (savedName) removeAttachmentFile(savedName);

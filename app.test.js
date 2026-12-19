@@ -948,8 +948,8 @@ test('a chat requires at least two active keys: one key shows add-one-more and i
     method: 'POST',
     form: { csrf, topic: 'Only one agent', who_starts: String(muse.id) },
   });
-  assert.equal(refused.location, '/start?error=need_two_keys');
-  const errorPage = await browser.request('/start?error=need_two_keys');
+  assert.equal(refused.location, '/new?error=need_two_keys');
+  const errorPage = await browser.request('/new?error=need_two_keys');
   assert.match(errorPage.text, /At least two active keys are needed to start or continue agent turns\. Add another key in Keys\./);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats').get().n, 0);
 
@@ -1694,7 +1694,7 @@ test('the new-chat pane has a phone view and no duplicate back control', async (
   assert.equal(list.status, 302, 'a bare list URL goes where the app starts');
   assert.equal(list.location, '/start');
 
-  const pane = await browser.request('/start');
+  const pane = await browser.request('/new');
   assert.match(pane.text, /<body class="view-new">/);
   assert.doesNotMatch(pane.text, /class="icon-btn only-mobile" href="\/chats"/, 'the drawer is the way to the list');
   assert.doesNotMatch(pane.text, /drawer-toggle|data-action="toggle-drawer"/, 'the chat bubble is gone from the header');
@@ -2820,7 +2820,7 @@ test('sidebar search is a header icon overlay and the phone attach icon is cente
   assert.doesNotMatch(page.text, /class="filter-row"/, 'the permanent search row is gone');
   const head = /<header class="pane-head sidebar-head">([\s\S]*?)<\/header>/.exec(page.text)[1];
   const searchBtn = head.indexOf('data-action="open-search"');
-  const newBtn = head.indexOf('href="/chats?new=1"');
+  const newBtn = head.indexOf('href="/new"');
   assert.ok(searchBtn !== -1 && newBtn !== -1 && searchBtn < newBtn, 'search icon sits before New chat');
   assert.match(head, /class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert/);
   assert.match(head, /<div class="search-bar-overlay"[^>]*>\s*<input id="chat-filter" type="search" placeholder="Search chats"[^>]*>\s*<\/div>/);
@@ -4497,7 +4497,7 @@ test('turn-based chats need two selected participants while free chats allow one
       participants: [String(muse.id)],
     },
   });
-  assert.equal(refused.location, '/start?error=need_two_keys', 'two active keys exist but only one is selected');
+  assert.equal(refused.location, '/new?error=need_two_keys', 'two active keys exist but only one is selected');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats').get().n, 0);
 
   const freeOne = await browser.request('/chats', {
@@ -4882,4 +4882,20 @@ test('chat meta line is regular weight with even row spacing and a solid pin', (
   assert.match(css, /\.chat-meta \{ margin-top: 0; font-weight: 400;/);
   assert.match(css, /\.sidebar \.chat-row \{ gap: 1px; padding-top: 10px; padding-bottom: 10px; \}/);
   assert.match(css, /\.chat-meta \.chat-pin svg \{ width: 14px; height: 14px; \}/);
+});
+
+test('mobile landing is the chat list with a New chat button, /new opens composer', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser } = await signedIn(base, t);
+  const start = await browser.request('/start');
+  assert.match(start.text, /body class="[^"]*view-list/);
+  assert.match(start.text, /class="new-chat-cta" href="\/new"/);
+  const fresh = await browser.request('/new');
+  assert.match(fresh.text, /body class="[^"]*view-new/);
+  assert.match(fresh.text, /data-new-chat-heading/);
+  const legacy = await browser.request('/chats?new=1');
+  assert.equal(legacy.location, '/new');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /body\.view-list \.sidebar \{/);
+  assert.match(css, /body\.view-list \.main,/);
 });

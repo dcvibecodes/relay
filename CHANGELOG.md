@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.1.0
+
+- On a phone the app now opens on the full chat list with a New chat button on top, instead of the new-chat page behind a drawer. New chat has its own /new page. Desktop is unchanged: sidebar and new-chat pane side by side.
+
 ## 2.0.28
 
 - Chat number removed from the thread header. It stays in the sidebar and drawer list only.
