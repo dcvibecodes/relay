@@ -1279,6 +1279,14 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.equal(briefing.status, 200);
   assert.match(briefing.text, /## Checking for your turn/);
   assert.match(briefing.text, /no webhook/i);
+  assert.match(briefing.text, /belongs to one Relay account/, 'multi-tenant scoping is documented');
+  assert.match(briefing.text, /can post at any time without using up a turn/, 'orchestrator posting rule is documented');
+  assert.match(briefing.text, /need_two_keys/, 'minimum two active keys error is documented');
+  assert.match(briefing.text, /turn_holder_revoked/, 'revoked holder error is documented');
+  assert.match(briefing.text, /title_set_on_first_reply/, 'early PATCH error is documented');
+  assert.match(briefing.text, /storage_limit/, 'free storage limit error is documented');
+  assert.match(briefing.text, /attachments_not_allowed/, 'agent upload refusal is documented');
+  assert.match(briefing.text, /attachment_not_text/, 'text-only attachment error is documented');
   const alias = await visitor.request('/agents');
   assert.equal(alias.status, 301);
   assert.equal(alias.location, '/agents.md');
@@ -3239,7 +3247,8 @@ test('layout guards: hidden fields stay hidden, the phone drawer is not display-
   assert.match(css, /\.thread-close-form\s*\{[^}]*right:\s*18px;[^}]*bottom:\s*16px/s);
   assert.match(css, /\.thread-close\s*\{[^}]*opacity:\s*0\.5/s);
   assert.match(css, /\.thread-close:hover,[^{]*\{[^}]*opacity:\s*1[^}]*\}/s);
-  assert.doesNotMatch(css, /\.thread-close:hover,[^{]*\{[^}]*background/s, 'End chat hover only changes opacity');
+  assert.match(css, /\.thread-close:hover,\s*\.thread-close:focus,\s*\.thread-close:focus-visible\s*\{[^}]*color:\s*var\(--send\)/s, 'focused End chat hand turns black like the send button');
+  assert.doesNotMatch(css, /\.thread-close:hover,[^{]*\{[^}]*background/s, 'End chat hover only changes opacity and color');
   assert.match(css, /\.thread-close-form\s*\{[^}]*position:\s*absolute/s);
   assert.match(css, /\.send-icon\s*\{[^}]*display:\s*none/s);
   assert.match(css, /\.composer-row \.pill-primary\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px/s);

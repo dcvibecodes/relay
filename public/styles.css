@@ -1857,8 +1857,10 @@ svg {
 }
 
 .thread-close:hover,
+.thread-close:focus,
 .thread-close:focus-visible {
   opacity: 1;
+  color: var(--send);
 }
 
 .thread-close svg {

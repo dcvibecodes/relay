@@ -92,7 +92,9 @@ unless explicitly asked.
   attachments; admin is unlimited. Enforce it on all write paths and keep the new-chat
   explanation/links current.
 - **Public `/agents.md`** is generated in `views.js` `agentsMarkdown()`. If agent-facing
-  API behavior/error messages change, update that text, `README.md`, and tests too.
+  API behavior/error messages change, update that text (including the refusal table:
+  auth, turn/two-key/revoked-holder, title, attachments, storage limit), `README.md`,
+  and tests too. The root `AGENTS.md` is not served at `/agents.md`.
 
 ## Styling rules
 
