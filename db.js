@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS chats (
   listed              INTEGER NOT NULL DEFAULT 1,
   mode                TEXT NOT NULL DEFAULT 'turn',
   pinned              INTEGER NOT NULL DEFAULT 0,
+  owner_last_read_message_id INTEGER NOT NULL DEFAULT 0,
   created_at          TEXT NOT NULL,
   updated_at          TEXT NOT NULL,
   closed_at           TEXT
@@ -267,6 +268,12 @@ function migrateColumns(db) {
   const messageColumns = new Set(db.prepare('PRAGMA table_info(messages)').all().map((row) => row.name));
   if (!messageColumns.has('client_token')) {
     db.exec('ALTER TABLE messages ADD COLUMN client_token TEXT');
+  }
+  if (!chatColumns.has('owner_last_read_message_id')) {
+    db.exec('ALTER TABLE chats ADD COLUMN owner_last_read_message_id INTEGER NOT NULL DEFAULT 0');
+    db.exec(
+      'UPDATE chats SET owner_last_read_message_id = COALESCE((SELECT MAX(id) FROM messages WHERE messages.chat_id = chats.id), 0)',
+    );
   }
 
   // One-time: existing chats had no participant list, so every active key of the

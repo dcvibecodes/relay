@@ -34,6 +34,9 @@
   var shareSheetOpen = false;
   var shareSheetKeepOpen = false;
   var attachPickerGuardUntil = 0;
+  var expandedMessageIds = {};
+  var messageCollapseBound = false;
+  var messageCollapseResizeTimer = null;
   function attachStorageKey() { return 'relay-attach:' + location.pathname; }
   function saveStagedAttachment(data) {
     try { window.sessionStorage.setItem(attachStorageKey(), JSON.stringify(data)); } catch (e) {}
@@ -699,6 +702,7 @@
           /* private mode: keeps working for this page only */
         }
         sync();
+        setupMessageCollapse();
       });
     });
     sync();
@@ -1840,6 +1844,67 @@
     return output;
   }
 
+  function setupMessageCollapse() {
+    document.querySelectorAll('.msg[data-collapsible]').forEach(function (message) {
+      var body = message.querySelector('.msg-body');
+      var toggle = message.querySelector('[data-msg-toggle]');
+      if (!body || !toggle) return;
+      var key = message.getAttribute('data-message-id') || '';
+      var wasExpanded = Boolean(key && expandedMessageIds[key]);
+      message.classList.remove('is-expanded');
+      message.classList.add('is-collapsible', 'is-collapsed');
+      var overflows = body.scrollHeight > body.clientHeight + 1;
+      if (!overflows) {
+        message.classList.remove('is-collapsible', 'is-collapsed');
+        toggle.hidden = true;
+        toggle.textContent = 'See more';
+        toggle.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      toggle.hidden = false;
+      if (wasExpanded) {
+        message.classList.remove('is-collapsed');
+        message.classList.add('is-expanded');
+        toggle.textContent = 'See less';
+        toggle.setAttribute('aria-expanded', 'true');
+      } else {
+        toggle.textContent = 'See more';
+        toggle.setAttribute('aria-expanded', 'false');
+      }
+    });
+    if (messageCollapseBound) return;
+    messageCollapseBound = true;
+    document.addEventListener('click', function (event) {
+      var button = event.target && event.target.closest ? event.target.closest('[data-msg-toggle]') : null;
+      if (!button || button.hidden) return;
+      var message = button.closest('.msg[data-collapsible]');
+      if (!message) return;
+      event.preventDefault();
+      var key = message.getAttribute('data-message-id') || '';
+      var expand = !message.classList.contains('is-expanded');
+      if (expand) {
+        if (key) expandedMessageIds[key] = true;
+        message.classList.remove('is-collapsed');
+        message.classList.add('is-expanded');
+        button.textContent = 'See less';
+        button.setAttribute('aria-expanded', 'true');
+      } else {
+        delete expandedMessageIds[key];
+        message.classList.remove('is-expanded');
+        message.classList.add('is-collapsed');
+        button.textContent = 'See more';
+        button.setAttribute('aria-expanded', 'false');
+      }
+    });
+    window.addEventListener('resize', function () {
+      if (messageCollapseResizeTimer) window.clearTimeout(messageCollapseResizeTimer);
+      messageCollapseResizeTimer = window.setTimeout(function () {
+        messageCollapseResizeTimer = null;
+        setupMessageCollapse();
+      }, 120);
+    });
+  }
+
   function setupNotifications() {
     var card = document.querySelector('[data-notifications]');
     if (!card) return;
@@ -2040,6 +2105,7 @@
     setupParticipantSelectAll();
     setupChatOptions();
     setupRetention();
+    setupMessageCollapse();
     setupFocus();
     setupSearch();
     setupSearchLanding();

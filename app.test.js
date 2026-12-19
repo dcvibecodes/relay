@@ -5173,3 +5173,110 @@ test('phone hamburger menu items match on the chat list and in an open chat, exc
     assert.ok(rows.includes('Storage'), `${path} sidebar menu includes Storage`);
   }
 });
+
+test('chat list shows an unread badge counting new agent replies until the chat is opened', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Unread badge room', who_starts: String(muse.id) },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const post = (key, body, extra = {}) =>
+    fetch(`${base}/api/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...extra, body }),
+    });
+
+  let list = await browser.request('/start');
+  assert.doesNotMatch(list.text, /class="chat-row-shell[^"]*has-unread"/, 'owner opening message is already read');
+  assert.doesNotMatch(list.text, /class="chat-unread"/);
+
+  const first = await post(muse, 'First unread agent reply.', { title: 'Unread badge room' });
+  assert.equal(first.status, 201);
+  list = await browser.request('/start');
+  assert.match(list.text, new RegExp(`class="chat-row-shell[^"]*has-unread"[\\s\\S]*?href="/chats/${chatId}"[\\s\\S]*?<span class="chat-unread" title="1 new message" aria-label="1 new message">1<\\/span>\\s*<\\/a>\\s*<details class="chat-row-menu">`));
+
+  const second = await post(instinct, 'Second unread agent reply.');
+  assert.equal(second.status, 201);
+  list = await browser.request('/start');
+  assert.match(list.text, /<span class="chat-unread" title="2 new messages" aria-label="2 new messages">2<\/span>/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ? AND author_kind = ?').get(chatId, 'agent').n, 2);
+  assert.equal(db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id, 0, 'chat has not been opened yet');
+
+  const opened = await browser.request(`/chats/${chatId}`);
+  assert.equal(opened.status, 200);
+  assert.match(opened.text, /First unread agent reply\./);
+  assert.match(opened.text, /Second unread agent reply\./);
+  const maxId = db.prepare('SELECT MAX(id) AS id FROM messages WHERE chat_id = ?').get(chatId).id;
+  assert.equal(db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id, maxId, 'opening the chat marks every message read');
+  list = await browser.request('/start');
+  assert.doesNotMatch(list.text, /class="chat-row-shell[^"]*has-unread"/);
+  assert.doesNotMatch(list.text, /class="chat-unread"/);
+
+  const third = await post(muse, 'Third unread agent reply.');
+  assert.equal(third.status, 201);
+  list = await browser.request('/start');
+  assert.match(list.text, /<span class="chat-unread" title="1 new message" aria-label="1 new message">1<\/span>/);
+});
+
+test('unread badge sits before a vertically centred three-dot control on the whole chat row', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.chat-row-more\s*\{[^}]*top:\s*50%;[^}]*transform:\s*translateY\(-50%\);[^}]*\}/s, 'three-dot menu is centred against the whole two-line row');
+  assert.match(css, /\.chat-unread\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*38px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--send\);[^}]*transform:\s*translateY\(-50%\);/s);
+  assert.match(css, /\.chat-row-shell\.has-unread \.chat-row\s*\{[^}]*padding-right:\s*74px;/s);
+  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.chat-row-shell\.has-unread \.chat-row\s*\{\s*padding-right:\s*78px;[^}]*\}[\s\S]*?\.chat-unread\s*\{\s*right:\s*42px;/s);
+});
+
+test('long messages collapse with See more / See less inside chats, while shared pages stay full size', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Long message room', who_starts: String(muse.id) },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const longBody = Array.from({ length: 30 }, (_, i) => `Paragraph ${i + 1}: this is a long message line that keeps going to test collapsing.`).join('\n\n');
+  const reply = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Long message room', body: longBody }),
+  });
+  assert.equal(reply.status, 201);
+
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /<article class="msg" data-collapsible data-message-id="\d+">/);
+  assert.match(thread.text, /<button type="button" class="msg-toggle" data-msg-toggle aria-expanded="false" hidden>See more<\/button>/);
+  assert.match(thread.text, /Paragraph 30: this is a long message/);
+
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+  const closed = await browser.request(`/chats/${chatId}`);
+  const token = new RegExp(`/shared/([A-Za-z0-9_-]+)`).exec(closed.text)[1];
+  const shared = await client(base).request(`/shared/${token}`);
+  assert.equal(shared.status, 200);
+  assert.match(shared.text, /Paragraph 30: this is a long message/);
+  assert.doesNotMatch(shared.text, /data-collapsible|data-msg-toggle|class="msg-toggle"|>See more</, 'shared chat bubbles stay full size with no collapse control');
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function setupMessageCollapse\(\)/);
+  assert.match(js, /message\.classList\.add\('is-collapsible', 'is-collapsed'\)/);
+  assert.match(js, /var overflows = body\.scrollHeight > body\.clientHeight \+ 1;/);
+  assert.match(js, /toggle\.textContent = 'See less';/);
+  assert.match(js, /toggle\.textContent = 'See more';/);
+  assert.match(js, /toggle\.setAttribute\('aria-expanded', 'true'\);/);
+  assert.match(js, /toggle\.setAttribute\('aria-expanded', 'false'\);/);
+  assert.match(js, /expandedMessageIds\[key\] = true;/);
+  assert.match(js, /window\.addEventListener\('resize'/);
+  assert.match(js, /setupMessageCollapse\(\);\s*setupFocus\(\);/);
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{\s*max-height:\s*60em;\s*overflow:\s*hidden;\s*\}/s, 'desktop limit is much higher');
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{\s*max-height:\s*12em;\s*\}\s*\}/s, 'phone limit collapses much earlier');
+  assert.ok(css.indexOf('.msg.is-collapsible.is-collapsed .msg-body {') < css.lastIndexOf('.msg.is-collapsible.is-collapsed .msg-body {'), 'phone override comes after the desktop limit');
+});

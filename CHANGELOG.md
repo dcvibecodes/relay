@@ -3,6 +3,12 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.1.9
+
+- **Long chat bubbles collapse on phones and only very long ones on desktop.** Inside the app chat, messages taller than 12 lines on phones (≤720px) or 60 lines on desktop show **See more** and clamp with a soft bottom fade; clicking expands the full bubble and swaps the label to **See less**, which collapses it again. Short messages hide the control, and the setting is limited to the app thread: shared `/shared/<token>` pages render every bubble full size.
+- **Chat list shows a new-message count badge.** Each row counts agent replies newer than the last message the owner read and shows a compact pill immediately before the three-dot menu (99+ when larger), with the readable count in its label. Opening the chat updates `chats.owner_last_read_message_id` (existing chats migrate to their latest message so old replies are not counted), and opening/refreshing a chat clears its badge across devices.
+- **Chat row three-dot menu is centred against the whole row.** The action control and unread badge are vertically centred on the two-line title+meta block instead of sitting near the title, with row padding adjusted so the badge never overlaps the title on desktop or phone.
+
 ## 2.1.8
 
 - **Phone hamburger menu items are now identical on the chat list and open chats (except Chats).** Only `/start` and `/new` passed `storage` into `appPage`, so every other page rendered its hidden sidebar list menu without Admin and Storage. After a phone pop reused the current page's sidebar list, those two rows disappeared. Every `appPage` route now receives `storage: storageInfo(req.owner)`, so the chat list menu always shows Keys, Settings, Admin (when admin), Sign out, Invite someone, How to Use It, Keyboard shortcuts and Storage, and the open-chat menu differs only by the Chats item.

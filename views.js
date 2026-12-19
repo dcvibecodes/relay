@@ -179,10 +179,14 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '', re
       .map((chat) => {
         const selected = chat.id === activeId;
         const searchText = chat.last_body ? `${chat.last_author}: ${preview(chat.last_body)}` : '';
-        return `<div class="chat-row-shell${selected ? ' is-selected' : ''}" data-search="${esc(searchText)}">
+        const unread = Math.max(0, Number(chat.unread_count) || 0);
+        const unreadText = unread > 99 ? '99+' : String(unread);
+        const unreadLabel = `${unreadText} new message${unread === 1 ? '' : 's'}`;
+        return `<div class="chat-row-shell${selected ? ' is-selected' : ''}${unread > 0 ? ' has-unread' : ''}" data-search="${esc(searchText)}">
           <a class="chat-row${selected ? ' is-selected' : ''}" href="/chats/${chat.id}">
             <span class="chat-title">${esc(chat.title)}</span>
             <span class="chat-meta"><span class="chat-id">#${chat.id}</span><time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}</span>
+            ${unread > 0 ? `<span class="chat-unread" title="${esc(unreadLabel)}" aria-label="${esc(unreadLabel)}">${esc(unreadText)}</span>` : ''}
           </a>
           <details class="chat-row-menu">
             <summary class="chat-row-more" aria-label="Actions for ${esc(chat.title)}" title="Chat actions">${icon('more')}</summary>
@@ -306,7 +310,7 @@ function attachmentChips(message, chatId, links) {
   return `<div class="msg-attachments">${items}</div>`;
 }
 
-function messageList({ messages, ownerName = '', afterFirst = '', chatId = null, csrf = '', allowOwnerDelete = false, attachmentLinks = false }) {
+function messageList({ messages, ownerName = '', afterFirst = '', chatId = null, csrf = '', allowOwnerDelete = false, attachmentLinks = false, collapsible = false }) {
   if (messages.length === 0) return '';
   return messages
     .map((message, index) => {
@@ -321,7 +325,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
               <button class="msg-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
             </form>`
           : '';
-      const card = `<article class="msg${mine ? ' is-mine' : ''}">
+      const card = `<article class="msg${mine ? ' is-mine' : ''}"${collapsible ? ` data-collapsible data-message-id="${esc(String(message.id ?? index))}"` : ''}>
         <header class="msg-head">
           <span class="msg-author">${esc(name)}</span>
           <span class="msg-dot">·</span>
@@ -329,6 +333,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
           ${deleteForm}
         </header>
         <div class="msg-body">${renderBody(message.body)}</div>
+        ${collapsible ? '<button type="button" class="msg-toggle" data-msg-toggle aria-expanded="false" hidden>See more</button>' : ''}
         ${attachmentChips(message, chatId, attachmentLinks && Boolean(chatId))}
       </article>`;
       return card + (index === 0 ? afterFirst : '');
@@ -537,7 +542,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   return `<main class="main${closeForm ? ' has-thread-close' : ''}">
     ${threadHead({ title: chat.title, count: messages.length, chat, csrf, storage })}
     <div class="thread-shell">
-      <div class="thread">${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true })}${pendingAttachmentArea()}</div>
+      <div class="thread">${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true, collapsible: true })}${pendingAttachmentArea()}</div>
       ${closeForm}
       <button type="button" class="pill pill-quiet jump-latest" data-jump-latest hidden>${icon('chevron')}<span>Jump to latest</span></button>
     </div>

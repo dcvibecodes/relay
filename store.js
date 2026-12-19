@@ -17,6 +17,9 @@ function createStore(db) {
            END AS last_author,
            m.body AS last_body, m.created_at AS last_at,
            (SELECT COUNT(*) FROM messages WHERE chat_id = c.id AND owner_id = c.owner_id) AS message_count,
+           (SELECT COUNT(*) FROM messages AS unread
+             WHERE unread.chat_id = c.id AND unread.owner_id = c.owner_id
+               AND unread.author_kind = 'agent' AND unread.id > c.owner_last_read_message_id) AS unread_count,
            s.token AS share_token
     FROM chats c
     LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE chat_id = c.id AND owner_id = c.owner_id)
@@ -117,6 +120,15 @@ function createStore(db) {
       WHERE c.status = 'closed' AND o.is_admin = 1 AND c.listed = 1
       ORDER BY s.created_at DESC, c.id DESC`),
     getChat: db.prepare('SELECT * FROM chats WHERE id = ? AND owner_id = ?'),
+    markChatRead: db.prepare(`
+      UPDATE chats
+      SET owner_last_read_message_id = (
+        SELECT COALESCE(MAX(id), 0) FROM messages WHERE chat_id = chats.id AND owner_id = chats.owner_id
+      )
+      WHERE id = ? AND owner_id = ?
+        AND owner_last_read_message_id < (
+          SELECT COALESCE(MAX(id), 0) FROM messages WHERE chat_id = chats.id AND owner_id = chats.owner_id
+        )`),
     getChatForParticipant: db.prepare(`
       SELECT c.* FROM chats c
       WHERE c.id = ? AND c.owner_id = ?
@@ -313,6 +325,7 @@ function createStore(db) {
     listChats: (ownerId) => q.listChats.all(ownerId),
     listChatsForKey: (ownerId, keyId) => q.listChatsForKey.all(ownerId, keyId),
     getChat: (ownerId, id) => q.getChat.get(id, ownerId) || null,
+    markChatRead: (ownerId, chatId) => q.markChatRead.run(chatId, ownerId).changes > 0,
     getChatForParticipant: (ownerId, id, keyId) => q.getChatForParticipant.get(id, ownerId, keyId) || null,
     listChatParticipantKeys: (ownerId, chatId) => q.listChatParticipantKeys.all(ownerId, chatId),
     createChat: ({ ownerId, title, turnKeyId, mode = 'turn', participantKeyIds = [] }) => {

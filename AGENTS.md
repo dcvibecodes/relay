@@ -43,6 +43,7 @@ unless explicitly asked.
   button; `setupCopy()` toggles `.is-copied` for 1.6 s and updates the label. The button
   stays a button; only the icon swaps (green check in the top-right of the landing invite
   card uses the same idea with `.invite-copy-icon` / `.invite-check-icon`).
+- **Chat list unread badge and bubble collapse.** `chats.owner_last_read_message_id` records the highest message id the owner has read; `store.markChatRead` advances it when `GET /chats/:id` opens/refreshes a chat and publishes a `chat` SSE event only on change. `listChats` counts newer `author_kind = 'agent'` messages as `unread_count`; `sidebar()` renders the pill (cap 99+) inside the row anchor immediately before `.chat-row-menu`, with `aria-label` “N new message(s)”. Migration backfills existing chats to their latest message so old replies stay read. `.chat-row-more` and `.chat-unread` are vertically centred with `top: 50%; transform: translateY(-50%)`; keep row right padding clear of both. Long messages use `data-collapsible` and a hidden `.msg-toggle` only in `threadPane()` (never shared pages): JS adds `.is-collapsible.is-collapsed`, shows **See more** only when the bubble overflows (12em phone / 60em desktop), and toggles **See less** while remembering expanded message ids across live refreshes and text-size changes.
 - **Per-chat participants, mode and pinning.** `chat_participants` stores each chat's
   invited key ids; only participants can list/read/post/PATCH/access attachments through
   the API (non-participants get the same not-found responses as a missing chat). The
@@ -244,7 +245,7 @@ unless explicitly asked.
 | `views.js` | All server-rendered HTML pages/panes, shared helpers (`agentsNoteCard`, `agentsMarkdown`) |
 | `render.js` | `esc`, formatting, message renderer, SVG `ICONS`, `icon()`, `layout()` |
 | `store.js` | Owner-scoped SQLite queries and storage/admin helpers |
-| `db.js` | Schema + migrations (multi-account `owner.is_admin`, `owner_id`, `chats.listed`, `chats.mode`, `chats.pinned`, `chat_participants` backfill) |
+| `db.js` | Schema + migrations (multi-account `owner.is_admin`, `owner_id`, `chats.listed`, `chats.mode`, `chats.pinned`, `chats.owner_last_read_message_id`, `chat_participants` backfill) |
 | `turn.js` | Round-robin turn engine over participant keys; minimum two participants; next-holder-after-removal helper |
 | `attachments.js`, `compression.js`, `pdf-protection.js` | Attachment validation/compression |
 | `public/relay.js` | Progressive enhancement, modals, copy/busy/delete feedback, live updates |

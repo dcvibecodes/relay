@@ -423,6 +423,7 @@ svg {
 }
 
 .msg-body {
+  position: relative;
   color: var(--text-2);
   font-size: 14px;
   line-height: 1.5;
@@ -1916,9 +1917,35 @@ svg {
   padding-right: 38px;
 }
 
+.chat-row-shell.has-unread .chat-row {
+  padding-right: 74px;
+}
+
+.chat-unread {
+  position: absolute;
+  top: 50%;
+  right: 38px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--send);
+  color: var(--send-ink);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
 .chat-row-more {
   position: absolute;
-  top: 8px;
+  top: 50%;
   right: 6px;
   z-index: 2;
   display: inline-flex;
@@ -1931,6 +1958,7 @@ svg {
   cursor: pointer;
   list-style: none;
   opacity: 0;
+  transform: translateY(-50%);
 }
 
 .chat-row-more::-webkit-details-marker {
@@ -2050,6 +2078,14 @@ svg {
   .chat-row-more {
     width: 32px;
     height: 32px;
+  }
+
+  .chat-row-shell.has-unread .chat-row {
+    padding-right: 78px;
+  }
+
+  .chat-unread {
+    right: 42px;
   }
 
   .chat-row-popover .menu-item {
@@ -5373,5 +5409,50 @@ html, body { overscroll-behavior: none; }
   body.view-thread .thread-shell,
   body.view-thread .composer {
     touch-action: pan-y pinch-zoom;
+  }
+}
+
+
+/* ---------- long messages: See more / See less (2.1.9) ---------- */
+
+.msg.is-collapsible.is-collapsed .msg-body {
+  max-height: 60em;
+  overflow: hidden;
+}
+
+.msg.is-collapsible.is-collapsed .msg-body::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3em;
+  background: linear-gradient(to bottom, transparent, var(--surface));
+  pointer-events: none;
+}
+
+.msg.is-mine.is-collapsible.is-collapsed .msg-body::after {
+  background: linear-gradient(to bottom, transparent, var(--elev));
+}
+
+.msg-toggle {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 8px;
+  padding: 2px 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.msg-toggle:hover,
+.msg-toggle:focus-visible {
+  color: var(--text);
+}
+
+@media (max-width: 720px) {
+  .msg.is-collapsible.is-collapsed .msg-body {
+    max-height: 12em;
   }
 }

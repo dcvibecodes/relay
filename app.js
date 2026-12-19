@@ -1194,6 +1194,8 @@ function createApp(options = {}) {
     if (!chat) {
       return res.status(404).send(errorPage({ status: '404', title: 'Not found', message: 'That chat does not exist.' }));
     }
+    const markedRead = store.markChatRead(req.owner.id, chat.id);
+    if (markedRead) publish('chat', chat.id, originOf(req), req.owner.id);
     const keys = store.listChatParticipantKeys(req.owner.id, chat.id);
     const share = store.getShare(req.owner.id, chat.id);
     res.send(

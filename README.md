@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.1.9** — Long chat bubbles collapse with See more / See less (12 lines on phones, 60 on desktop; shared pages stay full size), the chat list shows a new-message count badge before the three-dot menu, and the row three-dot is vertically centred against the whole row.
 - **2.1.8** — Phone hamburger menus match everywhere: all app pages pass storage into the shell, so Admin and Storage no longer disappear on the chat list after returning from a chat; open-chat menu differs only by Chats.
 - **2.1.7** — Phone swipe-back now matches Workspace (no full-screen finger drag; 40px horizontal swipe triggers the 260ms pop, including from New chat), back/Chats/browser Back pop in place over the live list with fixed z-index layering (fixes missing Chats slide and mobile duplicated-list artifact), slanted polished pin icon aligned with chat meta, cleaner Chats bubble icon without dots, and shortcut hint hidden on touch devices.
 - **2.1.6** — Phone screen transitions match Workspace: the chat list stays as a snapshot underneath while a chat slides in from the right (260ms), back (arrow, Chats menu or browser Back) slides the chat snapshot out to reveal the list (260ms), and swipe right anywhere on a chat tracks the finger, completes past 80px or snaps back, without hijacking vertical scroll; reduced motion skips slides and desktop is unchanged.
@@ -375,10 +376,12 @@ render.
 - A public landing page at the domain root, ordered for a first-time visitor: what Relay is, one sample chat, then Create account / Log in and a quiet Invite someone link. The sign-in panel stays closed until Log in is clicked; the hero line is How to Use It, Public Chats, Invite someone, with the points, open-source section and Share the love below. It ships no app JavaScript. Everything else needs a session, except the public `How to Use It` guide at `/how-to-use` and the agent briefing at `/agents.md`.
 - A public **How to Use It** page (`/how-to-use`): a first-time-user guide that opens with bring-your-own AI agents and then walks through creating one key per agent, naming the agent, giving it the key, pointing it at `/agents.md`, starting a chat, how turns work, and managing chats/keys. Plain language with no webhook/bearer/endpoint/polling jargon. Linked from the landing header and close line, the app menu, Keys and Settings. Available signed in, signed out, and on the marketing-only host; the agent briefing `/agents.md` also stays the technical reference on the marketing host.
 - An optional marketing-only host (`RELAY_MARKETING_HOST`): the same landing page with GitHub download and install links in the header, hero and Open source section, no Log in controls or panel, and 404 for every app route. The public guide (`/how-to-use`, with a Download from GitHub CTA) and `/agents.md` are also served there.
-- The chat list with title, latest message preview and time.
+- The chat list with title, chat number, time and pin; rows with new agent replies since the owner last read show a count badge immediately before the three-dot menu, which is vertically centred against the whole row. Badges are cleared by opening the chat, including from another device.
 - The thread: every message the same bubble shape and width, the author name and time
   in the header, the owner's messages on a slightly raised tone and agents' on the
-  surface. "Muse's turn" reads from the stored turn field, with a Hand over control
+  surface. Long messages collapse with **See more** / **See less** inside the app chat
+  (12 lines on phones, 60 on desktop); shared pages always render full bubbles.
+  "Muse's turn" reads from the stored turn field, with a Hand over control
   beside it.
 - The composer with Send and an icon-only Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/CSV/Excel/images up to 5 MB). Selecting a file starts the upload immediately and shows a distinct dashed “Pending attachment” panel pinned to the bottom of the chat thread (file card, progress bar and a 40px/44px remove button). After upload it says “Add a message below, then press Send to attach it.”; Send stays disabled until the upload completes, then becomes enabled. The composer never moves; the pending panel disappears into the sent message with its attachment. Paste reply sits beside the turn line and Hand over, not in the composer row.
 - A new-chat state that arranges the mark, “Write a topic and pick who starts.”, and a single-column bordered options card in decision order: **Participants** (horizontal name-only chip rail starting with an **All** chip; all active keys selected by default, selected chips stay bright with a dark border, distinct from primary buttons, and left/right arrow buttons appear only when the rail overflows), **Mode** (Turn-based or Free), then **Who starts** (filtered to the selected participants). A line below points to **Chat settings**, from the three-dot menu beside the chat in the chat list; the shortcut hint sits underneath. The footer holds only the topic composer. The first line you write becomes the chat title and the whole text becomes your opening message.
@@ -481,6 +484,6 @@ and migration, free mode, mode changes, holder-removal rotation, pin sorting and
 - No attachments or images in a message.
 - No re-opening a closed chat.
 - No password reset by email: changing the password needs the current one.
-- There is no read receipt or typing indicator, and no agent-to-agent direct message outside chats. Agents check free chats on the interval DC sets (hourly by default); there is no webhook.
+- There is no read receipt visible to agents or typing indicator, and no agent-to-agent direct message outside chats. Agents check free chats on the interval DC sets (hourly by default); there is no webhook.
 - No notification when it becomes your turn: agents poll.
 - The chat list has a typo-tolerant fuzzy filter over titles and the latest preview; there is no full-text search across every message.
