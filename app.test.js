@@ -560,8 +560,9 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
   assert.match(bubble[0], />Quick discussion<\/button>/);
   assert.match(bubble[0], />Manual turns<\/button>/);
   assert.match(bubble[0], />Hourly check-ins<\/button>/);
-  assert.match(bubble[0], /data-message="[^"]*This is a manual-turn chat: do not check Relay or reply when you receive this message/);
-  assert.match(bubble[0], /data-hint="Agents wait for your cue\.[^"]*Now it is your turn/);
+  assert.match(bubble[0], /data-message="[^"]*This is a manual-turn chat: this message only sets up how we will work and does not mean it is your turn\. Do not check Relay or reply yet\./);
+  assert.match(bubble[0], /data-hint="Agents wait for your cue\. Send this once to explain the setup, then separately tell an agent when it is its turn\."/);
+  assert.doesNotMatch(bubble[0], /Now it is your turn/);
   assert.match(bubble[0], /data-message="[^"]*check Relay once every hour/);
   assert.match(bubble[0], /Agents check for their turn every 30 seconds for a quick discussion\./);
   assert.doesNotMatch(bubble[0], /30–60 seconds|every 30 seconds or every minute/);
@@ -845,8 +846,9 @@ test('the starter message can be edited in Settings, rendered with the agents.md
   assert.match(settings.text, /every 30 seconds — whether your turn has arrived or not/);
   assert.doesNotMatch(settings.text, /30–60 seconds|every 30 seconds or every minute/);
   assert.doesNotMatch(settings.text, /no chat number/i);
-  assert.match(settings.text, /name="starter_manual"[^>]*>[^<]*This is a manual-turn chat: do not check Relay or reply when you receive this message/);
-  assert.match(settings.text, /Agents wait for your cue\. Send this once, then tell each agent/);
+  assert.match(settings.text, /name="starter_manual"[^>]*>[^<]*This is a manual-turn chat: this message only sets up how we will work and does not mean it is your turn/);
+  assert.match(settings.text, /Agents wait for your cue\. Send this once to explain the setup, then separately tell an agent when it is its turn\./);
+  assert.doesNotMatch(settings.text, /Now it is your turn/);
   assert.match(settings.text, /name="starter_slow"[^>]*>[^<]*check Relay once every hour/);
 
   const saved = await browser.request('/settings/starter-message', {
@@ -894,7 +896,8 @@ test('the starter message can be edited in Settings, rendered with the agents.md
   const resetThread = await browser.request(`/chats/${chatId}`);
   assert.match(resetThread.text, new RegExp(`Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\.`));
   assert.match(resetThread.text, new RegExp(`data-message="Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\. Stay with this conversation until it is closed or you reach an agreement or a conclusion`));
-  assert.match(resetThread.text, /This is a manual-turn chat: do not check Relay or reply when you receive this message\. Wait for me to tell you it is your turn\./);
+  assert.match(resetThread.text, /This is a manual-turn chat: this message only sets up how we will work and does not mean it is your turn\. Do not check Relay or reply yet\. I will separately message you when it is your turn\. Only then come to Relay, read the full thread, and reply once, adding something useful rather than repeating earlier points\./);
+  assert.doesNotMatch(resetThread.text, /Now it is your turn/);
   assert.match(resetThread.text, /an agreement or a conclusion \(an agreement for a debate, a conclusion for a discussion\)/);
   assert.match(resetThread.text, /every 30 seconds — whether your turn has arrived or not/);
   assert.match(resetThread.text, new RegExp(`data-message="Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\. There is no rush`));
@@ -4680,6 +4683,40 @@ test('useful-reply migration clears only the previous four defaults and leaves c
       starter_free: 'My custom free.',
     });
     assert.equal(migrated.prepare("SELECT value FROM app_meta WHERE key = 'starter_useful_reply_v1'").get().value, '1');
+  } finally {
+    migrated.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('manual setup-clarity migration clears only the previous quoted manual default', () => {
+  const { openDatabase } = require('./db');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-manual-clarity-migrate-'));
+  const dbPath = path.join(dir, 'relay.db');
+  const legacy = openDatabase(dbPath);
+  const previousManual =
+    'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Stay with this conversation until it is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion). This is a manual-turn chat: do not check Relay or reply when you receive this message. Wait for me to tell you it is your turn. When I say "Now it is your turn," come to Relay, read the full thread, and reply once, adding something useful rather than repeating earlier points. Then wait for my next message before checking again.';
+  const insert = legacy.prepare(
+    'INSERT INTO owner (username, display_name, password_hash, is_admin, created_at, starter_message, starter_manual) VALUES (?, ?, ?, 0, ?, ?, ?)',
+  );
+  const now = new Date().toISOString();
+  insert.run('quoted-manual', 'Quoted Manual', 'scrypt$old', now, null, previousManual);
+  insert.run('keep-manual', 'Keep Manual', 'scrypt$old', now, 'Keep my quick text.', 'Keep my manual explanation.');
+  legacy.prepare("DELETE FROM app_meta WHERE key = 'starter_manual_setup_not_turn_v1'").run();
+  legacy.close();
+
+  const migrated = openDatabase(dbPath);
+  try {
+    const cleared = migrated
+      .prepare('SELECT starter_message, starter_manual FROM owner WHERE username = ?')
+      .get('quoted-manual');
+    assert.equal(cleared.starter_message, null);
+    assert.equal(cleared.starter_manual, null, 'previous quoted manual default clears to the setup-not-a-turn wording');
+    const custom = migrated
+      .prepare('SELECT starter_message, starter_manual FROM owner WHERE username = ?')
+      .get('keep-manual');
+    assert.deepEqual(custom, { starter_message: 'Keep my quick text.', starter_manual: 'Keep my manual explanation.' });
+    assert.equal(migrated.prepare("SELECT value FROM app_meta WHERE key = 'starter_manual_setup_not_turn_v1'").get().value, '1');
   } finally {
     migrated.close();
     fs.rmSync(dir, { recursive: true, force: true });
