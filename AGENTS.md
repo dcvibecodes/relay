@@ -95,13 +95,17 @@ unless explicitly asked.
   opens the chat on click. Notify only on agent messages (API or pasted), never on owner
   messages or new-chat creation; keep the server async (`notifyOwner`) and remove
   subscriptions on 404/410.
-- **Pending uploads live in the chat area.** `pendingAttachmentArea()` renders a hidden
-  `.msg.msg-pending-attachment` inside `.thread` (never in the composer footer). Selecting
-  a file shows `You · Uploading… N%` with kind/name/size, progress bar and `.attach-clear`
-  (40px desktop, 44px phone; never shrink it), then `You · Ready to send` on staging.
+- **Pending uploads live in the chat area, distinct and bottom-pinned.**
+  `pendingAttachmentArea()` renders a hidden `<aside class="pending-upload">` (dashed
+  border, “Pending attachment” title; never a `.msg` bubble and never in the composer
+  footer) inside `.thread`. `.thread` is a flex column, the panel uses `margin-top:auto`
+  and open chats reduce `.thread.has-pending-attachment` bottom padding to 16px with
+  `margin-right` space beside the End chat hand. Selecting a file shows `Uploading… N%`
+  with kind/name/size, progress bar and `.attach-clear` (40px desktop, 44px phone; never
+  shrink it), then “Add a message below, then press Send to attach it.” on staging.
   `.thread-empty.has-pending-attachment` hides the empty state for new chats. The
   composer stays the same height throughout; cancelling aborts/discards the stage token
-  and hides the pending bubble; sending attaches the staged token to the real message.
+  and hides the pending panel; sending attaches the staged token to the real message.
 - **Traffic is aggregate only.** Read `docs/traffic-design-note.md` before changing
   counting. No raw IP/hash/cookie/UA/third-party analytics; one `traffic_daily` row per
   UTC day, bucket (`public`/`app`/`marketing`), normalised Referer host (`direct`,

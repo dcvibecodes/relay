@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.3.2 — 19 December 2026
+
+- **Pending attachment is now a distinct bottom-pinned panel, not a chat bubble.** `pendingAttachmentArea()` renders an `<aside class="pending-upload">` with a dashed border and “Pending attachment” heading inside `.thread`; `.thread` is a flex column and the panel uses `margin-top: auto`, so after upload it sits glued to the bottom above the composer instead of right under the last message. Open chats temporarily use 16px bottom padding and leave space beside the End chat hand while pending; the composer still never moves.
+- **Clearer pending wording.** The completed state no longer says “Ready to send”; it now reads “Add a message below, then press Send to attach it.” so it is clear the file is not already sent and must go with a message.
+
 ## 1.3.1 — 19 December 2026
 
 - **Fixed the Hand over busy label overlapping the agent name.** The busy-label helper was choosing the presence-dot `<span>` as its text target, so “Handing over…” was written inside the tiny dot and visually overlapped the name. `markButtonBusy` now ignores `.presence-dot` and updates the actual label span, keeping the dot and label separate while the handover form submits.

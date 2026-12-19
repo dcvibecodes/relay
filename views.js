@@ -330,13 +330,12 @@ function attachmentFormAttrs(chatId = '') {
 }
 
 function pendingAttachmentArea() {
-  return `<article class="msg is-mine msg-pending-attachment" data-attach-status hidden>
-    <header class="msg-head">
-      <span class="msg-author">You</span>
-      <span class="msg-dot">·</span>
+  return `<aside class="pending-upload" data-attach-status hidden aria-label="Pending attachment, not sent yet">
+    <div class="pending-upload-head">
+      <span class="pending-upload-title">Pending attachment</span>
       <span class="msg-pending-state" data-attach-state>Uploading…</span>
-    </header>
-    <div class="msg-attachments pending-attachment-row">
+    </div>
+    <div class="pending-upload-card">
       <div class="msg-attachment pending-attachment">
         <span class="msg-attachment-kind" data-attach-kind>File</span>
         <span class="msg-attachment-copy">
@@ -347,7 +346,7 @@ function pendingAttachmentArea() {
       </div>
     </div>
     <span class="attach-progress" data-attach-progress hidden aria-hidden="true"><span class="attach-progress-bar" data-attach-progress-bar></span></span>
-  </article>
+  </aside>
   <p class="attach-error attach-thread-error" data-attach-error hidden role="alert"></p>`;
 }
 

@@ -300,7 +300,7 @@
             if (name) name.textContent = data.filename || file.name;
             if (kindBox) kindBox.textContent = attachmentKindLabel(data.kind);
             if (metaBox) metaBox.textContent = attachmentSize(data.size);
-            if (stateBox) stateBox.textContent = 'Ready to send';
+            if (stateBox) stateBox.textContent = 'Add a message below, then press Send to attach it.';
             setAttaching(false);
             showError('');
             var thread = pendingThread();

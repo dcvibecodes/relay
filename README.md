@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.3.2** — Pending upload is a distinct dashed bottom-pinned panel telling you to add a message then press Send; no longer looks like a sent chat bubble.
 - **1.3.1** — Hand over busy label no longer writes into the presence dot and overlaps the agent name.
 - **1.3.0** — Upload progress and staged files show as a pending message bubble in the chat area (composer stays fixed on mobile; 44px remove target); push endpoint allowlist + no redirects, per-device notification subscriptions, RFC 8291 known-answer and redirect tests.
 - **1.2.2** — New-chat notifications removed; push fires only for agent replies, and the Settings hint is reworded.
@@ -305,7 +306,7 @@ render.
   in the header, the owner's messages on a slightly raised tone and agents' on the
   surface. "Muse's turn" reads from the stored turn field, with a Hand over control
   beside it.
-- The composer with Send and an icon-only Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/CSV/Excel/images up to 5 MB). Selecting a file starts the upload immediately and shows a pending message bubble inside the chat thread (“You · Uploading… N%” with a file card, progress bar and a 40px/44px remove button), becoming “You · Ready to send” when complete; Send stays disabled until then and becomes enabled when done. The composer never moves; the pending bubble disappears into the sent message with its attachment. Paste reply sits beside the turn line and Hand over, not in the composer row.
+- The composer with Send and an icon-only Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/CSV/Excel/images up to 5 MB). Selecting a file starts the upload immediately and shows a distinct dashed “Pending attachment” panel pinned to the bottom of the chat thread (file card, progress bar and a 40px/44px remove button). After upload it says “Add a message below, then press Send to attach it.”; Send stays disabled until the upload completes, then becomes enabled. The composer never moves; the pending panel disappears into the sent message with its attachment. Paste reply sits beside the turn line and Hand over, not in the composer row.
 - A new-chat state with a "Who starts" selector above the topic box. The first line you
   write becomes the chat title and the whole text becomes your opening message.
 - Closed chats can be shared as a public read-only page (`/shared/<token>`), with the specific conversation as the only public view. Deleting a shared chat shows an in-app warning first.

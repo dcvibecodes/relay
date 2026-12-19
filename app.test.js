@@ -2152,7 +2152,7 @@ test('pending upload preview sits in the chat area, not below the composer, with
   assert.doesNotMatch(composer, /data-attach-status|data-attach-progress|data-attach-error|data-action="clear-attachment"/, 'composer footer has no upload card that can push the composer');
   assert.match(
     page.text,
-    /<article class="msg is-mine msg-pending-attachment" data-attach-status hidden>\s*<header class="msg-head">\s*<span class="msg-author">You<\/span>\s*<span class="msg-dot">·<\/span>\s*<span class="msg-pending-state" data-attach-state>Uploading…<\/span>/,
+    /<aside class="pending-upload" data-attach-status hidden aria-label="Pending attachment, not sent yet">\s*<div class="pending-upload-head">\s*<span class="pending-upload-title">Pending attachment<\/span>\s*<span class="msg-pending-state" data-attach-state>Uploading…<\/span>/,
   );
   assert.match(page.text, /data-attach-kind>File<\/span>/);
   assert.match(page.text, /data-attach-name><\/span>/);
@@ -2173,14 +2173,18 @@ test('pending upload preview sits in the chat area, not below the composer, with
   assert.match(css, /\.attach-clear\s*\{[^}]*width:\s*40px;[^}]*height:\s*40px/s);
   assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.attach-clear\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px/s, 'cancel button gets a 44px touch target on phones');
   assert.match(css, /\.thread-empty\.has-pending-attachment \.empty-state\s*\{[^}]*display:\s*none/s);
-  assert.match(css, /\.msg-pending-attachment \.attach-progress\s*\{[^}]*display:\s*block;[^}]*width:\s*100%/s);
+  assert.match(css, /\.pending-upload \.attach-progress\s*\{[^}]*display:\s*block;[^}]*width:\s*100%/s);
+  assert.match(css, /\.thread\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column/s);
+  assert.match(css, /\.pending-upload\s*\{[^}]*margin-top:\s*auto;[^}]*border:\s*1px dashed var\(--line\)/s, 'pending upload is distinct and glued to the bottom');
+  assert.match(css, /\.main\.has-thread-close \.thread\.has-pending-attachment\s*\{[^}]*padding-bottom:\s*16px/s, 'pending upload sits at the bottom above the composer, not above the 96px hand reserve');
+  assert.match(css, /\.main\.has-thread-close \.thread\.has-pending-attachment \.pending-upload\s*\{[^}]*margin-right:\s*70px/s, 'pending upload leaves room beside the End chat hand');
   assert.doesNotMatch(css, /\.attach-status\s*\{/, 'old below-composer status strip is gone');
 
   const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /document\.querySelector\('\.thread'\)\s*\|\|\s*\(form\.closest && form\.closest\('\.composer'\)\)/);
   assert.match(relayJs, /thread\.classList\.add\('has-pending-attachment'\)/);
   assert.match(relayJs, /stateBox\.textContent = 'Uploading… '/);
-  assert.match(relayJs, /stateBox\.textContent = 'Ready to send'/);
+  assert.match(relayJs, /stateBox\.textContent = 'Add a message below, then press Send to attach it\.'/);
   assert.match(relayJs, /kindBox\.textContent = attachmentKindLabel\(data\.kind\)/);
 });
 
