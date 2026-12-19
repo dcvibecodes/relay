@@ -4710,3 +4710,77 @@ test('live refresh keeps unsaved new-chat participant choices, mode, who starts 
   assert.match(restore, /list\.scrollLeft = draft\.railScroll\[index\]/);
   assert.match(relayJs, /window\.addEventListener\('focus', function \(\) \{[\s\S]*?scheduleLiveRefresh\(0\)/, 'focus refresh still runs and must preserve the form state');
 });
+
+test('chat retention clears over-age chats, exempts pinned and public, warns on unpin', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const ownerId = db.prepare('SELECT id FROM owner').get().id;
+  const old = new Date(Date.now() - 40 * 86400000).toISOString();
+  const mk = (title, pinned, shared) => {
+    const info = db.prepare(
+      "INSERT INTO chats (owner_id, title, status, mode, pinned, created_at, updated_at) VALUES (?, ?, 'closed', 'turn', ?, ?, ?)",
+    ).run(ownerId, title, pinned, old, old);
+    const id = Number(info.lastInsertRowid);
+    if (shared) db.prepare('INSERT INTO chat_shares (chat_id, token, created_at) VALUES (?, ?, ?)').run(id, `tok-${id}`, old);
+    return id;
+  };
+  const plainOld = mk('Plain old', 0, false);
+  const pinnedOld = mk('Pinned old', 1, false);
+  const publicOld = mk('Public old', 0, true);
+  const fresh = mk('Fresh', 0, false);
+  db.prepare('UPDATE chats SET updated_at = ? WHERE id = ?').run(new Date().toISOString(), fresh);
+  const exists = (id) => Boolean(db.prepare('SELECT id FROM chats WHERE id = ?').get(id));
+
+  const settings = await browser.request('/settings');
+  assert.match(settings.text, /Chat retention/);
+  assert.match(settings.text, /Pinned chats and public chats are never cleared automatically/);
+  assert.match(settings.text, /value="30" data-overage="1"/);
+  assert.match(settings.text, /value="365"/);
+
+  // Shortening with over-age chats asks first, clears nothing yet.
+  const ask = await browser.request('/settings/retention', {
+    method: 'POST', form: { csrf, retention_days: '30' },
+  });
+  assert.equal(ask.location, '/settings?retention=30');
+  assert.equal(exists(plainOld), true);
+  const pending = await browser.request('/settings?retention=30');
+  assert.match(pending.text, /1 chat inactive for over 30 days will be cleared/);
+
+  const applied = await browser.request('/settings/retention', {
+    method: 'POST', form: { csrf, retention_days: '30', confirm_clear: '1' },
+  });
+  assert.equal(applied.location, '/settings?changed=retention');
+  assert.equal(exists(plainOld), false, 'over-age plain chat cleared');
+  assert.equal(exists(pinnedOld), true, 'pinned exempt');
+  assert.equal(exists(publicOld), true, 'public exempt');
+  assert.equal(exists(fresh), true, 'fresh kept');
+  assert.equal(db.prepare('SELECT chat_retention_days FROM owner WHERE id = ?').get(ownerId).chat_retention_days, 30);
+
+  // Unpin without confirmation keeps it pinned and alive.
+  await browser.request(`/chats/${pinnedOld}/pin`, {
+    method: 'POST', form: { csrf, pinned: '0', return_to: '/settings' },
+  });
+  assert.equal(exists(pinnedOld), true);
+  assert.equal(db.prepare('SELECT pinned FROM chats WHERE id = ?').get(pinnedOld).pinned, 1);
+
+  // Sidebar carries the warning hook for the popover.
+  const page = await browser.request('/settings');
+  assert.match(page.text, /data-retention-unpin="30 days"/);
+  assert.match(page.text, /data-unpin-retention-modal/);
+
+  // Confirmed unpin clears it.
+  await browser.request(`/chats/${pinnedOld}/pin`, {
+    method: 'POST', form: { csrf, pinned: '0', confirm_unpin: '1', return_to: '/settings' },
+  });
+  assert.equal(exists(pinnedOld), false, 'confirmed unpin clears over-age chat');
+  assert.equal(exists(publicOld), true, 'public still exempt');
+
+  // Indefinite stops clearing.
+  const off = await browser.request('/settings/retention', {
+    method: 'POST', form: { csrf, retention_days: '' },
+  });
+  assert.equal(off.location, '/settings?changed=retention');
+  assert.equal(db.prepare('SELECT chat_retention_days FROM owner WHERE id = ?').get(ownerId).chat_retention_days, null);
+});

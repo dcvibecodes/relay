@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.18
+
+- Chat retention in Settings: automatically clear chats inactive for 30 days, 60 days, 6 months or 1 year, or keep them indefinitely. Age counts from last activity. Pinned and public chats are never cleared automatically. Shortening the period first shows how many chats will clear, and unpinning an over-age chat warns before it is cleared.
+
 ## 2.0.17
 
 - Fix saving traffic exclusions containing an IPv6 CIDR prefix, which failed with a server error. Rules are stored by their text and re-parsed on load.

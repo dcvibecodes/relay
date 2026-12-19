@@ -904,6 +904,64 @@
     });
   }
 
+  function setupRetention() {
+    var modal = document.querySelector('[data-retention-modal]');
+    var form = document.querySelector('[data-retention-form]');
+    if (modal && form) {
+      if (!modal.hidden) document.body.classList.add('modal-open');
+      var cancel = modal.querySelector('[data-retention-cancel]');
+      if (cancel) cancel.addEventListener('click', function () {
+        modal.hidden = true;
+        document.body.classList.remove('modal-open');
+      });
+      form.addEventListener('submit', function (event) {
+        var select = form.querySelector('[data-retention-select]');
+        if (!select) return;
+        var option = select.options[select.selectedIndex];
+        var overAge = option ? Number(option.getAttribute('data-overage') || 0) : 0;
+        if (!select.value || overAge < 1) return;
+        event.preventDefault();
+        var desc = modal.querySelector('[data-retention-desc]');
+        if (desc) desc.textContent = overAge + (overAge === 1 ? ' chat' : ' chats') + ' inactive for over ' + option.textContent + ' will be cleared when you apply this setting. Pinned and public chats are not affected.';
+        var days = modal.querySelector('[data-retention-confirm-days]');
+        if (days) days.value = select.value;
+        modal.hidden = false;
+        document.body.classList.add('modal-open');
+      });
+    }
+    var unpinModal = document.querySelector('[data-unpin-retention-modal]');
+    if (!unpinModal) return;
+    var unpinCancel = unpinModal.querySelector('[data-unpin-retention-cancel]');
+    if (unpinCancel) unpinCancel.addEventListener('click', function () {
+      unpinModal.hidden = true;
+      unpinModal._relayForm = null;
+      document.body.classList.remove('modal-open');
+    });
+    var unpinConfirm = unpinModal.querySelector('[data-unpin-retention-confirm]');
+    if (unpinConfirm) unpinConfirm.addEventListener('click', function () {
+      var target = unpinModal._relayForm;
+      if (!target) return;
+      var flag = document.createElement('input');
+      flag.type = 'hidden';
+      flag.name = 'confirm_unpin';
+      flag.value = '1';
+      target.appendChild(flag);
+      if (typeof target.requestSubmit === 'function') target.requestSubmit();
+      else target.submit();
+    });
+    document.querySelectorAll('form[data-retention-unpin]').forEach(function (pinForm) {
+      pinForm.addEventListener('submit', function (event) {
+        if (pinForm.querySelector('input[name="confirm_unpin"]')) return;
+        event.preventDefault();
+        var desc = unpinModal.querySelector('[data-unpin-retention-desc]');
+        if (desc) desc.textContent = 'Your retention period is ' + pinForm.getAttribute('data-retention-unpin') + ' and this chat has been inactive longer than that. Unpinning it will clear it. To keep it, keep it pinned or lengthen the retention period in Settings.';
+        unpinModal._relayForm = pinForm;
+        unpinModal.hidden = false;
+        document.body.classList.add('modal-open');
+      });
+    });
+  }
+
   function setupChatOptions() {
     var form = document.querySelector('form[action="/chats"]');
     if (!form) return;
@@ -1810,6 +1868,7 @@
     setupParticipantRails();
     setupParticipantSelectAll();
     setupChatOptions();
+    setupRetention();
     setupFocus();
     setupSearch();
     setupSearchLanding();

@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS owner (
   share_message TEXT,
   is_admin      INTEGER NOT NULL DEFAULT 0,
   notifications_enabled INTEGER NOT NULL DEFAULT 0,
+  chat_retention_days INTEGER,
   created_at    TEXT NOT NULL
 );
 
@@ -246,6 +247,11 @@ function migrateColumns(db) {
     db.exec('ALTER TABLE api_keys ADD COLUMN last_seen_at TEXT');
   }
   db.exec('UPDATE api_keys SET last_seen_at = last_used_at WHERE last_seen_at IS NULL AND last_used_at IS NOT NULL');
+
+  const retentionOwnerColumns = new Set(db.prepare('PRAGMA table_info(owner)').all().map((row) => row.name));
+  if (!retentionOwnerColumns.has('chat_retention_days')) {
+    db.exec('ALTER TABLE owner ADD COLUMN chat_retention_days INTEGER');
+  }
 
   const chatColumns = new Set(db.prepare('PRAGMA table_info(chats)').all().map((row) => row.name));
   if (!chatColumns.has('listed')) {

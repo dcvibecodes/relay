@@ -36,6 +36,13 @@ function createStore(db) {
       'UPDATE owner SET starter_message = ?, starter_manual = ?, starter_slow = ?, starter_free = ? WHERE id = ?',
     ),
     updateOwnerShareMessage: db.prepare('UPDATE owner SET share_message = ? WHERE id = ?'),
+    updateOwnerRetention: db.prepare('UPDATE owner SET chat_retention_days = ? WHERE id = ?'),
+    retentionCandidates: db.prepare(`
+      SELECT c.id FROM chats c
+      WHERE c.owner_id = ? AND c.pinned = 0 AND c.updated_at < ?
+        AND NOT EXISTS (SELECT 1 FROM chat_shares s WHERE s.chat_id = c.id)
+      ORDER BY c.updated_at ASC`),
+    ownersWithRetention: db.prepare('SELECT id, chat_retention_days FROM owner WHERE chat_retention_days IS NOT NULL'),
     setRecoveryHash: db.prepare('UPDATE owner SET recovery_hash = ? WHERE id = ?'),
 
     insertResetToken: db.prepare(
@@ -258,6 +265,9 @@ function createStore(db) {
     updateOwnerPassword: (id, hash) => q.updateOwnerPassword.run(hash, id),
     updateOwnerStarterMessages: (id, { quick, manual, slow, free }) => q.updateOwnerStarterMessages.run(quick, manual, slow, free ?? null, id),
     updateOwnerShareMessage: (id, message) => q.updateOwnerShareMessage.run(message, id),
+    updateOwnerRetention: (id, days) => q.updateOwnerRetention.run(days, id),
+    retentionCandidates: (ownerId, cutoffIso) => q.retentionCandidates.all(ownerId, cutoffIso).map((row) => row.id),
+    ownersWithRetention: () => q.ownersWithRetention.all(),
     createOwner: ({ username, displayName, passwordHash, isAdmin = false }) => {
       const info = q.insertOwner.run(username, displayName, passwordHash, isAdmin ? 1 : 0, nowIso());
       return Number(info.lastInsertRowid);

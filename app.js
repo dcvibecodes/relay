@@ -21,7 +21,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, nextKeyIdAfterRemoval, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, chatSettingsPane, keysPane, threadPane, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, chatSettingsPane, keysPane, threadPane, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
 const { esc } = require('./render');
 const {
   MAX_UPLOAD_BYTES,
@@ -370,6 +370,32 @@ function createApp(options = {}) {
   cleanupStagedAttachments();
   const stagedCleanupTimer = setInterval(cleanupStagedAttachments, 60 * 60 * 1000);
   if (typeof stagedCleanupTimer.unref === 'function') stagedCleanupTimer.unref();
+
+  const RETENTION_DAYS = RETENTION_OPTIONS.map((option) => option.days).filter(Boolean);
+  function retentionCutoff(days) {
+    return new Date(Date.now() - days * 86400000).toISOString();
+  }
+  function deleteChatFully(ownerId, chatId) {
+    const files = store.listChatAttachmentNames(ownerId, chatId).concat(store.listStagedAttachmentNames(ownerId, chatId));
+    store.tx(() => { store.deleteChat(ownerId, chatId); })();
+    removeAttachmentFiles(files);
+    publish('chat', chatId, '', ownerId);
+  }
+  function runRetentionSweep(ownerId = null, days = null) {
+    const owners = ownerId ? [{ id: ownerId, chat_retention_days: days }] : store.ownersWithRetention();
+    let cleared = 0;
+    for (const owner of owners) {
+      if (!RETENTION_DAYS.includes(owner.chat_retention_days)) continue;
+      for (const chatId of store.retentionCandidates(owner.id, retentionCutoff(owner.chat_retention_days))) {
+        deleteChatFully(owner.id, chatId);
+        cleared += 1;
+      }
+    }
+    return cleared;
+  }
+  runRetentionSweep();
+  const retentionTimer = setInterval(() => runRetentionSweep(), 24 * 60 * 60 * 1000);
+  if (typeof retentionTimer.unref === 'function') retentionTimer.unref();
 
   function multipartUpload(req, res, next) {
     if (!/^multipart\/form-data/i.test(String(req.headers['content-type'] || ''))) {
@@ -1490,7 +1516,14 @@ function createApp(options = {}) {
     if (raw === '1' || raw === 'true' || raw === 'on') pinned = true;
     else if (raw === '0' || raw === 'false') pinned = false;
     else pinned = !chat.pinned;
+    const retentionDays = req.owner.chat_retention_days || null;
+    const overAge = retentionDays && !store.getShare(req.owner.id, chatId) &&
+      Date.parse(chat.updated_at) < Date.now() - retentionDays * 86400000;
+    if (!pinned && chat.pinned && overAge && String(req.body.confirm_unpin || '') !== '1') {
+      return res.redirect(safeReturnPath(req.body && req.body.return_to, `/chats/${chatId}`));
+    }
     if (store.setChatPinned(req.owner.id, chatId, pinned)) {
+      if (!pinned && overAge) runRetentionSweep(req.owner.id, retentionDays);
       publish('chat', chatId, originOf(req), req.owner.id);
     }
     res.redirect(safeReturnPath(req.body && req.body.return_to, `/chats/${chatId}`));
@@ -1645,7 +1678,7 @@ function createApp(options = {}) {
 
   app.get('/settings', requireOwner, (req, res) => {
     const owner = req.owner;
-    const changed = ['name', 'username', 'password', 'starter', 'share_message'].includes(req.query.changed) ? req.query.changed : '';
+    const changed = ['name', 'username', 'password', 'starter', 'share_message', 'retention'].includes(req.query.changed) ? req.query.changed : '';
     res.send(
       appPage({
         returnTo: req.originalUrl,
@@ -1663,9 +1696,30 @@ function createApp(options = {}) {
           version: pkg.version,
           storage: storageInfo(req.owner),
           notifications: notificationsConfig(owner),
+          retentionCounts: Object.fromEntries(RETENTION_DAYS.map((days) => [days, store.retentionCandidates(owner.id, retentionCutoff(days)).length])),
+          retentionPending: RETENTION_DAYS.includes(Number(req.query.retention))
+            ? { days: Number(req.query.retention), count: store.retentionCandidates(owner.id, retentionCutoff(Number(req.query.retention))).length }
+            : null,
         }),
       }),
     );
+  });
+
+  app.post('/settings/retention', requireOwner, checkCsrf, (req, res) => {
+    const raw = String(req.body.retention_days || '');
+    const days = raw === '' ? null : Number(raw);
+    if (days !== null && !RETENTION_DAYS.includes(days)) return res.redirect('/settings?error=bad_retention');
+    if (days !== null && String(req.body.confirm_clear || '') !== '1') {
+      const overAge = store.retentionCandidates(req.owner.id, retentionCutoff(days)).length;
+      const current = req.owner.chat_retention_days || null;
+      if (overAge > 0 && (current === null || days < current)) {
+        return res.redirect(`/settings?retention=${days}`);
+      }
+    }
+    store.updateOwnerRetention(req.owner.id, days);
+    if (days !== null) runRetentionSweep(req.owner.id, days);
+    publish('keys', null, originOf(req), req.owner.id);
+    res.redirect('/settings?changed=retention');
   });
 
   app.post('/settings/starter-message', requireOwner, checkCsrf, (req, res) => {
@@ -2328,6 +2382,8 @@ function noticeFor(code) {
       return 'Traffic IP exclusions saved and existing traffic history cleared.';
     case 'traffic_reset':
       return 'Traffic views reset. IP exclusions were left untouched.';
+    case 'bad_retention':
+      return 'Pick a retention period from the list.';
     case 'bad_traffic_exclusion':
       return 'Those IP exclusions were not valid. Use IPv4 wildcards like 123.123.*.*, CIDR ranges including IPv6 prefixes, or an exact IPv6 address.';
     default:

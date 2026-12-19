@@ -139,6 +139,13 @@ unless explicitly asked.
   (`POST /admin/traffic/reset`, admin-only, CSRF) that clears `traffic_daily` without
   touching exclusions. `/admin` defaults to the Traffic tab; users/accounts render only
   under `/admin?tab=users`.
+- **Chat retention.** `owner.chat_retention_days` is null (indefinite, default) or 30/60/180/365.
+  Age is `chats.updated_at` (last activity). The sweep in `app.js` runs at startup, daily,
+  on confirmed settings save and on confirmed unpin; candidates come from
+  `store.retentionCandidates` (unpinned, no `chat_shares` row, over-age), so pinned and
+  public chats are exempt. Shortening with over-age chats requires `confirm_clear=1`
+  (popover in Settings); unpinning an over-age pinned chat requires `confirm_unpin=1`
+  (popover in the sidebar flow). Never clear without those confirmations.
 - **Scroll controls.** `public/to-top.js` is loaded only on How to Use It, Public Chats
   and shared chat pages (`toTopScript: true`) for the `.to-top` button; auth pages and
   landing never load it. Chat threads have a hidden-until-needed `[data-jump-latest]`

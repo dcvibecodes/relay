@@ -19,6 +19,17 @@ const {
 } = require('./attachments');
 
 const BODY_MAX = 8000;
+const RETENTION_OPTIONS = [
+  { days: null, label: 'Indefinite' },
+  { days: 30, label: '30 days' },
+  { days: 60, label: '60 days' },
+  { days: 180, label: '6 months' },
+  { days: 365, label: '1 year' },
+];
+function retentionLabel(days) {
+  const found = RETENTION_OPTIONS.find((option) => option.days === days);
+  return found ? found.label : 'Indefinite';
+}
 const STARTER_MESSAGE_MAX = 1000;
 const INVITE_MESSAGE =
   'If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time.';
@@ -162,7 +173,7 @@ function appMenu({ csrf = '', storage = null } = {}) {
   </details>`;
 }
 
-function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '' }) {
+function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null }) {
   const renderRows = (items, emptyText) => {
     const rows = items
       .map((chat) => {
@@ -179,7 +190,7 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '' }) 
             <summary class="chat-row-more" aria-label="Actions for ${esc(chat.title)}" title="Chat actions">${icon('more')}</summary>
             <div class="chat-row-popover">
               <button type="button" class="menu-item" data-rename-trigger>${icon('edit')}<span>Rename</span></button>
-              <form method="post" action="/chats/${chat.id}/pin">
+              <form method="post" action="/chats/${chat.id}/pin"${chat.pinned && retentionDays && !chat.share_token && Date.parse(chat.updated_at) < Date.now() - retentionDays * 86400000 ? ` data-retention-unpin="${esc(retentionLabel(retentionDays))}"` : ''}>
                 <input type="hidden" name="csrf" value="${esc(csrf)}">
                 <input type="hidden" name="pinned" value="${chat.pinned ? '0' : '1'}">
                 <input type="hidden" name="return_to" value="${esc(returnTo)}">
@@ -677,7 +688,7 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
   </main>`;
 }
 
-function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '', storage = null, notifications = null }) {
+function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '', storage = null, notifications = null, retentionCounts = {}, retentionPending = null }) {
   const noticeText =
     notice === 'name'
       ? 'Your name in chats was changed.'
@@ -725,6 +736,18 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <p class="pane-note">Saved on this device, the way Workspace saves it.</p>
         <div class="segmented" role="group" aria-label="Theme">${themes}</div>
       </section>
+
+      <form class="card settings-card" method="post" action="/settings/retention" data-retention-form>
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <h2 class="card-title">Chat retention</h2>
+        <label class="field"><span>Automatically clear chats inactive for</span>
+          <select name="retention_days" data-retention-select>
+            ${RETENTION_OPTIONS.map((option) => `<option value="${option.days === null ? '' : option.days}" data-overage="${option.days ? retentionCounts[option.days] || 0 : 0}"${(owner.chat_retention_days || null) === option.days ? ' selected' : ''}>${option.label}</option>`).join('')}
+          </select>
+        </label>
+        <p class="pane-note">Age counts from last activity. Pinned chats and public chats are never cleared automatically, however old. Clear those manually.</p>
+        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save retention</button>
+      </form>
 
       <section class="card settings-card">
         <h2 class="card-title">Keys</h2>
@@ -813,6 +836,21 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         </form>
       </section>
       <p class="pane-note settings-version">Relay ${esc(version)}</p>
+      <div class="modal-backdrop" data-retention-modal${retentionPending ? '' : ' hidden'}>
+        <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="retention-title" aria-describedby="retention-desc">
+          <h2 id="retention-title">Clear over-age chats?</h2>
+          <p id="retention-desc" data-retention-desc>${retentionPending ? `${retentionPending.count} chat${retentionPending.count === 1 ? '' : 's'} inactive for over ${esc(retentionLabel(retentionPending.days))} will be cleared when you apply this setting. Pinned and public chats are not affected.` : ''}</p>
+          <div class="modal-actions">
+            <button type="button" class="pill pill-quiet" data-retention-cancel>Cancel</button>
+            <form method="post" action="/settings/retention">
+              <input type="hidden" name="csrf" value="${esc(csrf)}">
+              <input type="hidden" name="retention_days" value="${retentionPending ? retentionPending.days : ''}" data-retention-confirm-days>
+              <input type="hidden" name="confirm_clear" value="1">
+              <button class="pill pill-primary" type="submit" data-busy-label="Clearing…">Apply and clear</button>
+            </form>
+          </div>
+        </div>
+      </div>
       </div>
     </div>
   </main>`;
@@ -1517,7 +1555,7 @@ function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', re
   return layout({
     title: 'Relay',
     bodyClass,
-    body: `<div class="app">${sidebar({ chats, activeId, csrf, chatStatus, returnTo })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
+    body: `<div class="app">${sidebar({ chats, activeId, csrf, chatStatus, returnTo, retentionDays: owner ? owner.chat_retention_days || null : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
         <p id="share-delete-desc">This page is public, and it may have been shared. Do you really want to delete it?</p>
@@ -1552,6 +1590,15 @@ function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', re
           <button type="button" class="pill pill-quiet" data-invite-close>Close</button>
           <button type="button" class="pill pill-quiet" data-copy="${esc(invite)}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy</span></button>
           <button type="button" class="pill pill-primary" data-action="share-invite"><span>Share</span></button>
+        </div>
+      </div>
+    </div><div class="modal-backdrop" data-unpin-retention-modal hidden>
+      <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="unpin-retention-title" aria-describedby="unpin-retention-desc">
+        <h2 id="unpin-retention-title">Unpin this chat?</h2>
+        <p id="unpin-retention-desc" data-unpin-retention-desc></p>
+        <div class="modal-actions">
+          <button type="button" class="pill pill-quiet" data-unpin-retention-cancel>Keep pinned</button>
+          <button type="button" class="pill pill-primary" data-unpin-retention-confirm data-busy-label="Unpinning…">Unpin and clear</button>
         </div>
       </div>
     </div><div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>`,
@@ -1869,4 +1916,6 @@ module.exports = {
   sidebar,
   INVITE_MESSAGE,
   inviteText,
+  RETENTION_OPTIONS,
+  retentionLabel,
 };
