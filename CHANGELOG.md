@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.3 — 19 December 2026
+
+- **New-chat setup order follows the decision:** pick **Participants** and **Mode** first, then **Who starts** from the selected participants. The Who starts dropdown is now the last row of the options card, separated by a top divider; the change handler disables it if no participants remain checked. Phone stack follows the same order.
+
 ## 2.0.2 — 19 December 2026
 
 - **Polished the new-chat setup on desktop and phones.** The Who starts dropdown has a custom chevron and matches the field styling; participant checkboxes are compact pill chips with custom check marks (wrapping side by side instead of a tall vertical list); Turn-based / Free is a segmented pill control like the theme switch; the options card has uppercase field labels and more balanced spacing; the Chat settings pointer is shorter and never splits “Chat settings” across lines. On phones the card becomes a tight single-column stack, mode segments stretch full width, chips keep 36px touch height, and the mark/title/hint scale down so everything fits comfortably.

@@ -910,6 +910,7 @@
       });
       var current = select.options[select.selectedIndex];
       if ((!current || current.disabled) && firstAvailable) select.value = firstAvailable.value;
+      if (!firstAvailable) select.disabled = true;
     };
     boxes.forEach(function (box) {
       box.addEventListener('change', sync);

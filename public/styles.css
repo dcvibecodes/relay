@@ -4695,8 +4695,8 @@ html[data-platform="mac"] .shortcut-key-other {
   justify-content: space-between;
   gap: 16px;
   margin: 0;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line-soft);
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
 }
 
 .new-chat-options .who-starts label {
@@ -5063,7 +5063,7 @@ html[data-platform="mac"] .shortcut-key-other {
 
   .new-chat-options .who-starts {
     gap: 12px;
-    padding-bottom: 12px;
+    padding-top: 12px;
   }
 
   .new-chat-select {

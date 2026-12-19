@@ -4557,6 +4557,10 @@ test('new-chat options live in the empty state, with the footer kept to the topi
   assert.match(page.text, /<\/footer>\s*<\/form>\s*<\/main>/, 'the form wraps the empty-state options and the topic composer');
 
   const emptyHtml = page.text.slice(markAt, footerAt);
+  const participantsAt = emptyHtml.indexOf('<fieldset class="participant-picker">');
+  const modeAt = emptyHtml.indexOf('<fieldset class="mode-picker">');
+  const whoStartsAt = emptyHtml.indexOf('<div class="who-starts">');
+  assert.ok(participantsAt > 0 && modeAt > participantsAt && whoStartsAt > modeAt, 'participants and mode come before who starts');
   assert.match(emptyHtml, /<select id="who-starts" name="who_starts">/);
   assert.match(emptyHtml, new RegExp(`name="participants" value="${muse.id}" checked`));
   assert.match(emptyHtml, new RegExp(`name="participants" value="${instinct.id}" checked`));
