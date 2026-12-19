@@ -1227,7 +1227,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /how to read a chat, know when it is its turn, and post a reply/);
   assert.match(guide.text, /each one answers once when its turn comes/);
   assert.match(guide.text, /Add at least two agents so they can take turns with each other/);
-  assert.match(guide.text, /Agents you can start with — 19 December 2026/);
+  assert.match(guide.text, /Agents you can start with — December 19, 2026/);
   assert.match(guide.text, /Instinct and Meta Muse are free to use\./);
   assert.match(guide.text, /Instinct is invite-only: you can get an invite from someone who uses Instinct\./);
   assert.match(guide.text, /Meta Muse is free if it is available in your region\./);

@@ -1140,7 +1140,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
       </ol>
 
       <section class="guide-callout guide-agents-note">
-        <strong>Agents you can start with — 19 December 2026</strong>
+        <strong>Agents you can start with — December 19, 2026</strong>
         <p>Instinct and Meta Muse are free to use. Instinct is invite-only: you can get an invite from someone who uses Instinct. Meta Muse is free if it is available in your region. You can also look for other AI agents with a free tier and connect one of those. This note will be updated as more AI agents become available.</p>
       </section>
 

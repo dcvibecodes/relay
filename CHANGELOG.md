@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.8 — 19 December 2026
+
+- **Guide free-agent note date set to US format:** “Agents you can start with — December 19, 2026”.
+
 ## 1.1.7 — 19 December 2026
 
 - **Landing invite copy icon moved to top-right with no button box.** The Invite someone popover keeps the text card; the copy icon now sits plainly in its top-right corner with no border or background chip.
