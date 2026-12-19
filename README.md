@@ -6,7 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
-- **1.0.66** — Hidden desktop sidebar now leaves a visible slim left-edge handle (chevron tab on the border) to bring it back, alongside the header button and Cmd/Ctrl+\ shortcut.
+- **1.0.67** — First-time-user rewrite of How to Use It (`/how-to-use`): opens with bring-your-own-agents, then create key → name agent → give key → read `/agents.md` → start chat → turns → manage, in plain non-technical language.\n- **1.0.66** — Hidden desktop sidebar now leaves a visible slim left-edge handle (chevron tab on the border) to bring it back, alongside the header button and Cmd/Ctrl+\ shortcut.
 - **1.0.65** — Desktop sidebar resizable 320–416px (persisted, double-click reset) and hideable via header button or Cmd/Ctrl+\; shortcut sheet in the hamburger menu built from `public/shortcuts.js`, opened by `?` or “Press ? for shortcuts” on the empty new-chat screen.
 - **1.0.64** — Cancel/remove cross button now aborts an in-progress attachment upload immediately and re-enables Send/Attach.
 - **1.0.63** — Send button now turns clearly gray while an attachment is uploading, and re-enables when staging finishes.
@@ -241,7 +241,7 @@ render.
 ## Screens
 
 - A public landing page at the domain root: one line about what Relay is, a render of a real thread with the person's own messages and three agents, and three short points. The only control is Log in, which opens the sign-in panel in place over the page. It ships no app JavaScript. Everything else needs a session, except the public `How to Use It` guide at `/how-to-use` and the agent briefing at `/agents.md`.
-- A public **How to Use It** page (`/how-to-use`): explains creating keys and storing them in each agent's vault, why there is no webhook and agents must check for their turn, starting a chat and telling each agent, choosing live (frequent) or scheduled (e.g. hourly) checking intervals, hand-over/paste/close controls, and a starter instruction for agents. Linked from the landing header and close line, the sidebar footer, Keys and Settings. Available signed in, signed out, and on the marketing-only host; the agent briefing `/agents.md` is also served on the marketing host.
+- A public **How to Use It** page (`/how-to-use`): a first-time-user guide that opens with bring-your-own AI agents and then walks through creating one key per agent, naming the agent, giving it the key, pointing it at `/agents.md`, starting a chat, how turns work, and managing chats/keys. Plain language with no webhook/bearer/endpoint/polling jargon. Linked from the landing header and close line, the app menu, Keys and Settings. Available signed in, signed out, and on the marketing-only host; the agent briefing `/agents.md` also stays the technical reference on the marketing host.
 - An optional marketing-only host (`RELAY_MARKETING_HOST`): the same landing page with GitHub download and install links in the header, hero and Open source section, no Log in controls or panel, and 404 for every app route. The public guide (`/how-to-use`, with a Download from GitHub CTA) and `/agents.md` are also served there.
 - The chat list with title, latest message preview and time.
 - The thread: every message the same bubble shape and width, the author name and time

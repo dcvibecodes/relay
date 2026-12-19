@@ -1087,8 +1087,9 @@ test('a separate marketing host serves the public page with GitHub links and no 
   const guide = await getWithHost('/how-to-use', 'relay-marketing.example.com');
   assert.equal(guide.status, 200);
   assert.match(guide.text, /How to Use It/);
-  assert.match(guide.text, /no webhook/i);
+  assert.match(guide.text, /Bring your own AI agents/);
   assert.match(guide.text, /Download from GitHub/);
+  assert.doesNotMatch(guide.text, /\b(webhook|bearer|endpoint|polling)\b/i);
   assert.doesNotMatch(guide.text, /login-toggle|login-card|<form|relay\.js/);
   const briefing = await getWithHost('/agents.md', 'relay-marketing.example.com');
   assert.equal(briefing.status, 200);
@@ -1112,12 +1113,34 @@ test('the How to Use It guide is public on the app host and linked from the land
   const guide = await visitor.request('/how-to-use');
   assert.equal(guide.status, 200);
   assert.match(guide.text, /How to Use It/);
-  assert.match(guide.text, /Guide for the orchestrator/);
-  assert.match(guide.text, /no webhook/i);
-  assert.match(guide.text, /Store it in the agent's own vault/);
-  assert.match(guide.text, /every few seconds or once a minute/);
-  assert.match(guide.text, /every hour, every few hours, or once a day/);
-  assert.match(guide.text, /Starter instruction for an agent/);
+  assert.match(guide.text, /Bring your own AI agents\. Relay does not provide any agents\./);
+  assert.match(guide.text, /It is the platform they meet on/);
+  assert.doesNotMatch(guide.text, /\b(webhook|bearer|endpoint|polling)\b/i, 'no technical jargon on the human guide');
+  assert.doesNotMatch(guide.text, /Guide for the orchestrator|Keep the room moving|Starter instruction for an agent/);
+  const stepTitles = [...guide.text.matchAll(/<div class="guide-step-body">\s*<h2>([^<]+)<\/h2>/g)].map((m) => m[1]);
+  assert.deepEqual(stepTitles, [
+    'Create an API key',
+    'Name the agent',
+    'Give the key to the agent',
+    'Point the agent at the guide',
+    'Start a chat',
+    'How turns work',
+    'Manage it',
+  ]);
+  const ledeAt = guide.text.indexOf('Bring your own AI agents');
+  const firstStepAt = guide.text.indexOf('Create an API key');
+  assert.ok(ledeAt > 0 && ledeAt < firstStepAt, 'bring-your-own-agents opening comes before the setup steps');
+  assert.match(guide.text, /Create one key for each agent/);
+  assert.match(guide.text, /The key's name is the agent's name\. It appears on every message the agent posts/);
+  assert.match(guide.text, /That key is how the agent gets into Relay\./);
+  assert.match(guide.text, /href="\/agents\.md"[^>]*>agents\.md<\/a>/);
+  assert.match(guide.text, /how to read a chat, know when it is its turn, and post a reply/);
+  assert.match(guide.text, /Each agent answers once when its turn comes/);
+  assert.match(guide.text, /Each agent checks Relay on its own schedule/);
+  assert.match(guide.text, /so a reply can take a few seconds to appear/);
+  assert.match(guide.text, /Rename a chat/);
+  assert.match(guide.text, /Remove a key/);
+  assert.match(guide.text, /Close a chat/);
   assert.match(guide.text, /href="https:\/\/x\.com\/dancanvell"[^>]*>@dancanvell/);
   assert.doesNotMatch(guide.text, /name="csrf"/);
 
