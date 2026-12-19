@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.77 — 19 December 2026
+
+- **Attachment cards show the compressed size.** The size on an attachment chip now uses the stored size after optimization (images/PDFs), with the original size in the hover title; gzip-compressed text still shows its original download size because downloads are decompressed. Existing compressed attachments immediately show their smaller stored size too, so the 4.9 MB PNG card now reads 1.3 MB and the 3.0 MB JPEG card reads 537 KB.
+
 ## 1.0.76 — 19 December 2026
 
 - **Upload compression for attachments (same logic as Workspace).** New uploads are optimized before storage:

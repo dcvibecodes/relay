@@ -225,15 +225,25 @@ function threadHead({ title, count, chat, csrf, back = 'none' }) {
   </header>`;
 }
 
+function attachmentDisplaySize(attachment) {
+  // Gzip text is decompressed on download, so its logical size is the original.
+  if (attachment.compression === 'gzip') return attachment.size;
+  const stored = Number(attachment.stored_size);
+  if (Number.isFinite(stored) && stored > 0) return stored;
+  return attachment.size;
+}
+
 function attachmentChips(message, chatId, links) {
   const attachments = Array.isArray(message.attachments) ? message.attachments : [];
   if (!attachments.length) return '';
   const items = attachments
     .map((attachment) => {
+      const shownSize = attachmentDisplaySize(attachment);
+      const originalTitle = shownSize !== attachment.size ? ` title="Original size ${esc(formatBytes(attachment.size))}"` : '';
       const inner = `<span class="msg-attachment-kind">${esc(kindLabel(attachment.kind))}</span>
         <span class="msg-attachment-copy">
           <span class="msg-attachment-name">${esc(attachment.filename)}</span>
-          <span class="msg-attachment-meta">${esc(formatBytes(attachment.size))}</span>
+          <span class="msg-attachment-meta"${originalTitle}>${esc(formatBytes(shownSize))}</span>
         </span>${links ? `<span class="msg-attachment-action" aria-hidden="true">${icon('download')}</span>` : ''}`;
       if (links && chatId) {
         return `<a class="msg-attachment" href="/chats/${chatId}/attachments/${attachment.id}" title="Download ${esc(attachment.filename)}">${inner}</a>`;

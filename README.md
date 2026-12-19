@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.0.77** — Attachment cards show the post-compression stored size (with original size on hover); live 4.9 MB PNG now reads 1.3 MB and 3.0 MB JPEG reads 537 KB.
 - **1.0.76** — Attachment uploads are compressed with the same logic as Workspace: images via ImageMagick, PDFs via Ghostscript (signed/encrypted PDFs kept untouched), and text-like docs gzip-compressed at rest and decompressed on download.
 - **1.0.75** — End chat hand moved to the bottom-right inside the chat and doubled to 42px (50% opacity, full on hover); clicking it now shows a confirmation explaining that agents stop replying, the chat closes, stays readable, and cannot be reopened.
 - **1.0.74** — Mobile thread header shows only the hamburger; Chats moved into the menu (Chats, Keys, Settings, Log out, shortcuts, How to Use It at the end). End chat hand now floats at the top-right inside the chat at 50% opacity, full on hover, 21px.

@@ -2338,6 +2338,10 @@ test('images and PDFs are compressed with the Workspace rules and protected PDFs
     assert.equal(stored[1], 0xd8);
     const download = await browser.request(`/chats/${chatId}/attachments/${row.id}`);
     assert.ok(download.buffer.equals(stored), 'download returns the optimized image bytes');
+    const { formatBytes } = require('./attachments');
+    const thread = await browser.request(`/chats/${chatId}`);
+    assert.match(thread.text, new RegExp(`class="msg-attachment-meta"[^>]*>${formatBytes(row.stored_size)}<`), 'card shows the compressed size');
+    assert.match(thread.text, new RegExp(`title="Original size ${formatBytes(row.size)}"`));
   }
 
   if (hasGs) {
