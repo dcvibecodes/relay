@@ -1010,6 +1010,19 @@
 
   function setupDrawer() {
     document.addEventListener('click', function (event) {
+      var openChats = event.target.closest('[data-action="open-chats"]');
+      if (openChats) {
+        event.preventDefault();
+        closeOpenPanel();
+        if (isPhoneViewport()) {
+          openDrawer(openChats);
+        } else {
+          if (sidebarHidden()) toggleSidebar();
+          var active = document.querySelector('.sidebar .chat-row.is-selected') || document.querySelector('.sidebar .chat-row');
+          if (active) active.focus({ preventScroll: true });
+        }
+        return;
+      }
       var toggle = event.target.closest('[data-action="toggle-drawer"]');
       if (toggle) {
         event.preventDefault();

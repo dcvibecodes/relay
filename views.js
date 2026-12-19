@@ -101,7 +101,7 @@ function appMenu({ csrf = '' } = {}) {
         </span>
       </div>
       <div class="menu-divider" aria-hidden="true"></div>
-      <a class="menu-item" href="/how-to-use">${icon('book')}<span>How to Use It</span></a>
+      <button type="button" class="menu-item" data-action="open-chats">${icon('chat')}<span>Chats</span></button>
       <a class="menu-item" href="/keys">${icon('key')}<span>Keys</span></a>
       <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
       <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Log out</span></button></form>
@@ -121,6 +121,8 @@ function appMenu({ csrf = '' } = {}) {
           </section>`,
         ).join('')}
       </div>
+      <div class="menu-divider" aria-hidden="true"></div>
+      <a class="menu-item" href="/how-to-use">${icon('book')}<span>How to Use It</span></a>
     </div>
   </details>`;
 }
@@ -212,21 +214,12 @@ function threadHead({ title, count, chat, csrf, back = 'none' }) {
       : back === 'mobile'
         ? `<a class="icon-btn only-mobile" href="/chats" aria-label="Back to chats">${icon('back')}</a>`
         : '';
-  const closeForm =
-    chat && chat.status === 'open'
-      ? `<form class="thread-close-form" method="post" action="/chats/${chat.id}/close">
-          <input type="hidden" name="csrf" value="${esc(csrf)}">
-          <button class="pill pill-quiet thread-close" type="submit" aria-label="End chat" title="End chat">${icon('hand')}<span>End chat</span></button>
-        </form>`
-      : '';
   return `<header class="pane-head thread-head">
     ${backLink}
     <h2 class="pane-title">${esc(title)}</h2>
     ${typeof count === 'number' ? countLabel(count) : ''}
     <div class="head-actions">
-      <button class="icon-btn only-mobile drawer-toggle" type="button" data-action="toggle-drawer" aria-label="Chats" title="Chats" aria-expanded="false" aria-controls="chats-drawer">${icon('chat')}</button>
       <button class="icon-btn sidebar-toggle" type="button" data-action="toggle-sidebar" aria-label="Hide sidebar" title="Hide sidebar" aria-controls="chats-drawer" aria-expanded="true">${icon('sidebar')}</button>
-      ${closeForm}
       ${appMenu({ csrf })}
     </div>
   </header>`;
@@ -447,8 +440,17 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
           : ''
       }`;
 
-  return `<main class="main">
+  const closeForm =
+    chat.status === 'open'
+      ? `<form class="thread-close-form" method="post" action="/chats/${chat.id}/close">
+          <input type="hidden" name="csrf" value="${esc(csrf)}">
+          <button class="thread-close" type="submit" aria-label="End chat" title="End chat">${icon('hand')}</button>
+        </form>`
+      : '';
+
+  return `<main class="main${closeForm ? ' has-thread-close' : ''}">
     ${threadHead({ title: chat.title, count: messages.length, chat, csrf })}
+    ${closeForm}
     <div class="thread">${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true })}</div>
     <footer class="composer${closed ? ' composer-closed' : ''}">${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${shareBar}${composer}</footer>
   </main>`;

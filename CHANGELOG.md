@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.74 — 19 December 2026
+
+- **Cleaner chat header.** On phones the thread header shows only the hamburger menu; the speech-bubble Chats drawer button and the hand are gone from the header. The hamburger menu now starts with **Chats** (opens the chat drawer on phones, reveals/focuses the sidebar on desktop), then **Keys**, **Settings**, **Log out**, the shortcut sheet, and finally **How to Use It** at the end.
+- **Floating End chat hand inside the chat.** The filled palm is now a subtle 50%-opacity floating button at the top-right inside the chat viewport (below the header, with breathing room above the first message so it does not cover cards), slightly larger at 21px (+17% from 18px). Hovering or keyboard-focusing it brings it to full opacity. Desktop header keeps the sidebar hide/show button alongside the hamburger; mobile has only the hamburger.
+
 ## 1.0.73 — 19 December 2026
 
 - **Search now covers both chat tabs at once.** While a query is typed, the Private Chats / Public Chats tabs hide and a single combined Search results list shows matching chats from both lists, globally fuzzy-ranked. Clearing the query (or closing search with Escape/outside click) restores the tabs and whichever tab was selected before. No more switching tabs to see other results or having the tab click close the search bar. The native browser clear “×” inside the search field is also suppressed so the bar stays clean.
