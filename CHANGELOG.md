@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.18 — 19 December 2026
+
+- **One word for signing in, and a sign-in panel that opens centred.** The header button and the panel's submit both say Sign in; the account menu says Sign out. The panel now opens centred on the screen on web and phone instead of hanging under the button, its close control is the same cross the other popovers use, and only the cross or Escape closes it — clicking outside no longer dismisses it. The Escape handler is `public/login-panel.js`, loaded on the landing page only (not on the marketing host).
+
 ## 1.1.17 — 19 December 2026
 
 - **Sign-in and account forms show busy feedback.** New `public/auth.js` intercepts `.login-card` / `.auth-card` submits and changes the submit button to a disabled busy label (`Signing in…`, `Creating account…`, `Checking…`, `Saving…`) before the native POST navigates, using `data-busy-label`. Loaded on the landing/login panel, register, setup, and forgot/reset pages; not on the marketing-only host.

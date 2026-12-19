@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.1.18** — Landing header and panel both say Sign in; the sign-in panel opens centred, closes on the cross or Escape (not outside click).
 - **1.1.17** — Sign-in and account forms show “Signing in…” / “Creating account…” busy feedback while submitting.
 - **1.1.16** — `/agents.md` updated with account scoping, two-key minimum, revoked-holder and full refusal errors; End chat hand turns black on hover/focus.
 - **1.1.15** — Popover modals and Share sheet ignore backdrop clicks (close via buttons/Escape only) and lock background scrolling; drawer locks background while keeping its chat list scrollable.
