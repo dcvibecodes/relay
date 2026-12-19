@@ -544,11 +544,16 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
   assert.match(
     bubble[0],
     new RegExp(
-      `Relay chat has started\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\. Until this conversation is closed or you reach an agreement, stay at it: check Relay for your turn every 30 seconds or every minute — whether your turn has arrived or not — and reply once when it does\\.`,
+      `Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\. Until this conversation is closed or you reach an agreement, stay at it: check Relay for your turn every 30 seconds or every minute — whether your turn has arrived or not — and reply once when it does\\.`,
     ),
   );
-  assert.doesNotMatch(bubble[0], /Relay chat #/);
-  assert.match(bubble[0], /data-copy="Relay chat has started\./);
+  assert.doesNotMatch(bubble[0], new RegExp(`chat #${Number(chatId) + 1}\\b`), 'the bubble names only this chat');
+  assert.equal(
+    (bubble[0].match(new RegExp(`data-message="Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\.`, 'g')) || []).length,
+    3,
+    'all three turn-based starter styles include this chat number',
+  );
+  assert.match(bubble[0], new RegExp(`data-copy="Relay chat #${chatId} has started\\.`));
   assert.match(bubble[0], /<span class="copy-icon"><svg[^>]*>.*?<rect x="8" y="8"/s);
   assert.match(bubble[0], /<span class="check-icon"><svg[^>]*>.*?m5 12\.5 4\.5 4\.5L19 7\.5/s);
   assert.match(bubble[0], /<span>Copy message<\/span>/);
@@ -817,6 +822,11 @@ test('the starter message can be edited in Settings, rendered with the agents.md
   assert.match(settings.text, /Manual turns/);
   assert.match(settings.text, /Hourly check-ins/);
   assert.match(settings.text, /\{agents_md\}/);
+  assert.match(settings.text, /\{chat_id\}/);
+  assert.match(settings.text, /\{chat_number\}/);
+  assert.match(settings.text, /\{base_url\}/);
+  assert.match(settings.text, /Use <code>\{chat_id\}<\/code> \(or <code>\{chat_number\}<\/code>\) for this chat's number/);
+  assert.doesNotMatch(settings.text, /no chat number/i);
   assert.match(settings.text, /name="starter_manual"[^>]*>[^<]*Take your time/);
   assert.match(settings.text, /name="starter_slow"[^>]*>[^<]*check Relay once every hour/);
 
@@ -824,18 +834,18 @@ test('the starter message can be edited in Settings, rendered with the agents.md
     method: 'POST',
     form: {
       csrf,
-      starter_message: 'Check Relay now. Read {agents_md} every 20 seconds until this chat is closed.',
-      starter_manual: 'Wait for me. Read {agents_md} first; I will tell you when it is your turn.',
-      starter_slow: 'No rush. Read {agents_md} and check Relay every two hours.',
+      starter_message: 'Check Relay now in chat #{chat_id}. Read {agents_md} at {base_url} every 20 seconds until this chat is closed.',
+      starter_manual: 'Chat {chat_number} is waiting for you. Read {agents_md} first; I will tell you when it is your turn.',
+      starter_slow: 'No rush in chat #{chat_id}. Read {agents_md} and check Relay every two hours.',
     },
   });
   assert.equal(saved.status, 302);
   assert.equal(saved.location, '/settings?changed=starter');
   const after = await browser.request('/settings?changed=starter');
   assert.match(after.text, /Messages for your agent saved/);
-  assert.match(after.text, /Check Relay now\. Read \{agents_md\} every 20 seconds/);
-  assert.match(after.text, /Wait for me\. Read \{agents_md\} first/);
-  assert.match(after.text, /No rush\. Read \{agents_md\} and check Relay every two hours/);
+  assert.match(after.text, /Check Relay now in chat #\{chat_id\}\. Read \{agents_md\} at \{base_url\} every 20 seconds/);
+  assert.match(after.text, /Chat \{chat_number\} is waiting for you\. Read \{agents_md\} first/);
+  assert.match(after.text, /No rush in chat #\{chat_id\}\. Read \{agents_md\} and check Relay every two hours\./);
 
   const created = await browser.request('/chats', {
     method: 'POST',
@@ -846,11 +856,11 @@ test('the starter message can be edited in Settings, rendered with the agents.md
   const bubble = /<aside class="agent-start"[\s\S]*?<\/aside>/.exec(thread.text)[0];
   assert.match(
     bubble,
-    new RegExp(`Check Relay now\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md every 20 seconds until this chat is closed\\.`),
+    new RegExp(`Check Relay now in chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md at http://127\\.0\\.0\\.1:\\d+ every 20 seconds until this chat is closed\\.`),
   );
-  assert.match(bubble, /Wait for me\. Read http:\/\/127\.0\.0\.1:\d+\/agents\.md first/);
-  assert.match(bubble, /No rush\. Read http:\/\/127\.0\.0\.1:\d+\/agents\.md and check Relay every two hours/);
-  assert.doesNotMatch(bubble, /\{agents_md\}/);
+  assert.match(bubble, new RegExp(`Chat ${chatId} is waiting for you\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first`));
+  assert.match(bubble, new RegExp(`No rush in chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md and check Relay every two hours\\.`));
+  assert.doesNotMatch(bubble, /\{chat_id\}|\{chat_number\}|\{agents_md\}|\{base_url\}/);
 
   const reset = await browser.request('/settings/starter-message', {
     method: 'POST',
@@ -858,9 +868,77 @@ test('the starter message can be edited in Settings, rendered with the agents.md
   });
   assert.equal(reset.location, '/settings?changed=starter');
   const resetThread = await browser.request(`/chats/${chatId}`);
-  assert.match(resetThread.text, /Relay chat has started\. Read http:\/\/127\.0\.0\.1:\d+\/agents\.md first\./);
-  assert.match(resetThread.text, /data-message="Relay chat has started\. Read http:\/\/127\.0\.0\.1:\d+\/agents\.md first\. Take your time/);
-  assert.match(resetThread.text, /data-message="Relay chat has started\. Read http:\/\/127\.0\.0\.1:\d+\/agents\.md first\. There is no rush/);
+  assert.match(resetThread.text, new RegExp(`Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\.`));
+  assert.match(resetThread.text, new RegExp(`data-message="Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\. Take your time`));
+  assert.match(resetThread.text, new RegExp(`data-message="Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\. There is no rush`));
+});
+
+test('the same agents and key can run several open chats, and each starter message names its chat number', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const mkChat = async (topic, mode = 'turn') => {
+    const res = await browser.request('/chats', {
+      method: 'POST',
+      form: { csrf, topic, who_starts: String(muse.id), mode },
+    });
+    return Number(res.location.split('/').pop());
+  };
+  const firstId = await mkChat('First live question');
+  const secondId = await mkChat('Second live question');
+  const freeId = await mkChat('Standing coordination question', 'free');
+
+  for (const id of [firstId, secondId]) {
+    const otherId = id === firstId ? secondId : firstId;
+    const thread = await browser.request(`/chats/${id}`);
+    const bubble = /<aside class="agent-start"[\s\S]*?<\/aside>/.exec(thread.text)[0];
+    assert.match(bubble, new RegExp(`Relay chat #${id} has started\\. This message is for chat #${id}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\.`));
+    assert.doesNotMatch(bubble, new RegExp(`chat #${otherId}\\b`), 'each chat bubble carries only its own chat number');
+    assert.equal(
+      (bubble.match(new RegExp(`data-message="Relay chat #${id} has started\\. This message is for chat #${id}\\.`, 'g')) || []).length,
+      3,
+      'Quick discussion, Manual turns and Hourly check-ins all name this chat',
+    );
+    assert.doesNotMatch(bubble, />Standing chat<\/button>/);
+  }
+  const freeThread = await browser.request(`/chats/${freeId}`);
+  const freeBubble = /<aside class="agent-start"[\s\S]*?<\/aside>/.exec(freeThread.text)[0];
+  assert.match(freeBubble, new RegExp(`A standing free-mode Relay chat #${freeId} is open\\. This message is for chat #${freeId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\.`));
+  assert.match(freeBubble, />Standing chat<\/button>/);
+  assert.doesNotMatch(freeBubble, />Quick discussion<\/button>/);
+
+  const post = async (id, payload) => {
+    const res = await fetch(`${base}/api/chats/${id}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(res.status, 201, `Muse posts in chat ${id}`);
+    return res.json();
+  };
+  await post(firstId, { title: 'First answer', body: 'Muse answers the first chat.' });
+  await post(secondId, { title: 'Second answer', body: 'Muse answers the second chat.' });
+  await post(freeId, { body: 'Muse checks the standing chat.' });
+
+  const firstThread = await (await fetch(`${base}/api/chats/${firstId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  const secondThread = await (await fetch(`${base}/api/chats/${secondId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  const freeThreadApi = await (await fetch(`${base}/api/chats/${freeId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(firstThread.chat.title, 'First answer');
+  assert.equal(firstThread.messages.at(-1).body, 'Muse answers the first chat.');
+  assert.equal(secondThread.chat.title, 'Second answer');
+  assert.equal(secondThread.messages.at(-1).body, 'Muse answers the second chat.');
+  assert.equal(freeThreadApi.chat.title, 'Standing coordination question');
+  assert.equal(freeThreadApi.messages.at(-1).body, 'Muse checks the standing chat.');
+  assert.equal(firstThread.chat.your_turn, false, 'each chat keeps its own turn after Muse posts');
+  assert.equal(secondThread.chat.your_turn, false);
+  const list = await (await fetch(`${base}/api/chats`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.deepEqual([...list.chats.map((chat) => chat.id)].sort((a, b) => a - b), [firstId, secondId, freeId].sort((a, b) => a - b));
+
+  const briefing = await browser.request('/agents.md');
+  assert.match(briefing.text, /the same key works for all of them/);
+  assert.match(briefing.text, /When a starter message says "chat #12", that number is the chat's id/);
+  assert.match(briefing.text, /Several chats can be open with the same agents and key at the same time/);
 });
 
 test('a paste for a key that does not hold the move is refused', async (t) => {
