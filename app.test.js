@@ -1653,7 +1653,7 @@ test('the new-chat pane has a phone view and no duplicate back control', async (
   assert.doesNotMatch(pane.text, /class="icon-btn only-mobile" href="\/chats"/, 'the drawer is the way to the list');
   assert.doesNotMatch(pane.text, /drawer-toggle|data-action="toggle-drawer"/, 'the chat bubble is gone from the header');
   assert.match(pane.text, /aria-label="Menu"/);
-  assert.match(pane.text, /data-action="open-chats"/);
+  assert.match(pane.text, /class="menu-item only-mobile" data-action="open-chats"/);
   assert.match(pane.text, /\/fuzzy-search\.js\?v=\d/);
   assert.match(pane.text, /\/relay\.js\?v=\d/);
   assert.match(pane.text, /class="menu-item" href="\/keys"><svg/);
@@ -3220,4 +3220,7 @@ test('layout guards: hidden fields stay hidden, the phone drawer is not display-
   assert.match(css, /\.composer-row \.pill-primary \.send-icon\s*\{[^}]*display:\s*block;[^}]*width:\s*20px;[^}]*height:\s*20px/s);
   assert.match(css, /\.composer-row \.pill-primary \.send-label\s*\{[^}]*display:\s*none/s);
   assert.match(css, /\.composer-row \.attach-toggle\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px/s);
+  assert.match(css, /\.menu-item\.only-mobile\s*\{[^}]*display:\s*none/s, 'Chats is hidden in the desktop hamburger menu');
+  const phoneCss = css.slice(css.indexOf('@media (max-width: 720px)'));
+  assert.match(phoneCss, /\.menu-item\.only-mobile\s*\{[^}]*display:\s*flex/s, 'Chats stays available in the phone hamburger menu');
 });

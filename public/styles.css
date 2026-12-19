@@ -848,6 +848,10 @@ svg {
   flex: none;
 }
 
+.menu-item.only-mobile {
+  display: none;
+}
+
 .menu-item:hover {
   background: var(--bg);
   color: var(--text);
@@ -1243,6 +1247,10 @@ svg {
 
   .only-mobile {
     display: inline-flex;
+  }
+
+  .menu-item.only-mobile {
+    display: flex;
   }
 
   .app {

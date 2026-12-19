@@ -138,7 +138,7 @@ function appMenu({ csrf = '', storage = null } = {}) {
         </span>
       </div>
       <div class="menu-divider" aria-hidden="true"></div>
-      <button type="button" class="menu-item" data-action="open-chats">${icon('chat')}<span>Chats</span></button>
+      <button type="button" class="menu-item only-mobile" data-action="open-chats">${icon('chat')}<span>Chats</span></button>
       <a class="menu-item" href="/keys">${icon('key')}<span>Keys</span></a>
       <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
       ${isAdmin ? `<a class="menu-item" href="/admin">${icon('users')}<span>Admin</span></a>` : ''}

@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.13 — 19 December 2026
+
+- **Chats removed from the desktop hamburger menu.** The chats are already on the desktop sidebar, and the sidebar button / `Cmd/Ctrl+\` covers showing a hidden sidebar. **Chats** now appears only on phones (≤720px), where it opens the chats drawer; desktop menu moves straight from Text size to Keys.
+
 ## 1.1.12 — 19 December 2026
 
 - **Free-agent card added to Keys.** The “Agents you can start with — December 19, 2026” card from How to Use It now also appears at the top of the Keys page (above the Create key form), so someone arriving there without AI agents sees where to get them first. Both pages render one shared helper (`agentsNoteCard()` in `views.js`), so editing it once keeps How to Use It and Keys identical; a test compares the rendered cards.

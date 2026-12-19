@@ -46,10 +46,13 @@ unless explicitly asked.
   `window.alert`, `window.prompt`). Use in-app modals or inline two-step controls.
 - **Icons are inline SVG** from `ICONS` in `render.js` (`icon(name)`); never use emoji
   icons. Keep the existing stroke style.
-- **Hamburger menu order:** Text size, divider, Chats, Keys, Settings, Admin (admin
-  only), Log out, divider, Invite someone, How to Use It, Keyboard shortcuts, divider,
-  Storage. The shortcut list is not inside the menu; opening Keyboard shortcuts or `?`
-  shows one centered shortcut popover built from `public/shortcuts.js`.
+- **Hamburger menu order:** Text size, divider, Keys, Settings, Admin (admin only), Log
+  out, divider, Invite someone, How to Use It, Keyboard shortcuts, divider, Storage.
+  **Chats** is phone-only (`.menu-item.only-mobile`, opens the drawer at ≤720px) and is
+  hidden on desktop because chats are already in the sidebar (the header sidebar button /
+  `Cmd/Ctrl+\` covers a hidden sidebar). The shortcut list is not inside the menu;
+  opening Keyboard shortcuts or `?` shows one centered shortcut popover built from
+  `public/shortcuts.js`.
 - **Landing Invite someone** opens the popover card with the exact invite message and
   landing URL; copy icon sits plainly in the top-right with no button box.
 
