@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.1.10
+
+- **Desktop new chat keeps Chat setup collapsed, matching phones.** The new-chat page now shows the single **Chat setup** row with its live summary (for example “2 agents · Turn-based”) and chevron on desktop as well as mobile; clicking it reveals Participants, Mode, Who starts and the Chat settings note, and clicking again collapses them. The topic card and composer stay front and centre for a cleaner page. Without JavaScript the options stay visible and the toggle row stays hidden, and the phone layout is unchanged.
+
 ## 2.1.9
 
 - **Long chat bubbles collapse on phones and only very long ones on desktop.** Inside the app chat, messages taller than 12 lines on phones (≤720px) or 60 lines on desktop show **See more** and clamp with a soft bottom fade; clicking expands the full bubble and swaps the label to **See less**, which collapses it again. Short messages hide the control, and the setting is limited to the app thread: shared `/shared/<token>` pages render every bubble full size.

@@ -5191,18 +5191,18 @@ html[data-platform="mac"] .shortcut-key-other {
 .agent-start-note { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-3); }
 .agent-start-note a { color: var(--text-2); text-underline-offset: 3px; }
 
-/* Mobile new chat declutter (2.0.15): setup collapses behind one row */
+/* New chat declutter (2.0.15; collapse on every screen in 2.1.10): setup collapses behind one row */
 .chat-setup-row { display: none; }
+form.setup-collapsible .chat-setup-row { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 640px; margin-top: 14px; padding: 15px 2px; border: 0; border-bottom: 1px solid var(--line-soft); background: transparent; color: var(--text); font: inherit; font-size: 15px; cursor: pointer; text-align: left; }
+.chat-setup-value { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); font-size: 13.5px; }
+form.setup-open .chat-setup-value svg { transform: rotate(-90deg); }
+form.setup-collapsible:not(.setup-open) .new-chat-options,
+form.setup-collapsible:not(.setup-open) .new-chat-options-note { display: none; }
 @media (hover: none) and (pointer: coarse) {
   .new-chat-setup .shortcut-hint { display: none; }
 }
 @media (max-width: 720px) {
   .new-chat-setup .shortcut-hint { display: none; }
-  form.setup-collapsible .chat-setup-row { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 640px; margin-top: 14px; padding: 15px 2px; border: 0; border-bottom: 1px solid var(--line-soft); background: transparent; color: var(--text); font: inherit; font-size: 15px; cursor: pointer; text-align: left; }
-  .chat-setup-value { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); font-size: 13.5px; }
-  form.setup-open .chat-setup-value svg { transform: rotate(-90deg); }
-  form.setup-collapsible:not(.setup-open) .new-chat-options,
-  form.setup-collapsible:not(.setup-open) .new-chat-options-note { display: none; }
   .new-chat-options .mode-options { grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid var(--line-soft); border-radius: 999px; background: var(--surface); }
   .new-chat-options .mode-card { align-items: center; justify-content: center; padding: 9px 10px; border: 0; border-radius: 999px; background: transparent; text-align: center; }
   .new-chat-options .mode-card:has(input:checked) { border: 1px solid var(--line); background: var(--chip-on); }
