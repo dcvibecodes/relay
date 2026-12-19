@@ -5157,6 +5157,9 @@ html[data-platform="mac"] .shortcut-key-other {
 
 /* Mobile new chat declutter (2.0.15): setup collapses behind one row */
 .chat-setup-row { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .new-chat-setup .shortcut-hint { display: none; }
+}
 @media (max-width: 720px) {
   .new-chat-setup .shortcut-hint { display: none; }
   form.setup-collapsible .chat-setup-row { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 640px; margin-top: 14px; padding: 15px 2px; border: 0; border-bottom: 1px solid var(--line-soft); background: transparent; color: var(--text); font: inherit; font-size: 15px; cursor: pointer; text-align: left; }
@@ -5240,8 +5243,15 @@ html, body { overscroll-behavior: none; }
 }
 .chat-id { font-variant-numeric: tabular-nums; }
 .chat-id-head { flex: none; font-size: 13px; color: var(--text-3); font-weight: 600; }
-.chat-meta .chat-pin { display: inline-flex; }
-.chat-meta .chat-pin svg { width: 12px; height: 12px; }
+.chat-meta .chat-pin {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  justify-content: center;
+  height: 14px;
+  line-height: 0;
+}
+.chat-meta .chat-pin svg { width: 14px; height: 14px; }
 @media (max-width: 720px) {
   .sidebar { width: min(92vw, 360px); }
 }
@@ -5262,6 +5272,7 @@ html, body { overscroll-behavior: none; }
     visibility: visible;
     width: 100%;
     flex: 1 1 auto;
+    z-index: auto;
     box-shadow: none;
     border-right: none;
   }
@@ -5337,13 +5348,11 @@ html, body { overscroll-behavior: none; }
     background: var(--bg);
   }
 
-  html body .nav-snapshot.sidebar .list-menu,
-  body.swipe-back:not(.view-list) .sidebar .list-menu {
+  html body .nav-snapshot.sidebar .list-menu {
     display: inline-flex;
   }
 
-  html body .nav-snapshot.sidebar .list-menu .menu-panel,
-  body.swipe-back:not(.view-list) .sidebar .list-menu .menu-panel {
+  html body .nav-snapshot.sidebar .list-menu .menu-panel {
     right: 0;
   }
 
@@ -5360,28 +5369,9 @@ html, body { overscroll-behavior: none; }
     pointer-events: none;
   }
 
-  body.view-thread .main {
+  body.view-thread .thread-head,
+  body.view-thread .thread-shell,
+  body.view-thread .composer {
     touch-action: pan-y pinch-zoom;
-  }
-
-  body.swipe-back:not(.view-list) .sidebar {
-    display: flex !important;
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    transform: none;
-    visibility: visible;
-    pointer-events: none;
-    z-index: 0;
-  }
-
-  body.swipe-back .main {
-    position: relative;
-    z-index: 1;
-    background: var(--surface);
-    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.18);
-    -webkit-user-select: none;
-    user-select: none;
   }
 }

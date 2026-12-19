@@ -3,6 +3,13 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.1.7
+
+- **Swipe right now behaves like Workspace on every phone detail screen, including New chat.** A rightward swipe (40px, clearly horizontal) triggers the same 260ms pop slide over the list instead of dragging the chat all the way across the screen. Vertical movement cancels, short swipes do nothing, and a completed swipe suppresses its trailing click. New chat, chats, Chat settings, Settings and Keys all return to the list; the old live finger-tracking `swipe-back` layer is gone.
+- **Phone pop runs in place from the already-rendered list, and is actually visible.** Back arrow, the hamburger Chats item, browser Back and swipe all use `popToPhoneList`: it snapshots the chat, removes the old main, shows the existing sidebar list as `view-list`, updates selected/return paths and pushes `/start`, then slides the fixed chat snapshot out (z-index 35) over the list. This fixes the Chats-menu/back animation being hidden behind the phone list's z-index 60 and removes the live fixed-sidebar-under-transform compositing that produced duplicated side-by-side list columns on iOS. `body.view-list .sidebar` now resets `z-index: auto`.
+- **Polished slanted pin icon.** The chat-list pin is a clearer pushpin rotated 38°, vertically centered with the `#number / time` meta line. The hamburger Chats bubble icon no longer has the three dots.
+- **Shortcut hint is desktop-web only.** “Press ? for shortcuts” is hidden on all coarse-pointer touch devices as well as phones ≤720px.
+
 ## 2.1.6
 
 - **Phone screen transitions now match Workspace.** Opening a chat from the list keeps a fixed snapshot of the chat list underneath while the new chat screen slides in from the right (`translateX(100%)` to none, 260ms, `cubic-bezier(0.22, 1, 0.36, 1)`). Going back to the list by the back arrow, the hamburger Chats item or browser Back slides a fixed snapshot of the chat out to the right (260ms, `cubic-bezier(0.4, 0, 0.2, 1)`), revealing the live list underneath. Snapshot clones are local DOM only, drop duplicate ids, are inert/aria-hidden, keep list/thread scroll positions and are removed after the animation; `finishNavAnimation` cleans up on interruption. Desktop and live-refresh swaps never animate, and `prefers-reduced-motion` skips the slides.
