@@ -8,6 +8,7 @@ const REPO_URL = 'https://github.com/dcvibecodes/relay';
 const INSTALL_URL = `${REPO_URL}#run-it-locally`;
 
 const { esc, formatClock, formatListTime, formatMoment, renderBody, icon, layout } = require('./render');
+const { groups: SHORTCUT_GROUPS } = require('./public/shortcuts');
 const {
   ATTACHMENT_ACCEPT,
   ATTACHMENT_EXTENSIONS,
@@ -104,6 +105,22 @@ function appMenu({ csrf = '' } = {}) {
       <a class="menu-item" href="/keys">${icon('key')}<span>Keys</span></a>
       <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
       <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Log out</span></button></form>
+      <div class="menu-divider" aria-hidden="true"></div>
+      <div class="shortcut-sheet" aria-label="Keyboard shortcuts">
+        ${SHORTCUT_GROUPS.map(
+          (group) => `<section class="shortcut-group">
+            <h2 class="shortcut-group-title">${esc(group.title)}</h2>
+            ${group.items
+              .map(
+                (item) => `<div class="shortcut-row">
+                  <kbd class="shortcut-keys"><span class="shortcut-key-mac">${esc(item.mac)}</span><span class="shortcut-key-other">${esc(item.other)}</span></kbd>
+                  <span class="shortcut-action">${esc(item.action)}</span>
+                </div>`,
+              )
+              .join('')}
+          </section>`,
+        ).join('')}
+      </div>
     </div>
   </details>`;
 }
@@ -177,6 +194,7 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '' }) 
         </nav>
       </div>
     </div>
+    <div class="sidebar-resizer" data-sidebar-resizer role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize. Double-click to reset."></div>
   </aside>`;
 }
 
@@ -203,6 +221,7 @@ function threadHead({ title, count, chat, csrf, back = 'none' }) {
     ${typeof count === 'number' ? countLabel(count) : ''}
     <div class="head-actions">
       <button class="icon-btn only-mobile drawer-toggle" type="button" data-action="toggle-drawer" aria-label="Chats" title="Chats" aria-expanded="false" aria-controls="chats-drawer">${icon('chat')}</button>
+      <button class="icon-btn sidebar-toggle" type="button" data-action="toggle-sidebar" aria-label="Hide sidebar" title="Hide sidebar" aria-controls="chats-drawer" aria-expanded="true">${icon('sidebar')}</button>
       ${closeForm}
       ${appMenu({ csrf })}
     </div>
@@ -436,6 +455,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
     ? `<div class="empty-state">
         <span class="mark empty-mark" aria-hidden="true">${markSvg()}</span>
         <p class="empty-line">Write a topic and pick who starts.</p>
+        <button type="button" class="shortcut-hint" data-action="open-shortcuts">Press ? for shortcuts</button>
       </div>`
     : hasChats
       ? `<div class="empty-state">

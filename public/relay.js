@@ -1041,6 +1041,7 @@
     setupFocus();
     setupSearchLanding();
     setupAttachmentInputs();
+    syncSidebarUi();
     syncShareSheet();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
   }
@@ -1471,61 +1472,254 @@
     });
   }
 
+  var SIDEBAR_DEFAULT_WIDTH = 320;
+  var SIDEBAR_MAX_WIDTH = 416;
+
+  function isPhoneViewport() {
+    return Boolean(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
+  }
+
+  function clampSidebarWidth(value) {
+    var n = Number(value);
+    if (!Number.isFinite(n)) return SIDEBAR_DEFAULT_WIDTH;
+    return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_DEFAULT_WIDTH, Math.round(n)));
+  }
+
+  function setSidebarWidth(value) {
+    var clamped = clampSidebarWidth(value);
+    if (clamped <= SIDEBAR_DEFAULT_WIDTH) document.documentElement.style.removeProperty('--sidebar-width');
+    else document.documentElement.style.setProperty('--sidebar-width', clamped + 'px');
+    return clamped;
+  }
+
+  function currentSidebarWidth() {
+    var raw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-width'));
+    if (Number.isFinite(raw)) return raw;
+    var sidebar = document.querySelector('.sidebar');
+    return sidebar ? sidebar.getBoundingClientRect().width : SIDEBAR_DEFAULT_WIDTH;
+  }
+
+  function persistSidebarWidth(width) {
+    try {
+      if (width <= SIDEBAR_DEFAULT_WIDTH) window.localStorage.removeItem('relay-sidebar-width');
+      else window.localStorage.setItem('relay-sidebar-width', String(Math.round(width)));
+    } catch (error) {
+      /* private mode: width lasts for this page only */
+    }
+  }
+
+  function sidebarHidden() {
+    return document.documentElement.dataset.sidebarHidden === '1';
+  }
+
+  function syncSidebarUi() {
+    var hidden = sidebarHidden();
+    document.querySelectorAll('[data-action="toggle-sidebar"]').forEach(function (button) {
+      button.setAttribute('aria-label', hidden ? 'Show sidebar' : 'Hide sidebar');
+      button.setAttribute('title', hidden ? 'Show sidebar' : 'Hide sidebar');
+      button.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+    });
+  }
+
+  function toggleSidebar() {
+    if (isPhoneViewport()) return;
+    var hidden = !sidebarHidden();
+    if (hidden) document.documentElement.dataset.sidebarHidden = '1';
+    else delete document.documentElement.dataset.sidebarHidden;
+    try {
+      if (hidden) window.localStorage.setItem('relay-sidebar-hidden', '1');
+      else window.localStorage.removeItem('relay-sidebar-hidden');
+    } catch (error) {
+      /* private mode */
+    }
+    syncSidebarUi();
+  }
+
+  function resetSidebarWidth() {
+    setSidebarWidth(SIDEBAR_DEFAULT_WIDTH);
+    try {
+      window.localStorage.removeItem('relay-sidebar-width');
+    } catch (error) {
+      /* private mode */
+    }
+  }
+
+  function setupSidebar() {
+    try {
+      var storedWidth = Number(window.localStorage.getItem('relay-sidebar-width') || 0);
+      if (Number.isFinite(storedWidth) && storedWidth > SIDEBAR_DEFAULT_WIDTH) setSidebarWidth(storedWidth);
+      if (window.localStorage.getItem('relay-sidebar-hidden') === '1') {
+        document.documentElement.dataset.sidebarHidden = '1';
+      }
+    } catch (error) {
+      /* private mode: defaults */
+    }
+
+    var drag = null;
+    document.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0 || isPhoneViewport()) return;
+      var handle = event.target && event.target.closest ? event.target.closest('[data-sidebar-resizer]') : null;
+      if (!handle) return;
+      var sidebar = handle.closest('.sidebar');
+      if (!sidebar) return;
+      event.preventDefault();
+      drag = { startX: event.clientX, startWidth: sidebar.getBoundingClientRect().width };
+      document.body.classList.add('resizing-sidebar');
+      if (handle.setPointerCapture && event.pointerId != null) {
+        try {
+          handle.setPointerCapture(event.pointerId);
+        } catch (error) {
+          /* pointer capture is optional */
+        }
+      }
+    });
+    document.addEventListener('pointermove', function (event) {
+      if (!drag) return;
+      event.preventDefault();
+      setSidebarWidth(drag.startWidth + (event.clientX - drag.startX));
+    });
+    function endDrag() {
+      if (!drag) return;
+      drag = null;
+      document.body.classList.remove('resizing-sidebar');
+      persistSidebarWidth(currentSidebarWidth());
+    }
+    document.addEventListener('pointerup', endDrag);
+    document.addEventListener('pointercancel', endDrag);
+    document.addEventListener('dblclick', function (event) {
+      var handle = event.target && event.target.closest ? event.target.closest('[data-sidebar-resizer]') : null;
+      if (!handle || isPhoneViewport()) return;
+      event.preventDefault();
+      resetSidebarWidth();
+    });
+    document.addEventListener('click', function (event) {
+      var button = event.target && event.target.closest ? event.target.closest('[data-action="toggle-sidebar"]') : null;
+      if (!button) return;
+      event.preventDefault();
+      toggleSidebar();
+    });
+    syncSidebarUi();
+  }
+
+  function shortcutItems() {
+    var source = (window.RelayShortcuts && Array.isArray(window.RelayShortcuts.groups) ? window.RelayShortcuts.groups : []);
+    var items = [];
+    source.forEach(function (group) {
+      (group.items || []).forEach(function (item) {
+        if (item && item.match) items.push(item);
+      });
+    });
+    return items;
+  }
+
+  function shortcutMatches(item, event) {
+    var match = item.match;
+    if (!match || match.context === 'composer') return false;
+    if (match.desktopOnly && isPhoneViewport()) return false;
+    var mod = event.metaKey || event.ctrlKey;
+    if (match.mod) {
+      if (!mod || event.altKey || event.shiftKey) return false;
+    } else {
+      if (mod || event.altKey) return false;
+      if (event.shiftKey && match.key !== '?') return false;
+    }
+    if (match.code && event.code) return event.code === match.code;
+    if (match.key === 'Escape') return event.key === 'Escape';
+    return String(event.key || '').toLowerCase() === String(match.key || '').toLowerCase();
+  }
+
+  function openShortcuts() {
+    var menu = document.querySelector('.app-menu');
+    if (!menu) return;
+    document.querySelectorAll('details.menu[open], details.chat-row-menu[open]').forEach(function (other) {
+      if (other !== menu) other.removeAttribute('open');
+    });
+    menu.setAttribute('open', '');
+    var summary = menu.querySelector('summary');
+    if (summary && typeof summary.focus === 'function') summary.focus({ preventScroll: true });
+  }
+
   function setupShortcuts() {
+    document.addEventListener('click', function (event) {
+      var trigger = event.target && event.target.closest ? event.target.closest('[data-action="open-shortcuts"]') : null;
+      if (!trigger) return;
+      event.preventDefault();
+      openShortcuts();
+    });
     document.addEventListener('keydown', function (event) {
       if (event.defaultPrevented || event.isComposing) return;
-      var key = String(event.key || '').toLowerCase();
-      var commandK = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && key === 'k';
-      if (commandK) {
-        event.preventDefault();
-        var input = document.getElementById('chat-filter');
-        if (input) {
-          var mobile = window.matchMedia && window.matchMedia('(max-width: 720px)').matches;
-          if (mobile && !drawerOpen()) {
-            openDrawer(input);
-            requestAnimationFrame(function () {
-              input.focus({ preventScroll: true });
+      if (event.repeat) return;
+      var items = shortcutItems();
+      var active = document.activeElement;
+      var inField = typingInField(event.target) || typingInField(active);
+      for (var i = 0; i < items.length; i += 1) {
+        var item = items[i];
+        if (!shortcutMatches(item, event)) continue;
+        if (inField && !item.match.allowInField) {
+          // The empty new-chat topic box is focused automatically; let "?" open
+          // the shortcut sheet there until the user starts typing a topic.
+          var emptyTopic = item.id === 'shortcuts' && active && active.id === 'topic' && active.value === '';
+          if (!emptyTopic) continue;
+        }
+        if (item.id === 'search') {
+          event.preventDefault();
+          var input = document.getElementById('chat-filter');
+          if (input) {
+            if (isPhoneViewport() && !drawerOpen()) {
+              openDrawer(input);
+              requestAnimationFrame(function () {
+                input.focus({ preventScroll: true });
+                input.select();
+              });
+            } else {
+              input.focus();
               input.select();
-            });
-          } else {
-            input.focus();
-            input.select();
+            }
           }
-        }
-        return;
-      }
-      if (event.key === 'Escape') {
-        if (closeShareDeleteDialog(true)) {
-          event.preventDefault();
           return;
         }
-        if (drawerOpen()) {
-          closeDrawer();
+        if (item.id === 'shortcuts') {
+          event.preventDefault();
+          openShortcuts();
           return;
         }
-        if (closeOpenPanel()) return;
-        if (closePaste()) {
+        if (item.id === 'toggle-sidebar') {
           event.preventDefault();
+          toggleSidebar();
           return;
         }
-        if (closeSearch()) {
+        if (item.id === 'new-chat') {
+          var topic = document.querySelector('.composer-row .composer-input');
+          var onNew = window.location.pathname === '/start' && topic && topic.offsetParent !== null;
           event.preventDefault();
+          if (onNew) topic.focus();
+          else navigateTo('/start');
           return;
         }
-        if (window.location.pathname === '/settings') {
-          event.preventDefault();
-          navigateTo('/start');
+        if (item.id === 'escape') {
+          if (closeShareDeleteDialog(true)) {
+            event.preventDefault();
+            return;
+          }
+          if (drawerOpen()) {
+            closeDrawer();
+            return;
+          }
+          if (closeOpenPanel()) return;
+          if (closePaste()) {
+            event.preventDefault();
+            return;
+          }
+          if (closeSearch()) {
+            event.preventDefault();
+            return;
+          }
+          if (window.location.pathname === '/settings') {
+            event.preventDefault();
+            navigateTo('/start');
+          }
+          return;
         }
-        return;
-      }
-      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
-      if (typingInField(event.target) || typingInField(document.activeElement)) return;
-      if (key === 'n') {
-        var topic = document.querySelector('.composer-row .composer-input');
-        var onNew = window.location.pathname === '/start' && topic && topic.offsetParent !== null;
-        event.preventDefault();
-        if (onNew) topic.focus();
-        else navigateTo('/start');
       }
     });
   }
@@ -1535,6 +1729,7 @@
     globalsReady = true;
     setupMenus();
     setupRowMenuPosition();
+    setupSidebar();
     setupShortcuts();
     setupShareSheet();
     setupDrawer();

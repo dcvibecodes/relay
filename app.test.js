@@ -2334,6 +2334,30 @@ test('deleting a chat or an owner message removes attachment rows and files from
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE message_id = ?').get(message.id).n, 0);
 });
 
+test('shortcut sheet is built from the keybinding map in the hamburger menu and the new-chat hint opens it', async (t) => {
+  const base = await startApp(t);
+  const { browser } = await signedIn(base, t);
+  const { groups } = require('./public/shortcuts');
+  const page = await browser.request('/start');
+  assert.match(page.text, /data-sidebar-resizer/);
+  assert.match(page.text, /data-action="toggle-sidebar"/);
+  assert.match(page.text, /Press \? for shortcuts/);
+  assert.match(page.text, /data-action="open-shortcuts"/);
+  assert.match(page.text, /<script src="\/shortcuts\.js\?v=\d/);
+  assert.equal((page.text.match(/class="shortcut-sheet"/g) || []).length, 1, 'full shortcut list lives only in the hamburger menu');
+  const menu = /<details class="menu app-menu">([\s\S]*?)<\/details>/.exec(page.text)[1];
+  assert.match(menu, /class="shortcut-sheet"/);
+  assert.ok(menu.indexOf('action="/logout"') < menu.indexOf('class="shortcut-sheet"'), 'shortcut sheet sits below Log out');
+  for (const group of groups) {
+    assert.match(menu, new RegExp(`class="shortcut-group-title">${group.title}<`));
+    for (const item of group.items) {
+      assert.ok(menu.includes(`>${item.mac}<`), `${item.id} mac label rendered`);
+      assert.ok(menu.includes(`>${item.other}<`), `${item.id} other-platform label rendered`);
+      assert.ok(menu.includes(`>${item.action}<`), `${item.id} action rendered`);
+    }
+  }
+});
+
 test('layout guards: hidden fields stay hidden, the phone drawer is not display-none, and the empty mark keeps its size', () => {
   const fs = require('node:fs');
   const path = require('node:path');

@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.0.65** — Desktop sidebar resizable 320–416px (persisted, double-click reset) and hideable via header button or Cmd/Ctrl+\; shortcut sheet in the hamburger menu built from `public/shortcuts.js`, opened by `?` or “Press ? for shortcuts” on the empty new-chat screen.
 - **1.0.64** — Cancel/remove cross button now aborts an in-progress attachment upload immediately and re-enables Send/Attach.
 - **1.0.63** — Send button now turns clearly gray while an attachment is uploading, and re-enables when staging finishes.
 - **1.0.62** — Uploads fixed for nginx body limit (`client_max_body_size 8m`), all attachments capped at 5 MB, files upload immediately on attach with a progress bar while Send stays disabled until complete, and staged uploads are consumed with the message.

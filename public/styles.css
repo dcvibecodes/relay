@@ -127,8 +127,8 @@ svg {
 .sidebar {
   display: flex;
   flex-direction: column;
-  flex: 0 0 320px;
-  width: 320px;
+  flex: 0 0 var(--sidebar-width, 320px);
+  width: var(--sidebar-width, 320px);
   min-width: 0;
   background: var(--surface);
   border-right: 1px solid var(--line-edge);
@@ -2876,7 +2876,11 @@ body.modal-open {
 }
 
 .app-menu-panel {
-  min-width: 210px;
+  width: 302px;
+  min-width: 0;
+  max-width: calc(100vw - 20px);
+  max-height: calc(100dvh - 78px);
+  overflow-y: auto;
 }
 
 .app-menu-panel .menu-item {
@@ -3709,4 +3713,113 @@ a.msg-attachment:focus-visible {
   cursor: default;
   filter: grayscale(1);
   box-shadow: none;
+}
+
+
+/* ---------- desktop sidebar resize + hide ---------- */
+
+.sidebar-resizer {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  z-index: 8;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+body.resizing-sidebar {
+  cursor: col-resize;
+  user-select: none;
+}
+
+body.resizing-sidebar * {
+  cursor: col-resize !important;
+}
+
+@media (min-width: 721px) {
+  html[data-sidebar-hidden="1"] .app .sidebar {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .sidebar-resizer,
+  .sidebar-toggle {
+    display: none !important;
+  }
+}
+
+/* ---------- shortcut sheet (inside the app menu) ---------- */
+
+.shortcut-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 5px 6px 4px;
+}
+
+.shortcut-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.shortcut-group-title {
+  margin: 0 4px 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.shortcut-row {
+  display: grid;
+  grid-template-columns: minmax(76px, max-content) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 2px 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-2);
+}
+
+.shortcut-keys {
+  justify-self: start;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.shortcut-key-mac {
+  display: none;
+}
+
+html[data-platform="mac"] .shortcut-key-mac {
+  display: inline;
+}
+
+html[data-platform="mac"] .shortcut-key-other {
+  display: none;
+}
+
+.shortcut-hint {
+  margin-top: 14px;
+  padding: 2px 4px;
+  font-size: 12px;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.shortcut-hint:hover,
+.shortcut-hint:focus-visible {
+  color: var(--text-2);
 }

@@ -1,5 +1,26 @@
 // Applied before first paint so the stored theme never flashes.
 (function () {
+  try {
+    var platform = String(
+      (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '',
+    );
+    document.documentElement.dataset.platform = /Mac|iPhone|iPad|iPod/i.test(platform) ? 'mac' : 'other';
+  } catch (error) {
+    document.documentElement.dataset.platform = 'other';
+  }
+  // Device-local desktop sidebar preferences. Mobile CSS ignores both.
+  try {
+    var sidebarWidth = Number(window.localStorage.getItem('relay-sidebar-width') || 0);
+    if (Number.isFinite(sidebarWidth) && sidebarWidth > 320) {
+      sidebarWidth = Math.min(416, Math.round(sidebarWidth));
+      document.documentElement.style.setProperty('--sidebar-width', sidebarWidth + 'px');
+    }
+    if (window.localStorage.getItem('relay-sidebar-hidden') === '1') {
+      document.documentElement.dataset.sidebarHidden = '1';
+    }
+  } catch (error) {
+    /* private mode: defaults */
+  }
   // In-app text size step (0 = default 14px, 5 = 19px). Applied before first paint.
   try {
     var textStep = Number(window.localStorage.getItem('relay-text-size') || 0);

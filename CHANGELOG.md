@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.65 — 19 December 2026
+
+- **Desktop sidebar resize + hide.** The desktop sidebar keeps its 320px default/minimum and can be dragged wider up to 416px (30% wider; capped there). The right-border handle uses a column-resize cursor, updates live, clamps at both ends, double-clicks to reset to 320px, and saves `relay-sidebar-width` per device in localStorage. A header sidebar button (and Cmd+\ / Ctrl+\) hides/shows the sidebar on desktop; the button stays visible in the chat header when hidden, the chat column takes the freed width, and the hidden state is remembered per device. Mobile is unchanged (drawer, resize handle and desktop toggle hidden/ignored).
+- **Shortcut sheet in the hamburger menu.** Below Log out and a divider, the menu lists every shortcut from the shared `public/shortcuts.js` keybinding map (used by both server rendering and the browser handler): Navigation (search, shortcut sheet, sidebar toggle), Chat (new chat, Escape) and Composer (Enter send, Shift+Enter newline), in a two-column keys/action layout. Modifier labels switch per platform (⌘ on macOS, Ctrl elsewhere). `?` opens the hamburger shortcut sheet, and the empty new-chat state shows only “Press ? for shortcuts”, which opens the same sheet. Cmd/Ctrl+B is not bound to the sidebar.
+
 ## 1.0.64 — 19 December 2026
 
 - The remove/cancel cross button now stays active while an attachment is uploading: clicking it aborts the in-progress upload, clears the filename/progress row, and re-enables the Attach and Send controls right away. Once the upload has finished, the same button still discards the staged file as before.
