@@ -2172,7 +2172,8 @@ test('pending upload preview sits in the chat area, not below the composer, with
   const newThreadAt = newChat.text.indexOf('<div class="thread thread-empty">');
   const newStatusAt = newChat.text.indexOf('data-attach-status');
   const newFooterAt = newChat.text.indexOf('<footer class="composer');
-  assert.ok(newThreadAt > 0 && newStatusAt > newFooterAt, 'new-chat upload preview sits above the footer controls where it is visible');
+  assert.ok(newThreadAt > 0 && newStatusAt > newThreadAt && newStatusAt < newFooterAt, 'new-chat upload preview is also in the chat area');
+  assert.doesNotMatch(newChat.text.slice(newFooterAt), /data-attach-status|data-action="clear-attachment"/);
 
   const fs = require('node:fs');
   const path = require('node:path');
@@ -2191,7 +2192,8 @@ test('pending upload preview sits in the chat area, not below the composer, with
   assert.match(relayJs, /document\.querySelector\('\.thread'\)\s*\|\|\s*\(form\.closest && form\.closest\('\.composer'\)\)/);
   assert.match(relayJs, /thread\.classList\.add\('has-pending-attachment'\)/);
   assert.match(relayJs, /stateBox\.textContent = 'Uploading… '/);
-  assert.match(relayJs, /stateBox\.textContent = 'Add a message below, then press Send to attach it\.'/);
+  assert.match(relayJs, /Add a topic above, then press Start chat to attach it\./);
+  assert.match(relayJs, /Add a message below, then press Send to attach it\./);
   assert.match(relayJs, /kindBox\.textContent = attachmentKindLabel\(data\.kind\)/);
 });
 

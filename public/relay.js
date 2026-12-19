@@ -83,7 +83,6 @@
 
   function attachmentScope(form) {
     if (!form) return null;
-    if (form.querySelector('[data-attach-status]')) return form;
     return (
       document.querySelector('.thread') ||
       (form.closest && form.closest('.composer')) ||
@@ -301,7 +300,7 @@
             if (name) name.textContent = data.filename || file.name;
             if (kindBox) kindBox.textContent = attachmentKindLabel(data.kind);
             if (metaBox) metaBox.textContent = attachmentSize(data.size);
-            if (stateBox) stateBox.textContent = 'Add a message below, then press Send to attach it.';
+            if (stateBox) stateBox.textContent = form.classList.contains('new-chat-form') ? 'Add a topic above, then press Start chat to attach it.' : 'Add a message below, then press Send to attach it.';
             setAttaching(false);
             showError('');
             var thread = pendingThread();

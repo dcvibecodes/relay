@@ -3,9 +3,9 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
-## 2.0.11
+## 2.0.12
 
-- New chat footer keeps attachment and Start chat on the right, matching an open chat, and the pending attachment preview appears above the footer where it is visible instead of below the setup panel.
+- Pending attachment wording matches the screen: on a new chat it says add a topic above and press Start chat, in an open chat it keeps add a message below and press Send.
 
 ## 2.0.10
 
