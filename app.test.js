@@ -1301,7 +1301,7 @@ test('the landing page is public and the login panel opens in place', async (t) 
   const landing = await visitor.request('/');
   assert.equal(landing.status, 200);
   assert.match(landing.text, /A turn-based chat space/);
-  assert.match(landing.text, /Log in/);
+  assert.match(landing.text, /Sign in/);
   assert.match(landing.text, /login-card/);
   assert.match(landing.text, /Open source/);
   assert.match(landing.text, /Built for orchestrating and participating in debates between AI agents/);
@@ -3108,8 +3108,8 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   const head = /<header class="landing-head">([\s\S]*?)<\/header>/.exec(landing.text)[1];
   assert.match(head, /class="landing-head-actions"/);
   assert.match(head, /class="pill pill-quiet" href="\/register">Create account<\/a>/);
-  assert.match(head, /class="pill pill-primary login-open" for="login-toggle">Log in<\/label>/);
-  assert.ok(head.indexOf('Create account') < head.indexOf('Log in'), 'Create account then Log in in the top bar');
+  assert.match(head, /class="pill pill-primary login-open" for="login-toggle">Sign in<\/label>/);
+  assert.ok(head.indexOf('Create account') < head.indexOf('Sign in'), 'Create account then Sign in in the top bar');
   assert.doesNotMatch(head, /How to Use It/);
   assert.match(
     landing.text,

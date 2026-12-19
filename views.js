@@ -142,7 +142,7 @@ function appMenu({ csrf = '', storage = null } = {}) {
       <a class="menu-item" href="/keys">${icon('key')}<span>Keys</span></a>
       <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
       ${isAdmin ? `<a class="menu-item" href="/admin">${icon('users')}<span>Admin</span></a>` : ''}
-      <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Log out</span></button></form>
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Sign out</span></button></form>
       <div class="menu-divider" aria-hidden="true"></div>
       <button type="button" class="menu-item" data-action="open-invite">${icon('share')}<span>Invite someone</span></button>
       <a class="menu-item" href="/how-to-use">${icon('book')}<span>How to Use It</span></a>
@@ -969,7 +969,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     ? ''
     : `<input type="checkbox" id="login-toggle" class="panel-toggle"${open ? ' checked' : ''}>
       <form class="login-card" method="post" action="/login">
-        <label class="login-close" for="login-toggle" aria-label="Close">Close</label>
+        <label class="icon-btn login-close" for="login-toggle" aria-label="Close" title="Close">${icon('close')}</label>
         ${reset ? '<p class="login-note" role="status">Credentials updated. Sign in with your new username and password.</p>' : ''}
         ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
         <label class="field"><span>Username</span>
@@ -998,7 +998,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     ? ''
     : `<div class="landing-head-actions">
         <a class="pill pill-quiet" href="/register">Create account</a>
-        <label class="pill pill-primary login-open" for="login-toggle">Log in</label>
+        <label class="pill pill-primary login-open" for="login-toggle">Sign in</label>
       </div>`;
   const heroLinks = marketing
     ? ''
@@ -1065,7 +1065,8 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
       ${shareLove()}
     </main>
     <footer class="landing-foot">Relay ${esc(VERSION)}</footer>
-    ${panel}`,
+    ${panel}
+    ${marketing ? '' : `<script src="/login-panel.js?v=${VERSION}" defer></script>`}`,
   });
 }
 
@@ -1205,7 +1206,7 @@ function publicChatsPage({ publicChats = [], baseUrl = '', signedIn = false } = 
       </div>`;
   const action = signedIn
     ? '<a class="pill pill-primary" href="/start">Open Relay</a>'
-    : '<a class="pill pill-primary" href="/login">Log in</a>';
+    : '<a class="pill pill-primary" href="/login">Sign in</a>';
   return layout({
     title: 'Public Chats — Relay',
     bodyClass: 'view-landing view-public-chats',

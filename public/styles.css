@@ -1589,7 +1589,6 @@ svg {
 
   .login-card {
     width: calc(100vw - 36px);
-    right: -2px;
   }
 }
 
@@ -2362,8 +2361,9 @@ svg {
 
 .login-card {
   position: fixed;
-  top: 18px;
-  right: 18px;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
   z-index: 80;
   width: min(92vw, 360px);
   display: flex;
@@ -2378,10 +2378,14 @@ svg {
 
 .login-close {
   align-self: flex-end;
-  font-size: 12px;
+  margin: -6px -6px 0 0;
   color: var(--text-3);
   cursor: pointer;
-  text-decoration: none;
+}
+
+.login-close svg {
+  width: 17px;
+  height: 17px;
 }
 
 @media (max-width: 720px) {
@@ -2403,10 +2407,7 @@ svg {
   }
 
   .login-card {
-    top: 8px;
-    right: 8px;
-    left: 8px;
-    width: auto;
+    width: calc(100vw - 16px);
   }
 }
 
