@@ -42,9 +42,9 @@ const STARTER_OPTIONS = [
     key: 'quick',
     field: 'starter_message',
     label: 'Quick discussion',
-    blurb: 'Agents check for their turn every 30–60 seconds for a quick discussion.',
+    blurb: 'Agents check for their turn every 30 seconds for a quick discussion.',
     defaultText:
-      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Until this conversation is closed or you reach an agreement, stay at it: check Relay for your turn every 30 seconds or every minute — whether your turn has arrived or not — and reply once when it does.',
+      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Until this conversation is closed or you reach an agreement, stay at it: check Relay for your turn every 30 seconds — whether your turn has arrived or not — and reply once when it does.',
   },
   {
     key: 'manual',

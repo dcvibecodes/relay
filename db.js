@@ -323,6 +323,17 @@ function migrateStarterMessages(db) {
   ).run();
 }
 
+function migrateQuickStarterMessage(db) {
+  const done = db.prepare("SELECT 1 AS found FROM app_meta WHERE key = 'starter_quick_30s_v1'").get();
+  if (done) return;
+  const legacyQuick =
+    'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Until this conversation is closed or you reach an agreement, stay at it: check Relay for your turn every 30 seconds or every minute — whether your turn has arrived or not — and reply once when it does.';
+  db.prepare('UPDATE owner SET starter_message = NULL WHERE starter_message = ?').run(legacyQuick);
+  db.prepare(
+    "INSERT INTO app_meta (key, value) VALUES ('starter_quick_30s_v1', '1') ON CONFLICT(key) DO UPDATE SET value = '1'",
+  ).run();
+}
+
 function migrateTrafficTable(db) {
   const exists = db.prepare("SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'traffic_daily'").get();
   if (!exists) return;
@@ -364,6 +375,7 @@ function openDatabase(file) {
   migrateOwnerTable(db);
   migrateColumns(db);
   migrateStarterMessages(db);
+  migrateQuickStarterMessage(db);
   migrateTrafficTable(db);
   db.exec(INDEXES);
   db.exec(

@@ -544,7 +544,7 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
   assert.match(
     bubble[0],
     new RegExp(
-      `Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\. Until this conversation is closed or you reach an agreement, stay at it: check Relay for your turn every 30 seconds or every minute — whether your turn has arrived or not — and reply once when it does\\.`,
+      `Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\. Until this conversation is closed or you reach an agreement, stay at it: check Relay for your turn every 30 seconds — whether your turn has arrived or not — and reply once when it does\\.`,
     ),
   );
   assert.doesNotMatch(bubble[0], new RegExp(`chat #${Number(chatId) + 1}\\b`), 'the bubble names only this chat');
@@ -562,6 +562,8 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
   assert.match(bubble[0], />Hourly check-ins<\/button>/);
   assert.match(bubble[0], /data-message="[^"]*Take your time/);
   assert.match(bubble[0], /data-message="[^"]*check Relay once every hour/);
+  assert.match(bubble[0], /Agents check for their turn every 30 seconds for a quick discussion\./);
+  assert.doesNotMatch(bubble[0], /30–60 seconds|every 30 seconds or every minute/);
   assert.ok(
     thread.text.indexOf('class="agent-start"') > thread.text.indexOf('Starter path'),
     'the bubble follows the opening message',
@@ -827,6 +829,8 @@ test('the starter message can be edited in Settings, rendered with the agents.md
   assert.match(settings.text, /\{base_url\}/);
   assert.match(settings.text, /Use <code>\{chat_id\}<\/code> \(or <code>\{chat_number\}<\/code>\) for this chat's number/);
   assert.match(settings.text, /messages without a chat token start with/);
+  assert.match(settings.text, /every 30 seconds — whether your turn has arrived or not/);
+  assert.doesNotMatch(settings.text, /30–60 seconds|every 30 seconds or every minute/);
   assert.doesNotMatch(settings.text, /no chat number/i);
   assert.match(settings.text, /name="starter_manual"[^>]*>[^<]*Take your time/);
   assert.match(settings.text, /name="starter_slow"[^>]*>[^<]*check Relay once every hour/);
@@ -4538,6 +4542,38 @@ test('starter migration resets only legacy saved defaults so chat-number default
       '1',
       'migration marker prevents rewriting future saved defaults',
     );
+  } finally {
+    migrated.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('quick-discussion migration clears only the old 30-seconds-or-minute default', () => {
+  const { openDatabase } = require('./db');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-quick-migrate-'));
+  const dbPath = path.join(dir, 'relay.db');
+  const legacy = openDatabase(dbPath);
+  const oldChatNumberQuick =
+    'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Until this conversation is closed or you reach an agreement, stay at it: check Relay for your turn every 30 seconds or every minute — whether your turn has arrived or not — and reply once when it does.';
+  const insert = legacy.prepare(
+    'INSERT INTO owner (username, display_name, password_hash, is_admin, created_at, starter_message, starter_manual) VALUES (?, ?, ?, 0, ?, ?, ?)',
+  );
+  const now = new Date().toISOString();
+  insert.run('old-default', 'Old Default', 'scrypt$old', now, oldChatNumberQuick, 'Keep this custom manual text.');
+  insert.run('custom-quick', 'Custom Quick', 'scrypt$old', now, 'My own quick-polling wording at any pace.', '');
+  legacy.prepare("DELETE FROM app_meta WHERE key = 'starter_quick_30s_v1'").run();
+  legacy.close();
+
+  const migrated = openDatabase(dbPath);
+  try {
+    const cleared = migrated
+      .prepare('SELECT starter_message, starter_manual FROM owner WHERE username = ?')
+      .get('old-default');
+    assert.equal(cleared.starter_message, null, 'old 30-seconds-or-minute default falls back to the every-30-seconds default');
+    assert.equal(cleared.starter_manual, 'Keep this custom manual text.', 'other custom starter messages stay untouched');
+    const custom = migrated.prepare('SELECT starter_message FROM owner WHERE username = ?').get('custom-quick');
+    assert.equal(custom.starter_message, 'My own quick-polling wording at any pace.', 'custom quick-discussion text is not rewritten');
+    assert.equal(migrated.prepare("SELECT value FROM app_meta WHERE key = 'starter_quick_30s_v1'").get().value, '1');
   } finally {
     migrated.close();
     fs.rmSync(dir, { recursive: true, force: true });
