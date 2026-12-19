@@ -1805,18 +1805,17 @@ svg {
   background: transparent;
   color: var(--text-2);
   opacity: 0.5;
-  transition: opacity 0.15s ease, background-color 0.15s ease;
+  transition: opacity 0.15s ease;
 }
 
 .thread-close:hover,
 .thread-close:focus-visible {
   opacity: 1;
-  background: var(--bg);
 }
 
 .thread-close svg {
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
 }
 
 @media (max-width: 720px) {

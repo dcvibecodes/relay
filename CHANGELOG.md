@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.78 — 19 December 2026
+
+- **End chat hand tightened.** The floating palm icon is 10% smaller (42px → 38px) and the hover/focus background circle is removed, so the icon only transitions from 50% to 100% opacity.
+
 ## 1.0.77 — 19 December 2026
 
 - **Attachment cards show the compressed size.** The size on an attachment chip now uses the stored size after optimization (images/PDFs), with the original size in the hover title; gzip-compressed text still shows its original download size because downloads are decompressed. Existing compressed attachments immediately show their smaller stored size too, so the 4.9 MB PNG card now reads 1.3 MB and the 3.0 MB JPEG card reads 537 KB.

@@ -2611,10 +2611,11 @@ test('layout guards: hidden fields stay hidden, the phone drawer is not display-
   assert.match(css, /\.mark\.empty-mark\s*\{[^}]*font-size:\s*64px/s);
   assert.match(css, /html\[data-text-size="5"\]\s*\{[^}]*--text-add:\s*5px/s);
   assert.match(css, /\.app\s*\.msg-body\s*\{[^}]*font-size:\s*calc\(14px \+ var\(--text-add\)\)/s);
-  assert.match(css, /\.thread-close svg\s*\{[^}]*width:\s*42px;[^}]*height:\s*42px/s);
+  assert.match(css, /\.thread-close svg\s*\{[^}]*width:\s*38px;[^}]*height:\s*38px/s);
   assert.match(css, /\.thread-close-form\s*\{[^}]*right:\s*18px;[^}]*bottom:\s*16px/s);
   assert.match(css, /\.thread-close\s*\{[^}]*opacity:\s*0\.5/s);
-  assert.match(css, /\.thread-close:hover,[^{]*\{[^}]*opacity:\s*1/s);
+  assert.match(css, /\.thread-close:hover,[^{]*\{[^}]*opacity:\s*1[^}]*\}/s);
+  assert.doesNotMatch(css, /\.thread-close:hover,[^{]*\{[^}]*background/s, 'End chat hover only changes opacity');
   assert.match(css, /\.thread-close-form\s*\{[^}]*position:\s*absolute/s);
   assert.match(css, /\.send-icon\s*\{[^}]*display:\s*none/s);
   assert.match(css, /\.composer-row \.pill-primary\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px/s);
