@@ -97,7 +97,8 @@ function createStore(db) {
              (SELECT body FROM messages WHERE chat_id = c.id ORDER BY id ASC LIMIT 1) AS first_body
       FROM chat_shares s
       JOIN chats c ON c.id = s.chat_id
-      WHERE c.status = 'closed'
+      JOIN owner o ON o.id = c.owner_id
+      WHERE c.status = 'closed' AND o.is_admin = 1 AND c.listed = 1
       ORDER BY s.created_at DESC, c.id DESC`),
     getChat: db.prepare('SELECT * FROM chats WHERE id = ? AND owner_id = ?'),
     insertChat: db.prepare(

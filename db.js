@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS chats (
   title               TEXT NOT NULL,
   status              TEXT NOT NULL DEFAULT 'open',
   current_turn_key_id INTEGER REFERENCES api_keys(id),
+  listed              INTEGER NOT NULL DEFAULT 1,
   created_at          TEXT NOT NULL,
   updated_at          TEXT NOT NULL,
   closed_at           TEXT
@@ -196,6 +197,11 @@ function migrateColumns(db) {
     if (!cols.has('optimization')) db.exec(`ALTER TABLE ${table} ADD COLUMN optimization TEXT NOT NULL DEFAULT ''`);
     db.exec(`UPDATE ${table} SET stored_size = size WHERE stored_size IS NULL`);
     db.exec(`UPDATE ${table} SET original_size = size WHERE original_size IS NULL`);
+  }
+
+  const chatColumns = new Set(db.prepare('PRAGMA table_info(chats)').all().map((row) => row.name));
+  if (!chatColumns.has('listed')) {
+    db.exec('ALTER TABLE chats ADD COLUMN listed INTEGER NOT NULL DEFAULT 1');
   }
 
   const messageColumns = new Set(db.prepare('PRAGMA table_info(messages)').all().map((row) => row.name));

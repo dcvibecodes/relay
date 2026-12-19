@@ -644,6 +644,75 @@
     return true;
   }
 
+  function closeInviteDialog(restoreFocus) {
+    var modal = document.querySelector('[data-invite-modal]');
+    if (!modal || modal.hidden) return false;
+    var trigger = modal._relayTrigger;
+    modal.hidden = true;
+    modal._relayTrigger = null;
+    document.body.classList.remove('modal-open');
+    if (restoreFocus && trigger && typeof trigger.focus === 'function') {
+      trigger.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
+  function setupInvite() {
+    var modal = document.querySelector('[data-invite-modal]');
+    if (!modal) return;
+    modal.hidden = true;
+    var close = modal.querySelector('[data-invite-close]');
+    if (close) {
+      close.addEventListener('click', function () {
+        closeInviteDialog(true);
+      });
+    }
+    modal.addEventListener('click', function (event) {
+      if (event.target === modal) closeInviteDialog(true);
+    });
+    document.querySelectorAll('[data-action="open-invite"]').forEach(function (button) {
+      button.addEventListener('click', function (event) {
+        event.preventDefault();
+        closeOpenPanel();
+        modal._relayTrigger = button;
+        modal.hidden = false;
+        document.body.classList.add('modal-open');
+        var copy = modal.querySelector('[data-copy]');
+        if (copy) copy.focus({ preventScroll: true });
+      });
+    });
+    var share = modal.querySelector('[data-action="share-invite"]');
+    if (share) {
+      var label = share.querySelector('span');
+      var original = label ? label.textContent : '';
+      var timer = null;
+      share.addEventListener('click', function () {
+        var text = modal.getAttribute('data-invite-message') || '';
+        var done = function () {
+          if (!label) return;
+          label.textContent = 'Copied';
+          if (timer) window.clearTimeout(timer);
+          timer = window.setTimeout(function () {
+            label.textContent = original;
+          }, 1600);
+        };
+        var copyFallback = function () {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done, function () {});
+          }
+        };
+        if (navigator.share) {
+          navigator.share({ title: 'Relay', text: text }).catch(function (error) {
+            if (error && error.name === 'AbortError') return;
+            copyFallback();
+          });
+        } else {
+          copyFallback();
+        }
+      });
+    }
+  }
+
   function setupDeleteConfirm() {
     var endModal = document.querySelector('[data-end-chat-modal]');
     if (endModal) {
@@ -1203,6 +1272,7 @@
     setupTheme();
     setupCopy();
     setupDeleteConfirm();
+    setupInvite();
     setupChatRename();
     setupFocus();
     setupSearch();
@@ -1857,6 +1927,10 @@
           return;
         }
         if (item.id === 'escape') {
+          if (closeInviteDialog(true)) {
+            event.preventDefault();
+            return;
+          }
           if (closeEndChatDialog(true)) {
             event.preventDefault();
             return;

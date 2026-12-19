@@ -850,6 +850,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         returnTo: req.originalUrl,
+        baseUrl: baseUrlOf(req),
         owner: req.owner,
         chats,
         activeId: -1,
@@ -955,6 +956,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         returnTo: req.originalUrl,
+        baseUrl: baseUrlOf(req),
         owner: req.owner,
         chats: store.listChats(req.owner.id),
         activeId: chat.id,
@@ -1215,6 +1217,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         returnTo: req.originalUrl,
+        baseUrl: baseUrlOf(req),
         owner: req.owner,
         chats: store.listChats(req.owner.id),
         activeId: -1,
@@ -1239,6 +1242,7 @@ function createApp(options = {}) {
       return res.send(
         appPage({
           returnTo: req.originalUrl,
+          baseUrl: baseUrlOf(req),
           owner: req.owner,
           chats: store.listChats(req.owner.id),
           activeId: -1,
@@ -1258,6 +1262,7 @@ function createApp(options = {}) {
       return res.send(
         appPage({
           returnTo: req.originalUrl,
+          baseUrl: baseUrlOf(req),
           owner: req.owner,
           chats: store.listChats(req.owner.id),
           activeId: -1,
@@ -1278,6 +1283,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         returnTo: req.originalUrl,
+        baseUrl: baseUrlOf(req),
         owner: req.owner,
         chats: store.listChats(req.owner.id),
         activeId: -1,
@@ -1323,6 +1329,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         returnTo: req.originalUrl,
+        baseUrl: baseUrlOf(req),
         owner,
         chats: store.listChats(req.owner.id),
         activeId: -1,
@@ -1416,6 +1423,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         returnTo: req.originalUrl,
+        baseUrl: baseUrlOf(req),
         owner,
         chats: store.listChats(owner.id),
         activeId: -1,
@@ -1447,6 +1455,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         returnTo: req.originalUrl,
+        baseUrl: baseUrlOf(req),
         owner: req.owner,
         chats: store.listChats(req.owner.id),
         activeId: -1,

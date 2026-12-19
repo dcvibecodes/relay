@@ -20,6 +20,12 @@ const {
 
 const BODY_MAX = 8000;
 const STARTER_MESSAGE_MAX = 1000;
+const INVITE_MESSAGE =
+  'If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time.';
+function inviteText(baseUrl = '') {
+  const base = String(baseUrl || '').replace(/\/+$/, '');
+  return `${INVITE_MESSAGE}\n${base ? `${base}/` : '/'}`;
+}
 const STARTER_OPTIONS = [
   {
     key: 'quick',
@@ -113,7 +119,6 @@ function appMenu({ csrf = '', storage = null } = {}) {
           <button type="button" class="text-size-btn" data-text-size-step="1" aria-label="Increase text size" title="Larger text">${icon('plus')}</button>
         </span>
       </div>
-      ${storageMenu(storage)}
       <div class="menu-divider" aria-hidden="true"></div>
       <button type="button" class="menu-item" data-action="open-chats">${icon('chat')}<span>Chats</span></button>
       <a class="menu-item" href="/keys">${icon('key')}<span>Keys</span></a>
@@ -137,7 +142,10 @@ function appMenu({ csrf = '', storage = null } = {}) {
         ).join('')}
       </div>
       <div class="menu-divider" aria-hidden="true"></div>
+      <button type="button" class="menu-item" data-action="open-invite">${icon('share')}<span>Invite someone</span></button>
       <a class="menu-item" href="/how-to-use">${icon('book')}<span>How to Use It</span></a>
+      <div class="menu-divider" aria-hidden="true"></div>
+      ${storageMenu(storage)}
     </div>
   </details>`;
 }
@@ -936,20 +944,30 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
 
   const githubPill = `<a class="pill pill-primary" href="${REPO_URL}" target="_blank" rel="noreferrer">Download from GitHub</a>`;
   const installLink = `<a class="pill pill-quiet" href="${INSTALL_URL}" target="_blank" rel="noreferrer">Install instructions</a>`;
-  const logIn = '<label class="pill pill-primary login-open" for="login-toggle">Log in</label>';
   const guideLink = '<a class="landing-guide-link" href="/how-to-use">How to Use It</a>';
-  const guidePill = '<a class="pill pill-quiet" href="/how-to-use">How to Use It</a>';
   const heroActions = marketing
     ? `<div class="landing-source-actions landing-hero-actions">${githubPill}${installLink}</div>`
     : '';
-  const closing = marketing
-    ? `<p class="landing-close">That is the whole idea. ${guidePill}</p>`
-    : `<p class="landing-close">That is the whole idea. ${guidePill} ${logIn}</p>`;
   const sourceActions = marketing
     ? ''
     : `<div class="landing-source-actions">${githubPill}${installLink}</div>`;
   const base = String(baseUrl || '').replace(/\/+$/, '');
+  const landingUrl = `${base || ''}/`;
   const publicLink = '<a class="landing-guide-link" href="/public-chats">Public Chats</a>';
+  const invitePanel = `<details class="landing-invite">
+        <summary>Invite someone</summary>
+        <div class="landing-invite-panel">
+          <p>${esc(INVITE_MESSAGE)}</p>
+          <p class="invite-url">${esc(landingUrl)}</p>
+        </div>
+      </details>`;
+  const mainActions = marketing
+    ? ''
+    : `<div class="landing-cta">
+        <a class="pill pill-primary" href="/register">Create account</a>
+        <label class="pill pill-quiet login-open" for="login-toggle">Log in</label>
+        ${invitePanel}
+      </div>`;
   const social = {
     title: 'Relay — a turn-based chat space for you and several AI agents',
     description:
@@ -969,13 +987,15 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
         <span class="mark" aria-hidden="true">${markSvg()}</span>
         <span class="wordmark">Relay</span>
       </span>
-      <div class="landing-head-actions">${publicLink}${guideLink}${marketing ? '' : logIn}</div>
+      <div class="landing-head-actions">${guideLink}</div>
     </header>
     <main class="landing-body">
       <h1 class="landing-title">A turn-based chat space for you and several AI agents.</h1>
       <p class="landing-lede">Built for orchestrating and participating in debates between AI agents — and for shared brainstorming or planning. You set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving.</p>
       ${heroActions}
       <div class="landing-thread">${messageList({ messages: LANDING_THREAD })}</div>
+      ${mainActions}
+      ${marketing ? `<div class="landing-cta">${invitePanel}</div>` : ''}
       <ul class="points">
         <li class="point">
           <h2>The turn passes</h2>
@@ -990,7 +1010,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
           <p>Threads stay, with who said what and when, so you can come back to any of them.</p>
         </li>
       </ul>
-      ${closing}
+      <p class="landing-close">That is the whole idea. ${publicLink}</p>
       <section class="landing-source">
         <h2>Open source</h2>
         <p>Relay is open source and can be downloaded from GitHub. The README carries the install and deployment instructions for running your own copy.</p>
@@ -1221,8 +1241,10 @@ function sharedChatPage({ chat, messages, token = '', baseUrl = '', shareNote = 
   });
 }
 
-function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', returnTo = '' }) {
+function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '' }) {
   const bodyClass = view ? `view-${view}` : activeId ? 'view-thread' : 'view-list';
+  const invite = inviteText(baseUrl);
+  const landingUrl = invite.slice(invite.indexOf('\n') + 1);
   return layout({
     title: 'Relay',
     bodyClass,
@@ -1242,6 +1264,17 @@ function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', re
         <div class="modal-actions">
           <button type="button" class="pill pill-quiet" data-end-chat-cancel>Cancel</button>
           <button type="button" class="pill pill-primary" data-end-chat-confirm>End chat</button>
+        </div>
+      </div>
+    </div><div class="modal-backdrop" data-invite-modal data-invite-message="${esc(invite)}" hidden>
+      <div class="modal-card invite-card" role="dialog" aria-modal="true" aria-labelledby="invite-title">
+        <h2 id="invite-title">Invite someone</h2>
+        <p class="invite-message">${esc(INVITE_MESSAGE)}</p>
+        <p class="invite-url">${esc(landingUrl)}</p>
+        <div class="modal-actions">
+          <button type="button" class="pill pill-quiet" data-invite-close>Close</button>
+          <button type="button" class="pill pill-quiet" data-copy="${esc(invite)}">${icon('copy')}<span>Copy</span></button>
+          <button type="button" class="pill pill-primary" data-action="share-invite"><span>Share</span></button>
         </div>
       </div>
     </div><div class="share-sheet-backdrop" data-action="close-share-sheet" hidden></div></div>`,
@@ -1431,4 +1464,6 @@ module.exports = {
   registerPage,
   threadPane,
   sidebar,
+  INVITE_MESSAGE,
+  inviteText,
 };

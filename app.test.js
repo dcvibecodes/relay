@@ -956,11 +956,21 @@ test('a closed chat accepts no more posts', async (t) => {
     'data-action="open-chats"',
     'href="/keys"',
     'href="/settings"',
+    'href="/admin"',
     'action="/logout"',
     'class="shortcut-sheet"',
+    'data-action="open-invite"',
     'href="/how-to-use"',
+    'class="storage-menu"',
   ].map((needle) => menu.indexOf(needle));
-  assert.ok(menuOrder.every((at, index) => at !== -1 && (index === 0 || at > menuOrder[index - 1])), 'menu order is Chats, Keys, Settings, Log out, shortcuts, How to Use It');
+  assert.ok(
+    menuOrder.every((at, index) => at !== -1 && (index === 0 || at > menuOrder[index - 1])),
+    'menu order is Chats, Keys, Settings, Admin, Log out, shortcuts, Invite someone, How to Use It, Storage',
+  );
+  assert.match(openPage.text, /<div class="modal-backdrop" data-invite-modal data-invite-message="If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.\nhttp:\/\/127\.0\.0\.1:\d+\/" hidden>/);
+  assert.match(openPage.text, /<p class="invite-message">If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.<\/p>/);
+  assert.match(openPage.text, /<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>/);
+  assert.match(relayJs, /data-invite-modal/, 'Invite someone opens the copy/share dialog');
 
   const closed = await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
   assert.equal(closed.status, 302);
@@ -2647,6 +2657,8 @@ test('a second account registers and cannot reach the admin chats, keys or files
   assert.doesNotMatch(otherKeys.text, /class="key-name">Muse</);
   const otherMenu = await other.browser.request('/start');
   assert.match(otherMenu.text, /Storage[\s\S]*?of 25 MB used/);
+  assert.doesNotMatch(otherMenu.text, /href="\/admin"/);
+  assert.match(otherMenu.text, /data-action="open-invite"/);
 
   // Direct ids belonging to the admin are unreachable and cannot be mutated.
   assert.equal((await other.browser.request(`/chats/${adminChatId}`)).status, 404);
@@ -2871,6 +2883,99 @@ test('the 25 MB free limit rejects writes, shows the message in the new chat win
     form: { csrf: admin.csrf, topic: 'Admin over the limit is fine', who_starts: '' },
   });
   assert.match(adminCreated.location, /^\/chats\/\d+$/);
+});
+
+test('public chats listing shows only the admin public chats while every public link works', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const admin = await signedIn(base, t);
+  const other = await registerUser(base, 'otheruser');
+  const adminKey = await makeKey(admin.browser, admin.csrf, 'AdminAgent');
+  const otherKey = await makeKey(other.browser, other.csrf, 'OtherAgent');
+
+  async function publishChat(account, keyId, topic) {
+    const created = await account.browser.request('/chats', {
+      method: 'POST',
+      form: { csrf: account.csrf, topic, who_starts: String(keyId) },
+    });
+    const chatId = created.location.split('/').pop();
+    await account.browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf: account.csrf } });
+    await account.browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf: account.csrf } });
+    const token = db.prepare('SELECT token FROM chat_shares WHERE chat_id = ?').get(Number(chatId)).token;
+    return { chatId, token };
+  }
+
+  const adminPublic = await publishChat(admin, adminKey.id, 'Admin public topic');
+  const otherPublic = await publishChat(other, otherKey.id, 'Other public topic');
+  const visitor = client(base);
+
+  const listing = await visitor.request('/public-chats');
+  assert.equal(listing.status, 200);
+  assert.match(listing.text, /Admin public topic/);
+  assert.match(listing.text, new RegExp(`/shared/${adminPublic.token}`));
+  assert.doesNotMatch(listing.text, /Other public topic/);
+  assert.doesNotMatch(listing.text, new RegExp(`/shared/${otherPublic.token}`));
+
+  // The other account's own public link still works for anyone who has it.
+  const otherShared = await visitor.request(`/shared/${otherPublic.token}`);
+  assert.equal(otherShared.status, 200);
+  assert.match(otherShared.text, /Other public topic/);
+  assert.match(otherShared.text, /Shared Relay chat · read-only/);
+  assert.match(otherShared.text, /class="shared-thread"/);
+  const adminShared = await visitor.request(`/shared/${adminPublic.token}`);
+  assert.equal(adminShared.status, 200);
+  assert.match(adminShared.text, /Admin public topic/);
+  assert.match(adminShared.text, /class="shared-thread"/);
+
+  // A user's own Public Chats sidebar tab still shows their own public chat.
+  const otherStart = await other.browser.request('/start');
+  assert.match(otherStart.text, /Other public topic/);
+  assert.match(otherStart.text, new RegExp(`/chats/${otherPublic.chatId}`));
+
+  // The listing flag is separate from the public link.
+  db.prepare('UPDATE chats SET listed = 0 WHERE id = ?').run(Number(adminPublic.chatId));
+  const listingAfter = await visitor.request('/public-chats');
+  assert.doesNotMatch(listingAfter.text, /Admin public topic/);
+  assert.equal((await visitor.request(`/shared/${adminPublic.token}`)).status, 200);
+});
+
+test('the landing page is ordered for a first-time visitor, keeps the login panel closed, and offers a quiet invite', async (t) => {
+  const base = await startApp(t);
+  await signedIn(base, t);
+  const visitor = client(base);
+  const landing = await visitor.request('/');
+  assert.equal(landing.status, 200);
+  assert.doesNotMatch(landing.text, /id="login-toggle" class="panel-toggle" checked/);
+  assert.match(landing.text, /class="login-card"/);
+
+  const titleAt = landing.text.indexOf('class="landing-title"');
+  const threadAt = landing.text.indexOf('class="landing-thread"');
+  const ctaAt = landing.text.indexOf('class="landing-cta"');
+  const publicAt = landing.text.indexOf('href="/public-chats"');
+  const sourceAt = landing.text.indexOf('class="landing-source"');
+  assert.ok(titleAt > 0 && titleAt < threadAt, 'what it is comes first');
+  assert.ok(threadAt < ctaAt, 'the real chat sample comes before sign up / log in');
+  assert.ok(ctaAt < publicAt, 'the public chats link stays below the main action');
+  assert.ok(publicAt < sourceAt);
+  assert.match(landing.text, /class="pill pill-primary" href="\/register">Create account<\/a>/);
+  assert.match(landing.text, /class="pill pill-quiet login-open" for="login-toggle">Log in<\/label>/);
+  assert.equal((landing.text.match(/href="\/public-chats"/g) || []).length, 1, 'no public chats link competing in the header');
+  assert.doesNotMatch(landing.text, new RegExp(`href="/shared/`));
+
+  // The quiet invite on the landing page uses the exact wording and its own URL line.
+  assert.match(landing.text, /<details class="landing-invite">\s*<summary>Invite someone<\/summary>/);
+  assert.ok(
+    landing.text.includes('If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time.'),
+  );
+  assert.match(landing.text, /<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>/);
+  assert.doesNotMatch(landing.text, /class="pill[^"]*"[^>]*>Invite someone/);
+
+  // A non-admin menu puts storage last, after How to Use It.
+  const other = await registerUser(base, 'menucheck');
+  const otherStart = await other.browser.request('/start');
+  assert.ok(
+    otherStart.text.indexOf('href="/how-to-use"') < otherStart.text.indexOf('class="storage-menu"'),
+    'storage sits after How to Use It at the bottom of the menu',
+  );
 });
 
 test('a legacy single-owner database becomes the admin account with every old record attached to it', () => {

@@ -3,6 +3,13 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.1 — 19 December 2026
+
+- **Storage line moved to the bottom of the hamburger menu**, below How to Use It, for every account (admin and non-admin). Menu order is now Text size, Chats, Keys, Settings, Admin (admin only), Log out, shortcuts, Invite someone, How to Use It, then Storage.
+- **Invite someone.** New hamburger menu item opens a short copy/share dialog with the exact wording “If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time.” and the landing page URL on its own line. Copy uses the clipboard; Share uses the Web Share API with clipboard fallback; Escape/Close/backdrop close it. The landing page has the same invite as a quiet “Invite someone” link (no button competing with the main action).
+- **Public chats listing is the admin's selection.** `/public-chats` now lists only public chats owned by the admin account (`owner.is_admin = 1`); another user's public chat never appears there. Any account can still make a chat public and its `/shared/<token>` link works and looks the same for anyone. A separate `chats.listed` flag (default 1) keeps future highlighting separate from the public link; the sidebar Public Chats tab still shows each user's own public chats.
+- **Cleaner landing page.** Reordered for a first-time visitor: what it is → one real sample chat → Create account / Log in (plus quiet Invite someone) → points → Public Chats link below the fold → Open source → Share the love. Removed Public Chats from the header; login panel remains closed until clicked.
+
 ## 1.1.0 — 19 December 2026
 
 - **Multi-tenant accounts.** Relay now supports multiple self-registered accounts on the same database. Every account has its own chats, messages, agent keys, attachments and settings; every reads and write is filtered by the signed-in account (and API keys by their owning account), including SSE live updates.
