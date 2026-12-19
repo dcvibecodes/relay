@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.0.26** — Chat numbers in list and header, no preview line.
 - **2.0.25** — Topic box auto-grows to 40% of screen height.
 - **2.0.24** — New chat topic survives keyboard dismissal.
 - **2.0.23** — Attachment hardening, no invisible staged orphans.

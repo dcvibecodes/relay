@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.26
+
+- Chat list rows show the title at full width with the chat number, time and pin in a muted row below. The last-message preview is gone, search still matches message text, the chat header shows the number beside the title, and the phone drawer is wider.
+
 ## 2.0.25
 
 - New chat topic box auto-grows with its content up to 40% of screen height, then scrolls inside, matching the chat composer behaviour.

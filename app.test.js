@@ -1669,7 +1669,7 @@ test('the owner changes the display name shown on their messages', async (t) => 
   assert.doesNotMatch(thread.text, /msg-author">Alex</);
 
   const list = await browser.request('/start');
-  assert.match(list.text, /preview-author">New Name:</);
+  assert.match(list.text, /data-search="New Name:/);
 
   const api = await fetch(`${base}/api/chats/${chatId}`, {
     headers: { authorization: `Bearer ${muse.key}` },
@@ -4856,4 +4856,23 @@ test('new chat topic box auto-grows to a capped height', () => {
   assert.match(js, /window\.innerHeight \* 0\.4/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.topic-input \{ max-height: 40dvh; overflow-y: auto; \}/);
+});
+
+test('chat list shows title then muted number and time, header shows number', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Numbered chat', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+  const list = await browser.request('/start');
+  assert.match(list.text, new RegExp(`chat-title">Numbered chat</span>\\s*<span class="chat-meta"><span class="chat-id">#${chatId}</span>`));
+  assert.doesNotMatch(list.text, /chat-preview/);
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, new RegExp(`chat-id-head">#${chatId}</span>`));
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.sidebar \{ width: min\(92vw, 360px\); \}/);
 });

@@ -480,14 +480,13 @@
     lists.forEach(function (list) {
       Array.prototype.slice.call(list.querySelectorAll('.chat-row-shell')).forEach(function (shell, index) {
         var title = shell.querySelector('.chat-title');
-        var previewEl = shell.querySelector('.chat-preview');
         records.push({
           shell: shell,
           list: list,
           index: index,
           order: (order += 1),
           title: title ? title.textContent : '',
-          notes: previewEl ? previewEl.textContent : '',
+          notes: shell.getAttribute('data-search') || '',
         });
       });
     });

@@ -5217,3 +5217,28 @@ html, body { overscroll-behavior: none; }
 
 /* Topic box grows with content, capped at 40% of screen height (2.0.25) */
 .topic-input { max-height: 40dvh; overflow-y: auto; }
+
+/* Chat list: title full width, muted number and time below (2.0.26) */
+.chat-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  line-height: 1.35;
+}
+.chat-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-3);
+  font-weight: 600;
+}
+.chat-id { font-variant-numeric: tabular-nums; }
+.chat-id-head { flex: none; font-size: 13px; color: var(--text-3); font-weight: 600; }
+.chat-meta .chat-pin { display: inline-flex; }
+.chat-meta .chat-pin svg { width: 12px; height: 12px; }
+@media (max-width: 720px) {
+  .sidebar { width: min(92vw, 360px); }
+}

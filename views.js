@@ -178,13 +178,11 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '', re
     const rows = items
       .map((chat) => {
         const selected = chat.id === activeId;
-        const line = chat.last_body
-          ? `<span class="preview-author">${esc(chat.last_author)}:</span> ${esc(preview(chat.last_body))}`
-          : 'No messages yet';
-        return `<div class="chat-row-shell${selected ? ' is-selected' : ''}">
+        const searchText = chat.last_body ? `${chat.last_author}: ${preview(chat.last_body)}` : '';
+        return `<div class="chat-row-shell${selected ? ' is-selected' : ''}" data-search="${esc(searchText)}">
           <a class="chat-row${selected ? ' is-selected' : ''}" href="/chats/${chat.id}">
-            <span class="chat-row-top"><span class="chat-title">${esc(chat.title)}</span>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}<time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time></span>
-            <span class="chat-preview">${line}</span>
+            <span class="chat-title">${esc(chat.title)}</span>
+            <span class="chat-meta"><span class="chat-id">#${chat.id}</span><time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}</span>
           </a>
           <details class="chat-row-menu">
             <summary class="chat-row-more" aria-label="Actions for ${esc(chat.title)}" title="Chat actions">${icon('more')}</summary>
@@ -270,6 +268,7 @@ function threadHead({ title, count, chat, csrf, back = 'none', storage = null })
   return `<header class="pane-head thread-head">
     ${backLink}
     <h2 class="pane-title">${esc(title)}</h2>
+    ${chat && chat.id ? `<span class="chat-id chat-id-head">#${chat.id}</span>` : ''}
     ${typeof count === 'number' ? countLabel(count) : ''}
     <div class="head-actions">
       <button class="icon-btn sidebar-toggle" type="button" data-action="toggle-sidebar" aria-label="Hide sidebar" title="Hide sidebar" aria-controls="chats-drawer" aria-expanded="true">${icon('sidebar')}</button>
