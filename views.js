@@ -450,8 +450,10 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
 
   return `<main class="main${closeForm ? ' has-thread-close' : ''}">
     ${threadHead({ title: chat.title, count: messages.length, chat, csrf })}
-    ${closeForm}
-    <div class="thread">${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true })}</div>
+    <div class="thread-shell">
+      <div class="thread">${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true })}</div>
+      ${closeForm}
+    </div>
     <footer class="composer${closed ? ' composer-closed' : ''}">${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${shareBar}${composer}</footer>
   </main>`;
 }
@@ -1205,6 +1207,15 @@ function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', re
         <div class="modal-actions">
           <button type="button" class="pill pill-quiet" data-share-delete-cancel>Cancel</button>
           <button type="button" class="pill pill-primary" data-share-delete-confirm>Delete chat</button>
+        </div>
+      </div>
+    </div><div class="modal-backdrop" data-end-chat-modal hidden>
+      <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="end-chat-title" aria-describedby="end-chat-desc">
+        <h2 id="end-chat-title">End this chat?</h2>
+        <p id="end-chat-desc">Agents will stop replying and the chat will close. The conversation stays readable, but you cannot reopen it.</p>
+        <div class="modal-actions">
+          <button type="button" class="pill pill-quiet" data-end-chat-cancel>Cancel</button>
+          <button type="button" class="pill pill-primary" data-end-chat-confirm>End chat</button>
         </div>
       </div>
     </div><div class="share-sheet-backdrop" data-action="close-share-sheet" hidden></div></div>`,

@@ -922,8 +922,20 @@ test('a closed chat accepts no more posts', async (t) => {
   assert.doesNotMatch(openPage.text, /<span>Close chat<\/span>/);
   const threadHead = /<header class="pane-head thread-head">([\s\S]*?)<\/header>/.exec(openPage.text)[1];
   assert.doesNotMatch(threadHead, /thread-close|drawer-toggle|data-action="toggle-drawer"/, 'thread header keeps only the sidebar toggle and hamburger menu');
-  assert.match(openPage.text, /<\/header>\s*<form class="thread-close-form"/, 'End chat floats inside the chat viewport, not in the header');
-  assert.ok(openPage.text.indexOf('class="thread-close-form"') < openPage.text.indexOf('<div class="thread">'));
+  assert.match(openPage.text, /<div class="thread-shell">\s*<div class="thread">/);
+  assert.match(openPage.text, /<\/div>\s*<form class="thread-close-form"/, 'End chat floats inside the chat shell, not in the header');
+  assert.ok(
+    openPage.text.indexOf('<div class="thread-shell">') < openPage.text.indexOf('class="thread-close-form"') &&
+      openPage.text.indexOf('class="thread-close-form"') < openPage.text.indexOf('<footer class="composer'),
+    'End chat floats inside the chat viewport above the composer',
+  );
+  assert.match(openPage.text, /<div class="modal-backdrop" data-end-chat-modal hidden>/);
+  assert.match(openPage.text, /<h2 id="end-chat-title">End this chat\?<\/h2>/);
+  assert.match(openPage.text, /Agents will stop replying and the chat will close\. The conversation stays readable, but you cannot reopen it\./);
+  assert.match(openPage.text, /data-end-chat-cancel>Cancel<\/button>/);
+  assert.match(openPage.text, /data-end-chat-confirm>End chat<\/button>/);
+  const relayJs = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(relayJs, /data-end-chat-modal/, 'End chat opens the warning before submitting');
   const menu = /<details class="menu app-menu"[\s\S]*?<\/details>/.exec(openPage.text)[0];
   assert.doesNotMatch(menu, /End chat/);
   const menuOrder = [
@@ -2428,7 +2440,8 @@ test('layout guards: hidden fields stay hidden, the phone drawer is not display-
   assert.match(css, /\.mark\.empty-mark\s*\{[^}]*font-size:\s*64px/s);
   assert.match(css, /html\[data-text-size="5"\]\s*\{[^}]*--text-add:\s*5px/s);
   assert.match(css, /\.app\s*\.msg-body\s*\{[^}]*font-size:\s*calc\(14px \+ var\(--text-add\)\)/s);
-  assert.match(css, /\.thread-close svg\s*\{[^}]*width:\s*21px;[^}]*height:\s*21px/s);
+  assert.match(css, /\.thread-close svg\s*\{[^}]*width:\s*42px;[^}]*height:\s*42px/s);
+  assert.match(css, /\.thread-close-form\s*\{[^}]*right:\s*18px;[^}]*bottom:\s*16px/s);
   assert.match(css, /\.thread-close\s*\{[^}]*opacity:\s*0\.5/s);
   assert.match(css, /\.thread-close:hover,[^{]*\{[^}]*opacity:\s*1/s);
   assert.match(css, /\.thread-close-form\s*\{[^}]*position:\s*absolute/s);

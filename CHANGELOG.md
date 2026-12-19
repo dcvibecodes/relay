@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.75 — 19 December 2026
+
+- **End chat hand moved to bottom-right and doubled.** The floating palm now sits in the bottom-right corner inside the chat area above the composer (18px/16px padding desktop, 14px/12px mobile), and the icon doubles from 21px to 42px in a 62px/60px touch target, still at 50% opacity and full on hover/focus. Thread bottom padding clears the last message when scrolled.
+- **End chat confirmation.** Clicking the hand now opens an in-app warning dialog: “End this chat? Agents will stop replying and the chat will close. The conversation stays readable, but you cannot reopen it.” Cancel / Escape / backdrop closes the dialog; End chat confirms and closes the chat.
+
 ## 1.0.74 — 19 December 2026
 
 - **Cleaner chat header.** On phones the thread header shows only the hamburger menu; the speech-bubble Chats drawer button and the hand are gone from the header. The hamburger menu now starts with **Chats** (opens the chat drawer on phones, reveals/focuses the sidebar on desktop), then **Keys**, **Settings**, **Log out**, the shortcut sheet, and finally **How to Use It** at the end.

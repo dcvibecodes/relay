@@ -630,7 +630,61 @@
     return true;
   }
 
+  function closeEndChatDialog(restoreFocus) {
+    var modal = document.querySelector('[data-end-chat-modal]');
+    if (!modal || modal.hidden) return false;
+    var trigger = modal._relayTrigger;
+    modal.hidden = true;
+    modal._relayForm = null;
+    modal._relayTrigger = null;
+    document.body.classList.remove('modal-open');
+    if (restoreFocus && trigger && typeof trigger.focus === 'function') {
+      trigger.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
   function setupDeleteConfirm() {
+    var endModal = document.querySelector('[data-end-chat-modal]');
+    if (endModal) {
+      var endCancel = endModal.querySelector('[data-end-chat-cancel]');
+      var endConfirm = endModal.querySelector('[data-end-chat-confirm]');
+      if (endCancel) {
+        endCancel.addEventListener('click', function () {
+          closeEndChatDialog(true);
+        });
+      }
+      if (endConfirm) {
+        endConfirm.addEventListener('click', function () {
+          var form = endModal._relayForm;
+          endModal.hidden = true;
+          endModal._relayForm = null;
+          endModal._relayTrigger = null;
+          document.body.classList.remove('modal-open');
+          if (form) {
+            if (typeof form.requestSubmit === 'function') form.requestSubmit();
+            else form.submit();
+          }
+        });
+      }
+      endModal.addEventListener('click', function (event) {
+        if (event.target === endModal) closeEndChatDialog(true);
+      });
+    }
+    document.querySelectorAll('.thread-close-form').forEach(function (form) {
+      var trigger = form.querySelector('.thread-close');
+      if (!trigger || !endModal) return;
+      trigger.addEventListener('click', function (event) {
+        event.preventDefault();
+        endModal._relayForm = form;
+        endModal._relayTrigger = trigger;
+        endModal.hidden = false;
+        document.body.classList.add('modal-open');
+        var confirm = endModal.querySelector('[data-end-chat-confirm]');
+        if (confirm) confirm.focus({ preventScroll: true });
+      });
+    });
+
     var modal = document.querySelector('[data-share-delete-modal]');
     if (modal) {
       var cancelButton = modal.querySelector('[data-share-delete-cancel]');
@@ -1803,6 +1857,10 @@
           return;
         }
         if (item.id === 'escape') {
+          if (closeEndChatDialog(true)) {
+            event.preventDefault();
+            return;
+          }
           if (closeShareDeleteDialog(true)) {
             event.preventDefault();
             return;
