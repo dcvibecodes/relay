@@ -4876,7 +4876,6 @@ html[data-platform="mac"] .shortcut-key-other {
 }
 
 .participant-arrow-left svg {
-  transform: rotate(90deg);
 }
 
 .participant-arrow-right {
@@ -5159,7 +5158,6 @@ html[data-platform="mac"] .shortcut-key-other {
   .new-chat-setup .shortcut-hint { display: none; }
   form.setup-collapsible .chat-setup-row { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 640px; margin-top: 14px; padding: 15px 2px; border: 0; border-bottom: 1px solid var(--line-soft); background: transparent; color: var(--text); font: inherit; font-size: 15px; cursor: pointer; text-align: left; }
   .chat-setup-value { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); font-size: 13.5px; }
-  .chat-setup-value svg { width: 14px; height: 14px; transform: rotate(90deg); transition: transform .2s ease; }
   form.setup-open .chat-setup-value svg { transform: rotate(-90deg); }
   form.setup-collapsible:not(.setup-open) .new-chat-options,
   form.setup-collapsible:not(.setup-open) .new-chat-options-note { display: none; }
@@ -5168,4 +5166,32 @@ html[data-platform="mac"] .shortcut-key-other {
   .new-chat-options .mode-card:has(input:checked) { border: 1px solid var(--line); background: var(--chip-on); }
   .new-chat-options .mode-card-body small { display: none; }
   .new-chat-options .mode-card-body strong { font-size: 14px; font-weight: 600; }
+}
+
+/* Settings select matches field inputs and the new-chat dropdown (2.0.19) */
+.select-wrap { position: relative; display: flex; align-items: center; }
+.select-wrap select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  padding: 0 36px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--elev);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.select-wrap select:hover { border-color: var(--text-3); }
+.select-wrap select:focus-visible { outline: 2px solid var(--text-3); outline-offset: 1px; }
+.select-wrap svg {
+  position: absolute;
+  right: 12px;
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
+  pointer-events: none;
 }

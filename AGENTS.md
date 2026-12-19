@@ -190,7 +190,14 @@ unless explicitly asked.
 - Plain CSS in `public/styles.css` using the existing custom properties (`--bg`,
   `--surface`, `--elev`, `--text*`, `--line*`, `--bg` etc.). Both light and dark themes
   must work (system and `data-theme` override). Check phone breakpoints for new UI.
-- Match existing patterns instead of restyling unrelated parts of the app. Keep spacing
+- Match existing patterns instead of restyling unrelated parts of the app. Any new UI
+  element must reuse the app's existing control styles (dropdowns, inputs, buttons,
+  cards): same height, border, radius, background, font size and icon treatment as the
+  neighbouring controls and the same element elsewhere in the app. Never ship a raw
+  browser-default control. Before calling UI work done, compare the new element against
+  its neighbours on the page and against the same element on other pages, ideally with
+  a screenshot at phone width in both themes. A correction DC has to ask for on polish
+  is a gap that must not recur. Keep spacing
   consistent above/below shared cards (the free-agent card is spaced evenly on How to Use
   It and sits above the Create key form on Keys).
 - Do not add unrelated features or refactors beyond the request.

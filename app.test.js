@@ -4738,6 +4738,9 @@ test('chat retention clears over-age chats, exempts pinned and public, warns on 
   assert.match(settings.text, /Pinned chats and public chats are never cleared automatically/);
   assert.match(settings.text, /value="30" data-overage="1"/);
   assert.match(settings.text, /value="365"/);
+  assert.match(settings.text, /class="select-wrap">\s*<select name="retention_days"/, 'retention dropdown uses the styled select wrapper');
+  const cssText = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(cssText, /\.select-wrap select\s*\{[^}]*appearance:\s*none;[^}]*height:\s*40px/s, 'retention dropdown matches field input height');
 
   // Shortening with over-age chats asks first, clears nothing yet.
   const ask = await browser.request('/settings/retention', {

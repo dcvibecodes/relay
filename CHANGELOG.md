@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.19
+
+- The chat retention dropdown now matches the app's other dropdowns and field inputs: same height, border, background and chevron.
+
 ## 2.0.18
 
 - Chat retention in Settings: automatically clear chats inactive for 30 days, 60 days, 6 months or 1 year, or keep them indefinitely. Age counts from last activity. Pinned and public chats are never cleared automatically. Shortening the period first shows how many chats will clear, and unpinning an over-age chat warns before it is cleared.

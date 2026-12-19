@@ -741,9 +741,12 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <h2 class="card-title">Chat retention</h2>
         <label class="field"><span>Automatically clear chats inactive for</span>
-          <select name="retention_days" data-retention-select>
-            ${RETENTION_OPTIONS.map((option) => `<option value="${option.days === null ? '' : option.days}" data-overage="${option.days ? retentionCounts[option.days] || 0 : 0}"${(owner.chat_retention_days || null) === option.days ? ' selected' : ''}>${option.label}</option>`).join('')}
-          </select>
+          <span class="select-wrap">
+            <select name="retention_days" data-retention-select>
+              ${RETENTION_OPTIONS.map((option) => `<option value="${option.days === null ? '' : option.days}" data-overage="${option.days ? retentionCounts[option.days] || 0 : 0}"${(owner.chat_retention_days || null) === option.days ? ' selected' : ''}>${option.label}</option>`).join('')}
+            </select>
+            ${icon('chevron')}
+          </span>
         </label>
         <p class="pane-note">Age counts from last activity. Pinned chats and public chats are never cleared automatically, however old. Clear those manually.</p>
         <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save retention</button>
