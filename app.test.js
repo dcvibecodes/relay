@@ -4918,3 +4918,11 @@ test('phones have no drawer: Chats and back go to the list page', async (t) => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /body:not\(\.view-list\) \.sidebar,/);
 });
+
+test('dark theme sets color-scheme and drops invisible shadows', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /:root \{\n  color-scheme: light;/);
+  assert.equal((css.match(/color-scheme: dark;/g) || []).length, 2);
+  assert.match(css, /:root\[data-theme="dark"\] \.modal-card,/);
+  assert.match(css, /:root:not\(\[data-theme="light"\]\) \.sidebar \{ box-shadow: none; \}/);
+});

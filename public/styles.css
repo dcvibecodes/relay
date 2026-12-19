@@ -1,6 +1,7 @@
 /* Relay — one palette, two themes, no framework. */
 
 :root {
+  color-scheme: light;
   --bg: #f5efe6;
   --surface: #faf6ee;
   --elev: #fcfcfc;
@@ -21,6 +22,7 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #000000;
   --surface: #101010;
   --elev: #1c1c1c;
@@ -38,6 +40,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --bg: #000000;
     --surface: #101010;
     --elev: #1c1c1c;
@@ -5273,4 +5276,22 @@ html, body { overscroll-behavior: none; }
   body:not(.view-list) .sidebar,
   .drawer-backdrop { display: none !important; }
   body.view-list .sidebar { display: flex; }
+}
+
+/* Dark polish: borders carry separation, shadows are invisible on black (2.1.2) */
+:root[data-theme="dark"] .chat-row-popover,
+:root[data-theme="dark"] .menu-popover,
+:root[data-theme="dark"] .modal-card,
+:root[data-theme="dark"] .topic-card,
+:root[data-theme="dark"] .jump-latest,
+:root[data-theme="dark"] .composer-row,
+:root[data-theme="dark"] .sidebar { box-shadow: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .chat-row-popover,
+  :root:not([data-theme="light"]) .menu-popover,
+  :root:not([data-theme="light"]) .modal-card,
+  :root:not([data-theme="light"]) .topic-card,
+  :root:not([data-theme="light"]) .jump-latest,
+  :root:not([data-theme="light"]) .composer-row,
+  :root:not([data-theme="light"]) .sidebar { box-shadow: none; }
 }
