@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const pkg = require('./package.json');
 const express = require('express');
 
@@ -29,6 +30,7 @@ const {
   contentDisposition,
   readMultipart,
 } = require('./attachments');
+const { optimizeUploadedFile } = require('./compression');
 
 const SESSION_COOKIE = 'relay_session';
 const TITLE_MAX = 80;
@@ -143,6 +145,27 @@ function createApp(options = {}) {
     return full;
   }
 
+  async function storeAttachmentFile(validated) {
+    const full = saveAttachmentFile(validated);
+    try {
+      const result = await optimizeUploadedFile(full, validated.filename, validated.mimeType);
+      validated.size = result.size;
+      validated.storedSize = result.storedSize;
+      validated.originalSize = result.originalSize;
+      validated.compression = result.compression;
+      validated.optimization = result.optimization;
+      try {
+        fs.chmodSync(full, 0o600);
+      } catch {
+        /* permissions are best-effort after an external compressor wrote the file */
+      }
+      return full;
+    } catch (error) {
+      removeAttachmentFile(validated.storedName);
+      throw error;
+    }
+  }
+
   function removeAttachmentFile(storedName) {
     try {
       fs.unlinkSync(attachmentPath(storedName));
@@ -164,9 +187,15 @@ function createApp(options = {}) {
     }
   }
 
+  function readAttachmentBuffer(attachment) {
+    const data = fs.readFileSync(attachmentPath(attachment.stored_name));
+    if (attachment.compression === 'gzip') return zlib.gunzipSync(data);
+    return data;
+  }
+
   function sendAttachment(res, attachment) {
     if (!attachmentFileExists(attachment)) return false;
-    const data = fs.readFileSync(attachmentPath(attachment.stored_name));
+    const data = readAttachmentBuffer(attachment);
     res.set({
       'Content-Type': attachment.mime_type,
       'Content-Disposition': contentDisposition(attachment.filename),
@@ -249,6 +278,10 @@ function createApp(options = {}) {
       storedName: staged.stored_name,
       mimeType: staged.mime_type,
       size: staged.size,
+      storedSize: staged.stored_size,
+      originalSize: staged.original_size,
+      compression: staged.compression,
+      optimization: staged.optimization,
       kind: staged.kind,
     });
     store.deleteStagedAttachment(staged.token);
@@ -650,7 +683,7 @@ function createApp(options = {}) {
     res.redirect('/login?reset=1');
   });
 
-  app.post('/attachments/stage', requireOwner, multipartUpload, (req, res) => {
+  app.post('/attachments/stage', requireOwner, multipartUpload, async (req, res) => {
     if (req.uploadError) {
       const code = req.uploadError === 'attachment_too_large' ? 'attachment_too_large' : req.uploadError;
       return res.status(code === 'attachment_too_large' ? 413 : 400).json({ error: code, message: attachmentErrorText(code) });
@@ -670,7 +703,12 @@ function createApp(options = {}) {
       return res.status(400).json({ error: 'attachment_type', message: attachmentErrorText('attachment_type') });
     }
     const file = uploaded.file;
-    saveAttachmentFile(file);
+    try {
+      await storeAttachmentFile(file);
+    } catch (error) {
+      console.error('relay: could not prepare staged attachment:', error.message);
+      return res.status(500).json({ error: 'attachment_invalid', message: attachmentErrorText('attachment_invalid') });
+    }
     const rawChatId = Number(req.body?.chat_id);
     const chatId = Number.isInteger(rawChatId) && rawChatId > 0 && store.getChat(rawChatId) ? rawChatId : null;
     const token = generateToken();
@@ -682,6 +720,10 @@ function createApp(options = {}) {
         storedName: file.storedName,
         mimeType: file.mimeType,
         size: file.size,
+        storedSize: file.storedSize,
+        originalSize: file.originalSize,
+        compression: file.compression,
+        optimization: file.optimization,
         kind: file.kind,
       });
     } catch (error) {
@@ -689,7 +731,17 @@ function createApp(options = {}) {
       console.error('relay: could not stage attachment:', error.message);
       return res.status(500).json({ error: 'attachment_invalid', message: attachmentErrorText('attachment_invalid') });
     }
-    res.json({ token, filename: file.filename, mime_type: file.mimeType, size: file.size, kind: file.kind });
+    res.json({
+      token,
+      filename: file.filename,
+      mime_type: file.mimeType,
+      size: file.size,
+      kind: file.kind,
+      stored_size: file.storedSize,
+      original_size: file.originalSize,
+      compression: file.compression,
+      optimization: file.optimization,
+    });
   });
 
   app.post('/attachments/stage/:token/delete', requireOwner, checkCsrf, (req, res) => {
@@ -726,7 +778,7 @@ function createApp(options = {}) {
   // render on a phone. It goes where the app now starts rather than to a blank pane.
   app.get('/chats', requireOwner, (req, res) => res.redirect('/start'));
 
-  app.post('/chats', requireOwner, multipartUpload, checkCsrfWithUpload, (req, res) => {
+  app.post('/chats', requireOwner, multipartUpload, checkCsrfWithUpload, async (req, res) => {
     const topic = cleanBody(req.body.topic);
     if (!topic) return res.redirect('/start?error=empty_body');
     const stagedToken = String(req.body.attachment_token || '').trim();
@@ -743,6 +795,15 @@ function createApp(options = {}) {
     const wanted = Number(req.body.who_starts);
     const start = keys.find((key) => key.id === wanted) || keys[0] || null;
     let savedName = null;
+    if (file) {
+      try {
+        await storeAttachmentFile(file);
+        savedName = file.storedName;
+      } catch (error) {
+        console.error('relay: could not prepare chat attachment:', error.message);
+        return res.redirect('/start?error=attachment_invalid');
+      }
+    }
     let chatId;
     try {
       chatId = store.tx(() => {
@@ -757,8 +818,6 @@ function createApp(options = {}) {
         });
         if (staged) attachStagedToMessage(staged, id, message.id);
         if (file) {
-          savedName = file.storedName;
-          saveAttachmentFile(file);
           store.insertAttachment({
             chatId: id,
             messageId: message.id,
@@ -766,6 +825,10 @@ function createApp(options = {}) {
             storedName: file.storedName,
             mimeType: file.mimeType,
             size: file.size,
+            storedSize: file.storedSize,
+            originalSize: file.originalSize,
+            compression: file.compression,
+            optimization: file.optimization,
             kind: file.kind,
           });
         }
@@ -813,7 +876,7 @@ function createApp(options = {}) {
     );
   });
 
-  app.post('/chats/:id/messages', requireOwner, multipartUpload, checkCsrfWithUpload, (req, res) => {
+  app.post('/chats/:id/messages', requireOwner, multipartUpload, checkCsrfWithUpload, async (req, res) => {
     const chatId = Number(req.params.id);
     const body = cleanBody(req.body.body);
     const clientToken = String(req.body.client_token || '').trim().slice(0, 120) || null;
@@ -828,6 +891,15 @@ function createApp(options = {}) {
       staged = picked.staged;
     }
     let savedName = null;
+    if (file) {
+      try {
+        await storeAttachmentFile(file);
+        savedName = file.storedName;
+      } catch (error) {
+        console.error('relay: could not prepare message attachment:', error.message);
+        return res.redirect(`/chats/${chatId}?error=attachment_invalid`);
+      }
+    }
     let result;
     try {
       result = store.tx(() => {
@@ -849,8 +921,6 @@ function createApp(options = {}) {
         });
         if (staged) attachStagedToMessage(staged, chatId, message.id);
         if (file) {
-          savedName = file.storedName;
-          saveAttachmentFile(file);
           store.insertAttachment({
             chatId,
             messageId: message.id,
@@ -858,6 +928,10 @@ function createApp(options = {}) {
             storedName: file.storedName,
             mimeType: file.mimeType,
             size: file.size,
+            storedSize: file.storedSize,
+            originalSize: file.originalSize,
+            compression: file.compression,
+            optimization: file.optimization,
             kind: file.kind,
           });
         }
@@ -868,6 +942,10 @@ function createApp(options = {}) {
       if (savedName) removeAttachmentFile(savedName);
       console.error('relay: could not save message attachment:', error.message);
       return res.redirect(`/chats/${chatId}?error=attachment_invalid`);
+    }
+    if (savedName && (result.status !== 201 || result.duplicate)) {
+      removeAttachmentFile(savedName);
+      savedName = null;
     }
     if (result.status === 201) {
       if (!result.duplicate) publish('chat', chatId, originOf(req));
@@ -1433,7 +1511,7 @@ function createApp(options = {}) {
         agents_md: `${baseUrlOf(req)}/agents.md`,
       });
     }
-    const text = fs.readFileSync(attachmentPath(attachment.stored_name)).toString('utf8');
+    const text = readAttachmentBuffer(attachment).toString('utf8');
     res.json({
       attachment: apiAttachment(attachment, chatId, baseUrlOf(req)),
       text,

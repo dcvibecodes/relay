@@ -6,6 +6,7 @@ const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 const { createApp } = require('./app');
 
@@ -2236,6 +2237,172 @@ test('attachment validation rejects oversized images, unsupported files and path
   assert.ok(fs.existsSync(path.join(uploadsDir, row.stored_name)));
   assert.ok(!fs.existsSync(path.join(uploadsDir, '..', 'outside-evil.txt')));
   assert.ok(!fs.existsSync(path.join(uploadsDir, '..', '..', 'outside-evil.txt')));
+});
+
+test('text attachments are gzip-compressed at rest and decompressed for download and text endpoint', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Compressed notes', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+  const longText = Buffer.from(`# Notes\n\n${'The quick brown fox jumps over the lazy dog. '.repeat(120)}`, 'utf8');
+  assert.ok(longText.length > 1024);
+
+  const staged = await browser.request('/attachments/stage', {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, chat_id: chatId },
+      { filename: 'long-notes.md', mime: 'text/markdown', buffer: longText },
+    ),
+  });
+  assert.equal(staged.status, 200);
+  const meta = JSON.parse(staged.text);
+  assert.equal(meta.size, longText.length);
+  assert.equal(meta.original_size, longText.length);
+  assert.ok(meta.stored_size < longText.length * 0.5);
+  assert.equal(meta.compression, 'gzip');
+  assert.equal(meta.optimization, 'text:optimized');
+  const stagedRow = db.prepare('SELECT * FROM staged_attachments WHERE token = ?').get(meta.token);
+  assert.equal(stagedRow.compression, 'gzip');
+  assert.equal(stagedRow.stored_size, meta.stored_size);
+  const stagedBytes = fs.readFileSync(path.join(uploadsDir, stagedRow.stored_name));
+  assert.equal(stagedBytes[0], 0x1f);
+  assert.equal(stagedBytes[1], 0x8b, 'stored text file starts with the gzip magic bytes');
+
+  const sent = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'Read this long note', client_token: 'gzip-text', attachment_token: meta.token },
+  });
+  assert.equal(sent.location, `/chats/${chatId}#bottom`);
+  const row = db.prepare('SELECT * FROM attachments WHERE chat_id = ?').get(Number(chatId));
+  assert.equal(row.size, longText.length);
+  assert.equal(row.original_size, longText.length);
+  assert.equal(row.stored_size, meta.stored_size);
+  assert.equal(row.compression, 'gzip');
+  assert.equal(row.optimization, 'text:optimized');
+  assert.equal(fs.statSync(path.join(uploadsDir, row.stored_name)).size, meta.stored_size);
+
+  const download = await browser.request(`/chats/${chatId}/attachments/${row.id}`);
+  assert.equal(download.status, 200);
+  assert.ok(download.buffer.equals(longText), 'download returns the exact original bytes');
+  assert.equal(download.headers.get('content-length'), String(longText.length));
+
+  const textRes = await fetch(`${base}/api/chats/${chatId}/attachments/${row.id}/text`, {
+    headers: { authorization: `Bearer ${muse.key}` },
+  });
+  assert.equal(textRes.status, 200);
+  assert.equal((await textRes.json()).text, longText.toString('utf8'));
+});
+
+test('images and PDFs are compressed with the Workspace rules and protected PDFs stay untouched', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Compressed files', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+  let hasConvert = true;
+  let hasGs = true;
+  try { execFileSync('convert', ['-version'], { stdio: 'ignore' }); } catch { hasConvert = false; }
+  try { execFileSync('gs', ['--version'], { stdio: 'ignore' }); } catch { hasGs = false; }
+
+  if (hasConvert) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-compress-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const samplePath = path.join(dir, 'sample.jpg');
+    execFileSync('convert', ['-size', '1400x1000', 'gradient:#ff5500-#0033ff', '-quality', '100', samplePath], {
+      stdio: 'ignore',
+    });
+    const jpeg = fs.readFileSync(samplePath);
+    const upload = await browser.request(`/chats/${chatId}/messages`, {
+      method: 'POST',
+      formData: uploadForm(
+        { csrf, body: 'Compressed photo', client_token: 'compress-jpg' },
+        { filename: 'poster.jpg', mime: 'image/jpeg', buffer: jpeg },
+      ),
+    });
+    assert.equal(upload.location, `/chats/${chatId}#bottom`);
+    const row = db.prepare("SELECT * FROM attachments WHERE filename = 'poster.jpg'").get();
+    assert.equal(row.optimization, 'image:optimized');
+    assert.equal(row.size, jpeg.length);
+    assert.equal(row.original_size, jpeg.length);
+    assert.ok(row.stored_size < jpeg.length * 0.92, 'image must shrink at least 8%');
+    const stored = fs.readFileSync(path.join(uploadsDir, row.stored_name));
+    assert.equal(stored.length, row.stored_size);
+    assert.equal(stored[0], 0xff);
+    assert.equal(stored[1], 0xd8);
+    const download = await browser.request(`/chats/${chatId}/attachments/${row.id}`);
+    assert.ok(download.buffer.equals(stored), 'download returns the optimized image bytes');
+  }
+
+  if (hasGs) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-pdf-compress-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const source = path.join(dir, 'source.ps');
+    const pages = [];
+    for (let page = 0; page < 300; page += 1) {
+      pages.push(`/Helvetica findfont 12 scalefont setfont 72 700 moveto (Compressed PDF page ${page} lorem ipsum dolor sit amet) show showpage`);
+    }
+    fs.writeFileSync(source, pages.join('\n'));
+    const samplePath = path.join(dir, 'sample.pdf');
+    execFileSync('gs', ['-q', '-dNOPAUSE', '-dBATCH', '-dSAFER', '-sDEVICE=pdfwrite', '-dCompressPages=false', `-sOutputFile=${samplePath}`, source], { stdio: 'ignore' });
+    const pdf = fs.readFileSync(samplePath);
+    assert.ok(pdf.length > 50 * 1024);
+    const upload = await browser.request(`/chats/${chatId}/messages`, {
+      method: 'POST',
+      formData: uploadForm(
+        { csrf, body: 'Compressed PDF', client_token: 'compress-pdf' },
+        { filename: 'report.pdf', mime: 'application/pdf', buffer: pdf },
+      ),
+    });
+    assert.equal(upload.location, `/chats/${chatId}#bottom`);
+    const row = db.prepare("SELECT * FROM attachments WHERE filename = 'report.pdf'").get();
+    assert.match(row.optimization, /^pdf:(optimized|kept)$/);
+    assert.equal(row.size, pdf.length);
+    assert.equal(row.original_size, pdf.length);
+    assert.ok(row.stored_size <= pdf.length);
+    if (row.optimization === 'pdf:optimized') assert.ok(row.stored_size < pdf.length * 0.97);
+    const stored = fs.readFileSync(path.join(uploadsDir, row.stored_name));
+    assert.equal(stored.length, row.stored_size);
+    assert.equal(stored.toString('latin1', 0, 5), '%PDF-');
+    const download = await browser.request(`/chats/${chatId}/attachments/${row.id}`);
+    assert.ok(download.buffer.equals(stored), 'download returns the optimized PDF bytes');
+  }
+
+  const protectedFiles = [
+    {
+      filename: 'signed.pdf',
+      buffer: Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Sig /ByteRange [0 1 2 3] >>\nendobj\n%%EOF\n'),
+      status: 'pdf:skipped-signed',
+      token: 'protected-signed',
+    },
+    {
+      filename: 'locked.pdf',
+      buffer: Buffer.from('%PDF-1.4\ntrailer\n<< /Encrypt 2 0 R >>\n%%EOF\n'),
+      status: 'pdf:skipped-encrypted',
+      token: 'protected-encrypted',
+    },
+  ];
+  for (const item of protectedFiles) {
+    const upload = await browser.request(`/chats/${chatId}/messages`, {
+      method: 'POST',
+      formData: uploadForm(
+        { csrf, body: `Protected ${item.filename}`, client_token: item.token },
+        { filename: item.filename, mime: 'application/pdf', buffer: item.buffer },
+      ),
+    });
+    assert.equal(upload.location, `/chats/${chatId}#bottom`);
+    const row = db.prepare('SELECT * FROM attachments WHERE filename = ?').get(item.filename);
+    assert.equal(row.optimization, item.status);
+    assert.equal(row.compression, '');
+    assert.equal(row.stored_size, item.buffer.length);
+    assert.ok(fs.readFileSync(path.join(uploadsDir, row.stored_name)).equals(item.buffer), `${item.filename} stored byte-for-byte`);
+  }
 });
 
 test('agent keys read attachment metadata, download files, read text endpoint and cannot upload', async (t) => {

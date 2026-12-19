@@ -3,6 +3,14 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.76 — 19 December 2026
+
+- **Upload compression for attachments (same logic as Workspace).** New uploads are optimized before storage:
+  - **Images (PNG/JPEG/WEBP/GIF):** ImageMagick (`convert` / `IMAGEMAGICK_BIN`) auto-orients, caps the long edge at 2200px without enlargement, strips non-ICC profiles/EXIF, re-encodes JPEG at quality 75 (4:2:0, progressive), PNG at 256 colours quality 80 (compression level 9), WebP at quality 75, and optimizes GIF layers (coalescing animated GIF/WebP). The candidate replaces the upload only when valid and at least 8% smaller.
+  - **PDFs:** Ghostscript (`gs` / `GHOSTSCRIPT_BIN`) rewrites PDFs over 50 KB with `/ebook`, compatibility 1.5, duplicate-image detection, font compression/subsetting and 130 dpi colour/grey + 260 dpi mono images; kept only when at least 3% smaller. Signed, password-protected or unreadable PDFs are detected from raw bytes (`pdf-protection.js`) and stored byte-for-byte unchanged (`pdf:skipped-signed` / `pdf:skipped-encrypted` / `pdf:skipped-protected`).
+  - **Text-like documents (MD/TXT/CSV and other text types):** gzip level 9 at rest when at least 1 KB and 8% smaller; downloads and the API `/text` endpoint decompress transparently to the exact original bytes.
+  - Office/ZIP files are stored unchanged. Missing tools or failed conversions keep the original and log `[compression]` outcomes. The database tracks `stored_size`, `original_size`, `compression` and `optimization` for staged and stored attachments; existing databases migrate automatically.
+
 ## 1.0.75 — 19 December 2026
 
 - **End chat hand moved to bottom-right and doubled.** The floating palm now sits in the bottom-right corner inside the chat area above the composer (18px/16px padding desktop, 14px/12px mobile), and the icon doubles from 21px to 42px in a 62px/60px touch target, still at 50% opacity and full on hover/focus. Thread bottom padding clears the last message when scrolled.

@@ -73,6 +73,10 @@ CREATE TABLE IF NOT EXISTS attachments (
   stored_name TEXT NOT NULL UNIQUE,
   mime_type   TEXT NOT NULL,
   size        INTEGER NOT NULL,
+  stored_size INTEGER,
+  original_size INTEGER,
+  compression TEXT NOT NULL DEFAULT '',
+  optimization TEXT NOT NULL DEFAULT '',
   kind        TEXT NOT NULL,
   created_at  TEXT NOT NULL
 );
@@ -84,6 +88,10 @@ CREATE TABLE IF NOT EXISTS staged_attachments (
   stored_name TEXT NOT NULL UNIQUE,
   mime_type   TEXT NOT NULL,
   size        INTEGER NOT NULL,
+  stored_size INTEGER,
+  original_size INTEGER,
+  compression TEXT NOT NULL DEFAULT '',
+  optimization TEXT NOT NULL DEFAULT '',
   kind        TEXT NOT NULL,
   created_at  TEXT NOT NULL
 );
@@ -129,6 +137,15 @@ function openDatabase(file) {
   const messageColumns = db.prepare('PRAGMA table_info(messages)').all().map((row) => row.name);
   if (!messageColumns.includes('client_token')) {
     db.exec('ALTER TABLE messages ADD COLUMN client_token TEXT');
+  }
+  for (const table of ['attachments', 'staged_attachments']) {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((row) => row.name);
+    if (!cols.includes('stored_size')) db.exec(`ALTER TABLE ${table} ADD COLUMN stored_size INTEGER`);
+    if (!cols.includes('original_size')) db.exec(`ALTER TABLE ${table} ADD COLUMN original_size INTEGER`);
+    if (!cols.includes('compression')) db.exec(`ALTER TABLE ${table} ADD COLUMN compression TEXT NOT NULL DEFAULT ''`);
+    if (!cols.includes('optimization')) db.exec(`ALTER TABLE ${table} ADD COLUMN optimization TEXT NOT NULL DEFAULT ''`);
+    db.exec(`UPDATE ${table} SET stored_size = size WHERE stored_size IS NULL`);
+    db.exec(`UPDATE ${table} SET original_size = size WHERE original_size IS NULL`);
   }
   db.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS messages_client_token ON messages(chat_id, client_token) WHERE client_token IS NOT NULL',

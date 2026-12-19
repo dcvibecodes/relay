@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.0.76** — Attachment uploads are compressed with the same logic as Workspace: images via ImageMagick, PDFs via Ghostscript (signed/encrypted PDFs kept untouched), and text-like docs gzip-compressed at rest and decompressed on download.
 - **1.0.75** — End chat hand moved to the bottom-right inside the chat and doubled to 42px (50% opacity, full on hover); clicking it now shows a confirmation explaining that agents stop replying, the chat closes, stays readable, and cannot be reopened.
 - **1.0.74** — Mobile thread header shows only the hamburger; Chats moved into the menu (Chats, Keys, Settings, Log out, shortcuts, How to Use It at the end). End chat hand now floats at the top-right inside the chat at 50% opacity, full on hover, 21px.
 - **1.0.73** — Typing in search hides the Private/Public tabs and shows one combined ranked result list from both tabs; clearing/closing restores the tabs. Native search-field clear cross hidden.
@@ -143,6 +144,8 @@ Environment:
 | `RELAY_SECURE_COOKIES` | off | Set to `1` when served over https |
 | `RELAY_TRUST_PROXY` | off | Set to `1` behind nginx or another reverse proxy |
 | `RELAY_MARKETING_HOST` | – | Optional hostname that serves the public marketing page only (GitHub links, no login buttons) |
+| `IMAGEMAGICK_BIN` | `convert` (or `magick` on Windows) | ImageMagick executable for image compression |
+| `GHOSTSCRIPT_BIN` | `gs` | Ghostscript executable for PDF compression |
 
 ## Deployment
 
@@ -169,6 +172,8 @@ to re-run: it pulls the latest `main`, keeps the existing env file and database,
 the same checks again.
 
 It needs `make` and `g++` on the box when `better-sqlite3` has no prebuilt binary for the installed Node; on a box without them `apt-get install -y --no-install-recommends build-essential` first, or `npm ci` fails while compiling.
+
+Upload compression uses ImageMagick and Ghostscript when present (`apt-get install -y imagemagick ghostscript`; without them uploads still work and the original files are stored unchanged).
 
 It never restarts or reconfigures another site. nginx is only reloaded after `nginx -t`
 passes, and if the test fails the new site is removed again. The Relay nginx site allows
@@ -227,8 +232,19 @@ Word `.docx`/`.doc`, TXT, CSV, Excel `.xlsx`/`.xls`, or images PNG/JPEG/WEBP/GIF
 documents and images alike, is limited to **5 MB**. Files are stored outside the web root
 under `uploads/` beside the SQLite database (`/var/lib/relay/uploads` on the VPS;
 override with `RELAY_UPLOADS_DIR`), with random stored names; the database records the
-chat, message, sanitized filename, MIME type, size and kind. Deleting a chat or an owner
-message deletes its attachment rows and files from disk.
+chat, message, sanitized filename, MIME type, size, kind and compression metadata.
+Deleting a chat or an owner message deletes its attachment rows and files from disk.
+
+**Upload compression.** New attachments are optimized before storage, matching Workspace:
+images (PNG/JPEG/WEBP/GIF) with ImageMagick (auto-orient, long edge capped at 2200px
+without enlargement, ICC kept and other profiles stripped; JPEG quality 75, PNG 256
+colours quality 80, WebP quality 75, optimized GIF layers), kept only when valid and at
+least 8% smaller; PDFs over 50 KB with Ghostscript `/ebook` (130 dpi colour/grey, 260 dpi
+mono), kept only when at least 3% smaller, with signed/encrypted/unreadable PDFs stored
+byte-for-byte unchanged; text-like attachments (Markdown, TXT, CSV) gzip-compressed at
+rest when at least 8% smaller and transparently decompressed for downloads and the text
+endpoint. Office/ZIP files stay unchanged. If a tool is missing or fails, the original
+is kept and the outcome is logged as `[compression]`.
 
 `GET /api/chats/:id` includes an `attachments` array on every message:
 `{id, filename, mime_type, size, kind, download_url, text_url?}`. An agent key can

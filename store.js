@@ -106,21 +106,21 @@ function createStore(db) {
       "DELETE FROM messages WHERE id = ? AND chat_id = ? AND author_kind = 'owner'",
     ),
     listAttachmentsByChat: db.prepare(
-      'SELECT id, chat_id, message_id, filename, stored_name, mime_type, size, kind, created_at FROM attachments WHERE chat_id = ? ORDER BY id ASC',
+      'SELECT id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at FROM attachments WHERE chat_id = ? ORDER BY id ASC',
     ),
     getAttachment: db.prepare(
-      'SELECT id, chat_id, message_id, filename, stored_name, mime_type, size, kind, created_at FROM attachments WHERE id = ? AND chat_id = ?',
+      'SELECT id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at FROM attachments WHERE id = ? AND chat_id = ?',
     ),
     insertAttachment: db.prepare(
-      'INSERT INTO attachments (chat_id, message_id, filename, stored_name, mime_type, size, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO attachments (chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     ),
     getAttachmentRow: db.prepare('SELECT * FROM attachments WHERE id = ?'),
     listMessageAttachments: db.prepare(
-      'SELECT id, chat_id, message_id, filename, stored_name, mime_type, size, kind, created_at FROM attachments WHERE chat_id = ? AND message_id = ? ORDER BY id ASC',
+      'SELECT id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at FROM attachments WHERE chat_id = ? AND message_id = ? ORDER BY id ASC',
     ),
     listChatAttachmentNames: db.prepare('SELECT stored_name FROM attachments WHERE chat_id = ?'),
     insertStagedAttachment: db.prepare(
-      'INSERT INTO staged_attachments (token, chat_id, filename, stored_name, mime_type, size, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO staged_attachments (token, chat_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     ),
     getStagedAttachment: db.prepare('SELECT * FROM staged_attachments WHERE token = ?'),
     deleteStagedAttachment: db.prepare('DELETE FROM staged_attachments WHERE token = ?'),
@@ -224,6 +224,10 @@ function createStore(db) {
         attachment.storedName,
         attachment.mimeType,
         attachment.size,
+        attachment.storedSize ?? attachment.size,
+        attachment.originalSize ?? attachment.size,
+        attachment.compression || '',
+        attachment.optimization || '',
         attachment.kind,
         nowIso(),
       );
@@ -239,6 +243,10 @@ function createStore(db) {
         item.storedName,
         item.mimeType,
         item.size,
+        item.storedSize ?? item.size,
+        item.originalSize ?? item.size,
+        item.compression || '',
+        item.optimization || '',
         item.kind,
         nowIso(),
       );
