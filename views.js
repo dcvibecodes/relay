@@ -558,7 +558,7 @@ function participantRail(choicesHtml) {
   </div>`;
 }
 
-function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice = '', storage = null }) {
+function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice = '', storage = null, ownerId = null }) {
   const optionsCard = `<div class="new-chat-options" role="group" aria-label="New chat options">
         <input type="hidden" name="participants_submitted" value="1">
         <fieldset class="participant-picker">
@@ -619,7 +619,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
 
   return `<main class="main">
     ${threadHead({ title: 'New chat', csrf, storage })}
-    <form class="new-chat-form" ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/chats">
+    <form class="new-chat-form" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/chats">
       <div class="thread thread-empty">${empty}${openingNew ? '' : pendingAttachmentArea()}</div>
       <footer class="composer">
         ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}

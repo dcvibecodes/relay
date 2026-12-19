@@ -1085,6 +1085,7 @@ function createApp(options = {}) {
           openingNew: true,
           notice,
           storage,
+          ownerId: req.owner.id,
         }),
       }),
     );

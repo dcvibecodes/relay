@@ -1061,6 +1061,33 @@
     var heading = form.querySelector('[data-new-chat-heading]');
     var whoStartsRow = form.querySelector('.who-starts');
     var modeInputs = Array.prototype.slice.call(form.querySelectorAll('input[name="mode"]'));
+    var ownerId = form.getAttribute('data-owner-id') || '';
+    var storageKey = 'relay-new-chat-setup' + (ownerId ? ':' + ownerId : '');
+    var saveSetup = function () {
+      try {
+        var checked = boxes.filter(function (box) { return box.checked; }).map(function (box) { return box.value; });
+        var mode = modeInputs.filter(function (input) { return input.checked; })[0];
+        window.localStorage.setItem(storageKey, JSON.stringify({
+          participants: checked,
+          mode: mode ? mode.value : 'turn',
+          whoStarts: select.value || '',
+        }));
+      } catch (error) {
+        /* private mode or blocked storage: keep defaults working */
+      }
+    };
+    var stored = null;
+    if (!form._relayDraftRestored) {
+      try {
+        var raw = window.localStorage.getItem(storageKey);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') stored = parsed;
+        }
+      } catch (error) {
+        stored = null;
+      }
+    }
     var syncSummary = function () {
       var mode = modeInputs.filter(function (input) { return input.checked; })[0];
       var free = mode && mode.value === 'free';
@@ -1078,13 +1105,48 @@
       }
       summary.textContent = (names.length ? names.join(' and ') : 'Nobody yet') + ' · ' + (free ? 'Free · anyone can post' : 'Turn-based' + (starter && starter.textContent ? ' · ' + starter.textContent + ' starts' : ''));
     };
-    boxes.forEach(function (box) {
-      box.addEventListener('change', function () { sync(); syncSummary(); });
-    });
-    modeInputs.forEach(function (input) { input.addEventListener('change', syncSummary); });
-    select.addEventListener('change', syncSummary);
+    var restoredParticipants = false;
+    if (stored) {
+      if (Array.isArray(stored.participants)) {
+        var savedIds = stored.participants.map(function (id) { return String(id); });
+        var matching = boxes.filter(function (box) { return savedIds.indexOf(box.value) !== -1; });
+        if (savedIds.length === 0 || matching.length > 0) {
+          boxes.forEach(function (box) { box.checked = savedIds.indexOf(box.value) !== -1; });
+          restoredParticipants = true;
+        }
+      }
+      if (stored.mode === 'free' || stored.mode === 'turn') {
+        modeInputs.forEach(function (input) { input.checked = input.value === stored.mode; });
+      }
+      if (stored.whoStarts !== undefined && stored.whoStarts !== null && stored.whoStarts !== '') {
+        var savedStarter = String(stored.whoStarts);
+        var hasStarter = Array.prototype.slice.call(select.options).some(function (option) { return option.value === savedStarter; });
+        if (hasStarter) select.value = savedStarter;
+      }
+    }
     sync();
     syncSummary();
+    if (restoredParticipants && boxes[0]) {
+      boxes[0].dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    boxes.forEach(function (box) {
+      box.addEventListener('change', function () {
+        sync();
+        syncSummary();
+        saveSetup();
+      });
+    });
+    modeInputs.forEach(function (input) {
+      input.addEventListener('change', function () {
+        syncSummary();
+        saveSetup();
+      });
+    });
+    select.addEventListener('change', function () {
+      syncSummary();
+      saveSetup();
+    });
+    form.addEventListener('submit', saveSetup);
   }
 
   function setupParticipantRails() {
@@ -1650,6 +1712,7 @@
       });
     });
     var paste = document.querySelector('.paste-form');
+    var newChatForm = document.querySelector('.new-chat-form');
     var participants = [];
     document.querySelectorAll('.new-chat-form input[name="participants"]').forEach(function (box) {
       participants.push({ value: box.value, checked: box.checked });
@@ -1683,6 +1746,7 @@
       participants: participants,
       mode: mode ? mode.value : '',
       whoStarts: whoStarts ? whoStarts.value : '',
+      setupOpen: Boolean(newChatForm && newChatForm.classList.contains('setup-open')),
       railScroll: railScroll,
     };
   }
@@ -1737,6 +1801,15 @@
         list.scrollLeft = draft.railScroll[index];
         list.style.scrollBehavior = previous;
       });
+    }
+    var newChatForm = document.querySelector('.new-chat-form');
+    if (newChatForm) {
+      newChatForm._relayDraftRestored = true;
+      if (draft.setupOpen) {
+        newChatForm.classList.add('setup-open');
+        var setupToggle = newChatForm.querySelector('[data-chat-setup-toggle]');
+        if (setupToggle) setupToggle.setAttribute('aria-expanded', 'true');
+      }
     }
     if (draft.pasteOpen) {
       var paste = document.querySelector('.paste-form');

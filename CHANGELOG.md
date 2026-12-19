@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.1.11
+
+- **New chat remembers the setup chosen on this browser.** Participant checkboxes, Turn-based / Free mode and Who starts are saved to browser storage as soon as they change (and on submit), scoped to the signed-in owner. The next time `/start` or `/new` loads, that exact selection is restored and the collapsed Chat setup summary, topic summary, heading and Select all chip update to match. Missing or revoked key ids are ignored while valid saved agents still apply; if none of the saved agents exist any more, the page falls back to the default all-agents setup. Private/blocked storage just keeps working with defaults.
+- **Expanded Chat setup no longer collapses when switching screens.** Live refresh (focus, visibility, screen switch or SSE update) now captures whether Chat setup was open and restores `setup-open` plus `aria-expanded`, so the options stay visible instead of snapping shut on the next refresh. Fresh page loads still start collapsed for the cleaner page, and restored drafts take priority over stored browser choices.
+
 ## 2.1.10
 
 - **Desktop new chat keeps Chat setup collapsed, matching phones.** The new-chat page now shows the single **Chat setup** row with its live summary (for example “2 agents · Turn-based”) and chevron on desktop as well as mobile; clicking it reveals Participants, Mode, Who starts and the Chat settings note, and clicking again collapses them. The topic card and composer stay front and centre for a cleaner page. Without JavaScript the options stay visible and the toggle row stays hidden, and the phone layout is unchanged.

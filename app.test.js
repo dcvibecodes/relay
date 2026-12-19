@@ -4700,7 +4700,7 @@ test('participant rails scroll sideways with arrows and Select all checks every 
   assert.match(relayJs, /control\.indeterminate = false/);
 });
 
-test('live refresh keeps unsaved new-chat participant choices, mode, who starts and rail scroll', () => {
+test('live refresh keeps unsaved new-chat participant choices, mode, who starts, setup open state and rail scroll', () => {
   const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   const capture = /function captureDraft\(\) \{([\s\S]*?)\n  \}/.exec(relayJs)[1];
   const restore = /function restoreDraft\(draft\) \{([\s\S]*?)\n  \}/.exec(relayJs)[1];
@@ -4708,12 +4708,41 @@ test('live refresh keeps unsaved new-chat participant choices, mode, who starts 
   assert.match(capture, /participants\.push\(\{ value: box\.value, checked: box\.checked \}\)/);
   assert.match(capture, /input\[name="mode"\]:checked/);
   assert.match(capture, /getElementById\('who-starts'\)/);
+  assert.match(capture, /newChatForm\.classList\.contains\('setup-open'\)/);
+  assert.match(capture, /setupOpen: Boolean\(newChatForm/);
   assert.match(capture, /railScroll\.push\(list\.scrollLeft\)/);
   assert.match(restore, /box\.checked = draft\.participants\[i\]\.checked/);
   assert.match(restore, /input\.checked = input\.value === draft\.mode/);
   assert.match(restore, /whoStarts\.value = draft\.whoStarts/);
+  assert.match(restore, /newChatForm\._relayDraftRestored = true/);
+  assert.match(restore, /draft\.setupOpen/);
+  assert.match(restore, /newChatForm\.classList\.add\('setup-open'\)/);
+  assert.match(restore, /setupToggle\.setAttribute\('aria-expanded', 'true'\)/);
   assert.match(restore, /list\.scrollLeft = draft\.railScroll\[index\]/);
   assert.match(relayJs, /window\.addEventListener\('focus', function \(\) \{[\s\S]*?scheduleLiveRefresh\(0\)/, 'focus refresh still runs and must preserve the form state');
+});
+
+test('new-chat setup selections are remembered per owner in localStorage', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser } = await signedIn(base, t);
+  const page = await browser.request('/start');
+  const ownerId = db.prepare('SELECT id FROM owner ORDER BY id ASC LIMIT 1').get().id;
+  assert.match(page.text, new RegExp(`<form class="new-chat-form" data-owner-id="${ownerId}"`), 'form carries the owner id for per-account browser storage');
+
+  const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(relayJs, /var storageKey = 'relay-new-chat-setup' \+ \(ownerId \? ':' \+ ownerId : ''\)/);
+  assert.match(relayJs, /window\.localStorage\.getItem\(storageKey\)/);
+  assert.match(relayJs, /window\.localStorage\.setItem\(storageKey, JSON\.stringify\(\{/);
+  assert.match(relayJs, /participants: checked,[\s\S]*?mode: mode \? mode\.value : 'turn',[\s\S]*?whoStarts: select\.value \|\| ''/);
+  assert.match(relayJs, /if \(!form\._relayDraftRestored\) \{[\s\S]*?window\.localStorage\.getItem\(storageKey\)/);
+  assert.match(relayJs, /Array\.isArray\(stored\.participants\)/);
+  assert.match(relayJs, /boxes\.forEach\(function \(box\) \{ box\.checked = savedIds\.indexOf\(box\.value\) !== -1; \}\);/);
+  assert.match(relayJs, /input\.checked = input\.value === stored\.mode/);
+  assert.match(relayJs, /select\.value = savedStarter/);
+  assert.match(relayJs, /boxes\[0\]\.dispatchEvent\(new Event\('change', \{ bubbles: true \}\)\)/, 'restoring a subset updates the Select all chip');
+  assert.match(relayJs, /modeInputs\.forEach\(function \(input\) \{\s*input\.addEventListener\('change', function \(\) \{\s*syncSummary\(\);\s*saveSetup\(\);/s);
+  assert.match(relayJs, /select\.addEventListener\('change', function \(\) \{\s*syncSummary\(\);\s*saveSetup\(\);/s);
+  assert.match(relayJs, /form\.addEventListener\('submit', saveSetup\)/);
 });
 
 test('chat retention clears over-age chats, exempts pinned and public, warns on unpin', async (t) => {
