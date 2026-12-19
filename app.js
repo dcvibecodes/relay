@@ -159,7 +159,10 @@ function createApp(options = {}) {
   try {
     const stored = store.getMeta('traffic_excluded_ips');
     const parsed = stored ? JSON.parse(stored) : [];
-    if (Array.isArray(parsed)) trafficExclusions = parsed;
+    if (Array.isArray(parsed)) {
+      const texts = parsed.map((rule) => (typeof rule === 'string' ? rule : rule && rule.text)).filter(Boolean);
+      trafficExclusions = parseTrafficExclusions(texts.join('\n')).rules;
+    }
   } catch {
     trafficExclusions = [];
   }
@@ -1866,7 +1869,7 @@ function createApp(options = {}) {
     const parsed = parseTrafficExclusions(req.body.exclusions || '');
     if (parsed.invalid.length > 0) return res.redirect('/admin?error=bad_traffic_exclusion');
     trafficExclusions = parsed.rules;
-    store.setMeta('traffic_excluded_ips', JSON.stringify(trafficExclusions));
+    store.setMeta('traffic_excluded_ips', JSON.stringify(trafficExclusions.map((rule) => ({ text: rule.text }))));
     const clearHistory = String(req.body.clear_history || '') === '1';
     if (clearHistory) store.clearTraffic();
     res.redirect(`/admin?notice=${clearHistory ? 'traffic_saved_cleared' : 'traffic_saved'}`);

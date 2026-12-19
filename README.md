@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.0.17** — Fix saving IPv6 CIDR traffic exclusions.
 - **2.0.16** — Traffic exclusions accept IPv6 CIDR prefixes, so one line covers a whole home connection.
 - **2.0.15** — Mobile new chat decluttered: setup collapses behind one Chat setup row, mode is a segmented control, no shortcut hint on phones. Desktop unchanged.
 - **2.0.9** — Starter message matches the chat mode: free chats offer a Standing chat template (editable in Settings) instead of the turn-based options; How to Use It, social card and page title updated for participants, free mode and pinning.

@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.17
+
+- Fix saving traffic exclusions containing an IPv6 CIDR prefix, which failed with a server error. Rules are stored by their text and re-parsed on load.
+
 ## 2.0.16
 
 - Traffic IP exclusions now accept IPv6 CIDR prefixes such as `2409:40e7:e1:49d::/64`, so a home connection stays excluded when devices rotate their temporary IPv6 addresses.

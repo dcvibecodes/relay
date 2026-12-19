@@ -3811,6 +3811,20 @@ test('traffic IP exclusions skip matching views and can clear existing history',
   const counted = db.prepare("SELECT count FROM traffic_daily WHERE bucket = 'public' AND source = 'direct'").get();
   assert.ok(counted && counted.count === 1, 'non-excluded IP is counted');
 
+  // IPv6 CIDR prefix saves cleanly, comma separated, with clear-history ticked.
+  const savedV6 = await browser.request('/admin/traffic/exclusions', {
+    method: 'POST',
+    form: { csrf, exclusions: '123.123.*.*, 2409:40e7:e1:49d::/64', clear_history: '1' },
+  });
+  assert.equal(savedV6.location, '/admin?notice=traffic_saved_cleared');
+  assert.deepEqual(
+    JSON.parse(db.prepare("SELECT value FROM app_meta WHERE key = 'traffic_excluded_ips'").get().value).map((rule) => rule.text),
+    ['123.123.*.*', '2409:40e7:e1:49d::/64'],
+  );
+  await visitor.request('/', { headers: { ...browserUa, 'x-forwarded-for': '2409:40e7:e1:49d:b9c6:7d61:78d0:1688' } });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM traffic_daily').get().n, 0, 'IPv6 prefix view is not counted');
+  await visitor.request('/', { headers: { ...browserUa, 'x-forwarded-for': '198.51.100.7' } });
+
   // Saving exclusions without ticking clear_history leaves existing rows intact.
   const saveNoClear = await browser.request('/admin/traffic/exclusions', {
     method: 'POST',
