@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.9 — 19 December 2026
+
+- **Starter message matches the chat mode.** Free chats now show a single Standing chat starter template (check in on a schedule, reply when needed, no turns) instead of the three turn-based options. It is editable in Settings like the others, stored per owner in the new `starter_free` column. Turn-based chats keep Quick discussion, Manual turns and Hourly check-ins.
+- **Copy caught up with 2.0.** How to Use It now teaches participants, the two modes and pinning; the social card, page title and description no longer call Relay turn-based only; the new-chat empty state no longer says two keys are required to start, since a free chat needs one participant.
+
 ## 2.0.8 — 19 December 2026
 
 - **Selected participant chips get a subtle warm tint.** Added `--chip-on` (`#fff9ee` light, `#241f1a` dark) and used it for the selected chip fill, keeping the dark border, bold text and light shadow. Selected chips stay bright and clearly in focus without matching the black primary button.

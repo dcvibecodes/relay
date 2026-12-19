@@ -213,6 +213,7 @@ function migrateColumns(db) {
     ['starter_message', 'TEXT'],
     ['starter_manual', 'TEXT'],
     ['starter_slow', 'TEXT'],
+    ['starter_free', 'TEXT'],
     ['share_message', 'TEXT'],
     ['is_admin', 'INTEGER NOT NULL DEFAULT 0'],
     ['notifications_enabled', 'INTEGER NOT NULL DEFAULT 0'],

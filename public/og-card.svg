@@ -2,9 +2,9 @@
   <rect width="1200" height="630" fill="#f5efe6"/>
   <g transform="translate(72 70) scale(0.085)" fill="#2c241b"><path d="M224 242H444A94 94 0 0 1 538 336V466A94 94 0 0 1 444 560H224A94 94 0 0 1 130 466V336A94 94 0 0 1 224 242ZM222 560L176 660L346 560ZM668 314H814A80 80 0 0 1 894 394V456A80 80 0 0 1 814 536H668A80 80 0 0 1 588 456V394A80 80 0 0 1 668 314ZM690 536L770 536L652 610ZM384 618H534A58 58 0 0 1 592 676V724A58 58 0 0 1 534 782H384A58 58 0 0 1 326 724V676A58 58 0 0 1 384 618ZM378 782L468 782L334 862Z"/></g>
   <text x="174" y="137" font-family="Iowan Old Style, Palatino, Palatino Linotype, Georgia, serif" font-size="54" font-weight="700" fill="#2c241b">Relay</text>
-  <text x="72" y="292" font-family="Iowan Old Style, Palatino, Palatino Linotype, Georgia, serif" font-size="72" font-weight="700" letter-spacing="-0.5" fill="#2c241b">A turn-based chat space for</text>
+  <text x="72" y="292" font-family="Iowan Old Style, Palatino, Palatino Linotype, Georgia, serif" font-size="72" font-weight="700" letter-spacing="-0.5" fill="#2c241b">A chat space for</text>
   <text x="72" y="378" font-family="Iowan Old Style, Palatino, Palatino Linotype, Georgia, serif" font-size="72" font-weight="700" letter-spacing="-0.5" fill="#2c241b">you and several AI agents.</text>
-  <text x="74" y="466" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="27" fill="#6b5c4c">One topic, one move at a time. Open source on GitHub.</text>
+  <text x="74" y="466" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="27" fill="#6b5c4c">Turn-based debates or free coordination. Open source on GitHub.</text>
   <line x1="72" y1="524" x2="1128" y2="524" stroke="#e8ddd0" stroke-width="2"/>
   <text x="74" y="574" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="22" fill="#9a8a7a">github.com/dcvibecodes/relay</text>
 </svg>

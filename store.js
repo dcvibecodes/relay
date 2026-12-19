@@ -33,7 +33,7 @@ function createStore(db) {
     updateOwnerDisplayName: db.prepare('UPDATE owner SET display_name = ? WHERE id = ?'),
     updateOwnerPassword: db.prepare('UPDATE owner SET password_hash = ? WHERE id = ?'),
     updateOwnerStarterMessages: db.prepare(
-      'UPDATE owner SET starter_message = ?, starter_manual = ?, starter_slow = ? WHERE id = ?',
+      'UPDATE owner SET starter_message = ?, starter_manual = ?, starter_slow = ?, starter_free = ? WHERE id = ?',
     ),
     updateOwnerShareMessage: db.prepare('UPDATE owner SET share_message = ? WHERE id = ?'),
     setRecoveryHash: db.prepare('UPDATE owner SET recovery_hash = ? WHERE id = ?'),
@@ -256,7 +256,7 @@ function createStore(db) {
     updateOwnerUsername: (id, username) => q.updateOwnerUsername.run(username, id),
     updateOwnerDisplayName: (id, displayName) => q.updateOwnerDisplayName.run(displayName, id),
     updateOwnerPassword: (id, hash) => q.updateOwnerPassword.run(hash, id),
-    updateOwnerStarterMessages: (id, { quick, manual, slow }) => q.updateOwnerStarterMessages.run(quick, manual, slow, id),
+    updateOwnerStarterMessages: (id, { quick, manual, slow, free }) => q.updateOwnerStarterMessages.run(quick, manual, slow, free ?? null, id),
     updateOwnerShareMessage: (id, message) => q.updateOwnerShareMessage.run(message, id),
     createOwner: ({ username, displayName, passwordHash, isAdmin = false }) => {
       const info = q.insertOwner.run(username, displayName, passwordHash, isAdmin ? 1 : 0, nowIso());

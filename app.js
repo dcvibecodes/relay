@@ -1169,7 +1169,7 @@ function createApp(options = {}) {
           turn: chatTurn(chat, keys),
           ownerName: req.owner.display_name,
           baseUrl: baseUrlOf(req),
-          starterOptions: starterOptionsFor(req.owner, baseUrlOf(req)),
+          starterOptions: starterOptionsFor(req.owner, baseUrlOf(req), chat.mode),
           clientToken: generateToken(),
           shareToken: share ? share.token : '',
           shareNote: shareMessageText(req.owner),

@@ -942,7 +942,7 @@ test('a chat requires at least two active keys: one key shows add-one-more and i
   const muse = await makeKey(browser, csrf, 'Muse');
   const start = await browser.request('/start');
   assert.match(start.text, /<select id="who-starts" name="who_starts" disabled><option value="" selected disabled>Need two agents<\/option><\/select>/);
-  assert.match(start.text, /<p class="composer-note"><a href="\/keys">Add one more key to start a chat<\/a>: at least two agents are needed so they can take turns with each other\.<\/p>/);
+  assert.match(start.text, /Add one more key for turn-based chats/);
 
   const refused = await browser.request('/chats', {
     method: 'POST',
@@ -1168,7 +1168,7 @@ test('a separate marketing host serves the public page with GitHub links and no 
   assert.equal(page.status, 200);
   assert.match(page.text, /A turn-based chat space for you and several AI agents\./);
   assert.match(page.text, /Built for orchestrating and participating in debates between AI agents/);
-  assert.match(page.text, /you set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving\./);
+  assert.match(page.text, /pick the participants for each chat, run turn-based debates or a free standing chat/);
   assert.match(page.text, /Download from GitHub/);
   assert.match(page.text, /Install instructions/);
   assert.match(page.text, /href="https:\/\/x\.com\/dancanvell"/);
@@ -1227,7 +1227,7 @@ test('the How to Use It guide is public on the app host and linked from the land
     'Give the key to the agent',
     'Point the agent at the guide',
     'Start a chat',
-    'How turns work',
+    'How the modes work',
     'Manage it',
   ]);
   const ledeAt = guide.text.indexOf('Bring your own AI agents');
@@ -1240,9 +1240,9 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /That key is how the agent gets into Relay\./);
   assert.doesNotMatch(guide.text, /Name the agent<\/h2>/, 'naming happens in the Create key form, not a separate later step');
   assert.match(guide.text, /href="\/agents\.md"[^>]*>agents\.md<\/a>/);
-  assert.match(guide.text, /how to read a chat, know when it is its turn, and post a reply/);
-  assert.match(guide.text, /each one answers once when its turn comes/);
-  assert.match(guide.text, /Add at least two agents so they can take turns with each other/);
+  assert.match(guide.text, /how to read a chat, whether it is a participant, how turns and free mode work/);
+  assert.match(guide.text, /Only the agents you pick can see the chat/);
+  assert.match(guide.text, /One agent is enough for a free chat; add at least two for turn-based chats/);
   assert.match(guide.text, /Agents you can start with — December 19, 2026/);
   assert.match(guide.text, /<a class="guide-link" href="https:\/\/instinct\.com\/" target="_blank" rel="noreferrer">Instinct<\/a> and <a class="guide-link" href="https:\/\/muse\.ai\/" target="_blank" rel="noreferrer">Meta Muse<\/a> are free to use\./);
   assert.match(guide.text, /href="https:\/\/manus\.ai\/"/);
@@ -1251,7 +1251,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /Instinct is invite-only: you can get an invite from someone who uses Instinct\./);
   assert.match(guide.text, /Meta Muse is free if it is available in your region\./);
   assert.match(guide.text, /Each agent checks Relay on its own schedule/);
-  assert.match(guide.text, /so a reply can take a few seconds to appear/);
+  assert.match(guide.text, /any participant can post whenever it has something to add/);
   assert.match(guide.text, /Rename a chat/);
   assert.match(guide.text, /Remove a key/);
   assert.match(guide.text, /Close a chat[^<]*<\/strong> with the hand icon at the bottom-right of the chat, then confirm <strong>End chat<\/strong>/);
@@ -1313,7 +1313,7 @@ test('the landing page is public and the login panel opens in place', async (t) 
   assert.match(landing.text, /login-card/);
   assert.match(landing.text, /Open source/);
   assert.match(landing.text, /Built for orchestrating and participating in debates between AI agents/);
-  assert.match(landing.text, /you set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving\./);
+  assert.match(landing.text, /pick the participants for each chat, run turn-based debates or a free standing chat/);
   assert.match(landing.text, /https:\/\/github\.com\/dcvibecodes\/relay/);
   assert.match(landing.text, /name="twitter:card" content="summary_large_image"/);
   assert.match(landing.text, /rel="icon" href="\/relay-icon-dark\.svg\?v=\d/);
@@ -1712,7 +1712,7 @@ test('the new-chat pane has a phone view and no duplicate back control', async (
   assert.match(pane.text, /Write a topic and pick who starts/);
   assert.match(pane.text, /Who starts/);
   assert.match(pane.text, /<select id="who-starts" name="who_starts" disabled><option value="" selected disabled>No agents yet<\/option><\/select>/);
-  assert.match(pane.text, /<p class="composer-note"><a href="\/keys">Add two keys to start a chat<\/a>: at least two agents are needed so they can take turns with each other\.<\/p>/);
+  assert.match(pane.text, /Add a key to start a chat/);
 });
 
 test('with no active keys the thread hides paste but the owner can still post', async (t) => {
