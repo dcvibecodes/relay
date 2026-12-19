@@ -221,22 +221,46 @@ svg {
 
 /* ---------- chat list ---------- */
 
-/* The search field sits under the list header, always available. */
 .sidebar {
   position: relative;
 }
 
-.filter-row {
+.sidebar-head {
   position: relative;
-  flex: none;
-  display: flex;
-  align-items: center;
-  padding: 8px 10px 4px;
-  background: transparent;
 }
 
-.filter-row input {
+.search-bar-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 30px;
+  column-gap: 8px;
+  align-items: center;
+  padding: 0 8px;
+  background: var(--surface);
+  clip-path: inset(0 0 0 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: clip-path 0.22s ease, opacity 0.16s ease;
+}
+
+.search-bar-overlay.open {
+  clip-path: inset(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.search-overlay-ic {
+  justify-self: center;
+  width: 18px;
+  height: 18px;
+  color: var(--text-3);
+}
+
+.search-bar-overlay input {
   width: 100%;
+  min-width: 0;
   height: 34px;
   padding: 0 12px;
   border: 1px solid var(--line);
@@ -246,13 +270,36 @@ svg {
   font-size: 13px;
 }
 
-.filter-row input::placeholder {
+.search-bar-overlay input::placeholder {
   color: var(--text-3);
 }
 
-.filter-row input:focus {
+.search-bar-overlay input:focus {
   outline: none;
   border-color: var(--text-3);
+}
+
+.search-bar-close {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  color: var(--text-3);
+}
+
+.search-bar-close:hover,
+.search-bar-close:focus-visible {
+  color: var(--text);
+  background: var(--bg);
+}
+
+.search-bar-close svg {
+  width: 16px;
+  height: 16px;
 }
 
 .chat-list {
@@ -1214,11 +1261,7 @@ svg {
     font-size: 21px;
   }
 
-  .filter-row {
-    padding: 8px 10px 4px;
-  }
-
-  .filter-row input {
+  .search-bar-overlay input {
     height: 38px;
   }
 
@@ -1633,7 +1676,7 @@ svg {
   body .field input,
   body .composer-row input,
   body .composer-input,
-  body .filter-row input,
+  body .search-bar-overlay input,
   body .menu-panel input {
     font-size: max(16px, 1em) !important;
   }
@@ -3693,6 +3736,7 @@ a.msg-attachment:focus-visible {
   .composer-row .attach-toggle {
     order: 1;
     flex: 0 0 auto;
+    justify-content: center;
     width: 44px;
     height: 44px;
     padding: 0;

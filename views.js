@@ -172,12 +172,15 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '' }) 
       <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
       ${countLabel(chats.length)}
       <div class="head-actions">
+        <button type="button" class="icon-btn search-open-btn" data-action="open-search" aria-label="Search chats" title="Search chats" aria-expanded="false" aria-controls="sidebar-search">${icon('search')}</button>
         ${showNew ? `<a class="icon-btn" href="/chats?new=1" aria-label="New chat" title="New chat (n)">${icon('plus')}</a>` : ''}
       </div>
+      <div class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert>
+        <span class="search-overlay-ic" aria-hidden="true">${icon('search')}</span>
+        <input id="chat-filter" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
+        <button type="button" class="search-bar-close" data-action="close-search" aria-label="Close search" title="Close search">${icon('close')}</button>
+      </div>
     </header>
-    <div class="filter-row">
-      <input id="chat-filter" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
-    </div>
     <div class="chat-tabs" role="tablist" aria-label="Chat lists">
       <button type="button" class="chat-tab is-active" role="tab" id="tab-private" aria-selected="true" aria-controls="panel-private" data-chat-tab="private"><span>Private Chats</span><span class="tab-count">${privateChats.length}</span></button>
       <button type="button" class="chat-tab" role="tab" id="tab-public" aria-selected="false" aria-controls="panel-public" data-chat-tab="public"><span>Public Chats</span><span class="tab-count">${publicChats.length}</span></button>

@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.71 — 19 December 2026
+
+- **Sidebar search is now a header icon overlay.** The permanent search field row under the sidebar header is gone. A magnifying-glass button sits before the New chat `+` button; clicking it animates the search bar across the full header width (clip-path expansion like Workspace/Scrawl), covering the Relay brand, chat count and both header buttons. Type to filter live; Enter does nothing; X or Escape closes it (Escape first clears a typed query, then closes and returns focus to the magnifier). Cmd/Ctrl+K still opens the overlay and selects the field; on phones it opens the drawer first, and on desktop with the sidebar hidden it reveals the sidebar first. Mobile keeps the 16px input rule and 38px search field.
+- **Phone attach icon centered.** Fixed the paperclip sitting right-aligned inside its 44px round attach button on mobile; it is now centered horizontally and vertically (`justify-content: center`), matching the Send button.
+
 ## 1.0.70 — 19 December 2026
 
 - **Mobile composer: icon Send and matching attach button.** On phones the Send button is now a 44px circle with a white up-arrow icon (the word “Send” remains on desktop), and the attach button is also 44px round with a 20px paperclip, vertically centered alongside it. Both sit at the same height as the input, and together take 96px including the gap instead of ~120px, giving the text field more room. Desktop composer is unchanged.

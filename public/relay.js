@@ -741,18 +741,96 @@
     });
   }
 
+  function setSearchOverlay(open, options) {
+    options = options || {};
+    var overlay = document.querySelector('[data-sidebar-search]');
+    var input = document.getElementById('chat-filter');
+    if (!overlay || !input) return;
+    var isOpen = Boolean(open);
+    overlay.classList.toggle('open', isOpen);
+    overlay.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+    if (isOpen) overlay.removeAttribute('inert');
+    else overlay.setAttribute('inert', '');
+    document.querySelectorAll('.sidebar-head > :not(.search-bar-overlay)').forEach(function (node) {
+      if (isOpen) {
+        node.setAttribute('inert', '');
+        node.setAttribute('aria-hidden', 'true');
+      } else {
+        node.removeAttribute('inert');
+        node.removeAttribute('aria-hidden');
+      }
+    });
+    document.querySelectorAll('[data-action="open-search"]').forEach(function (button) {
+      button.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    });
+    if (isOpen && options.focus !== false) {
+      input.focus({ preventScroll: true });
+      if (options.select) input.select();
+    }
+  }
+
+  function openSearch(options) {
+    options = options || {};
+    if (isPhoneViewport()) {
+      if (!drawerOpen()) {
+        openDrawer();
+        requestAnimationFrame(function () {
+          setSearchOverlay(true, options);
+        });
+      } else {
+        setSearchOverlay(true, options);
+      }
+      return;
+    }
+    if (sidebarHidden()) toggleSidebar();
+    setSearchOverlay(true, options);
+  }
+
+  function closeSearchOverlay(options) {
+    options = options || {};
+    var input = document.getElementById('chat-filter');
+    var overlay = document.querySelector('[data-sidebar-search]');
+    var wasOpen = Boolean(overlay && overlay.classList.contains('open'));
+    if (input && options.clear !== false && input.value !== '') {
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    setSearchOverlay(false);
+    if (wasOpen && options.restoreFocus) {
+      var trigger = document.querySelector('[data-action="open-search"]');
+      if (trigger) trigger.focus({ preventScroll: true });
+    }
+    return wasOpen;
+  }
+
+  function setupSearch() {
+    var overlay = document.querySelector('[data-sidebar-search]');
+    if (!overlay) return;
+    overlay.classList.remove('open');
+    overlay.setAttribute('aria-hidden', 'true');
+    overlay.setAttribute('inert', '');
+    document.querySelectorAll('.sidebar-head > :not(.search-bar-overlay)').forEach(function (node) {
+      node.removeAttribute('inert');
+      node.removeAttribute('aria-hidden');
+    });
+    document.querySelectorAll('[data-action="open-search"]').forEach(function (button) {
+      button.setAttribute('aria-expanded', 'false');
+      button.addEventListener('click', function (event) {
+        event.preventDefault();
+        openSearch();
+      });
+    });
+    var close = overlay.querySelector('[data-action="close-search"]');
+    if (close) {
+      close.addEventListener('click', function () {
+        closeSearchOverlay({ clear: true, restoreFocus: true });
+      });
+    }
+  }
+
   function setupSearchLanding() {
     if (window.location.hash !== '#search') return;
-    var input = document.getElementById('chat-filter');
-    if (!input) return;
-    if (window.matchMedia && window.matchMedia('(max-width: 720px)').matches && !drawerOpen()) {
-      openDrawer(input);
-      requestAnimationFrame(function () {
-        input.focus({ preventScroll: true });
-      });
-    } else {
-      input.focus({ preventScroll: true });
-    }
+    openSearch();
   }
 
   function typingInField(target) {
@@ -778,10 +856,17 @@
   }
 
   function closeSearch() {
+    var overlay = document.querySelector('[data-sidebar-search]');
+    if (!overlay || !overlay.classList.contains('open')) return false;
     var input = document.getElementById('chat-filter');
-    if (!input || input.value === '') return false;
-    input.value = '';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
+    if (input && input.value !== '') {
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    }
+    setSearchOverlay(false);
+    var trigger = document.querySelector('[data-action="open-search"]');
+    if (trigger) trigger.focus({ preventScroll: true });
     return true;
   }
 
@@ -1039,6 +1124,7 @@
     setupDeleteConfirm();
     setupChatRename();
     setupFocus();
+    setupSearch();
     setupSearchLanding();
     setupAttachmentInputs();
     syncSidebarUi();
@@ -1075,6 +1161,8 @@
     var wasDrawerOpen = drawerOpen();
     var oldFilter = document.getElementById('chat-filter');
     var filterValue = wasDrawerOpen && oldFilter ? oldFilter.value : '';
+    var oldSearch = document.querySelector('[data-sidebar-search]');
+    var wasSearchOpen = Boolean(oldSearch && oldSearch.classList.contains('open'));
     var oldList =
       document.querySelector('[data-chat-panel]:not([hidden]) .chat-list') ||
       document.querySelector('.chat-list');
@@ -1103,6 +1191,7 @@
         newFilter.dispatchEvent(new Event('input', { bubbles: true }));
       }
       openDrawer();
+      if (wasSearchOpen) setSearchOverlay(true, { focus: false });
       var newList =
         document.querySelector('[data-chat-panel]:not([hidden]) .chat-list') ||
         document.querySelector('.chat-list');
@@ -1365,6 +1454,8 @@
       if (typingInField(active) && !active.closest('.composer-row') && !active.closest('.paste-form')) return false;
       if (active.closest('.chat-rename-form')) return false;
     }
+    var searchOverlay = document.querySelector('[data-sidebar-search]');
+    if (searchOverlay && searchOverlay.classList.contains('open')) return false;
     var filterInput = document.getElementById('chat-filter');
     if (filterInput && filterInput.value.trim() !== '') return false;
     var openDetails = document.querySelectorAll('.app details[open]');
@@ -1663,19 +1754,7 @@
         }
         if (item.id === 'search') {
           event.preventDefault();
-          var input = document.getElementById('chat-filter');
-          if (input) {
-            if (isPhoneViewport() && !drawerOpen()) {
-              openDrawer(input);
-              requestAnimationFrame(function () {
-                input.focus({ preventScroll: true });
-                input.select();
-              });
-            } else {
-              input.focus();
-              input.select();
-            }
-          }
+          openSearch({ select: true });
           return;
         }
         if (item.id === 'shortcuts') {
@@ -1701,16 +1780,16 @@
             event.preventDefault();
             return;
           }
+          if (closeSearch()) {
+            event.preventDefault();
+            return;
+          }
           if (drawerOpen()) {
             closeDrawer();
             return;
           }
           if (closeOpenPanel()) return;
           if (closePaste()) {
-            event.preventDefault();
-            return;
-          }
-          if (closeSearch()) {
             event.preventDefault();
             return;
           }

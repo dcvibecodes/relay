@@ -2389,6 +2389,26 @@ test('shortcut sheet is built from the keybinding map in the hamburger menu and 
   }
 });
 
+test('sidebar search is a header icon overlay and the phone attach icon is centered', async (t) => {
+  const base = await startApp(t);
+  const { browser } = await signedIn(base, t);
+  const page = await browser.request('/start');
+  assert.doesNotMatch(page.text, /class="filter-row"/, 'the permanent search row is gone');
+  const head = /<header class="pane-head sidebar-head">([\s\S]*?)<\/header>/.exec(page.text)[1];
+  const searchBtn = head.indexOf('data-action="open-search"');
+  const newBtn = head.indexOf('href="/chats?new=1"');
+  assert.ok(searchBtn !== -1 && newBtn !== -1 && searchBtn < newBtn, 'search icon sits before New chat');
+  assert.match(head, /class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert/);
+  assert.match(head, /<input id="chat-filter" type="search" placeholder="Search chats"/);
+  assert.match(head, /data-action="close-search"/);
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.search-bar-overlay\s*\{[^}]*clip-path:\s*inset\(0 0 0 100%\)[^}]*transition:\s*clip-path/s);
+  assert.match(css, /\.search-bar-overlay\.open\s*\{[^}]*clip-path:\s*inset\(0\)/s);
+  const attach = /\.composer-row \.attach-toggle\s*\{([^}]*)\}/.exec(css)[1];
+  assert.match(attach, /justify-content:\s*center/, 'paperclip stays centered in its phone pill');
+  assert.doesNotMatch(attach, /flex-end/);
+});
+
 test('layout guards: hidden fields stay hidden, the phone drawer is not display-none, and the empty mark keeps its size', () => {
   const fs = require('node:fs');
   const path = require('node:path');
