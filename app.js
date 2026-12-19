@@ -218,6 +218,46 @@ function createApp(options = {}) {
     }
   }
 
+  function cleanupStagedAttachments() {
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    for (const row of store.listStagedBefore(cutoff)) {
+      removeAttachmentFile(row.stored_name);
+      store.deleteStagedAttachment(row.token);
+    }
+  }
+
+  function stagedAttachmentFor(token, expectedChatId) {
+    const staged = token ? store.getStagedAttachment(token) : null;
+    if (!staged) return { error: 'attachment_invalid' };
+    if (expectedChatId === null) {
+      if (staged.chat_id !== null) return { error: 'attachment_invalid' };
+    } else if (staged.chat_id !== expectedChatId) {
+      return { error: 'attachment_invalid' };
+    }
+    if (!attachmentFileExists(staged)) {
+      store.deleteStagedAttachment(staged.token);
+      return { error: 'attachment_invalid' };
+    }
+    return { staged };
+  }
+
+  function attachStagedToMessage(staged, chatId, messageId) {
+    store.insertAttachment({
+      chatId,
+      messageId,
+      filename: staged.filename,
+      storedName: staged.stored_name,
+      mimeType: staged.mime_type,
+      size: staged.size,
+      kind: staged.kind,
+    });
+    store.deleteStagedAttachment(staged.token);
+  }
+
+  cleanupStagedAttachments();
+  const stagedCleanupTimer = setInterval(cleanupStagedAttachments, 60 * 60 * 1000);
+  if (typeof stagedCleanupTimer.unref === 'function') stagedCleanupTimer.unref();
+
   function multipartUpload(req, res, next) {
     if (!/^multipart\/form-data/i.test(String(req.headers['content-type'] || ''))) {
       req.files = [];
@@ -610,6 +650,57 @@ function createApp(options = {}) {
     res.redirect('/login?reset=1');
   });
 
+  app.post('/attachments/stage', requireOwner, multipartUpload, (req, res) => {
+    if (req.uploadError) {
+      const code = req.uploadError === 'attachment_too_large' ? 'attachment_too_large' : req.uploadError;
+      return res.status(code === 'attachment_too_large' ? 413 : 400).json({ error: code, message: attachmentErrorText(code) });
+    }
+    if (!safeEqualText(req.body?.csrf, req.session?.csrf)) {
+      return res.status(403).json({ error: 'forbidden', message: 'That form expired. Go back and try again.' });
+    }
+    cleanupStagedAttachments();
+    const uploaded = uploadedAttachment(req);
+    if (uploaded.error) {
+      return res.status(uploaded.error === 'attachment_too_large' ? 413 : 400).json({
+        error: uploaded.error,
+        message: attachmentErrorText(uploaded.error),
+      });
+    }
+    if (!uploaded.file) {
+      return res.status(400).json({ error: 'attachment_type', message: attachmentErrorText('attachment_type') });
+    }
+    const file = uploaded.file;
+    saveAttachmentFile(file);
+    const rawChatId = Number(req.body?.chat_id);
+    const chatId = Number.isInteger(rawChatId) && rawChatId > 0 && store.getChat(rawChatId) ? rawChatId : null;
+    const token = generateToken();
+    try {
+      store.createStagedAttachment({
+        token,
+        chatId,
+        filename: file.filename,
+        storedName: file.storedName,
+        mimeType: file.mimeType,
+        size: file.size,
+        kind: file.kind,
+      });
+    } catch (error) {
+      removeAttachmentFile(file.storedName);
+      console.error('relay: could not stage attachment:', error.message);
+      return res.status(500).json({ error: 'attachment_invalid', message: attachmentErrorText('attachment_invalid') });
+    }
+    res.json({ token, filename: file.filename, mime_type: file.mimeType, size: file.size, kind: file.kind });
+  });
+
+  app.post('/attachments/stage/:token/delete', requireOwner, checkCsrf, (req, res) => {
+    const staged = store.getStagedAttachment(String(req.params.token || ''));
+    if (staged) {
+      removeAttachmentFile(staged.stored_name);
+      store.deleteStagedAttachment(staged.token);
+    }
+    res.status(204).end();
+  });
+
   app.get('/start', requireOwner, (req, res) => {
     const chats = store.listChats();
     res.send(
@@ -638,9 +729,16 @@ function createApp(options = {}) {
   app.post('/chats', requireOwner, multipartUpload, checkCsrfWithUpload, (req, res) => {
     const topic = cleanBody(req.body.topic);
     if (!topic) return res.redirect('/start?error=empty_body');
-    const uploaded = uploadedAttachment(req);
+    const stagedToken = String(req.body.attachment_token || '').trim();
+    const uploaded = stagedToken ? { file: null } : uploadedAttachment(req);
     if (uploaded.error) return res.redirect(`/start?error=${uploaded.error}`);
     const file = uploaded.file;
+    let staged = null;
+    if (stagedToken) {
+      const picked = stagedAttachmentFor(stagedToken, null);
+      if (picked.error) return res.redirect(`/start?error=${picked.error}`);
+      staged = picked.staged;
+    }
     const keys = store.listActiveKeys();
     const wanted = Number(req.body.who_starts);
     const start = keys.find((key) => key.id === wanted) || keys[0] || null;
@@ -657,6 +755,7 @@ function createApp(options = {}) {
           body: topic,
           via: 'web',
         });
+        if (staged) attachStagedToMessage(staged, id, message.id);
         if (file) {
           savedName = file.storedName;
           saveAttachmentFile(file);
@@ -718,9 +817,16 @@ function createApp(options = {}) {
     const chatId = Number(req.params.id);
     const body = cleanBody(req.body.body);
     const clientToken = String(req.body.client_token || '').trim().slice(0, 120) || null;
-    const uploaded = uploadedAttachment(req);
+    const stagedToken = String(req.body.attachment_token || '').trim();
+    const uploaded = stagedToken ? { file: null } : uploadedAttachment(req);
     if (uploaded.error) return res.redirect(`/chats/${chatId}?error=${uploaded.error}`);
     const file = uploaded.file;
+    let staged = null;
+    if (stagedToken) {
+      const picked = stagedAttachmentFor(stagedToken, chatId);
+      if (picked.error) return res.redirect(`/chats/${chatId}?error=${picked.error}`);
+      staged = picked.staged;
+    }
     let savedName = null;
     let result;
     try {
@@ -741,6 +847,7 @@ function createApp(options = {}) {
           via: 'web',
           clientToken,
         });
+        if (staged) attachStagedToMessage(staged, chatId, message.id);
         if (file) {
           savedName = file.storedName;
           saveAttachmentFile(file);
@@ -892,7 +999,9 @@ function createApp(options = {}) {
   app.post('/chats/:id/delete', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
     const existed = Boolean(store.getChat(chatId));
-    const files = existed ? store.listChatAttachmentNames(chatId) : [];
+    const files = existed
+      ? store.listChatAttachmentNames(chatId).concat(store.listStagedAttachmentNames(chatId))
+      : [];
     if (existed) {
       store.tx(() => {
         store.deleteChat(chatId);

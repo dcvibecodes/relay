@@ -1943,6 +1943,10 @@ test('orchestrator can attach a supported file to a chat message and download it
   assert.match(page.text, /type="file" name="attachment"/);
   assert.match(page.text, /aria-label="Attach a file"/);
   assert.match(page.text, /data-attach-progress/);
+  assert.match(page.text, /data-attach-token/);
+  assert.match(page.text, /data-attach-max="5242880"/);
+  assert.match(page.text, /data-attach-extensions="[^"]*\.csv/);
+  assert.match(page.text, /data-attach-unsupported="Unsupported file\./);
   assert.doesNotMatch(page.text, /One file per message: PDF/);
   assert.doesNotMatch(page.text, /class="composer-note attach-note"/);
 
@@ -2022,6 +2026,87 @@ test('orchestrator can attach a file to the first message when creating a chat',
   assert.match(page.text, /opening\.pdf/);
 });
 
+test('attachments stage immediately and the staged token is consumed when the message is sent', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Staged upload flow', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const staged = await browser.request('/attachments/stage', {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, chat_id: chatId },
+      { filename: '../../staged-notes.md', mime: 'text/markdown', buffer: MD_BYTES },
+    ),
+  });
+  assert.equal(staged.status, 200);
+  const meta = JSON.parse(staged.text);
+  assert.ok(meta.token);
+  assert.equal(meta.filename, 'staged-notes.md');
+  assert.equal(meta.mime_type, 'text/markdown');
+  assert.equal(meta.size, MD_BYTES.length);
+  assert.equal(meta.kind, 'md');
+  const stagedRow = db.prepare('SELECT * FROM staged_attachments WHERE token = ?').get(meta.token);
+  assert.ok(stagedRow);
+  assert.equal(stagedRow.chat_id, Number(chatId));
+  assert.ok(fs.existsSync(path.join(uploadsDir, stagedRow.stored_name)));
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments').get().n, 0);
+
+  const sent = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'Staged file message', client_token: 'staged-send', attachment_token: meta.token },
+  });
+  assert.equal(sent.location, `/chats/${chatId}#bottom`);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM staged_attachments').get().n, 0);
+  const row = db.prepare('SELECT * FROM attachments WHERE chat_id = ?').get(Number(chatId));
+  assert.ok(row);
+  assert.equal(row.filename, 'staged-notes.md');
+  assert.equal(row.stored_name, stagedRow.stored_name);
+  assert.ok(fs.existsSync(path.join(uploadsDir, row.stored_name)));
+  const download = await browser.request(`/chats/${chatId}/attachments/${row.id}`);
+  assert.equal(download.status, 200);
+  assert.ok(download.buffer.equals(MD_BYTES));
+
+  // Staged files can be discarded without leaving rows or files behind.
+  const staged2 = await browser.request('/attachments/stage', {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, chat_id: chatId },
+      { filename: 'discard.txt', mime: 'text/plain', buffer: TXT_BYTES },
+    ),
+  });
+  const meta2 = JSON.parse(staged2.text);
+  const stagedRow2 = db.prepare('SELECT * FROM staged_attachments WHERE token = ?').get(meta2.token);
+  const discarded = await browser.request(`/attachments/stage/${meta2.token}/delete`, {
+    method: 'POST',
+    form: { csrf },
+  });
+  assert.equal(discarded.status, 204);
+  assert.ok(!fs.existsSync(path.join(uploadsDir, stagedRow2.stored_name)));
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM staged_attachments WHERE token = ?').get(meta2.token).n, 0);
+
+  const noFile = await browser.request('/attachments/stage', {
+    method: 'POST',
+    formData: uploadForm({ csrf, chat_id: chatId }, null),
+  });
+  assert.equal(noFile.status, 400);
+  assert.match(JSON.parse(noFile.text).message, /^Unsupported file\. Supported files:/);
+
+  const tooBig = await browser.request('/attachments/stage', {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, chat_id: chatId },
+      { filename: 'huge.png', mime: 'image/png', buffer: Buffer.concat([PNG_BYTES, Buffer.alloc(5 * 1024 * 1024)]) },
+    ),
+  });
+  assert.equal(tooBig.status, 413);
+  assert.match(JSON.parse(tooBig.text).message, /^File too large\./);
+});
+
 test('attachment validation rejects oversized images, unsupported files and path traversal names', async (t) => {
   const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
@@ -2033,7 +2118,7 @@ test('attachment validation rejects oversized images, unsupported files and path
   const chatId = created.location.split('/').pop();
   const beforeMessages = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(Number(chatId)).n;
 
-  const hugePng = Buffer.alloc(10 * 1024 * 1024 + 1);
+  const hugePng = Buffer.alloc(5 * 1024 * 1024 + 1);
   PNG_BYTES.copy(hugePng);
   const tooLarge = await browser.request(`/chats/${chatId}/messages`, {
     method: 'POST',
@@ -2044,7 +2129,7 @@ test('attachment validation rejects oversized images, unsupported files and path
   });
   assert.equal(tooLarge.location, `/chats/${chatId}?error=attachment_too_large`);
   const tooLargePage = await browser.request(`/chats/${chatId}?error=attachment_too_large`);
-  assert.match(tooLargePage.text, /File too large\. Supported files: PDF, MD, Word, TXT, Excel, CSV, and images \(PNG, JPG, WEBP, GIF\)\. Maximum size: 10 MB\./);
+  assert.match(tooLargePage.text, /File too large\. Supported files: PDF, MD, Word, TXT, Excel, CSV, and images \(PNG, JPG, WEBP, GIF\)\. Maximum size: 5 MB\./);
 
   const unsupported = await browser.request(`/chats/${chatId}/messages`, {
     method: 'POST',
@@ -2055,7 +2140,7 @@ test('attachment validation rejects oversized images, unsupported files and path
   });
   assert.equal(unsupported.location, `/chats/${chatId}?error=attachment_type`);
   const unsupportedPage = await browser.request(`/chats/${chatId}?error=attachment_type`);
-  assert.match(unsupportedPage.text, /Unsupported file\. Supported files: PDF, MD, Word, TXT, Excel, CSV, and images \(PNG, JPG, WEBP, GIF\)\. Maximum size: 10 MB\./);
+  assert.match(unsupportedPage.text, /Unsupported file\. Supported files: PDF, MD, Word, TXT, Excel, CSV, and images \(PNG, JPG, WEBP, GIF\)\. Maximum size: 5 MB\./);
 
   const wrongMagic = await browser.request(`/chats/${chatId}/messages`, {
     method: 'POST',
@@ -2066,7 +2151,7 @@ test('attachment validation rejects oversized images, unsupported files and path
   });
   assert.equal(wrongMagic.location, `/chats/${chatId}?error=attachment_type`);
 
-  // Images now use the same 10 MB limit as documents.
+  // Images use the same 5 MB limit as documents.
   const largePng = Buffer.alloc(3 * 1024 * 1024);
   PNG_BYTES.copy(largePng);
   const largeImage = await browser.request(`/chats/${chatId}/messages`, {

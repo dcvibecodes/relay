@@ -77,6 +77,17 @@ CREATE TABLE IF NOT EXISTS attachments (
   created_at  TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS staged_attachments (
+  token       TEXT PRIMARY KEY,
+  chat_id     INTEGER REFERENCES chats(id) ON DELETE CASCADE,
+  filename    TEXT NOT NULL,
+  stored_name TEXT NOT NULL UNIQUE,
+  mime_type   TEXT NOT NULL,
+  size        INTEGER NOT NULL,
+  kind        TEXT NOT NULL,
+  created_at  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS chat_shares (
   chat_id    INTEGER PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
   token      TEXT NOT NULL UNIQUE,
@@ -86,6 +97,7 @@ CREATE TABLE IF NOT EXISTS chat_shares (
 CREATE INDEX IF NOT EXISTS messages_by_chat ON messages(chat_id, id);
 CREATE INDEX IF NOT EXISTS attachments_by_chat ON attachments(chat_id, id);
 CREATE INDEX IF NOT EXISTS attachments_by_message ON attachments(message_id, id);
+CREATE INDEX IF NOT EXISTS staged_attachments_by_chat ON staged_attachments(chat_id);
 CREATE INDEX IF NOT EXISTS chats_by_updated ON chats(updated_at DESC, id DESC);
 `;
 

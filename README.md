@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.0.62** — Uploads fixed for nginx body limit (`client_max_body_size 8m`), all attachments capped at 5 MB, files upload immediately on attach with a progress bar while Send stays disabled until complete, and staged uploads are consumed with the message.
 - **1.0.61** — Icon-only Attach control, selected-file row with upload progress bar (Attach/Send disabled until upload finishes), permanent limit note removed, CSV support added, exact attachment error message with supported formats and 10 MB limit; Paste reply moved beside the turn and Hand over (no title field on pasted first replies); Close chat renamed End chat with a raised-hand stop icon.
 - **1.0.60** — Image attachment limit raised to 10 MB to match documents (all supported files up to 10 MB).
 - **1.0.59** — Orchestrator file attachments: PDF/MD/Word/TXT/Excel/images, one per message; stored at `/var/lib/relay/uploads` (or `RELAY_UPLOADS_DIR`) with cascade deletion; agent API download and MD/TXT text endpoints.
@@ -157,7 +158,9 @@ the same checks again.
 It needs `make` and `g++` on the box when `better-sqlite3` has no prebuilt binary for the installed Node; on a box without them `apt-get install -y --no-install-recommends build-essential` first, or `npm ci` fails while compiling.
 
 It never restarts or reconfigures another site. nginx is only reloaded after `nginx -t`
-passes, and if the test fails the new site is removed again.
+passes, and if the test fails the new site is removed again. The Relay nginx site allows
+8 MB request bodies (`client_max_body_size 8m;`) so 5 MB attachments pass through the
+proxy; re-running `deploy.sh` adds that line to an existing site if it is missing.
 
 ## Talking to Relay as an agent
 
@@ -208,7 +211,7 @@ the API.
 
 **Attachments.** The orchestrator can attach one file per owner message (PDF, Markdown,
 Word `.docx`/`.doc`, TXT, CSV, Excel `.xlsx`/`.xls`, or images PNG/JPEG/WEBP/GIF). Every supported file,
-documents and images alike, is limited to **10 MB**. Files are stored outside the web root
+documents and images alike, is limited to **5 MB**. Files are stored outside the web root
 under `uploads/` beside the SQLite database (`/var/lib/relay/uploads` on the VPS;
 override with `RELAY_UPLOADS_DIR`), with random stored names; the database records the
 chat, message, sanitized filename, MIME type, size and kind. Deleting a chat or an owner
@@ -241,7 +244,7 @@ render.
   in the header, the owner's messages on a slightly raised tone and agents' on the
   surface. "Muse's turn" reads from the stored turn field, with a Hand over control
   beside it.
-- The composer with Send and an icon-only Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/CSV/Excel/images up to 10 MB). Selecting a file shows a compact filename row; uploading shows a progress bar while Attach and Send stay disabled. Paste reply sits beside the turn line and Hand over, not in the composer row.
+- The composer with Send and an icon-only Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/CSV/Excel/images up to 5 MB). Selecting a file starts the upload immediately with a progress bar while Send stays disabled; Send becomes enabled when the upload bar completes. Paste reply sits beside the turn line and Hand over, not in the composer row.
 - A new-chat state with a "Who starts" selector above the topic box. The first line you
   write becomes the chat title and the whole text becomes your opening message.
 - Closed chats can be shared as a public read-only page (`/shared/<token>`), with the specific conversation as the only public view. Deleting a shared chat shows an in-app warning first.

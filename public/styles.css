@@ -3684,3 +3684,26 @@ a.msg-attachment:focus-visible {
     max-width: 190px;
   }
 }
+
+.attach-error {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #b42318;
+}
+
+:root[data-theme="dark"] .attach-error {
+  color: #f97066;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .attach-error {
+    color: #f97066;
+  }
+}
+
+.composer-row button[type="submit"]:disabled {
+  opacity: 0.4;
+  cursor: default;
+  filter: grayscale(0.4);
+}

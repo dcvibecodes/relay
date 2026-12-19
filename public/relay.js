@@ -76,7 +76,7 @@
     field.addEventListener('keydown', function (event) {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
-        if (!form._relaySubmitting && field.value.trim() !== '') form.requestSubmit();
+        if (!form._relaySubmitting && !form._attachUploading && field.value.trim() !== '') form.requestSubmit();
       }
     });
   }
@@ -117,29 +117,181 @@
       var status = scope.querySelector('[data-attach-status]');
       var name = scope.querySelector('[data-attach-name]');
       var clear = scope.querySelector('[data-action="clear-attachment"]');
-      function sync() {
-        var file = input.files && input.files[0];
-        label.classList.toggle('has-file', Boolean(file));
-        if (status) status.hidden = !file;
-        if (name) name.textContent = file ? file.name : '';
-        if (!file) resetAttachmentProgress(form);
+      var progress = scope.querySelector('[data-attach-progress]');
+      var bar = scope.querySelector('[data-attach-progress-bar]');
+      var errorBox = scope.querySelector('[data-attach-error]');
+      var tokenInput = form.querySelector('[data-attach-token]');
+      var csrfInput = form.querySelector('input[name="csrf"]');
+      var stageUrl = form.getAttribute('data-stage-url') || '/attachments/stage';
+      var maxBytes = Number(form.getAttribute('data-attach-max') || 0);
+      var extensions = String(form.getAttribute('data-attach-extensions') || '')
+        .split(',')
+        .filter(Boolean);
+      var uploadXhr = null;
+      var stagedToken = '';
+
+      function sendButton() {
+        return form.querySelector('button[type="submit"]');
       }
+
+      function showError(message) {
+        if (!errorBox) return;
+        errorBox.textContent = message || '';
+        errorBox.hidden = !message;
+      }
+
+      function setAttaching(on) {
+        form._attachUploading = Boolean(on);
+        form.classList.toggle('is-attaching', Boolean(on));
+        var submit = sendButton();
+        if (submit) submit.disabled = Boolean(on);
+        if (clear) clear.disabled = Boolean(on);
+        input.disabled = Boolean(on);
+      }
+
+      function discardToken(token) {
+        if (!token || !csrfInput) return;
+        try {
+          fetch('/attachments/stage/' + encodeURIComponent(token) + '/delete', {
+            method: 'POST',
+            headers: { Accept: 'application/json' },
+            body: new URLSearchParams({ csrf: csrfInput.value }),
+            credentials: 'same-origin',
+          }).catch(function () {});
+        } catch (error) {
+          /* the server also cleans staged files after 24 hours */
+        }
+      }
+
+      function resetSelection() {
+        if (tokenInput) tokenInput.value = '';
+        stagedToken = '';
+        if (status) status.hidden = true;
+        if (name) name.textContent = '';
+        if (progress) progress.hidden = true;
+        if (bar) bar.style.width = '0%';
+        input.value = '';
+        label.classList.remove('has-file');
+      }
+
+      function finishStageError(message) {
+        setAttaching(false);
+        resetSelection();
+        showError(message || form.getAttribute('data-attach-invalid') || '');
+      }
+
+      function stageFile(file) {
+        showError('');
+        if (stagedToken) {
+          discardToken(stagedToken);
+          stagedToken = '';
+        }
+        var lower = file.name.toLowerCase();
+        var dot = lower.lastIndexOf('.');
+        var ext = dot >= 0 ? lower.slice(dot) : '';
+        if (extensions.length && extensions.indexOf(ext) === -1) {
+          resetSelection();
+          showError(form.getAttribute('data-attach-unsupported') || '');
+          return;
+        }
+        if (maxBytes && file.size > maxBytes) {
+          resetSelection();
+          showError(form.getAttribute('data-attach-too-large') || '');
+          return;
+        }
+        if (status) status.hidden = false;
+        if (name) name.textContent = file.name;
+        label.classList.add('has-file');
+        if (progress) progress.hidden = false;
+        if (bar) bar.style.width = '0%';
+        setAttaching(true);
+        if (tokenInput) tokenInput.value = '';
+        var fd = new FormData();
+        if (csrfInput) fd.append('csrf', csrfInput.value);
+        var chatId = form.getAttribute('data-chat-id');
+        if (chatId) fd.append('chat_id', chatId);
+        fd.append('attachment', file, file.name);
+        input.value = '';
+        var xhr = new XMLHttpRequest();
+        uploadXhr = xhr;
+        xhr.open('POST', stageUrl, true);
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.upload.addEventListener('progress', function (event) {
+          if (event.lengthComputable && event.total > 0 && bar) {
+            var pct = Math.max(0, Math.min(100, Math.round((event.loaded / event.total) * 100)));
+            bar.style.width = pct + '%';
+          }
+        });
+        function finish(responseText) {
+          if (uploadXhr !== xhr) return;
+          uploadXhr = null;
+          var data = null;
+          try {
+            data = JSON.parse(responseText || '{}');
+          } catch (error) {
+            data = null;
+          }
+          if (xhr.status >= 200 && xhr.status < 300 && data && data.token) {
+            stagedToken = data.token;
+            if (tokenInput) tokenInput.value = data.token;
+            if (bar) bar.style.width = '100%';
+            if (progress) progress.hidden = true;
+            if (name) name.textContent = data.filename || file.name;
+            setAttaching(false);
+            showError('');
+            if (liveState.pending && liveRefreshSafe()) {
+              liveState.pending = false;
+              scheduleLiveRefresh(30);
+            }
+          } else {
+            var message =
+              data && data.message
+                ? data.message
+                : xhr.status === 413
+                  ? form.getAttribute('data-attach-too-large')
+                  : form.getAttribute('data-attach-invalid');
+            finishStageError(message || '');
+          }
+        }
+        xhr.addEventListener('load', function () {
+          finish(xhr.responseText);
+        });
+        xhr.addEventListener('error', function () {
+          if (uploadXhr === xhr) finishStageError(form.getAttribute('data-attach-invalid'));
+        });
+        xhr.addEventListener('abort', function () {
+          if (uploadXhr === xhr) finishStageError(form.getAttribute('data-attach-invalid'));
+        });
+        xhr.send(fd);
+      }
+
       input.addEventListener('change', function () {
-        resetAttachmentProgress(form);
-        sync();
+        showError('');
+        var file = input.files && input.files[0];
+        if (!file) return;
+        stageFile(file);
       });
+
       if (clear) {
         clear.addEventListener('click', function () {
-          input.value = '';
-          resetAttachmentProgress(form);
-          sync();
+          if (uploadXhr) {
+            uploadXhr.abort();
+            uploadXhr = null;
+            setAttaching(false);
+          }
+          if (stagedToken) {
+            discardToken(stagedToken);
+            stagedToken = '';
+          }
+          if (tokenInput) tokenInput.value = '';
+          showError('');
+          resetSelection();
           if (liveState.pending && liveRefreshSafe()) {
             liveState.pending = false;
             scheduleLiveRefresh(30);
           }
         });
       }
-      sync();
     });
   }
 
@@ -1070,7 +1222,7 @@
           if (ids[i].files && ids[i].files.length > 0) hasFile = true;
         }
         if (hasFile) setAttachmentProgress(form, 1);
-        resolve({ html: xhr.responseText, finalUrl: new URL(xhr.responseURL || url.href, location.href) });
+        resolve({ html: xhr.responseText, status: xhr.status, finalUrl: new URL(xhr.responseURL || url.href, location.href) });
       });
       xhr.addEventListener('error', function () {
         reject(new Error('upload failed'));
@@ -1102,9 +1254,11 @@
     try {
       var html;
       var finalUrl;
+      var statusCode = 200;
       if (multipart) {
         var xhrResult = await sendMultipartXhr(form, body, url);
         html = xhrResult.html;
+        statusCode = xhrResult.status;
         finalUrl = xhrResult.finalUrl;
       } else {
         var response = await fetch(url.href, {
@@ -1115,10 +1269,24 @@
           redirect: 'follow',
         });
         html = await response.text();
+        statusCode = response.status;
         finalUrl = new URL(response.url || url.href, location.href);
       }
       var doc = new DOMParser().parseFromString(html, 'text/html');
       if (!doc.querySelector('.app') || !document.querySelector('.app')) {
+        if (multipart && method === 'POST' && statusCode >= 400) {
+          restoreFormSubmit(form);
+          var scope = attachmentScope(form);
+          var errorBox = scope && scope.querySelector('[data-attach-error]');
+          if (errorBox) {
+            errorBox.textContent =
+              statusCode === 413
+                ? form.getAttribute('data-attach-too-large') || ''
+                : form.getAttribute('data-attach-invalid') || '';
+            errorBox.hidden = false;
+          }
+          return;
+        }
         window.location.href = finalUrl.href;
         return;
       }
@@ -1169,7 +1337,7 @@
       var url = new URL(form.action, location.href);
       if (url.origin !== location.origin) return;
       event.preventDefault();
-      if (form._relaySubmitting) return;
+      if (form._relaySubmitting || form._attachUploading) return;
       form._relaySubmitting = true;
       var submitter = event.submitter || null;
       shareSheetKeepOpen = Boolean(shareSheetOpen && form.closest('.share-bar'));
@@ -1207,6 +1375,11 @@
     for (var f = 0; f < fileInputs.length; f += 1) {
       if (fileInputs[f].files && fileInputs[f].files.length > 0) return false;
     }
+    var tokenInputs = document.querySelectorAll('[data-attach-token]');
+    for (var t = 0; t < tokenInputs.length; t += 1) {
+      if (tokenInputs[t].value) return false;
+    }
+    if (document.querySelector('.app form.is-attaching')) return false;
     return true;
   }
 

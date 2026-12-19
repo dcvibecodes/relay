@@ -3,6 +3,12 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.62 — 19 December 2026
+
+- **Fixed 5 MB uploads failing with 404.** Root cause: nginx had no `client_max_body_size`, so its default 1 MB body limit rejected uploads over 1 MB with 413; the browser then navigated to the POST URL and showed Relay's 404. `deploy.sh` now writes `client_max_body_size 8m;` for the Relay nginx site (and adds it to an existing TLS site), and the client shows a proper error instead of navigating to a 404 if an upload response is not an app page.
+- **All attachments are now capped at 5 MB** (documents and images alike), with the UI error copy, `/agents.md`, README and tests updated to match: `Supported files: PDF, MD, Word, TXT, Excel, CSV, and images (PNG, JPG, WEBP, GIF). Maximum size: 5 MB.`
+- **Attachments now upload immediately when selected.** Selecting a file starts the upload right away, shows the upload progress bar, and grays out/disables Send until the upload completes; Send then becomes enabled. Invalid types or files over 5 MB are rejected immediately with the exact supported-files message above. Staged uploads are bound to the session/chat, consumed when the message is sent (or the new chat is created), discarded with the remove button, cleaned from disk if abandoned after 24 hours, and deleted with the chat. Sending a message no longer re-uploads the file.
+
 ## 1.0.61 — 19 December 2026
 
 - **Composer cleanup + upload progress.** Removed the permanent attachment-limit note under the composer. The Attach control is now icon-only (paperclip), and a compact filename row appears only after selecting a file (with a remove button). While a file uploads, a progress bar fills for that file and both Attach and Send stay disabled until the upload finishes; errors restore the typed draft.

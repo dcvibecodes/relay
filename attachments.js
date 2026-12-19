@@ -4,16 +4,16 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 // Orchestrator attachments: one file per message.
-// Every supported attachment — documents and images — is capped at 10 MB. The
+// Every supported attachment — documents and images — is capped at 5 MB. The
 // multipart reader allows a little overhead for form fields and boundaries but
 // nothing close to unbounded.
-const DOC_MAX_BYTES = 10 * 1024 * 1024;
+const DOC_MAX_BYTES = 5 * 1024 * 1024;
 const IMAGE_MAX_BYTES = DOC_MAX_BYTES;
 const MAX_UPLOAD_BYTES = DOC_MAX_BYTES + 512 * 1024;
 const ATTACHMENT_ACCEPT =
   '.pdf,.md,.markdown,.doc,.docx,.txt,.csv,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.gif';
 const SUPPORTED_ATTACHMENT_TEXT =
-  'Supported files: PDF, MD, Word, TXT, Excel, CSV, and images (PNG, JPG, WEBP, GIF). Maximum size: 10 MB.';
+  'Supported files: PDF, MD, Word, TXT, Excel, CSV, and images (PNG, JPG, WEBP, GIF). Maximum size: 5 MB.';
 
 const OLE_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04];
@@ -354,6 +354,8 @@ function readMultipart(req, maxBytes = MAX_UPLOAD_BYTES) {
   });
 }
 
+const ATTACHMENT_EXTENSIONS = Object.keys(TYPES);
+
 function attachmentErrorText(code) {
   const prefix =
     code === 'attachment_type'
@@ -373,6 +375,7 @@ module.exports = {
   IMAGE_MAX_BYTES,
   MAX_UPLOAD_BYTES,
   ATTACHMENT_ACCEPT,
+  ATTACHMENT_EXTENSIONS,
   SUPPORTED_ATTACHMENT_TEXT,
   TYPES,
   validateAttachment,

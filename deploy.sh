@@ -188,6 +188,12 @@ for site_domain in "${SITE_DOMAINS[@]}"; do
 
   if [ -f "$SITE_AVAILABLE" ] && grep -q 'ssl_certificate' "$SITE_AVAILABLE"; then
     echo "keeping existing nginx site for ${site_domain}: it already has TLS configured"
+    if ! grep -q 'client_max_body_size' "$SITE_AVAILABLE"; then
+      tmp_site="${SITE_AVAILABLE}.relay.$$"
+      awk 'BEGIN { done = 0 } { print; if (!done && $0 ~ /location[[:space:]]+\/[[:space:]]*\{/) { print "        client_max_body_size 8m;"; done = 1 } }' "$SITE_AVAILABLE" > "$tmp_site"
+      mv "$tmp_site" "$SITE_AVAILABLE"
+      echo "added client_max_body_size 8m to ${SITE_AVAILABLE}"
+    fi
   else
     if [ ! -f "$SITE_AVAILABLE" ]; then CREATED_FILES="${CREATED_FILES} ${SITE_AVAILABLE}"; fi
     cat > "$SITE_AVAILABLE" <<NGINXEOF
@@ -200,6 +206,7 @@ server {
     error_log  /var/log/nginx/${site_domain}.error.log;
 
     location / {
+        client_max_body_size 8m;
         proxy_pass http://127.0.0.1:${PORT};
         proxy_http_version 1.1;
         proxy_buffering off;

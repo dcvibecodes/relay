@@ -119,6 +119,13 @@ function createStore(db) {
       'SELECT id, chat_id, message_id, filename, stored_name, mime_type, size, kind, created_at FROM attachments WHERE chat_id = ? AND message_id = ? ORDER BY id ASC',
     ),
     listChatAttachmentNames: db.prepare('SELECT stored_name FROM attachments WHERE chat_id = ?'),
+    insertStagedAttachment: db.prepare(
+      'INSERT INTO staged_attachments (token, chat_id, filename, stored_name, mime_type, size, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    ),
+    getStagedAttachment: db.prepare('SELECT * FROM staged_attachments WHERE token = ?'),
+    deleteStagedAttachment: db.prepare('DELETE FROM staged_attachments WHERE token = ?'),
+    listStagedAttachmentNames: db.prepare('SELECT stored_name FROM staged_attachments WHERE chat_id = ?'),
+    listStagedBefore: db.prepare('SELECT token, stored_name FROM staged_attachments WHERE created_at < ?'),
   };
 
   const tx = (fn) => db.transaction(fn);
@@ -224,6 +231,23 @@ function createStore(db) {
     },
     listMessageAttachments: (chatId, messageId) => q.listMessageAttachments.all(chatId, messageId),
     listChatAttachmentNames: (chatId) => q.listChatAttachmentNames.all(chatId).map((row) => row.stored_name),
+    createStagedAttachment: (item) => {
+      q.insertStagedAttachment.run(
+        item.token,
+        item.chatId ?? null,
+        item.filename,
+        item.storedName,
+        item.mimeType,
+        item.size,
+        item.kind,
+        nowIso(),
+      );
+      return q.getStagedAttachment.get(item.token);
+    },
+    getStagedAttachment: (token) => q.getStagedAttachment.get(token) || null,
+    deleteStagedAttachment: (token) => q.deleteStagedAttachment.run(token).changes > 0,
+    listStagedAttachmentNames: (chatId) => q.listStagedAttachmentNames.all(chatId).map((row) => row.stored_name),
+    listStagedBefore: (cutoff) => q.listStagedBefore.all(cutoff),
   };
 }
 

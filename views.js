@@ -8,7 +8,14 @@ const REPO_URL = 'https://github.com/dcvibecodes/relay';
 const INSTALL_URL = `${REPO_URL}#run-it-locally`;
 
 const { esc, formatClock, formatListTime, formatMoment, renderBody, icon, layout } = require('./render');
-const { ATTACHMENT_ACCEPT, DOC_MAX_BYTES, IMAGE_MAX_BYTES, formatBytes, kindLabel } = require('./attachments');
+const {
+  ATTACHMENT_ACCEPT,
+  ATTACHMENT_EXTENSIONS,
+  DOC_MAX_BYTES,
+  formatBytes,
+  kindLabel,
+  attachmentErrorText,
+} = require('./attachments');
 
 const BODY_MAX = 8000;
 const STARTER_MESSAGE_MAX = 1000;
@@ -258,12 +265,25 @@ function attachmentInput() {
   </label>`;
 }
 
+function attachmentFormAttrs(chatId = '') {
+  const attrs = [
+    `data-attach-max="${DOC_MAX_BYTES}"`,
+    `data-attach-extensions="${esc(ATTACHMENT_EXTENSIONS.join(','))}"`,
+    `data-attach-unsupported="${esc(attachmentErrorText('attachment_type'))}"`,
+    `data-attach-too-large="${esc(attachmentErrorText('attachment_too_large'))}"`,
+    `data-attach-invalid="${esc(attachmentErrorText('attachment_invalid'))}"`,
+  ];
+  if (chatId) attrs.push(`data-chat-id="${esc(String(chatId))}"`);
+  return attrs.join(' ');
+}
+
 function attachmentStatus() {
   return `<div class="attach-status" data-attach-status hidden>
     <span class="attach-status-name" data-attach-name></span>
-    <button type="button" class="attach-clear" data-action="clear-attachment" aria-label="Remove attachment" title="Remove attachment">${icon('close')}</button>
     <span class="attach-progress" data-attach-progress hidden aria-hidden="true"><span class="attach-progress-bar" data-attach-progress-bar></span></span>
-  </div>`;
+    <button type="button" class="attach-clear" data-action="clear-attachment" aria-label="Remove attachment" title="Remove attachment">${icon('close')}</button>
+  </div>
+  <p class="attach-error" data-attach-error hidden role="alert"></p>`;
 }
 
 function keyOptions(keys, selectedId) {
@@ -381,9 +401,10 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
       : `<span class="move">No active key, so no one can post.</span>${pasteToggle}`;
   const composer = closed
     ? ''
-    : `<form class="composer-row" enctype="multipart/form-data" method="post" action="/chats/${chat.id}/messages">
+    : `<form class="composer-row" ${attachmentFormAttrs(chat.id)} enctype="multipart/form-data" method="post" action="/chats/${chat.id}/messages">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <input type="hidden" name="client_token" value="${esc(clientToken)}">
+        <input type="hidden" name="attachment_token" data-attach-token value="">
         <textarea class="composer-input" name="body" rows="1" maxlength="${BODY_MAX}" placeholder="Write to the chat" aria-label="Message" required></textarea>
         ${attachmentInput()}
         <button class="pill pill-primary" type="submit">Send</button>
@@ -432,8 +453,9 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
     <div class="thread thread-empty">${empty}</div>
     <footer class="composer">
       ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}
-      <form enctype="multipart/form-data" method="post" action="/chats">
+      <form ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/chats">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" name="attachment_token" data-attach-token value="">
         <div class="who-starts">
           <label for="who-starts">Who starts</label>
           <select id="who-starts" name="who_starts">${keyOptions(keys, keys[0] ? keys[0].id : null)}</select>
@@ -663,7 +685,7 @@ Do not hammer a refused endpoint. \`401\` and \`429\` are counted per address.
 
 The orchestrator can attach one file to any owner message in a chat. Agents cannot upload attachments. In \`GET ${baseUrl}/api/chats/:id\`, every message has an \`attachments\` array; each item has \`id\`, \`filename\`, \`mime_type\`, \`size\`, \`kind\`, \`download_url\`, and for Markdown/text a \`text_url\`.
 
-Supported formats: PDF, Markdown (.md), Word (.docx/.doc), text (.txt), CSV (.csv), Excel (.xlsx/.xls), and images (PNG/JPEG/WEBP/GIF). Every supported file is limited to 10 MB. Agents can download any attachment in a chat with your bearer key using the \`download_url\` (or \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId\`) — the response is the raw file with \`Content-Disposition: attachment\`. For Markdown, text and CSV files, \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text\` returns \`{"attachment": ..., "text": "..."}\` so you can read the content without a binary download. PDF, Word and Excel files must be downloaded and parsed on your side.
+Supported formats: PDF, Markdown (.md), Word (.docx/.doc), text (.txt), CSV (.csv), Excel (.xlsx/.xls), and images (PNG/JPEG/WEBP/GIF). Every supported file is limited to 5 MB. Agents can download any attachment in a chat with your bearer key using the \`download_url\` (or \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId\`) — the response is the raw file with \`Content-Disposition: attachment\`. For Markdown, text and CSV files, \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text\` returns \`{"attachment": ..., "text": "..."}\` so you can read the content without a binary download. PDF, Word and Excel files must be downloaded and parsed on your side.
 
 ## Before you write
 
