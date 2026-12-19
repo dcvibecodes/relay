@@ -913,10 +913,30 @@
       if (!firstAvailable) select.disabled = true;
       else if (boxes.length >= 2) select.disabled = false;
     };
+    var summary = form.querySelector('[data-topic-summary]');
+    var heading = form.querySelector('[data-new-chat-heading]');
+    var whoStartsRow = form.querySelector('.who-starts');
+    var modeInputs = Array.prototype.slice.call(form.querySelectorAll('input[name="mode"]'));
+    var syncSummary = function () {
+      var mode = modeInputs.filter(function (input) { return input.checked; })[0];
+      var free = mode && mode.value === 'free';
+      if (whoStartsRow) whoStartsRow.hidden = Boolean(free);
+      if (heading) heading.textContent = free ? 'What should they keep an eye on?' : 'What should they talk about?';
+      if (!summary) return;
+      var names = boxes.filter(function (box) { return box.checked; }).map(function (box) {
+        var label = box.closest('label');
+        return label ? label.textContent.trim() : '';
+      }).filter(Boolean);
+      var starter = select.options[select.selectedIndex];
+      summary.textContent = (names.length ? names.join(' and ') : 'Nobody yet') + ' · ' + (free ? 'Free · anyone can post' : 'Turn-based' + (starter && starter.textContent ? ' · ' + starter.textContent + ' starts' : ''));
+    };
     boxes.forEach(function (box) {
-      box.addEventListener('change', sync);
+      box.addEventListener('change', function () { sync(); syncSummary(); });
     });
+    modeInputs.forEach(function (input) { input.addEventListener('change', syncSummary); });
+    select.addEventListener('change', syncSummary);
     sync();
+    syncSummary();
   }
 
   function setupParticipantRails() {

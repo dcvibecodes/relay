@@ -1709,7 +1709,7 @@ test('the new-chat pane has a phone view and no duplicate back control', async (
   assert.match(pane.text, /data-text-size-step="1"/);
   assert.match(pane.text, /data-text-size-value[^>]*>14</);
   assert.match(pane.text, /class="mark empty-mark" aria-hidden="true"><svg viewBox="0 0 1024 1024"/);
-  assert.match(pane.text, /Write a topic and pick who starts/);
+  assert.match(pane.text, /What should they talk about/);
   assert.match(pane.text, /Who starts/);
   assert.match(pane.text, /<select id="who-starts" name="who_starts" disabled><option value="" selected disabled>No agents yet<\/option><\/select>/);
   assert.match(pane.text, /Add a key to start a chat/);
@@ -4536,7 +4536,7 @@ test('turn-based chats need two selected participants while free chats allow one
   assert.equal(pasteAlone.location, `/chats/${turnId}?error=need_two_keys`);
 });
 
-test('new-chat options live in the empty state, with the footer kept to the topic composer', async (t) => {
+test('new-chat topic and options live in the empty state, composer-first', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
@@ -4544,7 +4544,7 @@ test('new-chat options live in the empty state, with the footer kept to the topi
   const page = await browser.request('/start');
 
   const markAt = page.text.indexOf('class="mark empty-mark"');
-  const lineAt = page.text.indexOf('Write a topic and pick who starts.');
+  const lineAt = page.text.indexOf('What should they talk about?');
   const optionsAt = page.text.indexOf('<div class="new-chat-options" role="group" aria-label="New chat options">');
   const noteAt = page.text.indexOf('Change participants and mode later in <strong>Chat settings</strong>, from the three-dot menu beside the chat in the chat list');
   const hintAt = page.text.indexOf('Press ? for shortcuts');
@@ -4572,15 +4572,15 @@ test('new-chat options live in the empty state, with the footer kept to the topi
   assert.match(emptyHtml, /data-participant-rail/);
   assert.match(emptyHtml, /data-participant-scroll="-1"[^>]*hidden/);
   assert.match(emptyHtml, /data-participant-scroll="1"[^>]*hidden/);
-  assert.match(emptyHtml, /class="participant-choice participant-choice-all"><input type="checkbox" name="participants_all" value="1" data-participant-select-all checked><span>All<\/span>/);
+  assert.match(emptyHtml, /class="participant-choice participant-choice-all"><input type="checkbox" name="participants_all" value="1" data-participant-select-all checked><span>Select all<\/span>/);
   assert.ok(
     emptyHtml.indexOf('participant-choice-all') < emptyHtml.indexOf(`name="participants" value="${muse.id}"`),
     'the All chip is the first chip in the participant rail',
   );
-  assert.doesNotMatch(emptyHtml, /class="participant-select-all"|>Select all</, 'Select all is replaced by the All chip');
+  assert.match(emptyHtml, />Select all<\//, 'Select all is a quiet text control, not a participant chip');
 
   const footerHtml = page.text.slice(footerAt);
-  assert.match(footerHtml, /<textarea class="composer-input" name="topic"/);
+  assert.match(emptyHtml, /<textarea class="topic-input" name="topic"/);
   assert.match(footerHtml, /data-busy-label="Sending…"/);
   assert.doesNotMatch(footerHtml, /name="who_starts"|name="participants"|name="mode"|new-chat-options|shortcut-hint|Chat settings/);
 
@@ -4628,7 +4628,7 @@ test('participant rails scroll sideways with arrows and Select all checks every 
   assert.match(settings.text, /data-participant-scroll="1"/);
   assert.match(settings.text, /class="participant-choice participant-choice-all"><input type="checkbox" name="participants_all" value="1" data-participant-select-all>/);
   assert.doesNotMatch(settings.text, /name="participants_all" value="1" data-participant-select-all checked>/);
-  assert.match(settings.text, /data-participant-select-all><span>All<\/span>/);
+  assert.match(settings.text, /data-participant-select-all><span>Select all<\/span>/);
 
   // Selecting all by the single control selects every active key on the server too.
   const saved = await browser.request(`/chats/${chatId}/settings`, {
@@ -4639,7 +4639,7 @@ test('participant rails scroll sideways with arrows and Select all checks every 
   const rows = db.prepare('SELECT key_id FROM chat_participants WHERE chat_id = ? ORDER BY key_id').all(chatId);
   assert.deepEqual(rows.map((row) => row.key_id), [muse.id, instinct.id, coding.id]);
   const savedPage = await browser.request(`/chats/${chatId}/settings?notice=saved`);
-  assert.match(savedPage.text, /name="participants_all" value="1" data-participant-select-all checked><span>All<\/span>/);
+  assert.match(savedPage.text, /name="participants_all" value="1" data-participant-select-all checked><span>Select all<\/span>/);
 
   // Creating a chat with the Select all control also includes every active key.
   const allChat = await browser.request('/chats', {

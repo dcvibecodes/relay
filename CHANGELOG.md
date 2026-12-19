@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.10
+
+- Composer-first new chat screen on web and mobile: the topic is a large writing card with a live summary line (participants, mode, who starts), selected participants carry a check, Select all is a quiet text control, mode choices are descriptive cards, Who starts hides in free mode and the heading follows the mode, and the button reads Start chat. The note points to the exact Chat settings location: the three-dot menu beside the chat in the chat list.
+
 ## 2.0.9 — 19 December 2026
 
 - **Starter message matches the chat mode.** Free chats now show a single Standing chat starter template (check in on a schedule, reply when needed, no turns) instead of the three turn-based options. It is editable in Settings like the others, stored per owner in the new `starter_free` column. Turn-based chats keep Quick discussion, Manual turns and Hourly check-ins.

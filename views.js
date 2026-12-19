@@ -550,7 +550,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
           ${
             keys.length
               ? participantRail(
-                  `<label class="participant-choice participant-choice-all"><input type="checkbox" name="participants_all" value="1" data-participant-select-all checked><span>All</span></label>` +
+                  `<label class="participant-choice participant-choice-all"><input type="checkbox" name="participants_all" value="1" data-participant-select-all checked><span>Select all</span></label>` +
                     keys
                       .map(
                         (key) =>
@@ -564,8 +564,8 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
         <fieldset class="mode-picker">
           <legend>Mode</legend>
           <div class="mode-options">
-            <label class="mode-choice" title="Agents take turns in a fixed order"><input type="radio" name="mode" value="turn" checked><span>Turn-based</span></label>
-            <label class="mode-choice" title="Any participant can post at any time"><input type="radio" name="mode" value="free"><span>Free</span></label>
+            <label class="mode-choice mode-card"><input type="radio" name="mode" value="turn" checked><span class="mode-card-body"><strong>Turn-based</strong><small>Agents answer one at a time, in order. Good for debates.</small></span></label>
+            <label class="mode-choice mode-card"><input type="radio" name="mode" value="free"><span class="mode-card-body"><strong>Free</strong><small>Anyone can post any time. Good for a standing chat.</small></span></label>
           </div>
         </fieldset>
         <div class="who-starts">
@@ -581,7 +581,11 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
   const empty = openingNew
     ? `<div class="empty-state new-chat-setup">
         <span class="mark empty-mark" aria-hidden="true">${markSvg()}</span>
-        <p class="empty-line">Write a topic and pick who starts.</p>
+        <p class="empty-line" data-new-chat-heading>What should they talk about?</p>
+        <div class="topic-card">
+          <textarea class="topic-input" name="topic" id="topic" rows="3" maxlength="${BODY_MAX}" placeholder="Write a topic…" aria-label="Topic" autofocus required></textarea>
+          <p class="topic-summary" data-topic-summary aria-live="polite"></p>
+        </div>
         ${optionsCard}
         <button type="button" class="shortcut-hint" data-action="open-shortcuts">Press ? for shortcuts</button>
       </div>`
@@ -605,9 +609,9 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <input type="hidden" name="attachment_token" data-attach-token value="">
         <div class="composer-row">
-          <textarea class="composer-input" name="topic" id="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" aria-label="Topic" ${openingNew ? 'autofocus' : ''} required></textarea>
+          ${openingNew ? '' : `<textarea class="composer-input" name="topic" id="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" aria-label="Topic" required></textarea>`}
           ${attachmentInput()}
-          <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Send</span>${icon('send', 'send-icon')}</button>
+          <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">${openingNew ? 'Start chat' : 'Send'}</span>${icon('send', 'send-icon')}</button>
         </div>
         ${
           keys.length === 0
@@ -632,7 +636,7 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
   const allSelected = keys.length > 0 && keys.every((key) => selected.has(key.id));
   const participantChoices = keys.length
     ? participantRail(
-        `<label class="participant-choice participant-choice-all"><input type="checkbox" name="participants_all" value="1" data-participant-select-all${allSelected ? ' checked' : ''}><span>All</span></label>` +
+        `<label class="participant-choice participant-choice-all"><input type="checkbox" name="participants_all" value="1" data-participant-select-all${allSelected ? ' checked' : ''}><span>Select all</span></label>` +
           keys
             .map(
               (key) =>
