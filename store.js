@@ -9,6 +9,18 @@ const { nowIso } = require('./auth');
  * account id and never read across accounts.
  */
 function createStore(db) {
+  const chatSelect = `
+    SELECT c.id, c.owner_id, c.title, c.status, c.current_turn_key_id, c.mode, c.pinned, c.updated_at,
+           CASE WHEN m.author_kind = 'owner'
+             THEN (SELECT display_name FROM owner WHERE owner.id = c.owner_id)
+             ELSE m.author_name
+           END AS last_author,
+           m.body AS last_body, m.created_at AS last_at,
+           (SELECT COUNT(*) FROM messages WHERE chat_id = c.id AND owner_id = c.owner_id) AS message_count,
+           s.token AS share_token
+    FROM chats c
+    LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE chat_id = c.id AND owner_id = c.owner_id)
+    LEFT JOIN chat_shares s ON s.chat_id = c.id`;
   const q = {
     countOwners: db.prepare('SELECT COUNT(*) AS n FROM owner'),
     getOwner: db.prepare('SELECT * FROM owner WHERE id = ?'),
@@ -65,20 +77,17 @@ function createStore(db) {
       'DELETE FROM api_keys WHERE id = ? AND owner_id = ? AND revoked_at IS NOT NULL',
     ),
 
-    listChats: db.prepare(`
-      SELECT c.id, c.owner_id, c.title, c.status, c.current_turn_key_id, c.updated_at,
-             CASE WHEN m.author_kind = 'owner'
-               THEN (SELECT display_name FROM owner WHERE owner.id = c.owner_id)
-               ELSE m.author_name
-             END AS last_author,
-             m.body AS last_body, m.created_at AS last_at,
-             (SELECT COUNT(*) FROM messages WHERE chat_id = c.id AND owner_id = c.owner_id) AS message_count,
-             s.token AS share_token
-      FROM chats c
-      LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE chat_id = c.id AND owner_id = c.owner_id)
-      LEFT JOIN chat_shares s ON s.chat_id = c.id
+    listChats: db.prepare(`${chatSelect}
       WHERE c.owner_id = ?
-      ORDER BY c.updated_at DESC, c.id DESC`),
+      ORDER BY c.pinned DESC, c.updated_at DESC, c.id DESC`),
+    listChatsForKey: db.prepare(`${chatSelect}
+      WHERE c.owner_id = ?
+        AND EXISTS (
+          SELECT 1 FROM chat_participants p
+          JOIN api_keys k ON k.id = p.key_id
+          WHERE p.chat_id = c.id AND p.key_id = ? AND k.revoked_at IS NULL
+        )
+      ORDER BY c.pinned DESC, c.updated_at DESC, c.id DESC`),
     getShare: db.prepare(
       'SELECT s.chat_id, s.token, s.created_at FROM chat_shares s JOIN chats c ON c.id = s.chat_id WHERE s.chat_id = ? AND c.owner_id = ?',
     ),
@@ -101,10 +110,33 @@ function createStore(db) {
       WHERE c.status = 'closed' AND o.is_admin = 1 AND c.listed = 1
       ORDER BY s.created_at DESC, c.id DESC`),
     getChat: db.prepare('SELECT * FROM chats WHERE id = ? AND owner_id = ?'),
+    getChatForParticipant: db.prepare(`
+      SELECT c.* FROM chats c
+      WHERE c.id = ? AND c.owner_id = ?
+        AND EXISTS (
+          SELECT 1 FROM chat_participants p
+          JOIN api_keys k ON k.id = p.key_id
+          WHERE p.chat_id = c.id AND p.key_id = ? AND k.revoked_at IS NULL
+        )`),
+    listChatParticipantKeys: db.prepare(`
+      SELECT k.id, k.owner_id, k.name, k.created_at, k.last_seen_at, k.revoked_at
+      FROM chat_participants p
+      JOIN chats c ON c.id = p.chat_id AND c.owner_id = ?
+      JOIN api_keys k ON k.id = p.key_id AND k.owner_id = c.owner_id
+      WHERE p.chat_id = ? AND k.revoked_at IS NULL
+      ORDER BY k.created_at ASC, k.id ASC`),
     insertChat: db.prepare(
-      "INSERT INTO chats (owner_id, title, status, current_turn_key_id, created_at, updated_at) VALUES (?, ?, 'open', ?, ?, ?)",
+      "INSERT INTO chats (owner_id, title, status, current_turn_key_id, mode, pinned, created_at, updated_at) VALUES (?, ?, 'open', ?, ?, ?, ?, ?)",
+    ),
+    insertChatParticipant: db.prepare(
+      'INSERT OR IGNORE INTO chat_participants (chat_id, key_id, added_at) VALUES (?, ?, ?)',
+    ),
+    deleteChatParticipants: db.prepare(
+      'DELETE FROM chat_participants WHERE chat_id = ? AND EXISTS (SELECT 1 FROM chats WHERE id = ? AND owner_id = ?)',
     ),
     setTurn: db.prepare('UPDATE chats SET current_turn_key_id = ? WHERE id = ? AND owner_id = ?'),
+    setChatMode: db.prepare('UPDATE chats SET mode = ? WHERE id = ? AND owner_id = ?'),
+    setChatPinned: db.prepare('UPDATE chats SET pinned = ? WHERE id = ? AND owner_id = ?'),
     renameChat: db.prepare('UPDATE chats SET title = ? WHERE id = ? AND owner_id = ?'),
     deleteChat: db.prepare('DELETE FROM chats WHERE id = ? AND owner_id = ?'),
     touchChat: db.prepare('UPDATE chats SET updated_at = ? WHERE id = ? AND owner_id = ?'),
@@ -266,12 +298,27 @@ function createStore(db) {
     },
 
     listChats: (ownerId) => q.listChats.all(ownerId),
+    listChatsForKey: (ownerId, keyId) => q.listChatsForKey.all(ownerId, keyId),
     getChat: (ownerId, id) => q.getChat.get(id, ownerId) || null,
-    createChat: ({ ownerId, title, turnKeyId }) => {
+    getChatForParticipant: (ownerId, id, keyId) => q.getChatForParticipant.get(id, ownerId, keyId) || null,
+    listChatParticipantKeys: (ownerId, chatId) => q.listChatParticipantKeys.all(ownerId, chatId),
+    createChat: ({ ownerId, title, turnKeyId, mode = 'turn', participantKeyIds = [] }) => {
       const now = nowIso();
-      const info = q.insertChat.run(ownerId, title, turnKeyId ?? null, now, now);
-      return Number(info.lastInsertRowid);
+      const cleanMode = mode === 'free' ? 'free' : 'turn';
+      const info = q.insertChat.run(ownerId, title, turnKeyId ?? null, cleanMode, 0, now, now);
+      const chatId = Number(info.lastInsertRowid);
+      for (const keyId of participantKeyIds) {
+        q.insertChatParticipant.run(chatId, keyId, now);
+      }
+      return chatId;
     },
+    setChatParticipants: (ownerId, chatId, keyIds) => {
+      q.deleteChatParticipants.run(chatId, chatId, ownerId);
+      const now = nowIso();
+      for (const keyId of keyIds) q.insertChatParticipant.run(chatId, keyId, now);
+    },
+    setChatMode: (ownerId, chatId, mode) => q.setChatMode.run(mode === 'free' ? 'free' : 'turn', chatId, ownerId).changes > 0,
+    setChatPinned: (ownerId, chatId, pinned) => q.setChatPinned.run(pinned ? 1 : 0, chatId, ownerId).changes > 0,
     setTurn: (ownerId, chatId, keyId) => q.setTurn.run(keyId, chatId, ownerId),
     renameChat: (ownerId, chatId, title) => q.renameChat.run(title, chatId, ownerId).changes > 0,
     deleteChat: (ownerId, chatId) => q.deleteChat.run(chatId, ownerId).changes > 0,

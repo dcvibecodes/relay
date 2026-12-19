@@ -889,6 +889,34 @@
     });
   }
 
+  function setupChatOptions() {
+    var form = document.querySelector('form[action="/chats"]');
+    if (!form) return;
+    var boxes = Array.prototype.slice.call(form.querySelectorAll('input[name="participants"]'));
+    var select = form.querySelector('#who-starts');
+    if (!boxes.length || !select) return;
+    var sync = function () {
+      var chosen = {};
+      boxes.forEach(function (box) {
+        if (box.checked) chosen[box.value] = true;
+      });
+      var firstAvailable = null;
+      Array.prototype.slice.call(select.options).forEach(function (option) {
+        if (!option.value) return;
+        var allowed = Boolean(chosen[option.value]);
+        option.hidden = !allowed;
+        option.disabled = !allowed;
+        if (allowed && firstAvailable === null) firstAvailable = option;
+      });
+      var current = select.options[select.selectedIndex];
+      if ((!current || current.disabled) && firstAvailable) select.value = firstAvailable.value;
+    };
+    boxes.forEach(function (box) {
+      box.addEventListener('change', sync);
+    });
+    sync();
+  }
+
   function setupChatRename() {
     function cancelRename(shell, form) {
       form.hidden = true;
@@ -950,7 +978,7 @@
         var listRect = list.getBoundingClientRect();
         var spaceBelow = listRect.bottom - rowRect.bottom;
         var spaceAbove = rowRect.top - listRect.top;
-        menu.classList.toggle('opens-up', spaceBelow < 92 && spaceAbove > spaceBelow);
+        menu.classList.toggle('opens-up', spaceBelow < 168 && spaceAbove > spaceBelow);
       },
       true,
     );
@@ -1619,6 +1647,7 @@
     setupDeleteConfirm();
     setupInvite();
     setupChatRename();
+    setupChatOptions();
     setupFocus();
     setupSearch();
     setupSearchLanding();

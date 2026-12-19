@@ -4632,3 +4632,164 @@ html[data-platform="mac"] .shortcut-key-other {
     right: 86px;
   }
 }
+
+/* ---------- participants, modes and pinned chats ---------- */
+
+.chat-pin {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  flex: none;
+  color: var(--text-3);
+}
+
+.chat-pin svg {
+  width: 13px;
+  height: 13px;
+}
+
+.chat-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 22px;
+  margin-bottom: 10px;
+}
+
+.participant-picker,
+.mode-picker,
+.chat-mode-picker,
+.chat-participant-picker {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.participant-picker legend,
+.mode-picker legend,
+.chat-mode-picker legend,
+.chat-participant-picker legend {
+  padding: 0;
+  margin-bottom: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.participant-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.participant-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.participant-choice input {
+  accent-color: var(--text);
+}
+
+.mode-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.mode-picker legend {
+  width: 100%;
+}
+
+.mode-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.mode-choice input {
+  accent-color: var(--text);
+}
+
+.move-line .chat-settings-link {
+  height: 26px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.move-line .chat-settings-link svg {
+  width: 14px;
+  height: 14px;
+}
+
+.chat-settings-card {
+  max-width: 640px;
+}
+
+.chat-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.chat-settings-head .card-title {
+  margin: 0;
+}
+
+.chat-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.chat-mode-picker,
+.chat-participant-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-participant-picker .pane-note {
+  margin: 0;
+}
+
+.chat-settings-form .participant-list {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.chat-settings-form .participant-choice {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.chat-settings-form .pill {
+  align-self: flex-start;
+}
+
+@media (max-width: 720px) {
+  .chat-options {
+    gap: 8px 14px;
+  }
+
+  .chat-options .participant-choice,
+  .chat-options .mode-choice {
+    min-height: 32px;
+  }
+
+  .chat-settings-head {
+    flex-wrap: wrap;
+  }
+}

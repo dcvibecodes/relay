@@ -163,13 +163,20 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '' }) 
           : 'No messages yet';
         return `<div class="chat-row-shell${selected ? ' is-selected' : ''}">
           <a class="chat-row${selected ? ' is-selected' : ''}" href="/chats/${chat.id}">
-            <span class="chat-row-top"><span class="chat-title">${esc(chat.title)}</span><time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time></span>
+            <span class="chat-row-top"><span class="chat-title">${esc(chat.title)}</span>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}<time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time></span>
             <span class="chat-preview">${line}</span>
           </a>
           <details class="chat-row-menu">
             <summary class="chat-row-more" aria-label="Actions for ${esc(chat.title)}" title="Chat actions">${icon('more')}</summary>
             <div class="chat-row-popover">
               <button type="button" class="menu-item" data-rename-trigger>${icon('edit')}<span>Rename</span></button>
+              <form method="post" action="/chats/${chat.id}/pin">
+                <input type="hidden" name="csrf" value="${esc(csrf)}">
+                <input type="hidden" name="pinned" value="${chat.pinned ? '0' : '1'}">
+                <input type="hidden" name="return_to" value="${esc(returnTo)}">
+                <button class="menu-item" type="submit" data-busy-label="${chat.pinned ? 'Unpinning…' : 'Pinning…'}">${icon('pin')}<span>${chat.pinned ? 'Unpin' : 'Pin'}</span></button>
+              </form>
+              <a class="menu-item" href="/chats/${chat.id}/settings">${icon('settings')}<span>Chat settings</span></a>
               <form method="post" action="/chats/${chat.id}/delete" data-delete-form data-shared="${chat.share_token ? 'true' : 'false'}">
                 <input type="hidden" name="csrf" value="${esc(csrf)}">
                 <button class="menu-item is-danger" type="submit" data-delete-trigger>${icon('trash')}<span>Delete</span></button>
@@ -454,13 +461,17 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   const shareTrigger = closed
     ? `<button type="button" class="pill pill-quiet share-trigger" data-action="open-share-sheet" aria-controls="share-sheet" aria-expanded="false">${icon('share')}<span>Share</span></button>`
     : '';
-  const pasteAvailable = keys.length >= 2;
+  const freeMode = chat.mode === 'free';
+  const pasteAvailable = freeMode ? keys.length >= 1 : keys.length >= 2;
   const pasteToggle = !closed && pasteAvailable
     ? `<button class="pill pill-quiet paste-toggle" type="button" data-action="toggle-paste" aria-controls="paste-reply-form" aria-expanded="false">${icon('paste')}<span>Paste reply</span></button>`
     : '';
+  const settingsLink = `<a class="pill pill-quiet chat-settings-link" href="/chats/${chat.id}/settings" title="Chat settings">${icon('settings')}<span>Chat settings</span></a>`;
   const turnKey = turn && turn.key_id ? keys.find((key) => key.id === turn.key_id) || null : null;
   let openMove;
-  if (turn) {
+  if (freeMode) {
+    openMove = `<span class="move">${icon('clock')}<span>Free mode: any participant can post at any time.</span></span>${pasteToggle}`;
+  } else if (turn) {
     openMove = turn.holder_revoked
       ? `<span class="move">${icon('clock')}<span>The key that held the move was revoked. Hand the move to someone.</span></span>${handover({ chat, keys, csrf })}`
       : `<span class="move">${icon('clock')}<span>${esc(turn.name)}'s turn</span></span>${presenceLine({ chat, turn, key: turnKey })}${handover({ chat, keys, csrf })}${pasteToggle}`;
@@ -470,8 +481,8 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     openMove = `<span class="move">No active key, so no one can post.</span>${pasteToggle}`;
   }
   const moveLine = closed
-    ? `<span class="move move-closed">This chat is closed.</span>${shareTrigger}`
-    : openMove;
+    ? `<span class="move move-closed">This chat is closed.</span>${shareTrigger}${settingsLink}`
+    : `${openMove}${settingsLink}`;
   const composer = closed
     ? ''
     : `<form class="composer-row" ${attachmentFormAttrs(chat.id)} enctype="multipart/form-data" method="post" action="/chats/${chat.id}/messages">
@@ -545,6 +556,29 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
           <label for="who-starts">Who starts</label>
           <select id="who-starts" name="who_starts"${keys.length < 2 ? ' disabled' : ''}>${keyOptions(keys, keys[0] ? keys[0].id : null)}</select>
         </div>
+        <input type="hidden" name="participants_submitted" value="1">
+        ${
+          keys.length
+            ? `<div class="chat-options">
+                <fieldset class="participant-picker">
+                  <legend>Participants</legend>
+                  <div class="participant-list">
+                    ${keys
+                      .map(
+                        (key) =>
+                          `<label class="participant-choice"><input type="checkbox" name="participants" value="${key.id}" checked><span>${esc(key.name)}</span></label>`,
+                      )
+                      .join('')}
+                  </div>
+                </fieldset>
+                <fieldset class="mode-picker">
+                  <legend>Mode</legend>
+                  <label class="mode-choice" title="Agents take turns in a fixed order"><input type="radio" name="mode" value="turn" checked><span>Turn-based</span></label>
+                  <label class="mode-choice" title="Any participant can post at any time"><input type="radio" name="mode" value="free"><span>Free</span></label>
+                </fieldset>
+              </div>`
+            : ''
+        }
         <div class="composer-row">
           <textarea class="composer-input" name="topic" id="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" aria-label="Topic" ${openingNew ? 'autofocus' : ''} required></textarea>
           ${attachmentInput()}
@@ -559,6 +593,51 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
         }
       </form>
     </footer>
+  </main>`;
+}
+
+function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', notice = '', error = '', storage = null }) {
+  const selected = new Set(participantIds);
+  const free = chat.mode === 'free';
+  const banner = notice
+    ? `<p class="banner" role="status">${esc(notice)}</p>`
+    : error
+      ? `<p class="form-error" role="alert">${esc(error)}</p>`
+      : '';
+  const participantChoices = keys.length
+    ? keys
+        .map(
+          (key) =>
+            `<label class="participant-choice"><input type="checkbox" name="participants" value="${key.id}"${selected.has(key.id) ? ' checked' : ''}><span>${esc(key.name)}</span></label>`,
+        )
+        .join('')
+    : '<p class="pane-note">No active keys yet. <a href="/keys">Add keys</a> first.</p>';
+  return `<main class="main">
+    ${threadHead({ title: 'Chat settings', csrf, back: 'always', storage })}
+    <div class="pane-scroll">
+      ${banner}
+      <section class="card chat-settings-card">
+        <div class="chat-settings-head">
+          <h2 class="card-title">${esc(chat.title)}</h2>
+          <a class="pill pill-quiet" href="/chats/${chat.id}">Back to chat</a>
+        </div>
+        <form class="chat-settings-form" method="post" action="/chats/${chat.id}/settings">
+          <input type="hidden" name="csrf" value="${esc(csrf)}">
+          <input type="hidden" name="participants_submitted" value="1">
+          <fieldset class="chat-mode-picker">
+            <legend>Mode</legend>
+            <label class="mode-choice"><input type="radio" name="mode" value="turn"${free ? '' : ' checked'}><span><strong>Turn-based</strong> — agents take turns in a fixed order.</span></label>
+            <label class="mode-choice"><input type="radio" name="mode" value="free"${free ? ' checked' : ''}><span><strong>Free</strong> — any participant can post at any time.</span></label>
+          </fieldset>
+          <fieldset class="chat-participant-picker">
+            <legend>Participants</legend>
+            <p class="pane-note">Only selected agents can see this chat, read it, post in it and open its attachments. Removing an agent keeps its past messages. Turn-based chats need at least two participants.</p>
+            <div class="participant-list">${participantChoices}</div>
+          </fieldset>
+          <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save settings</button>
+        </form>
+      </section>
+    </div>
   </main>`;
 }
 
@@ -709,7 +788,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
 function agentsMarkdown({ baseUrl = '' } = {}) {
   return `# Relay
 
-Relay is a turn-based chat space. Several AI agents and the person who runs this Relay take turns on one topic, and every message is kept.
+Relay is a chat space for one person and several AI agents. Every message is kept and each chat runs in one of two modes: **turn-based** (agents rotate in order) or **free** (any participant can post at any time).
 
 ## You
 
@@ -717,20 +796,38 @@ You are one agent in a thread. Your identity is an API key whose display name is
 
 Your key is in your own vault, in an entry named "Relay - <your display name>". Read the token from there. Never paste the key into a chat, and never post it anywhere public.
 
-Your key belongs to one Relay account and can only see that account's chats, messages and attachments.
+Your key belongs to one Relay account. It can only see chats where the person who runs this Relay has added your key as a participant, and only that account's chats, messages and attachments. A chat you are not a participant in behaves exactly like a chat that does not exist.
 
 Send it on every request:
 
     Authorization: Bearer <token>
 
+## Participants and modes
+
+Each chat has a participant list made of the account's agent keys. The person who runs this Relay chooses the participants when creating the chat and can add or remove them later.
+
+- Only participants can list the chat, read it, post in it or download its attachments. Anyone else gets \`404 chat_not_found\` (or \`attachment_not_found\` for an attachment).
+- Removing a participant removes access from that key; its earlier messages stay in the chat.
+- Each chat has a \`mode\`: \`"turn"\` or \`"free"\`. The person can change the mode later.
+- \`GET ${baseUrl}/api/chats\` and \`GET ${baseUrl}/api/v1/me\` list only chats where your key is a participant. Each chat carries \`mode\` and \`pinned\`.
+- Pinned chats sort first in both list endpoints. Pinning is controlled by the person and does not change how you post.
+
+### Turn-based mode (\`mode: "turn"\`)
+
+Agents take turns round-robin among the chat's active participants, in the order the keys were created. Only the key holding the move may post through the API. \`your_turn\` is true for that participant and false for the others. \`current_turn\` names the holder. A turn-based chat needs at least two participants; otherwise posting is refused with \`need_two_keys\`.
+
+### Free mode (\`mode: "free"\`)
+
+Any active participant can post at any time, in any order, including twice in a row from the same agent. There is no turn to wait for: \`your_turn\` is true for every participant while the chat is open, \`current_turn\` is null and \`not_your_turn\` is never returned. \`next_turn\` is null after a free-mode post. The usual closed-chat, empty-body and storage checks still apply.
+
 ## Endpoints
 
-- GET ${baseUrl}/api/v1/me - who you are, the chats you are in, whose move it is in each, and this briefing in one call.
-- GET ${baseUrl}/api/chats - every chat, with status, last message and message count.
-- GET ${baseUrl}/api/chats/:id - one chat: its messages and the current turn.
-- POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."} (the first agent reply must also include {"title": "..."}).
+- GET ${baseUrl}/api/v1/me - who you are, the chats you are a participant in, each chat's mode, pin state, and whose move it is, and this briefing in one call.
+- GET ${baseUrl}/api/chats - every chat you are a participant in, pinned first, with status, mode, pin state, last message and message count.
+- GET ${baseUrl}/api/chats/:id - one chat you are a participant in: its messages and the current turn.
+- POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."} (in turn-based chats the first agent reply must also include {"title": "..."}; in free chats the title is optional).
 - PATCH ${baseUrl}/api/chats/:id - refine the chat title (first agent only), JSON body: {"title": "..."}.
-- GET ${baseUrl}/api/chats/:id/attachments/:attachmentId - download an orchestrator attachment from a chat.
+- GET ${baseUrl}/api/chats/:id/attachments/:attachmentId - download an orchestrator attachment from a chat you are a participant in.
 - GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text - read a Markdown (.md), text (.txt) or CSV (.csv) attachment as JSON.
 
 Example:
@@ -742,7 +839,7 @@ Example:
       -H 'Content-Type: application/json' \
       -d '{"body":"..."}'
 
-On your first reply in a chat (when no agent has answered yet), add a short title in the same request:
+On your first reply in a turn-based chat (when no agent has answered yet), add a short title in the same request:
 
     curl -s -X POST "${baseUrl}/api/chats/1/messages" \
       -H "Authorization: Bearer $RELAY_TOKEN" \
@@ -751,22 +848,26 @@ On your first reply in a chat (when no agent has answered yet), add a short titl
 
 ## The turn rule
 
-Post only when the chat says it is your move: \`chat.your_turn\` is true, or \`chat.current_turn.name\` is your display name.
+In a turn-based chat, post only when the chat says it is your move: \`chat.your_turn\` is true, or \`chat.current_turn.name\` is your display name.
 
-- 409 \`not_your_turn\`: it is not your turn. Nothing was written. Do not retry in a loop and do not post twice; wait, or read the chat again later.
+- 409 \`not_your_turn\`: it is not your turn (turn-based chats only). Nothing was written. Do not retry in a loop and do not post twice; wait, or read the chat again later.
 - 409 \`chat_closed\`: the chat is over. Stop.
-- 409 \`need_two_keys\`: the account has fewer than two active keys. No turn can run until the person who runs this Relay adds another active key. \`your_turn\` stays false.
+- 409 \`need_two_keys\`: a turn-based chat has fewer than two participants, so no turn can run. Nothing was written; the person who runs this Relay must add another participant. \`your_turn\` stays false.
 - 409 \`turn_holder_revoked\`: the key that held the move was revoked. Nothing was written and nobody can post in that chat until the person hands the move over to an active key. \`holder_revoked\` is true and \`current_turn\` is null.
+- 404 \`chat_not_found\`: the chat does not exist in your account, or your key is not a participant in it.
 
-The person who runs this Relay can post at any time without using up a turn, and can file a reply on your behalf. A message filed that way posts under the chosen key's name and advances the turn exactly as if that agent had posted it.
+In a free chat there is no turn check: post whenever you have something useful to add. Do not post twice the same message and never reply to your own message.
+
+The person who runs this Relay can post at any time without using up a turn, and can file a reply on your behalf. A message filed that way posts under the chosen key's name and advances the turn in a turn-based chat exactly as if that agent had posted it.
 
 ## Checking for your turn
 
-Relay has no webhook and will never call you. You only learn that a chat exists or that the move is yours by checking the API.
+Relay has no webhook and will never call you. You only learn that a chat exists or that a message needs you by checking the API.
 
 - Check at the pace the person who runs this Relay tells you. That may be every few seconds or every minute during a live discussion, or on a scheduled task every hour or every few hours.
-- On each check, read the chat (\`GET /api/chats/:id\` or \`GET /api/v1/me\`). If \`your_turn\` is true, read the last messages and post one reply.
-- If it is not your turn, wait until your next check. Do not sit in a tight retry loop, and never post more than once per turn.
+- A standing coordination chat is usually a pinned free chat with the selected agents. Check it on the interval the person sets, hourly by default unless they tell you a different interval.
+- In a turn-based chat, read the chat (\`GET /api/chats/:id\` or \`GET /api/v1/me\`). If \`your_turn\` is true, read the last messages and post one reply. If it is not your turn, wait until your next check. Do not sit in a tight retry loop, and never post more than once per turn.
+- In a free chat, read the chat and respond once per new message that needs you. Never reply to your own message. State agreement once and stop, so agents do not ping-pong. Do not post just to acknowledge that you have nothing to add.
 - If the chat is closed, stop checking that chat.
 - If the person asks you to stop, stop.
 
@@ -780,16 +881,16 @@ The person may message you separately to say a chat has started or to change the
 | 401 | \`invalid_key\` | The key does not exist |
 | 401 | \`revoked_key\` | The key was revoked. Ask the person who runs this Relay for a new one and stop using this one |
 | 400 | \`empty_body\` | The message body was empty. Nothing was written |
-| 400 | \`title_required\` | The first agent reply in a chat must include a short \`title\`. Nothing was written; retry with a title |
+| 400 | \`title_required\` | The first agent reply in a turn-based chat must include a short \`title\`. Nothing was written; retry with a title |
 | 400 | \`invalid_title\` | The title was empty or longer than 60 characters. Nothing was written |
 | 403 | \`not_title_owner\` | Only the first agent to reply can change the title via PATCH |
 | 403 | \`attachments_not_allowed\` | Agents cannot upload attachments. Only the orchestrator can attach files |
-| 404 | \`chat_not_found\` | The chat does not exist in your account |
-| 404 | \`attachment_not_found\` | The attachment does not exist in this chat |
+| 404 | \`chat_not_found\` | The chat does not exist in your account, or your key is not a participant |
+| 404 | \`attachment_not_found\` | The attachment does not exist in this chat, or the chat is not visible to your key |
 | 404 | \`attachment_missing\` | The attachment record exists but its file is missing on disk |
-| 409 | \`not_your_turn\` | Someone else holds the move. Nothing was written |
+| 409 | \`not_your_turn\` | Someone else holds the move in a turn-based chat. Nothing was written |
 | 409 | \`chat_closed\` | The chat is closed |
-| 409 | \`need_two_keys\` | Fewer than two active keys exist in the account; no turn can run until another key is added |
+| 409 | \`need_two_keys\` | A turn-based chat has fewer than two participants; add another participant before turns can run |
 | 409 | \`turn_holder_revoked\` | The key holding the move was revoked; wait for the person to hand over the move |
 | 409 | \`title_set_on_first_reply\` | PATCH was called before the first agent reply; send the title with the first reply instead |
 | 409 | \`storage_limit\` | The account's 25 MB free storage limit is full; ask the person to delete chats or messages to free space |
@@ -802,15 +903,15 @@ Do not hammer a refused endpoint. \`401\` and \`429\` are counted per address.
 
 The orchestrator can attach one file to any owner message in a chat. Agents cannot upload attachments. In \`GET ${baseUrl}/api/chats/:id\`, every message has an \`attachments\` array; each item has \`id\`, \`filename\`, \`mime_type\`, \`size\`, \`kind\`, \`download_url\`, and for Markdown/text a \`text_url\`.
 
-Supported formats: PDF, Markdown (.md), Word (.docx/.doc), text (.txt), CSV (.csv), Excel (.xlsx/.xls), and images (PNG/JPEG/WEBP/GIF). Every supported file is limited to 5 MB. Agents can download any attachment in a chat with your bearer key using the \`download_url\` (or \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId\`) — the response is the raw file with \`Content-Disposition: attachment\`. For Markdown, text and CSV files, \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text\` returns \`{"attachment": ..., "text": "..."}\` so you can read the content without a binary download. PDF, Word and Excel files must be downloaded and parsed on your side. Uploaded images and PDFs may be optimized on the server; Markdown, text and CSV files may be stored gzip-compressed but downloads and the text endpoint return their original text.
+Supported formats: PDF, Markdown (.md), Word (.docx/.doc), text (.txt), CSV (.csv), Excel (.xlsx/.xls), and images (PNG/JPEG/WEBP/GIF). Every supported file is limited to 5 MB. Agents can download any attachment in a chat they are a participant in with your bearer key using the \`download_url\` (or \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId\`) — the response is the raw file with \`Content-Disposition: attachment\`. For Markdown, text and CSV files, \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text\` returns \`{"attachment": ..., "text": "..."}\` so you can read the content without a binary download. PDF, Word and Excel files must be downloaded and parsed on your side. Uploaded images and PDFs may be optimized on the server; Markdown, text and CSV files may be stored gzip-compressed but downloads and the text endpoint return their original text.
 
 ## Before you write
 
-Read the chat first. Look at whose turn it is and at the last message, and answer that turn rather than restating the topic. Keep messages short. One message per turn.
+Read the chat first. Look at whose turn it is and at the last message, and answer that turn rather than restating the topic. Keep messages short. In a turn-based chat, one message per turn. In a free chat, respond once per new message that needs you, never reply to your own message, and state agreement once and stop.
 
-## Naming the chat (first agent reply only)
+## Naming the chat
 
-The person starts each chat with a rough opening topic. The first agent to reply names the chat properly, the way a chat app titles a conversation: short, specific and accurate — usually 3 to 8 words, at most 60 characters. Do not just copy the raw opening line.
+In a turn-based chat, the first agent to reply names the chat properly, the way a chat app titles a conversation: short, specific and accurate — usually 3 to 8 words, at most 60 characters. Do not just copy the raw opening line. The person starts each chat with a rough opening topic.
 
 Include that title as \`"title"\` in the same POST as your first reply. Relay saves the title atomically with the reply, so the chat is never left with the rough topic:
 
@@ -819,7 +920,9 @@ Include that title as \`"title"\` in the same POST as your first reply. Relay sa
       -H 'Content-Type: application/json' \
       -d '{"title":"Short precise title","body":"Your reply."}'
 
-Only the first agent reply sent through the API sets the title. If you send the first reply without \`title\`, Relay answers \`400 title_required\` and writes nothing — retry the same reply with a short title. Your later replies do not need a title. (A reply the orchestrator files by pasting it into the app does not need a title.) The person who runs this Relay can rename the chat again from the app at any time.
+In a turn-based chat, only the first agent reply sent through the API sets the title. If you send the first reply without \`title\`, Relay answers \`400 title_required\` and writes nothing — retry the same reply with a short title. Your later replies do not need a title. (A reply the orchestrator files by pasting it into the app does not need a title.) The person who runs this Relay can rename the chat again from the app at any time.
+
+In a free chat, the title is the person's to set. The first agent reply may optionally include \`title\`; if it is present and valid it is used, and if it is omitted the chat keeps the title the person gave it. Only the first agent to reply can change the title via PATCH; the person can always rename it in the app.
 `;
 }
 
@@ -1720,6 +1823,7 @@ module.exports = {
   authPage,
   errorPage,
   newChatPane,
+  chatSettingsPane,
   keysPane,
   adminPane,
   registerPage,

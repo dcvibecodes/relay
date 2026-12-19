@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS chats (
   status              TEXT NOT NULL DEFAULT 'open',
   current_turn_key_id INTEGER REFERENCES api_keys(id),
   listed              INTEGER NOT NULL DEFAULT 1,
+  mode                TEXT NOT NULL DEFAULT 'turn',
+  pinned              INTEGER NOT NULL DEFAULT 0,
   created_at          TEXT NOT NULL,
   updated_at          TEXT NOT NULL,
   closed_at           TEXT
@@ -111,6 +113,13 @@ CREATE TABLE IF NOT EXISTS chat_shares (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS chat_participants (
+  chat_id  INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  key_id   INTEGER NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+  added_at TEXT NOT NULL,
+  PRIMARY KEY (chat_id, key_id)
+);
+
 CREATE TABLE IF NOT EXISTS push_subscriptions (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   owner_id   INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
@@ -148,6 +157,7 @@ CREATE INDEX IF NOT EXISTS push_subscriptions_by_owner ON push_subscriptions(own
 CREATE INDEX IF NOT EXISTS traffic_daily_by_day ON traffic_daily(day);
 CREATE INDEX IF NOT EXISTS chats_by_updated ON chats(updated_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS chats_by_owner ON chats(owner_id, updated_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS chat_participants_by_key ON chat_participants(key_id, chat_id);
 CREATE INDEX IF NOT EXISTS api_keys_by_owner ON api_keys(owner_id, created_at ASC, id ASC);
 CREATE INDEX IF NOT EXISTS sessions_by_owner ON sessions(owner_id);
 CREATE INDEX IF NOT EXISTS reset_tokens_by_owner ON reset_tokens(owner_id);
@@ -240,10 +250,33 @@ function migrateColumns(db) {
   if (!chatColumns.has('listed')) {
     db.exec('ALTER TABLE chats ADD COLUMN listed INTEGER NOT NULL DEFAULT 1');
   }
+  if (!chatColumns.has('mode')) {
+    db.exec("ALTER TABLE chats ADD COLUMN mode TEXT NOT NULL DEFAULT 'turn'");
+  }
+  if (!chatColumns.has('pinned')) {
+    db.exec('ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0');
+  }
 
   const messageColumns = new Set(db.prepare('PRAGMA table_info(messages)').all().map((row) => row.name));
   if (!messageColumns.has('client_token')) {
     db.exec('ALTER TABLE messages ADD COLUMN client_token TEXT');
+  }
+
+  // One-time: existing chats had no participant list, so every active key of the
+  // owning account becomes a participant and the chat stays turn-based.
+  const participantsMigrated = db
+    .prepare("SELECT 1 AS found FROM app_meta WHERE key = 'chat_participants_v1'")
+    .get();
+  if (!participantsMigrated) {
+    db.prepare(
+      `INSERT OR IGNORE INTO chat_participants (chat_id, key_id, added_at)
+       SELECT c.id, k.id, ?
+       FROM chats c
+       JOIN api_keys k ON k.owner_id = c.owner_id AND k.revoked_at IS NULL`,
+    ).run(new Date().toISOString());
+    db.prepare(
+      "INSERT INTO app_meta (key, value) VALUES ('chat_participants_v1', '1') ON CONFLICT(key) DO UPDATE SET value = '1'",
+    ).run();
   }
 }
 

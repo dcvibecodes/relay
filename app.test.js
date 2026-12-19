@@ -37,7 +37,15 @@ function client(base) {
     let body;
     if (options.form) {
       headers['content-type'] = 'application/x-www-form-urlencoded';
-      body = new URLSearchParams(options.form).toString();
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(options.form)) {
+        if (Array.isArray(value)) {
+          for (const item of value) params.append(key, item);
+        } else {
+          params.append(key, value);
+        }
+      }
+      body = params.toString();
     } else if (options.json) {
       headers['content-type'] = 'application/json';
       body = JSON.stringify(options.json);
@@ -3662,6 +3670,31 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
   assert.equal(secondPayload.title, 'New reply from Instinct');
   assert.equal(secondPayload.tag, `relay-chat-${chatId}`);
 
+  // Free chats notify the owner the same way on an agent reply.
+  const freeCreated = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Free push room',
+      mode: 'free',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+      who_starts: String(muse.id),
+    },
+  });
+  const freeChatId = Number(freeCreated.location.split('/').pop());
+  const freeReply = await fetch(`${base}/api/chats/${freeChatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Free mode reply.' }),
+  });
+  assert.equal(freeReply.status, 201);
+  const freePush = await waitForPush(3);
+  const freePayload = decryptPush(freePush.body);
+  assert.equal(freePayload.title, 'New reply from Muse');
+  assert.match(freePayload.body, /Free mode reply\./);
+  assert.equal(freePayload.tag, `relay-chat-${freeChatId}`);
+
   const disableB = await browser.request('/settings/notifications', {
     method: 'POST',
     json: { csrf, enabled: false, endpoint: localEndpoint },
@@ -3855,4 +3888,649 @@ test('layout guards: hidden fields stay hidden, the phone drawer is not display-
   assert.match(css, /\.menu-item\.only-mobile\s*\{[^}]*display:\s*none/s, 'Chats is hidden in the desktop hamburger menu');
   const phoneCss = css.slice(css.indexOf('@media (max-width: 720px)'));
   assert.match(phoneCss, /\.menu-item\.only-mobile\s*\{[^}]*display:\s*flex/s, 'Chats stays available in the phone hamburger menu');
+});
+
+test('only chat participants can list, read, post, patch or fetch attachments, and others get not-found', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const outcast = await makeKey(browser, csrf, 'Outcast');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Selected participants only',
+      who_starts: String(muse.id),
+      mode: 'turn',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+    },
+  });
+  assert.match(created.location, /^\/chats\/\d+$/);
+  const chatId = Number(created.location.split('/').pop());
+  const owners = db.prepare('SELECT id FROM owner LIMIT 1').get().id;
+  assert.deepEqual(
+    db.prepare('SELECT key_id FROM chat_participants WHERE chat_id = ? ORDER BY key_id').all(chatId).map((row) => row.key_id),
+    [muse.id, instinct.id],
+  );
+
+  const message = db.prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id ASC LIMIT 1').get(chatId);
+  const storedName = 'participant-only-secret.txt';
+  const secretText = 'Only participants can read this attachment.';
+  fs.writeFileSync(path.join(uploadsDir, storedName), secretText);
+  const attachment = db
+    .prepare(
+      `INSERT INTO attachments (owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', 'txt', ?)`,
+    )
+    .run(owners, chatId, message.id, 'secret.txt', storedName, 'text/plain', Buffer.byteLength(secretText), Buffer.byteLength(secretText), Buffer.byteLength(secretText), new Date().toISOString());
+  const attachmentId = Number(attachment.lastInsertRowid);
+
+  const outcastChats = await (await fetch(`${base}/api/chats`, { headers: { authorization: `Bearer ${outcast.key}` } })).json();
+  assert.deepEqual(outcastChats.chats, [], 'the chat list hides chats the key is not a participant in');
+  const outcastMe = await (await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${outcast.key}` } })).json();
+  assert.equal(outcastMe.chats.some((chat) => chat.id === chatId), false, '/api/v1/me hides non-participant chats');
+
+  const hiddenChat = await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${outcast.key}` } });
+  const missingChat = await fetch(`${base}/api/chats/999999`, { headers: { authorization: `Bearer ${outcast.key}` } });
+  assert.equal(hiddenChat.status, 404);
+  assert.deepEqual(await hiddenChat.json(), await missingChat.json(), 'non-participant read looks exactly like a missing chat');
+  assert.deepEqual(await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${outcast.key}` } })).json(), { error: 'chat_not_found' });
+
+  const before = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(chatId).n;
+  const hiddenPost = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${outcast.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Sneak', body: 'Outcast tries to post.' }),
+  });
+  const missingPost = await fetch(`${base}/api/chats/999999/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${outcast.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Sneak', body: 'Nobody can post.' }),
+  });
+  assert.equal(hiddenPost.status, 404);
+  assert.deepEqual(await hiddenPost.json(), await missingPost.json());
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(chatId).n, before);
+
+  const hiddenPatch = await fetch(`${base}/api/chats/${chatId}`, {
+    method: 'PATCH',
+    headers: { authorization: `Bearer ${outcast.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Outcast title' }),
+  });
+  assert.equal(hiddenPatch.status, 404);
+  assert.equal((await hiddenPatch.json()).error, 'chat_not_found');
+
+  const hiddenDownload = await fetch(`${base}/api/chats/${chatId}/attachments/${attachmentId}`, {
+    headers: { authorization: `Bearer ${outcast.key}` },
+  });
+  const missingDownload = await fetch(`${base}/api/chats/999999/attachments/${attachmentId}`, {
+    headers: { authorization: `Bearer ${outcast.key}` },
+  });
+  assert.equal(hiddenDownload.status, 404);
+  const hiddenDownloadBody = await hiddenDownload.json();
+  assert.deepEqual(hiddenDownloadBody, await missingDownload.json());
+  assert.equal(hiddenDownloadBody.error, 'attachment_not_found');
+
+  const hiddenText = await fetch(`${base}/api/chats/${chatId}/attachments/${attachmentId}/text`, {
+    headers: { authorization: `Bearer ${outcast.key}` },
+  });
+  assert.equal(hiddenText.status, 404);
+  assert.equal((await hiddenText.json()).error, 'attachment_not_found');
+
+  // Participants and the owner still have full access.
+  const visible = await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } });
+  assert.equal(visible.status, 200);
+  assert.equal((await visible.json()).chat.mode, 'turn');
+  const download = await fetch(`${base}/api/chats/${chatId}/attachments/${attachmentId}`, {
+    headers: { authorization: `Bearer ${instinct.key}` },
+  });
+  assert.equal(download.status, 200);
+  assert.equal(await download.text(), secretText);
+  const text = await fetch(`${base}/api/chats/${chatId}/attachments/${attachmentId}/text`, {
+    headers: { authorization: `Bearer ${muse.key}` },
+  });
+  assert.equal(text.status, 200);
+  assert.equal((await text.json()).text, secretText);
+  const ownerPage = await browser.request(`/chats/${chatId}`);
+  assert.equal(ownerPage.status, 200);
+  assert.match(ownerPage.text, /Selected participants only/);
+});
+
+test('turn rotation cycles only through the chat participants', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const coding = await makeKey(browser, csrf, 'Coding Agent');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Rotate participants',
+      who_starts: String(muse.id),
+      mode: 'turn',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+    },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const post = (key, body, extra = {}) =>
+    fetch(`${base}/api/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...extra, body }),
+    });
+
+  const first = await post(muse, 'Muse first.', { title: 'Only two rotate' });
+  assert.equal(first.status, 201);
+  assert.equal((await first.json()).next_turn.name, 'Instinct');
+  const second = await post(instinct, 'Instinct second.');
+  assert.equal(second.status, 201);
+  assert.equal((await second.json()).next_turn.name, 'Muse', 'rotation skips the active key that is not a participant');
+  const third = await post(muse, 'Muse third.');
+  assert.equal(third.status, 201);
+  assert.equal((await third.json()).next_turn.name, 'Instinct');
+
+  const outsider = await post(coding, 'Coding Agent tries to join.');
+  assert.equal(outsider.status, 404);
+  assert.equal((await outsider.json()).error, 'chat_not_found');
+  const codingMe = await (await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${coding.key}` } })).json();
+  assert.equal(codingMe.chats.some((chat) => chat.id === chatId), false);
+  assert.deepEqual(
+    db.prepare("SELECT author_name FROM messages WHERE chat_id = ? AND author_kind = 'agent' ORDER BY id").all(chatId).map((row) => row.author_name),
+    ['Muse', 'Instinct', 'Muse'],
+  );
+});
+
+test('free mode accepts posts from any participant in any order, including twice in a row', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const coding = await makeKey(browser, csrf, 'Coding Agent');
+  const newChat = await browser.request('/start');
+  assert.match(newChat.text, new RegExp(`<input type="checkbox" name="participants" value="${muse.id}" checked>`));
+  assert.match(newChat.text, new RegExp(`<input type="checkbox" name="participants" value="${instinct.id}" checked>`));
+  assert.match(newChat.text, /<input type="hidden" name="participants_submitted" value="1">/);
+  assert.match(newChat.text, /name="mode" value="turn" checked/);
+  assert.match(newChat.text, /name="mode" value="free">/);
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Free room',
+      who_starts: String(muse.id),
+      mode: 'free',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id), String(coding.id)],
+    },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /Free mode: any participant can post at any time\./);
+  assert.doesNotMatch(thread.text, /class="menu handover"/, 'no hand-over control in free mode');
+
+  const post = (key, body, extra = {}) =>
+    fetch(`${base}/api/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...extra, body }),
+    });
+  const one = await post(muse, 'Muse first without a title.');
+  assert.equal(one.status, 201);
+  const oneBody = await one.json();
+  assert.equal(oneBody.renamed, false);
+  assert.equal(oneBody.chat.title, 'Free room', 'free mode keeps the owner topic title when the agent omits title');
+  assert.equal(oneBody.next_turn, null);
+  const two = await post(muse, 'Muse twice in a row.');
+  assert.equal(two.status, 201);
+  const three = await post(instinct, 'Instinct joins.');
+  assert.equal(three.status, 201);
+  const four = await post(coding, 'Coding Agent too.');
+  assert.equal(four.status, 201);
+  const five = await post(instinct, 'Instinct again out of order.');
+  assert.equal(five.status, 201);
+
+  const detail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(detail.chat.mode, 'free');
+  assert.equal(detail.chat.current_turn, null);
+  assert.equal(detail.chat.holder_revoked, false);
+  assert.equal(detail.chat.your_turn, true);
+  assert.deepEqual(
+    detail.messages.slice(1).map((message) => message.author),
+    ['Muse', 'Muse', 'Instinct', 'Coding Agent', 'Instinct'],
+  );
+  for (const key of [muse, instinct, coding]) {
+    const me = await (await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${key.key}` } })).json();
+    const entry = me.chats.find((chat) => chat.id === chatId);
+    assert.equal(entry.mode, 'free');
+    assert.equal(entry.your_turn, true, `${key.name} can post any time`);
+    assert.equal(entry.current_turn, null);
+  }
+
+  // In free mode the first agent reply may optionally set the title.
+  const titledChat = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Free optional title',
+      mode: 'free',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+      who_starts: String(muse.id),
+    },
+  });
+  const titledId = Number(titledChat.location.split('/').pop());
+  const titled = await fetch(`${base}/api/chats/${titledId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Free agent title', body: 'First free reply.' }),
+  });
+  assert.equal(titled.status, 201);
+  const titledBody = await titled.json();
+  assert.equal(titledBody.renamed, true);
+  assert.equal(titledBody.chat.title, 'Free agent title');
+});
+
+test('chat settings add and remove participants, enforce two on turn-based, and change mode mid-chat', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Settings room',
+      who_starts: String(muse.id),
+      mode: 'turn',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+    },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const coding = await makeKey(browser, csrf, 'Coding Agent');
+
+  const threadPage = await browser.request(`/chats/${chatId}`);
+  assert.match(threadPage.text, new RegExp(`class="pill pill-quiet chat-settings-link" href="/chats/${chatId}/settings"`));
+  assert.match(threadPage.text, new RegExp(`href="/chats/${chatId}/settings"><svg[^>]*>[\\s\\S]*?<span>Chat settings</span></a>`));
+  assert.match(threadPage.text, new RegExp(`action="/chats/${chatId}/pin"[\\s\\S]*?<span>Pin</span>`));
+
+  const settings = await browser.request(`/chats/${chatId}/settings`);
+  assert.equal(settings.status, 200);
+  assert.match(settings.text, new RegExp(`action="/chats/${chatId}/settings"`));
+  assert.match(settings.text, /name="mode" value="turn" checked/);
+  assert.match(settings.text, /name="mode" value="free">/);
+  assert.match(settings.text, new RegExp(`name="participants" value="${muse.id}" checked`));
+  assert.match(settings.text, new RegExp(`name="participants" value="${instinct.id}" checked`));
+  assert.doesNotMatch(settings.text, new RegExp(`name="participants" value="${coding.id}" checked`));
+  assert.match(settings.text, /data-busy-label="Saving…">Save settings/);
+
+  const beforeAdd = await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${coding.key}` } });
+  assert.equal(beforeAdd.status, 404);
+  const added = await browser.request(`/chats/${chatId}/settings`, {
+    method: 'POST',
+    form: {
+      csrf,
+      mode: 'turn',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id), String(coding.id)],
+    },
+  });
+  assert.equal(added.location, `/chats/${chatId}/settings?notice=saved`);
+  const savedPage = await browser.request(`/chats/${chatId}/settings?notice=saved`);
+  assert.match(savedPage.text, /Chat settings saved\./);
+  assert.match(savedPage.text, new RegExp(`name="participants" value="${coding.id}" checked`));
+  const afterAdd = await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${coding.key}` } });
+  assert.equal(afterAdd.status, 200, 'a newly added participant can read the chat and its history');
+
+  // Removing down to one participant is refused for a turn-based chat.
+  const refused = await browser.request(`/chats/${chatId}/settings`, {
+    method: 'POST',
+    form: { csrf, mode: 'turn', participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  assert.equal(refused.location, `/chats/${chatId}/settings?error=need_two_keys`);
+  const refusedPage = await browser.request(`/chats/${chatId}/settings?error=need_two_keys`);
+  assert.match(refusedPage.text, /A turn-based chat needs at least two participants\./);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_participants WHERE chat_id = ?').get(chatId).n, 3);
+
+  // Change to free mid-chat: any participant can post in any order.
+  const toFree = await browser.request(`/chats/${chatId}/settings`, {
+    method: 'POST',
+    form: {
+      csrf,
+      mode: 'free',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id), String(coding.id)],
+    },
+  });
+  assert.equal(toFree.location, `/chats/${chatId}/settings?notice=saved`);
+  const freePost = (key, body) =>
+    fetch(`${base}/api/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ body }),
+    });
+  const instinctPost = await freePost(instinct, 'Instinct posts first in free mode.');
+  assert.equal(instinctPost.status, 201);
+  const codingPost = await freePost(coding, 'Coding Agent posts next.');
+  assert.equal(codingPost.status, 201);
+  const codingAgain = await freePost(coding, 'Coding Agent posts twice in a row.');
+  assert.equal(codingAgain.status, 201);
+  const freeDetail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${coding.key}` } })).json();
+  assert.equal(freeDetail.chat.mode, 'free');
+  assert.equal(freeDetail.chat.your_turn, true);
+
+  // Back to turn-based: the first participant in order holds the move.
+  const toTurn = await browser.request(`/chats/${chatId}/settings`, {
+    method: 'POST',
+    form: {
+      csrf,
+      mode: 'turn',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id), String(coding.id)],
+    },
+  });
+  assert.equal(toTurn.location, `/chats/${chatId}/settings?notice=saved`);
+  const turnDetail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${instinct.key}` } })).json();
+  assert.equal(turnDetail.chat.mode, 'turn');
+  assert.equal(turnDetail.chat.current_turn.name, 'Muse');
+  assert.equal(turnDetail.chat.your_turn, false);
+  const musePost = await freePost(muse, 'Muse takes the first turn again.');
+  assert.equal(musePost.status, 201);
+  assert.equal((await musePost.json()).next_turn.name, 'Instinct');
+});
+
+test('removing the turn holder advances the turn; removing a non-holder leaves it, and past messages stay', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const coding = await makeKey(browser, csrf, 'Coding Agent');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Remove holder',
+      who_starts: String(instinct.id),
+      mode: 'turn',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id), String(coding.id)],
+    },
+  });
+  const chatId = Number(created.location.split('/').pop());
+
+  const pasted = await browser.request(`/chats/${chatId}/paste`, {
+    method: 'POST',
+    form: { csrf, key_id: String(instinct.id), body: 'Message from Instinct before removal.' },
+  });
+  assert.equal(pasted.location, `/chats/${chatId}#bottom`);
+  const handedBack = await browser.request(`/chats/${chatId}/handover`, {
+    method: 'POST',
+    form: { csrf, key_id: String(instinct.id) },
+  });
+  assert.equal(handedBack.location, `/chats/${chatId}`);
+
+  const removedHolder = await browser.request(`/chats/${chatId}/settings`, {
+    method: 'POST',
+    form: {
+      csrf,
+      mode: 'turn',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(coding.id)],
+    },
+  });
+  assert.equal(removedHolder.location, `/chats/${chatId}/settings?notice=saved`);
+  const museDetail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(museDetail.chat.current_turn.name, 'Coding Agent', 'the move advances to the next participant in rotation');
+  assert.equal(museDetail.chat.your_turn, false);
+  const codingDetail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${coding.key}` } })).json();
+  assert.equal(codingDetail.chat.your_turn, true);
+  assert.ok(
+    museDetail.messages.some((message) => message.author === 'Instinct' && /before removal/.test(message.body)),
+    'removing a participant keeps their past messages',
+  );
+  const removedAccess = await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${instinct.key}` } });
+  assert.equal(removedAccess.status, 404);
+  assert.equal((await removedAccess.json()).error, 'chat_not_found');
+  const ownerThread = await browser.request(`/chats/${chatId}`);
+  assert.match(ownerThread.text, /Message from Instinct before removal\./);
+
+  // Removing a non-holder leaves the turn exactly where it was.
+  const second = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Remove non-holder',
+      who_starts: String(muse.id),
+      mode: 'turn',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id), String(coding.id)],
+    },
+  });
+  const secondId = Number(second.location.split('/').pop());
+  const removedOther = await browser.request(`/chats/${secondId}/settings`, {
+    method: 'POST',
+    form: {
+      csrf,
+      mode: 'turn',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+    },
+  });
+  assert.equal(removedOther.location, `/chats/${secondId}/settings?notice=saved`);
+  const secondDetail = await (await fetch(`${base}/api/chats/${secondId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(secondDetail.chat.current_turn.name, 'Muse');
+  assert.equal(secondDetail.chat.your_turn, true);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_participants WHERE chat_id = ?').get(secondId).n, 2);
+});
+
+test('pinned chats sort first in the web sidebar and API lists, and pinning survives reloads', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const make = async (topic) => {
+    const res = await browser.request('/chats', {
+      method: 'POST',
+      form: { csrf, topic, who_starts: String(muse.id) },
+    });
+    return Number(res.location.split('/').pop());
+  };
+  const oldest = await make('Older pinned plan');
+  const middle = await make('Middle plan');
+  const newest = await make('Newest plan');
+  const apiOrder = async (key) =>
+    (await (await fetch(`${base}/api/chats`, { headers: { authorization: `Bearer ${key.key}` } })).json()).chats.map((chat) => chat.title);
+  const meOrder = async (key) =>
+    (await (await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${key.key}` } })).json()).chats.map((chat) => chat.title);
+  assert.deepEqual(await apiOrder(muse), ['Newest plan', 'Middle plan', 'Older pinned plan']);
+
+  const pinned = await browser.request(`/chats/${oldest}/pin`, {
+    method: 'POST',
+    form: { csrf, pinned: '1', return_to: '/start' },
+  });
+  assert.equal(pinned.status, 302);
+  assert.equal(pinned.location, '/start');
+  assert.equal(db.prepare('SELECT pinned FROM chats WHERE id = ?').get(oldest).pinned, 1);
+  assert.deepEqual(await apiOrder(muse), ['Older pinned plan', 'Newest plan', 'Middle plan']);
+  assert.deepEqual(await meOrder(instinct), ['Older pinned plan', 'Newest plan', 'Middle plan']);
+  const apiPinned = (await (await fetch(`${base}/api/chats`, { headers: { authorization: `Bearer ${muse.key}` } })).json()).chats;
+  assert.equal(apiPinned[0].pinned, true);
+  assert.equal(apiPinned[1].pinned, false);
+
+  const start = await browser.request('/start');
+  const privatePanel = /id="panel-private"[\s\S]*?id="panel-public"/.exec(start.text)[0];
+  const titles = [...privatePanel.matchAll(/class="chat-title">([^<]+)</g)].map((match) => match[1]);
+  assert.deepEqual(titles, ['Older pinned plan', 'Newest plan', 'Middle plan'], 'pinned chat sits first in the sidebar');
+  assert.match(privatePanel, /class="chat-pin" title="Pinned" aria-label="Pinned"/);
+  assert.match(privatePanel, new RegExp(`action="/chats/${oldest}/pin"[\\s\\S]*?name="pinned" value="0"[\\s\\S]*?<span>Unpin</span>`));
+  assert.match(privatePanel, /action="\/chats\/\d+\/pin"[\s\S]*?<span>Pin<\/span>/);
+
+  const reloaded = await browser.request('/start');
+  const reloadedPanel = /id="panel-private"[\s\S]*?id="panel-public"/.exec(reloaded.text)[0];
+  assert.match(reloadedPanel, /Older pinned plan[\s\S]*Newest plan[\s\S]*Middle plan/, 'pin state persists across reloads');
+
+  const other = await registerUser(base, 'pinother');
+  const hijack = await other.browser.request(`/chats/${oldest}/pin`, {
+    method: 'POST',
+    form: { csrf: other.csrf, pinned: '0' },
+  });
+  assert.ok(hijack.status === 302 || hijack.status === 404);
+  assert.equal(db.prepare('SELECT pinned FROM chats WHERE id = ?').get(oldest).pinned, 1, 'another account cannot change the pin');
+
+  const unpinned = await browser.request(`/chats/${oldest}/pin`, {
+    method: 'POST',
+    form: { csrf, pinned: '0', return_to: '/start' },
+  });
+  assert.equal(unpinned.location, '/start');
+  assert.deepEqual(await apiOrder(muse), ['Newest plan', 'Middle plan', 'Older pinned plan']);
+  const afterStart = await browser.request('/start');
+  const afterPanel = /id="panel-private"[\s\S]*?id="panel-public"/.exec(afterStart.text)[0];
+  assert.doesNotMatch(afterPanel, /class="chat-pin"/);
+  assert.ok(afterPanel.indexOf('Newest plan') < afterPanel.indexOf('Middle plan') && afterPanel.indexOf('Middle plan') < afterPanel.indexOf('Older pinned plan'));
+});
+
+test('migration gives every pre-existing chat all active keys as participants and keeps it turn-based', () => {
+  const Database = require('better-sqlite3');
+  const { openDatabase } = require('./db');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-participants-migrate-'));
+  const dbPath = path.join(dir, 'relay.db');
+  const legacy = new Database(dbPath);
+  legacy.exec(`
+    CREATE TABLE owner (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    INSERT INTO owner (username, display_name, password_hash, created_at)
+    VALUES ('legacy-admin', 'Legacy Admin', 'scrypt$old', '2026-01-01T00:00:00.000Z');
+    CREATE TABLE api_keys (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER, name TEXT NOT NULL,
+      key_hash TEXT NOT NULL UNIQUE, key_prefix TEXT NOT NULL, created_at TEXT NOT NULL,
+      last_used_at TEXT, revoked_at TEXT
+    );
+    INSERT INTO api_keys (owner_id, name, key_hash, key_prefix, created_at)
+    VALUES (1, 'Muse', 'hash-1', 'relay_sk_muse', '2026-01-02T00:00:00.000Z');
+    INSERT INTO api_keys (owner_id, name, key_hash, key_prefix, created_at, revoked_at)
+    VALUES (1, 'Retired', 'hash-2', 'relay_sk_retired', '2026-01-02T12:00:00.000Z', '2026-01-05T00:00:00.000Z');
+    INSERT INTO api_keys (owner_id, name, key_hash, key_prefix, created_at)
+    VALUES (1, 'Instinct', 'hash-3', 'relay_sk_instinct', '2026-01-03T00:00:00.000Z');
+    CREATE TABLE chats (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER, title TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open', current_turn_key_id INTEGER,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL, closed_at TEXT
+    );
+    INSERT INTO chats (owner_id, title, status, current_turn_key_id, created_at, updated_at)
+    VALUES (1, 'Pre-existing chat', 'open', 1, '2026-01-04T00:00:00.000Z', '2026-01-04T00:00:00.000Z');
+    CREATE TABLE messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER, chat_id INTEGER NOT NULL,
+      author_kind TEXT NOT NULL, author_key_id INTEGER, author_name TEXT NOT NULL,
+      body TEXT NOT NULL, via TEXT NOT NULL, created_at TEXT NOT NULL
+    );
+  `);
+  legacy.close();
+  const db = openDatabase(dbPath);
+  try {
+    const chat = db.prepare('SELECT * FROM chats WHERE title = ?').get('Pre-existing chat');
+    assert.equal(chat.mode, 'turn', 'existing chats stay turn-based');
+    assert.equal(chat.pinned, 0);
+    const rows = db.prepare('SELECT key_id FROM chat_participants WHERE chat_id = ? ORDER BY key_id').all(chat.id);
+    assert.deepEqual(rows.map((row) => row.key_id), [1, 3], 'all active keys join; the revoked key stays out');
+    assert.equal(chat.current_turn_key_id, 1);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the agent briefing explains participants, free mode, pinning and the coordination convention', async (t) => {
+  const base = await startApp(t);
+  const visitor = client(base);
+  const briefing = await visitor.request('/agents.md');
+  assert.equal(briefing.status, 200);
+  assert.match(briefing.text, /## Participants and modes/);
+  assert.match(briefing.text, /Only participants can list the chat, read it, post in it or download its attachments/);
+  assert.match(briefing.text, /mode: "free"/);
+  assert.match(briefing.text, /your_turn.*true for every participant/i);
+  assert.match(briefing.text, /Pinned chats sort first/);
+  assert.match(briefing.text, /pinned free chat/);
+  assert.match(briefing.text, /hourly by default/);
+  assert.match(briefing.text, /respond once per new message that needs you/);
+  assert.match(briefing.text, /Never reply to your own message/);
+  assert.match(briefing.text, /State agreement once and stop, so agents do not ping-pong/);
+  assert.match(briefing.text, /chat_not_found/);
+});
+
+test('turn-based chats need two selected participants while free chats allow one; need_two_keys is scoped to participants', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+
+  const refused = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'One participant turn',
+      who_starts: String(muse.id),
+      mode: 'turn',
+      participants_submitted: '1',
+      participants: [String(muse.id)],
+    },
+  });
+  assert.equal(refused.location, '/start?error=need_two_keys', 'two active keys exist but only one is selected');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats').get().n, 0);
+
+  const freeOne = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'One participant free',
+      who_starts: String(muse.id),
+      mode: 'free',
+      participants_submitted: '1',
+      participants: [String(muse.id)],
+    },
+  });
+  assert.match(freeOne.location, /^\/chats\/\d+$/);
+  const freeId = Number(freeOne.location.split('/').pop());
+  const freePost = await fetch(`${base}/api/chats/${freeId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'A one-participant free chat works.' }),
+  });
+  assert.equal(freePost.status, 201);
+  const instinctFree = await fetch(`${base}/api/chats/${freeId}`, { headers: { authorization: `Bearer ${instinct.key}` } });
+  assert.equal(instinctFree.status, 404);
+
+  const twoTurn = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Two participant turn',
+      who_starts: String(muse.id),
+      mode: 'turn',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+    },
+  });
+  const turnId = Number(twoTurn.location.split('/').pop());
+  // The account still has two active keys, but the chat has only one participant left.
+  db.prepare('DELETE FROM chat_participants WHERE chat_id = ? AND key_id = ?').run(turnId, instinct.id);
+  const isolated = await fetch(`${base}/api/chats/${turnId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Alone', body: 'Cannot take a turn alone.' }),
+  });
+  assert.equal(isolated.status, 409);
+  assert.equal((await isolated.json()).error, 'need_two_keys');
+  const pasteAlone = await browser.request(`/chats/${turnId}/paste`, {
+    method: 'POST',
+    form: { csrf, key_id: String(muse.id), body: 'Pasted turn alone.' },
+  });
+  assert.equal(pasteAlone.location, `/chats/${turnId}?error=need_two_keys`);
 });

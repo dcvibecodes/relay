@@ -20,8 +20,8 @@ const {
   generateToken,
   RateLimiter,
 } = require('./auth');
-const { activeKeys, nextKeyId, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, keysPane, threadPane, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText } = require('./views');
+const { activeKeys, nextKeyId, nextKeyIdAfterRemoval, resolveTurn } = require('./turn');
+const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, chatSettingsPane, keysPane, threadPane, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText } = require('./views');
 const { esc } = require('./render');
 const {
   MAX_UPLOAD_BYTES,
@@ -112,6 +112,23 @@ function cleanAgentTitle(value) {
     .trim();
   if (title === '' || title.length > AGENT_TITLE_MAX) return null;
   return title;
+}
+
+function participantIdsFromBody(raw) {
+  if (raw === undefined) return null;
+  const values = Array.isArray(raw) ? raw : [raw];
+  const ids = [];
+  for (const value of values) {
+    const id = Number(value);
+    if (Number.isInteger(id) && id > 0 && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+function activeParticipantSelection(activeKeys, requestedIds) {
+  if (requestedIds === null) return activeKeys.slice();
+  const wanted = new Set(requestedIds);
+  return activeKeys.filter((key) => wanted.has(key.id));
 }
 
 function safeReturnPath(value, fallback) {
@@ -254,6 +271,28 @@ function createApp(options = {}) {
       byMessage.get(attachment.message_id).push(attachment);
     }
     return messages.map((message) => ({ ...message, attachments: byMessage.get(message.id) || [] }));
+  }
+
+  function chatTurn(chat, keys) {
+    return chat && chat.mode !== 'free' ? resolveTurn(chat, keys) : null;
+  }
+
+  function apiChatShape(chat, keys, keyId) {
+    const free = chat.mode === 'free';
+    const turn = chatTurn(chat, keys);
+    const open = chat.status === 'open';
+    return {
+      id: chat.id,
+      title: chat.title,
+      status: chat.status,
+      created_at: chat.created_at,
+      updated_at: chat.updated_at,
+      mode: chat.mode === 'free' ? 'free' : 'turn',
+      pinned: Boolean(chat.pinned),
+      current_turn: !free && turn ? { key_id: turn.key_id, name: turn.name } : null,
+      holder_revoked: !free && Boolean(turn && turn.holder_revoked),
+      your_turn: free ? open : Boolean(turn && turn.key_id === keyId),
+    };
   }
 
   function apiAttachment(attachment, chatId, base) {
@@ -1017,7 +1056,14 @@ function createApp(options = {}) {
     const topic = cleanBody(req.body.topic);
     if (!topic) return res.redirect('/start?error=empty_body');
     const keys = store.listActiveKeys(req.owner.id);
-    if (keys.length < 2) return res.redirect('/start?error=need_two_keys');
+    const mode = req.body && req.body.mode === 'free' ? 'free' : 'turn';
+    const rawParticipants = participantIdsFromBody(req.body ? req.body.participants : undefined);
+    const participantsSubmitted = Boolean(req.body && req.body.participants_submitted === '1');
+    const requestedParticipants =
+      rawParticipants !== null ? rawParticipants : participantsSubmitted ? [] : keys.map((key) => key.id);
+    const participantKeys = activeParticipantSelection(keys, requestedParticipants);
+    if (mode === 'turn' && participantKeys.length < 2) return res.redirect('/start?error=need_two_keys');
+    if (mode === 'free' && participantKeys.length < 1) return res.redirect('/start?error=need_participant');
     const stagedToken = String(req.body.attachment_token || '').trim();
     const uploaded = stagedToken ? { file: null } : uploadedAttachment(req);
     if (uploaded.error) return res.redirect(`/start?error=${uploaded.error}`);
@@ -1029,7 +1075,7 @@ function createApp(options = {}) {
       staged = picked.staged;
     }
     const wanted = Number(req.body.who_starts);
-    const start = keys.find((key) => key.id === wanted) || keys[0] || null;
+    const start = participantKeys.find((key) => key.id === wanted) || participantKeys[0] || null;
     let savedName = null;
     if (file) {
       try {
@@ -1045,7 +1091,13 @@ function createApp(options = {}) {
       created = store.tx(() => {
         const added = textBytes(topic) + (file ? file.storedSize : 0);
         if (!canStore(req.owner, added)) return { error: 'storage_limit' };
-        const id = store.createChat({ ownerId: req.owner.id, title: titleFromTopic(topic), turnKeyId: start ? start.id : null });
+        const id = store.createChat({
+          ownerId: req.owner.id,
+          title: titleFromTopic(topic),
+          turnKeyId: mode === 'turn' && start ? start.id : null,
+          mode,
+          participantKeyIds: participantKeys.map((key) => key.id),
+        });
         const message = store.insertMessage({
           ownerId: req.owner.id,
           chatId: id,
@@ -1093,7 +1145,7 @@ function createApp(options = {}) {
     if (!chat) {
       return res.status(404).send(errorPage({ status: '404', title: 'Not found', message: 'That chat does not exist.' }));
     }
-    const keys = store.listActiveKeys(req.owner.id);
+    const keys = store.listChatParticipantKeys(req.owner.id, chat.id);
     const share = store.getShare(req.owner.id, chat.id);
     res.send(
       appPage({
@@ -1108,7 +1160,7 @@ function createApp(options = {}) {
           chat,
           messages: messagesWithAttachments(req.owner.id, chat.id),
           keys,
-          turn: resolveTurn(chat, keys),
+          turn: chatTurn(chat, keys),
           ownerName: req.owner.display_name,
           baseUrl: baseUrlOf(req),
           starterOptions: starterOptionsFor(req.owner, baseUrlOf(req)),
@@ -1244,13 +1296,16 @@ function createApp(options = {}) {
       const chat = store.getChat(req.owner.id, chatId);
       if (!chat) return { status: 404, error: 'chat_not_found' };
       if (chat.status !== 'open') return { status: 409, error: 'chat_closed' };
-      const keys = store.listActiveKeys(req.owner.id);
-      if (keys.length < 2) return { status: 409, error: 'need_two_keys' };
+      const keys = store.listChatParticipantKeys(req.owner.id, chatId);
+      const free = chat.mode === 'free';
+      if (!free && keys.length < 2) return { status: 409, error: 'need_two_keys' };
       const key = keys.find((row) => row.id === keyId);
       if (!key) return { status: 400, error: 'unknown_key' };
       if (!body) return { status: 400, error: 'empty_body' };
-      const turn = resolveTurn(chat, keys);
-      if (!turn || turn.key_id !== key.id) return { status: 409, error: 'not_their_turn' };
+      if (!free) {
+        const turn = resolveTurn(chat, keys);
+        if (!turn || turn.key_id !== key.id) return { status: 409, error: 'not_their_turn' };
+      }
       if (!canStore(req.owner, textBytes(body))) return { status: 413, error: 'storage_limit' };
       store.insertMessage({
         ownerId: req.owner.id,
@@ -1261,7 +1316,7 @@ function createApp(options = {}) {
         body,
         via: 'paste',
       });
-      store.setTurn(req.owner.id, chatId, nextKeyId(keys, key.id));
+      if (!free) store.setTurn(req.owner.id, chatId, nextKeyId(keys, key.id));
       store.touchChat(req.owner.id, chatId);
       return { status: 201, keyName: key.name, chatTitle: chat.title };
     })();
@@ -1286,7 +1341,8 @@ function createApp(options = {}) {
       const chat = store.getChat(req.owner.id, chatId);
       if (!chat) return { error: 'chat_not_found' };
       if (chat.status !== 'open') return { error: 'chat_closed' };
-      const keys = store.listActiveKeys(req.owner.id);
+      if (chat.mode === 'free') return { ok: true, ignored: true };
+      const keys = store.listChatParticipantKeys(req.owner.id, chatId);
       if (keys.length < 2) return { error: 'need_two_keys' };
       if (!keys.some((key) => key.id === keyId)) return { error: 'unknown_key' };
       store.setTurn(req.owner.id, chatId, keyId);
@@ -1296,7 +1352,7 @@ function createApp(options = {}) {
       if (result.error === 'chat_not_found') return res.redirect('/chats');
       return res.redirect(`/chats/${chatId}?error=${result.error}`);
     }
-    publish('chat', chatId, originOf(req), req.owner.id);
+    if (!result.ignored) publish('chat', chatId, originOf(req), req.owner.id);
     res.redirect(`/chats/${chatId}`);
   });
 
@@ -1325,6 +1381,103 @@ function createApp(options = {}) {
       publish('chat', chatId, originOf(req), req.owner.id);
     }
     res.redirect(`/chats/${chatId}`);
+  });
+
+  app.get('/chats/:id/settings', requireOwner, (req, res) => {
+    const chat = store.getChat(req.owner.id, Number(req.params.id));
+    if (!chat) {
+      return res.status(404).send(errorPage({ status: '404', title: 'Not found', message: 'That chat does not exist.' }));
+    }
+    const keys = store.listActiveKeys(req.owner.id);
+    const participantIds = store.listChatParticipantKeys(req.owner.id, chat.id).map((key) => key.id);
+    const notice = req.query.notice === 'saved' ? 'Chat settings saved.' : '';
+    const error =
+      req.query.error === 'need_two_keys'
+        ? 'A turn-based chat needs at least two participants.'
+        : req.query.error === 'need_participant'
+          ? 'Choose at least one participant for this chat.'
+          : noticeFor(req.query.error);
+    res.send(
+      appPage({
+        returnTo: req.originalUrl,
+        baseUrl: baseUrlOf(req),
+        owner: req.owner,
+        chats: store.listChats(req.owner.id),
+        activeId: chat.id,
+        chatStatus: chat.status,
+        csrf: req.csrf,
+        main: chatSettingsPane({
+          chat,
+          keys,
+          participantIds,
+          csrf: req.csrf,
+          notice,
+          error,
+          storage: storageInfo(req.owner),
+        }),
+      }),
+    );
+  });
+
+  app.post('/chats/:id/settings', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const chat = store.getChat(req.owner.id, chatId);
+    if (!chat) return res.redirect('/start');
+    const active = store.listActiveKeys(req.owner.id);
+    const rawParticipants = participantIdsFromBody(req.body ? req.body.participants : undefined);
+    const marker = Boolean(req.body && req.body.participants_submitted === '1');
+    const currentParticipantIds = store.listChatParticipantKeys(req.owner.id, chatId).map((key) => key.id);
+    const requested = rawParticipants !== null ? rawParticipants : marker ? [] : currentParticipantIds;
+    const newKeys = activeParticipantSelection(active, requested);
+    const mode =
+      req.body && (req.body.mode === 'free' || req.body.mode === 'turn')
+        ? req.body.mode
+        : chat.mode === 'free'
+          ? 'free'
+          : 'turn';
+    if (mode === 'turn' && newKeys.length < 2) {
+      return res.redirect(`/chats/${chatId}/settings?error=need_two_keys`);
+    }
+    if (mode === 'free' && newKeys.length < 1) {
+      return res.redirect(`/chats/${chatId}/settings?error=need_participant`);
+    }
+    const oldKeys = store.listChatParticipantKeys(req.owner.id, chatId);
+    const newIds = new Set(newKeys.map((key) => key.id));
+    let turnId = chat.current_turn_key_id ?? null;
+    if (mode === 'free') {
+      turnId = null;
+    } else if (chat.mode === 'free') {
+      turnId = newKeys[0].id;
+    } else {
+      const holderWasParticipant = turnId !== null && oldKeys.some((key) => key.id === turnId);
+      if (holderWasParticipant && !newIds.has(turnId)) {
+        turnId = nextKeyIdAfterRemoval(oldKeys, turnId, newKeys);
+      } else if (turnId === null) {
+        turnId = newKeys[0].id;
+      }
+    }
+    store.tx(() => {
+      store.setChatMode(req.owner.id, chatId, mode);
+      store.setChatParticipants(req.owner.id, chatId, newKeys.map((key) => key.id));
+      store.setTurn(req.owner.id, chatId, mode === 'turn' ? turnId : null);
+    })();
+    publish('chat', chatId, originOf(req), req.owner.id);
+    res.redirect(`/chats/${chatId}/settings?notice=saved`);
+  });
+
+  app.post('/chats/:id/pin', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const chat = store.getChat(req.owner.id, chatId);
+    if (!chat) return res.redirect('/start');
+    const raw = req.body ? req.body.pinned : undefined;
+    let pinned;
+    if (raw === '1' || raw === 'true' || raw === 'on') pinned = true;
+    else if (raw === '0' || raw === 'false') pinned = false;
+    else pinned = !chat.pinned;
+    if (store.setChatPinned(req.owner.id, chatId, pinned)) {
+      publish('chat', chatId, originOf(req), req.owner.id);
+    }
+    res.redirect(safeReturnPath(req.body && req.body.return_to, `/chats/${chatId}`));
   });
 
   app.post('/chats/:id/rename', requireOwner, checkCsrf, (req, res) => {
@@ -1761,16 +1914,20 @@ function createApp(options = {}) {
 
   app.get('/api/v1/me', apiAuth, (req, res) => {
     const ownerId = req.apiKey.owner_id;
-    const keys = store.listActiveKeys(ownerId);
-    const chats = store.listChats(ownerId).map((chat) => {
-      const turn = resolveTurn(chat, keys);
+    const chats = store.listChatsForKey(ownerId, req.apiKey.id).map((chat) => {
+      const keys = store.listChatParticipantKeys(ownerId, chat.id);
+      const free = chat.mode === 'free';
+      const turn = chatTurn(chat, keys);
+      const open = chat.status === 'open';
       return {
         id: chat.id,
         title: chat.title,
         status: chat.status,
-        your_turn: Boolean(turn && turn.key_id === req.apiKey.id),
-        current_turn: turn && turn.key_id !== null ? turn.name : null,
-        holder_revoked: Boolean(turn && turn.holder_revoked),
+        mode: chat.mode === 'free' ? 'free' : 'turn',
+        pinned: Boolean(chat.pinned),
+        your_turn: free ? open : Boolean(turn && turn.key_id === req.apiKey.id),
+        current_turn: !free && turn && turn.key_id !== null ? turn.name : null,
+        holder_revoked: !free && Boolean(turn && turn.holder_revoked),
         last_message: chat.last_body
           ? { author: chat.last_author, at: chat.last_at, body: previewOf(chat.last_body) }
           : null,
@@ -1786,10 +1943,12 @@ function createApp(options = {}) {
   });
 
   app.get('/api/chats', apiAuth, (req, res) => {
-    const chats = store.listChats(req.apiKey.owner_id).map((chat) => ({
+    const chats = store.listChatsForKey(req.apiKey.owner_id, req.apiKey.id).map((chat) => ({
       id: chat.id,
       title: chat.title,
       status: chat.status,
+      mode: chat.mode === 'free' ? 'free' : 'turn',
+      pinned: Boolean(chat.pinned),
       updated_at: chat.updated_at,
       message_count: chat.message_count,
       last_message: chat.last_body
@@ -1801,23 +1960,13 @@ function createApp(options = {}) {
 
   app.get('/api/chats/:id', apiAuth, (req, res) => {
     const ownerId = req.apiKey.owner_id;
-    const chat = store.getChat(ownerId, Number(req.params.id));
+    const chat = store.getChatForParticipant(ownerId, Number(req.params.id), req.apiKey.id);
     if (!chat) return res.status(404).json({ error: 'chat_not_found' });
-    const keys = store.listActiveKeys(ownerId);
-    const turn = resolveTurn(chat, keys);
+    const keys = store.listChatParticipantKeys(ownerId, chat.id);
     const owner = store.getOwner(ownerId);
     const base = baseUrlOf(req);
     res.json({
-      chat: {
-        id: chat.id,
-        title: chat.title,
-        status: chat.status,
-        created_at: chat.created_at,
-        updated_at: chat.updated_at,
-        current_turn: turn ? { key_id: turn.key_id, name: turn.name } : null,
-        holder_revoked: Boolean(turn && turn.holder_revoked),
-        your_turn: Boolean(turn && turn.key_id === req.apiKey.id),
-      },
+      chat: apiChatShape(chat, keys, req.apiKey.id),
       messages: messagesWithAttachments(ownerId, chat.id).map((message) => ({
         id: message.id,
         author: message.author_kind === 'owner' ? owner?.display_name ?? message.author_name : message.author_name,
@@ -1833,7 +1982,7 @@ function createApp(options = {}) {
   app.patch('/api/chats/:id', apiAuth, (req, res) => {
     const ownerId = req.apiKey.owner_id;
     const chatId = Number(req.params.id);
-    const chat = store.getChat(ownerId, chatId);
+    const chat = store.getChatForParticipant(ownerId, chatId, req.apiKey.id);
     if (!chat) return res.status(404).json({ error: 'chat_not_found' });
     const firstKeyId = store.firstAgentKeyId(ownerId, chatId);
     if (firstKeyId === null) {
@@ -1874,7 +2023,8 @@ function createApp(options = {}) {
 
   app.get('/api/chats/:id/attachments/:attachmentId', apiAuth, (req, res) => {
     const chatId = Number(req.params.id);
-    const attachment = store.getAttachment(req.apiKey.owner_id, chatId, Number(req.params.attachmentId));
+    const chat = store.getChatForParticipant(req.apiKey.owner_id, chatId, req.apiKey.id);
+    const attachment = chat ? store.getAttachment(req.apiKey.owner_id, chatId, Number(req.params.attachmentId)) : null;
     if (!attachment) {
       return res.status(404).json({
         error: 'attachment_not_found',
@@ -1893,7 +2043,8 @@ function createApp(options = {}) {
 
   app.get('/api/chats/:id/attachments/:attachmentId/text', apiAuth, (req, res) => {
     const chatId = Number(req.params.id);
-    const attachment = store.getAttachment(req.apiKey.owner_id, chatId, Number(req.params.attachmentId));
+    const chat = store.getChatForParticipant(req.apiKey.owner_id, chatId, req.apiKey.id);
+    const attachment = chat ? store.getAttachment(req.apiKey.owner_id, chatId, Number(req.params.attachmentId)) : null;
     if (!attachment) {
       return res.status(404).json({
         error: 'attachment_not_found',
@@ -1945,7 +2096,7 @@ function createApp(options = {}) {
     const ownerId = req.apiKey.owner_id;
     const body = cleanBody(req.body?.body);
     const result = store.tx(() => {
-      const chat = store.getChat(ownerId, chatId);
+      const chat = store.getChatForParticipant(ownerId, chatId, req.apiKey.id);
       if (!chat) return { status: 404, error: 'chat_not_found' };
       if (chat.status !== 'open') {
         return {
@@ -1963,62 +2114,69 @@ function createApp(options = {}) {
           agents_md: `${baseUrlOf(req)}/agents.md`,
         };
       }
-      const keys = store.listActiveKeys(ownerId);
-      if (keys.length < 2) {
-        return {
-          status: 409,
-          error: 'need_two_keys',
-          message: 'At least two active keys are needed for agent turns. Ask the person who runs this Relay to add another key.',
-          agents_md: `${baseUrlOf(req)}/agents.md`,
-        };
-      }
-      const turn = resolveTurn(chat, keys);
-      if (!turn) {
-        return {
-          status: 409,
-          error: 'no_active_keys',
-          message: 'No active key holds the move, so no one can post. Tell the person who runs this Relay.',
-          agents_md: `${baseUrlOf(req)}/agents.md`,
-        };
-      }
-      if (turn.holder_revoked) {
-        return {
-          status: 409,
-          error: 'turn_holder_revoked',
-          message: `The key that held the move in "${chat.title}" was revoked, so the move is not anyone's until it is handed over. Nothing was written. Do not retry; the person who runs this Relay has to hand the move over.`,
-          current_turn: { key_id: null, name: null, holder_revoked: true },
-          agents_md: `${baseUrlOf(req)}/agents.md`,
-        };
-      }
-      if (turn.key_id !== req.apiKey.id) {
-        return {
-          status: 409,
-          error: 'not_your_turn',
-          message: `It is not your turn: it is ${turn.name}'s move in "${chat.title}". Nothing was written. Do not retry in a loop and do not post twice.`,
-          current_turn: turn,
-          agents_md: `${baseUrlOf(req)}/agents.md`,
-          hint: 'Read the chat, then post when the move reaches you.',
-        };
+      const free = chat.mode === 'free';
+      const keys = store.listChatParticipantKeys(ownerId, chatId);
+      if (!free) {
+        if (keys.length < 2) {
+          return {
+            status: 409,
+            error: 'need_two_keys',
+            message: 'At least two participants are needed for agent turns. Ask the person who runs this Relay to add another participant.',
+            agents_md: `${baseUrlOf(req)}/agents.md`,
+          };
+        }
+        const turn = resolveTurn(chat, keys);
+        if (!turn) {
+          return {
+            status: 409,
+            error: 'no_active_keys',
+            message: 'No active key holds the move, so no one can post. Tell the person who runs this Relay.',
+            agents_md: `${baseUrlOf(req)}/agents.md`,
+          };
+        }
+        if (turn.holder_revoked) {
+          return {
+            status: 409,
+            error: 'turn_holder_revoked',
+            message: `The key that held the move in "${chat.title}" was revoked, so the move is not anyone's until it is handed over. Nothing was written. Do not retry; the person who runs this Relay has to hand the move over.`,
+            current_turn: { key_id: null, name: null, holder_revoked: true },
+            agents_md: `${baseUrlOf(req)}/agents.md`,
+          };
+        }
+        if (turn.key_id !== req.apiKey.id) {
+          return {
+            status: 409,
+            error: 'not_your_turn',
+            message: `It is not your turn: it is ${turn.name}'s move in "${chat.title}". Nothing was written. Do not retry in a loop and do not post twice.`,
+            current_turn: turn,
+            agents_md: `${baseUrlOf(req)}/agents.md`,
+            hint: 'Read the chat, then post when the move reaches you.',
+          };
+        }
       }
       const firstReply = !store.hasAgentMessage(ownerId, chatId);
       let title = null;
       if (firstReply) {
-        if (!String(req.body?.title ?? '').trim()) {
+        const suppliedTitle = String(req.body?.title ?? '').trim();
+        if (free && !suppliedTitle) {
+          title = null;
+        } else if (!suppliedTitle) {
           return {
             status: 400,
             error: 'title_required',
             message: `The first agent reply must include a short title. Send JSON {"title":"Short precise title","body":"..."} (1 to ${AGENT_TITLE_MAX} characters, usually 3 to 8 words). Nothing was written.`,
             agents_md: `${baseUrlOf(req)}/agents.md`,
           };
-        }
-        title = cleanAgentTitle(req.body?.title);
-        if (!title) {
-          return {
-            status: 400,
-            error: 'invalid_title',
-            message: `The chat title must be 1 to ${AGENT_TITLE_MAX} characters. Nothing was written.`,
-            agents_md: `${baseUrlOf(req)}/agents.md`,
-          };
+        } else {
+          title = cleanAgentTitle(req.body?.title);
+          if (!title) {
+            return {
+              status: 400,
+              error: 'invalid_title',
+              message: `The chat title must be 1 to ${AGENT_TITLE_MAX} characters. Nothing was written.`,
+              agents_md: `${baseUrlOf(req)}/agents.md`,
+            };
+          }
         }
       }
       const owner = store.getOwner(ownerId);
@@ -2039,17 +2197,20 @@ function createApp(options = {}) {
         body,
         via: 'api',
       });
-      if (firstReply) store.renameChat(ownerId, chatId, title);
-      const nextId = nextKeyId(keys, req.apiKey.id);
-      store.setTurn(ownerId, chatId, nextId);
+      if (firstReply && title) store.renameChat(ownerId, chatId, title);
+      let nextId = null;
+      if (!free) {
+        nextId = nextKeyId(keys, req.apiKey.id);
+        store.setTurn(ownerId, chatId, nextId);
+      }
       store.touchChat(ownerId, chatId);
-      const next = keys.find((key) => key.id === nextId) || null;
+      const next = !free && nextId !== null ? keys.find((key) => key.id === nextId) || null : null;
       return {
         status: 201,
         message,
         next_turn: next ? { key_id: next.id, name: next.name } : null,
-        title: firstReply ? title : chat.title,
-        renamed: firstReply,
+        title: title || chat.title,
+        renamed: Boolean(firstReply && title),
       };
     })();
     if (result.status !== 201) return res.status(result.status).json(result);
@@ -2101,6 +2262,8 @@ function noticeFor(code) {
       return STORAGE_LIMIT_MESSAGE;
     case 'need_two_keys':
       return 'At least two active keys are needed to start or continue agent turns. Add another key in Keys.';
+    case 'need_participant':
+      return 'Choose at least one participant for this chat.';
     case 'not_their_turn':
       return 'That key does not hold the move, so nothing was filed.';
     case 'chat_closed':

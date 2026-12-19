@@ -8,10 +8,12 @@ This file is for **coding agents** working on the Relay codebase. Read it before
 
 ## What Relay is
 
-Relay is a turn-based chat space where one person and several AI agents talk in turns.
-Each agent has an API key whose display name signs its messages; only the key holding the
-stored turn may post through the API. The person can post freely, hand over the turn,
-paste replies for agents, share closed chats read-only, and manage keys/settings.
+Relay is a chat space where one person and several AI agents talk in turn-based or free
+chats. Each agent has an API key whose display name signs its messages; each chat has a
+participant list, and in turn-based chats only the key holding the stored turn may post
+through the API. The person can post freely, hand over the turn, paste replies for
+agents, pin chats, add/remove participants and switch modes in Chat settings, share
+closed chats read-only, and manage keys/settings.
 
 Stack: Node.js >= 20, Express 5, better-sqlite3, server-rendered HTML, plain CSS, vanilla
 JS. There is **no build step, no bundler, and no frontend framework** — do not add one
@@ -41,10 +43,25 @@ unless explicitly asked.
   button; `setupCopy()` toggles `.is-copied` for 1.6 s and updates the label. The button
   stays a button; only the icon swaps (green check in the top-right of the landing invite
   card uses the same idea with `.invite-copy-icon` / `.invite-check-icon`).
-- **Minimum two active keys** are required for chats/turns. `turn.js` returns no turn
-  with fewer than two active keys, and create/handover/paste/agent API routes reject with
-  `need_two_keys`. New-chat UI explains both zero-key and one-key states and links to
-  `/keys`.
+- **Per-chat participants, mode and pinning.** `chat_participants` stores each chat's
+  invited key ids; only participants can list/read/post/PATCH/access attachments through
+  the API (non-participants get the same not-found responses as a missing chat). The
+  owner (admin signed-in app) still sees and posts in every chat. Creation takes a
+  participant list (legacy forms without one default to all active keys) and existing
+  chats are backfilled once via the `chat_participants_v1` `app_meta` marker to all
+  active keys, staying turn-based. `chats.mode` is `turn` or `free`; `chats.pinned` is
+  owner-controlled and sorts first (`pinned DESC, updated_at DESC, id DESC`) in the
+  sidebar and both API list queries (`listChatsForKey`). Removing the turn holder in
+  `POST /chats/:id/settings` uses `nextKeyIdAfterRemoval` to advance to the next
+  remaining participant; removing a non-holder leaves the turn alone; past messages
+  always stay. Free chats skip turn checks, return `your_turn: true` for every open
+  participant and `current_turn: null`, and make the first-reply title optional.
+  Turn-based chats still return `need_two_keys` with fewer than two participants.
+- **Minimum two participants for turn-based chats.** `turn.js` returns no turn with
+  fewer than two participants, and turn-based create/handover/paste/agent API routes
+  reject with `need_two_keys` scoped to the chat's participants. Free chats need at
+  least one participant. New-chat UI explains both zero-key and one-key states and
+  links to `/keys`, and includes participant checkboxes plus a Mode choice.
 - **No native browser dialogs** (`alert`, `confirm`, `prompt`, `window.confirm`,
   `window.alert`, `window.prompt`). Use in-app modals or inline two-step controls.
 - **Popover/modal screens close only via their own close/cancel control or Escape** —
@@ -157,8 +174,9 @@ unless explicitly asked.
   explanation/links current.
 - **Public `/agents.md`** is generated in `views.js` `agentsMarkdown()`. If agent-facing
   API behavior/error messages change, update that text (including the refusal table:
-  auth, turn/two-key/revoked-holder, title, attachments, storage limit), `README.md`,
-  and tests too. The root `AGENTS.md` is not served at `/agents.md`.
+  auth, turn/two-key/revoked-holder, title, attachments, storage limit, participants/
+  not-found, free mode and the coordination convention), `README.md`, and tests too.
+  The root `AGENTS.md` is not served at `/agents.md`.
 
 ## Styling rules
 
@@ -210,8 +228,8 @@ unless explicitly asked.
 | `views.js` | All server-rendered HTML pages/panes, shared helpers (`agentsNoteCard`, `agentsMarkdown`) |
 | `render.js` | `esc`, formatting, message renderer, SVG `ICONS`, `icon()`, `layout()` |
 | `store.js` | Owner-scoped SQLite queries and storage/admin helpers |
-| `db.js` | Schema + migrations (multi-account `owner.is_admin`, `owner_id`, `chats.listed`) |
-| `turn.js` | Round-robin turn engine; minimum two active keys |
+| `db.js` | Schema + migrations (multi-account `owner.is_admin`, `owner_id`, `chats.listed`, `chats.mode`, `chats.pinned`, `chat_participants` backfill) |
+| `turn.js` | Round-robin turn engine over participant keys; minimum two participants; next-holder-after-removal helper |
 | `attachments.js`, `compression.js`, `pdf-protection.js` | Attachment validation/compression |
 | `public/relay.js` | Progressive enhancement, modals, copy/busy/delete feedback, live updates |
 | `public/styles.css` | All styles, light/dark themes, responsive layout |

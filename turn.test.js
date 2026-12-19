@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { orderKeys, activeKeys, nextKeyId, resolveTurn, canPost } = require('./turn');
+const { orderKeys, activeKeys, nextKeyId, nextKeyIdAfterRemoval, resolveTurn, canPost } = require('./turn');
 
 const keys = [
   { id: 3, name: 'Coding Agent', created_at: '2026-12-18T08:00:02.000Z', revoked_at: null },
@@ -72,4 +72,16 @@ test('a closed chat gives nobody the move', () => {
   const chat = { status: 'closed', current_turn_key_id: 1 };
   assert.equal(resolveTurn(chat, activeKeys(keys)), null);
   assert.equal(canPost(chat, activeKeys(keys), 1), false);
+});
+
+test('removing the current holder hands the move to the next remaining participant', () => {
+  const ordered = activeKeys(keys); // Muse (1), Instinct (2), Coding Agent (3)
+  assert.equal(nextKeyIdAfterRemoval(ordered, 2, ordered.filter((key) => key.id !== 2)), 3);
+  assert.equal(nextKeyIdAfterRemoval(ordered, 3, ordered.filter((key) => key.id !== 3)), 1, 'wraps round');
+  assert.equal(
+    nextKeyIdAfterRemoval(ordered, 2, ordered.filter((key) => key.id !== 2 && key.id !== 3)),
+    1,
+    'skips another removed participant and wraps to Muse',
+  );
+  assert.equal(nextKeyIdAfterRemoval(ordered, 1, []), null, 'no participants leaves no holder');
 });

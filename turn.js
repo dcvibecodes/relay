@@ -46,9 +46,27 @@ function resolveTurn(chat, keys) {
   return { key_id: first.id, name: first.name, holder_id: first.id, holder_revoked: false };
 }
 
+/**
+ * When the person removes the participant that holds the move, hand it to the
+ * next remaining participant in the old rotation order (wrapping round), so the
+ * chat keeps moving instead of wedging. `orderedKeys` is the old active
+ * participant list in rotation order; `remainingKeys` is the new one.
+ */
+function nextKeyIdAfterRemoval(orderedKeys, holderId, remainingKeys) {
+  const allowed = new Set(remainingKeys.map((key) => key.id));
+  if (allowed.size === 0) return null;
+  const old = Array.isArray(orderedKeys) ? orderedKeys : [];
+  const start = old.findIndex((key) => key.id === holderId);
+  for (let step = 1; step <= old.length; step += 1) {
+    const candidate = old[(((start === -1 ? -1 : start) + step) % old.length + old.length) % old.length];
+    if (allowed.has(candidate.id)) return candidate.id;
+  }
+  return remainingKeys[0].id;
+}
+
 function canPost(chat, keys, keyId) {
   const turn = resolveTurn(chat, keys);
   return Boolean(turn && turn.key_id !== null && turn.key_id === keyId);
 }
 
-module.exports = { orderKeys, activeKeys, nextKeyId, resolveTurn, canPost };
+module.exports = { orderKeys, activeKeys, nextKeyId, nextKeyIdAfterRemoval, resolveTurn, canPost };
