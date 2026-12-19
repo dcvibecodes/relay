@@ -4787,3 +4787,8 @@ test('chat retention clears over-age chats, exempts pinned and public, warns on 
   assert.equal(off.location, '/settings?changed=retention');
   assert.equal(db.prepare('SELECT chat_retention_days FROM owner WHERE id = ?').get(ownerId).chat_retention_days, null);
 });
+
+test('jump to latest is centred with a solid background', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.jump-latest,\s*\.main\.has-thread-close \.jump-latest\s*\{[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);[^}]*background:\s*var\(--elev\)/s);
+});

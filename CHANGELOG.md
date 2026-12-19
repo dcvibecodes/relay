@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.20
+
+- Jump to latest is now centred above the composer with a solid background and shadow, readable over message text.
+
 ## 2.0.19
 
 - The chat retention dropdown now matches the app's other dropdowns and field inputs: same height, border, background and chevron.

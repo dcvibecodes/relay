@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.0.20** — Jump to latest centred and readable over messages.
 - **2.0.19** — Retention dropdown polished to match other dropdowns.
 - **2.0.18** — Chat retention setting with pinned and public exemptions and clear warnings.
 - **2.0.17** — Fix saving IPv6 CIDR traffic exclusions.

@@ -5195,3 +5195,18 @@ html[data-platform="mac"] .shortcut-key-other {
   color: var(--text-3);
   pointer-events: none;
 }
+
+/* Jump to latest: centred, solid, readable over messages (2.0.20) */
+.jump-latest,
+.main.has-thread-close .jump-latest {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  background: var(--elev);
+  color: var(--text);
+  border-color: var(--line);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+}
+@media (max-width: 720px) {
+  .main.has-thread-close .jump-latest { right: auto; }
+}
