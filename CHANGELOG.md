@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.4 — 19 December 2026
+
+- **Landing actions final layout.** Top bar now holds **Create account** (light outlined pill) and **Log in** (dark primary pill), right-aligned next to the Relay brand on desktop and mobile. Under the title and brief description sits one clean line with **How to Use It** and **Invite someone** (single text link with a small “Click to copy” hint; clicking copies the invite message + landing URL via `landing.js` instead of expanding a panel). Removed the old hero CTA row, the landing invite disclosure and the “That is the whole idea” line; Public Chats stays lower before Open source.
+
 ## 1.1.3 — 19 December 2026
 
 - **Landing page recomposed to a standard layout.** Header now carries only the Relay brand. Under the headline and lede sits one clean action block: **Create account** (solid primary) and **Log in** (outlined secondary pill), with **How to Use It** once as a quiet text link below/beside them — no duplicate How to Use It in the header. On mobile the two buttons stack full width and the How to Use It link sits beneath them instead of three items in one cramped row. Invite someone moved out of the action block to a quiet standalone link below the points (above Open source). Sample chat follows the action block.

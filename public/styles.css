@@ -2093,85 +2093,54 @@ svg {
   padding: 0 18px;
 }
 
-.landing-cta {
+.landing-links {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 18px;
-  margin-top: 2px;
+  gap: 8px 22px;
+  margin-top: -2px;
 }
 
-.landing-cta-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.landing-cta .pill {
-  height: 40px;
-  padding: 0 20px;
-}
-
-.landing-cta-link {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-2);
-  padding: 5px 2px 3px;
+.landing-text-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 0;
+  border: 0;
   border-bottom: 1px solid transparent;
-  transition: color 0.15s ease, border-color 0.15s ease;
-}
-
-.landing-cta-link:hover,
-.landing-cta-link:focus-visible {
+  background: none;
   color: var(--text);
-  border-bottom-color: var(--text);
-}
-
-.landing-invite-row {
-  margin-top: -10px;
-}
-
-.landing-invite summary {
-  list-style: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
   cursor: pointer;
-  padding: 5px 2px 3px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-3);
-  border-bottom: 1px solid transparent;
+  transition: border-color 0.15s ease, color 0.15s ease;
 }
 
-.landing-invite summary::-webkit-details-marker {
-  display: none;
-}
-
-.landing-invite summary:hover,
-.landing-invite summary:focus-visible {
-  color: var(--text);
+.landing-text-link:hover,
+.landing-text-link:focus-visible {
   border-bottom-color: var(--text);
 }
 
-.landing-invite-panel {
-  max-width: 440px;
-  margin-top: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--elev);
-  color: var(--text-2);
+.invite-click-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.copy-fallback {
+  position: fixed;
+  top: 0;
+  left: -9999px;
+  opacity: 0;
+}
+
+.landing-head-actions .pill {
+  height: 36px;
+  padding: 0 16px;
   font-size: 13px;
-  line-height: 1.5;
-}
-
-.landing-invite-panel p {
-  margin: 0;
-}
-
-.invite-url {
-  margin-top: 6px;
-  color: var(--text);
-  overflow-wrap: anywhere;
 }
 
 .landing-close {
@@ -2301,28 +2270,6 @@ svg {
 
   .landing-title {
     font-size: 28px;
-  }
-
-  .landing-cta {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-  }
-
-  .landing-cta-actions {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-  }
-
-  .landing-cta .pill {
-    width: 100%;
-    height: 44px;
-  }
-
-  .landing-cta-link {
-    align-self: flex-start;
-    margin-top: 2px;
   }
 
   .landing-foot {
@@ -3328,11 +3275,12 @@ body.modal-open {
   }
 
   .view-landing .landing-head-actions {
-    gap: 10px;
+    gap: 8px;
   }
 
   .view-landing .landing-head .pill {
-    padding: 0 12px;
+    height: 32px;
+    padding: 0 10px;
     font-size: 12px;
   }
 }

@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.1.4** — Landing top bar has Create account (light) and Log in (dark); hero has one line with How to Use It and Invite someone (“Click to copy” copies the invite message).
 - **1.1.3** — Standard landing layout: brand-only header; hero actions Create account (primary) + Log in (outlined) with a single How to Use It link below; stacked full-width buttons on mobile; Invite someone moved below the points; no duplicated How to Use It.
 - **1.1.2** — Landing page actions (Create account, Log in, How to Use It) moved above the sample chat so they are immediately visible without scrolling.
 - **1.1.1** — Storage moved to the bottom of the hamburger menu; Invite someone (copy/share exact message + landing URL) in the menu and as a quiet landing link; `/public-chats` lists only the admin’s public chats while every user’s public link still works; cleaner landing order (pitch → sample chat → sign up/log in → invite → public chats link below → open source).

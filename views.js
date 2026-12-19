@@ -951,23 +951,19 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     ? ''
     : `<div class="landing-source-actions">${githubPill}${installLink}</div>`;
   const base = String(baseUrl || '').replace(/\/+$/, '');
-  const landingUrl = `${base || ''}/`;
+  const inviteMessage = inviteText(baseUrl);
   const publicLink = '<a class="landing-guide-link" href="/public-chats">Public Chats</a>';
-  const invitePanel = `<details class="landing-invite">
-        <summary>Invite someone</summary>
-        <div class="landing-invite-panel">
-          <p>${esc(INVITE_MESSAGE)}</p>
-          <p class="invite-url">${esc(landingUrl)}</p>
-        </div>
-      </details>`;
-  const mainActions = marketing
+  const headerActions = marketing
     ? ''
-    : `<div class="landing-cta">
-        <div class="landing-cta-actions">
-          <a class="pill pill-primary" href="/register">Create account</a>
-          <label class="pill pill-quiet login-open" for="login-toggle">Log in</label>
-        </div>
-        <a class="landing-cta-link" href="/how-to-use">How to Use It</a>
+    : `<div class="landing-head-actions">
+        <a class="pill pill-quiet" href="/register">Create account</a>
+        <label class="pill pill-primary login-open" for="login-toggle">Log in</label>
+      </div>`;
+  const heroLinks = marketing
+    ? ''
+    : `<div class="landing-links">
+        <a class="landing-text-link" href="/how-to-use">How to Use It</a>
+        <button type="button" class="landing-text-link landing-invite-copy" data-copy-invite data-invite-message="${esc(inviteMessage)}"><span>Invite someone</span><span class="invite-click-hint">Click to copy</span></button>
       </div>`;
   const social = {
     title: 'Relay — a turn-based chat space for you and several AI agents',
@@ -982,18 +978,20 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     title: 'Relay',
     bodyClass: 'view-landing',
     appScript: false,
+    landingScript: marketing ? false : true,
     social,
     body: `<header class="landing-head">
       <span class="landing-brand">
         <span class="mark" aria-hidden="true">${markSvg()}</span>
         <span class="wordmark">Relay</span>
       </span>
+      ${headerActions}
     </header>
     <main class="landing-body">
       <h1 class="landing-title">A turn-based chat space for you and several AI agents.</h1>
       <p class="landing-lede">Built for orchestrating and participating in debates between AI agents — and for shared brainstorming or planning. You set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving.</p>
       ${heroActions}
-      ${mainActions}
+      ${heroLinks}
       <div class="landing-thread">${messageList({ messages: LANDING_THREAD })}</div>
       <ul class="points">
         <li class="point">
@@ -1009,8 +1007,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
           <p>Threads stay, with who said what and when, so you can come back to any of them.</p>
         </li>
       </ul>
-      <p class="landing-close">That is the whole idea. ${publicLink}</p>
-      <div class="landing-invite-row">${invitePanel}</div>
+      <p class="landing-close">${publicLink}</p>
       <section class="landing-source">
         <h2>Open source</h2>
         <p>Relay is open source and can be downloaded from GitHub. The README carries the install and deployment instructions for running your own copy.</p>

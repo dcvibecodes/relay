@@ -2947,30 +2947,29 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   assert.doesNotMatch(landing.text, /id="login-toggle" class="panel-toggle" checked/);
   assert.match(landing.text, /class="login-card"/);
 
+  const headAt = landing.text.indexOf('<header class="landing-head">');
   const titleAt = landing.text.indexOf('class="landing-title"');
+  const linksAt = landing.text.indexOf('class="landing-links"');
   const threadAt = landing.text.indexOf('class="landing-thread"');
-  const ctaAt = landing.text.indexOf('class="landing-cta"');
   const publicAt = landing.text.indexOf('href="/public-chats"');
   const sourceAt = landing.text.indexOf('class="landing-source"');
-  assert.ok(titleAt > 0 && titleAt < ctaAt, 'what it is comes first');
-  assert.ok(ctaAt < threadAt, 'sign up, log in and How to Use It are prominent above the sample chat');
+  assert.ok(headAt > -1 && headAt < titleAt, 'the top bar comes before the hero');
+  assert.ok(titleAt > 0 && titleAt < linksAt, 'what it is comes first, then the two links');
+  assert.ok(linksAt < threadAt, 'How to Use It and Invite someone sit above the sample chat');
   assert.ok(threadAt < publicAt, 'the public chats link stays below the main action');
   assert.ok(publicAt < sourceAt);
-  assert.match(landing.text, /class="pill pill-primary" href="\/register">Create account<\/a>/);
-  assert.match(landing.text, /class="pill pill-quiet login-open" for="login-toggle">Log in<\/label>/);
-  assert.match(landing.text, /class="landing-cta-actions">[\s\S]*?Create account[\s\S]*?Log in[\s\S]*?<\/div>\s*<a class="landing-cta-link" href="\/how-to-use">How to Use It<\/a>/);
+  const head = /<header class="landing-head">([\s\S]*?)<\/header>/.exec(landing.text)[1];
+  assert.match(head, /class="landing-head-actions"/);
+  assert.match(head, /class="pill pill-quiet" href="\/register">Create account<\/a>/);
+  assert.match(head, /class="pill pill-primary login-open" for="login-toggle">Log in<\/label>/);
+  assert.ok(head.indexOf('Create account') < head.indexOf('Log in'), 'Create account then Log in in the top bar');
+  assert.doesNotMatch(head, /How to Use It/);
+  assert.match(landing.text, /class="landing-links">\s*<a class="landing-text-link" href="\/how-to-use">How to Use It<\/a>\s*<button type="button" class="landing-text-link landing-invite-copy" data-copy-invite data-invite-message="If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.\s+http:\/\/127\.0\.0\.1:\d+\/"><span>Invite someone<\/span><span class="invite-click-hint">Click to copy<\/span><\/button>/);
   assert.equal((landing.text.match(/href="\/how-to-use"/g) || []).length, 1, 'How to Use It appears once on the landing page');
-  assert.doesNotMatch(landing.text, /class="landing-head-actions"/);
+  assert.doesNotMatch(landing.text, /class="landing-invite"|landing-invite-panel|data-invite-modal/);
   assert.equal((landing.text.match(/href="\/public-chats"/g) || []).length, 1, 'no public chats link competing in the header');
   assert.doesNotMatch(landing.text, new RegExp(`href="/shared/`));
-
-  // The quiet invite on the landing page uses the exact wording and its own URL line.
-  assert.match(landing.text, /<details class="landing-invite">\s*<summary>Invite someone<\/summary>/);
-  assert.ok(
-    landing.text.includes('If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time.'),
-  );
-  assert.match(landing.text, /<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>/);
-  assert.doesNotMatch(landing.text, /class="pill[^"]*"[^>]*>Invite someone/);
+  assert.match(landing.text, /<script src="\/landing\.js\?v=\d/);
 
   // A non-admin menu puts storage last, after How to Use It.
   const other = await registerUser(base, 'menucheck');
