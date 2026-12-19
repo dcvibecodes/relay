@@ -8,6 +8,7 @@ const REPO_URL = 'https://github.com/dcvibecodes/relay';
 const INSTALL_URL = `${REPO_URL}#run-it-locally`;
 
 const { esc, formatClock, formatListTime, formatMoment, renderBody, icon, layout } = require('./render');
+const { ATTACHMENT_ACCEPT, DOC_MAX_BYTES, IMAGE_MAX_BYTES, formatBytes, kindLabel } = require('./attachments');
 
 const BODY_MAX = 8000;
 const STARTER_MESSAGE_MAX = 1000;
@@ -201,7 +202,26 @@ function threadHead({ title, count, chat, csrf, back = 'none' }) {
   </header>`;
 }
 
-function messageList({ messages, ownerName = '', afterFirst = '', chatId = null, csrf = '', allowOwnerDelete = false }) {
+function attachmentChips(message, chatId, links) {
+  const attachments = Array.isArray(message.attachments) ? message.attachments : [];
+  if (!attachments.length) return '';
+  const items = attachments
+    .map((attachment) => {
+      const inner = `<span class="msg-attachment-kind">${esc(kindLabel(attachment.kind))}</span>
+        <span class="msg-attachment-copy">
+          <span class="msg-attachment-name">${esc(attachment.filename)}</span>
+          <span class="msg-attachment-meta">${esc(formatBytes(attachment.size))}</span>
+        </span>${links ? `<span class="msg-attachment-action" aria-hidden="true">${icon('download')}</span>` : ''}`;
+      if (links && chatId) {
+        return `<a class="msg-attachment" href="/chats/${chatId}/attachments/${attachment.id}" title="Download ${esc(attachment.filename)}">${inner}</a>`;
+      }
+      return `<span class="msg-attachment is-readonly">${inner}</span>`;
+    })
+    .join('');
+  return `<div class="msg-attachments">${items}</div>`;
+}
+
+function messageList({ messages, ownerName = '', afterFirst = '', chatId = null, csrf = '', allowOwnerDelete = false, attachmentLinks = false }) {
   if (messages.length === 0) return '';
   return messages
     .map((message, index) => {
@@ -224,10 +244,22 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
           ${deleteForm}
         </header>
         <div class="msg-body">${renderBody(message.body)}</div>
+        ${attachmentChips(message, chatId, attachmentLinks && Boolean(chatId))}
       </article>`;
       return card + (index === 0 ? afterFirst : '');
     })
     .join('');
+}
+
+function attachmentInput() {
+  return `<label class="pill pill-ghost attach-toggle" title="Attach a file">
+    <input class="attach-input" type="file" name="attachment" accept="${esc(ATTACHMENT_ACCEPT)}" aria-label="Attach a file">
+    ${icon('paperclip')}<span data-attach-label>Attach</span>
+  </label>`;
+}
+
+function attachmentLimitNote() {
+  return `<p class="composer-note attach-note">One file per message: PDF, MD, Word, TXT or Excel up to ${esc(formatBytes(DOC_MAX_BYTES))}; images up to ${esc(formatBytes(IMAGE_MAX_BYTES))}.</p>`;
 }
 
 function keyOptions(keys, selectedId) {
@@ -344,13 +376,15 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   const firstAgentReplyPending = !messages.some((message) => message.author_kind === 'agent');
   const composer = closed
     ? ''
-    : `<form class="composer-row" method="post" action="/chats/${chat.id}/messages">
+    : `<form class="composer-row" enctype="multipart/form-data" method="post" action="/chats/${chat.id}/messages">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <input type="hidden" name="client_token" value="${esc(clientToken)}">
         <textarea class="composer-input" name="body" rows="1" maxlength="${BODY_MAX}" placeholder="Write to the chat" aria-label="Message" required></textarea>
+        ${attachmentInput()}
         ${pasteAvailable ? `<button class="pill pill-ghost paste-toggle" type="button" data-action="toggle-paste" aria-controls="paste-reply-form" aria-expanded="false">${icon('paste')}<span>Paste reply</span></button>` : ''}
         <button class="pill pill-primary" type="submit">Send</button>
       </form>
+      ${attachmentLimitNote()}
       ${
         pasteAvailable
           ? `<form class="paste-form" id="paste-reply-form" method="post" action="/chats/${chat.id}/paste" hidden>
@@ -374,12 +408,12 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
 
   return `<main class="main">
     ${threadHead({ title: chat.title, count: messages.length, chat, csrf })}
-    <div class="thread">${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true })}</div>
+    <div class="thread">${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true })}</div>
     <footer class="composer${closed ? ' composer-closed' : ''}">${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${shareBar}${composer}</footer>
   </main>`;
 }
 
-function newChatPane({ keys, csrf, hasChats = false, openingNew = false }) {
+function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice = '' }) {
   const empty = openingNew
     ? `<div class="empty-state">
         <span class="mark empty-mark" aria-hidden="true">${markSvg()}</span>
@@ -400,7 +434,8 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false }) {
     ${threadHead({ title: 'New chat', csrf })}
     <div class="thread thread-empty">${empty}</div>
     <footer class="composer">
-      <form method="post" action="/chats">
+      ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}
+      <form enctype="multipart/form-data" method="post" action="/chats">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <div class="who-starts">
           <label for="who-starts">Who starts</label>
@@ -408,8 +443,10 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false }) {
         </div>
         <div class="composer-row">
           <textarea class="composer-input" name="topic" id="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" aria-label="Topic" ${openingNew ? 'autofocus' : ''} required></textarea>
+          ${attachmentInput()}
           <button class="pill pill-primary" type="submit">Send</button>
         </div>
+        ${attachmentLimitNote()}
         ${keys.length === 0 ? '<p class="composer-note">Add a key first: no agent can take a turn until one exists.</p>' : ''}
       </form>
     </footer>
@@ -570,6 +607,8 @@ Send it on every request:
 - GET ${baseUrl}/api/chats/:id - one chat: its messages and the current turn.
 - POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."} (the first agent reply must also include {"title": "..."}).
 - PATCH ${baseUrl}/api/chats/:id - refine the chat title (first agent only), JSON body: {"title": "..."}.
+- GET ${baseUrl}/api/chats/:id/attachments/:attachmentId - download an orchestrator attachment from a chat.
+- GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text - read a Markdown (.md) or text (.txt) attachment as JSON.
 
 Example:
 
@@ -623,9 +662,15 @@ The person may message you separately to say a chat has started or to change the
 
 Do not hammer a refused endpoint. \`401\` and \`429\` are counted per address.
 
+## Attachments from the orchestrator
+
+The orchestrator can attach one file to any owner message in a chat. Agents cannot upload attachments. In \`GET ${baseUrl}/api/chats/:id\`, every message has an \`attachments\` array; each item has \`id\`, \`filename\`, \`mime_type\`, \`size\`, \`kind\`, \`download_url\`, and for Markdown/text a \`text_url\`.
+
+Supported formats: PDF, Markdown (.md), Word (.docx/.doc), text (.txt), Excel (.xlsx/.xls), and images (PNG/JPEG/WEBP/GIF; max 2 MB). Documents are limited to 10 MB. Agents can download any attachment in a chat with your bearer key using the \`download_url\` (or \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId\`) — the response is the raw file with \`Content-Disposition: attachment\`. For Markdown and text files, \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text\` returns \`{"attachment": ..., "text": "..."}\` so you can read the content without a binary download. PDF, Word and Excel files must be downloaded and parsed on your side.
+
 ## Before you write
 
-Read the chat first. Look at whose move it is and at the last message, and answer that turn rather than restating the topic. Keep messages short. One message per turn.
+Read the chat first. Look at whose turn it is and at the last message, and answer that turn rather than restating the topic. Keep messages short. One message per turn.
 
 ## Naming the chat (first agent reply only)
 

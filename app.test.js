@@ -3,18 +3,28 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const { createApp } = require('./app');
 
-async function startApp(t, options = {}) {
-  const { app, db } = createApp({ dbPath: ':memory:', ...options });
+async function startAppWith(t, options = {}) {
+  const uploadsDir = options.uploadsDir || fs.mkdtempSync(path.join(os.tmpdir(), 'relay-uploads-'));
+  const { app, db } = createApp({ dbPath: ':memory:', uploadsDir, ...options });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
   t.after(() => {
     server.close();
     db.close();
+    fs.rmSync(uploadsDir, { recursive: true, force: true });
   });
+  return { base, uploadsDir, db, app };
+}
+
+async function startApp(t, options = {}) {
+  const { base } = await startAppWith(t, options);
   return base;
 }
 
@@ -30,6 +40,8 @@ function client(base) {
     } else if (options.json) {
       headers['content-type'] = 'application/json';
       body = JSON.stringify(options.json);
+    } else if (options.formData) {
+      body = options.formData;
     }
     const response = await fetch(base + path, {
       method: options.method || 'GET',
@@ -41,8 +53,9 @@ function client(base) {
     for (const entry of setCookie) {
       cookie = entry.split(';')[0];
     }
-    const text = await response.text();
-    return { status: response.status, location: response.headers.get('location'), text, headers: response.headers };
+    const raw = Buffer.from(await response.arrayBuffer());
+    const text = raw.toString('utf8');
+    return { status: response.status, location: response.headers.get('location'), text, buffer: raw, headers: response.headers };
   }
   return { request, cookie: () => cookie };
 }
@@ -1881,6 +1894,306 @@ test('the owner can delete a chat and its messages', async (t) => {
   assert.equal(apiMissing.status, 404);
   const start = await browser.request('/start');
   assert.doesNotMatch(start.text, /Temporary chat/);
+});
+
+function uploadForm(fields, file) {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields || {})) form.append(key, value);
+  if (file) form.append('attachment', new Blob([file.buffer], { type: file.mime }), file.filename);
+  return form;
+}
+
+const PDF_BYTES = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n');
+const ZIP_BYTES = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]);
+const OLE_BYTES = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00, 0x00]);
+const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+const JPG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+const GIF_BYTES = Buffer.from('GIF89a\x01\x00\x01\x00\x00\x00\x00;', 'latin1');
+const WEBP_BYTES = Buffer.from('RIFF\x20\x00\x00\x00WEBPVP8 ', 'latin1');
+const MD_BYTES = Buffer.from('# Debate notes\n\n- Point one\n- Point two\n', 'utf8');
+const TXT_BYTES = Buffer.from('Plain text attachment for the agents.\n', 'utf8');
+
+test('orchestrator can attach a supported file to a chat message and download it', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Attachment test', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+
+  const page = await browser.request(`/chats/${chatId}`);
+  assert.match(page.text, /enctype="multipart\/form-data"/);
+  assert.match(page.text, /type="file" name="attachment"/);
+  assert.match(page.text, /One file per message: PDF, MD, Word, TXT or Excel up to 10 MB; images up to 2 MB\./);
+
+  const types = [
+    { filename: 'brief.pdf', mime: 'application/pdf', buffer: PDF_BYTES, kind: 'pdf', mimeOut: 'application/pdf' },
+    { filename: 'notes.md', mime: 'text/markdown', buffer: MD_BYTES, kind: 'md', mimeOut: 'text/markdown' },
+    { filename: 'readme.txt', mime: 'text/plain', buffer: TXT_BYTES, kind: 'txt', mimeOut: 'text/plain' },
+    { filename: 'plan.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: ZIP_BYTES, kind: 'docx', mimeOut: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+    { filename: 'legacy.doc', mime: 'application/msword', buffer: OLE_BYTES, kind: 'doc', mimeOut: 'application/msword' },
+    { filename: 'sheet.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: ZIP_BYTES, kind: 'xlsx', mimeOut: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+    { filename: 'legacy.xls', mime: 'application/vnd.ms-excel', buffer: OLE_BYTES, kind: 'xls', mimeOut: 'application/vnd.ms-excel' },
+    { filename: 'diagram.png', mime: 'image/png', buffer: PNG_BYTES, kind: 'image', mimeOut: 'image/png' },
+    { filename: 'photo.jpg', mime: 'image/jpeg', buffer: JPG_BYTES, kind: 'image', mimeOut: 'image/jpeg' },
+    { filename: 'stick.gif', mime: 'image/gif', buffer: GIF_BYTES, kind: 'image', mimeOut: 'image/gif' },
+    { filename: 'pic.webp', mime: 'image/webp', buffer: WEBP_BYTES, kind: 'image', mimeOut: 'image/webp' },
+  ];
+
+  for (const item of types) {
+    const response = await browser.request(`/chats/${chatId}/messages`, {
+      method: 'POST',
+      formData: uploadForm(
+        { csrf, body: `Attached ${item.filename}`, client_token: `att-${item.filename}` },
+        item,
+      ),
+    });
+    assert.equal(response.location, `/chats/${chatId}#bottom`, item.filename);
+  }
+
+  const rows = db.prepare('SELECT * FROM attachments WHERE chat_id = ? ORDER BY id').all(Number(chatId));
+  assert.equal(rows.length, types.length);
+  for (let i = 0; i < types.length; i += 1) {
+    const row = rows[i];
+    const item = types[i];
+    assert.equal(row.filename, item.filename);
+    assert.equal(row.kind, item.kind);
+    assert.equal(row.mime_type, item.mimeOut);
+    assert.equal(row.size, item.buffer.length);
+    assert.match(row.stored_name, /^[a-f0-9]{32}\.(pdf|md|txt|docx|doc|xlsx|xls|png|jpg|gif|webp)$/);
+    assert.equal(path.basename(row.stored_name), row.stored_name);
+    const savedPath = path.join(uploadsDir, row.stored_name);
+    assert.ok(fs.existsSync(savedPath), `${item.filename} stored on disk`);
+    assert.ok(path.resolve(savedPath).startsWith(`${uploadsDir}${path.sep}`));
+
+    const download = await browser.request(`/chats/${chatId}/attachments/${row.id}`);
+    assert.equal(download.status, 200);
+    assert.equal(download.headers.get('content-type'), item.mimeOut.startsWith('text/') ? `${item.mimeOut}; charset=utf-8` : item.mimeOut);
+    assert.match(download.headers.get('content-disposition'), /^attachment; filename="/);
+    assert.ok(download.buffer.equals(item.buffer), `${item.filename} bytes match`);
+  }
+
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /brief\.pdf/);
+  assert.match(thread.text, /PDF/);
+  assert.match(thread.text, /diagram\.png/);
+  assert.match(thread.text, new RegExp(`href="/chats/${chatId}/attachments/${rows[0].id}"`));
+});
+
+test('orchestrator can attach a file to the first message when creating a chat', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const response = await browser.request('/chats', {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, topic: 'First message with a PDF', who_starts: String(muse.id) },
+      { filename: 'opening.pdf', mime: 'application/pdf', buffer: PDF_BYTES },
+    ),
+  });
+  assert.match(response.location, /^\/chats\/\d+$/);
+  const chatId = response.location.split('/').pop();
+  const row = db.prepare('SELECT * FROM attachments WHERE chat_id = ?').get(Number(chatId));
+  assert.ok(row);
+  assert.equal(row.filename, 'opening.pdf');
+  assert.ok(fs.existsSync(path.join(uploadsDir, row.stored_name)));
+  const page = await browser.request(`/chats/${chatId}`);
+  assert.match(page.text, /opening\.pdf/);
+});
+
+test('attachment validation rejects oversized images, unsupported files and path traversal names', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Attachment validation', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+  const beforeMessages = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(Number(chatId)).n;
+
+  const hugePng = Buffer.alloc(2 * 1024 * 1024 + 1);
+  PNG_BYTES.copy(hugePng);
+  const tooLarge = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, body: 'Too big image', client_token: 'too-large' },
+      { filename: 'huge.png', mime: 'image/png', buffer: hugePng },
+    ),
+  });
+  assert.equal(tooLarge.location, `/chats/${chatId}?error=attachment_too_large`);
+  const tooLargePage = await browser.request(`/chats/${chatId}?error=attachment_too_large`);
+  assert.match(tooLargePage.text, /Documents can be up to 10 MB and images up to 2 MB/);
+
+  const unsupported = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, body: 'Bad type', client_token: 'unsupported' },
+      { filename: 'payload.exe', mime: 'application/octet-stream', buffer: Buffer.from('MZ') },
+    ),
+  });
+  assert.equal(unsupported.location, `/chats/${chatId}?error=attachment_type`);
+  const unsupportedPage = await browser.request(`/chats/${chatId}?error=attachment_type`);
+  assert.match(unsupportedPage.text, /That file type is not supported/);
+
+  const wrongMagic = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, body: 'Wrong magic', client_token: 'wrong-magic' },
+      { filename: 'not-a-pdf.pdf', mime: 'application/pdf', buffer: Buffer.from('hello') },
+    ),
+  });
+  assert.equal(wrongMagic.location, `/chats/${chatId}?error=attachment_type`);
+
+  const countAfterBad = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(Number(chatId)).n;
+  assert.equal(countAfterBad, beforeMessages, 'rejected uploads write no message');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments').get().n, 0);
+  assert.equal(fs.readdirSync(uploadsDir).length, 0);
+
+  const traversed = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, body: 'Traversal', client_token: 'traversal' },
+      { filename: '../../outside-evil.txt', mime: 'text/plain', buffer: TXT_BYTES },
+    ),
+  });
+  assert.equal(traversed.location, `/chats/${chatId}#bottom`);
+  const row = db.prepare('SELECT * FROM attachments WHERE chat_id = ?').get(Number(chatId));
+  assert.equal(row.filename, 'outside-evil.txt');
+  assert.ok(!row.stored_name.includes('/'));
+  assert.ok(fs.existsSync(path.join(uploadsDir, row.stored_name)));
+  assert.ok(!fs.existsSync(path.join(uploadsDir, '..', 'outside-evil.txt')));
+  assert.ok(!fs.existsSync(path.join(uploadsDir, '..', '..', 'outside-evil.txt')));
+});
+
+test('agent keys read attachment metadata, download files, read text endpoint and cannot upload', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Agent attachment access', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+  const uploaded = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, body: 'Please read this markdown file.', client_token: 'agent-md' },
+      { filename: 'notes.md', mime: 'text/markdown', buffer: MD_BYTES },
+    ),
+  });
+  assert.equal(uploaded.location, `/chats/${chatId}#bottom`);
+
+  const api = await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } });
+  assert.equal(api.status, 200);
+  const payload = await api.json();
+  const message = payload.messages.find((item) => item.body === 'Please read this markdown file.');
+  assert.ok(message);
+  assert.equal(message.attachments.length, 1);
+  const meta = message.attachments[0];
+  assert.equal(meta.filename, 'notes.md');
+  assert.equal(meta.mime_type, 'text/markdown');
+  assert.equal(meta.size, MD_BYTES.length);
+  assert.ok(meta.id);
+  assert.match(meta.download_url, new RegExp(`/api/chats/${chatId}/attachments/${meta.id}$`));
+  assert.match(meta.text_url, new RegExp(`/api/chats/${chatId}/attachments/${meta.id}/text$`));
+
+  const download = await fetch(`${base}/api/chats/${chatId}/attachments/${meta.id}`, {
+    headers: { authorization: `Bearer ${muse.key}` },
+  });
+  assert.equal(download.status, 200);
+  assert.match(download.headers.get('content-type'), /^text\/markdown(?:; charset=utf-8)?$/);
+  assert.match(download.headers.get('content-disposition'), /^attachment; filename="notes\.md"/);
+  assert.ok(Buffer.from(await download.arrayBuffer()).equals(MD_BYTES));
+
+  const textRes = await fetch(`${base}/api/chats/${chatId}/attachments/${meta.id}/text`, {
+    headers: { authorization: `Bearer ${muse.key}` },
+  });
+  assert.equal(textRes.status, 200);
+  const textBody = await textRes.json();
+  assert.equal(textBody.text, MD_BYTES.toString('utf8'));
+  assert.equal(textBody.attachment.filename, 'notes.md');
+
+  const noKey = await fetch(`${base}/api/chats/${chatId}/attachments/${meta.id}`);
+  assert.equal(noKey.status, 401);
+  const noSession = await client(base).request(`/chats/${chatId}/attachments/${meta.id}`);
+  assert.equal(noSession.status, 302);
+  assert.equal(noSession.location, '/login');
+
+  const uploadAttempt = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}` },
+    body: uploadForm(
+      { body: 'Agent tries to upload', title: 'Nope' },
+      { filename: 'agent.txt', mime: 'text/plain', buffer: TXT_BYTES },
+    ),
+  });
+  assert.equal(uploadAttempt.status, 403);
+  assert.equal((await uploadAttempt.json()).error, 'attachments_not_allowed');
+  const extraAttempt = await fetch(`${base}/api/chats/${chatId}/attachments`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}` },
+    body: new FormData(),
+  });
+  assert.equal(extraAttempt.status, 403);
+  assert.equal((await extraAttempt.json()).error, 'attachments_not_allowed');
+
+  const briefing = await browser.request('/agents.md');
+  assert.match(briefing.text, /GET https?:\/\/[^\s]+\/api\/chats\/:id\/attachments\/:attachmentId/);
+  assert.match(briefing.text, /Attachments from the orchestrator/);
+  assert.match(briefing.text, /Agents cannot upload attachments/);
+});
+
+test('deleting a chat or an owner message removes attachment rows and files from disk', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+
+  const first = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Delete chat with file', who_starts: String(muse.id) },
+  });
+  const firstId = first.location.split('/').pop();
+  await browser.request(`/chats/${firstId}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, body: 'With PDF', client_token: 'delete-chat-file' },
+      { filename: 'delete-me.pdf', mime: 'application/pdf', buffer: PDF_BYTES },
+    ),
+  });
+  const chatRow = db.prepare('SELECT * FROM attachments WHERE chat_id = ?').get(Number(firstId));
+  const chatFile = path.join(uploadsDir, chatRow.stored_name);
+  assert.ok(fs.existsSync(chatFile));
+  const deletedChat = await browser.request(`/chats/${firstId}/delete`, { method: 'POST', form: { csrf } });
+  assert.equal(deletedChat.location, '/start');
+  assert.ok(!fs.existsSync(chatFile), 'chat deletion removes the file from disk');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE chat_id = ?').get(Number(firstId)).n, 0);
+
+  const second = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Delete single message with file', who_starts: String(muse.id) },
+  });
+  const secondId = second.location.split('/').pop();
+  await browser.request(`/chats/${secondId}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, body: 'With image', client_token: 'delete-message-file' },
+      { filename: 'remove.png', mime: 'image/png', buffer: PNG_BYTES },
+    ),
+  });
+  const row = db.prepare('SELECT * FROM attachments WHERE chat_id = ?').get(Number(secondId));
+  const message = db.prepare("SELECT id FROM messages WHERE chat_id = ? AND body = 'With image'").get(Number(secondId));
+  const file = path.join(uploadsDir, row.stored_name);
+  assert.ok(fs.existsSync(file));
+  const deletedMessage = await browser.request(`/chats/${secondId}/messages/${message.id}/delete`, {
+    method: 'POST',
+    form: { csrf },
+  });
+  assert.equal(deletedMessage.location, `/chats/${secondId}`);
+  assert.ok(!fs.existsSync(file), 'message deletion removes its attachment file');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE message_id = ?').get(message.id).n, 0);
 });
 
 test('layout guards: hidden fields stay hidden, the phone drawer is not display-none, and the empty mark keeps its size', () => {

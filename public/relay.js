@@ -81,6 +81,22 @@
     });
   }
 
+  function setupAttachmentInputs() {
+    document.querySelectorAll('.attach-toggle').forEach(function (label) {
+      var input = label.querySelector('.attach-input');
+      var text = label.querySelector('[data-attach-label]');
+      if (!input || !text) return;
+      var base = text.textContent || 'Attach';
+      function sync() {
+        var file = input.files && input.files[0];
+        text.textContent = file ? file.name : base;
+        label.classList.toggle('has-file', Boolean(file));
+      }
+      input.addEventListener('change', sync);
+      sync();
+    });
+  }
+
   var activeChatTab = 'private';
 
   function setupChatTabs() {
@@ -826,6 +842,7 @@
     setupChatRename();
     setupFocus();
     setupSearchLanding();
+    setupAttachmentInputs();
     syncShareSheet();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
   }
@@ -975,9 +992,11 @@
   async function submitFormAjax(form, url, submitter) {
     var method = String(form.getAttribute('method') || 'GET').toUpperCase();
     var headers = { Accept: 'text/html', 'X-Relay-Client': CLIENT_ID };
+    var multipart = String(form.getAttribute('enctype') || '').toLowerCase() === 'multipart/form-data';
     var body = null;
-    if (method !== 'GET') body = new URLSearchParams(new FormData(form));
+    if (method !== 'GET') body = multipart ? new FormData(form) : new URLSearchParams(new FormData(form));
     lockFormForSubmit(form);
+    var savedDraft = form._relayDraftValue;
     liveState.loading = true;
     try {
       var response = await fetch(url.href, {
@@ -995,7 +1014,15 @@
         return;
       }
       var scrollBottom = /\/(messages|paste)$/.test(url.pathname) || url.pathname === '/chats';
+      var failed = Boolean(finalUrl.search && /[?&]error=/.test(finalUrl.search));
       swapPage(doc, finalUrl, { history: 'push', preserveScroll: false, scrollBottom: scrollBottom });
+      if (failed && savedDraft !== undefined) {
+        var field = document.querySelector('.composer-row .composer-input');
+        if (field) {
+          field.value = savedDraft;
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      }
     } catch (error) {
       restoreFormSubmit(form);
       if (submitter) submitter.disabled = false;
@@ -1067,6 +1094,10 @@
       if (openDetails[i].getClientRects().length > 0) return false;
     }
     if (shareSheetOpen) return false;
+    var fileInputs = document.querySelectorAll('.attach-input');
+    for (var f = 0; f < fileInputs.length; f += 1) {
+      if (fileInputs[f].files && fileInputs[f].files.length > 0) return false;
+    }
     return true;
   }
 

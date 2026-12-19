@@ -1,5 +1,7 @@
 'use strict';
 
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const pkg = require('./package.json');
 const express = require('express');
@@ -20,6 +22,12 @@ const {
 const { activeKeys, nextKeyId, resolveTurn } = require('./turn');
 const { agentLine, agentsMarkdown, appPage, authPage, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, keysPane, threadPane, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText } = require('./views');
 const { esc } = require('./render');
+const {
+  MAX_UPLOAD_BYTES,
+  validateAttachment,
+  contentDisposition,
+  readMultipart,
+} = require('./attachments');
 
 const SESSION_COOKIE = 'relay_session';
 const TITLE_MAX = 80;
@@ -112,6 +120,129 @@ function createApp(options = {}) {
 
   const db = openDatabase(dbPath);
   const store = createStore(db);
+  const uploadsDir = path.resolve(
+    options.uploadsDir ??
+      process.env.RELAY_UPLOADS_DIR ??
+      (dbPath === ':memory:'
+        ? fs.mkdtempSync(path.join(os.tmpdir(), 'relay-uploads-'))
+        : path.join(path.dirname(path.resolve(dbPath)), 'uploads')),
+  );
+  fs.mkdirSync(uploadsDir, { recursive: true });
+
+  function attachmentPath(storedName) {
+    const name = path.basename(String(storedName || ''));
+    const full = path.resolve(uploadsDir, name);
+    if (!full.startsWith(`${uploadsDir}${path.sep}`)) throw new Error('invalid attachment path');
+    return full;
+  }
+
+  function saveAttachmentFile(validated) {
+    const full = attachmentPath(validated.storedName);
+    fs.writeFileSync(full, validated.buffer, { flag: 'wx', mode: 0o600 });
+    return full;
+  }
+
+  function removeAttachmentFile(storedName) {
+    try {
+      fs.unlinkSync(attachmentPath(storedName));
+    } catch (error) {
+      if (error.code !== 'ENOENT') console.error('relay: could not remove attachment:', error.message);
+    }
+  }
+
+  function removeAttachmentFiles(names) {
+    for (const name of names || []) removeAttachmentFile(name);
+  }
+
+  function attachmentFileExists(attachment) {
+    try {
+      fs.accessSync(attachmentPath(attachment.stored_name));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function sendAttachment(res, attachment) {
+    if (!attachmentFileExists(attachment)) return false;
+    const data = fs.readFileSync(attachmentPath(attachment.stored_name));
+    res.set({
+      'Content-Type': attachment.mime_type,
+      'Content-Disposition': contentDisposition(attachment.filename),
+      'Content-Length': String(data.length),
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(data);
+    return true;
+  }
+
+  function messagesWithAttachments(chatId) {
+    const messages = store.listMessages(chatId);
+    const attachments = store.listAttachmentsByChat(chatId);
+    if (!attachments.length) return messages.map((message) => ({ ...message, attachments: [] }));
+    const byMessage = new Map();
+    for (const attachment of attachments) {
+      if (!byMessage.has(attachment.message_id)) byMessage.set(attachment.message_id, []);
+      byMessage.get(attachment.message_id).push(attachment);
+    }
+    return messages.map((message) => ({ ...message, attachments: byMessage.get(message.id) || [] }));
+  }
+
+  function apiAttachment(attachment, chatId, base) {
+    const item = {
+      id: attachment.id,
+      filename: attachment.filename,
+      mime_type: attachment.mime_type,
+      size: attachment.size,
+      kind: attachment.kind,
+      download_url: `${base}/api/chats/${chatId}/attachments/${attachment.id}`,
+    };
+    if (attachment.kind === 'md' || attachment.kind === 'txt') {
+      item.text_url = `${base}/api/chats/${chatId}/attachments/${attachment.id}/text`;
+    }
+    return item;
+  }
+
+  function uploadedAttachment(req) {
+    const files = (Array.isArray(req.files) ? req.files : []).filter(
+      (file) => String(file.filename || '').trim() !== '',
+    );
+    if (files.length > 1) return { error: 'attachment_multiple' };
+    if (files.length === 0) return { file: null };
+    try {
+      return { file: validateAttachment(files[0]) };
+    } catch (error) {
+      return { error: error.code || 'attachment_invalid' };
+    }
+  }
+
+  function multipartUpload(req, res, next) {
+    if (!/^multipart\/form-data/i.test(String(req.headers['content-type'] || ''))) {
+      req.files = [];
+      return next();
+    }
+    readMultipart(req, MAX_UPLOAD_BYTES)
+      .then(({ fields, files }) => {
+        req.body = fields || {};
+        req.files = files || [];
+        next();
+      })
+      .catch((error) => {
+        req.uploadError = error.code || 'attachment_invalid';
+        req.body = {};
+        req.files = [];
+        next();
+      });
+  }
+
+  function checkCsrfWithUpload(req, res, next) {
+    if (req.uploadError) {
+      const target = req.params && req.params.id ? `/chats/${req.params.id}` : '/start';
+      return res.redirect(`${target}?error=${encodeURIComponent(req.uploadError)}`);
+    }
+    return checkCsrf(req, res, next);
+  }
 
   // On a public host the first-run setup page must not be open to the internet,
   // so the owner can be created from the environment at boot instead. With both
@@ -331,7 +462,7 @@ function createApp(options = {}) {
     res.send(
       sharedChatPage({
         chat: shared,
-        messages: store.listMessages(shared.id),
+        messages: messagesWithAttachments(shared.id),
         token: shared.share_token,
         baseUrl: baseUrlOf(req),
         shareNote: shareMessageText(store.getOwner()),
@@ -488,7 +619,13 @@ function createApp(options = {}) {
         activeId: -1,
         view: 'new',
         csrf: req.csrf,
-        main: newChatPane({ keys: store.listActiveKeys(), csrf: req.csrf, hasChats: chats.length > 0, openingNew: true }),
+        main: newChatPane({
+          keys: store.listActiveKeys(),
+          csrf: req.csrf,
+          hasChats: chats.length > 0,
+          openingNew: true,
+          notice: noticeFor(req.query.error),
+        }),
       }),
     );
   });
@@ -497,24 +634,48 @@ function createApp(options = {}) {
   // render on a phone. It goes where the app now starts rather than to a blank pane.
   app.get('/chats', requireOwner, (req, res) => res.redirect('/start'));
 
-  app.post('/chats', requireOwner, checkCsrf, (req, res) => {
+  app.post('/chats', requireOwner, multipartUpload, checkCsrfWithUpload, (req, res) => {
     const topic = cleanBody(req.body.topic);
-    if (!topic) return res.redirect('/chats');
+    if (!topic) return res.redirect('/start?error=empty_body');
+    const uploaded = uploadedAttachment(req);
+    if (uploaded.error) return res.redirect(`/start?error=${uploaded.error}`);
+    const file = uploaded.file;
     const keys = store.listActiveKeys();
     const wanted = Number(req.body.who_starts);
     const start = keys.find((key) => key.id === wanted) || keys[0] || null;
-    const chatId = store.tx(() => {
-      const id = store.createChat({ title: titleFromTopic(topic), turnKeyId: start ? start.id : null });
-      store.insertMessage({
-        chatId: id,
-        authorKind: 'owner',
-        authorKeyId: null,
-        authorName: req.owner.display_name,
-        body: topic,
-        via: 'web',
-      });
-      return id;
-    })();
+    let savedName = null;
+    let chatId;
+    try {
+      chatId = store.tx(() => {
+        const id = store.createChat({ title: titleFromTopic(topic), turnKeyId: start ? start.id : null });
+        const message = store.insertMessage({
+          chatId: id,
+          authorKind: 'owner',
+          authorKeyId: null,
+          authorName: req.owner.display_name,
+          body: topic,
+          via: 'web',
+        });
+        if (file) {
+          savedName = file.storedName;
+          saveAttachmentFile(file);
+          store.insertAttachment({
+            chatId: id,
+            messageId: message.id,
+            filename: file.filename,
+            storedName: file.storedName,
+            mimeType: file.mimeType,
+            size: file.size,
+            kind: file.kind,
+          });
+        }
+        return id;
+      })();
+    } catch (error) {
+      if (savedName) removeAttachmentFile(savedName);
+      console.error('relay: could not create chat with attachment:', error.message);
+      return res.redirect('/start?error=attachment_invalid');
+    }
     publish('chat', chatId, originOf(req));
     res.redirect(`/chats/${chatId}`);
   });
@@ -536,7 +697,7 @@ function createApp(options = {}) {
         csrf: req.csrf,
         main: threadPane({
           chat,
-          messages: store.listMessages(chat.id),
+          messages: messagesWithAttachments(chat.id),
           keys,
           turn: resolveTurn(chat, keys),
           ownerName: req.owner.display_name,
@@ -552,30 +713,54 @@ function createApp(options = {}) {
     );
   });
 
-  app.post('/chats/:id/messages', requireOwner, checkCsrf, (req, res) => {
+  app.post('/chats/:id/messages', requireOwner, multipartUpload, checkCsrfWithUpload, (req, res) => {
     const chatId = Number(req.params.id);
     const body = cleanBody(req.body.body);
     const clientToken = String(req.body.client_token || '').trim().slice(0, 120) || null;
-    const result = store.tx(() => {
-      const chat = store.getChat(chatId);
-      if (!chat) return { status: 404, error: 'chat_not_found' };
-      if (chat.status !== 'open') return { status: 409, error: 'chat_closed' };
-      if (!body) return { status: 400, error: 'empty_body' };
-      if (clientToken && store.getMessageByClientToken(chatId, clientToken)) {
-        return { status: 201, duplicate: true };
-      }
-      store.insertMessage({
-        chatId,
-        authorKind: 'owner',
-        authorKeyId: null,
-        authorName: req.owner.display_name,
-        body,
-        via: 'web',
-        clientToken,
-      });
-      store.touchChat(chatId);
-      return { status: 201 };
-    })();
+    const uploaded = uploadedAttachment(req);
+    if (uploaded.error) return res.redirect(`/chats/${chatId}?error=${uploaded.error}`);
+    const file = uploaded.file;
+    let savedName = null;
+    let result;
+    try {
+      result = store.tx(() => {
+        const chat = store.getChat(chatId);
+        if (!chat) return { status: 404, error: 'chat_not_found' };
+        if (chat.status !== 'open') return { status: 409, error: 'chat_closed' };
+        if (!body) return { status: 400, error: 'empty_body' };
+        if (clientToken && store.getMessageByClientToken(chatId, clientToken)) {
+          return { status: 201, duplicate: true };
+        }
+        const message = store.insertMessage({
+          chatId,
+          authorKind: 'owner',
+          authorKeyId: null,
+          authorName: req.owner.display_name,
+          body,
+          via: 'web',
+          clientToken,
+        });
+        if (file) {
+          savedName = file.storedName;
+          saveAttachmentFile(file);
+          store.insertAttachment({
+            chatId,
+            messageId: message.id,
+            filename: file.filename,
+            storedName: file.storedName,
+            mimeType: file.mimeType,
+            size: file.size,
+            kind: file.kind,
+          });
+        }
+        store.touchChat(chatId);
+        return { status: 201 };
+      })();
+    } catch (error) {
+      if (savedName) removeAttachmentFile(savedName);
+      console.error('relay: could not save message attachment:', error.message);
+      return res.redirect(`/chats/${chatId}?error=attachment_invalid`);
+    }
     if (result.status === 201) {
       if (!result.duplicate) publish('chat', chatId, originOf(req));
       return res.redirect(`/chats/${chatId}#bottom`);
@@ -583,13 +768,31 @@ function createApp(options = {}) {
     res.redirect(`/chats/${chatId}?error=${result.error}`);
   });
 
+  app.get('/chats/:id/attachments/:attachmentId', requireOwner, (req, res) => {
+    const chatId = Number(req.params.id);
+    const attachment = store.getAttachment(chatId, Number(req.params.attachmentId));
+    if (!attachment || !sendAttachment(res, attachment)) {
+      return res.status(404).send(
+        errorPage({
+          status: '404',
+          title: 'Not found',
+          message: 'That attachment is not available.',
+          backHref: `/chats/${chatId}`,
+          backLabel: 'Back to chat',
+        }),
+      );
+    }
+  });
+
   app.post('/chats/:id/messages/:messageId/delete', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
     const messageId = Number(req.params.messageId);
     const chat = store.getChat(chatId);
     if (!chat) return res.redirect('/start');
+    const files = store.listMessageAttachments(chatId, messageId).map((attachment) => attachment.stored_name);
     const deleted = store.deleteOwnerMessage(chatId, messageId);
     if (!deleted) return res.redirect(`/chats/${chatId}?error=message_not_found`);
+    removeAttachmentFiles(files);
     publish('chat', chatId, originOf(req));
     res.redirect(`/chats/${chatId}`);
   });
@@ -696,12 +899,16 @@ function createApp(options = {}) {
   app.post('/chats/:id/delete', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
     const existed = Boolean(store.getChat(chatId));
+    const files = existed ? store.listChatAttachmentNames(chatId) : [];
     if (existed) {
       store.tx(() => {
         store.deleteChat(chatId);
       })();
     }
-    if (existed) publish('chat', chatId, originOf(req));
+    if (existed) {
+      removeAttachmentFiles(files);
+      publish('chat', chatId, originOf(req));
+    }
     res.redirect('/start');
   });
 
@@ -1016,6 +1223,7 @@ function createApp(options = {}) {
     const keys = store.listActiveKeys();
     const turn = resolveTurn(chat, keys);
     const owner = store.getOwner();
+    const base = baseUrlOf(req);
     res.json({
       chat: {
         id: chat.id,
@@ -1027,13 +1235,14 @@ function createApp(options = {}) {
         holder_revoked: Boolean(turn && turn.holder_revoked),
         your_turn: Boolean(turn && turn.key_id === req.apiKey.id),
       },
-      messages: store.listMessages(chat.id).map((message) => ({
+      messages: messagesWithAttachments(chat.id).map((message) => ({
         id: message.id,
         author: message.author_kind === 'owner' ? owner?.display_name ?? message.author_name : message.author_name,
         author_kind: message.author_kind,
         body: message.body,
         via: message.via,
         at: message.created_at,
+        attachments: (message.attachments || []).map((attachment) => apiAttachment(attachment, chat.id, base)),
       })),
     });
   });
@@ -1079,8 +1288,76 @@ function createApp(options = {}) {
     });
   });
 
+  app.get('/api/chats/:id/attachments/:attachmentId', apiAuth, (req, res) => {
+    const chatId = Number(req.params.id);
+    const attachment = store.getAttachment(chatId, Number(req.params.attachmentId));
+    if (!attachment) {
+      return res.status(404).json({
+        error: 'attachment_not_found',
+        message: 'That attachment does not exist in this chat.',
+        agents_md: `${baseUrlOf(req)}/agents.md`,
+      });
+    }
+    if (!sendAttachment(res, attachment)) {
+      return res.status(404).json({
+        error: 'attachment_missing',
+        message: 'That attachment file is not available on disk.',
+        agents_md: `${baseUrlOf(req)}/agents.md`,
+      });
+    }
+  });
+
+  app.get('/api/chats/:id/attachments/:attachmentId/text', apiAuth, (req, res) => {
+    const chatId = Number(req.params.id);
+    const attachment = store.getAttachment(chatId, Number(req.params.attachmentId));
+    if (!attachment) {
+      return res.status(404).json({
+        error: 'attachment_not_found',
+        message: 'That attachment does not exist in this chat.',
+        agents_md: `${baseUrlOf(req)}/agents.md`,
+      });
+    }
+    if (attachment.kind !== 'md' && attachment.kind !== 'txt') {
+      return res.status(415).json({
+        error: 'attachment_not_text',
+        message: 'Only Markdown (.md) and text (.txt) attachments have a text endpoint. Download this file instead.',
+        agents_md: `${baseUrlOf(req)}/agents.md`,
+      });
+    }
+    if (!attachmentFileExists(attachment)) {
+      return res.status(404).json({
+        error: 'attachment_missing',
+        message: 'That attachment file is not available on disk.',
+        agents_md: `${baseUrlOf(req)}/agents.md`,
+      });
+    }
+    const text = fs.readFileSync(attachmentPath(attachment.stored_name)).toString('utf8');
+    res.json({
+      attachment: apiAttachment(attachment, chatId, baseUrlOf(req)),
+      text,
+    });
+  });
+
+  app.post('/api/chats/:id/attachments', apiAuth, (req, res) => {
+    res.status(403).json({
+      error: 'attachments_not_allowed',
+      message: 'Only the orchestrator can attach files. Agents cannot upload attachments.',
+      agents_md: `${baseUrlOf(req)}/agents.md`,
+    });
+  });
+
   app.post('/api/chats/:id/messages', apiAuth, (req, res) => {
     const chatId = Number(req.params.id);
+    if (
+      req.is('multipart/form-data') ||
+      (req.body && ['attachment', 'attachments', 'file'].some((key) => Object.prototype.hasOwnProperty.call(req.body, key)))
+    ) {
+      return res.status(403).json({
+        error: 'attachments_not_allowed',
+        message: 'Only the orchestrator can attach files. Agents cannot upload attachments.',
+        agents_md: `${baseUrlOf(req)}/agents.md`,
+      });
+    }
     const body = cleanBody(req.body?.body);
     const result = store.tx(() => {
       const chat = store.getChat(chatId);
@@ -1224,6 +1501,16 @@ function noticeFor(code) {
       return `The chat title must be 1 to ${AGENT_TITLE_MAX} characters.`;
     case 'message_not_found':
       return 'That message could not be deleted.';
+    case 'attachment_too_large':
+      return 'That file is too large. Documents can be up to 10 MB and images up to 2 MB.';
+    case 'attachment_type':
+      return 'That file type is not supported. Attach a PDF, MD, Word, TXT, Excel, PNG, JPG, WEBP or GIF file.';
+    case 'attachment_empty':
+      return 'That file is empty.';
+    case 'attachment_multiple':
+      return 'Attach one file per message.';
+    case 'attachment_invalid':
+      return 'That file could not be uploaded. Try again.';
     case 'chat_not_found':
       return 'That chat does not exist.';
     case 'wrong_password':

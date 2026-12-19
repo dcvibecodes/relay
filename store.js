@@ -105,6 +105,20 @@ function createStore(db) {
     deleteOwnerMessage: db.prepare(
       "DELETE FROM messages WHERE id = ? AND chat_id = ? AND author_kind = 'owner'",
     ),
+    listAttachmentsByChat: db.prepare(
+      'SELECT id, chat_id, message_id, filename, stored_name, mime_type, size, kind, created_at FROM attachments WHERE chat_id = ? ORDER BY id ASC',
+    ),
+    getAttachment: db.prepare(
+      'SELECT id, chat_id, message_id, filename, stored_name, mime_type, size, kind, created_at FROM attachments WHERE id = ? AND chat_id = ?',
+    ),
+    insertAttachment: db.prepare(
+      'INSERT INTO attachments (chat_id, message_id, filename, stored_name, mime_type, size, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    ),
+    getAttachmentRow: db.prepare('SELECT * FROM attachments WHERE id = ?'),
+    listMessageAttachments: db.prepare(
+      'SELECT id, chat_id, message_id, filename, stored_name, mime_type, size, kind, created_at FROM attachments WHERE chat_id = ? AND message_id = ? ORDER BY id ASC',
+    ),
+    listChatAttachmentNames: db.prepare('SELECT stored_name FROM attachments WHERE chat_id = ?'),
   };
 
   const tx = (fn) => db.transaction(fn);
@@ -193,6 +207,23 @@ function createStore(db) {
     },
     getMessageByClientToken: (chatId, clientToken) => q.getMessageByClientToken.get(chatId, clientToken) || null,
     deleteOwnerMessage: (chatId, messageId) => q.deleteOwnerMessage.run(messageId, chatId).changes > 0,
+    listAttachmentsByChat: (chatId) => q.listAttachmentsByChat.all(chatId),
+    getAttachment: (chatId, attachmentId) => q.getAttachment.get(attachmentId, chatId) || null,
+    insertAttachment: (attachment) => {
+      const info = q.insertAttachment.run(
+        attachment.chatId,
+        attachment.messageId,
+        attachment.filename,
+        attachment.storedName,
+        attachment.mimeType,
+        attachment.size,
+        attachment.kind,
+        nowIso(),
+      );
+      return q.getAttachmentRow.get(Number(info.lastInsertRowid));
+    },
+    listMessageAttachments: (chatId, messageId) => q.listMessageAttachments.all(chatId, messageId),
+    listChatAttachmentNames: (chatId) => q.listChatAttachmentNames.all(chatId).map((row) => row.stored_name),
   };
 }
 

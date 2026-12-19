@@ -3485,3 +3485,146 @@ body.share-sheet-open {
   color: var(--text);
   font-weight: 600;
 }
+
+/* ---------- orchestrator file attachments ---------- */
+
+.attach-toggle {
+  position: relative;
+  cursor: pointer;
+}
+
+.attach-toggle:focus-within {
+  outline: 2px solid var(--text-3);
+  outline-offset: 2px;
+}
+
+.attach-toggle.has-file {
+  color: var(--text);
+}
+
+.attach-toggle [data-attach-label] {
+  display: inline-block;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attach-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.attach-note {
+  margin-top: 6px;
+  margin-bottom: 0;
+  font-size: 12px;
+}
+
+.msg-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.msg-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 7px 10px 7px 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+a.msg-attachment:hover,
+a.msg-attachment:focus-visible {
+  border-color: var(--text-3);
+  background: var(--elev);
+}
+
+.msg-attachment.is-readonly {
+  color: var(--text-2);
+}
+
+.msg-attachment-kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 38px;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.msg-attachment-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.msg-attachment-name {
+  max-width: 320px;
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.msg-attachment-meta {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.msg-attachment-action {
+  display: inline-flex;
+  margin-left: 4px;
+  color: var(--text-3);
+}
+
+.msg-attachment-action svg {
+  width: 15px;
+  height: 15px;
+}
+
+@media (max-width: 720px) {
+  .composer-row .composer-input {
+    flex: 1 1 calc(100% - 96px);
+  }
+
+  .composer-row .attach-toggle {
+    order: 3;
+    flex: 0 1 auto;
+    height: 32px;
+    padding: 0 8px;
+    margin-right: auto;
+  }
+
+  .composer-row .paste-toggle {
+    order: 3;
+    flex: 0 1 auto;
+    height: 32px;
+    padding: 0 8px;
+    margin-left: auto;
+  }
+
+  .msg-attachment-name {
+    max-width: 190px;
+  }
+}
