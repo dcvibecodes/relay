@@ -1348,7 +1348,6 @@
 
   // ---- phone drawer -------------------------------------------------------
   var drawerReturnFocus = null;
-  var suppressScreenAnimation = false;
 
   function drawerOpen() {
     var app = document.querySelector('.app');
@@ -1502,70 +1501,176 @@
       if (drawerLink && drawerOpen()) closeDrawer();
     });
 
-    // Swipe right anywhere on a phone chat: the chat slides with the finger
-    // and the list is revealed underneath, like Workspace's back gesture.
+  }
+
+  function prefersReducedMotion() {
+    return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  var SWIPE_THRESHOLD = 80;
+  var SWIPE_SNAP_DURATION = 220;
+
+  function chatMainElement() {
+    var main = document.querySelector('.app > .main');
+    return main || document.querySelector('.main');
+  }
+
+  function setupPhoneSwipe() {
     var swipe = null;
+    var suppressClickUntil = 0;
+
+    function canSwipe() {
+      if (!isPhoneViewport()) return false;
+      if (!document.body.classList.contains('view-thread')) return false;
+      if (document.body.classList.contains('view-list')) return false;
+      if (document.body.classList.contains('modal-open') || document.body.classList.contains('share-sheet-open')) return false;
+      if (document.body.classList.contains('drawer-open')) return false;
+      return true;
+    }
+
+    function resetMain(main) {
+      if (!main) return;
+      main.style.transform = '';
+      main.style.transition = '';
+      main.style.willChange = '';
+    }
+
     document.addEventListener(
       'touchstart',
       function (event) {
-        if (event.touches.length !== 1 || !isPhoneViewport()) return;
-        if (document.body.classList.contains('view-list')) return;
-        if (event.target.closest('input, textarea, select, button, a, details, .composer, .modal-backdrop')) return;
+        if (event.touches.length !== 1 || !canSwipe()) {
+          swipe = null;
+          return;
+        }
+        var target = event.target;
+        if (target && target.closest && target.closest('.modal-backdrop, .share-sheet-backdrop')) {
+          swipe = null;
+          return;
+        }
         var t = event.touches[0];
-        swipe = { x: t.clientX, y: t.clientY, active: false };
+        swipe = { x: t.clientX, y: t.clientY, dx: 0, active: false, main: chatMainElement() };
       },
       { passive: true },
     );
+
     document.addEventListener(
       'touchmove',
       function (event) {
         if (!swipe || event.touches.length !== 1) return;
+        if (!swipe.main) swipe.main = chatMainElement();
         var t = event.touches[0];
         var dx = t.clientX - swipe.x;
-        var dy = Math.abs(t.clientY - swipe.y);
+        var dy = t.clientY - swipe.y;
         if (!swipe.active) {
-          if (dx < 12 || dy > dx) {
-            if (dy > 24) swipe = null;
+          if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) {
+            swipe = null;
             return;
           }
+          if (dx < 10 || Math.abs(dx) <= Math.abs(dy) * 1.2) return;
           swipe.active = true;
-          document.body.classList.add('swipe-back');
+          if (!prefersReducedMotion()) {
+            document.body.classList.add('swipe-back');
+            if (swipe.main) swipe.main.style.willChange = 'transform';
+          }
         }
-        var main = document.querySelector('.main');
-        if (main) main.style.transform = 'translateX(' + Math.max(0, dx) + 'px)';
+        var x = Math.max(0, Math.min(window.innerWidth || 9999, dx));
+        swipe.dx = x;
+        if (!prefersReducedMotion() && swipe.main) swipe.main.style.transform = 'translateX(' + x + 'px)';
       },
       { passive: true },
     );
-    function endSwipe(event) {
+
+    function snapBack(current) {
+      var main = current.main || chatMainElement();
+      if (!main) {
+        document.body.classList.remove('swipe-back');
+        return;
+      }
+      resetMain(main);
+      if (!main.animate) {
+        document.body.classList.remove('swipe-back');
+        return;
+      }
+      var snap = main.animate(
+        [{ transform: 'translateX(' + current.dx + 'px)' }, { transform: 'none' }],
+        { duration: SWIPE_SNAP_DURATION, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      );
+      function done() {
+        snap.onfinish = null;
+        snap.oncancel = null;
+        document.body.classList.remove('swipe-back');
+        resetMain(main);
+      }
+      snap.onfinish = done;
+      snap.oncancel = done;
+    }
+
+    function completeSwipe(current) {
+      var main = current.main || chatMainElement();
+      if (!main || !main.animate) {
+        navigateTo('/start', { animateScreen: false });
+        return;
+      }
+      resetMain(main);
+      var slide = main.animate(
+        [{ transform: 'translateX(' + current.dx + 'px)' }, { transform: 'translateX(100%)' }],
+        { duration: 260, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' },
+      );
+      function done() {
+        slide.onfinish = null;
+        slide.oncancel = null;
+        navigateTo('/start', { animateScreen: false });
+      }
+      slide.onfinish = done;
+      slide.oncancel = done;
+    }
+
+    function endSwipe(event, cancelled) {
       if (!swipe) return;
-      var wasActive = swipe.active;
-      var t = event.changedTouches[0];
-      var dx = t.clientX - swipe.x;
+      var current = swipe;
       swipe = null;
-      var main = document.querySelector('.main');
-      if (main) main.style.transform = '';
-      document.body.classList.remove('swipe-back');
-      if (wasActive && dx > 80) {
-        if (main && main.animate) {
-          suppressScreenAnimation = true;
-          var slide = main.animate(
-            [{ transform: 'translateX(' + dx + 'px)' }, { transform: 'translateX(100%)' }],
-            { duration: 200, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' },
-          );
-          slide.onfinish = function () { navigateTo('/start'); };
-          slide.oncancel = function () { navigateTo('/start'); };
-        } else navigateTo('/start');
+      if (!current.active) return;
+      suppressClickUntil = Date.now() + 500;
+      if (!current.main) current.main = chatMainElement();
+      if (event && event.changedTouches && event.changedTouches[0]) {
+        var t = event.changedTouches[0];
+        current.dx = Math.max(0, Math.min(window.innerWidth || 9999, t.clientX - current.x));
+      }
+      if (!cancelled && current.dx >= SWIPE_THRESHOLD) {
+        if (prefersReducedMotion()) {
+          document.body.classList.remove('swipe-back');
+          resetMain(current.main);
+          navigateTo('/start', { animateScreen: false });
+        } else {
+          completeSwipe(current);
+        }
+      } else if (prefersReducedMotion()) {
+        document.body.classList.remove('swipe-back');
+        resetMain(current.main);
+      } else {
+        snapBack(current);
       }
     }
-    document.addEventListener('touchend', endSwipe, { passive: true });
-    document.addEventListener('touchcancel', endSwipe, { passive: true });
+
+    document.addEventListener('touchend', function (event) { endSwipe(event, false); }, { passive: true });
+    document.addEventListener('touchcancel', function (event) { endSwipe(event, true); }, { passive: true });
+    document.addEventListener(
+      'click',
+      function (event) {
+        if (Date.now() >= suppressClickUntil) return;
+        event.preventDefault();
+        event.stopPropagation();
+      },
+      true,
+    );
   }
 
   // ---- layered navigation, live refresh ----------------------------------
 
-  function navigateTo(url) {
+  function navigateTo(url, opts) {
     var target = new URL(url, location.href);
-    loadWithStatus(target.href, { history: 'push' }).catch(function () {
+    var options = Object.assign({ history: 'push' }, opts || {});
+    loadWithStatus(target.href, options).catch(function () {
       window.location.href = target.href;
     });
   }
@@ -2014,6 +2119,7 @@
   }
 
   function swapPage(doc, finalUrl, opts) {
+    finishNavAnimation();
     var oldApp = document.querySelector('.app');
     var newApp = doc.querySelector('.app');
     if (!oldApp || !newApp) {
@@ -2078,6 +2184,114 @@
     updateHistory(finalUrl, opts.history);
   }
 
+  var activeNavSnapshot = null;
+
+  function finishNavAnimation() {
+    if (!activeNavSnapshot) return;
+    var snapshot = activeNavSnapshot;
+    activeNavSnapshot = null;
+    if (snapshot.getAnimations) {
+      snapshot.getAnimations().forEach(function (animation) {
+        animation.cancel();
+      });
+    }
+    snapshot.remove();
+    document.body.classList.remove('nav-animating');
+    var main = document.querySelector('.app > .main') || document.querySelector('.main');
+    if (main) {
+      if (main.getAnimations) {
+        main.getAnimations().forEach(function (animation) {
+          animation.cancel();
+        });
+      }
+      main.classList.remove('nav-incoming');
+      main.style.transform = '';
+    }
+  }
+
+  function screenSnapshot(selector, zIndex) {
+    var source = document.querySelector(selector);
+    if (!source) return null;
+    var clone = source.cloneNode(true);
+    clone.querySelectorAll('[id]').forEach(function (node) {
+      node.removeAttribute('id');
+    });
+    clone.classList.add('nav-snapshot');
+    clone.removeAttribute('hidden');
+    clone.removeAttribute('inert');
+    clone.inert = true;
+    clone.setAttribute('aria-hidden', 'true');
+    clone.style.display = 'flex';
+    clone.style.zIndex = String(zIndex);
+    var scrolls = { lists: [], sidebar: 0, thread: 0, pane: 0 };
+    if (selector === '.sidebar') {
+      var sourceLists = source.querySelectorAll('.chat-list');
+      for (var i = 0; i < sourceLists.length; i += 1) scrolls.lists.push(sourceLists[i].scrollTop);
+      scrolls.sidebar = source.scrollTop;
+    } else {
+      var sourceThread = source.querySelector('.thread');
+      if (sourceThread) scrolls.thread = sourceThread.scrollTop;
+      var sourcePane = source.querySelector('.pane-scroll');
+      if (sourcePane) scrolls.pane = sourcePane.scrollTop;
+    }
+    clone._relaySnapshotScrolls = scrolls;
+    return clone;
+  }
+
+  function mountScreenSnapshot(snapshot) {
+    if (!snapshot || snapshot.isConnected) return;
+    document.body.append(snapshot);
+    var scrolls = snapshot._relaySnapshotScrolls;
+    if (!scrolls) return;
+    if (snapshot.classList.contains('sidebar')) {
+      var cloneLists = snapshot.querySelectorAll('.chat-list');
+      for (var i = 0; i < cloneLists.length && i < scrolls.lists.length; i += 1) {
+        cloneLists[i].scrollTop = scrolls.lists[i];
+      }
+      snapshot.scrollTop = scrolls.sidebar;
+    } else {
+      var cloneThread = snapshot.querySelector('.thread');
+      if (cloneThread) cloneThread.scrollTop = scrolls.thread;
+      var clonePane = snapshot.querySelector('.pane-scroll');
+      if (clonePane) clonePane.scrollTop = scrolls.pane;
+    }
+  }
+
+  function animateScreenTransition(push, snapshot) {
+    var duration = 260;
+    var easing = push
+      ? 'cubic-bezier(0.22, 1, 0.36, 1)'
+      : 'cubic-bezier(0.4, 0, 0.2, 1)';
+    document.body.classList.add('nav-animating');
+    activeNavSnapshot = snapshot;
+    var animation;
+    if (push) {
+      var main = document.querySelector('.app > .main') || document.querySelector('.main');
+      if (!main || !main.animate) {
+        finishNavAnimation();
+        return;
+      }
+      main.classList.add('nav-incoming');
+      animation = main.animate(
+        [{ transform: 'translateX(100%)' }, { transform: 'none' }],
+        { duration: duration, easing: easing },
+      );
+    } else if (snapshot && snapshot.animate) {
+      animation = snapshot.animate(
+        [{ transform: 'none' }, { transform: 'translateX(100%)' }],
+        { duration: duration, easing: easing },
+      );
+    } else {
+      finishNavAnimation();
+      return;
+    }
+    var finish = function () {
+      finishNavAnimation();
+    };
+    animation.onfinish = finish;
+    animation.oncancel = finish;
+  }
+
   async function loadPage(url, opts = {}) {
     var target = new URL(url, location.href);
     var response = await fetch(target.href, {
@@ -2095,40 +2309,29 @@
       window.location.href = finalUrl.href;
       return;
     }
+    var fromList = document.body.classList.contains('view-list');
+    var toList = doc.body.classList.contains('view-list');
+    var animate = Boolean(opts.animateScreen) && isPhoneViewport() && !prefersReducedMotion();
+    var push = animate && fromList && !toList;
+    var pop = animate && !fromList && toList;
+    var snapshot = null;
+    if (push) snapshot = screenSnapshot('.sidebar', 20);
+    else if (pop) snapshot = screenSnapshot('.main', 35);
     swapPage(doc, finalUrl, opts || {});
+    if (snapshot) {
+      mountScreenSnapshot(snapshot);
+      animateScreenTransition(push, snapshot);
+    }
   }
 
   async function loadWithStatus(url, opts = {}) {
+    finishNavAnimation();
     liveState.loading = true;
-    var fromPath = location.pathname;
+    var animateScreen = opts.animateScreen !== false;
     try {
-      await loadPage(url, opts);
-      animateScreenIn(fromPath, location.pathname);
+      await loadPage(url, Object.assign({}, opts, { animateScreen: animateScreen }));
     } finally {
       finishLoading();
-    }
-  }
-
-  // Workspace-style screen slide on phones: list comes in from the left,
-  // a chat opened from the list comes in from the right. 260ms, same easing.
-  function animateScreenIn(fromPath, toPath) {
-    if (suppressScreenAnimation) { suppressScreenAnimation = false; return; }
-    if (!isPhoneViewport() || fromPath === toPath) return;
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var el = null;
-    var from = null;
-    if (toPath === '/start' && fromPath !== '/start') {
-      el = document.querySelector('.sidebar');
-      from = 'translateX(-100%)';
-    } else if (fromPath === '/start' && toPath !== '/start') {
-      el = document.querySelector('.main');
-      from = 'translateX(100%)';
-    }
-    if (el && el.animate) {
-      el.animate([{ transform: from }, { transform: 'none' }], {
-        duration: 260,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-      });
     }
   }
 
@@ -2384,6 +2587,7 @@
 
   function liveRefreshSafe() {
     if (!livePath()) return false;
+    if (document.body.classList.contains('nav-animating')) return false;
     var active = document.activeElement;
     if (active && active.closest && active.closest('.app')) {
       if (typingInField(active) && !active.closest('.composer-row') && !active.closest('.paste-form')) return false;
@@ -2784,6 +2988,7 @@
     setupShortcuts();
     setupShareSheet();
     setupDrawer();
+    setupPhoneSwipe();
     setupNavigation();
     window.setInterval(syncPresence, 15000);
     document.addEventListener('click', function (event) {

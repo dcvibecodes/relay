@@ -4938,23 +4938,132 @@ test('phone chat list header carries the app menu for Settings', async (t) => {
   assert.match(css, /body\.view-list \.list-menu \{ display: inline-flex; \}/);
 });
 
-test('swipe right anywhere on a phone chat reveals the list', () => {
+test('phone list-to-chat push keeps the list snapshot underneath while the chat slides in', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const list = await browser.request('/start');
+  assert.match(list.text, /<body class="[^"]*view-list/);
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Push animation room', who_starts: String(muse.id) },
+  });
+  const thread = await browser.request(created.location);
+  assert.match(thread.text, /<body class="[^"]*view-thread/);
+  assert.match(thread.text, /class="icon-btn only-mobile" href="\/start" aria-label="Back to chats"/);
+
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  assert.match(js, /classList\.add\('swipe-back'\)/);
-  assert.match(js, /wasActive && dx > 80\) \{/);
+  assert.match(js, /function screenSnapshot\(selector, zIndex\)/);
+  assert.match(js, /clone\.classList\.add\('nav-snapshot'\)/);
+  assert.match(js, /clone\.querySelectorAll\('\[id\]'\)\.forEach/);
+  assert.match(js, /clone\.inert = true/);
+  assert.match(js, /clone\.setAttribute\('aria-hidden', 'true'\)/);
+  assert.match(js, /clone\.style\.display = 'flex'/);
+  assert.match(js, /clone\.style\.zIndex = String\(zIndex\)/);
+  assert.match(js, /var fromList = document\.body\.classList\.contains\('view-list'\);/);
+  assert.match(js, /var toList = doc\.body\.classList\.contains\('view-list'\);/);
+  assert.match(js, /var push = animate && fromList && !toList;/);
+  assert.match(js, /if \(push\) snapshot = screenSnapshot\('\.sidebar', 20\);/);
+  assert.match(js, /swapPage\(doc, finalUrl, opts \|\| \{\}\);\s*if \(snapshot\) \{\s*mountScreenSnapshot\(snapshot\);\s*animateScreenTransition\(push, snapshot\);/);
+  assert.match(js, /function animateScreenTransition\(push, snapshot\)/);
+  assert.match(js, /var duration = 260;/);
+  assert.match(js, /main\.classList\.add\('nav-incoming'\)/);
+  assert.match(js, /\[\{ transform: 'translateX\(100%\)' \}, \{ transform: 'none' \}\]/);
+  assert.match(js, /cubic-bezier\(0\.22, 1, 0\.36, 1\)/);
+  assert.match(js, /function finishNavAnimation\(\)/);
+  assert.match(js, /activeNavSnapshot = null;/);
+  assert.match(js, /snapshot\.remove\(\)/);
+  assert.match(js, /document\.body\.classList\.remove\('nav-animating'\)/);
+  assert.match(js, /var scrolls = \{ lists: \[\], sidebar: 0, thread: 0, pane: 0 \};/);
+  assert.match(js, /cloneLists\[i\]\.scrollTop = scrolls\.lists\[i\];/);
+  assert.match(js, /if \(cloneThread\) cloneThread\.scrollTop = scrolls\.thread;/);
+  assert.match(js, /mountScreenSnapshot\(snapshot\);/);
+
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /body\.swipe-back:not\(\.view-list\) \.sidebar \{/);
+  assert.match(css, /\.nav-snapshot\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*pointer-events:\s*none/s);
+  assert.match(css, /html body \.nav-snapshot\.sidebar,\s*html body \.nav-snapshot\.main\s*\{[^}]*display:\s*flex !important;[^}]*visibility:\s*visible !important;/s);
+  assert.match(css, /html body \.nav-snapshot\.sidebar\s*\{[^}]*background:\s*var\(--bg\)/s, 'list snapshot keeps the phone list background');
+  assert.match(css, /\.main\.nav-incoming\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*30/s);
+  assert.match(css, /body\.nav-animating \.app\s*\{[^}]*pointer-events:\s*none/s);
+  assert.match(css, /html body \.nav-snapshot\.sidebar \.list-menu,\s*body\.swipe-back:not\(\.view-list\) \.sidebar \.list-menu\s*\{[^}]*display:\s*inline-flex;/s, 'snapshot and revealed list keep the phone list menu');
 });
 
-test('phone screens slide fluidly between list and chat', () => {
+test('phone chat-to-list pop slides the chat snapshot away via back, Chats item and browser back', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Pop animation room', who_starts: String(muse.id) },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /href="\/start" aria-label="Back to chats"/);
+  assert.match(thread.text, /data-action="open-chats"/);
+  const list = await browser.request('/start');
+  assert.match(list.text, /<body class="[^"]*view-list/);
+
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  assert.match(js, /function animateScreenIn\(fromPath, toPath\)/);
-  assert.match(js, /duration: 260/);
-  assert.match(js, /translateX\(-100%\)/);
-  assert.match(js, /translateX\(100%\)/);
+  assert.match(js, /var pop = animate && !fromList && toList;/);
+  assert.match(js, /else if \(pop\) snapshot = screenSnapshot\('\.main', 35\);/);
+  assert.match(js, /snapshot\.animate\(\s*\[\{ transform: 'none' \}, \{ transform: 'translateX\(100%\)' \}\],\s*\{ duration: duration, easing: easing \}/);
+  assert.match(js, /:\s*'cubic-bezier\(0\.4, 0, 0\.2, 1\)';/);
+  assert.match(js, /if \(isPhoneViewport\(\)\) \{\s*navigateTo\('\/start'\);\s*\}/, 'Chats menu item triggers list navigation, which uses the pop transition');
+  assert.match(js, /window\.addEventListener\('popstate', function \(\) \{\s*loadWithStatus\(location\.href, \{ history: 'none' \}\)/);
+  assert.match(js, /finishNavAnimation\(\);\s*liveState\.loading = true;\s*var animateScreen = opts\.animateScreen !== false;/);
 });
 
-test('chat list menu has no Chats item, chat menu keeps it', async (t) => {
+test('phone swipe right anywhere tracks the finger, completes past threshold and snaps back short', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(js, /var SWIPE_THRESHOLD = 80;/);
+  assert.match(js, /var SWIPE_SNAP_DURATION = 220;/);
+  assert.match(js, /function setupPhoneSwipe\(\)/);
+  assert.match(js, /document\.body\.classList\.contains\('view-thread'\)/, 'swipe is active on the chat screen');
+  assert.doesNotMatch(
+    js.slice(js.indexOf('function setupPhoneSwipe()'), js.indexOf('function setupPhoneSwipe()') + 1600),
+    /event\.target\.closest\('input, textarea, select, button/,
+    'swipe can start anywhere on the chat screen, not only non-interactive or edge areas',
+  );
+  assert.match(js, /if \(Math\.abs\(dy\) > 12 && Math\.abs\(dy\) >= Math\.abs\(dx\)\) \{\s*swipe = null;\s*return;\s*\}/, 'vertical movement gives up the swipe and lets the thread scroll');
+  assert.match(js, /if \(dx < 10 \|\| Math\.abs\(dx\) <= Math\.abs\(dy\) \* 1\.2\) return;/);
+  assert.match(js, /document\.body\.classList\.add\('swipe-back'\)/);
+  assert.match(js, /swipe\.main\.style\.transform = 'translateX\(' \+ x \+ 'px\)'/);
+  assert.match(js, /if \(!cancelled && current\.dx >= SWIPE_THRESHOLD\)/);
+  assert.match(js, /\[\{ transform: 'translateX\(' \+ current\.dx \+ 'px\)' \}, \{ transform: 'translateX\(100%\)' \}\],\s*\{ duration: 260, easing: 'cubic-bezier\(0\.4, 0, 0\.2, 1\)', fill: 'forwards' \}/);
+  assert.match(js, /navigateTo\('\/start', \{ animateScreen: false \}\)/, 'completing a swipe does not run a second slide transition');
+  assert.match(js, /\[\{ transform: 'translateX\(' \+ current\.dx \+ 'px\)' \}, \{ transform: 'none' \}\],\s*\{ duration: SWIPE_SNAP_DURATION, easing: 'cubic-bezier\(0\.22, 1, 0\.36, 1\)' \}/);
+  assert.match(js, /if \(Date\.now\(\) >= suppressClickUntil\) return;\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);/, 'a swipe suppresses the click after release');
+  assert.match(css, /body\.view-thread \.main\s*\{[^}]*touch-action:\s*pan-y pinch-zoom/s, 'vertical scrolling stays native while horizontal swipes are ours');
+  assert.match(css, /body\.swipe-back:not\(\.view-list\) \.sidebar\s*\{[^}]*display:\s*flex !important;[^}]*position:\s*fixed;[^}]*height:\s*100%;[^}]*visibility:\s*visible;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /body\.swipe-back \.main\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*1;[^}]*box-shadow:/s);
+});
+
+test('phone screen transitions respect prefers-reduced-motion and desktop stays unaffected', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(js, /function prefersReducedMotion\(\) \{\s*return Boolean\(window\.matchMedia && window\.matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\);/);
+  assert.match(js, /var animate = Boolean\(opts\.animateScreen\) && isPhoneViewport\(\) && !prefersReducedMotion\(\);/);
+  assert.match(js, /if \(prefersReducedMotion\(\)\) \{\s*[\s\S]*?navigateTo\('\/start', \{ animateScreen: false \}\);/);
+  assert.match(js, /function isPhoneViewport\(\) \{\s*return Boolean\(window\.matchMedia && window\.matchMedia\('\(max-width: 720px\)'\)\.matches\);/);
+  assert.match(js, /function canSwipe\(\) \{\s*if \(!isPhoneViewport\(\)\) return false;/);
+  assert.match(js, /async function runLiveRefresh\(\) \{[\s\S]*?loadPage\(location\.href, \{ history: 'none', preserveDraft: true, preserveScroll: true \}\)/, 'live refresh swaps never request an animated screen transition');
+  const liveRefresh = /async function runLiveRefresh\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.doesNotMatch(liveRefresh, /animateScreen/);
+  const loadWithStatus = /async function loadWithStatus\(url, opts = \{\}\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(loadWithStatus, /var animateScreen = opts\.animateScreen !== false;/);
+  assert.match(loadWithStatus, /await loadPage\(url, Object\.assign\(\{\}, opts, \{ animateScreen: animateScreen \}\)\);/);
+  assert.match(js, /function captureDraft\(\)[\s\S]*?topic-input/, 'topic text and composer drafts still use the existing captureDraft path');
+  assert.match(js, /function restoreDraft\(draft\)[\s\S]*?draft\.attachment\.token/, 'staged attachments still restore after live refresh');
+  const navCssIndex = css.indexOf('.nav-snapshot');
+  const phoneMediaIndex = css.lastIndexOf('@media (max-width: 720px)', navCssIndex);
+  assert.ok(phoneMediaIndex > 0, 'snapshot transition styles live inside the phone breakpoint');
+  assert.doesNotMatch(css.slice(0, navCssIndex), /\.main\.nav-incoming\s*\{/, 'desktop has no incoming-screen rules');
+});
+
+test('chat list menu has no Chats item, chat menu keeps it and navigates to the list', async (t) => {
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
@@ -4969,4 +5078,7 @@ test('chat list menu has no Chats item, chat menu keeps it', async (t) => {
   });
   const thread = await browser.request(created.location);
   assert.match(thread.text, /data-action="open-chats"/);
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /var openChats = event\.target\.closest\('\[data-action="open-chats"\]'\);/);
+  assert.match(js, /if \(isPhoneViewport\(\)\) \{\s*navigateTo\('\/start'\);\s*\}/);
 });

@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.1.6
+
+- **Phone screen transitions now match Workspace.** Opening a chat from the list keeps a fixed snapshot of the chat list underneath while the new chat screen slides in from the right (`translateX(100%)` to none, 260ms, `cubic-bezier(0.22, 1, 0.36, 1)`). Going back to the list by the back arrow, the hamburger Chats item or browser Back slides a fixed snapshot of the chat out to the right (260ms, `cubic-bezier(0.4, 0, 0.2, 1)`), revealing the live list underneath. Snapshot clones are local DOM only, drop duplicate ids, are inert/aria-hidden, keep list/thread scroll positions and are removed after the animation; `finishNavAnimation` cleans up on interruption. Desktop and live-refresh swaps never animate, and `prefers-reduced-motion` skips the slides.
+- **Swipe right anywhere on a phone chat feels like Workspace.** The chat follows the finger from anywhere on the chat screen (not only the edge) with the list visible underneath, completes to the list past 80px with the 260ms pop slide (without a second page transition), and snaps back smoothly below the threshold. Vertical movement cancels the gesture so thread scrolling stays native (`touch-action: pan-y pinch-zoom`); a completed swipe suppresses the following click.
+
 ## 2.1.5
 
 - The Chats item is gone from the chat list menu, where it did nothing. Inside a chat it stays and slides the list in.

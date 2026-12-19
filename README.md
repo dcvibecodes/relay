@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.1.6** — Phone screen transitions match Workspace: the chat list stays as a snapshot underneath while a chat slides in from the right (260ms), back (arrow, Chats menu or browser Back) slides the chat snapshot out to reveal the list (260ms), and swipe right anywhere on a chat tracks the finger, completes past 80px or snaps back, without hijacking vertical scroll; reduced motion skips slides and desktop is unchanged.
 - **2.1.5** — No Chats item in the list menu.
 - **2.1.4** — Swipe right in a chat reveals the list.
 - **2.1.3** — App menu on the phone chat list.
