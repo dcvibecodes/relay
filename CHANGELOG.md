@@ -3,6 +3,13 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.4 — 19 December 2026
+
+- **Participants scroll sideways with arrows.** Participant chips now live in a single-row horizontal rail in both the new-chat options card and Chat settings. When the chips overflow the available width, **left and right arrow buttons appear** at the ends; the arrows scroll the rail smoothly and disable at the edges (left at start, right at end). Without JavaScript the rail still swipes/scrolls natively; arrows stay hidden when everything fits.
+- **Participants → Mode → Who starts, one after another.** The new-chat options card is now a single-column stack instead of two columns, so Participants (full-width rail), then Mode, then Who starts follow the decision order on desktop and phone.
+- **Select all agents in one shot.** Both the new-chat picker and Chat settings have a **Select all** checkbox beside the Participants legend. With JavaScript it checks/unchecks every participant and shows an indeterminate state for partial selections; without JavaScript (and on submit) the server treats `participants_all=1` as every active key of the account.
+- **Clearer pointer to Chat settings.** The new-chat note now reads: “Change participants and mode later in **Chat settings**, from the three-dot menu beside the chat in the chat list.” The three-dot menu is the actions menu on each chat row in the chat list (left sidebar on desktop, Chats drawer on phone).
+
 ## 2.0.3 — 19 December 2026
 
 - **New-chat setup order follows the decision:** pick **Participants** and **Mode** first, then **Who starts** from the selected participants. The Who starts dropdown is now the last row of the options card, separated by a top divider; the change handler disables it if no participants remain checked. Phone stack follows the same order.

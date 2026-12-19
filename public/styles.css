@@ -4676,10 +4676,10 @@ html[data-platform="mac"] .shortcut-key-other {
 }
 
 .new-chat-options {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 16px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
   margin-top: 20px;
   padding: 16px 20px 18px;
   border: 1px solid var(--line);
@@ -4689,7 +4689,6 @@ html[data-platform="mac"] .shortcut-key-other {
 }
 
 .new-chat-options .who-starts {
-  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4750,16 +4749,21 @@ html[data-platform="mac"] .shortcut-key-other {
   pointer-events: none;
 }
 
-.new-chat-options .participant-picker,
-.new-chat-options .mode-picker {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+.participant-picker,
+.mode-picker,
+.chat-mode-picker,
+.chat-participant-picker {
+  border: 0;
+  margin: 0;
+  padding: 0;
   min-width: 0;
 }
 
-.new-chat-options .participant-picker > legend,
-.new-chat-options .mode-picker > legend {
+.participant-picker > legend,
+.mode-picker > legend,
+.chat-mode-picker > legend,
+.chat-participant-picker > legend {
+  padding: 0;
   margin-bottom: 8px;
   font-size: 11px;
   font-weight: 600;
@@ -4768,18 +4772,206 @@ html[data-platform="mac"] .shortcut-key-other {
   color: var(--text-3);
 }
 
-.new-chat-options .participant-list {
-  flex-direction: row;
-  flex-wrap: wrap;
+.participant-picker > legend,
+.chat-participant-picker > legend {
+  display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
 }
 
-.new-chat-options .participant-choice {
+.mode-picker > legend,
+.chat-mode-picker > legend {
+  width: 100%;
+}
+
+.new-chat-options .participant-picker,
+.new-chat-options .mode-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.participant-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.participant-select-all:hover {
+  border-color: var(--text-3);
+  color: var(--text-2);
+}
+
+.participant-select-all:has(input:checked),
+.participant-select-all:has(input:indeterminate) {
+  background: var(--elev);
+  border-color: var(--text-3);
+  color: var(--text);
+}
+
+.participant-select-all input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border: 1.5px solid var(--text-3);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.participant-select-all input:checked {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+.participant-select-all input:checked::after {
+  content: '';
+  position: absolute;
+  left: 3.5px;
+  top: 0.5px;
+  width: 3px;
+  height: 6px;
+  border: solid var(--surface);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(42deg);
+}
+
+.participant-select-all input:indeterminate {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+.participant-select-all input:indeterminate::after {
+  content: '';
+  position: absolute;
+  left: 2.5px;
+  top: 5px;
+  width: 7px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: var(--surface);
+}
+
+.participant-select-all input:focus-visible {
+  outline: 2px solid var(--text-3);
+  outline-offset: 2px;
+}
+
+.participant-rail {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.participant-rail.has-overflow {
+  padding: 0 32px;
+}
+
+.participant-list {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 2px;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.participant-list::-webkit-scrollbar {
+  display: none;
+}
+
+.participant-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--elev);
+  color: var(--text-2);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.participant-arrow[hidden] {
+  display: none;
+}
+
+.participant-arrow:hover:not(:disabled) {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.participant-arrow:focus-visible {
+  outline: 2px solid var(--text-3);
+  outline-offset: 2px;
+}
+
+.participant-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.participant-arrow svg {
+  width: 14px;
+  height: 14px;
+}
+
+.participant-arrow-left {
+  left: 0;
+}
+
+.participant-arrow-left svg {
+  transform: rotate(90deg);
+}
+
+.participant-arrow-right {
+  right: 0;
+}
+
+.participant-arrow-right svg {
+  transform: rotate(-90deg);
+}
+
+.participant-choice {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex: none;
   min-height: 34px;
   padding: 0 12px 0 9px;
   border: 1px solid var(--line);
@@ -4788,23 +4980,24 @@ html[data-platform="mac"] .shortcut-key-other {
   color: var(--text-2);
   font-size: 13px;
   line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
 
-.new-chat-options .participant-choice:hover {
+.participant-choice:hover {
   border-color: var(--text-3);
   color: var(--text);
 }
 
-.new-chat-options .participant-choice:has(input:checked) {
+.participant-choice:has(input:checked) {
   background: var(--elev);
   border-color: var(--text-3);
   color: var(--text);
   font-weight: 500;
 }
 
-.new-chat-options .participant-choice input {
+.participant-choice input {
   appearance: none;
   -webkit-appearance: none;
   position: relative;
@@ -4819,12 +5012,12 @@ html[data-platform="mac"] .shortcut-key-other {
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.new-chat-options .participant-choice input:checked {
+.participant-choice input:checked {
   border-color: var(--text);
   background: var(--text);
 }
 
-.new-chat-options .participant-choice input:checked::after {
+.participant-choice input:checked::after {
   content: '';
   position: absolute;
   left: 5px;
@@ -4836,7 +5029,7 @@ html[data-platform="mac"] .shortcut-key-other {
   transform: rotate(42deg);
 }
 
-.new-chat-options .participant-choice input:focus-visible {
+.participant-choice input:focus-visible {
   outline: 2px solid var(--text-3);
   outline-offset: 2px;
 }
@@ -4927,70 +5120,6 @@ html[data-platform="mac"] .shortcut-key-other {
   color: var(--text-2);
 }
 
-.participant-picker,
-.mode-picker,
-.chat-mode-picker,
-.chat-participant-picker {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
-
-.participant-picker legend,
-.mode-picker legend,
-.chat-mode-picker legend,
-.chat-participant-picker legend {
-  padding: 0;
-  margin-bottom: 5px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-3);
-}
-
-.participant-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-}
-
-.participant-choice {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--text-2);
-  cursor: pointer;
-}
-
-.participant-choice input {
-  accent-color: var(--text);
-}
-
-.mode-picker {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-}
-
-.mode-picker legend {
-  width: 100%;
-}
-
-.mode-choice {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--text-2);
-  cursor: pointer;
-}
-
-.mode-choice input {
-  accent-color: var(--text);
-}
-
 .chat-settings-card {
   max-width: 640px;
 }
@@ -5024,17 +5153,6 @@ html[data-platform="mac"] .shortcut-key-other {
   margin: 0;
 }
 
-.chat-settings-form .participant-list {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.chat-settings-form .participant-choice {
-  font-size: 14px;
-  color: var(--text);
-}
-
 .chat-settings-form .pill {
   align-self: flex-start;
 }
@@ -5055,8 +5173,7 @@ html[data-platform="mac"] .shortcut-key-other {
   }
 
   .new-chat-options {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
+    gap: 12px;
     margin-top: 16px;
     padding: 14px 16px 16px;
   }
@@ -5071,20 +5188,38 @@ html[data-platform="mac"] .shortcut-key-other {
     min-width: 132px;
   }
 
-  .new-chat-options .participant-choice {
+  .participant-rail.has-overflow {
+    padding: 0 36px;
+  }
+
+  .participant-arrow {
+    width: 30px;
+    height: 30px;
+  }
+
+  .participant-arrow svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .participant-choice {
     min-height: 36px;
     padding: 0 13px 0 10px;
     font-size: 13.5px;
   }
 
-  .new-chat-options .participant-choice input {
+  .participant-choice input {
     width: 18px;
     height: 18px;
   }
 
-  .new-chat-options .participant-choice input:checked::after {
+  .participant-choice input:checked::after {
     left: 5.5px;
     top: 2px;
+  }
+
+  .participant-select-all {
+    padding: 3px 9px;
   }
 
   .new-chat-options .mode-options {

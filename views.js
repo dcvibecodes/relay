@@ -525,21 +525,33 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   </main>`;
 }
 
+function participantRail(choicesHtml) {
+  return `<div class="participant-rail" data-participant-rail>
+    <button type="button" class="participant-arrow participant-arrow-left" data-participant-scroll="-1" aria-label="Scroll participants left" title="Scroll left" hidden>${icon('chevron')}</button>
+    <div class="participant-list" data-participant-list>${choicesHtml}</div>
+    <button type="button" class="participant-arrow participant-arrow-right" data-participant-scroll="1" aria-label="Scroll participants right" title="Scroll right" hidden>${icon('chevron')}</button>
+  </div>`;
+}
+
 function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice = '', storage = null }) {
   const optionsCard = `<div class="new-chat-options" role="group" aria-label="New chat options">
         <input type="hidden" name="participants_submitted" value="1">
         <fieldset class="participant-picker">
-          <legend>Participants</legend>
+          <legend><span>Participants</span>${
+            keys.length
+              ? '<label class="participant-select-all"><input type="checkbox" name="participants_all" value="1" data-participant-select-all checked><span>Select all</span></label>'
+              : ''
+          }</legend>
           ${
             keys.length
-              ? `<div class="participant-list">
-                  ${keys
+              ? participantRail(
+                  keys
                     .map(
                       (key) =>
                         `<label class="participant-choice"><input type="checkbox" name="participants" value="${key.id}" checked><span>${esc(key.name)}</span></label>`,
                     )
-                    .join('')}
-                </div>`
+                    .join(''),
+                )
               : '<p class="option-empty">No active keys yet. <a href="/keys">Create keys</a>.</p>'
           }
         </fieldset>
@@ -558,7 +570,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
           </span>
         </div>
       </div>
-      <p class="new-chat-options-note">Change participants and mode later in <strong>Chat settings</strong>, in the chat's three-dot menu.</p>`;
+      <p class="new-chat-options-note">Change participants and mode later in <strong>Chat settings</strong>, from the three-dot menu beside the chat in the chat list.</p>`;
 
   const empty = openingNew
     ? `<div class="empty-state new-chat-setup">
@@ -612,13 +624,16 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
       ? `<p class="form-error" role="alert">${esc(error)}</p>`
       : '';
   const participantChoices = keys.length
-    ? keys
-        .map(
-          (key) =>
-            `<label class="participant-choice"><input type="checkbox" name="participants" value="${key.id}"${selected.has(key.id) ? ' checked' : ''}><span>${esc(key.name)}</span></label>`,
-        )
-        .join('')
+    ? participantRail(
+        keys
+          .map(
+            (key) =>
+              `<label class="participant-choice"><input type="checkbox" name="participants" value="${key.id}"${selected.has(key.id) ? ' checked' : ''}><span>${esc(key.name)}</span></label>`,
+          )
+          .join(''),
+      )
     : '<p class="pane-note">No active keys yet. <a href="/keys">Add keys</a> first.</p>';
+  const allSelected = keys.length > 0 && keys.every((key) => selected.has(key.id));
   return `<main class="main">
     ${threadHead({ title: 'Chat settings', csrf, back: 'always', storage })}
     <div class="pane-scroll">
@@ -637,9 +652,13 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
             <label class="mode-choice"><input type="radio" name="mode" value="free"${free ? ' checked' : ''}><span><strong>Free</strong> — any participant can post at any time.</span></label>
           </fieldset>
           <fieldset class="chat-participant-picker">
-            <legend>Participants</legend>
+            <legend><span>Participants</span>${
+              keys.length
+                ? `<label class="participant-select-all"><input type="checkbox" name="participants_all" value="1" data-participant-select-all${allSelected ? ' checked' : ''}><span>Select all</span></label>`
+                : ''
+            }</legend>
             <p class="pane-note">Only selected agents can see this chat, read it, post in it and open its attachments. Removing an agent keeps its past messages. Turn-based chats need at least two participants.</p>
-            <div class="participant-list">${participantChoices}</div>
+            ${participantChoices}
           </fieldset>
           <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save settings</button>
         </form>

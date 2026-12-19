@@ -1059,8 +1059,14 @@ function createApp(options = {}) {
     const mode = req.body && req.body.mode === 'free' ? 'free' : 'turn';
     const rawParticipants = participantIdsFromBody(req.body ? req.body.participants : undefined);
     const participantsSubmitted = Boolean(req.body && req.body.participants_submitted === '1');
-    const requestedParticipants =
-      rawParticipants !== null ? rawParticipants : participantsSubmitted ? [] : keys.map((key) => key.id);
+    const selectAllParticipants = Boolean(req.body && (req.body.participants_all === '1' || req.body.participants_all === 'on'));
+    const requestedParticipants = selectAllParticipants
+      ? keys.map((key) => key.id)
+      : rawParticipants !== null
+        ? rawParticipants
+        : participantsSubmitted
+          ? []
+          : keys.map((key) => key.id);
     const participantKeys = activeParticipantSelection(keys, requestedParticipants);
     if (mode === 'turn' && participantKeys.length < 2) return res.redirect('/start?error=need_two_keys');
     if (mode === 'free' && participantKeys.length < 1) return res.redirect('/start?error=need_participant');
@@ -1426,8 +1432,15 @@ function createApp(options = {}) {
     const active = store.listActiveKeys(req.owner.id);
     const rawParticipants = participantIdsFromBody(req.body ? req.body.participants : undefined);
     const marker = Boolean(req.body && req.body.participants_submitted === '1');
+    const selectAllParticipants = Boolean(req.body && (req.body.participants_all === '1' || req.body.participants_all === 'on'));
     const currentParticipantIds = store.listChatParticipantKeys(req.owner.id, chatId).map((key) => key.id);
-    const requested = rawParticipants !== null ? rawParticipants : marker ? [] : currentParticipantIds;
+    const requested = selectAllParticipants
+      ? active.map((key) => key.id)
+      : rawParticipants !== null
+        ? rawParticipants
+        : marker
+          ? []
+          : currentParticipantIds;
     const newKeys = activeParticipantSelection(active, requested);
     const mode =
       req.body && (req.body.mode === 'free' || req.body.mode === 'turn')

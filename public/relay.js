@@ -911,11 +911,77 @@
       var current = select.options[select.selectedIndex];
       if ((!current || current.disabled) && firstAvailable) select.value = firstAvailable.value;
       if (!firstAvailable) select.disabled = true;
+      else if (boxes.length >= 2) select.disabled = false;
     };
     boxes.forEach(function (box) {
       box.addEventListener('change', sync);
     });
     sync();
+  }
+
+  function setupParticipantRails() {
+    document.querySelectorAll('[data-participant-rail]').forEach(function (rail) {
+      var list = rail.querySelector('[data-participant-list]');
+      var left = rail.querySelector('[data-participant-scroll="-1"]');
+      var right = rail.querySelector('[data-participant-scroll="1"]');
+      if (!list || !left || !right) return;
+      function update() {
+        var overflow = list.scrollWidth > list.clientWidth + 1;
+        rail.classList.toggle('has-overflow', overflow);
+        left.hidden = !overflow;
+        right.hidden = !overflow;
+        if (!overflow) return;
+        left.disabled = list.scrollLeft <= 1;
+        right.disabled = list.scrollLeft + list.clientWidth >= list.scrollWidth - 1;
+      }
+      function scrollByDir(direction) {
+        var amount = Math.max(120, Math.round(list.clientWidth * 0.75));
+        if (typeof list.scrollBy === 'function') list.scrollBy({ left: direction * amount, behavior: 'smooth' });
+        else list.scrollLeft += direction * amount;
+      }
+      left.addEventListener('click', function () {
+        scrollByDir(-1);
+      });
+      right.addEventListener('click', function () {
+        scrollByDir(1);
+      });
+      list.addEventListener('scroll', update, { passive: true });
+      if (window.ResizeObserver) {
+        rail._relayRailObserver = new ResizeObserver(update);
+        rail._relayRailObserver.observe(list);
+      } else {
+        window.addEventListener('resize', update);
+      }
+      update();
+      window.setTimeout(update, 60);
+    });
+  }
+
+  function setupParticipantSelectAll() {
+    document.querySelectorAll('[data-participant-select-all]').forEach(function (control) {
+      var fieldset = control.closest('fieldset');
+      if (!fieldset) return;
+      var boxes = Array.prototype.slice.call(fieldset.querySelectorAll('input[name="participants"]'));
+      if (!boxes.length) return;
+      function syncControl() {
+        var checked = boxes.filter(function (box) {
+          return box.checked;
+        }).length;
+        control.checked = checked === boxes.length;
+        control.indeterminate = checked > 0 && checked < boxes.length;
+      }
+      control.addEventListener('change', function () {
+        boxes.forEach(function (box) {
+          box.checked = control.checked;
+        });
+        syncControl();
+        boxes[0].dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      boxes.forEach(function (box) {
+        box.addEventListener('change', syncControl);
+      });
+      syncControl();
+    });
   }
 
   function setupChatRename() {
@@ -1648,6 +1714,8 @@
     setupDeleteConfirm();
     setupInvite();
     setupChatRename();
+    setupParticipantRails();
+    setupParticipantSelectAll();
     setupChatOptions();
     setupFocus();
     setupSearch();

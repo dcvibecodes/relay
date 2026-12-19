@@ -4546,7 +4546,7 @@ test('new-chat options live in the empty state, with the footer kept to the topi
   const markAt = page.text.indexOf('class="mark empty-mark"');
   const lineAt = page.text.indexOf('Write a topic and pick who starts.');
   const optionsAt = page.text.indexOf('<div class="new-chat-options" role="group" aria-label="New chat options">');
-  const noteAt = page.text.indexOf('Change participants and mode later in <strong>Chat settings</strong>, in the chat');
+  const noteAt = page.text.indexOf('Change participants and mode later in <strong>Chat settings</strong>, from the three-dot menu beside the chat in the chat list');
   const hintAt = page.text.indexOf('Press ? for shortcuts');
   const footerAt = page.text.indexOf('<footer class="composer">');
   assert.ok(
@@ -4566,9 +4566,13 @@ test('new-chat options live in the empty state, with the footer kept to the topi
   assert.match(emptyHtml, new RegExp(`name="participants" value="${instinct.id}" checked`));
   assert.match(emptyHtml, /name="mode" value="turn" checked/);
   assert.match(emptyHtml, /name="mode" value="free">/);
-  assert.match(emptyHtml, /in the chat's three-dot menu\./);
+  assert.match(emptyHtml, /from the three-dot menu beside the chat in the chat list\./);
   assert.match(emptyHtml, /class="new-chat-select">\s*<select id="who-starts"/);
   assert.match(emptyHtml, /class="mode-options">/);
+  assert.match(emptyHtml, /data-participant-rail/);
+  assert.match(emptyHtml, /data-participant-scroll="-1"[^>]*hidden/);
+  assert.match(emptyHtml, /data-participant-scroll="1"[^>]*hidden/);
+  assert.match(emptyHtml, /name="participants_all" value="1" data-participant-select-all checked/);
 
   const footerHtml = page.text.slice(footerAt);
   assert.match(footerHtml, /<textarea class="composer-input" name="topic"/);
@@ -4577,9 +4581,82 @@ test('new-chat options live in the empty state, with the footer kept to the topi
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.new-chat-form\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0/s);
-  assert.match(css, /\.new-chat-options\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/s);
-  assert.match(css, /\.new-chat-options \.participant-choice\s*\{[^}]*border-radius:\s*999px/s);
+  assert.match(css, /\.new-chat-options\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column/s, 'participants, mode and who starts stack vertically');
+  assert.match(css, /\.participant-choice\s*\{[^}]*border-radius:\s*999px/s);
   assert.match(css, /\.new-chat-options \.mode-options\s*\{[^}]*border-radius:\s*999px/s);
   assert.match(css, /\.new-chat-select select\s*\{[^}]*appearance:\s*none/s);
+  assert.match(css, /\.participant-list\s*\{[^}]*flex-wrap:\s*nowrap;[^}]*overflow-x:\s*auto/s, 'participant rail scrolls sideways');
+  assert.match(css, /\.participant-rail\.has-overflow\s*\{[^}]*padding:/s);
+  assert.match(css, /\.participant-arrow\[hidden\]\s*\{[^}]*display:\s*none/s);
+  assert.match(css, /\.participant-arrow-left\s*\{[^}]*left:\s*0/s);
+  assert.match(css, /\.participant-arrow-right\s*\{[^}]*right:\s*0/s);
+  assert.match(css, /\.participant-select-all\s*\{[^}]*border-radius:\s*999px/s);
   assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.new-chat-options \.mode-options\s*\{[^}]*width:\s*100%/s);
+});
+
+test('participant rails scroll sideways with arrows and Select all checks every active agent', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Select all room',
+      who_starts: String(muse.id),
+      mode: 'turn',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+    },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const coding = await makeKey(browser, csrf, 'Coding Agent');
+
+  const settings = await browser.request(`/chats/${chatId}/settings`);
+  assert.match(settings.text, /data-participant-rail/);
+  assert.match(settings.text, /data-participant-scroll="-1"/);
+  assert.match(settings.text, /data-participant-scroll="1"/);
+  assert.match(settings.text, /name="participants_all" value="1" data-participant-select-all>/);
+  assert.doesNotMatch(settings.text, /name="participants_all" value="1" data-participant-select-all checked>/);
+
+  // Selecting all by the single control selects every active key on the server too.
+  const saved = await browser.request(`/chats/${chatId}/settings`, {
+    method: 'POST',
+    form: { csrf, mode: 'turn', participants_submitted: '1', participants_all: '1' },
+  });
+  assert.equal(saved.location, `/chats/${chatId}/settings?notice=saved`);
+  const rows = db.prepare('SELECT key_id FROM chat_participants WHERE chat_id = ? ORDER BY key_id').all(chatId);
+  assert.deepEqual(rows.map((row) => row.key_id), [muse.id, instinct.id, coding.id]);
+  const savedPage = await browser.request(`/chats/${chatId}/settings?notice=saved`);
+  assert.match(savedPage.text, /name="participants_all" value="1" data-participant-select-all checked>/);
+
+  // Creating a chat with the Select all control also includes every active key.
+  const allChat = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'All agents one shot',
+      who_starts: String(muse.id),
+      mode: 'turn',
+      participants_submitted: '1',
+      participants_all: '1',
+      participants: [String(muse.id)],
+    },
+  });
+  const allChatId = Number(allChat.location.split('/').pop());
+  assert.deepEqual(
+    db.prepare('SELECT key_id FROM chat_participants WHERE chat_id = ? ORDER BY key_id').all(allChatId).map((row) => row.key_id),
+    [muse.id, instinct.id, coding.id],
+  );
+
+  const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(relayJs, /function setupParticipantRails/);
+  assert.match(relayJs, /list\.scrollWidth > list\.clientWidth \+ 1/);
+  assert.match(relayJs, /left\.hidden = !overflow/);
+  assert.match(relayJs, /right\.hidden = !overflow/);
+  assert.match(relayJs, /list\.scrollBy\(\{ left: direction \* amount, behavior: 'smooth' \}\)/);
+  assert.match(relayJs, /function setupParticipantSelectAll/);
+  assert.match(relayJs, /data-participant-select-all/);
+  assert.match(relayJs, /control\.indeterminate = checked > 0 && checked < boxes\.length/);
 });
