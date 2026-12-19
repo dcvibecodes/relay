@@ -100,14 +100,15 @@ function vapidAuthorization(endpoint, vapid) {
   return `vapid t=${input}.${b64u(signature)}, k=${vapid.publicKey}`;
 }
 
-function encryptPayload(subscription, payload) {
+function encryptPayload(subscription, payload, options = {}) {
   const clientPublic = fromB64u(subscription.p256dh);
   const authSecret = fromB64u(subscription.auth);
   if (clientPublic.length !== 65 || clientPublic[0] !== 4) throw new Error('invalid subscription public key');
   if (authSecret.length !== 16) throw new Error('invalid subscription auth secret');
 
   const local = crypto.createECDH('prime256v1');
-  local.generateKeys();
+  if (options.ephemeralPrivateKey) local.setPrivateKey(fromB64u(options.ephemeralPrivateKey));
+  else local.generateKeys();
   const localPublic = local.getPublicKey();
   const shared = local.computeSecret(clientPublic);
 
@@ -117,7 +118,8 @@ function encryptPayload(subscription, payload) {
     localPublic,
   ]);
   const ikm = hkdfExpand(hkdfExtract(authSecret, shared), keyInfo, 32);
-  const salt = crypto.randomBytes(16);
+  const salt = options.salt ? fromB64u(options.salt) : crypto.randomBytes(16);
+  if (salt.length !== 16) throw new Error('invalid salt');
   const prk = hkdfExtract(salt, ikm);
   const cek = hkdfExpand(prk, Buffer.from('Content-Encoding: aes128gcm\u0000', 'utf8'), 16);
   const nonce = hkdfExpand(prk, Buffer.from('Content-Encoding: nonce\u0000', 'utf8'), 12);
@@ -132,6 +134,32 @@ function encryptPayload(subscription, payload) {
   header[20] = localPublic.length;
   localPublic.copy(header, 21);
   return Buffer.concat([header, ciphertext]);
+}
+
+const PUSH_SERVICE_HOSTS = new Set([
+  'web.push.apple.com',
+  'fcm.googleapis.com',
+  'updates.push.services.mozilla.com',
+]);
+
+/**
+ * Subscription endpoints are only accepted for known Web Push services.
+ * This keeps a signed-in user from turning the server into an SSRF probe
+ * against arbitrary internal or third-party HTTPS URLs.
+ */
+function isAllowedPushEndpoint(endpoint) {
+  let url;
+  try {
+    url = new URL(String(endpoint || ''));
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:') return false;
+  if (url.username || url.password) return false;
+  if (url.port && url.port !== '443') return false;
+  const host = url.hostname.toLowerCase();
+  if (PUSH_SERVICE_HOSTS.has(host)) return true;
+  return host === 'notify.windows.com' || host.endsWith('.notify.windows.com');
 }
 
 function topicForChat(chatId) {
@@ -154,6 +182,7 @@ async function sendPush(subscription, payload, vapid, fetchImpl = fetch) {
     method: 'POST',
     headers,
     body,
+    redirect: 'error',
     signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined,
   });
   if (!response.ok) {
@@ -172,6 +201,7 @@ module.exports = {
   getVapidKeys,
   vapidAuthorization,
   encryptPayload,
+  isAllowedPushEndpoint,
   topicForChat,
   sendPush,
 };

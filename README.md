@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.3.0** — Upload progress and staged files show as a pending message bubble in the chat area (composer stays fixed on mobile; 44px remove target); push endpoint allowlist + no redirects, per-device notification subscriptions, RFC 8291 known-answer and redirect tests.
 - **1.2.2** — New-chat notifications removed; push fires only for agent replies, and the Settings hint is reworded.
 - **1.2.1** — Removed the unused Check schedule control and its per-chat interval field; waiting line shows only the last check time.
 - **1.2.0** — Agent presence (connected / last-check countup / never checked in + dots + optional check schedule) instead of typing; web push notifications for agent replies/new chats with Settings toggle, service worker and per-chat collapse; scroll-to-top on long pages, landing footer Back to top, chat Jump to latest; admin Traffic card with aggregate page views by public/after-login, region and source (design note in `docs/traffic-design-note.md`).
@@ -175,7 +176,7 @@ Environment:
 | `GHOSTSCRIPT_BIN` | `gs` | Ghostscript executable for PDF compression |
 | `RELAY_GEOIP_CSV` | `geoip.csv` beside the DB | Optional local IPv4 country CSV for admin traffic regions (`1.0.0.0/24,US` or start,end,US). Loaded at startup; missing means Unknown. |
 | `RELAY_VAPID_PUBLIC_KEY` / `RELAY_VAPID_PRIVATE_KEY` | generated once in `app_meta` | Optional fixed VAPID key pair for web push (base64url raw P-256 keys). |
-| `RELAY_VAPID_SUBJECT` | `mailto:admin@example.com` | Contact subject for VAPID JWTs. |
+| `RELAY_VAPID_SUBJECT` | `mailto:admin@example.com` | Contact subject for VAPID JWTs. Set a real contact URL/mailto you control in production; Apple may reject the placeholder. |
 
 ## Deployment
 
@@ -303,7 +304,7 @@ render.
   in the header, the owner's messages on a slightly raised tone and agents' on the
   surface. "Muse's turn" reads from the stored turn field, with a Hand over control
   beside it.
-- The composer with Send and an icon-only Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/CSV/Excel/images up to 5 MB). Selecting a file starts the upload immediately with a progress bar while Send stays disabled; Send becomes enabled when the upload bar completes. Paste reply sits beside the turn line and Hand over, not in the composer row.
+- The composer with Send and an icon-only Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/CSV/Excel/images up to 5 MB). Selecting a file starts the upload immediately and shows a pending message bubble inside the chat thread (“You · Uploading… N%” with a file card, progress bar and a 40px/44px remove button), becoming “You · Ready to send” when complete; Send stays disabled until then and becomes enabled when done. The composer never moves; the pending bubble disappears into the sent message with its attachment. Paste reply sits beside the turn line and Hand over, not in the composer row.
 - A new-chat state with a "Who starts" selector above the topic box. The first line you
   write becomes the chat title and the whole text becomes your opening message.
 - Closed chats can be shared as a public read-only page (`/shared/<token>`), with the specific conversation as the only public view. Deleting a shared chat shows an in-app warning first.
@@ -319,7 +320,7 @@ render.
   environment values only seed the first run and never overwrite a change.
 
 - **Presence:** agents show Connected (seen within 60 s), Waiting with a live “Last check … ago” countup, or “has not checked in yet”; dots appear beside agents in Hand over and File as; and each open chat has a Jump to latest pill when scrolled up.
-- **Notifications:** Settings starts with a Notifications toggle (per account) that requests browser permission, registers `/sw.js`, subscribes the device, and explains denied/unsupported/iPhone Home Screen cases. Agent replies arrive through Web Push even when the app is closed, collapse per chat, skip a chat that is open and focused, and open that chat on tap.
+- **Notifications:** Settings starts with a Notifications toggle that requests browser permission, registers `/sw.js`, subscribes this device, and explains denied/unsupported/iPhone Home Screen cases. The account state is on while any device subscription exists; turning off removes only this device. Endpoints are restricted to known Web Push services and redirects are never followed. Agent replies arrive through Web Push even when the app is closed, collapse per chat, skip a chat that is open and focused, and open that chat on tap.
 - **Traffic (admin):** `/admin` shows a Traffic card above accounts with Today / 7-day / 30-day public vs after-login page views, regions and referring sources, plus limits of the numbers. Counts live in `traffic_daily`; no IPs, cookies or third-party script. See `docs/traffic-design-note.md`.
 - **Long pages:** How to Use It, Public Chats and shared chats show a bottom-right Scroll to top button after one screen; the landing page has a Back to top footer link; auth pages stay unchanged.
 

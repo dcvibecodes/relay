@@ -2132,6 +2132,58 @@ const MD_BYTES = Buffer.from('# Debate notes\n\n- Point one\n- Point two\n', 'ut
 const TXT_BYTES = Buffer.from('Plain text attachment for the agents.\n', 'utf8');
 const CSV_BYTES = Buffer.from('name,score\nMuse,10\nInstinct,9\n', 'utf8');
 
+test('pending upload preview sits in the chat area, not below the composer, with a large cancel target', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Upload preview placement', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+  const page = await browser.request(`/chats/${chatId}`);
+
+  const threadAt = page.text.indexOf('<div class="thread">');
+  const statusAt = page.text.indexOf('data-attach-status');
+  const footerAt = page.text.indexOf('<footer class="composer');
+  assert.ok(threadAt > 0 && statusAt > threadAt && statusAt < footerAt, 'pending attachment is inside the chat thread');
+  const composer = page.text.slice(footerAt);
+  assert.doesNotMatch(composer, /data-attach-status|data-attach-progress|data-attach-error|data-action="clear-attachment"/, 'composer footer has no upload card that can push the composer');
+  assert.match(
+    page.text,
+    /<article class="msg is-mine msg-pending-attachment" data-attach-status hidden>\s*<header class="msg-head">\s*<span class="msg-author">You<\/span>\s*<span class="msg-dot">·<\/span>\s*<span class="msg-pending-state" data-attach-state>Uploading…<\/span>/,
+  );
+  assert.match(page.text, /data-attach-kind>File<\/span>/);
+  assert.match(page.text, /data-attach-name><\/span>/);
+  assert.match(page.text, /data-attach-meta><\/span>/);
+  assert.match(page.text, /class="attach-clear" data-action="clear-attachment" aria-label="Remove attachment" title="Remove attachment"/);
+  assert.match(page.text, /class="attach-progress" data-attach-progress hidden/);
+
+  const newChat = await browser.request('/start');
+  const newThreadAt = newChat.text.indexOf('<div class="thread thread-empty">');
+  const newStatusAt = newChat.text.indexOf('data-attach-status');
+  const newFooterAt = newChat.text.indexOf('<footer class="composer');
+  assert.ok(newThreadAt > 0 && newStatusAt > newThreadAt && newStatusAt < newFooterAt, 'new-chat upload preview is also in the chat area');
+  assert.doesNotMatch(newChat.text.slice(newFooterAt), /data-attach-status|data-action="clear-attachment"/);
+
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.attach-clear\s*\{[^}]*width:\s*40px;[^}]*height:\s*40px/s);
+  assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.attach-clear\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px/s, 'cancel button gets a 44px touch target on phones');
+  assert.match(css, /\.thread-empty\.has-pending-attachment \.empty-state\s*\{[^}]*display:\s*none/s);
+  assert.match(css, /\.msg-pending-attachment \.attach-progress\s*\{[^}]*display:\s*block;[^}]*width:\s*100%/s);
+  assert.doesNotMatch(css, /\.attach-status\s*\{/, 'old below-composer status strip is gone');
+
+  const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(relayJs, /document\.querySelector\('\.thread'\)\s*\|\|\s*\(form\.closest && form\.closest\('\.composer'\)\)/);
+  assert.match(relayJs, /thread\.classList\.add\('has-pending-attachment'\)/);
+  assert.match(relayJs, /stateBox\.textContent = 'Uploading… '/);
+  assert.match(relayJs, /stateBox\.textContent = 'Ready to send'/);
+  assert.match(relayJs, /kindBox\.textContent = attachmentKindLabel\(data\.kind\)/);
+});
+
 test('orchestrator can attach a supported file to a chat message and download it', async (t) => {
   const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
@@ -3430,7 +3482,9 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
   pushServer.listen(0, '127.0.0.1');
   await once(pushServer, 'listening');
   t.after(() => new Promise((resolve) => pushServer.close(resolve)));
-  const endpoint = `http://127.0.0.1:${pushServer.address().port}/push/device-1`;
+  const localEndpoint = `http://127.0.0.1:${pushServer.address().port}/push/device-b`;
+  const endpointA = 'https://fcm.googleapis.com/fcm/send/device-a';
+  const endpointB = 'https://updates.push.services.mozilla.com/wpush/v2/device-b';
 
   const clientKeys = generateVapidKeys();
   const clientAuth = crypto.randomBytes(16).toString('base64url');
@@ -3439,13 +3493,47 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
     json: {
       csrf,
       enabled: true,
-      subscription: { endpoint, keys: { p256dh: clientKeys.publicKey, auth: clientAuth } },
+      subscription: { endpoint: endpointA, keys: { p256dh: clientKeys.publicKey, auth: clientAuth } },
     },
   });
   assert.equal(enable.status, 200);
-  assert.deepEqual(JSON.parse(enable.text), { enabled: true });
+  assert.deepEqual(JSON.parse(enable.text), { enabled: true, remaining: 1 });
   assert.equal(db.prepare('SELECT notifications_enabled FROM owner WHERE id = 1').get().notifications_enabled, 1);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE owner_id = 1').get().n, 1);
+
+  const invalid = await browser.request('/settings/notifications', {
+    method: 'POST',
+    json: {
+      csrf,
+      enabled: true,
+      subscription: { endpoint: 'https://example.com/push', keys: { p256dh: clientKeys.publicKey, auth: clientAuth } },
+    },
+  });
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(JSON.parse(invalid.text), { error: 'invalid_subscription' });
+  const privateEndpoint = await browser.request('/settings/notifications', {
+    method: 'POST',
+    json: {
+      csrf,
+      enabled: true,
+      subscription: { endpoint: localEndpoint, keys: { p256dh: clientKeys.publicKey, auth: clientAuth } },
+    },
+  });
+  assert.equal(privateEndpoint.status, 400);
+
+  // A second device registers its own subscription; then disabling only device A
+  // must leave device B and the account setting intact.
+  const enableB = await browser.request('/settings/notifications', {
+    method: 'POST',
+    json: {
+      csrf,
+      enabled: true,
+      subscription: { endpoint: endpointB, keys: { p256dh: clientKeys.publicKey, auth: clientAuth } },
+    },
+  });
+  assert.equal(enableB.status, 200);
+  assert.deepEqual(JSON.parse(enableB.text), { enabled: true, remaining: 2 });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE owner_id = 1').get().n, 2);
 
   // The setting is per account: another signed-in session sees it enabled.
   const secondDevice = client(base);
@@ -3458,11 +3546,24 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
   assert.match(settingsAgain.text, /data-account-enabled="1"/);
   assert.match(settingsAgain.text, /data-notifications-toggle checked/);
 
-  const invalid = await browser.request('/settings/notifications', {
+  const disableA = await browser.request('/settings/notifications', {
     method: 'POST',
-    json: { csrf, enabled: true, subscription: { endpoint: 'https://example.com/push', keys: { p256dh: 'bad', auth: 'bad' } } },
+    json: { csrf, enabled: false, endpoint: endpointA },
   });
-  assert.equal(invalid.status, 400);
+  assert.equal(disableA.status, 200);
+  assert.deepEqual(JSON.parse(disableA.text), { enabled: true, remaining: 1 });
+  assert.equal(db.prepare('SELECT notifications_enabled FROM owner WHERE id = 1').get().notifications_enabled, 1);
+  assert.equal(db.prepare('SELECT endpoint FROM push_subscriptions WHERE owner_id = 1').get().endpoint, endpointB);
+  const noEndpoint = await browser.request('/settings/notifications', {
+    method: 'POST',
+    json: { csrf, enabled: false },
+  });
+  assert.equal(noEndpoint.status, 200);
+  assert.deepEqual(JSON.parse(noEndpoint.text), { enabled: true, remaining: 1 });
+
+  // Point the remaining stored subscription at the local receiver so the
+  // encrypted request headers and body can be verified end to end.
+  db.prepare('UPDATE push_subscriptions SET endpoint = ? WHERE owner_id = 1').run(localEndpoint);
 
   function hkdfExpand(prk, info, length) {
     const chunks = [];
@@ -3543,18 +3644,21 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
   assert.equal(secondPayload.title, 'New reply from Instinct');
   assert.equal(secondPayload.tag, `relay-chat-${chatId}`);
 
-  const disable = await browser.request('/settings/notifications', {
+  const disableB = await browser.request('/settings/notifications', {
     method: 'POST',
-    json: { csrf, enabled: false },
+    json: { csrf, enabled: false, endpoint: localEndpoint },
   });
-  assert.equal(disable.status, 200);
-  assert.deepEqual(JSON.parse(disable.text), { enabled: false });
+  assert.equal(disableB.status, 200);
+  assert.deepEqual(JSON.parse(disableB.text), { enabled: false, remaining: 0 });
   assert.equal(db.prepare('SELECT notifications_enabled FROM owner WHERE id = 1').get().notifications_enabled, 0);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE owner_id = 1').get().n, 0);
 
-  assert.match(fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8'), /Notification\.requestPermission\(\)/);
-  assert.match(fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8'), /iOS 16\.4 or newer/);
-  assert.match(fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8'), /Notifications are blocked for this site/);
+  const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(relayJs, /Notification\.requestPermission\(\)/);
+  assert.match(relayJs, /iOS 16\.4 or newer/);
+  assert.match(relayJs, /Notifications are blocked for this site/);
+  assert.match(relayJs, /enabled: false, endpoint: endpoint/);
+  assert.doesNotMatch(relayJs, /postNotificationState\(\{ enabled: false \}\)/, 'failed enables and per-device disabling never clear account-wide state without an endpoint');
 });
 
 test('traffic counts aggregate public and after-login views by region and source without storing IPs', async (t) => {

@@ -329,13 +329,26 @@ function attachmentFormAttrs(chatId = '') {
   return attrs.join(' ');
 }
 
-function attachmentStatus() {
-  return `<div class="attach-status" data-attach-status hidden>
-    <span class="attach-status-name" data-attach-name></span>
+function pendingAttachmentArea() {
+  return `<article class="msg is-mine msg-pending-attachment" data-attach-status hidden>
+    <header class="msg-head">
+      <span class="msg-author">You</span>
+      <span class="msg-dot">·</span>
+      <span class="msg-pending-state" data-attach-state>Uploading…</span>
+    </header>
+    <div class="msg-attachments pending-attachment-row">
+      <div class="msg-attachment pending-attachment">
+        <span class="msg-attachment-kind" data-attach-kind>File</span>
+        <span class="msg-attachment-copy">
+          <span class="msg-attachment-name" data-attach-name></span>
+          <span class="msg-attachment-meta" data-attach-meta></span>
+        </span>
+        <button type="button" class="attach-clear" data-action="clear-attachment" aria-label="Remove attachment" title="Remove attachment">${icon('close')}</button>
+      </div>
+    </div>
     <span class="attach-progress" data-attach-progress hidden aria-hidden="true"><span class="attach-progress-bar" data-attach-progress-bar></span></span>
-    <button type="button" class="attach-clear" data-action="clear-attachment" aria-label="Remove attachment" title="Remove attachment">${icon('close')}</button>
-  </div>
-  <p class="attach-error" data-attach-error hidden role="alert"></p>`;
+  </article>
+  <p class="attach-error attach-thread-error" data-attach-error hidden role="alert"></p>`;
 }
 
 function keyOptions(keys, selectedId) {
@@ -470,7 +483,6 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
         ${attachmentInput()}
         <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Send</span>${icon('send', 'send-icon')}</button>
       </form>
-      ${attachmentStatus()}
       ${
         pasteAvailable
           ? `<form class="paste-form" id="paste-reply-form" method="post" action="/chats/${chat.id}/paste" hidden>
@@ -496,7 +508,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   return `<main class="main${closeForm ? ' has-thread-close' : ''}">
     ${threadHead({ title: chat.title, count: messages.length, chat, csrf, storage })}
     <div class="thread-shell">
-      <div class="thread">${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true })}</div>
+      <div class="thread">${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true })}${pendingAttachmentArea()}</div>
       ${closeForm}
       <button type="button" class="pill pill-quiet jump-latest" data-jump-latest hidden>${icon('chevron')}<span>Jump to latest</span></button>
     </div>
@@ -524,7 +536,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
 
   return `<main class="main">
     ${threadHead({ title: 'New chat', csrf, storage })}
-    <div class="thread thread-empty">${empty}</div>
+    <div class="thread thread-empty">${empty}${pendingAttachmentArea()}</div>
     <footer class="composer">
       ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}
       <form ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/chats">
@@ -539,7 +551,6 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
           ${attachmentInput()}
           <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Send</span>${icon('send', 'send-icon')}</button>
         </div>
-        ${attachmentStatus()}
         ${
           keys.length === 0
             ? '<p class="composer-note"><a href="/keys">Add two keys to start a chat</a>: at least two agents are needed so they can take turns with each other.</p>'

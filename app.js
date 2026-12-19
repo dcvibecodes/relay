@@ -31,7 +31,7 @@ const {
   readMultipart,
 } = require('./attachments');
 const { optimizeUploadedFile } = require('./compression');
-const { getVapidKeys, sendPush, fromB64u } = require('./push');
+const { getVapidKeys, sendPush, fromB64u, isAllowedPushEndpoint } = require('./push');
 const { createGeoIp } = require('./geoip');
 
 const SESSION_COOKIE = 'relay_session';
@@ -423,7 +423,7 @@ function createApp(options = {}) {
 
   function notificationsConfig(owner) {
     return {
-      enabled: Boolean(owner && owner.notifications_enabled),
+      enabled: Boolean(owner && owner.notifications_enabled && store.listPushSubscriptions(owner.id).length > 0),
       vapidPublicKey: getVapidKeys(store).publicKey,
     };
   }
@@ -1589,36 +1589,35 @@ function createApp(options = {}) {
       req.body.enabled === '1' ||
       req.body.enabled === 'on';
     if (!wants) {
-      store.setOwnerNotificationsEnabled(req.owner.id, false);
-      store.deleteOwnerPushSubscriptions(req.owner.id);
-      return json ? res.json({ enabled: false }) : res.redirect('/settings?changed=notifications');
+      const sub = req.body.subscription || {};
+      const endpoint = String(req.body.endpoint || sub.endpoint || '').trim();
+      if (endpoint) store.deletePushSubscription(req.owner.id, endpoint);
+      const remaining = store.listPushSubscriptions(req.owner.id);
+      const enabled = remaining.length > 0;
+      store.setOwnerNotificationsEnabled(req.owner.id, enabled);
+      return json
+        ? res.json({ enabled, remaining: remaining.length })
+        : res.redirect('/settings?changed=notifications');
     }
     const sub = req.body.subscription || {};
     const endpoint = String(sub.endpoint || '').trim();
     const p256dh = String((sub.keys && sub.keys.p256dh) || sub.p256dh || '').trim();
     const auth = String((sub.keys && sub.keys.auth) || sub.auth || '').trim();
-    let endpointUrl = null;
-    try {
-      endpointUrl = new URL(endpoint);
-    } catch {
-      endpointUrl = null;
-    }
-    const endpointOk =
-      endpointUrl &&
-      (endpointUrl.protocol === 'https:' ||
-        (endpointUrl.protocol === 'http:' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(endpointUrl.hostname)));
     let keysOk = false;
     try {
       keysOk = fromB64u(p256dh).length === 65 && fromB64u(auth).length === 16;
     } catch {
       keysOk = false;
     }
-    if (!endpointOk || !keysOk) {
+    if (!isAllowedPushEndpoint(endpoint) || !keysOk) {
       return json ? res.status(400).json({ error: 'invalid_subscription' }) : res.redirect('/settings?error=notifications');
     }
     store.savePushSubscription({ ownerId: req.owner.id, endpoint, p256dh, auth });
     store.setOwnerNotificationsEnabled(req.owner.id, true);
-    return json ? res.json({ enabled: true }) : res.redirect('/settings?changed=notifications');
+    const remaining = store.listPushSubscriptions(req.owner.id);
+    return json
+      ? res.json({ enabled: true, remaining: remaining.length })
+      : res.redirect('/settings?changed=notifications');
   });
 
   app.get('/admin', requireOwner, (req, res) => {

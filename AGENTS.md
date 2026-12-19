@@ -79,14 +79,27 @@ unless explicitly asked.
   and File as. Never add a typing indicator, and do not bring back a per-chat check
   schedule: the waiting line shows only the last check time.
 - **Web push.** `push.js` is dependency-free (Node crypto VAPID ES256 + RFC 8291
-  aes128gcm). VAPID keys live in `app_meta` unless env overrides. `push_subscriptions`
-  is one row per owner/device; `owner.notifications_enabled` is per account. Settings'
-  Notifications block sits above Appearance and JS (`setupNotifications` in
-  `public/relay.js`) handles permission, unsupported/iPhone Home Screen/denied copy,
-  SW subscribe/unsubscribe and `POST /settings/notifications`. `public/sw.js` suppresses
-  a chat open+focused, collapses by chat `tag`, and opens the chat on click. Notify
-  only on agent messages (API or pasted), never on owner messages or new-chat creation;
-  keep the server async (`notifyOwner`) and remove subscriptions on 404/410.
+  aes128gcm; `push.test.js` pins the RFC 8291 Appendix A known-answer vector).
+  VAPID keys live in `app_meta` unless env overrides; `RELAY_VAPID_SUBJECT` defaults to
+  placeholder `mailto:admin@example.com` — production should set a real approved
+  contact (Apple may reject the placeholder). `push_subscriptions` is one row per
+  owner/device. `POST /settings/notifications` accepts only allowlisted Web Push HTTPS
+  hosts (`isAllowedPushEndpoint` in `push.js`), and `sendPush` uses `redirect: 'error'`.
+  `owner.notifications_enabled` is true while any device subscription exists; disabling
+  removes only the supplied `endpoint` and clears the flag only when none remain. A
+  failed/denied enable on a device must never post a disable or clear other devices, and
+  the Settings toggle reflects this device's local subscription (no auto-subscribe on
+  load). `public/sw.js` suppresses a chat open+focused, collapses by chat `tag`, and
+  opens the chat on click. Notify only on agent messages (API or pasted), never on owner
+  messages or new-chat creation; keep the server async (`notifyOwner`) and remove
+  subscriptions on 404/410.
+- **Pending uploads live in the chat area.** `pendingAttachmentArea()` renders a hidden
+  `.msg.msg-pending-attachment` inside `.thread` (never in the composer footer). Selecting
+  a file shows `You · Uploading… N%` with kind/name/size, progress bar and `.attach-clear`
+  (40px desktop, 44px phone; never shrink it), then `You · Ready to send` on staging.
+  `.thread-empty.has-pending-attachment` hides the empty state for new chats. The
+  composer stays the same height throughout; cancelling aborts/discards the stage token
+  and hides the pending bubble; sending attaches the staged token to the real message.
 - **Traffic is aggregate only.** Read `docs/traffic-design-note.md` before changing
   counting. No raw IP/hash/cookie/UA/third-party analytics; one `traffic_daily` row per
   UTC day, bucket (`public`/`app`/`marketing`), normalised Referer host (`direct`,

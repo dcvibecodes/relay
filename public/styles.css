@@ -3824,21 +3824,27 @@ body.share-sheet-open {
   height: 16px;
 }
 
-.attach-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  margin-top: 6px;
+.msg-pending-attachment .msg-pending-state {
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
-.attach-status-name {
-  max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.pending-attachment-row {
+  margin-top: 0;
+}
+
+.pending-attachment {
+  width: 100%;
+  max-width: 100%;
+  padding: 7px 8px 7px 7px;
+}
+
+.pending-attachment .msg-attachment-copy {
+  flex: 1 1 auto;
+}
+
+.pending-attachment .msg-attachment-name {
+  max-width: none;
 }
 
 .attach-clear {
@@ -3846,8 +3852,9 @@ body.share-sheet-open {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: 40px;
+  height: 40px;
+  margin-left: 4px;
   border-radius: 50%;
   color: var(--text-3);
 }
@@ -3855,21 +3862,39 @@ body.share-sheet-open {
 .attach-clear:hover,
 .attach-clear:focus-visible {
   color: var(--text);
-  background: var(--bg);
+  background: var(--line-soft);
 }
 
 .attach-clear svg {
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
 }
 
-.attach-progress {
-  flex: 1 1 120px;
-  min-width: 60px;
+.msg-pending-attachment .attach-progress {
+  display: block;
+  flex: none;
+  width: 100%;
+  min-width: 0;
   height: 4px;
+  margin-top: 10px;
   border-radius: 999px;
   background: var(--line);
   overflow: hidden;
+}
+
+.thread > .attach-thread-error {
+  margin: 0 0 10px;
+}
+
+.thread-empty.has-pending-attachment {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+}
+
+.thread-empty.has-pending-attachment .empty-state {
+  display: none;
 }
 
 .attach-progress-bar {
@@ -3999,6 +4024,11 @@ a.msg-attachment:focus-visible {
 
   .msg-attachment-name {
     max-width: 190px;
+  }
+
+  .attach-clear {
+    width: 44px;
+    height: 44px;
   }
 }
 

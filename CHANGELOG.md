@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.3.0 — 19 December 2026
+
+- **Pending file uploads now appear in the chat area.** Selecting a file in a chat (or new chat) shows a “You · Uploading… N%” message bubble inside `.thread` with the file card, progress bar and remove control; it becomes “You · Ready to send” with the file kind/size when staging finishes. Nothing appears below the composer, so the composer never moves on mobile. The remove control is now a 40px desktop / 44px phone touch target; cancelling hides the pending bubble and discards the staged file. Sending attaches the staged file to the message exactly as before.
+- **Push security hardening (audit fixes).** `POST /settings/notifications` now accepts only allowlisted Web Push service HTTPS endpoints (Apple `web.push.apple.com`, FCM `fcm.googleapis.com`, Mozilla `updates.push.services.mozilla.com`, Windows `*.notify.windows.com`) and `sendPush` uses `redirect: 'error'` so it never follows a redirect to another host. A failed or denied enable on one device no longer posts `{enabled:false}` and never deletes another device's subscription; disabling sends this device's endpoint and the server removes only that subscription, clearing `owner.notifications_enabled` only when none remain. The toggle now reflects this device's subscription instead of auto-subscribing on load. Added RFC 8291 Appendix A known-answer test for `encryptPayload` plus redirect/allowlist tests. Note: live still uses the placeholder VAPID `sub` default; a real approved contact subject should be set in env before iPhone testing.
+
 ## 1.2.2 — 19 December 2026
 
 - **Removed the new-chat notification.** Starting a chat is always the orchestrator's own action, so push now fires only for agent replies (API messages and pasted replies), never for own messages or new-chat creation. Settings hint reworded to: “Get notified when an agent replies. Notifications arrive even when the app is closed, if Relay is on your home screen.”

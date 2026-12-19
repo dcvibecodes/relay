@@ -83,7 +83,33 @@
 
   function attachmentScope(form) {
     if (!form) return null;
-    return (form.closest && form.closest('.composer')) || form;
+    return (
+      document.querySelector('.thread') ||
+      (form.closest && form.closest('.composer')) ||
+      form
+    );
+  }
+
+  function attachmentKindLabel(kind) {
+    switch (kind) {
+      case 'pdf': return 'PDF';
+      case 'md': return 'Markdown';
+      case 'txt': return 'Text';
+      case 'csv': return 'CSV';
+      case 'doc':
+      case 'docx': return 'Word';
+      case 'xls':
+      case 'xlsx': return 'Excel';
+      case 'image': return 'Image';
+      default: return 'File';
+    }
+  }
+
+  function attachmentSize(bytes) {
+    var n = Number(bytes) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
+    return (n / (1024 * 1024)).toFixed(1) + ' MB';
   }
 
   function setAttachmentProgress(form, ratio) {
@@ -116,6 +142,9 @@
       var scope = attachmentScope(form);
       var status = scope.querySelector('[data-attach-status]');
       var name = scope.querySelector('[data-attach-name]');
+      var kindBox = scope.querySelector('[data-attach-kind]');
+      var metaBox = scope.querySelector('[data-attach-meta]');
+      var stateBox = scope.querySelector('[data-attach-state]');
       var clear = scope.querySelector('[data-action="clear-attachment"]');
       var progress = scope.querySelector('[data-attach-progress]');
       var bar = scope.querySelector('[data-attach-progress-bar]');
@@ -134,10 +163,36 @@
         return form.querySelector('button[type="submit"]');
       }
 
+      function pendingThread() {
+        return status && status.closest ? status.closest('.thread') : null;
+      }
+
+      function showPending() {
+        if (!status) return;
+        status.hidden = false;
+        var thread = pendingThread();
+        if (thread) {
+          thread.classList.add('has-pending-attachment');
+          thread.scrollTop = thread.scrollHeight;
+        }
+        syncJumpLatest();
+      }
+
+      function hidePending() {
+        if (status) status.hidden = true;
+        var thread = pendingThread();
+        if (thread) thread.classList.remove('has-pending-attachment');
+        syncJumpLatest();
+      }
+
       function showError(message) {
         if (!errorBox) return;
         errorBox.textContent = message || '';
         errorBox.hidden = !message;
+        if (message) {
+          var thread = pendingThread();
+          if (thread && status && status.hidden) thread.scrollTop = thread.scrollHeight;
+        }
       }
 
       function setAttaching(on) {
@@ -165,8 +220,11 @@
       function resetSelection() {
         if (tokenInput) tokenInput.value = '';
         stagedToken = '';
-        if (status) status.hidden = true;
+        hidePending();
         if (name) name.textContent = '';
+        if (kindBox) kindBox.textContent = 'File';
+        if (metaBox) metaBox.textContent = '';
+        if (stateBox) stateBox.textContent = 'Uploading…';
         if (progress) progress.hidden = true;
         if (bar) bar.style.width = '0%';
         input.value = '';
@@ -198,8 +256,11 @@
           showError(form.getAttribute('data-attach-too-large') || '');
           return;
         }
-        if (status) status.hidden = false;
         if (name) name.textContent = file.name;
+        if (kindBox) kindBox.textContent = 'File';
+        if (metaBox) metaBox.textContent = attachmentSize(file.size);
+        if (stateBox) stateBox.textContent = 'Uploading… 0%';
+        showPending();
         label.classList.add('has-file');
         if (progress) progress.hidden = false;
         if (bar) bar.style.width = '0%';
@@ -216,9 +277,10 @@
         xhr.open('POST', stageUrl, true);
         xhr.setRequestHeader('Accept', 'application/json');
         xhr.upload.addEventListener('progress', function (event) {
-          if (event.lengthComputable && event.total > 0 && bar) {
+          if (event.lengthComputable && event.total > 0) {
             var pct = Math.max(0, Math.min(100, Math.round((event.loaded / event.total) * 100)));
-            bar.style.width = pct + '%';
+            if (bar) bar.style.width = pct + '%';
+            if (stateBox) stateBox.textContent = 'Uploading… ' + pct + '%';
           }
         });
         function finish(responseText) {
@@ -236,8 +298,13 @@
             if (bar) bar.style.width = '100%';
             if (progress) progress.hidden = true;
             if (name) name.textContent = data.filename || file.name;
+            if (kindBox) kindBox.textContent = attachmentKindLabel(data.kind);
+            if (metaBox) metaBox.textContent = attachmentSize(data.size);
+            if (stateBox) stateBox.textContent = 'Ready to send';
             setAttaching(false);
             showError('');
+            var thread = pendingThread();
+            if (thread) thread.scrollTop = thread.scrollHeight;
             if (liveState.pending && liveRefreshSafe()) {
               liveState.pending = false;
               scheduleLiveRefresh(30);
@@ -1413,16 +1480,28 @@
       return subscription;
     }
 
-    async function unsubscribeThisDevice() {
+    async function disableThisDevice() {
+      var endpoint = '';
+      var registration = null;
       try {
-        var registration = await navigator.serviceWorker.getRegistration();
+        registration = await navigator.serviceWorker.getRegistration();
         if (registration) {
           var subscription = await registration.pushManager.getSubscription();
-          if (subscription) await subscription.unsubscribe();
+          if (subscription) endpoint = subscription.endpoint || '';
         }
       } catch (error) {
-        /* the server-side subscriptions are removed below anyway */
+        /* treat as no local subscription; the server only removes this endpoint */
       }
+      var result = await postNotificationState({ enabled: false, endpoint: endpoint });
+      if (registration) {
+        try {
+          var active = await registration.pushManager.getSubscription();
+          if (active) await active.unsubscribe();
+        } catch (error) {
+          /* the server row for this endpoint is already removed */
+        }
+      }
+      return result;
     }
 
     if (iosNeedsHomeScreen) {
@@ -1455,21 +1534,35 @@
       if (accountEnabled) {
         toggle.checked = false;
         hint.textContent =
-          'Notifications are on for your account. Switch on here to allow them on this device.';
+          'Notifications are on for your account on other devices. Switch on here to allow them on this device.';
       } else {
         toggle.checked = false;
       }
-    } else if (Notification.permission === 'granted' && accountEnabled) {
-      subscribeThisDevice()
-        .then(function () {
-          toggle.checked = true;
-          hint.textContent = defaultHint;
-        })
-        .catch(function () {
-          toggle.checked = false;
-          hint.textContent =
-            'Notifications could not be connected on this device. Check browser notification permission and try the toggle again.';
-        });
+    } else if (Notification.permission === 'granted') {
+      if (!accountEnabled) {
+        toggle.checked = false;
+      } else {
+        navigator.serviceWorker
+          .getRegistration()
+          .then(function (registration) {
+            return registration ? registration.pushManager.getSubscription() : null;
+          })
+          .then(function (subscription) {
+            if (subscription) {
+              toggle.checked = true;
+              hint.textContent = defaultHint;
+            } else {
+              toggle.checked = false;
+              hint.textContent =
+                'Notifications are on for your account on other devices. Switch on here to allow them on this device.';
+            }
+          })
+          .catch(function () {
+            toggle.checked = false;
+            hint.textContent =
+              'Notifications could not be checked on this device. Check browser notification permission and try the toggle again.';
+          });
+      }
     }
 
     toggle.addEventListener('change', async function () {
@@ -1482,11 +1575,6 @@
             toggle.checked = false;
             if (permission === 'denied') showDeniedSteps();
             else hint.textContent = 'Notifications were not allowed on this device.';
-            try {
-              await postNotificationState({ enabled: false });
-            } catch (error) {
-              /* ignore */
-            }
             return;
           }
           await subscribeThisDevice();
@@ -1496,21 +1584,18 @@
           toggle.checked = false;
           hint.textContent =
             'Notifications could not be turned on in this browser. On iPhone or iPad, add Relay to your Home Screen first; otherwise check site permissions.';
-          try {
-            await postNotificationState({ enabled: false });
-          } catch (postError) {
-            /* ignore */
-          }
         } finally {
           toggle.disabled = false;
         }
       } else {
         toggle.disabled = true;
         try {
-          await unsubscribeThisDevice();
-          await postNotificationState({ enabled: false });
+          var result = await disableThisDevice();
           toggle.checked = false;
-          hint.textContent = defaultHint;
+          hint.textContent =
+            result && result.enabled
+              ? 'Notifications are still on for your account on other devices.'
+              : defaultHint;
         } catch (error) {
           toggle.checked = true;
           hint.textContent = 'Notifications could not be turned off. Try again.';
