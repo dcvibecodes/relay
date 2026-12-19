@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.63 — 19 December 2026
+
+- Made the disabled Send button unmistakably gray during attachment uploads: a flat `--line` background with muted `--text-3` label, no opacity fade (which could look only slightly dimmed or be missed). The button re-enables as soon as staging finishes.
+
 ## 1.0.62 — 19 December 2026
 
 - **Fixed 5 MB uploads failing with 404.** Root cause: nginx had no `client_max_body_size`, so its default 1 MB body limit rejected uploads over 1 MB with 413; the browser then navigated to the POST URL and showed Relay's 404. `deploy.sh` now writes `client_max_body_size 8m;` for the Relay nginx site (and adds it to an existing TLS site), and the client shows a proper error instead of navigating to a 404 if an upload response is not an app page.

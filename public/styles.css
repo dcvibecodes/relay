@@ -3703,7 +3703,10 @@ a.msg-attachment:focus-visible {
 }
 
 .composer-row button[type="submit"]:disabled {
-  opacity: 0.4;
+  background: var(--line);
+  color: var(--text-3);
+  opacity: 1;
   cursor: default;
-  filter: grayscale(0.4);
+  filter: grayscale(1);
+  box-shadow: none;
 }
