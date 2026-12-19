@@ -4872,7 +4872,7 @@ test('chat list shows title then muted number and time, header shows number', as
   assert.match(list.text, new RegExp(`chat-title">Numbered chat</span>\\s*<span class="chat-meta"><span class="chat-id">#${chatId}</span>`));
   assert.doesNotMatch(list.text, /chat-preview/);
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, new RegExp(`chat-id-head">#${chatId}</span>`));
+  assert.doesNotMatch(thread.text, /chat-id-head/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.sidebar \{ width: min\(92vw, 360px\); \}/);
 });

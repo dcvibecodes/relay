@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.28
+
+- Chat number removed from the thread header. It stays in the sidebar and drawer list only.
+
 ## 2.0.27
 
 - Chat list row polish: muted number and time line is regular weight, spacing is even above, between and below, and the pin icon is larger and darker.

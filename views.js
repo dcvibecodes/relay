@@ -268,7 +268,6 @@ function threadHead({ title, count, chat, csrf, back = 'none', storage = null })
   return `<header class="pane-head thread-head">
     ${backLink}
     <h2 class="pane-title">${esc(title)}</h2>
-    ${chat && chat.id ? `<span class="chat-id chat-id-head">#${chat.id}</span>` : ''}
     ${typeof count === 'number' ? countLabel(count) : ''}
     <div class="head-actions">
       <button class="icon-btn sidebar-toggle" type="button" data-action="toggle-sidebar" aria-label="Hide sidebar" title="Hide sidebar" aria-controls="chats-drawer" aria-expanded="true">${icon('sidebar')}</button>
