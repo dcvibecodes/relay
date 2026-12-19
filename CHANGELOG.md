@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.21
+
+- Jump to latest no longer focuses the composer, so it does not open the keyboard. It only scrolls.
+
 ## 2.0.20
 
 - Jump to latest is now centred above the composer with a solid background and shadow, readable over message text.

@@ -4792,3 +4792,10 @@ test('jump to latest is centred with a solid background', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.jump-latest,\s*\.main\.has-thread-close \.jump-latest\s*\{[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);[^}]*background:\s*var\(--elev\)/s);
 });
+
+test('jump to latest scrolls without focusing the composer', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const start = js.indexOf('function setupJumpLatest()'); const handler = js.slice(start, js.indexOf('window.requestAnimationFrame(syncJumpLatest)', start));
+  assert.match(handler, /scrollTo/);
+  assert.doesNotMatch(handler, /composer-input|\.focus\(/);
+});

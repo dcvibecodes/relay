@@ -1653,8 +1653,6 @@
     button.addEventListener('click', function () {
       if (jumpLatestReduceMotion()) thread.scrollTop = thread.scrollHeight;
       else thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
-      var input = document.querySelector('.composer-row .composer-input');
-      if (input) input.focus({ preventScroll: true });
       button.hidden = true;
     });
     window.requestAnimationFrame(syncJumpLatest);
