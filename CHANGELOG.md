@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.13
+
+- Attachment inputs bind through a delegated change listener as a fallback, so a file chosen after a live refresh replaced the composer still stages and shows its preview.
+
 ## 2.0.12
 
 - Pending attachment wording matches the screen: on a new chat it says add a topic above and press Start chat, in an open chat it keeps add a message below and press Send.

@@ -83,6 +83,7 @@
 
   function attachmentScope(form) {
     if (!form) return null;
+    if (form.querySelector('[data-attach-status]')) return form;
     return (
       document.querySelector('.thread') ||
       (form.closest && form.closest('.composer')) ||
@@ -135,6 +136,18 @@
   }
 
   function setupAttachmentInputs() {
+    if (!window._relayAttachDelegation) {
+      window._relayAttachDelegation = true;
+      document.addEventListener('change', function (event) {
+        var input = event.target;
+        if (!input || !input.classList || !input.classList.contains('attach-input')) return;
+        if (input._relayAttachBound) return;
+        setupAttachmentInputs();
+        if (input._relayAttachBound && input.files && input.files.length) {
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      });
+    }
     document.querySelectorAll('.attach-toggle').forEach(function (label) {
       var input = label.querySelector('.attach-input');
       var form = label.closest('form');
@@ -331,6 +344,8 @@
         xhr.send(fd);
       }
 
+      if (input._relayAttachBound) return;
+      input._relayAttachBound = true;
       input.addEventListener('change', function () {
         showError('');
         var file = input.files && input.files[0];
