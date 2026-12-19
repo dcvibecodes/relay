@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.0.24** — New chat topic survives keyboard dismissal.
 - **2.0.23** — Attachment hardening, no invisible staged orphans.
 - **2.0.22** — No rubber-band scroll; attachments survive live refresh.
 - **2.0.21** — Jump to latest only scrolls, no keyboard.

@@ -1551,7 +1551,7 @@
 
   function captureDraft() {
     var fields = [];
-    document.querySelectorAll('.composer-input').forEach(function (field) {
+    document.querySelectorAll('.composer-input, .topic-input').forEach(function (field) {
       fields.push({
         selector: fieldSelector(field),
         value: field.value,
@@ -2357,6 +2357,8 @@
     if (document.querySelector('.app form.is-attaching')) return false;
     if (Date.now() < attachPickerGuardUntil) return false;
     if (document.querySelector('[data-attach-status]:not([hidden])')) return false;
+    var topic = document.querySelector('.topic-input');
+    if (topic && topic.value.trim() !== '') return false;
     return true;
   }
 

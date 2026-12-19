@@ -4843,3 +4843,9 @@ test('staging a second file replaces the first, status validates, no invisible o
   assert.match(js, /relay-attach:/);
   assert.match(js, /\/status/);
 });
+
+test('new chat topic draft survives live refresh and blocks it while unsent', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /querySelectorAll\('\.composer-input, \.topic-input'\)/);
+  assert.match(js, /var topic = document\.querySelector\('\.topic-input'\);\s*if \(topic && topic\.value\.trim\(\) !== ''\) return false;/);
+});

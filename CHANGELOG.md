@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.24
+
+- New chat topic no longer vanishes when the keyboard is dismissed: the topic field is included in draft preservation, and live refresh is blocked while it holds unsent text.
+
 ## 2.0.23
 
 - Attachment hardening: staging a second file replaces the first for that chat, staged files expire after 2 hours with cleanup every 10 minutes, and a staged attachment is restored after reload or PWA restart after server validation. No invisible staged orphans.
