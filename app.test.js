@@ -4153,8 +4153,9 @@ test('chat settings add and remove participants, enforce two on turn-based, and 
   const coding = await makeKey(browser, csrf, 'Coding Agent');
 
   const threadPage = await browser.request(`/chats/${chatId}`);
-  assert.match(threadPage.text, new RegExp(`class="pill pill-quiet chat-settings-link" href="/chats/${chatId}/settings"`));
-  assert.match(threadPage.text, new RegExp(`href="/chats/${chatId}/settings"><svg[^>]*>[\\s\\S]*?<span>Chat settings</span></a>`));
+  const moveLine = /<div class="move-line">([\s\S]*?)<\/div>/.exec(threadPage.text)[1];
+  assert.doesNotMatch(moveLine, /Chat settings|chat-settings-link/, 'chat settings lives in the three-dot row menu, not the turn row');
+  assert.match(threadPage.text, new RegExp(`<div class="chat-row-popover">[\\s\\S]*?href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a>`));
   assert.match(threadPage.text, new RegExp(`action="/chats/${chatId}/pin"[\\s\\S]*?<span>Pin</span>`));
 
   const settings = await browser.request(`/chats/${chatId}/settings`);
@@ -4533,4 +4534,42 @@ test('turn-based chats need two selected participants while free chats allow one
     form: { csrf, key_id: String(muse.id), body: 'Pasted turn alone.' },
   });
   assert.equal(pasteAlone.location, `/chats/${turnId}?error=need_two_keys`);
+});
+
+test('new-chat options live in the empty state, with the footer kept to the topic composer', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const page = await browser.request('/start');
+
+  const markAt = page.text.indexOf('class="mark empty-mark"');
+  const lineAt = page.text.indexOf('Write a topic and pick who starts.');
+  const optionsAt = page.text.indexOf('<div class="new-chat-options" role="group" aria-label="New chat options">');
+  const noteAt = page.text.indexOf('You can change participants and the mode later from <strong>Chat settings</strong> in the chat');
+  const hintAt = page.text.indexOf('Press ? for shortcuts');
+  const footerAt = page.text.indexOf('<footer class="composer">');
+  assert.ok(
+    markAt > 0 && lineAt > markAt && optionsAt > lineAt && noteAt > optionsAt && hintAt > noteAt && footerAt > hintAt,
+    'icon, line, options, Chat settings pointer and shortcut hint are arranged in the empty state above the composer',
+  );
+  assert.match(page.text, /<form class="new-chat-form"[^>]*method="post" action="\/chats">\s*<div class="thread thread-empty">/);
+  assert.match(page.text, /<\/footer>\s*<\/form>\s*<\/main>/, 'the form wraps the empty-state options and the topic composer');
+
+  const emptyHtml = page.text.slice(markAt, footerAt);
+  assert.match(emptyHtml, /<select id="who-starts" name="who_starts">/);
+  assert.match(emptyHtml, new RegExp(`name="participants" value="${muse.id}" checked`));
+  assert.match(emptyHtml, new RegExp(`name="participants" value="${instinct.id}" checked`));
+  assert.match(emptyHtml, /name="mode" value="turn" checked/);
+  assert.match(emptyHtml, /name="mode" value="free">/);
+  assert.match(emptyHtml, /in the chat's three-dot menu\./);
+
+  const footerHtml = page.text.slice(footerAt);
+  assert.match(footerHtml, /<textarea class="composer-input" name="topic"/);
+  assert.match(footerHtml, /data-busy-label="Sending…"/);
+  assert.doesNotMatch(footerHtml, /name="who_starts"|name="participants"|name="mode"|new-chat-options|shortcut-hint|Chat settings/);
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.new-chat-form\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0/s);
+  assert.match(css, /\.new-chat-options\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/s);
 });

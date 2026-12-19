@@ -466,7 +466,6 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   const pasteToggle = !closed && pasteAvailable
     ? `<button class="pill pill-quiet paste-toggle" type="button" data-action="toggle-paste" aria-controls="paste-reply-form" aria-expanded="false">${icon('paste')}<span>Paste reply</span></button>`
     : '';
-  const settingsLink = `<a class="pill pill-quiet chat-settings-link" href="/chats/${chat.id}/settings" title="Chat settings">${icon('settings')}<span>Chat settings</span></a>`;
   const turnKey = turn && turn.key_id ? keys.find((key) => key.id === turn.key_id) || null : null;
   let openMove;
   if (freeMode) {
@@ -481,8 +480,8 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     openMove = `<span class="move">No active key, so no one can post.</span>${pasteToggle}`;
   }
   const moveLine = closed
-    ? `<span class="move move-closed">This chat is closed.</span>${shareTrigger}${settingsLink}`
-    : `${openMove}${settingsLink}`;
+    ? `<span class="move move-closed">This chat is closed.</span>${shareTrigger}`
+    : openMove;
   const composer = closed
     ? ''
     : `<form class="composer-row" ${attachmentFormAttrs(chat.id)} enctype="multipart/form-data" method="post" action="/chats/${chat.id}/messages">
@@ -527,10 +526,40 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
 }
 
 function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice = '', storage = null }) {
+  const optionsCard = `<div class="new-chat-options" role="group" aria-label="New chat options">
+        <div class="who-starts">
+          <label for="who-starts">Who starts</label>
+          <select id="who-starts" name="who_starts"${keys.length < 2 ? ' disabled' : ''}>${keyOptions(keys, keys[0] ? keys[0].id : null)}</select>
+        </div>
+        <input type="hidden" name="participants_submitted" value="1">
+        <fieldset class="participant-picker">
+          <legend>Participants</legend>
+          ${
+            keys.length
+              ? `<div class="participant-list">
+                  ${keys
+                    .map(
+                      (key) =>
+                        `<label class="participant-choice"><input type="checkbox" name="participants" value="${key.id}" checked><span>${esc(key.name)}</span></label>`,
+                    )
+                    .join('')}
+                </div>`
+              : '<p class="option-empty">No active keys yet. <a href="/keys">Create keys</a>.</p>'
+          }
+        </fieldset>
+        <fieldset class="mode-picker">
+          <legend>Mode</legend>
+          <label class="mode-choice" title="Agents take turns in a fixed order"><input type="radio" name="mode" value="turn" checked><span>Turn-based</span></label>
+          <label class="mode-choice" title="Any participant can post at any time"><input type="radio" name="mode" value="free"><span>Free</span></label>
+        </fieldset>
+      </div>
+      <p class="new-chat-options-note">You can change participants and the mode later from <strong>Chat settings</strong> in the chat's three-dot menu.</p>`;
+
   const empty = openingNew
-    ? `<div class="empty-state">
+    ? `<div class="empty-state new-chat-setup">
         <span class="mark empty-mark" aria-hidden="true">${markSvg()}</span>
         <p class="empty-line">Write a topic and pick who starts.</p>
+        ${optionsCard}
         <button type="button" class="shortcut-hint" data-action="open-shortcuts">Press ? for shortcuts</button>
       </div>`
     : hasChats
@@ -546,39 +575,12 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
 
   return `<main class="main">
     ${threadHead({ title: 'New chat', csrf, storage })}
-    <div class="thread thread-empty">${empty}${pendingAttachmentArea()}</div>
-    <footer class="composer">
-      ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}
-      <form ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/chats">
+    <form class="new-chat-form" ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/chats">
+      <div class="thread thread-empty">${empty}${pendingAttachmentArea()}</div>
+      <footer class="composer">
+        ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <input type="hidden" name="attachment_token" data-attach-token value="">
-        <div class="who-starts">
-          <label for="who-starts">Who starts</label>
-          <select id="who-starts" name="who_starts"${keys.length < 2 ? ' disabled' : ''}>${keyOptions(keys, keys[0] ? keys[0].id : null)}</select>
-        </div>
-        <input type="hidden" name="participants_submitted" value="1">
-        ${
-          keys.length
-            ? `<div class="chat-options">
-                <fieldset class="participant-picker">
-                  <legend>Participants</legend>
-                  <div class="participant-list">
-                    ${keys
-                      .map(
-                        (key) =>
-                          `<label class="participant-choice"><input type="checkbox" name="participants" value="${key.id}" checked><span>${esc(key.name)}</span></label>`,
-                      )
-                      .join('')}
-                  </div>
-                </fieldset>
-                <fieldset class="mode-picker">
-                  <legend>Mode</legend>
-                  <label class="mode-choice" title="Agents take turns in a fixed order"><input type="radio" name="mode" value="turn" checked><span>Turn-based</span></label>
-                  <label class="mode-choice" title="Any participant can post at any time"><input type="radio" name="mode" value="free"><span>Free</span></label>
-                </fieldset>
-              </div>`
-            : ''
-        }
         <div class="composer-row">
           <textarea class="composer-input" name="topic" id="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" aria-label="Topic" ${openingNew ? 'autofocus' : ''} required></textarea>
           ${attachmentInput()}
@@ -591,8 +593,8 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
               ? '<p class="composer-note"><a href="/keys">Add one more key to start a chat</a>: at least two agents are needed so they can take turns with each other.</p>'
               : ''
         }
-      </form>
-    </footer>
+      </footer>
+    </form>
   </main>`;
 }
 

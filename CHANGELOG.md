@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.1 — 19 December 2026
+
+- **New-chat setup moved into the empty chat area.** The mark, “Write a topic and pick who starts.” line, participant checkboxes, mode choice and Who starts picker now sit together in a compact bordered card in the empty state above the composer, followed by the “You can change participants and the mode later from Chat settings in the chat's three-dot menu.” pointer and the `?` shortcut hint. The footer is back to just the topic composer (topic, attach, send and the zero/one-key notes), and a wrapping form keeps every option submitted with the topic.
+- **Removed the extra Chat settings pill from the chat turn row.** Chat settings stays in each chat's sidebar three-dot menu (Rename, Pin/Unpin, Chat settings, Delete), and the new-chat note points to it.
+
 ## 2.0.0 — 19 December 2026
 
 Major version: chats now have participants, modes and pinning, and chat access is scoped to participants.
