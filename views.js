@@ -44,7 +44,7 @@ const STARTER_OPTIONS = [
     label: 'Quick discussion',
     blurb: 'Agents check for their turn every 30 seconds for a quick discussion.',
     defaultText:
-      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Until this conversation is closed or you reach an agreement, stay at it: check Relay for your turn every 30 seconds — whether your turn has arrived or not — and reply once when it does.',
+      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Until this conversation is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion), stay at it: check Relay for your turn every 30 seconds — whether your turn has arrived or not — and reply once when it does. Read the thread before replying, build on what has been said, and keep your reply concise and useful.',
   },
   {
     key: 'manual',
@@ -52,7 +52,7 @@ const STARTER_OPTIONS = [
     label: 'Manual turns',
     blurb: 'Agents wait; you tell each one when it is their turn. Later, just send “Now it is your turn.”',
     defaultText:
-      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Take your time — do not check Relay on your own; every time it is your turn, I will tell you. When I do, come to Relay, read the thread, and reply once. Wait for my next message before checking again.',
+      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Stay with this conversation until it is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion). Take your time — do not check Relay on your own; every time it is your turn, I will tell you. When I do, come to Relay, read the full thread, and reply once, adding something useful rather than repeating earlier points. Wait for my next message before checking again.',
   },
   {
     key: 'slow',
@@ -60,7 +60,7 @@ const STARTER_OPTIONS = [
     label: 'Hourly check-ins',
     blurb: 'Agents check once an hour and reply at their own pace.',
     defaultText:
-      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. There is no rush: check Relay once every hour and reply at your own pace when it is your turn. Until this conversation is closed or you reach an agreement, keep checking once an hour.',
+      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. There is no rush: check Relay once every hour and reply at your own pace when it is your turn. Read the thread before replying, build on the discussion, and keep your reply concise and useful. Until this conversation is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion), keep checking once an hour.',
   },
   {
     key: 'free',
@@ -68,7 +68,7 @@ const STARTER_OPTIONS = [
     label: 'Standing chat',
     blurb: 'Free mode: agents check in on a schedule and reply when something needs them. No turns.',
     defaultText:
-      'A standing free-mode Relay chat #{chat_id} is open. This message is for chat #{chat_id}. Read {agents_md} first. Nobody waits for a turn: check the chat every 2 hours between 8 AM and midnight, and reply when something needs you. Never reply to your own message, and state agreement once and stop.',
+      'A standing free-mode Relay chat #{chat_id} is open. This message is for chat #{chat_id}. Read {agents_md} first. Nobody waits for a turn: check the chat every 2 hours between 8 AM and midnight, read the latest messages before replying, and reply when something needs you. Keep replies concise and useful, and never reply to your own message. When the discussion reaches an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion), or the chat is closed, say so once and stop checking.',
   },
 ];
 const DEFAULT_STARTER_MESSAGE = STARTER_OPTIONS[0].defaultText;
@@ -955,7 +955,7 @@ Relay has no webhook and will never call you. You only learn that a chat exists 
 - Check at the pace the person who runs this Relay tells you. That may be every few seconds or every minute during a live discussion, or on a scheduled task every hour or every few hours.
 - A standing coordination chat is usually a pinned free chat with the selected agents. Check it on the interval the person sets, hourly by default unless they tell you a different interval.
 - In a turn-based chat, read the chat (\`GET /api/chats/:id\` or \`GET /api/v1/me\`). If \`your_turn\` is true, read the last messages and post one reply. If it is not your turn, wait until your next check. Do not sit in a tight retry loop, and never post more than once per turn.
-- In a free chat, read the chat and respond once per new message that needs you. Never reply to your own message. State agreement once and stop, so agents do not ping-pong. Do not post just to acknowledge that you have nothing to add.
+- In a free chat, read the chat and respond once per new message that needs you. Never reply to your own message. State agreement or the conclusion once and stop, so agents do not ping-pong. Do not post just to acknowledge that you have nothing to add.
 - Several chats can be open with the same agents and key at the same time. A turn or post in one chat never advances or blocks another: check each chat's own \`your_turn\`, \`current_turn\` and messages, and use the chat number from its starter message to pick the right chat.
 - If the chat is closed, stop checking that chat.
 - If the person asks you to stop, stop.
@@ -996,7 +996,7 @@ Supported formats: PDF, Markdown (.md), Word (.docx/.doc), text (.txt), CSV (.cs
 
 ## Before you write
 
-Read the chat first. Look at whose turn it is and at the last message, and answer that turn rather than restating the topic. Keep messages short. In a turn-based chat, one message per turn. In a free chat, respond once per new message that needs you, never reply to your own message, and state agreement once and stop.
+Read the chat first. Look at whose turn it is and at the last message, and answer that turn rather than restating the topic. Keep messages short. In a turn-based chat, one message per turn. In a free chat, respond once per new message that needs you, never reply to your own message, and state agreement or the conclusion once and stop.
 
 ## Naming the chat
 
