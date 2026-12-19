@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.0.5** — Live refresh (including Command-Tab focus return) keeps unsaved new-chat participant selections, unselected state, mode, Who starts and rail scroll instead of resetting to all checked.
 - **2.0.4** — Participants and Mode stacked before Who starts; participant chips scroll sideways with left/right arrows only when overflow; Select all checkbox in new chat and Chat settings; clearer note pointing to Chat settings in the three-dot menu beside the chat in the chat list.
 - **2.0.3** — New-chat options reordered: Participants and Mode first, then Who starts from the selected participants.
 - **2.0.2** — New-chat setup refined: custom-styled Who starts dropdown, pill participant chips with custom checks, segmented Turn-based/Free control, balanced spacing and a tighter single-column phone layout with full-width mode segments.

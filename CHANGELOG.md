@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.5 — 19 December 2026
+
+- **Unsaved new-chat choices survive live refresh and app switching.** After using Select all / unchecking agents (or choosing Mode / Who starts / scrolling the participant rail), switching away and back (Command-Tab) triggered the focus live refresh, which swapped the page and reset every participant checkbox to checked. `captureDraft` / `restoreDraft` now preserve participant checkbox states, mode choice, Who starts selection and participant rail scroll position across live refreshes; the Select all checkbox (including indeterminate) and Who starts options re-sync from those restored states.
+
 ## 2.0.4 — 19 December 2026
 
 - **Participants scroll sideways with arrows.** Participant chips now live in a single-row horizontal rail in both the new-chat options card and Chat settings. When the chips overflow the available width, **left and right arrow buttons appear** at the ends; the arrows scroll the rail smoothly and disable at the edges (left at start, right at end). Without JavaScript the rail still swipes/scrolls natively; arrows stay hidden when everything fits.

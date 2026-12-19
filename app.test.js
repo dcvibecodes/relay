@@ -4660,3 +4660,19 @@ test('participant rails scroll sideways with arrows and Select all checks every 
   assert.match(relayJs, /data-participant-select-all/);
   assert.match(relayJs, /control\.indeterminate = checked > 0 && checked < boxes\.length/);
 });
+
+test('live refresh keeps unsaved new-chat participant choices, mode, who starts and rail scroll', () => {
+  const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const capture = /function captureDraft\(\) \{([\s\S]*?)\n  \}/.exec(relayJs)[1];
+  const restore = /function restoreDraft\(draft\) \{([\s\S]*?)\n  \}/.exec(relayJs)[1];
+  assert.match(capture, /input\[name="participants"\]/);
+  assert.match(capture, /participants\.push\(\{ value: box\.value, checked: box\.checked \}\)/);
+  assert.match(capture, /input\[name="mode"\]:checked/);
+  assert.match(capture, /getElementById\('who-starts'\)/);
+  assert.match(capture, /railScroll\.push\(list\.scrollLeft\)/);
+  assert.match(restore, /box\.checked = draft\.participants\[i\]\.checked/);
+  assert.match(restore, /input\.checked = input\.value === draft\.mode/);
+  assert.match(restore, /whoStarts\.value = draft\.whoStarts/);
+  assert.match(restore, /list\.scrollLeft = draft\.railScroll\[index\]/);
+  assert.match(relayJs, /window\.addEventListener\('focus', function \(\) \{[\s\S]*?scheduleLiveRefresh\(0\)/, 'focus refresh still runs and must preserve the form state');
+});

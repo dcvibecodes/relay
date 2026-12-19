@@ -1402,7 +1402,24 @@
       });
     });
     var paste = document.querySelector('.paste-form');
-    return { fields: fields, pasteOpen: Boolean(paste && !paste.hidden) };
+    var participants = [];
+    document.querySelectorAll('.new-chat-form input[name="participants"]').forEach(function (box) {
+      participants.push({ value: box.value, checked: box.checked });
+    });
+    var mode = document.querySelector('.new-chat-form input[name="mode"]:checked');
+    var whoStarts = document.getElementById('who-starts');
+    var railScroll = [];
+    document.querySelectorAll('.new-chat-form [data-participant-list]').forEach(function (list) {
+      railScroll.push(list.scrollLeft);
+    });
+    return {
+      fields: fields,
+      pasteOpen: Boolean(paste && !paste.hidden),
+      participants: participants,
+      mode: mode ? mode.value : '',
+      whoStarts: whoStarts ? whoStarts.value : '',
+      railScroll: railScroll,
+    };
   }
 
   function restoreDraft(draft) {
@@ -1410,6 +1427,34 @@
       var field = document.querySelector(item.selector);
       if (field) field.value = item.value;
     });
+    if (draft.participants && draft.participants.length) {
+      document.querySelectorAll('.new-chat-form input[name="participants"]').forEach(function (box) {
+        for (var i = 0; i < draft.participants.length; i += 1) {
+          if (draft.participants[i].value === box.value) {
+            box.checked = draft.participants[i].checked;
+            break;
+          }
+        }
+      });
+    }
+    if (draft.mode) {
+      document.querySelectorAll('.new-chat-form input[name="mode"]').forEach(function (input) {
+        input.checked = input.value === draft.mode;
+      });
+    }
+    if (draft.whoStarts) {
+      var whoStarts = document.getElementById('who-starts');
+      if (whoStarts) whoStarts.value = draft.whoStarts;
+    }
+    if (draft.railScroll && draft.railScroll.length) {
+      document.querySelectorAll('.new-chat-form [data-participant-list]').forEach(function (list, index) {
+        if (typeof draft.railScroll[index] !== 'number') return;
+        var previous = list.style.scrollBehavior;
+        list.style.scrollBehavior = 'auto';
+        list.scrollLeft = draft.railScroll[index];
+        list.style.scrollBehavior = previous;
+      });
+    }
     if (draft.pasteOpen) {
       var paste = document.querySelector('.paste-form');
       if (paste) paste.hidden = false;
