@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.8 — 19 December 2026
+
+- **Selected participant chips get a subtle warm tint.** Added `--chip-on` (`#fff9ee` light, `#241f1a` dark) and used it for the selected chip fill, keeping the dark border, bold text and light shadow. Selected chips stay bright and clearly in focus without matching the black primary button.
+
 ## 2.0.7 — 19 December 2026
 
 - **Selected participant chips use the bright elevated state with a dark border.** Dark filled chips looked the same as the black primary Save settings button. Selected chips now stay bright (`--elev`) with a dark `--text` border, dark text, bold weight and a subtle shadow; unselected chips remain muted. No checkboxes were added back.

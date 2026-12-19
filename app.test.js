@@ -4586,7 +4586,9 @@ test('new-chat options live in the empty state, with the footer kept to the topi
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.participant-choice input\s*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none/s, 'chips carry no visible checkbox');
-  assert.match(css, /\.participant-choice:has\(input:checked\)\s*\{[^}]*background:\s*var\(--elev\);[^}]*border-color:\s*var\(--text\)/s, 'selected chips stay bright with a dark border, distinct from primary buttons');
+  assert.match(css, /\.participant-choice:has\(input:checked\)\s*\{[^}]*background:\s*var\(--chip-on\);[^}]*border-color:\s*var\(--text\)/s, 'selected chips stay bright with a subtle warm tint and dark border, distinct from primary buttons');
+  assert.match(css, /--chip-on:\s*#fff9ee/);
+  assert.match(css, /--chip-on:\s*#241f1a/);
   assert.match(css, /\.new-chat-form\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0/s);
   assert.match(css, /\.new-chat-options\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column/s, 'participants, mode and who starts stack vertically');
   assert.match(css, /\.participant-choice\s*\{[^}]*border-radius:\s*999px/s);

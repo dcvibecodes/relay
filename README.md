@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.0.8** — Selected participant chips get a subtle warm-tinted bright fill (`--chip-on`) while keeping the dark border, so the selected state stands out without competing with the black primary button.
 - **2.0.7** — Selected participant chips use a bright elevated fill with a dark border instead of the dark primary-button fill, so they no longer look like Save settings.
 - **2.0.6** — Participant chips are name-only with a focused filled selected state and no checkboxes; first chip is All (selects/clears every chip); separate Select all chip removed.
 - **2.0.5** — Live refresh (including Command-Tab focus return) keeps unsaved new-chat participant selections, unselected state, mode, Who starts and rail scroll instead of resetting to all checked.
