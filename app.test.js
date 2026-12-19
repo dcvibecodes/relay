@@ -914,6 +914,7 @@ test('a closed chat accepts no more posts', async (t) => {
   assert.match(openPage.text, /class="thread-close-form" method="post" action="\/chats\/\d+\/close"/);
   assert.match(openPage.text, /aria-label="End chat" title="End chat"/);
   assert.match(openPage.text, /<span>End chat<\/span>/);
+  assert.match(openPage.text, /<path fill="currentColor" stroke="none" d="M11\.6 21\.9/, 'End chat uses the filled polished palm icon');
   assert.doesNotMatch(openPage.text, /<span>Close chat<\/span>/);
   assert.ok(
     openPage.text.indexOf('class="thread-close-form"') < openPage.text.indexOf('class="menu app-menu"'),
@@ -2391,4 +2392,5 @@ test('layout guards: hidden fields stay hidden, the phone drawer is not display-
   assert.match(css, /\.mark\.empty-mark\s*\{[^}]*font-size:\s*64px/s);
   assert.match(css, /html\[data-text-size="5"\]\s*\{[^}]*--text-add:\s*5px/s);
   assert.match(css, /\.app\s*\.msg-body\s*\{[^}]*font-size:\s*calc\(14px \+ var\(--text-add\)\)/s);
+  assert.match(css, /\.thread-close svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px/s, 'End chat palm matches the 18px header icons');
 });

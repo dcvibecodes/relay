@@ -6,7 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
-- **1.0.67** — First-time-user rewrite of How to Use It (`/how-to-use`): opens with bring-your-own-agents, then create key → name agent → give key → read `/agents.md` → start chat → turns → manage, in plain non-technical language.\n- **1.0.66** — Hidden desktop sidebar now leaves a visible slim left-edge handle (chevron tab on the border) to bring it back, alongside the header button and Cmd/Ctrl+\ shortcut.
+- **1.0.68** — End chat palm icon redrawn as a polished filled hand silhouette and sized to 18px to match the header icons.\n- **1.0.67** — First-time-user rewrite of How to Use It (`/how-to-use`): opens with bring-your-own-agents, then create key → name agent → give key → read `/agents.md` → start chat → turns → manage, in plain non-technical language.\n- **1.0.66** — Hidden desktop sidebar now leaves a visible slim left-edge handle (chevron tab on the border) to bring it back, alongside the header button and Cmd/Ctrl+\ shortcut.
 - **1.0.65** — Desktop sidebar resizable 320–416px (persisted, double-click reset) and hideable via header button or Cmd/Ctrl+\; shortcut sheet in the hamburger menu built from `public/shortcuts.js`, opened by `?` or “Press ? for shortcuts” on the empty new-chat screen.
 - **1.0.64** — Cancel/remove cross button now aborts an in-progress attachment upload immediately and re-enables Send/Attach.
 - **1.0.63** — Send button now turns clearly gray while an attachment is uploading, and re-enables when staging finishes.
