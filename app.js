@@ -1076,6 +1076,7 @@ function createApp(options = {}) {
         chats,
         activeId: -1,
         view,
+        storage,
         csrf: req.csrf,
         main: newChatPane({
           keys: store.listActiveKeys(req.owner.id),

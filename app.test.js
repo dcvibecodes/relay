@@ -1003,7 +1003,8 @@ test('a closed chat accepts no more posts', async (t) => {
   assert.match(openPage.text, /data-end-chat-confirm data-busy-label="Ending…">End chat<\/button>/);
   const relayJs = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /data-end-chat-modal/, 'End chat opens the warning before submitting');
-  const menu = /<details class="menu app-menu"[\s\S]*?<\/details>/.exec(openPage.text)[0];
+  const menus = openPage.text.match(/<details class="menu app-menu"[\s\S]*?<\/details>/g);
+  const menu = menus[menus.length - 1];
   assert.doesNotMatch(menu, /End chat/);
   const menuOrder = [
     'data-action="open-chats"',
@@ -4925,4 +4926,14 @@ test('dark theme sets color-scheme and drops invisible shadows', () => {
   assert.equal((css.match(/color-scheme: dark;/g) || []).length, 2);
   assert.match(css, /:root\[data-theme="dark"\] \.modal-card,/);
   assert.match(css, /:root:not\(\[data-theme="light"\]\) \.sidebar \{ box-shadow: none; \}/);
+});
+
+test('phone chat list header carries the app menu for Settings', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser } = await signedIn(base, t);
+  const start = await browser.request('/start');
+  assert.match(start.text, /class="list-menu"><details class="menu app-menu">/);
+  assert.match(start.text, /href="\/settings"/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /body\.view-list \.list-menu \{ display: inline-flex; \}/);
 });

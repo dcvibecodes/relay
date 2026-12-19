@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.1.3
+
+- The phone chat list header now carries the same app menu as a chat, so Settings, Keys and sign out are reachable without opening a chat first.
+
 ## 2.1.2
 
 - Dark theme polish: color-scheme is declared so native controls and scrollbars match the theme, and invisible light-theme shadows are removed in dark, where borders carry the separation.

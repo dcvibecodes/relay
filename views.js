@@ -173,7 +173,7 @@ function appMenu({ csrf = '', storage = null } = {}) {
   </details>`;
 }
 
-function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null }) {
+function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, storage = null }) {
   const renderRows = (items, emptyText) => {
     const rows = items
       .map((chat) => {
@@ -225,6 +225,7 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '', re
       <div class="head-actions">
         <button type="button" class="icon-btn search-open-btn" data-action="open-search" aria-label="Search chats" title="Search chats" aria-expanded="false" aria-controls="sidebar-search">${icon('search')}</button>
         ${showNew ? `<a class="icon-btn" href="/new" aria-label="New chat" title="New chat (n)">${icon('plus')}</a>` : ''}
+        <span class="list-menu">${appMenu({ csrf, storage })}</span>
       </div>
       <div class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert>
         <input id="chat-filter" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
@@ -1549,14 +1550,14 @@ function sharedChatPage({ chat, messages, token = '', baseUrl = '', shareNote = 
   });
 }
 
-function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '' }) {
+function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null }) {
   const bodyClass = view ? `view-${view}` : activeId ? 'view-thread' : 'view-list';
   const invite = inviteText(baseUrl);
   const landingUrl = invite.slice(invite.indexOf('\n') + 1);
   return layout({
     title: 'Relay',
     bodyClass,
-    body: `<div class="app">${sidebar({ chats, activeId, csrf, chatStatus, returnTo, retentionDays: owner ? owner.chat_retention_days || null : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
+    body: `<div class="app">${sidebar({ chats, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
         <p id="share-delete-desc">This page is public, and it may have been shared. Do you really want to delete it?</p>
