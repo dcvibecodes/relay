@@ -327,7 +327,7 @@ function createApp(options = {}) {
   }
 
   function cleanupStagedAttachments() {
-    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const cutoff = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
     for (const row of store.listStagedBefore(cutoff)) {
       removeAttachmentFile(row.stored_name);
       store.deleteStagedAttachment(row.owner_id, row.token);
@@ -368,7 +368,7 @@ function createApp(options = {}) {
   }
 
   cleanupStagedAttachments();
-  const stagedCleanupTimer = setInterval(cleanupStagedAttachments, 60 * 60 * 1000);
+  const stagedCleanupTimer = setInterval(cleanupStagedAttachments, 10 * 60 * 1000);
   if (typeof stagedCleanupTimer.unref === 'function') stagedCleanupTimer.unref();
 
   const RETENTION_DAYS = RETENTION_OPTIONS.map((option) => option.days).filter(Boolean);
@@ -1001,13 +1001,17 @@ function createApp(options = {}) {
       console.error('relay: could not prepare staged attachment:', error.message);
       return res.status(500).json({ error: 'attachment_invalid', message: attachmentErrorText('attachment_invalid') });
     }
+    const rawChatId = Number(req.body?.chat_id);
+    const chatId =
+      Number.isInteger(rawChatId) && rawChatId > 0 && store.getChat(req.owner.id, rawChatId) ? rawChatId : null;
+    for (const old of store.listStagedForOwnerChat(req.owner.id, chatId)) {
+      removeAttachmentFile(old.stored_name);
+      store.deleteStagedAttachment(req.owner.id, old.token);
+    }
     if (!canStore(req.owner, file.storedSize)) {
       removeAttachmentFile(file.storedName);
       return res.status(413).json({ error: 'storage_limit', message: STORAGE_LIMIT_MESSAGE });
     }
-    const rawChatId = Number(req.body?.chat_id);
-    const chatId =
-      Number.isInteger(rawChatId) && rawChatId > 0 && store.getChat(req.owner.id, rawChatId) ? rawChatId : null;
     const token = generateToken();
     try {
       store.createStagedAttachment({
@@ -1040,6 +1044,14 @@ function createApp(options = {}) {
       compression: file.compression,
       optimization: file.optimization,
     });
+  });
+
+  app.get('/attachments/stage/:token/status', requireOwner, (req, res) => {
+    const staged = store.getStagedAttachment(String(req.params.token || ''));
+    if (!staged || staged.owner_id !== req.owner.id || !attachmentFileExists(staged)) {
+      return res.status(404).json({ error: 'attachment_invalid' });
+    }
+    res.json({ token: staged.token, filename: staged.filename, size: staged.size, kind: staged.kind, chat_id: staged.chat_id });
   });
 
   app.post('/attachments/stage/:token/delete', requireOwner, checkCsrf, (req, res) => {

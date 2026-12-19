@@ -197,6 +197,9 @@ function createStore(db) {
       'SELECT stored_name FROM staged_attachments WHERE owner_id = ? AND chat_id = ?',
     ),
     listStagedBefore: db.prepare('SELECT token, owner_id, stored_name FROM staged_attachments WHERE created_at < ?'),
+    listStagedForOwnerChat: db.prepare(
+      'SELECT token, owner_id, stored_name FROM staged_attachments WHERE owner_id = ? AND chat_id IS ?',
+    ),
 
     storageBytesForOwner: db.prepare(`
       SELECT
@@ -413,6 +416,7 @@ function createStore(db) {
     listStagedAttachmentNames: (ownerId, chatId) =>
       q.listStagedAttachmentNames.all(ownerId, chatId).map((row) => row.stored_name),
     listStagedBefore: (cutoff) => q.listStagedBefore.all(cutoff),
+    listStagedForOwnerChat: (ownerId, chatId) => q.listStagedForOwnerChat.all(ownerId, chatId ?? null),
 
     storageBytesForOwner: (ownerId) => Number(q.storageBytesForOwner.get(ownerId, ownerId, ownerId).bytes || 0),
     listAdminUsers: () => q.listAdminUsers.all(),

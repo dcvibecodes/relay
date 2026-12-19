@@ -249,3 +249,10 @@ unless explicitly asked.
 | `public/styles.css` | All styles, light/dark themes, responsive layout |
 | `app.test.js` | HTTP/API/UI markup + CSS/JS guard tests |
 | `deploy.sh`, `README.md`, `CHANGELOG.md` | Deployment, full docs, release history |
+
+- Attachments have broken repeatedly (at least four times by 2026-12-19). Any change
+  touching attachments, live refresh, the composer or page swaps must keep the full
+  path working: pick file, upload, preview stays visible, send attaches it, discard
+  leaves no row or file, staging a second file replaces the first, and no staged
+  orphan may sit invisible on the server. Run the attachment tests and add a
+  regression test for the exact failure before deploying.

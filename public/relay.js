@@ -34,6 +34,16 @@
   var shareSheetOpen = false;
   var shareSheetKeepOpen = false;
   var attachPickerGuardUntil = 0;
+  function attachStorageKey() { return 'relay-attach:' + location.pathname; }
+  function saveStagedAttachment(data) {
+    try { window.sessionStorage.setItem(attachStorageKey(), JSON.stringify(data)); } catch (e) {}
+  }
+  function clearStagedAttachment() {
+    try { window.sessionStorage.removeItem(attachStorageKey()); } catch (e) {}
+  }
+  function loadStagedAttachment() {
+    try { return JSON.parse(window.sessionStorage.getItem(attachStorageKey()) || 'null'); } catch (e) { return null; }
+  }
 
   function storedTheme() {
     try {
@@ -257,6 +267,7 @@
 
       function finishStageError(message) {
         attachPickerGuardUntil = 0;
+        clearStagedAttachment();
         setAttaching(false);
         resetSelection();
         showError(message || form.getAttribute('data-attach-invalid') || '');
@@ -319,6 +330,7 @@
           }
           if (xhr.status >= 200 && xhr.status < 300 && data && data.token) {
             stagedToken = data.token;
+            saveStagedAttachment({ token: data.token, filename: data.filename || file.name, size: data.size, kind: data.kind });
             if (tokenInput) tokenInput.value = data.token;
             if (bar) bar.style.width = '100%';
             if (progress) progress.hidden = true;
@@ -366,6 +378,31 @@
         stageFile(file);
       });
 
+      // Recover a staged attachment after reload or PWA restart.
+      if (tokenInput && !tokenInput.value) {
+        var saved = loadStagedAttachment();
+        if (saved && saved.token) {
+          fetch('/attachments/stage/' + encodeURIComponent(saved.token) + '/status', {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+          }).then(function (res) {
+            if (!res.ok) { clearStagedAttachment(); return null; }
+            return res.json();
+          }).then(function (data) {
+            if (!data || !data.token || tokenInput.value) return;
+            stagedToken = data.token;
+            tokenInput.value = data.token;
+            if (name) name.textContent = data.filename || '';
+            if (kindBox) kindBox.textContent = attachmentKindLabel(data.kind);
+            if (metaBox) metaBox.textContent = attachmentSize(data.size);
+            if (stateBox) stateBox.textContent = form.classList.contains('new-chat-form') ? 'Add a topic above, then press Start chat to attach it.' : 'Add a message below, then press Send to attach it.';
+            label.classList.add('has-file');
+            showPending();
+          }).catch(function () {});
+        }
+      }
+      form.addEventListener('submit', function () { clearStagedAttachment(); });
+
       if (clear) {
         clear.addEventListener('click', function () {
           if (uploadXhr) {
@@ -381,6 +418,7 @@
             discardToken(tokenInput.value);
           }
           if (tokenInput) tokenInput.value = '';
+          clearStagedAttachment();
           showError('');
           resetSelection();
           if (liveState.pending && liveRefreshSafe()) {

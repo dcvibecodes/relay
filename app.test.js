@@ -4810,3 +4810,36 @@ test('no rubber-band scroll and attachment survives live refresh', () => {
   assert.match(js, /attachment: attachment/);
   assert.match(js, /draft\.attachment\.token/);
 });
+
+test('staging a second file replaces the first, status validates, no invisible orphans', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Replace staged', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+  const stage = async (filename, buffer) => {
+    const res = await browser.request('/attachments/stage', {
+      method: 'POST',
+      formData: uploadForm({ csrf, chat_id: chatId }, { filename, mime: 'text/plain', buffer }),
+    });
+    assert.equal(res.status, 200);
+    return JSON.parse(res.text);
+  };
+  const first = await stage('one.txt', TXT_BYTES);
+  const firstRow = db.prepare('SELECT * FROM staged_attachments WHERE token = ?').get(first.token);
+  const second = await stage('two.txt', TXT_BYTES);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM staged_attachments').get().n, 1);
+  assert.ok(!fs.existsSync(path.join(uploadsDir, firstRow.stored_name)));
+  const status = await browser.request(`/attachments/stage/${second.token}/status`);
+  assert.equal(status.status, 200);
+  assert.equal(JSON.parse(status.text).filename, 'two.txt');
+  const gone = await browser.request(`/attachments/stage/${first.token}/status`);
+  assert.equal(gone.status, 404);
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /relay-attach:/);
+  assert.match(js, /\/status/);
+});
