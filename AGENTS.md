@@ -116,7 +116,8 @@ unless explicitly asked.
   stored in `app_meta` (`traffic_excluded_ips`), matched in memory with
   `traffic-filter.js` (IPv4 exact/wildcard/CIDR + exact IPv6); excluded IPs skip future
   counts. Past totals are not linked to IPs, so the form's clear-history checkbox is the
-  only way to remove old views and defaults checked when history exists.
+  only way to remove old views and defaults checked when history exists. `/admin`
+  defaults to the Traffic tab; users/accounts render only under `/admin?tab=users`.
 - **Scroll controls.** `public/to-top.js` is loaded only on How to Use It, Public Chats
   and shared chat pages (`toTopScript: true`) for the `.to-top` button; auth pages and
   landing never load it. Chat threads have a hidden-until-needed `[data-jump-latest]`

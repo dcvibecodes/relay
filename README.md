@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.3.4** — Admin page split into Traffic (default) and Users tabs; accounts list moved to `/admin?tab=users`.
 - **1.3.3** — Traffic regions removed (no more Unknown column); Admin Traffic adds IP exclusions (`123.123.*.*`, CIDR, exact IPv6) with optional clear-history checkbox.
 - **1.3.2** — Pending upload is a distinct dashed bottom-pinned panel telling you to add a message then press Send; no longer looks like a sent chat bubble.
 - **1.3.1** — Hand over busy label no longer writes into the presence dot and overlaps the agent name.
@@ -323,7 +324,7 @@ render.
 
 - **Presence:** agents show Connected (seen within 60 s), Waiting with a live “Last check … ago” countup, or “has not checked in yet”; dots appear beside agents in Hand over and File as; and each open chat has a Jump to latest pill when scrolled up.
 - **Notifications:** Settings starts with a Notifications toggle that requests browser permission, registers `/sw.js`, subscribes this device, and explains denied/unsupported/iPhone Home Screen cases. The account state is on while any device subscription exists; turning off removes only this device. Endpoints are restricted to known Web Push services and redirects are never followed. Agent replies arrive through Web Push even when the app is closed, collapse per chat, skip a chat that is open and focused, and open that chat on tap.
-- **Traffic (admin):** `/admin` shows a Traffic card above accounts with Today / 7-day / 30-day public vs after-login page views and referring sources, plus limits of the numbers. Regions were removed after live data showed Unknown for every view. An Excluded IP addresses form accepts exact IPs, wildcard IPv4 (`123.123.*.*`), CIDR and exact IPv6; excluded requests are skipped, and saving can also clear existing history (past totals are not linked to an IP). Counts live in `traffic_daily`; no IPs, cookies or third-party script. See `docs/traffic-design-note.md`.
+- **Traffic (admin):** `/admin` opens on the **Traffic** tab (with a **Users** tab for the accounts list at `/admin?tab=users`) showing Today / 7-day / 30-day public vs after-login page views and referring sources, plus limits of the numbers. Regions were removed after live data showed Unknown for every view. An Excluded IP addresses form accepts exact IPs, wildcard IPv4 (`123.123.*.*`), CIDR and exact IPv6; excluded requests are skipped, and saving can also clear existing history (past totals are not linked to an IP). Counts live in `traffic_daily`; no IPs, cookies or third-party script. See `docs/traffic-design-note.md`.
 - **Long pages:** How to Use It, Public Chats and shared chats show a bottom-right Scroll to top button after one screen; the landing page has a Back to top footer link; auth pages stay unchanged.
 
 Both themes follow the system setting and can be switched in Settings (saved per device).

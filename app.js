@@ -1653,6 +1653,7 @@ function createApp(options = {}) {
           trafficExclusions: trafficExclusions.map((rule) => rule.text || '').filter(Boolean),
           notice: noticeFor(req.query.notice),
           error: noticeFor(req.query.error),
+          tab: req.query.tab === 'users' ? 'users' : 'traffic',
         }),
       }),
     );

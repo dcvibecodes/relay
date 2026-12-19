@@ -1497,6 +1497,7 @@ function adminPane({
   trafficExclusions = [],
   notice = '',
   error = '',
+  tab = 'traffic',
 }) {
   const traffic = trafficSummary(trafficRows);
   const banner = notice
@@ -1564,13 +1565,23 @@ function adminPane({
         </form>
         <p class="pane-note">Counts are page views, not people; a refresh is another view. Direct means no referrer (typed URLs, bookmarks, in-app opens and most search engines), so it is a floor, not a headcount. Bots are skipped only when their user agent says so. No IP address is stored with traffic.</p>
       </section>`;
+  const usersPanel = `<section id="admin-panel-users" role="tabpanel" aria-labelledby="admin-tab-users">
+      <p class="pane-note">Accounts and usage. Message content is never shown here.</p>
+      <ul class="key-list admin-user-list" aria-label="Registered users">${rows}</ul>
+    </section>`;
+  const trafficPanel = `<section id="admin-panel-traffic" role="tabpanel" aria-labelledby="admin-tab-traffic">
+      ${trafficCard}
+    </section>`;
+  const activeTab = tab === 'users' ? 'users' : 'traffic';
   return `<main class="main">
     ${threadHead({ title: 'Admin', csrf, back: 'always', storage })}
     <div class="pane-scroll">
       ${banner}
-      ${trafficCard}
-      <p class="pane-note">Accounts and usage. Message content is never shown here.</p>
-      <ul class="key-list admin-user-list" aria-label="Registered users">${rows}</ul>
+      <nav class="admin-tabs" role="tablist" aria-label="Admin sections">
+        <a class="admin-tab${activeTab === 'traffic' ? ' is-active' : ''}" id="admin-tab-traffic" role="tab" aria-selected="${activeTab === 'traffic' ? 'true' : 'false'}" aria-controls="admin-panel-traffic" href="/admin">Traffic</a>
+        <a class="admin-tab${activeTab === 'users' ? ' is-active' : ''}" id="admin-tab-users" role="tab" aria-selected="${activeTab === 'users' ? 'true' : 'false'}" aria-controls="admin-panel-users" href="/admin?tab=users">Users</a>
+      </nav>
+      ${activeTab === 'users' ? usersPanel : trafficPanel}
     </div>
   </main>`;
 }

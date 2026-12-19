@@ -2943,7 +2943,13 @@ test('a second account registers and cannot reach the admin chats, keys or files
   assert.equal(adminKeyOnOtherChat.status, 404, 'the admin key cannot see another account chat');
 
   // The admin can see the account in the panel, with counts and size only.
-  const panel = await admin.browser.request('/admin');
+  const defaultAdmin = await admin.browser.request('/admin');
+  assert.equal(defaultAdmin.status, 200);
+  assert.match(defaultAdmin.text, /class="admin-tab is-active" id="admin-tab-traffic"[^>]*aria-selected="true"[^>]*href="\/admin">Traffic<\/a>/);
+  assert.match(defaultAdmin.text, /class="admin-tab" id="admin-tab-users"[^>]*aria-selected="false"[^>]*href="\/admin\?tab=users">Users<\/a>/);
+  assert.match(defaultAdmin.text, /class="card traffic-card"/);
+  assert.doesNotMatch(defaultAdmin.text, /admin-user-list/, 'Users starts on its own tab, below Traffic');
+  const panel = await admin.browser.request('/admin?tab=users');
   assert.equal(panel.status, 200);
   const panelMain = /<main class="main">([\s\S]*?)<\/main>/.exec(panel.text)[1];
   assert.match(panelMain, />second</);
@@ -2954,6 +2960,12 @@ test('a second account registers and cannot reach the admin chats, keys or files
   assert.match(secondRow, /disk usage/);
   assert.doesNotMatch(panelMain, /Admin private topic|Admin private message|Second own chat|Second own message|alex-secret/);
   assert.doesNotMatch(panel.text, /Second own chat|Second own message/);
+  assert.match(panel.text, /class="admin-tab" id="admin-tab-traffic"[^>]*aria-selected="false"[^>]*href="\/admin">Traffic<\/a>/);
+  assert.match(panel.text, /class="admin-tab is-active" id="admin-tab-users"[^>]*aria-selected="true"[^>]*href="\/admin\?tab=users">Users<\/a>/);
+  assert.doesNotMatch(panelMain, /class="card traffic-card"/, 'Traffic card is not mixed into the Users tab');
+  const unknownTab = await admin.browser.request('/admin?tab=not-a-tab');
+  assert.match(unknownTab.text, /class="admin-tab is-active" id="admin-tab-traffic"/, 'admin always defaults to Traffic');
+  assert.match(unknownTab.text, /class="card traffic-card"/);
   assert.doesNotMatch(panel.text, new RegExp(`href="/chats/${otherChatId}"`), 'admin panel has no link into another account');
   assert.equal((await admin.browser.request(`/chats/${otherChatId}`)).status, 404);
   assert.equal((await admin.browser.request(`/chats/${otherChatId}/attachments/${otherAttachment.id}`)).status, 404);
@@ -3707,7 +3719,9 @@ test('traffic counts aggregate public and after-login views by source without re
   assert.match(admin.text, /Covered: \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2}/);
   assert.match(admin.text, /class="traffic-exclusions" method="post" action="\/admin\/traffic\/exclusions"/);
   assert.match(admin.text, /name="clear_history" value="1" checked/);
-  assert.ok(admin.text.indexOf('class="card traffic-card"') < admin.text.indexOf('admin-user-list'), 'Traffic card sits above accounts');
+  assert.match(admin.text, /class="admin-tab is-active" id="admin-tab-traffic"/);
+  assert.match(admin.text, /class="card traffic-card"/);
+  assert.doesNotMatch(admin.text, /admin-user-list/, 'Traffic is the default admin tab; Users lives on the second tab');
 
   // A spammy referrer cannot grow the source list without limit.
   for (let i = 0; i < 55; i += 1) {

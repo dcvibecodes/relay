@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.3.4 — 19 December 2026
+
+- **Admin page split into Traffic and Users tabs.** `/admin` defaults to the Traffic tab (traffic stats and IP exclusions); the account/user list now lives under the second Users tab at `/admin?tab=users`. Both tabs are accessible links styled like the existing segmented controls, so the page no longer mixes long traffic content with the users below.
+
 ## 1.3.3 — 19 December 2026
 
 - **Removed traffic regions.** Live data showed region as Unknown for every view because no GeoIP database was present, so the Regions table, `geoip.js`, `RELAY_GEOIP_CSV`, and the `region` column were removed. Existing `traffic_daily` rows migrate by summing counts per day/bucket/source. Page views, Public/After login/Marketing split and Sources remain; honesty copy updated.
