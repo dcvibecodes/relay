@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.1.13
+
+- **Existing saved starter messages now get the chat number too.** Accounts that had previously saved the old default turn-based (or Standing chat) text were still rendering that stored wording without a chat number. A one-time migration (`starter_chat_number_v1`) clears only values that exactly match the old defaults so the new chat-number defaults take over, while custom wording is left untouched.
+- **Custom messages without a chat token are identified automatically.** If a saved custom starter message has no `{chat_id}` or `{chat_number}`, Relay prefixes the rendered copy with “This message is for chat #N.” so the agent always knows which chat it belongs to; messages that already use a token are not prefixed. Settings explains this, and the starter bubble still shows the old default only until the migration runs on deploy.
+
 ## 2.1.12
 
 - **Starter messages now name their chat number.** Every default template — Quick discussion, Manual turns, Hourly check-ins and Standing chat (free mode) — starts with that chat's number and says “This message is for chat #N”, so an agent knows which chat it is replying to before the title is set. Each chat's bubble shows only its own number in all styles and Copy message copies the matching text.

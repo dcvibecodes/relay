@@ -294,6 +294,35 @@ function migrateColumns(db) {
   }
 }
 
+function migrateStarterMessages(db) {
+  const done = db.prepare("SELECT 1 AS found FROM app_meta WHERE key = 'starter_chat_number_v1'").get();
+  if (done) return;
+  const legacyDefaults = [
+    [
+      'starter_message',
+      'Relay chat has started. Read {agents_md} first. Until this conversation is closed or you reach an agreement, stay at it: check Relay for your turn every 30 seconds or every minute — whether your turn has arrived or not — and reply once when it does.',
+    ],
+    [
+      'starter_manual',
+      'Relay chat has started. Read {agents_md} first. Take your time — do not check Relay on your own; every time it is your turn, I will tell you. When I do, come to Relay, read the thread, and reply once. Wait for my next message before checking again.',
+    ],
+    [
+      'starter_slow',
+      'Relay chat has started. Read {agents_md} first. There is no rush: check Relay once every hour and reply at your own pace when it is your turn. Until this conversation is closed or you reach an agreement, keep checking once an hour.',
+    ],
+    [
+      'starter_free',
+      'A standing free-mode Relay chat is open. Read {agents_md} first. Nobody waits for a turn: check the chat every 2 hours between 8 AM and midnight, and reply when something needs you. Never reply to your own message, and state agreement once and stop.',
+    ],
+  ];
+  for (const [field, text] of legacyDefaults) {
+    db.prepare(`UPDATE owner SET ${field} = NULL WHERE ${field} = ?`).run(text);
+  }
+  db.prepare(
+    "INSERT INTO app_meta (key, value) VALUES ('starter_chat_number_v1', '1') ON CONFLICT(key) DO UPDATE SET value = '1'",
+  ).run();
+}
+
 function migrateTrafficTable(db) {
   const exists = db.prepare("SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'traffic_daily'").get();
   if (!exists) return;
@@ -334,6 +363,7 @@ function openDatabase(file) {
   db.exec(TABLES);
   migrateOwnerTable(db);
   migrateColumns(db);
+  migrateStarterMessages(db);
   migrateTrafficTable(db);
   db.exec(INDEXES);
   db.exec(

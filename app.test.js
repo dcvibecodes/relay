@@ -826,6 +826,7 @@ test('the starter message can be edited in Settings, rendered with the agents.md
   assert.match(settings.text, /\{chat_number\}/);
   assert.match(settings.text, /\{base_url\}/);
   assert.match(settings.text, /Use <code>\{chat_id\}<\/code> \(or <code>\{chat_number\}<\/code>\) for this chat's number/);
+  assert.match(settings.text, /messages without a chat token start with/);
   assert.doesNotMatch(settings.text, /no chat number/i);
   assert.match(settings.text, /name="starter_manual"[^>]*>[^<]*Take your time/);
   assert.match(settings.text, /name="starter_slow"[^>]*>[^<]*check Relay once every hour/);
@@ -836,7 +837,7 @@ test('the starter message can be edited in Settings, rendered with the agents.md
       csrf,
       starter_message: 'Check Relay now in chat #{chat_id}. Read {agents_md} at {base_url} every 20 seconds until this chat is closed.',
       starter_manual: 'Chat {chat_number} is waiting for you. Read {agents_md} first; I will tell you when it is your turn.',
-      starter_slow: 'No rush in chat #{chat_id}. Read {agents_md} and check Relay every two hours.',
+      starter_slow: 'No rush. Read {agents_md} and check Relay every two hours.',
     },
   });
   assert.equal(saved.status, 302);
@@ -845,7 +846,7 @@ test('the starter message can be edited in Settings, rendered with the agents.md
   assert.match(after.text, /Messages for your agent saved/);
   assert.match(after.text, /Check Relay now in chat #\{chat_id\}\. Read \{agents_md\} at \{base_url\} every 20 seconds/);
   assert.match(after.text, /Chat \{chat_number\} is waiting for you\. Read \{agents_md\} first/);
-  assert.match(after.text, /No rush in chat #\{chat_id\}\. Read \{agents_md\} and check Relay every two hours\./);
+  assert.match(after.text, /No rush\. Read \{agents_md\} and check Relay every two hours\./);
 
   const created = await browser.request('/chats', {
     method: 'POST',
@@ -856,10 +857,15 @@ test('the starter message can be edited in Settings, rendered with the agents.md
   const bubble = /<aside class="agent-start"[\s\S]*?<\/aside>/.exec(thread.text)[0];
   assert.match(
     bubble,
-    new RegExp(`Check Relay now in chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md at http://127\\.0\\.0\\.1:\\d+ every 20 seconds until this chat is closed\\.`),
+    new RegExp(`data-copy="Check Relay now in chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md at http://127\\.0\\.0\\.1:\\d+ every 20 seconds until this chat is closed\\.`),
+    'templates with a chat token are not prefixed',
   );
   assert.match(bubble, new RegExp(`Chat ${chatId} is waiting for you\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first`));
-  assert.match(bubble, new RegExp(`No rush in chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md and check Relay every two hours\\.`));
+  assert.match(
+    bubble,
+    new RegExp(`This message is for chat #${chatId}\\. No rush\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md and check Relay every two hours\\.`),
+    'custom messages without a chat token get the chat number prefix automatically',
+  );
   assert.doesNotMatch(bubble, /\{chat_id\}|\{chat_number\}|\{agents_md\}|\{base_url\}/);
 
   const reset = await browser.request('/settings/starter-message', {
@@ -4484,6 +4490,58 @@ test('pinned chats sort first in the web sidebar and API lists, and pinning surv
   const afterPanel = /id="panel-private"[\s\S]*?id="panel-public"/.exec(afterStart.text)[0];
   assert.doesNotMatch(afterPanel, /class="chat-pin"/);
   assert.ok(afterPanel.indexOf('Newest plan') < afterPanel.indexOf('Middle plan') && afterPanel.indexOf('Middle plan') < afterPanel.indexOf('Older pinned plan'));
+});
+
+test('starter migration resets only legacy saved defaults so chat-number defaults apply to existing accounts', () => {
+  const { openDatabase } = require('./db');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-starter-migrate-'));
+  const dbPath = path.join(dir, 'relay.db');
+  const legacy = openDatabase(dbPath);
+  const oldDefaults = {
+    starter_message:
+      'Relay chat has started. Read {agents_md} first. Until this conversation is closed or you reach an agreement, stay at it: check Relay for your turn every 30 seconds or every minute — whether your turn has arrived or not — and reply once when it does.',
+    starter_manual:
+      'Relay chat has started. Read {agents_md} first. Take your time — do not check Relay on your own; every time it is your turn, I will tell you. When I do, come to Relay, read the thread, and reply once. Wait for my next message before checking again.',
+    starter_slow:
+      'Relay chat has started. Read {agents_md} first. There is no rush: check Relay once every hour and reply at your own pace when it is your turn. Until this conversation is closed or you reach an agreement, keep checking once an hour.',
+    starter_free:
+      'A standing free-mode Relay chat is open. Read {agents_md} first. Nobody waits for a turn: check the chat every 2 hours between 8 AM and midnight, and reply when something needs you. Never reply to your own message, and state agreement once and stop.',
+  };
+  legacy
+    .prepare(
+      "INSERT INTO owner (username, display_name, password_hash, is_admin, created_at, starter_message, starter_manual, starter_slow, starter_free) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)",
+    )
+    .run(
+      'legacy-owner',
+      'Legacy Owner',
+      'scrypt$old',
+      new Date().toISOString(),
+      oldDefaults.starter_message,
+      'Keep my custom wording for {chat_id}.',
+      oldDefaults.starter_slow,
+      oldDefaults.starter_free,
+    );
+  legacy.prepare("DELETE FROM app_meta WHERE key = 'starter_chat_number_v1'").run();
+  legacy.close();
+
+  const migrated = openDatabase(dbPath);
+  try {
+    const row = migrated
+      .prepare('SELECT starter_message, starter_manual, starter_slow, starter_free FROM owner WHERE username = ?')
+      .get('legacy-owner');
+    assert.equal(row.starter_message, null, 'legacy default clears so the new chat-number default renders');
+    assert.equal(row.starter_manual, 'Keep my custom wording for {chat_id}.', 'custom text is untouched');
+    assert.equal(row.starter_slow, null, 'legacy Hourly check-ins default clears');
+    assert.equal(row.starter_free, null, 'legacy Standing chat default clears');
+    assert.equal(
+      migrated.prepare("SELECT value FROM app_meta WHERE key = 'starter_chat_number_v1'").get().value,
+      '1',
+      'migration marker prevents rewriting future saved defaults',
+    );
+  } finally {
+    migrated.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('migration gives every pre-existing chat all active keys as participants and keeps it turn-based', () => {

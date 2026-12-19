@@ -84,10 +84,13 @@ function shareMessageText(owner = {}) {
 function renderStarterMessage(template, baseUrl = '', chatId = null) {
   const base = String(baseUrl || '').replace(/\/+$/, '');
   const id = chatId === null || chatId === undefined ? '' : String(chatId);
-  return String(template || DEFAULT_STARTER_MESSAGE)
+  const source = String(template || DEFAULT_STARTER_MESSAGE);
+  const hasChatToken = /\{chat_id\}|\{chat_number\}/.test(source);
+  const rendered = source
     .replace(/\{agents_md\}/g, `${base}/agents.md`)
     .replace(/\{base_url\}/g, base)
     .replace(/\{chat_id\}|\{chat_number\}/g, id);
+  return !hasChatToken && id ? `This message is for chat #${id}. ${rendered}` : rendered;
 }
 
 function starterTemplates(owner = {}) {
@@ -770,7 +773,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
       <form class="card settings-card settings-wide starter-card" method="post" action="/settings/starter-message">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <h2 class="card-title">Messages for your agent</h2>
-        <p class="pane-note">Shown as a copyable bubble after the opening message in every chat — pick a style under the chat, edit its text here. Use <code>{chat_id}</code> (or <code>{chat_number}</code>) for this chat's number, <code>{agents_md}</code> for this Relay's <code>/agents.md</code> link, and <code>{base_url}</code> for this Relay's address. Leave a field blank to use its default.</p>
+        <p class="pane-note">Shown as a copyable bubble after the opening message in every chat — pick a style under the chat, edit its text here. Use <code>{chat_id}</code> (or <code>{chat_number}</code>) for this chat's number, <code>{agents_md}</code> for this Relay's <code>/agents.md</code> link, and <code>{base_url}</code> for this Relay's address. Leave a field blank to use its default; messages without a chat token start with “This message is for chat #N.” automatically.</p>
         ${STARTER_OPTIONS.map(
           (option) => `<label class="field starter-field">
             <span class="starter-field-title">${esc(option.label)}</span>
