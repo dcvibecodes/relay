@@ -233,9 +233,7 @@ svg {
   position: absolute;
   inset: 0;
   z-index: 10;
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) 30px;
-  column-gap: 8px;
+  display: flex;
   align-items: center;
   padding: 0 8px;
   background: var(--surface);
@@ -251,20 +249,13 @@ svg {
   pointer-events: auto;
 }
 
-.search-overlay-ic {
-  justify-self: center;
-  width: 18px;
-  height: 18px;
-  color: var(--text-3);
-}
-
 .search-bar-overlay input {
   width: 100%;
   min-width: 0;
-  height: 34px;
-  padding: 0 12px;
+  height: 38px;
+  padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--elev);
   color: var(--text);
   font-size: 13px;
@@ -277,29 +268,6 @@ svg {
 .search-bar-overlay input:focus {
   outline: none;
   border-color: var(--text-3);
-}
-
-.search-bar-close {
-  justify-self: center;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 999px;
-  color: var(--text-3);
-}
-
-.search-bar-close:hover,
-.search-bar-close:focus-visible {
-  color: var(--text);
-  background: var(--bg);
-}
-
-.search-bar-close svg {
-  width: 16px;
-  height: 16px;
 }
 
 .chat-list {
@@ -1262,7 +1230,7 @@ svg {
   }
 
   .search-bar-overlay input {
-    height: 38px;
+    height: 40px;
   }
 
   .segmented button {

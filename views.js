@@ -176,9 +176,7 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '' }) 
         ${showNew ? `<a class="icon-btn" href="/chats?new=1" aria-label="New chat" title="New chat (n)">${icon('plus')}</a>` : ''}
       </div>
       <div class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert>
-        <span class="search-overlay-ic" aria-hidden="true">${icon('search')}</span>
         <input id="chat-filter" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
-        <button type="button" class="search-bar-close" data-action="close-search" aria-label="Close search" title="Close search">${icon('close')}</button>
       </div>
     </header>
     <div class="chat-tabs" role="tablist" aria-label="Chat lists">

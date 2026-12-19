@@ -2399,8 +2399,8 @@ test('sidebar search is a header icon overlay and the phone attach icon is cente
   const newBtn = head.indexOf('href="/chats?new=1"');
   assert.ok(searchBtn !== -1 && newBtn !== -1 && searchBtn < newBtn, 'search icon sits before New chat');
   assert.match(head, /class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert/);
-  assert.match(head, /<input id="chat-filter" type="search" placeholder="Search chats"/);
-  assert.match(head, /data-action="close-search"/);
+  assert.match(head, /<div class="search-bar-overlay"[^>]*>\s*<input id="chat-filter" type="search" placeholder="Search chats"[^>]*>\s*<\/div>/);
+  assert.doesNotMatch(head, /search-bar-close|data-action="close-search"|search-overlay-ic/, 'search overlay contains only the full-width field');
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.search-bar-overlay\s*\{[^}]*clip-path:\s*inset\(0 0 0 100%\)[^}]*transition:\s*clip-path/s);
   assert.match(css, /\.search-bar-overlay\.open\s*\{[^}]*clip-path:\s*inset\(0\)/s);

@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.72 — 19 December 2026
+
+- **Simpler search overlay.** Removed the magnifier and cross icons inside the 1.0.71 overlay: opening search now fills the whole sidebar header with just the large search field. Clicking anywhere outside the search bar or closing with Escape now clears the query and closes it immediately (returning focus to the magnifier on Escape); Cmd/Ctrl+K still opens it.
+
 ## 1.0.71 — 19 December 2026
 
 - **Sidebar search is now a header icon overlay.** The permanent search field row under the sidebar header is gone. A magnifying-glass button sits before the New chat `+` button; clicking it animates the search bar across the full header width (clip-path expansion like Workspace/Scrawl), covering the Relay brand, chat count and both header buttons. Type to filter live; Enter does nothing; X or Escape closes it (Escape first clears a typed query, then closes and returns focus to the magnifier). Cmd/Ctrl+K still opens the overlay and selects the field; on phones it opens the drawer first, and on desktop with the sidebar hidden it reveals the sidebar first. Mobile keeps the 16px input rule and 38px search field.
