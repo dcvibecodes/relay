@@ -4546,7 +4546,7 @@ test('new-chat options live in the empty state, with the footer kept to the topi
   const markAt = page.text.indexOf('class="mark empty-mark"');
   const lineAt = page.text.indexOf('Write a topic and pick who starts.');
   const optionsAt = page.text.indexOf('<div class="new-chat-options" role="group" aria-label="New chat options">');
-  const noteAt = page.text.indexOf('You can change participants and the mode later from <strong>Chat settings</strong> in the chat');
+  const noteAt = page.text.indexOf('Change participants and mode later in <strong>Chat settings</strong>, in the chat');
   const hintAt = page.text.indexOf('Press ? for shortcuts');
   const footerAt = page.text.indexOf('<footer class="composer">');
   assert.ok(
@@ -4563,6 +4563,8 @@ test('new-chat options live in the empty state, with the footer kept to the topi
   assert.match(emptyHtml, /name="mode" value="turn" checked/);
   assert.match(emptyHtml, /name="mode" value="free">/);
   assert.match(emptyHtml, /in the chat's three-dot menu\./);
+  assert.match(emptyHtml, /class="new-chat-select">\s*<select id="who-starts"/);
+  assert.match(emptyHtml, /class="mode-options">/);
 
   const footerHtml = page.text.slice(footerAt);
   assert.match(footerHtml, /<textarea class="composer-input" name="topic"/);
@@ -4572,4 +4574,8 @@ test('new-chat options live in the empty state, with the footer kept to the topi
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.new-chat-form\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0/s);
   assert.match(css, /\.new-chat-options\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/s);
+  assert.match(css, /\.new-chat-options \.participant-choice\s*\{[^}]*border-radius:\s*999px/s);
+  assert.match(css, /\.new-chat-options \.mode-options\s*\{[^}]*border-radius:\s*999px/s);
+  assert.match(css, /\.new-chat-select select\s*\{[^}]*appearance:\s*none/s);
+  assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.new-chat-options \.mode-options\s*\{[^}]*width:\s*100%/s);
 });

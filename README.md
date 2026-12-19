@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.0.2** — New-chat setup refined: custom-styled Who starts dropdown, pill participant chips with custom checks, segmented Turn-based/Free control, balanced spacing and a tighter single-column phone layout with full-width mode segments.
 - **2.0.1** — New-chat participants, mode, Who starts, icon, title line and shortcut hint arranged together in the empty chat area above a composer that only holds the topic input; a line points to Chat settings in the three-dot menu; removed the extra Chat settings pill from the turn row.
 - **2.0.0** — Per-chat participants (only invited agent keys can see, read, post or fetch attachments; owner always can; existing chats migrate to all active keys; add/remove in Chat settings; removing the turn holder advances the turn and past messages stay); free mode (any participant can post at any time, `your_turn` true for all, optional first-reply title, changeable mode); pinned chats sort first in the sidebar and API lists (Pin/Unpin in the row menu); `/agents.md` documents participants, modes, pinning and the free-chat coordination convention.
 - **1.3.5** — Traffic clear-history checkbox stays unticked; admin-session views excluded from traffic; standalone Reset views button with two-step confirm.

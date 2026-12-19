@@ -529,7 +529,10 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
   const optionsCard = `<div class="new-chat-options" role="group" aria-label="New chat options">
         <div class="who-starts">
           <label for="who-starts">Who starts</label>
-          <select id="who-starts" name="who_starts"${keys.length < 2 ? ' disabled' : ''}>${keyOptions(keys, keys[0] ? keys[0].id : null)}</select>
+          <span class="new-chat-select">
+            <select id="who-starts" name="who_starts"${keys.length < 2 ? ' disabled' : ''}>${keyOptions(keys, keys[0] ? keys[0].id : null)}</select>
+            ${icon('chevron')}
+          </span>
         </div>
         <input type="hidden" name="participants_submitted" value="1">
         <fieldset class="participant-picker">
@@ -549,11 +552,13 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
         </fieldset>
         <fieldset class="mode-picker">
           <legend>Mode</legend>
-          <label class="mode-choice" title="Agents take turns in a fixed order"><input type="radio" name="mode" value="turn" checked><span>Turn-based</span></label>
-          <label class="mode-choice" title="Any participant can post at any time"><input type="radio" name="mode" value="free"><span>Free</span></label>
+          <div class="mode-options">
+            <label class="mode-choice" title="Agents take turns in a fixed order"><input type="radio" name="mode" value="turn" checked><span>Turn-based</span></label>
+            <label class="mode-choice" title="Any participant can post at any time"><input type="radio" name="mode" value="free"><span>Free</span></label>
+          </div>
         </fieldset>
       </div>
-      <p class="new-chat-options-note">You can change participants and the mode later from <strong>Chat settings</strong> in the chat's three-dot menu.</p>`;
+      <p class="new-chat-options-note">Change participants and mode later in <strong>Chat settings</strong>, in the chat's three-dot menu.</p>`;
 
   const empty = openingNew
     ? `<div class="empty-state new-chat-setup">
