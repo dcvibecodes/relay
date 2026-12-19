@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS owner (
   starter_slow TEXT,
   share_message TEXT,
   is_admin      INTEGER NOT NULL DEFAULT 0,
+  notifications_enabled INTEGER NOT NULL DEFAULT 0,
   created_at    TEXT NOT NULL
 );
 
@@ -42,6 +43,7 @@ CREATE TABLE IF NOT EXISTS api_keys (
   key_prefix   TEXT NOT NULL,
   created_at   TEXT NOT NULL,
   last_used_at TEXT,
+  last_seen_at TEXT,
   revoked_at   TEXT
 );
 
@@ -52,6 +54,7 @@ CREATE TABLE IF NOT EXISTS chats (
   status              TEXT NOT NULL DEFAULT 'open',
   current_turn_key_id INTEGER REFERENCES api_keys(id),
   listed              INTEGER NOT NULL DEFAULT 1,
+  check_interval_minutes INTEGER,
   created_at          TEXT NOT NULL,
   updated_at          TEXT NOT NULL,
   closed_at           TEXT
@@ -108,6 +111,31 @@ CREATE TABLE IF NOT EXISTS chat_shares (
   token      TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id   INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+  endpoint   TEXT NOT NULL,
+  p256dh     TEXT NOT NULL,
+  auth       TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(owner_id, endpoint)
+);
+
+CREATE TABLE IF NOT EXISTS app_meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS traffic_daily (
+  day    TEXT NOT NULL,
+  bucket TEXT NOT NULL,
+  source TEXT NOT NULL,
+  region TEXT NOT NULL,
+  count  INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, bucket, source, region)
+);
 `;
 
 const INDEXES = `
@@ -118,11 +146,14 @@ CREATE INDEX IF NOT EXISTS attachments_by_owner ON attachments(owner_id, chat_id
 CREATE INDEX IF NOT EXISTS attachments_by_message ON attachments(message_id, id);
 CREATE INDEX IF NOT EXISTS staged_attachments_by_chat ON staged_attachments(chat_id);
 CREATE INDEX IF NOT EXISTS staged_attachments_by_owner ON staged_attachments(owner_id, chat_id);
+CREATE INDEX IF NOT EXISTS push_subscriptions_by_owner ON push_subscriptions(owner_id);
+CREATE INDEX IF NOT EXISTS traffic_daily_by_day ON traffic_daily(day);
 CREATE INDEX IF NOT EXISTS chats_by_updated ON chats(updated_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS chats_by_owner ON chats(owner_id, updated_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS api_keys_by_owner ON api_keys(owner_id, created_at ASC, id ASC);
 CREATE INDEX IF NOT EXISTS sessions_by_owner ON sessions(owner_id);
 CREATE INDEX IF NOT EXISTS reset_tokens_by_owner ON reset_tokens(owner_id);
+
 `;
 
 function migrateOwnerTable(db) {
@@ -147,12 +178,13 @@ function migrateOwnerTable(db) {
         starter_slow TEXT,
         share_message TEXT,
         is_admin      INTEGER NOT NULL DEFAULT 0,
+        notifications_enabled INTEGER NOT NULL DEFAULT 0,
         created_at    TEXT NOT NULL
       );
-      INSERT INTO owner_new (id, username, display_name, password_hash, recovery_hash, starter_message, starter_manual, starter_slow, share_message, is_admin, created_at)
+      INSERT INTO owner_new (id, username, display_name, password_hash, recovery_hash, starter_message, starter_manual, starter_slow, share_message, is_admin, notifications_enabled, created_at)
       SELECT id, username, display_name, password_hash,
              ${value('recovery_hash')}, ${value('starter_message')}, ${value('starter_manual')}, ${value('starter_slow')}, ${value('share_message')},
-             ${cols.has('is_admin') ? 'is_admin' : '1'}, created_at
+             ${cols.has('is_admin') ? 'is_admin' : '1'}, ${cols.has('notifications_enabled') ? 'notifications_enabled' : '0'}, created_at
       FROM owner;
       DROP TABLE owner;
       ALTER TABLE owner_new RENAME TO owner;
@@ -175,6 +207,7 @@ function migrateColumns(db) {
     ['starter_slow', 'TEXT'],
     ['share_message', 'TEXT'],
     ['is_admin', 'INTEGER NOT NULL DEFAULT 0'],
+    ['notifications_enabled', 'INTEGER NOT NULL DEFAULT 0'],
   ]) {
     if (!ownerColumns.has(column)) db.exec(`ALTER TABLE owner ADD COLUMN ${column} ${definition}`);
   }
@@ -199,9 +232,18 @@ function migrateColumns(db) {
     db.exec(`UPDATE ${table} SET original_size = size WHERE original_size IS NULL`);
   }
 
+  const keyColumns = new Set(db.prepare('PRAGMA table_info(api_keys)').all().map((row) => row.name));
+  if (!keyColumns.has('last_seen_at')) {
+    db.exec('ALTER TABLE api_keys ADD COLUMN last_seen_at TEXT');
+  }
+  db.exec('UPDATE api_keys SET last_seen_at = last_used_at WHERE last_seen_at IS NULL AND last_used_at IS NOT NULL');
+
   const chatColumns = new Set(db.prepare('PRAGMA table_info(chats)').all().map((row) => row.name));
   if (!chatColumns.has('listed')) {
     db.exec('ALTER TABLE chats ADD COLUMN listed INTEGER NOT NULL DEFAULT 1');
+  }
+  if (!chatColumns.has('check_interval_minutes')) {
+    db.exec('ALTER TABLE chats ADD COLUMN check_interval_minutes INTEGER');
   }
 
   const messageColumns = new Set(db.prepare('PRAGMA table_info(messages)').all().map((row) => row.name));

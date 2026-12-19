@@ -2279,11 +2279,25 @@ svg {
 }
 
 .landing-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin-top: auto;
   padding: 20px 32px;
   border-top: 1px solid var(--line);
   font-size: 12px;
   color: var(--text-3);
+}
+
+.landing-foot-top {
+  color: inherit;
+  text-decoration: none;
+}
+
+.landing-foot-top:hover,
+.landing-foot-top:focus-visible {
+  text-decoration: underline;
 }
 
 /* A small, quiet invitation to share Relay on X. */
@@ -4242,4 +4256,264 @@ html[data-platform="mac"] .shortcut-key-other {
 
 .pane-scroll > .guide-agents-note {
   margin: 0 0 14px;
+}
+
+
+/* ---------- presence, check interval, jump latest ---------- */
+
+.presence-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--text-3);
+  border-radius: 50%;
+  background: transparent;
+}
+
+.presence-dot.is-connected {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+
+.presence-line {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.agent-picker-toggle .presence-dot {
+  margin-right: 6px;
+}
+
+.check-interval-menu .menu-panel {
+  width: 230px;
+  padding: 10px;
+}
+
+.check-interval-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.check-interval-label {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.check-interval-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.check-interval-row input {
+  width: 84px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.check-interval-clear {
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.jump-latest {
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  z-index: 7;
+}
+
+.main.has-thread-close .jump-latest {
+  right: 92px;
+}
+
+.jump-latest svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---------- scroll to top ---------- */
+
+.to-top {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--elev);
+  color: var(--text-2);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, visibility 0.2s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.to-top.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.to-top:hover,
+.to-top:focus-visible {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.to-top svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- notifications settings toggle ---------- */
+
+.notifications-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 10px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.notifications-toggle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.notifications-toggle-track {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--line);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.notifications-toggle-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--elev);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  transition: transform 0.15s ease;
+}
+
+.notifications-toggle input:checked + .notifications-toggle-track {
+  border-color: var(--send);
+  background: var(--send);
+}
+
+.notifications-toggle input:checked + .notifications-toggle-track::after {
+  background: var(--send-ink);
+  transform: translateX(16px);
+}
+
+.notifications-toggle input:focus-visible + .notifications-toggle-track {
+  outline: 2px solid var(--text-3);
+  outline-offset: 2px;
+}
+
+.notifications-toggle input:disabled + .notifications-toggle-track {
+  opacity: 0.55;
+}
+
+/* ---------- admin traffic card ---------- */
+
+.traffic-card {
+  margin-bottom: 14px;
+}
+
+.traffic-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.traffic-head .card-title {
+  margin: 0;
+}
+
+.traffic-range {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.traffic-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.traffic-block h3 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.traffic-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.traffic-table th,
+.traffic-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--text-2);
+  text-align: left;
+}
+
+.traffic-table thead th {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.traffic-table th:last-child,
+.traffic-table td:last-child {
+  text-align: right;
+}
+
+@media (max-width: 720px) {
+  .to-top {
+    right: 16px;
+    bottom: 16px;
+  }
+
+  .main.has-thread-close .jump-latest {
+    right: 86px;
+  }
 }

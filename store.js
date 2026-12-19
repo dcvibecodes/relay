@@ -45,17 +45,17 @@ function createStore(db) {
     deleteExpiredSessions: db.prepare('DELETE FROM sessions WHERE expires_at <= ?'),
 
     listKeys: db.prepare(
-      'SELECT id, owner_id, name, key_prefix, created_at, last_used_at, revoked_at FROM api_keys WHERE owner_id = ? ORDER BY created_at ASC, id ASC',
+      'SELECT id, owner_id, name, key_prefix, created_at, last_used_at, last_seen_at, revoked_at FROM api_keys WHERE owner_id = ? ORDER BY created_at ASC, id ASC',
     ),
     listActiveKeys: db.prepare(
-      'SELECT id, owner_id, name, key_prefix, created_at, revoked_at FROM api_keys WHERE owner_id = ? AND revoked_at IS NULL ORDER BY created_at ASC, id ASC',
+      'SELECT id, owner_id, name, key_prefix, created_at, last_seen_at, revoked_at FROM api_keys WHERE owner_id = ? AND revoked_at IS NULL ORDER BY created_at ASC, id ASC',
     ),
     getKey: db.prepare('SELECT * FROM api_keys WHERE id = ? AND owner_id = ?'),
     keyByHash: db.prepare('SELECT * FROM api_keys WHERE key_hash = ?'),
     insertKey: db.prepare(
       'INSERT INTO api_keys (owner_id, name, key_hash, key_prefix, created_at) VALUES (?, ?, ?, ?, ?)',
     ),
-    touchKey: db.prepare('UPDATE api_keys SET last_used_at = ? WHERE id = ?'),
+    touchKey: db.prepare('UPDATE api_keys SET last_used_at = ?, last_seen_at = ? WHERE id = ?'),
     revokeKey: db.prepare(
       'UPDATE api_keys SET revoked_at = ? WHERE id = ? AND owner_id = ? AND revoked_at IS NULL',
     ),
@@ -106,6 +106,7 @@ function createStore(db) {
     ),
     setTurn: db.prepare('UPDATE chats SET current_turn_key_id = ? WHERE id = ? AND owner_id = ?'),
     renameChat: db.prepare('UPDATE chats SET title = ? WHERE id = ? AND owner_id = ?'),
+    setCheckInterval: db.prepare('UPDATE chats SET check_interval_minutes = ? WHERE id = ? AND owner_id = ?'),
     deleteChat: db.prepare('DELETE FROM chats WHERE id = ? AND owner_id = ?'),
     touchChat: db.prepare('UPDATE chats SET updated_at = ? WHERE id = ? AND owner_id = ?'),
     closeChat: db.prepare(
@@ -174,7 +175,41 @@ function createStore(db) {
               (SELECT COALESCE(SUM(COALESCE(s.stored_size, s.size)), 0) FROM staged_attachments s WHERE s.owner_id = o.id)) AS used_bytes
       FROM owner o
       ORDER BY o.created_at ASC, o.id ASC`),
+
+    getMeta: db.prepare('SELECT value FROM app_meta WHERE key = ?'),
+    setMeta: db.prepare(
+      'INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    ),
+    savePushSubscription: db.prepare(`
+      INSERT INTO push_subscriptions (owner_id, endpoint, p256dh, auth, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(owner_id, endpoint) DO UPDATE SET
+        p256dh = excluded.p256dh,
+        auth = excluded.auth,
+        updated_at = excluded.updated_at`),
+    listPushSubscriptions: db.prepare(
+      'SELECT id, owner_id, endpoint, p256dh, auth, created_at, updated_at FROM push_subscriptions WHERE owner_id = ? ORDER BY id ASC',
+    ),
+    deletePushSubscription: db.prepare('DELETE FROM push_subscriptions WHERE owner_id = ? AND endpoint = ?'),
+    deleteOwnerPushSubscriptions: db.prepare('DELETE FROM push_subscriptions WHERE owner_id = ?'),
+    setOwnerNotificationsEnabled: db.prepare('UPDATE owner SET notifications_enabled = ? WHERE id = ?'),
+
+    recordTrafficRow: db.prepare(`
+      INSERT INTO traffic_daily (day, bucket, source, region, count)
+      VALUES (?, ?, ?, ?, 1)
+      ON CONFLICT(day, bucket, source, region) DO UPDATE SET count = count + 1`),
+    trafficSourceExists: db.prepare(
+      'SELECT 1 AS found FROM traffic_daily WHERE day = ? AND bucket = ? AND source = ? LIMIT 1',
+    ),
+    trafficSourceCount: db.prepare(
+      "SELECT COUNT(DISTINCT source) AS n FROM traffic_daily WHERE day = ? AND bucket = ? AND source NOT IN ('direct', 'other')",
+    ),
+    listTrafficRows: db.prepare(
+      'SELECT day, bucket, source, region, count FROM traffic_daily WHERE day >= ? ORDER BY day ASC, bucket ASC, source ASC, region ASC',
+    ),
+    pruneTraffic: db.prepare('DELETE FROM traffic_daily WHERE day < ?'),
   };
+  let prunedTrafficDay = '';
 
   const tx = (fn) => db.transaction(fn);
 
@@ -215,7 +250,7 @@ function createStore(db) {
     listActiveKeys: (ownerId) => q.listActiveKeys.all(ownerId),
     getKey: (ownerId, id) => q.getKey.get(id, ownerId) || null,
     keyByHash: (hash) => q.keyByHash.get(hash) || null,
-    touchKey: (id) => q.touchKey.run(nowIso(), id),
+    touchKey: (id) => q.touchKey.run(nowIso(), nowIso(), id),
     revokeKey: (ownerId, id) => q.revokeKey.run(nowIso(), id, ownerId).changes > 0,
     deleteRevokedKey: (ownerId, id) =>
       db.transaction(() => {
@@ -239,6 +274,7 @@ function createStore(db) {
     },
     setTurn: (ownerId, chatId, keyId) => q.setTurn.run(keyId, chatId, ownerId),
     renameChat: (ownerId, chatId, title) => q.renameChat.run(title, chatId, ownerId).changes > 0,
+    setCheckInterval: (ownerId, chatId, minutes) => q.setCheckInterval.run(minutes, chatId, ownerId).changes > 0,
     deleteChat: (ownerId, chatId) => q.deleteChat.run(chatId, ownerId).changes > 0,
     touchChat: (ownerId, chatId) => q.touchChat.run(nowIso(), chatId, ownerId),
     closeChat: (ownerId, chatId) => q.closeChat.run(nowIso(), nowIso(), chatId, ownerId).changes > 0,
@@ -324,6 +360,46 @@ function createStore(db) {
 
     storageBytesForOwner: (ownerId) => Number(q.storageBytesForOwner.get(ownerId, ownerId, ownerId).bytes || 0),
     listAdminUsers: () => q.listAdminUsers.all(),
+
+    getMeta: (key) => {
+      const row = q.getMeta.get(key);
+      return row ? row.value : null;
+    },
+    setMeta: (key, value) => q.setMeta.run(key, String(value)),
+    savePushSubscription: ({ ownerId, endpoint, p256dh, auth }) => {
+      const now = nowIso();
+      q.savePushSubscription.run(ownerId, endpoint, p256dh, auth, now, now);
+    },
+    listPushSubscriptions: (ownerId) => q.listPushSubscriptions.all(ownerId),
+    deletePushSubscription: (ownerId, endpoint) => q.deletePushSubscription.run(ownerId, endpoint).changes > 0,
+    deleteOwnerPushSubscriptions: (ownerId) => q.deleteOwnerPushSubscriptions.run(ownerId),
+    setOwnerNotificationsEnabled: (ownerId, enabled) =>
+      q.setOwnerNotificationsEnabled.run(enabled ? 1 : 0, ownerId).changes > 0,
+
+    recordTraffic: ({ day, bucket, source, region }) => {
+      const cleanDay = String(day || '').slice(0, 10);
+      const cleanBucket = String(bucket || 'public');
+      const cleanRegion = String(region || 'unknown').toUpperCase().slice(0, 10) || 'UNKNOWN';
+      let cleanSource = String(source || 'direct').toLowerCase().slice(0, 120) || 'direct';
+      if (cleanSource !== 'direct' && cleanSource !== 'other') {
+        const exists = q.trafficSourceExists.get(cleanDay, cleanBucket, cleanSource);
+        if (!exists && q.trafficSourceCount.get(cleanDay, cleanBucket).n >= 50) cleanSource = 'other';
+      }
+      q.recordTrafficRow.run(cleanDay, cleanBucket, cleanSource, cleanRegion);
+      if (prunedTrafficDay !== cleanDay) {
+        prunedTrafficDay = cleanDay;
+        try {
+          const cutoff = new Date(`${cleanDay}T00:00:00.000Z`);
+          if (!Number.isNaN(cutoff.getTime())) {
+            cutoff.setUTCDate(cutoff.getUTCDate() - 90);
+            q.pruneTraffic.run(cutoff.toISOString().slice(0, 10));
+          }
+        } catch {
+          /* pruning is best-effort */
+        }
+      }
+    },
+    listTrafficRows: (sinceDay) => q.listTrafficRows.all(String(sinceDay || '0000-00-00')),
   };
 }
 

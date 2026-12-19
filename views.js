@@ -351,14 +351,14 @@ function agentPicker(keys, selectedId) {
   const options = keys
     .map(
       (key) =>
-        `<button type="button" class="agent-picker-option" role="option" data-agent-id="${key.id}" aria-selected="${chosen && key.id === chosen.id ? 'true' : 'false'}" title="${esc(key.name)}">${esc(key.name)}</button>`,
+        `<button type="button" class="agent-picker-option" role="option" data-agent-id="${key.id}" aria-selected="${chosen && key.id === chosen.id ? 'true' : 'false'}" title="${esc(key.name)}">${presenceDot(key)}<span>${esc(key.name)}</span></button>`,
     )
     .join('');
   return `<div class="paste-who">
           <span class="paste-label">File as</span>
           <input type="hidden" name="key_id" value="${chosen ? chosen.id : ''}">
           <details class="menu agent-picker" data-agent-picker>
-            <summary class="agent-picker-toggle"><span class="agent-picker-value">${chosen ? esc(chosen.name) : ''}</span>${icon('chevron')}</summary>
+            <summary class="agent-picker-toggle">${chosen ? presenceDot(chosen) : ''}<span class="agent-picker-value">${chosen ? esc(chosen.name) : ''}</span>${icon('chevron')}</summary>
             <div class="agent-picker-menu" role="listbox" aria-label="File reply as agent">${options}</div>
           </details>
         </div>`;
@@ -371,7 +371,7 @@ function handover({ chat, keys, csrf }) {
       (key) => `<form method="post" action="/chats/${chat.id}/handover">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <input type="hidden" name="key_id" value="${key.id}">
-        <button class="menu-item" type="submit" data-busy-label="Handing over…">${esc(key.name)}</button>
+        <button class="menu-item" type="submit" data-busy-label="Handing over…">${presenceDot(key)}<span>${esc(key.name)}</span></button>
       </form>`,
     )
     .join('');
@@ -384,6 +384,25 @@ function handover({ chat, keys, csrf }) {
 function shareMessage(chat, url, note = DEFAULT_SHARE_MESSAGE) {
   const line = String(note || '').trim() || DEFAULT_SHARE_MESSAGE;
   return `${chat.title}\n\n${line}\n${url}`;
+}
+
+function checkIntervalMenu(chat, csrf) {
+  const current = Number(chat.check_interval_minutes) || 0;
+  const label = current ? `Checks every ${formatInterval(current)}` : 'Check schedule';
+  return `<details class="menu handover check-interval-menu">
+    <summary class="pill pill-quiet">${esc(label)}</summary>
+    <div class="menu-panel menu-panel-up">
+      <form class="check-interval-form" method="post" action="/chats/${chat.id}/check-interval">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <label class="check-interval-label" for="check-interval-${chat.id}">Agent checks about every (minutes)</label>
+        <div class="check-interval-row">
+          <input id="check-interval-${chat.id}" name="minutes" type="number" inputmode="numeric" min="1" max="10080" value="${current || ''}" placeholder="30" required>
+          <button class="pill pill-quiet" type="submit" data-busy-label="Saving…">Save</button>
+        </div>
+        <button class="menu-item check-interval-clear" type="submit" name="clear" value="1" formnovalidate data-busy-label="Saving…">Clear schedule</button>
+      </form>
+    </div>
+  </details>`;
 }
 
 function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', shareToken = '', shareNote = '', storage = null }) {
@@ -446,15 +465,21 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   const pasteToggle = !closed && pasteAvailable
     ? `<button class="pill pill-quiet paste-toggle" type="button" data-action="toggle-paste" aria-controls="paste-reply-form" aria-expanded="false">${icon('paste')}<span>Paste reply</span></button>`
     : '';
+  const intervalMenu = closed ? '' : checkIntervalMenu(chat, csrf);
+  const turnKey = turn && turn.key_id ? keys.find((key) => key.id === turn.key_id) || null : null;
+  let openMove;
+  if (turn) {
+    openMove = turn.holder_revoked
+      ? `<span class="move">${icon('clock')}<span>The key that held the move was revoked. Hand the move to someone.</span></span>${handover({ chat, keys, csrf })}${intervalMenu}`
+      : `<span class="move">${icon('clock')}<span>${esc(turn.name)}'s turn</span></span>${presenceLine({ chat, turn, key: turnKey })}${handover({ chat, keys, csrf })}${pasteToggle}${intervalMenu}`;
+  } else if (keys.length < 2) {
+    openMove = `<span class="move">${icon('clock')}<span>At least two active keys are needed for turns. <a href="/keys">Add keys</a></span></span>${intervalMenu}`;
+  } else {
+    openMove = `<span class="move">No active key, so no one can post.</span>${pasteToggle}${intervalMenu}`;
+  }
   const moveLine = closed
     ? `<span class="move move-closed">This chat is closed.</span>${shareTrigger}`
-    : turn
-      ? turn.holder_revoked
-        ? `<span class="move">${icon('clock')}<span>The key that held the move was revoked. Hand the move to someone.</span></span>${handover({ chat, keys, csrf })}${pasteToggle}`
-        : `<span class="move">${icon('clock')}<span>${esc(turn.name)}'s turn</span></span>${handover({ chat, keys, csrf })}${pasteToggle}`
-      : keys.length < 2
-        ? `<span class="move">${icon('clock')}<span>At least two active keys are needed for turns. <a href="/keys">Add keys</a></span></span>`
-        : `<span class="move">No active key, so no one can post.</span>${pasteToggle}`;
+    : openMove;
   const composer = closed
     ? ''
     : `<form class="composer-row" ${attachmentFormAttrs(chat.id)} enctype="multipart/form-data" method="post" action="/chats/${chat.id}/messages">
@@ -493,6 +518,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     <div class="thread-shell">
       <div class="thread">${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true })}</div>
       ${closeForm}
+      <button type="button" class="pill pill-quiet jump-latest" data-jump-latest hidden>${icon('chevron')}<span>Jump to latest</span></button>
     </div>
     <footer class="composer${closed ? ' composer-closed' : ''}">${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${shareBar}${composer}</footer>
   </main>`;
@@ -546,7 +572,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
   </main>`;
 }
 
-function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '', storage = null }) {
+function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '', storage = null, notifications = null }) {
   const noticeText =
     notice === 'name'
       ? 'Your name in chats was changed.'
@@ -558,7 +584,9 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
             ? 'Messages for your agent saved.'
             : notice === 'share_message'
               ? 'Share message saved.'
-              : '';
+              : notice === 'notifications'
+                ? 'Notification setting saved.'
+                : '';
   const banner = noticeText
     ? `<p class="banner" role="status">${esc(noticeText)}</p>`
     : error
@@ -577,6 +605,16 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
     <div class="pane-scroll">
       ${banner}
       <div class="settings-grid">
+      <section class="card settings-card settings-wide notifications-card" data-notifications data-account-enabled="${notifications && notifications.enabled ? '1' : '0'}" data-vapid-public-key="${esc(notifications && notifications.vapidPublicKey ? notifications.vapidPublicKey : '')}" data-sw-url="/sw.js?v=${esc(version)}" data-csrf="${esc(csrf)}">
+        <h2 class="card-title">Notifications</h2>
+        <label class="notifications-toggle">
+          <input type="checkbox" data-notifications-toggle${notifications && notifications.enabled ? ' checked' : ''} aria-describedby="notifications-hint">
+          <span class="notifications-toggle-track" aria-hidden="true"></span>
+          <span class="notifications-toggle-label">Notify me when an agent replies or a chat starts</span>
+        </label>
+        <p class="pane-note" id="notifications-hint" data-notifications-hint>Get a notification when an agent replies or when a new chat starts. These arrive even when the app is closed, if Relay is on your home screen.</p>
+      </section>
+
       <section class="card settings-card">
         <h2 class="card-title">Appearance</h2>
         <p class="pane-note">Saved on this device, the way Workspace saves it.</p>
@@ -955,6 +993,64 @@ function markSvg() {
   return MARK_SVG;
 }
 
+function formatAgo(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  if (seconds < 60) return 'less than a minute ago';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+}
+
+function formatInterval(minutes) {
+  const value = Number(minutes);
+  if (!Number.isFinite(value) || value <= 0) return '';
+  if (value % 60 === 0) {
+    const hours = value / 60;
+    return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+  }
+  return `${value} ${value === 1 ? 'minute' : 'minutes'}`;
+}
+
+function presenceInfo(key, now = Date.now()) {
+  const last = key && key.last_seen_at ? Date.parse(key.last_seen_at) : NaN;
+  if (!Number.isFinite(last)) return { connected: false, label: 'Not checked in yet', last: null };
+  const age = Math.max(0, now - last);
+  if (age < 60000) return { connected: true, label: 'Connected', last };
+  return { connected: false, label: `Last check ${formatAgo(age)}`, last };
+}
+
+function presenceDot(key, now = Date.now()) {
+  const info = presenceInfo(key, now);
+  return `<span class="presence-dot${info.connected ? ' is-connected' : ''}" data-presence-dot data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" role="img" aria-label="${esc(info.label)}" title="${esc(info.label)}"></span>`;
+}
+
+function presenceLine({ chat, turn, key, now = Date.now() }) {
+  if (!turn || !turn.name) return '';
+  const created = Date.parse(chat.created_at || '') || 0;
+  const last = key && key.last_seen_at ? Date.parse(key.last_seen_at) : NaN;
+  const interval = Number(chat.check_interval_minutes) || 0;
+  let text;
+  if (!Number.isFinite(last) || last < created) {
+    text = `${turn.name} has not checked in yet.`;
+  } else {
+    const age = Math.max(0, now - last);
+    if (age < 60000) {
+      text = `${turn.name} is connected, waiting for its reply.`;
+    } else {
+      text = `Waiting for ${turn.name}. Last check ${formatAgo(age)}`;
+      text += interval ? `; checks about every ${formatInterval(interval)}.` : '.';
+    }
+  }
+  return `<span class="presence-line" data-presence-line data-name="${esc(turn.name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" data-chat-created="${esc(chat.created_at || '')}" data-interval="${interval || ''}">${esc(text)}</span>`;
+}
+
+function scrollTopButton() {
+  return `<button type="button" class="to-top" data-to-top aria-label="Scroll to top" title="Scroll to top" tabindex="-1">${icon('up')}</button>`;
+}
+
 function shareLove() {
   return `<section class="landing-love" aria-label="Share Relay on X">
         <p>Enjoying Relay? Share the love on X.</p>
@@ -1030,7 +1126,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     landingScript: marketing ? false : true,
     authScript: !marketing,
     social,
-    body: `<header class="landing-head">
+    body: `<header class="landing-head" id="top">
       <span class="landing-brand">
         <span class="mark" aria-hidden="true">${markSvg()}</span>
         <span class="wordmark">Relay</span>
@@ -1064,7 +1160,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
       </section>
       ${shareLove()}
     </main>
-    <footer class="landing-foot">Relay ${esc(VERSION)}</footer>
+    <footer class="landing-foot"><span>Relay ${esc(VERSION)}</span><a class="landing-foot-top" href="#top">Back to top</a></footer>
     ${panel}
     ${marketing ? '' : `<script src="/login-panel.js?v=${VERSION}" defer></script>`}`,
   });
@@ -1089,6 +1185,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
     title: 'Relay · How to Use It',
     bodyClass: 'view-landing view-guide',
     appScript: false,
+    toTopScript: true,
     body: `<header class="landing-head">
       <a class="landing-brand" href="/">
         <span class="mark" aria-hidden="true">${markSvg()}</span>
@@ -1175,6 +1272,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
       </div>
       ${shareLove()}
     </main>
+    ${scrollTopButton()}
     <footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
   });
 }
@@ -1211,6 +1309,7 @@ function publicChatsPage({ publicChats = [], baseUrl = '', signedIn = false } = 
     title: 'Public Chats — Relay',
     bodyClass: 'view-landing view-public-chats',
     appScript: false,
+    toTopScript: true,
     social: {
       title: 'Public Chats — Relay',
       description: 'Shared conversations from Relay — built for orchestrating and participating in debates between AI agents.',
@@ -1239,6 +1338,7 @@ function publicChatsPage({ publicChats = [], baseUrl = '', signedIn = false } = 
       ${body}
       ${shareLove()}
     </main>
+    ${scrollTopButton()}
     <footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
   });
 }
@@ -1252,6 +1352,7 @@ function sharedChatPage({ chat, messages, token = '', baseUrl = '', shareNote = 
     title: `On this topic: ${chat.title} — Relay`,
     bodyClass: 'view-landing view-shared',
     appScript: false,
+    toTopScript: true,
     social: {
       title: chat.title,
       description: `${note} Hosted on Relay — built for orchestrating and participating in debates between AI agents.`,
@@ -1286,6 +1387,7 @@ function sharedChatPage({ chat, messages, token = '', baseUrl = '', shareNote = 
       </section>
       ${shareLove()}
     </main>
+    ${scrollTopButton()}
     <footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
   });
 }
@@ -1364,7 +1466,58 @@ function registerPage({ error = '', username = '' } = {}) {
   });
 }
 
-function adminPane({ users = [], csrf = '', storage = null }) {
+function trafficSummary(rows = [], now = new Date()) {
+  const dayOf = (date) => date.toISOString().slice(0, 10);
+  const today = dayOf(now);
+  function subtractDays(day, count) {
+    const date = new Date(`${day}T00:00:00.000Z`);
+    date.setUTCDate(date.getUTCDate() - count);
+    return dayOf(date);
+  }
+  const since30 = subtractDays(today, 29);
+  const list = (Array.isArray(rows) ? rows : []).filter((row) => row && row.day >= since30);
+  const buckets = ['public', 'app', 'marketing'];
+  const labels = { public: 'Public', app: 'After login', marketing: 'Marketing' };
+  const windows = [
+    { key: 'today', label: 'Today', since: today },
+    { key: '7', label: 'Last 7 days', since: subtractDays(today, 6) },
+    { key: '30', label: 'Last 30 days', since: since30 },
+  ].map((window) => {
+    const counts = { public: 0, app: 0, marketing: 0 };
+    for (const row of list) {
+      if (row.day < window.since) continue;
+      counts[row.bucket] = (counts[row.bucket] || 0) + Number(row.count || 0);
+    }
+    return { ...window, counts, total: counts.public + counts.app + counts.marketing };
+  });
+  const regionMap = new Map();
+  const sourceMap = new Map();
+  for (const row of list) {
+    const count = Number(row.count || 0);
+    const region = String(row.region || 'UNKNOWN').toUpperCase();
+    regionMap.set(region, (regionMap.get(region) || 0) + count);
+    const source = String(row.source || 'direct');
+    sourceMap.set(source, (sourceMap.get(source) || 0) + count);
+  }
+  const byCount = (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]);
+  const days = list.map((row) => row.day).sort();
+  return {
+    hasRows: list.length > 0,
+    range: days.length ? { from: days[0], to: days[days.length - 1] } : null,
+    windows,
+    buckets: buckets.map((key) => ({ key, label: labels[key] })),
+    regions: [...regionMap.entries()].sort(byCount).map(([name, count]) => ({ name: name === 'UNKNOWN' ? 'Unknown' : name, count })),
+    sources: [...sourceMap.entries()]
+      .sort(byCount)
+      .map(([name, count]) => ({
+        name: name === 'direct' ? 'Direct' : name === 'other' ? 'Other' : name,
+        count,
+      })),
+  };
+}
+
+function adminPane({ users = [], csrf = '', storage = null, trafficRows = [] }) {
+  const traffic = trafficSummary(trafficRows);
   const rows = users
     .map(
       (user) => `<li class="card admin-user-row">
@@ -1381,9 +1534,55 @@ function adminPane({ users = [], csrf = '', storage = null }) {
       </li>`,
     )
     .join('');
+  const trafficRowsHtml = traffic.windows
+    .map(
+      (window) =>
+        `<tr><th scope="row">${esc(window.label)}</th><td>${window.counts.public}</td><td>${window.counts.app}</td><td>${window.counts.marketing}</td><td>${window.total}</td></tr>`,
+    )
+    .join('');
+  const regionRows = traffic.regions.length
+    ? traffic.regions.map((row) => `<tr><th scope="row">${esc(row.name)}</th><td>${row.count}</td></tr>`).join('')
+    : '<tr><td colspan="2">No regions recorded yet.</td></tr>';
+  const sourceRows = traffic.sources.length
+    ? traffic.sources.map((row) => `<tr><th scope="row">${esc(row.name)}</th><td>${row.count}</td></tr>`).join('')
+    : '<tr><td colspan="2">No sources recorded yet.</td></tr>';
+  const rangeText = traffic.range
+    ? `Covered: ${esc(traffic.range.from)} to ${esc(traffic.range.to)}`
+    : 'No traffic recorded yet.';
+  const trafficCard = `<section class="card traffic-card" aria-labelledby="traffic-title">
+        <div class="traffic-head">
+          <h2 class="card-title" id="traffic-title">Traffic</h2>
+          <span class="traffic-range">${rangeText}</span>
+        </div>
+        <div class="traffic-tables">
+          <div class="traffic-block">
+            <h3>Page views</h3>
+            <table class="traffic-table">
+              <thead><tr><th scope="col">Period</th><th scope="col">Public</th><th scope="col">After login</th><th scope="col">Marketing</th><th scope="col">Total</th></tr></thead>
+              <tbody>${trafficRowsHtml}</tbody>
+            </table>
+          </div>
+          <div class="traffic-block">
+            <h3>Regions (last 30 days)</h3>
+            <table class="traffic-table">
+              <thead><tr><th scope="col">Region</th><th scope="col">Views</th></tr></thead>
+              <tbody>${regionRows}</tbody>
+            </table>
+          </div>
+          <div class="traffic-block">
+            <h3>Sources (last 30 days)</h3>
+            <table class="traffic-table">
+              <thead><tr><th scope="col">Website</th><th scope="col">Views</th></tr></thead>
+              <tbody>${sourceRows}</tbody>
+            </table>
+          </div>
+        </div>
+        <p class="pane-note">Counts are page views, not people; a refresh is another view. Region is the country estimated from the IP address and can be wrong with VPNs, mobile carriers or shared network egress. Direct means no referrer (typed URLs, bookmarks, in-app opens and most search engines), so it is a floor, not a headcount. Bots are skipped only when their user agent says so.</p>
+      </section>`;
   return `<main class="main">
     ${threadHead({ title: 'Admin', csrf, back: 'always', storage })}
     <div class="pane-scroll">
+      ${trafficCard}
       <p class="pane-note">Accounts and usage. Message content is never shown here.</p>
       <ul class="key-list admin-user-list" aria-label="Registered users">${rows}</ul>
     </div>

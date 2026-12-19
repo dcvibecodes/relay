@@ -1274,6 +1274,267 @@
     }
   }
 
+  function formatAgo(ms) {
+    var seconds = Math.max(0, Math.floor(ms / 1000));
+    if (seconds < 60) return 'less than a minute ago';
+    var minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return minutes + (minutes === 1 ? ' minute ago' : ' minutes ago');
+    var hours = Math.floor(minutes / 60);
+    if (hours < 24) return hours + (hours === 1 ? ' hour ago' : ' hours ago');
+    var days = Math.floor(hours / 24);
+    return days + (days === 1 ? ' day ago' : ' days ago');
+  }
+
+  function formatInterval(minutes) {
+    var value = Number(minutes);
+    if (!Number.isFinite(value) || value <= 0) return '';
+    if (value % 60 === 0) {
+      var hours = value / 60;
+      return hours + (hours === 1 ? ' hour' : ' hours');
+    }
+    return value + (value === 1 ? ' minute' : ' minutes');
+  }
+
+  function syncPresence() {
+    var now = Date.now();
+    document.querySelectorAll('[data-presence-line]').forEach(function (line) {
+      var name = line.getAttribute('data-name') || '';
+      var lastText = line.getAttribute('data-last-seen') || '';
+      var last = lastText ? Date.parse(lastText) : NaN;
+      var created = Date.parse(line.getAttribute('data-chat-created') || '') || 0;
+      var interval = Number(line.getAttribute('data-interval') || 0);
+      var text;
+      if (!Number.isFinite(last) || last < created) {
+        text = name + ' has not checked in yet.';
+      } else {
+        var age = Math.max(0, now - last);
+        if (age < 60000) {
+          text = name + ' is connected, waiting for its reply.';
+        } else {
+          text = 'Waiting for ' + name + '. Last check ' + formatAgo(age);
+          text += interval ? '; checks about every ' + formatInterval(interval) + '.' : '.';
+        }
+      }
+      if (line.textContent !== text) line.textContent = text;
+    });
+    document.querySelectorAll('[data-presence-dot]').forEach(function (dot) {
+      var lastText = dot.getAttribute('data-last-seen') || '';
+      var last = lastText ? Date.parse(lastText) : NaN;
+      var label;
+      if (!Number.isFinite(last)) label = 'Not checked in yet';
+      else {
+        var age = Math.max(0, now - last);
+        label = age < 60000 ? 'Connected' : 'Last check ' + formatAgo(age);
+      }
+      var connected = Number.isFinite(last) && now - last < 60000;
+      dot.classList.toggle('is-connected', connected);
+      dot.setAttribute('title', label);
+      dot.setAttribute('aria-label', label);
+    });
+  }
+
+  function jumpLatestReduceMotion() {
+    return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function syncJumpLatest() {
+    var thread = document.querySelector('.thread');
+    var button = document.querySelector('[data-jump-latest]');
+    if (!thread || !button) return;
+    var distance = thread.scrollHeight - thread.scrollTop - thread.clientHeight;
+    var show = distance > Math.max(thread.clientHeight, 80);
+    button.hidden = !show;
+  }
+
+  function setupJumpLatest() {
+    var thread = document.querySelector('.thread');
+    var button = document.querySelector('[data-jump-latest]');
+    if (!thread || !button) return;
+    thread.addEventListener('scroll', syncJumpLatest, { passive: true });
+    button.addEventListener('click', function () {
+      if (jumpLatestReduceMotion()) thread.scrollTop = thread.scrollHeight;
+      else thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
+      var input = document.querySelector('.composer-row .composer-input');
+      if (input) input.focus({ preventScroll: true });
+      button.hidden = true;
+    });
+    window.requestAnimationFrame(syncJumpLatest);
+  }
+
+  function base64UrlToUint8Array(value) {
+    var padding = '='.repeat((4 - (value.length % 4)) % 4);
+    var base64 = (value + padding).replace(/-/g, '+').replace(/_/g, '/');
+    var raw = window.atob(base64);
+    var output = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i += 1) output[i] = raw.charCodeAt(i);
+    return output;
+  }
+
+  function setupNotifications() {
+    var card = document.querySelector('[data-notifications]');
+    if (!card) return;
+    var toggle = card.querySelector('[data-notifications-toggle]');
+    var hint = card.querySelector('[data-notifications-hint]');
+    if (!toggle || !hint) return;
+    var defaultHint = hint.textContent;
+    var csrf = card.getAttribute('data-csrf') || '';
+    var vapidKey = card.getAttribute('data-vapid-public-key') || '';
+    var swUrl = card.getAttribute('data-sw-url') || '/sw.js';
+    var accountEnabled = card.getAttribute('data-account-enabled') === '1';
+    var ua = String(navigator.userAgent || '');
+    var isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var standalone =
+      window.navigator.standalone === true ||
+      Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    var iosNeedsHomeScreen = isIos && !standalone;
+    var hasPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && Boolean(vapidKey);
+
+    function showDeniedSteps() {
+      hint.textContent =
+        'Notifications are blocked for this site. To re-enable, open your browser’s site settings for Relay, allow notifications, then reload this page.';
+    }
+
+    function postNotificationState(body) {
+      return fetch('/settings/notifications', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(Object.assign({ csrf: csrf }, body)),
+      }).then(function (response) {
+        if (!response.ok) throw new Error('notifications request failed');
+        return response.json();
+      });
+    }
+
+    async function subscribeThisDevice() {
+      var registration = await navigator.serviceWorker.register(swUrl, { scope: '/' });
+      await navigator.serviceWorker.ready;
+      var subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: base64UrlToUint8Array(vapidKey),
+        });
+      }
+      var json = subscription.toJSON ? subscription.toJSON() : {};
+      var p256dh = (json.keys && json.keys.p256dh) || '';
+      var auth = (json.keys && json.keys.auth) || '';
+      if (!json.endpoint || !p256dh || !auth) throw new Error('missing subscription keys');
+      await postNotificationState({
+        enabled: true,
+        subscription: { endpoint: json.endpoint, keys: { p256dh: p256dh, auth: auth } },
+      });
+      return subscription;
+    }
+
+    async function unsubscribeThisDevice() {
+      try {
+        var registration = await navigator.serviceWorker.getRegistration();
+        if (registration) {
+          var subscription = await registration.pushManager.getSubscription();
+          if (subscription) await subscription.unsubscribe();
+        }
+      } catch (error) {
+        /* the server-side subscriptions are removed below anyway */
+      }
+    }
+
+    if (iosNeedsHomeScreen) {
+      toggle.checked = false;
+      toggle.disabled = true;
+      hint.textContent =
+        'On iPhone and iPad, notifications only work after you add Relay to your Home Screen and open it from there (iOS 16.4 or newer).';
+      return;
+    }
+
+    if (!hasPush) {
+      toggle.checked = false;
+      toggle.disabled = true;
+      hint.textContent =
+        'This browser cannot receive Relay notifications. Use iOS 16.4 or newer from the Home Screen, or a current Android or desktop browser.';
+      return;
+    }
+
+    if (Notification.permission === 'denied') {
+      toggle.checked = false;
+      showDeniedSteps();
+      toggle.addEventListener('change', function () {
+        toggle.checked = false;
+        showDeniedSteps();
+      });
+      return;
+    }
+
+    if (Notification.permission === 'default') {
+      if (accountEnabled) {
+        toggle.checked = false;
+        hint.textContent =
+          'Notifications are on for your account. Switch on here to allow them on this device.';
+      } else {
+        toggle.checked = false;
+      }
+    } else if (Notification.permission === 'granted' && accountEnabled) {
+      subscribeThisDevice()
+        .then(function () {
+          toggle.checked = true;
+          hint.textContent = defaultHint;
+        })
+        .catch(function () {
+          toggle.checked = false;
+          hint.textContent =
+            'Notifications could not be connected on this device. Check browser notification permission and try the toggle again.';
+        });
+    }
+
+    toggle.addEventListener('change', async function () {
+      if (toggle.checked) {
+        toggle.disabled = true;
+        try {
+          var permission = Notification.permission;
+          if (permission === 'default') permission = await Notification.requestPermission();
+          if (permission !== 'granted') {
+            toggle.checked = false;
+            if (permission === 'denied') showDeniedSteps();
+            else hint.textContent = 'Notifications were not allowed on this device.';
+            try {
+              await postNotificationState({ enabled: false });
+            } catch (error) {
+              /* ignore */
+            }
+            return;
+          }
+          await subscribeThisDevice();
+          toggle.checked = true;
+          hint.textContent = defaultHint;
+        } catch (error) {
+          toggle.checked = false;
+          hint.textContent =
+            'Notifications could not be turned on in this browser. On iPhone or iPad, add Relay to your Home Screen first; otherwise check site permissions.';
+          try {
+            await postNotificationState({ enabled: false });
+          } catch (postError) {
+            /* ignore */
+          }
+        } finally {
+          toggle.disabled = false;
+        }
+      } else {
+        toggle.disabled = true;
+        try {
+          await unsubscribeThisDevice();
+          await postNotificationState({ enabled: false });
+          toggle.checked = false;
+          hint.textContent = defaultHint;
+        } catch (error) {
+          toggle.checked = true;
+          hint.textContent = 'Notifications could not be turned off. Try again.';
+        } finally {
+          toggle.disabled = false;
+        }
+      }
+    });
+  }
+
   function initAppDom() {
     document.querySelectorAll('.composer-input').forEach(setupComposer);
     setupChatTabs();
@@ -1291,8 +1552,11 @@
     setupSearch();
     setupSearchLanding();
     setupAttachmentInputs();
+    setupJumpLatest();
+    setupNotifications();
     syncSidebarUi();
     syncShareSheet();
+    syncPresence();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
   }
 
@@ -1369,6 +1633,8 @@
         newThread.scrollTop = newThread.scrollHeight;
       }
     }
+    syncJumpLatest();
+    syncPresence();
     if (draft) {
       restoreFocus(draft);
     } else if (!wasDrawerOpen && window.location.hash !== '#search') {
@@ -2055,6 +2321,7 @@
     setupShareSheet();
     setupDrawer();
     setupNavigation();
+    window.setInterval(syncPresence, 15000);
     document.addEventListener('click', function (event) {
       var overlay = document.querySelector('[data-sidebar-search]');
       if (!overlay || !overlay.classList.contains('open')) return;
@@ -2067,6 +2334,7 @@
   function setupScroll() {
     var thread = document.querySelector('.thread');
     if (thread) thread.scrollTop = thread.scrollHeight;
+    syncJumpLatest();
   }
 
   document.addEventListener('DOMContentLoaded', function () {

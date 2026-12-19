@@ -1759,7 +1759,7 @@ test('revoked keys are not offered in any picker and sit apart on the Keys page'
   const pasteForm = /<form class="paste-form"[\s\S]*?<\/form>/.exec(thread.text)[0];
   assert.match(pasteForm, /<input type="hidden" name="key_id" value="2">/);
   assert.match(pasteForm, /class="agent-picker-value">Instinct</);
-  assert.match(pasteForm, /class="agent-picker-option"[^>]*aria-selected="true"[^>]*>Instinct</);
+  assert.match(pasteForm, /class="agent-picker-option"[^>]*aria-selected="true"[^>]*>[\s\S]*?<span>Instinct<\/span><\/button>/);
   assert.doesNotMatch(pasteForm, /value="1"/);
   assert.doesNotMatch(thread.text, /relay_sk_/);
   assert.doesNotMatch(thread.text, /name="key_id" value="1"/);
@@ -1867,13 +1867,13 @@ test('a second active key with the same name is refused and agent names stay cle
   assert.match(thread.text, /class="paste-label">File as</);
   const pasteForm = /<form class="paste-form"[\s\S]*?<\/form>/.exec(thread.text)[0];
   assert.match(pasteForm, new RegExp(`<input type="hidden" name="key_id" value="${muse.id}">`));
-  assert.match(pasteForm, new RegExp(`class="agent-picker-option" role="option" data-agent-id="${muse.id}" aria-selected="true" title="Muse">Muse</button>`));
-  assert.match(pasteForm, new RegExp(`class="agent-picker-option" role="option" data-agent-id="${instinct.id}" aria-selected="false" title="Instinct">Instinct</button>`));
+  assert.match(pasteForm, new RegExp(`class="agent-picker-option" role="option" data-agent-id="${muse.id}" aria-selected="true" title="Muse">[\\s\\S]*?<span>Muse</span></button>`));
+  assert.match(pasteForm, new RegExp(`class="agent-picker-option" role="option" data-agent-id="${instinct.id}" aria-selected="false" title="Instinct">[\\s\\S]*?<span>Instinct</span></button>`));
   assert.match(pasteForm, /class="agent-picker-value">Muse</);
   assert.doesNotMatch(thread.text, /relay_sk_/);
   const handover = /<details class="menu handover">([\s\S]*?)<\/details>/.exec(thread.text)[1];
-  assert.match(handover, />Muse<\/button>/);
-  assert.match(handover, />Instinct<\/button>/);
+  assert.match(handover, /<span>Muse<\/span><\/button>/);
+  assert.match(handover, /<span>Instinct<\/span><\/button>/);
   assert.doesNotMatch(handover, /relay_sk_/);
 });
 
@@ -1961,8 +1961,19 @@ test('live events stream sends chat updates and needs a session', async (t) => {
     body: JSON.stringify({ title: 'Live stream', body: 'This should publish an update.' }),
   });
   assert.equal(posted.status, 201);
-  await waitFor(() => streamText.includes('event: update'), 'SSE chat update');
-  const frame = streamText.split('event: update\ndata: ')[1].split('\n')[0];
+  await waitFor(() => streamText.includes('event: update\ndata: ') && streamText.includes('"type":"chat"'), 'SSE chat update');
+  const frames = streamText
+    .split('event: update\ndata: ')
+    .slice(1)
+    .map((part) => part.split('\n')[0]);
+  const frame = frames.find((item) => {
+    try {
+      return JSON.parse(item).type === 'chat';
+    } catch {
+      return false;
+    }
+  });
+  assert.ok(frame, 'chat update frame arrived');
   const payload = JSON.parse(frame);
   assert.equal(payload.type, 'chat');
   assert.equal(payload.chat_id, Number(chatId));
@@ -3091,7 +3102,7 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   assert.doesNotMatch(landing.text, /id="login-toggle" class="panel-toggle" checked/);
   assert.match(landing.text, /class="login-card"/);
 
-  const headAt = landing.text.indexOf('<header class="landing-head">');
+  const headAt = landing.text.indexOf('<header class="landing-head"');
   const titleAt = landing.text.indexOf('class="landing-title"');
   const linksAt = landing.text.indexOf('class="landing-links"');
   const threadAt = landing.text.indexOf('class="landing-thread"');
@@ -3105,7 +3116,7 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   assert.ok(howToAt > linksAt && howToAt < publicAt && publicAt < inviteAt, 'Public Chats sits between How to Use It and Invite someone');
   assert.ok(inviteAt < threadAt && threadAt < sourceAt);
   assert.doesNotMatch(landing.text, /class="landing-close"/, 'Public Chats no longer sits alone below the points');
-  const head = /<header class="landing-head">([\s\S]*?)<\/header>/.exec(landing.text)[1];
+  const head = /<header class="landing-head"[^>]*>([\s\S]*?)<\/header>/.exec(landing.text)[1];
   assert.match(head, /class="landing-head-actions"/);
   assert.match(head, /class="pill pill-quiet" href="\/register">Create account<\/a>/);
   assert.match(head, /class="pill pill-primary login-open" for="login-toggle">Sign in<\/label>/);
@@ -3260,6 +3271,374 @@ test('popover modals ignore backdrop clicks, close via buttons or Escape, and lo
   assert.match(css, /body\.drawer-open\s*\{[^}]*overflow:\s*hidden;[^}]*overscroll-behavior:\s*none/s);
   assert.doesNotMatch(css, /body\.drawer-open\s*\{[^}]*touch-action:\s*none/s, 'drawer list itself must stay touch-scrollable');
   assert.match(css, /\.drawer-backdrop\s*\{[^}]*touch-action:\s*none/s);
+});
+
+test('agent presence shows connected, last check and never checked in, with dots and a check interval', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Presence check', who_starts: String(muse.id) },
+  });
+  const chatId = created.location.split('/').pop();
+
+  let page = await browser.request(`/chats/${chatId}`);
+  assert.match(page.text, /Muse has not checked in yet\./);
+  assert.match(page.text, /class="presence-dot" data-presence-dot data-last-seen="" role="img" aria-label="Not checked in yet" title="Not checked in yet"/);
+  assert.doesNotMatch(page.text, /class="presence-dot is-connected"/);
+  assert.match(page.text, /class="pill pill-quiet">Check schedule<\/summary>/);
+
+  // Any authenticated API request, including a read, counts as checking in.
+  const me = await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${muse.key}` } });
+  assert.equal(me.status, 200);
+  page = await browser.request(`/chats/${chatId}`);
+  assert.match(page.text, /Muse is connected, waiting for its reply\./);
+  assert.match(page.text, /class="presence-dot is-connected"/);
+  assert.match(page.text, /data-presence-dot[^>]*title="Connected"/);
+
+  const oldSeen = new Date(Date.now() - (12 * 60 + 20) * 1000).toISOString();
+  db.prepare('UPDATE chats SET created_at = ? WHERE id = ?').run(new Date(Date.now() - 30 * 60 * 1000).toISOString(), Number(chatId));
+  db.prepare('UPDATE api_keys SET last_seen_at = ? WHERE id = ?').run(oldSeen, muse.id);
+  page = await browser.request(`/chats/${chatId}`);
+  assert.match(page.text, /Waiting for Muse\. Last check 12 minutes ago\./);
+  assert.match(page.text, /title="Last check 12 minutes ago"/);
+
+  const saved = await browser.request(`/chats/${chatId}/check-interval`, {
+    method: 'POST',
+    form: { csrf, minutes: '30' },
+  });
+  assert.equal(saved.location, `/chats/${chatId}`);
+  page = await browser.request(`/chats/${chatId}`);
+  assert.match(page.text, /Waiting for Muse\. Last check 12 minutes ago; checks about every 30 minutes\./);
+  assert.match(page.text, /class="pill pill-quiet">Checks every 30 minutes<\/summary>/);
+
+  const badInterval = await browser.request(`/chats/${chatId}/check-interval`, {
+    method: 'POST',
+    form: { csrf, minutes: '0' },
+  });
+  assert.equal(badInterval.location, `/chats/${chatId}?error=bad_interval`);
+
+  const cleared = await browser.request(`/chats/${chatId}/check-interval`, {
+    method: 'POST',
+    form: { csrf, clear: '1' },
+  });
+  assert.equal(cleared.location, `/chats/${chatId}`);
+  page = await browser.request(`/chats/${chatId}`);
+  assert.match(page.text, /Waiting for Muse\. Last check 12 minutes ago\./);
+  assert.doesNotMatch(page.text, /Last check 12 minutes ago; checks about every/);
+
+  // The reply lands: Muse is no longer the holder, so Muse's presence line is gone.
+  const replied = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Presence moves on', body: 'Muse answered.' }),
+  });
+  assert.equal(replied.status, 201);
+  page = await browser.request(`/chats/${chatId}`);
+  assert.match(page.text, /Instinct has not checked in yet\./);
+  assert.doesNotMatch(page.text, /Muse is connected, waiting for its reply|Waiting for Muse\./);
+
+  const relayJs = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(relayJs, /function syncPresence/);
+  assert.match(relayJs, /setInterval\(syncPresence, 15000\)/);
+});
+
+test('long public pages get scroll-to-top, landing footer has Back to top, and chats get jump-to-latest', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const visitor = client(base);
+  const { version } = require('./package.json');
+  const fs = require('node:fs');
+  const path = require('node:path');
+
+  const landing = await visitor.request('/');
+  assert.match(landing.text, /<header class="landing-head" id="top">/);
+  assert.match(
+    landing.text,
+    new RegExp(`<footer class="landing-foot"><span>Relay ${version.replace(/\./g, '\\.')}<\\/span><a class="landing-foot-top" href="#top">Back to top</a></footer>`),
+  );
+  assert.doesNotMatch(landing.text, /to-top\.js|class="to-top"/, 'landing uses the footer link, not the floating arrow');
+  assert.doesNotMatch(landing.text, /jump-latest/);
+
+  const guide = await visitor.request('/how-to-use');
+  assert.match(guide.text, /<button type="button" class="to-top" data-to-top aria-label="Scroll to top" title="Scroll to top" tabindex="-1"><svg[^>]*>.*?<path d="M12 19V5M6 11l6-6 6 6"\/>/s);
+  assert.match(guide.text, /<script src="\/to-top\.js\?v=[\d.]+"/);
+  const publicChats = await visitor.request('/public-chats');
+  assert.match(publicChats.text, /data-to-top/);
+  assert.match(publicChats.text, /<script src="\/to-top\.js\?v=[\d.]+"/);
+
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', { method: 'POST', form: { csrf, topic: 'Long public page', who_starts: String(muse.id) } });
+  const chatId = created.location.split('/').pop();
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+  const sharedChat = await browser.request(`/chats/${chatId}`);
+  const token = /shared\/([A-Za-z0-9_-]+)/.exec(sharedChat.text)[1];
+  const sharedPage = await visitor.request(`/shared/${token}`);
+  assert.match(sharedPage.text, /data-to-top/);
+  assert.match(sharedPage.text, /<script src="\/to-top\.js\?v=[\d.]+"/);
+
+  for (const signedOutPath of ['/login', '/register', '/forgot']) {
+    const page = await visitor.request(signedOutPath);
+    assert.doesNotMatch(page.text, /to-top\.js|class="to-top"|jump-latest/, `${signedOutPath} stays without scroll controls`);
+  }
+
+  const openChat = await browser.request('/chats/1');
+  assert.match(openChat.text, /<button type="button" class="pill pill-quiet jump-latest" data-jump-latest hidden><svg[^>]*>[\s\S]*?<span>Jump to latest<\/span><\/button>/);
+  assert.match(openChat.text, /<path d="m6 9 6 6 6-6"\/>/);
+
+  const toTopJs = fs.readFileSync(path.join(__dirname, 'public', 'to-top.js'), 'utf8');
+  assert.match(toTopJs, /window\.scrollY > window\.innerHeight/);
+  assert.match(toTopJs, /button\.tabIndex = show \? 0 : -1/);
+  assert.match(toTopJs, /window\.scrollTo\(0, 0\)/);
+  assert.match(toTopJs, /behavior: 'smooth'/);
+  const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(relayJs, /function syncJumpLatest/);
+  assert.match(relayJs, /distance > Math\.max\(thread\.clientHeight, 80\)/);
+  assert.match(relayJs, /thread\.scrollTo\(\{ top: thread\.scrollHeight, behavior: 'smooth' \}\)/);
+  assert.match(relayJs, /\.composer-row \.composer-input/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.to-top\s*\{[^}]*opacity:\s*0;[^}]*visibility:\s*hidden;[^}]*pointer-events:\s*none/s);
+  assert.match(css, /\.to-top\.is-visible\s*\{[^}]*opacity:\s*1;[^}]*visibility:\s*visible;[^}]*pointer-events:\s*auto/s);
+  assert.match(css, /\.landing-foot\s*\{[^}]*display:\s*flex;[^}]*justify-content:\s*space-between/s);
+  assert.match(css, /\.landing-foot-top:hover,[\s\S]*?text-decoration:\s*underline/s);
+  assert.match(css, /\.jump-latest\s*\{[^}]*position:\s*absolute;[^}]*right:\s*18px;[^}]*bottom:\s*16px/s);
+  assert.match(css, /\.main\.has-thread-close \.jump-latest\s*\{[^}]*right:\s*92px/s);
+});
+
+test('push notifications store per-device subscriptions, deliver encrypted pushes, and collapse per chat', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const crypto = require('node:crypto');
+  const http = require('node:http');
+  const { once } = require('node:events');
+  const { generateVapidKeys, fromB64u } = require('./push');
+
+  const settings = await browser.request('/settings');
+  assert.match(settings.text, /<h2 class="card-title">Notifications<\/h2>/);
+  assert.match(settings.text, /Get a notification when an agent replies or when a new chat starts\. These arrive even when the app is closed, if Relay is on your home screen\./);
+  assert.ok(settings.text.indexOf('data-notifications') > 0 && settings.text.indexOf('data-notifications') < settings.text.indexOf('data-theme-choice'), 'Notifications block sits above Appearance');
+  assert.match(settings.text, /data-notifications-toggle(?![^>]*checked)/);
+  const vapidKey = /data-vapid-public-key="([^"]+)"/.exec(settings.text)[1];
+  assert.equal(fromB64u(vapidKey).length, 65);
+
+  const sw = await browser.request('/sw.js');
+  assert.equal(sw.status, 200);
+  assert.match(sw.text, /showNotification/);
+  assert.match(sw.text, /tag: tag/);
+  assert.match(sw.text, /client\.focused/);
+  assert.match(sw.text, /notificationclick/);
+  assert.match(sw.text, /openWindow/);
+
+  const received = [];
+  const pushServer = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      received.push({ headers: req.headers, body: Buffer.concat(chunks) });
+      res.writeHead(201);
+      res.end();
+    });
+  });
+  pushServer.listen(0, '127.0.0.1');
+  await once(pushServer, 'listening');
+  t.after(() => new Promise((resolve) => pushServer.close(resolve)));
+  const endpoint = `http://127.0.0.1:${pushServer.address().port}/push/device-1`;
+
+  const clientKeys = generateVapidKeys();
+  const clientAuth = crypto.randomBytes(16).toString('base64url');
+  const enable = await browser.request('/settings/notifications', {
+    method: 'POST',
+    json: {
+      csrf,
+      enabled: true,
+      subscription: { endpoint, keys: { p256dh: clientKeys.publicKey, auth: clientAuth } },
+    },
+  });
+  assert.equal(enable.status, 200);
+  assert.deepEqual(JSON.parse(enable.text), { enabled: true });
+  assert.equal(db.prepare('SELECT notifications_enabled FROM owner WHERE id = 1').get().notifications_enabled, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE owner_id = 1').get().n, 1);
+
+  // The setting is per account: another signed-in session sees it enabled.
+  const secondDevice = client(base);
+  const signedInAgain = await secondDevice.request('/login', {
+    method: 'POST',
+    form: { username: 'tester', password: 'correct-horse-battery' },
+  });
+  assert.equal(signedInAgain.location, '/start');
+  const settingsAgain = await secondDevice.request('/settings');
+  assert.match(settingsAgain.text, /data-account-enabled="1"/);
+  assert.match(settingsAgain.text, /data-notifications-toggle checked/);
+
+  const invalid = await browser.request('/settings/notifications', {
+    method: 'POST',
+    json: { csrf, enabled: true, subscription: { endpoint: 'https://example.com/push', keys: { p256dh: 'bad', auth: 'bad' } } },
+  });
+  assert.equal(invalid.status, 400);
+
+  function hkdfExpand(prk, info, length) {
+    const chunks = [];
+    let previous = Buffer.alloc(0);
+    let total = 0;
+    for (let counter = 1; total < length; counter += 1) {
+      previous = crypto.createHmac('sha256', prk).update(Buffer.concat([previous, info, Buffer.from([counter])])).digest();
+      chunks.push(previous);
+      total += previous.length;
+    }
+    return Buffer.concat(chunks).subarray(0, length);
+  }
+  function decryptPush(body) {
+    const salt = body.subarray(0, 16);
+    const idLen = body[20];
+    const serverPublic = body.subarray(21, 21 + idLen);
+    const ciphertext = body.subarray(21 + idLen);
+    const ecdh = crypto.createECDH('prime256v1');
+    ecdh.setPrivateKey(fromB64u(clientKeys.privateKey));
+    const shared = ecdh.computeSecret(serverPublic);
+    const clientPublic = fromB64u(clientKeys.publicKey);
+    const auth = fromB64u(clientAuth);
+    const hmac = (key, data) => crypto.createHmac('sha256', key).update(data).digest();
+    const info = Buffer.concat([Buffer.from('WebPush: info\u0000', 'utf8'), clientPublic, serverPublic]);
+    const ikm = hkdfExpand(hmac(auth, shared), info, 32);
+    const prk = hmac(salt, ikm);
+    const cek = hkdfExpand(prk, Buffer.from('Content-Encoding: aes128gcm\u0000', 'utf8'), 16);
+    const nonce = hkdfExpand(prk, Buffer.from('Content-Encoding: nonce\u0000', 'utf8'), 12);
+    const decipher = crypto.createDecipheriv('aes-128-gcm', cek, nonce);
+    decipher.setAuthTag(ciphertext.subarray(ciphertext.length - 16));
+    const plain = Buffer.concat([decipher.update(ciphertext.subarray(0, ciphertext.length - 16)), decipher.final()]);
+    let end = plain.length;
+    while (end > 0 && plain[end - 1] === 0) end -= 1;
+    assert.equal(plain[end - 1], 2, 'last-record delimiter');
+    return JSON.parse(plain.subarray(0, end - 1).toString('utf8'));
+  }
+  async function waitForPush(count) {
+    for (let i = 0; i < 80; i += 1) {
+      if (received.length >= count) return received[count - 1];
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail(`timed out waiting for push ${count}`);
+  }
+
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', { method: 'POST', form: { csrf, topic: 'Push on start', who_starts: String(muse.id) } });
+  const chatId = Number(created.location.split('/').pop());
+  const startPush = await waitForPush(1);
+  assert.match(startPush.headers.authorization, /^vapid t=[^,]+, k=/);
+  assert.equal(startPush.headers['content-encoding'], 'aes128gcm');
+  assert.ok(startPush.headers.topic && startPush.headers.topic.length <= 32);
+  const startPayload = decryptPush(startPush.body);
+  assert.equal(startPayload.title, 'New chat started');
+  assert.equal(startPayload.body, 'Push on start');
+  assert.equal(startPayload.url, `/chats/${chatId}`);
+  assert.equal(startPayload.chatId, chatId);
+  assert.equal(startPayload.tag, `relay-chat-${chatId}`);
+
+  const reply = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Push on reply', body: 'Muse answered.' }),
+  });
+  assert.equal(reply.status, 201);
+  const replyPush = await waitForPush(2);
+  assert.equal(replyPush.headers.topic, startPush.headers.topic, 'bursts for one chat share the collapse topic');
+  const replyPayload = decryptPush(replyPush.body);
+  assert.equal(replyPayload.title, 'New reply from Muse');
+  assert.match(replyPayload.body, /Muse answered\./);
+  assert.equal(replyPayload.url, `/chats/${chatId}`);
+  assert.equal(replyPayload.tag, startPayload.tag);
+
+  const disable = await browser.request('/settings/notifications', {
+    method: 'POST',
+    json: { csrf, enabled: false },
+  });
+  assert.equal(disable.status, 200);
+  assert.deepEqual(JSON.parse(disable.text), { enabled: false });
+  assert.equal(db.prepare('SELECT notifications_enabled FROM owner WHERE id = 1').get().notifications_enabled, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE owner_id = 1').get().n, 0);
+
+  const instinctKey = db.prepare("SELECT key_hash FROM api_keys WHERE name = 'Instinct'").get();
+  assert.ok(instinctKey);
+  assert.match(fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8'), /Notification\.requestPermission\(\)/);
+  assert.match(fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8'), /iOS 16\.4 or newer/);
+  assert.match(fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8'), /Notifications are blocked for this site/);
+});
+
+test('traffic counts aggregate public and after-login views by region and source without storing IPs', async (t) => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const geoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-geo-'));
+  const geoFile = path.join(geoDir, 'geoip.csv');
+  fs.writeFileSync(geoFile, '127.0.0.0/8,US\n');
+  t.after(() => fs.rmSync(geoDir, { recursive: true, force: true }));
+  const { base, db } = await startAppWith(t, { geoipFile: geoFile });
+  const { browser, csrf } = await signedIn(base, t);
+  const visitor = client(base);
+  const browserUa = { 'user-agent': 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/125 Safari/537.36' };
+
+  await visitor.request('/', { headers: { ...browserUa, referer: 'https://WWW.Example.COM/article?q=secret' } });
+  await visitor.request('/how-to-use', { headers: { ...browserUa, referer: 'https://news.example.org/story' } });
+  await visitor.request('/', { headers: browserUa });
+  await visitor.request('/', { headers: { 'user-agent': 'Googlebot/2.1 (+http://www.google.com/bot.html)' } });
+  await visitor.request('/styles.css', { headers: browserUa });
+
+  const rows = db.prepare('SELECT day, bucket, source, region, count FROM traffic_daily').all();
+  const find = (bucket, source, region) =>
+    rows.find((row) => row.bucket === bucket && row.source === source && row.region === region);
+  assert.equal(find('public', 'example.com', 'US').count, 1);
+  assert.equal(find('public', 'news.example.org', 'US').count, 1);
+  assert.equal(find('public', 'direct', 'US').count, 2, 'signed-out setup GET + direct landing view');
+  assert.equal(find('app', 'direct', 'US').count, 1, 'the /start view after setup');
+  assert.equal(rows.some((row) => /query|secret|google/i.test(row.source)), false);
+  assert.equal(rows.some((row) => row.source === 'styles.css'), false);
+
+  const admin = await browser.request('/admin');
+  assert.match(admin.text, /<section class="card traffic-card"/);
+  assert.match(admin.text, /<h2 class="card-title" id="traffic-title">Traffic<\/h2>/);
+  assert.match(admin.text, /Page views/);
+  assert.match(admin.text, /Today/);
+  assert.match(admin.text, /Last 7 days/);
+  assert.match(admin.text, /Last 30 days/);
+  assert.match(admin.text, /Regions \(last 30 days\)/);
+  assert.match(admin.text, /Sources \(last 30 days\)/);
+  assert.match(admin.text, /<th scope="row">US<\/th>/);
+  assert.match(admin.text, /<th scope="row">example\.com<\/th>/);
+  assert.match(admin.text, /<th scope="row">news\.example\.org<\/th>/);
+  assert.match(admin.text, /Counts are page views, not people/);
+  assert.match(admin.text, /Direct means no referrer/);
+  assert.match(admin.text, /Covered: \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2}/);
+  assert.ok(admin.text.indexOf('class="card traffic-card"') < admin.text.indexOf('admin-user-list'), 'Traffic card sits above accounts');
+
+  // A spammy referrer cannot grow the source list without limit.
+  for (let i = 0; i < 55; i += 1) {
+    await visitor.request('/how-to-use', { headers: { ...browserUa, referer: `https://site${i}.example/spam?q=${i}` } });
+  }
+  const day = new Date().toISOString().slice(0, 10);
+  const capRows = db.prepare("SELECT source FROM traffic_daily WHERE day = ? AND bucket = 'public'").all(day);
+  const external = new Set(capRows.map((row) => row.source).filter((name) => name !== 'direct' && name !== 'other'));
+  assert.equal(external.size, 50);
+  assert.ok(capRows.some((row) => row.source === 'other'), 'extra sources fold into Other');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM traffic_daily WHERE bucket = ?').get('app').n > 0, true);
+  assert.doesNotMatch(JSON.stringify(rows), /127\\\.0\\\.0\\\.1/);
+});
+
+test('traffic counting still works with no region database and shows Unknown', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser } = await signedIn(base, t);
+  const visitor = client(base);
+  await visitor.request('/', { headers: { 'user-agent': 'Mozilla/5.0 Chrome/125' } });
+  const row = db.prepare("SELECT region, count FROM traffic_daily WHERE day = ? AND bucket = 'public' AND source = 'direct'").get(new Date().toISOString().slice(0, 10));
+  assert.ok(row && row.count >= 1);
+  assert.equal(row.region, 'UNKNOWN');
+  const admin = await browser.request('/admin');
+  assert.match(admin.text, /<th scope="row">Unknown<\/th>/);
 });
 
 test('layout guards: hidden fields stay hidden, the phone drawer is not display-none, and the empty mark keeps its size', () => {

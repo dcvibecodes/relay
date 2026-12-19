@@ -56,7 +56,7 @@ unless explicitly asked.
   must remain touch-scrollable.
 - **Icons are inline SVG** from `ICONS` in `render.js` (`icon(name)`); never use emoji
   icons. Keep the existing stroke style.
-- **Hamburger menu order:** Text size, divider, Keys, Settings, Admin (admin only), Log
+- **Hamburger menu order:** Text size, divider, Keys, Settings, Admin (admin only), Sign
   out, divider, Invite someone, How to Use It, Keyboard shortcuts, divider, Storage.
   **Chats** is phone-only (`.menu-item.only-mobile`, opens the drawer at ≤720px) and is
   hidden on desktop because chats are already in the sidebar (the header sidebar button /
@@ -66,7 +66,41 @@ unless explicitly asked.
 - **Landing hero link order:** How to Use It, Public Chats, Invite someone (no
   standalone Public Chats link below the points). **Landing Invite someone** opens the
   popover card with the exact invite message and landing URL; copy icon sits plainly in
-  the top-right with no button box.
+  the top-right with no button box. The landing header and sign-in form both say **Sign
+  in**; the panel opens centred, closes only via its cross or Escape (outside clicks do
+  nothing), and `public/login-panel.js` is loaded on the landing page only (not
+  marketing). Landing footer has `Relay <version>` left and a script-free **Back to
+  top** `#top` link right; landing loads no `to-top.js`.
+- **Presence, not typing.** `api_keys.last_seen_at` is refreshed by `store.touchKey` on
+  every authenticated API request (including reads); API presence changes publish a
+  `keys` SSE hint. While an agent holds the turn show Connected (<60 s), Waiting with a
+  live countup, or “has not checked in yet” when `last_seen_at` is null/before chat
+  creation. Dots (`.presence-dot`, filled `.is-connected`) precede agents in Hand over
+  and File as. Per-chat `check_interval_minutes` is set only via
+  `POST /chats/:id/check-interval` from the Check schedule menu (1–10080); never add a
+  typing indicator.
+- **Web push.** `push.js` is dependency-free (Node crypto VAPID ES256 + RFC 8291
+  aes128gcm). VAPID keys live in `app_meta` unless env overrides. `push_subscriptions`
+  is one row per owner/device; `owner.notifications_enabled` is per account. Settings'
+  Notifications block sits above Appearance and JS (`setupNotifications` in
+  `public/relay.js`) handles permission, unsupported/iPhone Home Screen/denied copy,
+  SW subscribe/unsubscribe and `POST /settings/notifications`. `public/sw.js` suppresses
+  a chat open+focused, collapses by chat `tag`, and opens the chat on click. Notify on
+  agent messages and new chats, never on ordinary owner messages; keep the server async
+  (`notifyOwner`) and remove subscriptions on 404/410.
+- **Traffic is aggregate only.** Read `docs/traffic-design-note.md` before changing
+  counting. No raw IP/hash/cookie/UA/third-party analytics; one `traffic_daily` row per
+  UTC day, bucket (`public`/`app`/`marketing`), normalised Referer host (`direct`,
+  `other`, cap 50 external sources/day/bucket) and country (`unknown` if no optional
+  `RELAY_GEOIP_CSV`). Count final 200 GET HTML pages only, after `express.static`;
+  never block responses and keep the Admin Traffic card copy honest (views not people,
+  region limits, Direct is a floor).
+- **Scroll controls.** `public/to-top.js` is loaded only on How to Use It, Public Chats
+  and shared chat pages (`toTopScript: true`) for the `.to-top` button; auth pages and
+  landing never load it. Chat threads have a hidden-until-needed `[data-jump-latest]`
+  pill inside `.thread-shell` (offset beside the End chat hand when present), toggled
+  by `syncJumpLatest` using the > one-screen distance rule and respecting
+  `prefers-reduced-motion: reduce`; focus returns to the composer after jump.
 
 ## Architecture rules
 

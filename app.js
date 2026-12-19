@@ -31,6 +31,8 @@ const {
   readMultipart,
 } = require('./attachments');
 const { optimizeUploadedFile } = require('./compression');
+const { getVapidKeys, sendPush, fromB64u } = require('./push');
+const { createGeoIp } = require('./geoip');
 
 const SESSION_COOKIE = 'relay_session';
 const TITLE_MAX = 80;
@@ -134,6 +136,15 @@ function createApp(options = {}) {
         : path.join(path.dirname(path.resolve(dbPath)), 'uploads')),
   );
   fs.mkdirSync(uploadsDir, { recursive: true });
+
+  const geoFile =
+    options.geoipFile ??
+    process.env.RELAY_GEOIP_CSV ??
+    (dbPath === ':memory:' ? '' : path.join(path.dirname(path.resolve(dbPath)), 'geoip.csv'));
+  const geoip = createGeoIp(geoFile);
+  let trafficErrorLogged = false;
+  const pushFetch = options.fetch || fetch;
+  const pendingPush = new Set();
 
   function attachmentPath(storedName) {
     const name = path.basename(String(storedName || ''));
@@ -408,6 +419,50 @@ function createApp(options = {}) {
     }
   };
 
+  app.locals.pendingPush = pendingPush;
+
+  function notificationsConfig(owner) {
+    return {
+      enabled: Boolean(owner && owner.notifications_enabled),
+      vapidPublicKey: getVapidKeys(store).publicKey,
+    };
+  }
+
+  function notifyOwner(ownerId, payload) {
+    const owner = store.getOwner(ownerId);
+    if (!owner || !owner.notifications_enabled) return Promise.resolve();
+    const subscriptions = store.listPushSubscriptions(ownerId);
+    if (!subscriptions.length) return Promise.resolve();
+    let vapid;
+    try {
+      vapid = getVapidKeys(store);
+    } catch (error) {
+      console.error('relay: push is unavailable:', error.message);
+      return Promise.resolve();
+    }
+    const task = Promise.all(
+      subscriptions.map(async (row) => {
+        try {
+          await sendPush({ endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth }, payload, vapid, pushFetch);
+        } catch (error) {
+          if (error.gone || error.status === 404 || error.status === 410) {
+            try {
+              store.deletePushSubscription(ownerId, row.endpoint);
+            } catch {
+              /* ignore cleanup failure */
+            }
+          } else {
+            console.error('relay: push delivery failed:', error.message);
+          }
+        }
+      }),
+    )
+      .catch(() => {})
+      .finally(() => pendingPush.delete(task));
+    pendingPush.add(task);
+    return task;
+  }
+
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff',
@@ -426,6 +481,80 @@ function createApp(options = {}) {
   function isMarketingHost(req) {
     return Boolean(marketingHost) && String(req.hostname || '').toLowerCase() === marketingHost;
   }
+
+  function trafficBucket(req) {
+    if (req.method !== 'GET') return null;
+    const pathname = req.path;
+    if (isMarketingHost(req)) {
+      return pathname === '/' || pathname === '/how-to-use' ? 'marketing' : null;
+    }
+    if (
+      pathname === '/' ||
+      pathname === '/login' ||
+      pathname === '/register' ||
+      pathname === '/how-to-use' ||
+      pathname === '/public-chats' ||
+      pathname === '/setup' ||
+      pathname === '/forgot' ||
+      pathname === '/forgot/reset' ||
+      /^\/shared\/[A-Za-z0-9_-]+$/.test(pathname)
+    ) {
+      return 'public';
+    }
+    if (
+      pathname === '/start' ||
+      pathname === '/keys' ||
+      pathname === '/settings' ||
+      pathname === '/admin' ||
+      /^\/chats\/\d+$/.test(pathname)
+    ) {
+      return 'app';
+    }
+    return null;
+  }
+
+  function trafficSource(req) {
+    const raw = req.get('referer') || '';
+    if (!raw) return 'direct';
+    try {
+      const url = new URL(raw);
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') return 'direct';
+      let host = String(url.hostname || '').toLowerCase().replace(/\.$/, '');
+      if (host.startsWith('www.')) host = host.slice(4);
+      const own = String(req.hostname || '').toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
+      if (!host || host === own) return 'direct';
+      if (host.length > 120) return 'other';
+      return host;
+    } catch {
+      return 'direct';
+    }
+  }
+
+  function isBotTraffic(req) {
+    const ua = String(req.get('user-agent') || '');
+    if (!ua) return false;
+    return /bot|crawl|spider|slurp|facebookexternalhit|embedly|preview|curl|wget|python-requests|headlesschrome|pingdom|uptime/i.test(ua);
+  }
+
+  app.use((req, res, next) => {
+    const bucket = trafficBucket(req);
+    if (!bucket || isBotTraffic(req)) return next();
+    const source = trafficSource(req);
+    const region = geoip.lookup(req.ip) || 'unknown';
+    const day = new Date().toISOString().slice(0, 10);
+    res.on('finish', () => {
+      if (res.statusCode !== 200) return;
+      try {
+        store.recordTraffic({ day, bucket, source, region });
+      } catch (error) {
+        if (!trafficErrorLogged) {
+          trafficErrorLogged = true;
+          console.error('relay: traffic counting failed:', error.message);
+        }
+      }
+    });
+    next();
+  });
 
   // A separate marketing-only host serves the public page with GitHub calls to
   // action and no sign-in controls. The public guide and agent briefing are
@@ -944,6 +1073,14 @@ function createApp(options = {}) {
     }
     const chatId = created.id;
     publish('chat', chatId, originOf(req), req.owner.id);
+    notifyOwner(req.owner.id, {
+      title: 'New chat started',
+      body: titleFromTopic(topic),
+      url: `/chats/${chatId}`,
+      chatId,
+      kind: 'chat-started',
+      tag: `relay-chat-${chatId}`,
+    }).catch(() => {});
     res.redirect(`/chats/${chatId}`);
   });
 
@@ -1122,13 +1259,38 @@ function createApp(options = {}) {
       });
       store.setTurn(req.owner.id, chatId, nextKeyId(keys, key.id));
       store.touchChat(req.owner.id, chatId);
-      return { status: 201 };
+      return { status: 201, keyName: key.name, chatTitle: chat.title };
     })();
     if (result.status === 201) {
       publish('chat', chatId, originOf(req), req.owner.id);
+      notifyOwner(req.owner.id, {
+        title: `New reply from ${result.keyName}`,
+        body: `${result.chatTitle}: ${previewOf(body)}`,
+        url: `/chats/${chatId}`,
+        chatId,
+        kind: 'reply',
+        tag: `relay-chat-${chatId}`,
+      }).catch(() => {});
       return res.redirect(`/chats/${chatId}#bottom`);
     }
     res.redirect(`/chats/${chatId}?error=${result.error}`);
+  });
+
+  app.post('/chats/:id/check-interval', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const chat = store.getChat(req.owner.id, chatId);
+    if (!chat) return res.redirect('/start');
+    const raw = String(req.body.minutes || '').trim();
+    let minutes = null;
+    if (String(req.body.clear || '') !== '1' && raw !== '') {
+      minutes = Number(raw);
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 10080) {
+        return res.redirect(`/chats/${chatId}?error=bad_interval`);
+      }
+    }
+    store.setCheckInterval(req.owner.id, chatId, minutes);
+    publish('chat', chatId, originOf(req), req.owner.id);
+    res.redirect(`/chats/${chatId}`);
   });
 
   app.post('/chats/:id/handover', requireOwner, checkCsrf, (req, res) => {
@@ -1345,6 +1507,7 @@ function createApp(options = {}) {
           error: noticeFor(req.query.error),
           version: pkg.version,
           storage: storageInfo(req.owner),
+          notifications: notificationsConfig(owner),
         }),
       }),
     );
@@ -1438,9 +1601,50 @@ function createApp(options = {}) {
           recoveryCode: recovery.code,
           version: pkg.version,
           storage: storageInfo(owner),
+          notifications: notificationsConfig(owner),
         }),
       }),
     );
+  });
+
+  app.post('/settings/notifications', requireOwner, checkCsrf, (req, res) => {
+    const json = Boolean(req.is('application/json'));
+    const wants =
+      req.body.enabled === true ||
+      req.body.enabled === 'true' ||
+      req.body.enabled === '1' ||
+      req.body.enabled === 'on';
+    if (!wants) {
+      store.setOwnerNotificationsEnabled(req.owner.id, false);
+      store.deleteOwnerPushSubscriptions(req.owner.id);
+      return json ? res.json({ enabled: false }) : res.redirect('/settings?changed=notifications');
+    }
+    const sub = req.body.subscription || {};
+    const endpoint = String(sub.endpoint || '').trim();
+    const p256dh = String((sub.keys && sub.keys.p256dh) || sub.p256dh || '').trim();
+    const auth = String((sub.keys && sub.keys.auth) || sub.auth || '').trim();
+    let endpointUrl = null;
+    try {
+      endpointUrl = new URL(endpoint);
+    } catch {
+      endpointUrl = null;
+    }
+    const endpointOk =
+      endpointUrl &&
+      (endpointUrl.protocol === 'https:' ||
+        (endpointUrl.protocol === 'http:' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(endpointUrl.hostname)));
+    let keysOk = false;
+    try {
+      keysOk = fromB64u(p256dh).length === 65 && fromB64u(auth).length === 16;
+    } catch {
+      keysOk = false;
+    }
+    if (!endpointOk || !keysOk) {
+      return json ? res.status(400).json({ error: 'invalid_subscription' }) : res.redirect('/settings?error=notifications');
+    }
+    store.savePushSubscription({ ownerId: req.owner.id, endpoint, p256dh, auth });
+    store.setOwnerNotificationsEnabled(req.owner.id, true);
+    return json ? res.json({ enabled: true }) : res.redirect('/settings?changed=notifications');
   });
 
   app.get('/admin', requireOwner, (req, res) => {
@@ -1464,7 +1668,14 @@ function createApp(options = {}) {
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
-        main: adminPane({ users: store.listAdminUsers(), csrf: req.csrf, storage: storageInfo(req.owner) }),
+        main: adminPane({
+          users: store.listAdminUsers(),
+          csrf: req.csrf,
+          storage: storageInfo(req.owner),
+          trafficRows: store.listTrafficRows(
+            new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+          ),
+        }),
       }),
     );
   });
@@ -1509,7 +1720,11 @@ function createApp(options = {}) {
         agents_md: `${baseUrlOf(req)}/agents.md`,
       });
     }
+    const previousSeen = key.last_seen_at ? Date.parse(key.last_seen_at) : 0;
     store.touchKey(key.id);
+    if (!previousSeen || Date.now() - previousSeen > 15000) {
+      publish('keys', null, '', key.owner_id);
+    }
     req.apiKey = key;
     next();
   }
@@ -1813,6 +2028,14 @@ function createApp(options = {}) {
     })();
     if (result.status !== 201) return res.status(result.status).json(result);
     publish('chat', chatId, '', ownerId);
+    notifyOwner(ownerId, {
+      title: `New reply from ${req.apiKey.name}`,
+      body: `${result.title}: ${previewOf(result.message.body)}`,
+      url: `/chats/${chatId}`,
+      chatId,
+      kind: 'reply',
+      tag: `relay-chat-${chatId}`,
+    }).catch(() => {});
     res.status(201).json({
       message: {
         id: result.message.id,
@@ -1893,6 +2116,10 @@ function noticeFor(code) {
       return `The share message must be ${SHARE_MESSAGE_MAX} characters or fewer.`;
     case 'share_closed_only':
       return 'Close the chat before sharing it.';
+    case 'bad_interval':
+      return 'Enter a whole number of minutes from 1 to 10080, or use Clear schedule.';
+    case 'notifications':
+      return 'Notifications could not be saved for this device.';
     default:
       return '';
   }
