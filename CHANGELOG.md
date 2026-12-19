@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.27
+
+- Chat list row polish: muted number and time line is regular weight, spacing is even above, between and below, and the pin icon is larger and darker.
+
 ## 2.0.26
 
 - Chat list rows show the title at full width with the chat number, time and pin in a muted row below. The last-message preview is gone, search still matches message text, the chat header shows the number beside the title, and the phone drawer is wider.

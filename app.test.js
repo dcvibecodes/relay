@@ -4876,3 +4876,10 @@ test('chat list shows title then muted number and time, header shows number', as
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.sidebar \{ width: min\(92vw, 360px\); \}/);
 });
+
+test('chat meta line is regular weight with even row spacing and a solid pin', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.chat-meta \{ margin-top: 0; font-weight: 400;/);
+  assert.match(css, /\.sidebar \.chat-row \{ gap: 1px; padding-top: 10px; padding-bottom: 10px; \}/);
+  assert.match(css, /\.chat-meta \.chat-pin svg \{ width: 14px; height: 14px; \}/);
+});
