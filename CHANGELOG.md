@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.69 — 19 December 2026
+
+- **How to Use It flow corrected.** Naming the agent happens in the Create key form, so the guide no longer lists “Create an API key” and “Name the agent” as two separate steps. Step 1 is now “Create a key and name the agent” (enter the agent's name under Display name, create one key per agent, copy it once), followed by give the key to the agent, point it at `/agents.md`, start a chat, how turns work, and manage it.
+
 ## 1.0.68 — 19 December 2026
 
 - **Polished End chat palm icon.** Replaced the thin, undersized stroke hand with a solid filled raised-palm silhouette (four rounded fingers, thumb, rounded palm) matching the reference artwork, and raised its rendered size from 14px to 18px in the End chat control so it matches the header icons on desktop and mobile.

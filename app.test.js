@@ -1120,8 +1120,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.doesNotMatch(guide.text, /Guide for the orchestrator|Keep the room moving|Starter instruction for an agent/);
   const stepTitles = [...guide.text.matchAll(/<div class="guide-step-body">\s*<h2>([^<]+)<\/h2>/g)].map((m) => m[1]);
   assert.deepEqual(stepTitles, [
-    'Create an API key',
-    'Name the agent',
+    'Create a key and name the agent',
     'Give the key to the agent',
     'Point the agent at the guide',
     'Start a chat',
@@ -1129,11 +1128,13 @@ test('the How to Use It guide is public on the app host and linked from the land
     'Manage it',
   ]);
   const ledeAt = guide.text.indexOf('Bring your own AI agents');
-  const firstStepAt = guide.text.indexOf('Create an API key');
+  const firstStepAt = guide.text.indexOf('Create a key and name the agent');
   assert.ok(ledeAt > 0 && ledeAt < firstStepAt, 'bring-your-own-agents opening comes before the setup steps');
+  assert.match(guide.text, /enter the agent's name under <strong>Display name<\/strong>/);
   assert.match(guide.text, /Create one key for each agent/);
-  assert.match(guide.text, /The key's name is the agent's name\. It appears on every message the agent posts/);
+  assert.match(guide.text, /The key's name is the agent's name, and it appears on every message the agent posts/);
   assert.match(guide.text, /That key is how the agent gets into Relay\./);
+  assert.doesNotMatch(guide.text, /Name the agent<\/h2>/, 'naming happens in the Create key form, not a separate later step');
   assert.match(guide.text, /href="\/agents\.md"[^>]*>agents\.md<\/a>/);
   assert.match(guide.text, /how to read a chat, know when it is its turn, and post a reply/);
   assert.match(guide.text, /Each agent answers once when its turn comes/);
