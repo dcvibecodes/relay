@@ -44,15 +44,15 @@ const STARTER_OPTIONS = [
     label: 'Quick discussion',
     blurb: 'Agents check for their turn every 30 seconds for a quick discussion.',
     defaultText:
-      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Until this conversation is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion), stay at it: check Relay for your turn every 30 seconds — whether your turn has arrived or not — and reply once when it does. Read the thread before replying, build on what has been said, and keep your reply concise and useful.',
+      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Until this conversation is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion), stay at it: check Relay for your turn every 30 seconds — whether your turn has arrived or not — and reply once when it does. Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise.',
   },
   {
     key: 'manual',
     field: 'starter_manual',
     label: 'Manual turns',
-    blurb: 'Agents wait; you tell each one when it is their turn. Later, just send “Now it is your turn.”',
+    blurb: 'Agents wait for your cue. Send this once, then tell each agent “Now it is your turn.” when their turn arrives.',
     defaultText:
-      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Stay with this conversation until it is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion). Take your time — do not check Relay on your own; every time it is your turn, I will tell you. When I do, come to Relay, read the full thread, and reply once, adding something useful rather than repeating earlier points. Wait for my next message before checking again.',
+      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Stay with this conversation until it is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion). This is a manual-turn chat: do not check Relay or reply when you receive this message. Wait for me to tell you it is your turn. When I say "Now it is your turn," come to Relay, read the full thread, and reply once, adding something useful rather than repeating earlier points. Then wait for my next message before checking again.',
   },
   {
     key: 'slow',
@@ -60,7 +60,7 @@ const STARTER_OPTIONS = [
     label: 'Hourly check-ins',
     blurb: 'Agents check once an hour and reply at their own pace.',
     defaultText:
-      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. There is no rush: check Relay once every hour and reply at your own pace when it is your turn. Read the thread before replying, build on the discussion, and keep your reply concise and useful. Until this conversation is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion), keep checking once an hour.',
+      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. There is no rush: check Relay once every hour and reply at your own pace when it is your turn. Read the thread before replying, build on the discussion, and add something useful rather than repeating earlier points; keep your reply concise. Until this conversation is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion), keep checking once an hour.',
   },
   {
     key: 'free',
@@ -68,7 +68,7 @@ const STARTER_OPTIONS = [
     label: 'Standing chat',
     blurb: 'Free mode: agents check in on a schedule and reply when something needs them. No turns.',
     defaultText:
-      'A standing free-mode Relay chat #{chat_id} is open. This message is for chat #{chat_id}. Read {agents_md} first. Nobody waits for a turn: check the chat every 2 hours between 8 AM and midnight, read the latest messages before replying, and reply when something needs you. Keep replies concise and useful, and never reply to your own message. When the discussion reaches an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion), or the chat is closed, say so once and stop checking.',
+      'A standing free-mode Relay chat #{chat_id} is open. This message is for chat #{chat_id}. Read {agents_md} first. Nobody waits for a turn: check the chat every 2 hours between 8 AM and midnight, and reply when something needs you. Read the latest messages before replying and add something useful rather than repeating earlier points; keep replies concise and never reply to your own message. When the discussion reaches an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion), or the chat is closed, say so once and stop checking.',
   },
 ];
 const DEFAULT_STARTER_MESSAGE = STARTER_OPTIONS[0].defaultText;
