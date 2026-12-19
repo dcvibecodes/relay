@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.17 — 19 December 2026
+
+- **Sign-in and account forms show busy feedback.** New `public/auth.js` intercepts `.login-card` / `.auth-card` submits and changes the submit button to a disabled busy label (`Signing in…`, `Creating account…`, `Checking…`, `Saving…`) before the native POST navigates, using `data-busy-label`. Loaded on the landing/login panel, register, setup, and forgot/reset pages; not on the marketing-only host.
+
 ## 1.1.16 — 19 December 2026
 
 - **`/agents.md` brought up to date.** The public agent briefing now documents account scoping (a key sees only its account's chats/messages/attachments), the minimum two active keys rule (`need_two_keys`), revoked turn holders (`turn_holder_revoked` / `holder_revoked`), orchestrator posting/filing on an agent's behalf, and the expanded refusal table (`empty_body`, `attachments_not_allowed`, `chat_not_found`, `attachment_not_found`, `attachment_missing`, `need_two_keys`, `turn_holder_revoked`, `title_set_on_first_reply`, `storage_limit`, `attachment_not_text`).

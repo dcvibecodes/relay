@@ -135,7 +135,7 @@ function icon(name, className = '') {
   return `<svg${cls} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
-function layout({ title, body, bodyClass = '', appScript = true, landingScript = false, social = null }) {
+function layout({ title, body, bodyClass = '', appScript = true, landingScript = false, authScript = false, social = null }) {
   const v = encodeURIComponent(ASSET_VERSION);
   const socialTags = social
     ? `
@@ -180,7 +180,7 @@ function layout({ title, body, bodyClass = '', appScript = true, landingScript =
 </head>
 <body class="${esc(bodyClass)}">
 ${body}
-${appScript ? `<script src="/shortcuts.js?v=${v}" defer></script>\n<script src="/fuzzy-search.js?v=${v}" defer></script>\n<script src="/relay.js?v=${v}" defer></script>` : ''}${landingScript ? `\n<script src="/landing.js?v=${v}" defer></script>` : ''}
+${appScript ? `<script src="/shortcuts.js?v=${v}" defer></script>\n<script src="/fuzzy-search.js?v=${v}" defer></script>\n<script src="/relay.js?v=${v}" defer></script>` : ''}${landingScript ? `\n<script src="/landing.js?v=${v}" defer></script>` : ''}${authScript ? `\n<script src="/auth.js?v=${v}" defer></script>` : ''}
 </body>
 </html>`;
 }

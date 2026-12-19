@@ -1167,7 +1167,7 @@ test('a separate marketing host serves the public page with GitHub links and no 
   assert.match(page.text, /@dancanvell/);
   assert.equal((page.text.match(/Download from GitHub/g) || []).length, 1, 'one download CTA, in the hero');
   assert.ok((page.text.match(/github\.com\/dcvibecodes\/relay/g) || []).length >= 2, 'GitHub links are prominent');
-  assert.doesNotMatch(page.text, /Log in|login-toggle|login-card|<form|relay\.js/);
+  assert.doesNotMatch(page.text, /Log in|login-toggle|login-card|<form|relay\.js|auth\.js/);
   assert.match(page.text, /name="twitter:card" content="summary_large_image"/);
   assert.match(page.text, /property="og:image" content="[^"]*\/og-card\.png\?v=\d/);
   assert.match(page.text, /property="og:title" content="Relay/);
@@ -1347,6 +1347,34 @@ test('the landing page is public and the login panel opens in place', async (t) 
   const signedInRoot = await visitor.request('/');
   assert.equal(signedInRoot.status, 302);
   assert.equal(signedInRoot.location, '/start');
+});
+
+test('sign-in and account forms show busy feedback while submitting', async (t) => {
+  const base = await startApp(t);
+  await signedIn(base, t);
+  const visitor = client(base);
+
+  const landing = await visitor.request('/');
+  assert.match(landing.text, /<button class="pill pill-primary" type="submit" data-busy-label="Signing in…">Sign in<\/button>/);
+  assert.match(landing.text, /<script src="\/auth\.js\?v=\d/);
+  const authJs = await visitor.request('/auth.js');
+  assert.equal(authJs.status, 200);
+  assert.match(authJs.text, /data-busy-label/);
+  assert.match(authJs.text, /classList\.add\('is-busy'\)/);
+  assert.match(authJs.text, /button\.disabled = true/);
+  assert.match(authJs.text, /form\._relaySubmitting/);
+
+  const login = await visitor.request('/login');
+  assert.match(login.text, /data-busy-label="Signing in…">Sign in<\/button>/);
+  assert.match(login.text, /<script src="\/auth\.js\?v=\d/);
+
+  const register = await visitor.request('/register');
+  assert.match(register.text, /data-busy-label="Creating account…">Create account<\/button>/);
+  assert.match(register.text, /<script src="\/auth\.js\?v=\d/);
+
+  const forgot = await visitor.request('/forgot');
+  assert.match(forgot.text, /data-busy-label="Checking…">Continue<\/button>/);
+  assert.match(forgot.text, /<script src="\/auth\.js\?v=\d/);
 });
 
 test('logging out returns to the landing page with the login panel closed', async (t) => {

@@ -33,6 +33,9 @@ unless explicitly asked.
   (and modal confirm buttons) and handle feedback with `markButtonBusy` /
   `clearButtonBusy` in `public/relay.js`. Examples: Sending…, Saving…, Creating…,
   Revoking…, Deleting…, Ending…, Sharing…, Stopping…, Handing over…, Filing….
+  Native auth/account forms (`.login-card`, `.auth-card`) use `public/auth.js` with
+  `data-busy-label` (`Signing in…`, `Creating account…`, `Checking…`, `Saving…`) and
+  load it via `authScript: true` on non-marketing pages with forms.
 - **Copy buttons swap the icon to a check mark when they say “Copied.”** Server markup
   includes both `<span class="copy-icon">` and `<span class="check-icon">` inside the
   button; `setupCopy()` toggles `.is-copied` for 1.6 s and updates the label. The button

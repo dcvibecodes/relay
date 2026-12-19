@@ -978,7 +978,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
         <label class="field"><span>Password</span>
           <input name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="200">
         </label>
-        <button class="pill pill-primary" type="submit">Sign in</button>
+        <button class="pill pill-primary" type="submit" data-busy-label="Signing in…">Sign in</button>
         <a class="auth-link" href="/forgot">Forgot password?</a>
         <a class="auth-link" href="/register">Create an account</a>
       </form>`;
@@ -1028,6 +1028,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     bodyClass: 'view-landing',
     appScript: false,
     landingScript: marketing ? false : true,
+    authScript: !marketing,
     social,
     body: `<header class="landing-head">
       <span class="landing-brand">
@@ -1340,6 +1341,7 @@ function registerPage({ error = '', username = '' } = {}) {
   return layout({
     title: 'Relay · create an account',
     bodyClass: 'view-auth',
+    authScript: true,
     body: `<main class="auth">
       <form class="auth-card" method="post" action="/register">
         <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
@@ -1354,7 +1356,7 @@ function registerPage({ error = '', username = '' } = {}) {
         <label class="field"><span>Password again</span>
           <input name="password_confirm" type="password" autocomplete="new-password" required minlength="10" maxlength="200">
         </label>
-        <button class="pill pill-primary auth-submit" type="submit">Create account</button>
+        <button class="pill pill-primary auth-submit" type="submit" data-busy-label="Creating account…">Create account</button>
         <a class="auth-link" href="/login">Already have an account? Sign in</a>
       </form>
     </main>`,
@@ -1392,6 +1394,7 @@ function authPage({ mode, error, username = '' }) {
   return layout({
     title: setup ? 'Relay · set up' : 'Relay · sign in',
     bodyClass: 'view-auth',
+    authScript: true,
     body: `<main class="auth">
       <form class="auth-card" method="post" action="${setup ? '/setup' : '/login'}">
         <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
@@ -1417,7 +1420,7 @@ function authPage({ mode, error, username = '' }) {
               </label>`
             : ''
         }
-        <button class="pill pill-primary auth-submit" type="submit">${setup ? 'Create account' : 'Sign in'}</button>
+        <button class="pill pill-primary auth-submit" type="submit" data-busy-label="${setup ? 'Creating account…' : 'Signing in…'}">${setup ? 'Create account' : 'Sign in'}</button>
       </form>
     </main>`,
   });
@@ -1447,7 +1450,7 @@ function forgotPage({ step = 'code', error = '', token = '', username = '' }) {
         <label class="field"><span>Recovery code</span>
           <input name="code" required maxlength="40" autocapitalize="characters" autocomplete="one-time-code" placeholder="XXXXX-XXXXX-XXXXX-XXXXX">
         </label>
-        <button class="pill pill-primary auth-submit" type="submit">Continue</button>
+        <button class="pill pill-primary auth-submit" type="submit" data-busy-label="Checking…">Continue</button>
         <a class="auth-link" href="/login">Back to sign in</a>
       </form>`;
 
@@ -1465,13 +1468,14 @@ function forgotPage({ step = 'code', error = '', token = '', username = '' }) {
         <label class="field"><span>New password again</span>
           <input name="password_confirm" type="password" required minlength="10" maxlength="200" autocomplete="new-password">
         </label>
-        <button class="pill pill-primary auth-submit" type="submit">Set new credentials</button>
+        <button class="pill pill-primary auth-submit" type="submit" data-busy-label="Saving…">Set new credentials</button>
         <a class="auth-link" href="/login">Back to sign in</a>
       </form>`;
 
   return layout({
     title: 'Relay \u00b7 reset',
     bodyClass: 'view-auth',
+    authScript: true,
     body: `<main class="auth">${step === 'reset' ? resetStep : codeStep}</main>`,
   });
 }
