@@ -3682,9 +3682,14 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
 test('traffic counts aggregate public and after-login views by source without regions or stored IPs', async (t) => {
   const { base, db } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
+  const regular = await registerUser(base, 'trafficuser');
+  db.prepare('DELETE FROM traffic_daily').run();
   const visitor = client(base);
   const browserUa = { 'user-agent': 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/125 Safari/537.36' };
 
+  await browser.request('/start', { headers: browserUa }); // admin session: excluded
+  await browser.request('/how-to-use', { headers: browserUa }); // admin session: excluded
+  await regular.browser.request('/start', { headers: browserUa }); // regular after-login view counts
   await visitor.request('/', { headers: { ...browserUa, referer: 'https://WWW.Example.COM/article?q=secret' } });
   await visitor.request('/how-to-use', { headers: { ...browserUa, referer: 'https://news.example.org/story' } });
   await visitor.request('/', { headers: browserUa });
@@ -3697,8 +3702,8 @@ test('traffic counts aggregate public and after-login views by source without re
   const find = (bucket, source) => rows.find((row) => row.bucket === bucket && row.source === source);
   assert.equal(find('public', 'example.com').count, 1);
   assert.equal(find('public', 'news.example.org').count, 1);
-  assert.equal(find('public', 'direct').count, 2, 'signed-out setup GET + direct landing view');
-  assert.equal(find('app', 'direct').count, 1, 'the /start view after setup');
+  assert.equal(find('public', 'direct').count, 1, 'only the logged-out direct landing view counts');
+  assert.equal(find('app', 'direct').count, 1, 'regular user app view counts; the signed-in admin views do not');
   assert.equal(rows.some((row) => /query|secret|google/i.test(row.source)), false);
   assert.equal(rows.some((row) => row.source === 'styles.css'), false);
 
@@ -3718,7 +3723,11 @@ test('traffic counts aggregate public and after-login views by source without re
   assert.match(admin.text, /No IP address is stored with traffic/);
   assert.match(admin.text, /Covered: \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2}/);
   assert.match(admin.text, /class="traffic-exclusions" method="post" action="\/admin\/traffic\/exclusions"/);
-  assert.match(admin.text, /name="clear_history" value="1" checked/);
+  assert.match(admin.text, /name="clear_history" value="1">/, 'clear-history checkbox is unticked by default even with traffic present');
+  assert.doesNotMatch(admin.text, /name="clear_history" value="1" checked/);
+  assert.match(admin.text, /class="traffic-reset-form" method="post" action="\/admin\/traffic\/reset" data-delete-form data-shared="false"/);
+  assert.match(admin.text, /data-delete-trigger>Reset views<\/button>/);
+  assert.match(admin.text, /data-delete-confirm data-busy-label="Resetting…">Confirm<\/button>/);
   assert.match(admin.text, /class="admin-tab is-active" id="admin-tab-traffic"/);
   assert.match(admin.text, /class="card traffic-card"/);
   assert.doesNotMatch(admin.text, /admin-user-list/, 'Traffic is the default admin tab; Users lives on the second tab');
@@ -3769,6 +3778,19 @@ test('traffic IP exclusions skip matching views and can clear existing history',
   const counted = db.prepare("SELECT count FROM traffic_daily WHERE bucket = 'public' AND source = 'direct'").get();
   assert.ok(counted && counted.count === 1, 'non-excluded IP is counted');
 
+  // Saving exclusions without ticking clear_history leaves existing rows intact.
+  const saveNoClear = await browser.request('/admin/traffic/exclusions', {
+    method: 'POST',
+    form: { csrf, exclusions: '123.123.*.*\n127.0.*.*\n198.51.*.*' },
+  });
+  assert.equal(saveNoClear.location, '/admin?notice=traffic_saved');
+  assert.equal(db.prepare('SELECT SUM(count) AS n FROM traffic_daily').get().n, 1, 'unticked clear-history preserved traffic');
+  assert.deepEqual(
+    JSON.parse(db.prepare("SELECT value FROM app_meta WHERE key = 'traffic_excluded_ips'").get().value).map((rule) => rule.text),
+    ['123.123.*.*', '127.0.*.*', '198.51.*.*'],
+  );
+
+  // Invalid save keeps previous rules and existing traffic.
   const bad = await browser.request('/admin/traffic/exclusions', {
     method: 'POST',
     form: { csrf, exclusions: 'not-an-ip' },
@@ -3778,9 +3800,35 @@ test('traffic IP exclusions skip matching views and can clear existing history',
   assert.match(badPage.text, /Those IP exclusions were not valid/);
   assert.deepEqual(
     JSON.parse(db.prepare("SELECT value FROM app_meta WHERE key = 'traffic_excluded_ips'").get().value).map((rule) => rule.text),
-    ['123.123.*.*', '127.0.*.*'],
+    ['123.123.*.*', '127.0.*.*', '198.51.*.*'],
     'invalid save kept the previous rules',
   );
+  assert.equal(db.prepare('SELECT SUM(count) AS n FROM traffic_daily').get().n, 1);
+
+  // Standalone admin Reset views clears traffic only and leaves exclusions untouched.
+  const reset = await browser.request('/admin/traffic/reset', { method: 'POST', form: { csrf } });
+  assert.equal(reset.location, '/admin?notice=traffic_reset');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM traffic_daily').get().n, 0);
+  assert.deepEqual(
+    JSON.parse(db.prepare("SELECT value FROM app_meta WHERE key = 'traffic_excluded_ips'").get().value).map((rule) => rule.text),
+    ['123.123.*.*', '127.0.*.*', '198.51.*.*'],
+    'reset views leaves IP exclusions untouched',
+  );
+  const resetPage = await browser.request('/admin?notice=traffic_reset');
+  assert.match(resetPage.text, /Traffic views reset\. IP exclusions were left untouched\./);
+
+  // A regular user cannot call the admin reset route.
+  await visitor.request('/', { headers: { ...browserUa, 'x-forwarded-for': '203.0.113.9' } });
+  const beforeBlockedReset = db.prepare('SELECT COUNT(*) AS n FROM traffic_daily').get().n;
+  assert.ok(beforeBlockedReset >= 1);
+  const regular = await registerUser(base, 'resetblocked');
+  const beforeBlockedCount = db.prepare('SELECT COUNT(*) AS n FROM traffic_daily').get().n;
+  const blockedReset = await regular.browser.request('/admin/traffic/reset', {
+    method: 'POST',
+    form: { csrf: regular.csrf },
+  });
+  assert.equal(blockedReset.status, 403);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM traffic_daily').get().n, beforeBlockedCount, 'blocked reset changed nothing');
 });
 
 test('layout guards: hidden fields stay hidden, the phone drawer is not display-none, and the empty mark keeps its size', () => {

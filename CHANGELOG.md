@@ -3,6 +3,12 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.3.5 — 19 December 2026
+
+- **Traffic clear-history checkbox is always unticked by default.** Saving IP exclusions no longer wipes existing traffic unless DC deliberately ticks “Also clear existing traffic history”; label unchanged.
+- **Admin sessions no longer count as traffic.** The traffic middleware skips any request carrying a valid session whose owner is an admin, so DC's own phone/mobile IPv6 views do not inflate traffic. Regular signed-in users' app views still count, as do logged-out public views; IP exclusions behave as before.
+- **Standalone Reset views button in Admin Traffic.** New admin-only CSRF-checked `POST /admin/traffic/reset` clears `traffic_daily` and leaves IP exclusions untouched, redirecting with a confirmation notice. The button uses the existing two-step confirm pattern (`Reset views` → `Confirm`, `Resetting…` busy label), independent of the exclusions form.
+
 ## 1.3.4 — 19 December 2026
 
 - **Admin page split into Traffic and Users tabs.** `/admin` defaults to the Traffic tab (traffic stats and IP exclusions); the account/user list now lives under the second Users tab at `/admin?tab=users`. Both tabs are accessible links styled like the existing segmented controls, so the page no longer mixes long traffic content with the users below.

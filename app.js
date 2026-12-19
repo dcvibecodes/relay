@@ -539,9 +539,19 @@ function createApp(options = {}) {
     return /bot|crawl|spider|slurp|facebookexternalhit|embedly|preview|curl|wget|python-requests|headlesschrome|pingdom|uptime/i.test(ua);
   }
 
+  function isAdminTrafficRequest(req) {
+    if (!parseCookies(req)[SESSION_COOKIE]) return false;
+    const session = currentSession(req);
+    if (!session) return false;
+    const owner = store.getOwner(session.owner_id);
+    return Boolean(owner && owner.is_admin);
+  }
+
   app.use((req, res, next) => {
     const bucket = trafficBucket(req);
-    if (!bucket || isBotTraffic(req) || isExcludedIp(req.ip, trafficExclusions)) return next();
+    if (!bucket || isBotTraffic(req) || isExcludedIp(req.ip, trafficExclusions) || isAdminTrafficRequest(req)) {
+      return next();
+    }
     const source = trafficSource(req);
     const day = new Date().toISOString().slice(0, 10);
     res.on('finish', () => {
@@ -1659,6 +1669,22 @@ function createApp(options = {}) {
     );
   });
 
+  app.post('/admin/traffic/reset', requireOwner, checkCsrf, (req, res) => {
+    if (!req.owner.is_admin) {
+      return res.status(403).send(
+        errorPage({
+          status: '403',
+          title: 'Forbidden',
+          message: 'That page is only for the admin account.',
+          backHref: '/start',
+          backLabel: 'Back to chats',
+        }),
+      );
+    }
+    store.clearTraffic();
+    res.redirect('/admin?notice=traffic_reset');
+  });
+
   app.post('/admin/traffic/exclusions', requireOwner, checkCsrf, (req, res) => {
     if (!req.owner.is_admin) {
       return res.status(403).send(
@@ -2121,6 +2147,8 @@ function noticeFor(code) {
       return 'Traffic IP exclusions saved.';
     case 'traffic_saved_cleared':
       return 'Traffic IP exclusions saved and existing traffic history cleared.';
+    case 'traffic_reset':
+      return 'Traffic views reset. IP exclusions were left untouched.';
     case 'bad_traffic_exclusion':
       return 'Those IP exclusions were not valid. Use IPv4 wildcards like 123.123.*.*, CIDR ranges, or an exact IPv6 address.';
     default:

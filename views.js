@@ -1560,10 +1560,15 @@ function adminPane({
             <textarea id="traffic-exclusions" name="exclusions" rows="2" placeholder="123.123.*.*">${esc(trafficExclusions.join('\n'))}</textarea>
           </label>
           <p class="pane-note">Skip views from these addresses. Use exact IPs, wildcard IPv4 patterns like <code>123.123.*.*</code>, CIDR ranges, or exact IPv6 addresses, separated by new lines or commas.</p>
-          <label class="traffic-clear-choice"><input type="checkbox" name="clear_history" value="1"${traffic.hasRows ? ' checked' : ''}> Also clear existing traffic history (past totals are not linked to an IP)</label>
+          <label class="traffic-clear-choice"><input type="checkbox" name="clear_history" value="1"> Also clear existing traffic history (past totals are not linked to an IP)</label>
           <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save exclusions</button>
         </form>
         <p class="pane-note">Counts are page views, not people; a refresh is another view. Direct means no referrer (typed URLs, bookmarks, in-app opens and most search engines), so it is a floor, not a headcount. Bots are skipped only when their user agent says so. No IP address is stored with traffic.</p>
+        <form class="traffic-reset-form" method="post" action="/admin/traffic/reset" data-delete-form data-shared="false">
+          <input type="hidden" name="csrf" value="${esc(csrf)}">
+          <button class="pill pill-quiet" type="submit" data-delete-trigger>Reset views</button>
+          <button class="pill pill-quiet is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Resetting…">Confirm</button>
+        </form>
       </section>`;
   const usersPanel = `<section id="admin-panel-users" role="tabpanel" aria-labelledby="admin-tab-users">
       <p class="pane-note">Accounts and usage. Message content is never shown here.</p>

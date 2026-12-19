@@ -4615,6 +4615,13 @@ html[data-platform="mac"] .shortcut-key-other {
   align-self: flex-start;
 }
 
+.traffic-reset-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
 @media (max-width: 720px) {
   .to-top {
     right: 16px;
