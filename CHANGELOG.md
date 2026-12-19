@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.64 — 19 December 2026
+
+- The remove/cancel cross button now stays active while an attachment is uploading: clicking it aborts the in-progress upload, clears the filename/progress row, and re-enables the Attach and Send controls right away. Once the upload has finished, the same button still discards the staged file as before.
+
 ## 1.0.63 — 19 December 2026
 
 - Made the disabled Send button unmistakably gray during attachment uploads: a flat `--line` background with muted `--text-3` label, no opacity fade (which could look only slightly dimmed or be missed). The button re-enables as soon as staging finishes.

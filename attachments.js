@@ -351,6 +351,7 @@ function readMultipart(req, maxBytes = MAX_UPLOAD_BYTES) {
       }
     });
     req.on('error', () => reject(Object.assign(new Error('upload read error'), { code: 'attachment_invalid' })));
+    req.on('aborted', () => reject(Object.assign(new Error('upload aborted'), { code: 'attachment_invalid' })));
   });
 }
 

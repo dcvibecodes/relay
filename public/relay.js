@@ -145,7 +145,6 @@
         form.classList.toggle('is-attaching', Boolean(on));
         var submit = sendButton();
         if (submit) submit.disabled = Boolean(on);
-        if (clear) clear.disabled = Boolean(on);
         input.disabled = Boolean(on);
       }
 
@@ -275,8 +274,9 @@
       if (clear) {
         clear.addEventListener('click', function () {
           if (uploadXhr) {
-            uploadXhr.abort();
+            var pending = uploadXhr;
             uploadXhr = null;
+            pending.abort();
             setAttaching(false);
           }
           if (stagedToken) {
