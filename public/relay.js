@@ -33,6 +33,7 @@
   var globalsReady = false;
   var shareSheetOpen = false;
   var shareSheetKeepOpen = false;
+  var attachPickerGuardUntil = 0;
 
   function storedTheme() {
     try {
@@ -138,9 +139,19 @@
   function setupAttachmentInputs() {
     if (!window._relayAttachDelegation) {
       window._relayAttachDelegation = true;
+      document.addEventListener('click', function (event) {
+        var input = event.target;
+        if (input && input.classList && input.classList.contains('attach-input')) {
+          attachPickerGuardUntil = Date.now() + 120000;
+        }
+      }, true);
+      window.addEventListener('focus', function () {
+        if (attachPickerGuardUntil > Date.now() + 4000) attachPickerGuardUntil = Date.now() + 4000;
+      });
       document.addEventListener('change', function (event) {
         var input = event.target;
         if (!input || !input.classList || !input.classList.contains('attach-input')) return;
+        attachPickerGuardUntil = Date.now() + 120000;
         if (input._relayAttachBound) return;
         setupAttachmentInputs();
         if (input._relayAttachBound && input.files && input.files.length) {
@@ -245,6 +256,7 @@
       }
 
       function finishStageError(message) {
+        attachPickerGuardUntil = 0;
         setAttaching(false);
         resetSelection();
         showError(message || form.getAttribute('data-attach-invalid') || '');
@@ -315,6 +327,7 @@
             if (metaBox) metaBox.textContent = attachmentSize(data.size);
             if (stateBox) stateBox.textContent = form.classList.contains('new-chat-form') ? 'Add a topic above, then press Start chat to attach it.' : 'Add a message below, then press Send to attach it.';
             setAttaching(false);
+            attachPickerGuardUntil = 0;
             showError('');
             var thread = pendingThread();
             if (thread) thread.scrollTop = thread.scrollHeight;
@@ -364,6 +377,8 @@
           if (stagedToken) {
             discardToken(stagedToken);
             stagedToken = '';
+          } else if (tokenInput && tokenInput.value) {
+            discardToken(tokenInput.value);
           }
           if (tokenInput) tokenInput.value = '';
           showError('');
@@ -1518,7 +1533,24 @@
     document.querySelectorAll('.new-chat-form [data-participant-list]').forEach(function (list) {
       railScroll.push(list.scrollLeft);
     });
+    var attachStatus = document.querySelector('[data-attach-status]:not([hidden])');
+    var attachToken = document.querySelector('[data-attach-token]');
+    var attachment = null;
+    if (attachStatus && attachToken && attachToken.value) {
+      var nameBox = document.querySelector('[data-attach-name]');
+      var kindBox2 = document.querySelector('[data-attach-kind]');
+      var metaBox2 = document.querySelector('[data-attach-meta]');
+      var stateBox2 = document.querySelector('[data-attach-state]');
+      attachment = {
+        token: attachToken.value,
+        name: nameBox ? nameBox.textContent : '',
+        kind: kindBox2 ? kindBox2.textContent : 'File',
+        meta: metaBox2 ? metaBox2.textContent : '',
+        state: stateBox2 ? stateBox2.textContent : '',
+      };
+    }
     return {
+      attachment: attachment,
       fields: fields,
       pasteOpen: Boolean(paste && !paste.hidden),
       participants: participants,
@@ -1529,6 +1561,24 @@
   }
 
   function restoreDraft(draft) {
+    if (draft.attachment && draft.attachment.token) {
+      var tokenInput2 = document.querySelector('.composer-row [data-attach-token]') || document.querySelector('[data-attach-token]');
+      var status2 = document.querySelector('[data-attach-status]');
+      if (tokenInput2 && status2) {
+        tokenInput2.value = draft.attachment.token;
+        status2.hidden = false;
+        var n2 = document.querySelector('[data-attach-name]');
+        var k2 = document.querySelector('[data-attach-kind]');
+        var m2 = document.querySelector('[data-attach-meta]');
+        var s2 = document.querySelector('[data-attach-state]');
+        if (n2) n2.textContent = draft.attachment.name || '';
+        if (k2) k2.textContent = draft.attachment.kind || 'File';
+        if (m2) m2.textContent = draft.attachment.meta || '';
+        if (s2) s2.textContent = draft.attachment.state || '';
+        var thread2 = status2.closest ? status2.closest('.thread') : null;
+        if (thread2) thread2.classList.add('has-pending-attachment');
+      }
+    }
     draft.fields.forEach(function (item) {
       var field = document.querySelector(item.selector);
       if (field) field.value = item.value;
@@ -2267,6 +2317,8 @@
       if (tokenInputs[t].value) return false;
     }
     if (document.querySelector('.app form.is-attaching')) return false;
+    if (Date.now() < attachPickerGuardUntil) return false;
+    if (document.querySelector('[data-attach-status]:not([hidden])')) return false;
     return true;
   }
 

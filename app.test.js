@@ -4799,3 +4799,14 @@ test('jump to latest scrolls without focusing the composer', () => {
   assert.match(handler, /scrollTo/);
   assert.doesNotMatch(handler, /composer-input|\.focus\(/);
 });
+
+test('no rubber-band scroll and attachment survives live refresh', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /html, body \{ overscroll-behavior: none; \}/);
+  assert.match(css, /\.thread[^{]*\{ overscroll-behavior: contain; \}/);
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /attachPickerGuardUntil/);
+  assert.match(js, /data-attach-status\]:not\(\[hidden\]\)/);
+  assert.match(js, /attachment: attachment/);
+  assert.match(js, /draft\.attachment\.token/);
+});

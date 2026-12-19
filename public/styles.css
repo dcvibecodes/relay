@@ -5210,3 +5210,7 @@ html[data-platform="mac"] .shortcut-key-other {
 @media (max-width: 720px) {
   .main.has-thread-close .jump-latest { right: auto; }
 }
+
+/* No rubber-band: page never scrolls, thread contains its overscroll (2.0.22) */
+html, body { overscroll-behavior: none; }
+.thread, .chat-list, .sidebar-scroll { overscroll-behavior: contain; }

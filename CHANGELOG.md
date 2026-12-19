@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.22
+
+- No rubber-band scrolling on phones: the page itself never scrolls and the thread contains its overscroll.
+- Attaching a photo no longer vanishes: live refresh is blocked while the file picker is open or an attachment is uploading or staged, and a staged attachment is preserved across page swaps.
+
 ## 2.0.21
 
 - Jump to latest no longer focuses the composer, so it does not open the keyboard. It only scrolls.
