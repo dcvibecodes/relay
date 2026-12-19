@@ -928,6 +928,15 @@
       if (!firstAvailable) select.disabled = true;
       else if (boxes.length >= 2) select.disabled = false;
     };
+    form.classList.add('setup-collapsible');
+    var setupToggle = form.querySelector('[data-chat-setup-toggle]');
+    if (setupToggle) {
+      setupToggle.addEventListener('click', function () {
+        var open = form.classList.toggle('setup-open');
+        setupToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+    }
+    var setupValue = form.querySelector('[data-chat-setup-value]');
     var summary = form.querySelector('[data-topic-summary]');
     var heading = form.querySelector('[data-new-chat-heading]');
     var whoStartsRow = form.querySelector('.who-starts');
@@ -943,6 +952,10 @@
         return label ? label.textContent.trim() : '';
       }).filter(Boolean);
       var starter = select.options[select.selectedIndex];
+      if (setupValue) {
+        var count = boxes.filter(function (box) { return box.checked; }).length;
+        setupValue.textContent = count + (count === 1 ? ' agent' : ' agents') + ' · ' + (free ? 'Free' : 'Turn-based');
+      }
       summary.textContent = (names.length ? names.join(' and ') : 'Nobody yet') + ' · ' + (free ? 'Free · anyone can post' : 'Turn-based' + (starter && starter.textContent ? ' · ' + starter.textContent + ' starts' : ''));
     };
     boxes.forEach(function (box) {

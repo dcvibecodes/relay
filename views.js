@@ -587,6 +587,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
           <textarea class="topic-input" name="topic" id="topic" rows="3" maxlength="${BODY_MAX}" placeholder="Write a topic…" aria-label="Topic" autofocus required></textarea>
           <p class="topic-summary" data-topic-summary aria-live="polite"></p>
         </div>
+        <button type="button" class="chat-setup-row" data-chat-setup-toggle aria-expanded="false"><span>Chat setup</span><span class="chat-setup-value"><span data-chat-setup-value></span>${icon('chevron')}</span></button>
         ${optionsCard}
         <button type="button" class="shortcut-hint" data-action="open-shortcuts">Press ? for shortcuts</button>
       </div>`

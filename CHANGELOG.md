@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.15
+
+- Mobile new chat is decluttered: participants, mode and Who starts collapse behind one Chat setup row showing the current choice, mode becomes a segmented Turn-based/Free control without explanation cards, and the keyboard shortcut hint no longer shows on phones. Desktop is unchanged, and without JavaScript the options stay visible.
+
 ## 2.0.14
 
 - The message-for-your-agent bubble now notes that these messages can be customized in Settings, so nobody feels tied to the preconfigured wording.

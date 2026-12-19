@@ -4601,6 +4601,15 @@ test('new-chat topic and options live in the empty state, composer-first', async
   assert.match(css, /\.participant-arrow-right\s*\{[^}]*right:\s*0/s);
   assert.doesNotMatch(css, /\.participant-select-all\s*\{/, 'no separate Select all chip styling');
   assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.new-chat-options \.mode-options\s*\{[^}]*width:\s*100%/s);
+  assert.match(emptyHtml, /data-chat-setup-toggle[^>]*aria-expanded="false"/, 'mobile setup row starts collapsed');
+  assert.match(emptyHtml, /data-chat-setup-value/, 'setup row carries a live value');
+  assert.ok(emptyHtml.indexOf('data-chat-setup-toggle') < participantsAt, 'setup row sits above the options it reveals');
+  assert.match(css, /\.chat-setup-row\s*\{\s*display:\s*none/, 'setup row hidden on desktop');
+  assert.match(css, /form\.setup-collapsible:not\(\.setup-open\) \.new-chat-options/, 'mobile options hide until setup opens, only when JS runs');
+  assert.match(css, /\.new-chat-setup \.shortcut-hint\s*\{\s*display:\s*none/, 'no shortcut hint on mobile');
+  const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(relayJs, /setup-collapsible/, 'JS opts the form into collapsing, no-JS keeps options visible');
+  assert.match(relayJs, /data-chat-setup-toggle/, 'toggle is wired');
 });
 
 test('participant rails scroll sideways with arrows and Select all checks every active agent', async (t) => {
