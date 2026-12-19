@@ -1206,7 +1206,7 @@ function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', re
   return layout({
     title: 'Relay',
     bodyClass,
-    body: `<div class="app">${sidebar({ chats, activeId, csrf, chatStatus, returnTo })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
+    body: `<div class="app">${sidebar({ chats, activeId, csrf, chatStatus, returnTo })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
         <p id="share-delete-desc">This page is public, and it may have been shared. Do you really want to delete it?</p>

@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.66 — 19 December 2026
+
+- Added a visible left-edge handle while the desktop sidebar is hidden: a slim 18×58 tab on the left border with a chevron pointing into the chat. Clicking it restores the sidebar; the header sidebar button and Cmd/Ctrl+\ shortcut still work too. Hover brightens the icon and border using the existing palette. Hidden on mobile so the drawer is unchanged.
+
 ## 1.0.65 — 19 December 2026
 
 - **Desktop sidebar resize + hide.** The desktop sidebar keeps its 320px default/minimum and can be dragged wider up to 416px (30% wider; capped there). The right-border handle uses a column-resize cursor, updates live, clamps at both ends, double-clicks to reset to 320px, and saves `relay-sidebar-width` per device in localStorage. A header sidebar button (and Cmd+\ / Ctrl+\) hides/shows the sidebar on desktop; the button stays visible in the chat header when hidden, the chat column takes the freed width, and the hidden state is remembered per device. Mobile is unchanged (drawer, resize handle and desktop toggle hidden/ignored).

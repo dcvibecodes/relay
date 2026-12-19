@@ -2340,7 +2340,8 @@ test('shortcut sheet is built from the keybinding map in the hamburger menu and 
   const { groups } = require('./public/shortcuts');
   const page = await browser.request('/start');
   assert.match(page.text, /data-sidebar-resizer/);
-  assert.match(page.text, /data-action="toggle-sidebar"/);
+  assert.equal((page.text.match(/data-action="toggle-sidebar"/g) || []).length, 2, 'header button and left-edge reveal handle');
+  assert.match(page.text, /class="sidebar-reveal"/);
   assert.match(page.text, /Press \? for shortcuts/);
   assert.match(page.text, /data-action="open-shortcuts"/);
   assert.match(page.text, /<script src="\/shortcuts\.js\?v=\d/);

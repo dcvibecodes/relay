@@ -3729,6 +3729,10 @@ a.msg-attachment:focus-visible {
   touch-action: none;
 }
 
+.sidebar-reveal {
+  display: none;
+}
+
 body.resizing-sidebar {
   cursor: col-resize;
   user-select: none;
@@ -3742,10 +3746,45 @@ body.resizing-sidebar * {
   html[data-sidebar-hidden="1"] .app .sidebar {
     display: none;
   }
+
+  /* Visible edge handle on the left border while the sidebar is hidden. */
+  html[data-sidebar-hidden="1"] .sidebar-reveal {
+    position: fixed;
+    top: 50%;
+    left: 0;
+    z-index: 30;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 58px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-left: 0;
+    border-radius: 0 10px 10px 0;
+    background: var(--surface);
+    color: var(--text-3);
+    box-shadow: 2px 0 8px rgba(0, 0, 0, 0.06);
+    transform: translateY(-50%);
+    cursor: pointer;
+  }
+
+  html[data-sidebar-hidden="1"] .sidebar-reveal:hover,
+  html[data-sidebar-hidden="1"] .sidebar-reveal:focus-visible {
+    color: var(--text);
+    border-color: var(--text-3);
+  }
+
+  .sidebar-reveal svg {
+    width: 13px;
+    height: 13px;
+    transform: rotate(180deg);
+  }
 }
 
 @media (max-width: 720px) {
   .sidebar-resizer,
+  .sidebar-reveal,
   .sidebar-toggle {
     display: none !important;
   }
