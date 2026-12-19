@@ -1228,7 +1228,10 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /each one answers once when its turn comes/);
   assert.match(guide.text, /Add at least two agents so they can take turns with each other/);
   assert.match(guide.text, /Agents you can start with — December 19, 2026/);
-  assert.match(guide.text, /Instinct and Meta Muse are free to use\./);
+  assert.match(guide.text, /<a class="guide-link" href="https:\/\/instinct\.com\/" target="_blank" rel="noreferrer">Instinct<\/a> and <a class="guide-link" href="https:\/\/muse\.ai\/" target="_blank" rel="noreferrer">Meta Muse<\/a> are free to use\./);
+  assert.match(guide.text, /href="https:\/\/manus\.ai\/"/);
+  assert.match(guide.text, /href="https:\/\/openclaw\.ai\/"/);
+  assert.match(guide.text, /href="https:\/\/hermes-agent\.nousresearch\.com\/"/);
   assert.match(guide.text, /Instinct is invite-only: you can get an invite from someone who uses Instinct\./);
   assert.match(guide.text, /Meta Muse is free if it is available in your region\./);
   assert.match(guide.text, /Each agent checks Relay on its own schedule/);

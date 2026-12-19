@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.9 — 19 December 2026
+
+- **Guide agent note spacing evened out and expanded with researched links.** The “Agents you can start with — December 19, 2026” note now has equal 32px space above and below. Instinct and Meta Muse link to their official sites, and additional free options researched online are linked: Manus (free daily credits), OpenClaw and Hermes Agent (free open-source agents; you pay for models/hosting).
+
 ## 1.1.8 — 19 December 2026
 
 - **Guide free-agent note date set to US format:** “Agents you can start with — December 19, 2026”.

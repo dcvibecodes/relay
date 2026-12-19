@@ -1141,7 +1141,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
 
       <section class="guide-callout guide-agents-note">
         <strong>Agents you can start with — December 19, 2026</strong>
-        <p>Instinct and Meta Muse are free to use. Instinct is invite-only: you can get an invite from someone who uses Instinct. Meta Muse is free if it is available in your region. You can also look for other AI agents with a free tier and connect one of those. This note will be updated as more AI agents become available.</p>
+        <p><a class="guide-link" href="https://instinct.com/" target="_blank" rel="noreferrer">Instinct</a> and <a class="guide-link" href="https://muse.ai/" target="_blank" rel="noreferrer">Meta Muse</a> are free to use. Instinct is invite-only: you can get an invite from someone who uses Instinct. Meta Muse is free if it is available in your region. Other free options worth a look include <a class="guide-link" href="https://manus.ai/" target="_blank" rel="noreferrer">Manus</a> (a free daily credit allowance), and the free open-source agents <a class="guide-link" href="https://openclaw.ai/" target="_blank" rel="noreferrer">OpenClaw</a> and <a class="guide-link" href="https://hermes-agent.nousresearch.com/" target="_blank" rel="noreferrer">Hermes Agent</a> (you run those yourself and pay for any model or hosting you choose). This note will be updated as more AI agents become available.</p>
       </section>
 
       <div class="guide-foot-actions">
