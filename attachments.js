@@ -4,10 +4,11 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 // Orchestrator attachments: one file per message.
-// Documents are capped at 10 MB; images at 2 MB. The multipart reader allows a
-// little overhead for form fields and boundaries but nothing close to unbounded.
+// Every supported attachment — documents and images — is capped at 10 MB. The
+// multipart reader allows a little overhead for form fields and boundaries but
+// nothing close to unbounded.
 const DOC_MAX_BYTES = 10 * 1024 * 1024;
-const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+const IMAGE_MAX_BYTES = DOC_MAX_BYTES;
 const MAX_UPLOAD_BYTES = DOC_MAX_BYTES + 512 * 1024;
 const ATTACHMENT_ACCEPT =
   '.pdf,.md,.markdown,.doc,.docx,.txt,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.gif';

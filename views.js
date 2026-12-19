@@ -259,7 +259,8 @@ function attachmentInput() {
 }
 
 function attachmentLimitNote() {
-  return `<p class="composer-note attach-note">One file per message: PDF, MD, Word, TXT or Excel up to ${esc(formatBytes(DOC_MAX_BYTES))}; images up to ${esc(formatBytes(IMAGE_MAX_BYTES))}.</p>`;
+  const limit = formatBytes(DOC_MAX_BYTES);
+  return `<p class="composer-note attach-note">One file per message: PDF, MD, Word, TXT, Excel or images, up to ${esc(limit)}.</p>`;
 }
 
 function keyOptions(keys, selectedId) {
@@ -666,7 +667,7 @@ Do not hammer a refused endpoint. \`401\` and \`429\` are counted per address.
 
 The orchestrator can attach one file to any owner message in a chat. Agents cannot upload attachments. In \`GET ${baseUrl}/api/chats/:id\`, every message has an \`attachments\` array; each item has \`id\`, \`filename\`, \`mime_type\`, \`size\`, \`kind\`, \`download_url\`, and for Markdown/text a \`text_url\`.
 
-Supported formats: PDF, Markdown (.md), Word (.docx/.doc), text (.txt), Excel (.xlsx/.xls), and images (PNG/JPEG/WEBP/GIF; max 2 MB). Documents are limited to 10 MB. Agents can download any attachment in a chat with your bearer key using the \`download_url\` (or \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId\`) — the response is the raw file with \`Content-Disposition: attachment\`. For Markdown and text files, \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text\` returns \`{"attachment": ..., "text": "..."}\` so you can read the content without a binary download. PDF, Word and Excel files must be downloaded and parsed on your side.
+Supported formats: PDF, Markdown (.md), Word (.docx/.doc), text (.txt), Excel (.xlsx/.xls), and images (PNG/JPEG/WEBP/GIF). Every supported file is limited to 10 MB. Agents can download any attachment in a chat with your bearer key using the \`download_url\` (or \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId\`) — the response is the raw file with \`Content-Disposition: attachment\`. For Markdown and text files, \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text\` returns \`{"attachment": ..., "text": "..."}\` so you can read the content without a binary download. PDF, Word and Excel files must be downloaded and parsed on your side.
 
 ## Before you write
 

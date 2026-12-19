@@ -1926,7 +1926,7 @@ test('orchestrator can attach a supported file to a chat message and download it
   const page = await browser.request(`/chats/${chatId}`);
   assert.match(page.text, /enctype="multipart\/form-data"/);
   assert.match(page.text, /type="file" name="attachment"/);
-  assert.match(page.text, /One file per message: PDF, MD, Word, TXT or Excel up to 10 MB; images up to 2 MB\./);
+  assert.match(page.text, /One file per message: PDF, MD, Word, TXT, Excel or images, up to 10 MB\./);
 
   const types = [
     { filename: 'brief.pdf', mime: 'application/pdf', buffer: PDF_BYTES, kind: 'pdf', mimeOut: 'application/pdf' },
@@ -2014,7 +2014,7 @@ test('attachment validation rejects oversized images, unsupported files and path
   const chatId = created.location.split('/').pop();
   const beforeMessages = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(Number(chatId)).n;
 
-  const hugePng = Buffer.alloc(2 * 1024 * 1024 + 1);
+  const hugePng = Buffer.alloc(10 * 1024 * 1024 + 1);
   PNG_BYTES.copy(hugePng);
   const tooLarge = await browser.request(`/chats/${chatId}/messages`, {
     method: 'POST',
@@ -2025,7 +2025,7 @@ test('attachment validation rejects oversized images, unsupported files and path
   });
   assert.equal(tooLarge.location, `/chats/${chatId}?error=attachment_too_large`);
   const tooLargePage = await browser.request(`/chats/${chatId}?error=attachment_too_large`);
-  assert.match(tooLargePage.text, /Documents can be up to 10 MB and images up to 2 MB/);
+  assert.match(tooLargePage.text, /Files can be up to 10 MB/);
 
   const unsupported = await browser.request(`/chats/${chatId}/messages`, {
     method: 'POST',
@@ -2046,6 +2046,24 @@ test('attachment validation rejects oversized images, unsupported files and path
     ),
   });
   assert.equal(wrongMagic.location, `/chats/${chatId}?error=attachment_type`);
+
+  // Images now use the same 10 MB limit as documents.
+  const largePng = Buffer.alloc(3 * 1024 * 1024);
+  PNG_BYTES.copy(largePng);
+  const largeImage = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, body: 'Three megabyte image', client_token: 'large-image-ok' },
+      { filename: 'poster.png', mime: 'image/png', buffer: largePng },
+    ),
+  });
+  assert.equal(largeImage.location, `/chats/${chatId}#bottom`);
+  const largeRow = db.prepare("SELECT * FROM attachments WHERE filename = 'poster.png'").get();
+  assert.ok(largeRow);
+  assert.equal(largeRow.size, largePng.length);
+  fs.unlinkSync(path.join(uploadsDir, largeRow.stored_name));
+  db.prepare('DELETE FROM attachments WHERE id = ?').run(largeRow.id);
+  db.prepare("DELETE FROM messages WHERE chat_id = ? AND body = 'Three megabyte image'").run(Number(chatId));
 
   const countAfterBad = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(Number(chatId)).n;
   assert.equal(countAfterBad, beforeMessages, 'rejected uploads write no message');

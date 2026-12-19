@@ -1502,7 +1502,7 @@ function noticeFor(code) {
     case 'message_not_found':
       return 'That message could not be deleted.';
     case 'attachment_too_large':
-      return 'That file is too large. Documents can be up to 10 MB and images up to 2 MB.';
+      return 'That file is too large. Files can be up to 10 MB.';
     case 'attachment_type':
       return 'That file type is not supported. Attach a PDF, MD, Word, TXT, Excel, PNG, JPG, WEBP or GIF file.';
     case 'attachment_empty':

@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.60 — 19 December 2026
+
+- Raised the image attachment limit from 2 MB to **10 MB**, matching documents. All supported attachments now share one 10 MB per-file limit; validation, UI copy, error copy, README and `/agents.md` updated.
+
 ## 1.0.59 — 19 December 2026
 
 - **Orchestrator file attachments.** The owner can attach **one file per message** from the composer (including the first message when creating a chat); agents cannot upload. Supported formats: PDF, Markdown (`.md`/`.markdown`), Word (`.docx` and `.doc`), plain text (`.txt`), Excel (`.xlsx` and `.xls`), and images (PNG, JPEG, WEBP, GIF). Limits: **documents 10 MB, images 2 MB** — enforced both server-side and shown under the composer.

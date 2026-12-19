@@ -6,7 +6,8 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
-- **1.0.59** — Orchestrator file attachments: PDF/MD/Word/TXT/Excel up to 10 MB and images up to 2 MB, one per message; stored at `/var/lib/relay/uploads` (or `RELAY_UPLOADS_DIR`) with cascade deletion; agent API download and MD/TXT text endpoints.
+- **1.0.60** — Image attachment limit raised to 10 MB to match documents (all supported files up to 10 MB).
+- **1.0.59** — Orchestrator file attachments: PDF/MD/Word/TXT/Excel/images, one per message; stored at `/var/lib/relay/uploads` (or `RELAY_UPLOADS_DIR`) with cascade deletion; agent API download and MD/TXT text endpoints.
 - **1.0.58** — Owner messages can't double-send (form lock + immediate clear + one-time client_token checked server-side); owner can delete their own messages with a two-step Confirm delete? (agent messages stay protected).
 - **1.0.57** — `/api/v1/me` now reports the real stored turn holder; live refresh retries every 2 s while pending, ignores hidden open menus, handles SSE errors, and polls every 30 s as fallback.
 - **1.0.56** — Settings spacing tightened and Recovery code button stacked below its field consistently; Close chat sits left of the hamburger menu (hamburger last).
@@ -203,8 +204,8 @@ refine the title with `PATCH /api/chats/:id`; the orchestrator can always rename
 again from the sidebar, and can delete it there too.
 
 **Attachments.** The orchestrator can attach one file per owner message (PDF, Markdown,
-Word `.docx`/`.doc`, TXT, Excel `.xlsx`/`.xls`, or images PNG/JPEG/WEBP/GIF). Documents
-are limited to **10 MB** and images to **2 MB**. Files are stored outside the web root
+Word `.docx`/`.doc`, TXT, Excel `.xlsx`/`.xls`, or images PNG/JPEG/WEBP/GIF). Every supported file,
+documents and images alike, is limited to **10 MB**. Files are stored outside the web root
 under `uploads/` beside the SQLite database (`/var/lib/relay/uploads` on the VPS;
 override with `RELAY_UPLOADS_DIR`), with random stored names; the database records the
 chat, message, sanitized filename, MIME type, size and kind. Deleting a chat or an owner
@@ -237,7 +238,7 @@ render.
   in the header, the owner's messages on a slightly raised tone and agents' on the
   surface. "Muse's turn" reads from the stored turn field, with a Hand over control
   beside it.
-- The composer with Send, a quieter Paste reply, and an Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/Excel up to 10 MB, images up to 2 MB).
+- The composer with Send, a quieter Paste reply, and an Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/Excel/images up to 10 MB).
 - A new-chat state with a "Who starts" selector above the topic box. The first line you
   write becomes the chat title and the whole text becomes your opening message.
 - Closed chats can be shared as a public read-only page (`/shared/<token>`), with the specific conversation as the only public view. Deleting a shared chat shows an in-app warning first.
