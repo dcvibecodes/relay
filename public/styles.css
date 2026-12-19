@@ -1784,10 +1784,15 @@ svg {
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* The page behind the drawer does not scroll while it is open. */
+  /* The page behind the drawer does not scroll while it is open; the chat list inside still scrolls. */
   body.drawer-open {
     overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  .drawer-backdrop {
     touch-action: none;
+    overscroll-behavior: none;
   }
 }
 
@@ -3021,6 +3026,7 @@ svg {
   justify-content: center;
   padding: 20px;
   background: rgba(0, 0, 0, 0.45);
+  overscroll-behavior: contain;
 }
 
 .modal-card {
@@ -3070,6 +3076,19 @@ svg {
 }
 
 body.modal-open {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Keep chat/sidebar scroll positions frozen behind any modal or sheet. */
+body.modal-open .thread,
+body.modal-open .pane-scroll,
+body.modal-open .chat-list,
+body.share-sheet-open .thread,
+body.share-sheet-open .pane-scroll,
+body.share-sheet-open .chat-list,
+body.drawer-open .thread,
+body.drawer-open .pane-scroll {
   overflow: hidden;
 }
 
@@ -3584,6 +3603,8 @@ html[data-text-size="5"] { --text-add: 5px; }
   inset: 0;
   z-index: 85;
   background: rgba(24, 22, 20, 0.42);
+  touch-action: none;
+  overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -3679,6 +3700,7 @@ html[data-text-size="5"] { --text-add: 5px; }
 
 body.share-sheet-open {
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 @media (max-width: 720px) {

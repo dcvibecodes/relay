@@ -44,6 +44,13 @@ unless explicitly asked.
   `/keys`.
 - **No native browser dialogs** (`alert`, `confirm`, `prompt`, `window.confirm`,
   `window.alert`, `window.prompt`). Use in-app modals or inline two-step controls.
+- **Popover/modal screens close only via their own close/cancel control or Escape** —
+  never on backdrop clicks. This covers keyboard shortcuts, Invite someone, End chat,
+  shared-chat delete warning, and the closed-chat Share sheet. Menus/dropdowns (hamburger,
+  chat row, landing invite `<details>`) still close on outside click. While any modal,
+  Share sheet, or phone drawer is open, background page/thread/sidebar scroll is locked
+  (`body.modal-open` / `share-sheet-open` / `drawer-open`); the drawer's own chat list
+  must remain touch-scrollable.
 - **Icons are inline SVG** from `ICONS` in `render.js` (`icon(name)`); never use emoji
   icons. Keep the existing stroke style.
 - **Hamburger menu order:** Text size, divider, Keys, Settings, Admin (admin only), Log

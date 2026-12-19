@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.15 — 19 December 2026
+
+- **Popover/modal screens no longer close on backdrop clicks.** Keyboard shortcuts, Invite someone, End chat, the shared-chat delete warning, and the closed-chat Share bottom sheet ignore clicks outside; they close only with their own close/cancel/confirm controls or Escape. Hamburger menu, dropdowns, and the landing Invite card still close on outside click.
+- **Background scroll locked while overlays are open.** Open modals and the Share sheet freeze the background chat/sidebar panes and page scrolling; an open phone drawer freezes the chat behind it while its own chat list stays touch-scrollable. Drawer backdrops also block touch scrolling through to the page.
+
 ## 1.1.14 — 19 December 2026
 
 - **Landing hero links reordered.** The single hero link line now reads **How to Use It**, **Public Chats**, **Invite someone**; the standalone Public Chats paragraph below the three points was removed.

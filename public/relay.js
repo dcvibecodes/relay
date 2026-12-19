@@ -668,9 +668,6 @@
         closeInviteDialog(true);
       });
     }
-    modal.addEventListener('click', function (event) {
-      if (event.target === modal) closeInviteDialog(true);
-    });
     document.querySelectorAll('[data-action="open-invite"]').forEach(function (button) {
       button.addEventListener('click', function (event) {
         event.preventDefault();
@@ -738,9 +735,6 @@
           else form.submit();
         });
       }
-      endModal.addEventListener('click', function (event) {
-        if (event.target === endModal) closeEndChatDialog(true);
-      });
     }
     document.querySelectorAll('.thread-close-form').forEach(function (form) {
       var trigger = form.querySelector('.thread-close');
@@ -783,9 +777,6 @@
           else form.submit();
         });
       }
-      modal.addEventListener('click', function (event) {
-        if (event.target === modal) closeShareDeleteDialog(true);
-      });
     }
 
     document.querySelectorAll('[data-delete-form]').forEach(function (form) {
@@ -1143,7 +1134,7 @@
       }
     });
     document.addEventListener('keydown', function (event) {
-      if (event.key !== 'Escape' || !shareSheetOpen) return;
+      if (event.key !== 'Escape' || !shareSheetOpen || event.defaultPrevented) return;
       event.preventDefault();
       closeShareSheet(true);
     });
@@ -1975,8 +1966,6 @@
         closeShortcutsDialog(true);
         return;
       }
-      var modal = document.querySelector('[data-shortcuts-modal]');
-      if (modal && !modal.hidden && event.target === modal) closeShortcutsDialog(true);
     });
     document.addEventListener('keydown', function (event) {
       if (event.defaultPrevented || event.isComposing) return;

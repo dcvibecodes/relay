@@ -1317,7 +1317,7 @@ function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', re
           <button type="button" class="pill pill-primary" data-action="share-invite"><span>Share</span></button>
         </div>
       </div>
-    </div><div class="share-sheet-backdrop" data-action="close-share-sheet" hidden></div></div>`,
+    </div><div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>`,
   });
 }
 

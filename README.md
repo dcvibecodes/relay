@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.1.15** — Popover modals and Share sheet ignore backdrop clicks (close via buttons/Escape only) and lock background scrolling; drawer locks background while keeping its chat list scrollable.
 - **1.1.14** — Landing hero link line is now How to Use It, Public Chats, Invite someone; Public Chats removed from below the points.
 - **1.1.13** — Chats menu item is phone-only; desktop hamburger hides it because chats are already on the sidebar.
 - **1.1.12** — Free-agent card added to the Keys page above Create key (shared helper with How to Use It, so both pages always match); root `AGENTS.md` is now a coding-agent guide.

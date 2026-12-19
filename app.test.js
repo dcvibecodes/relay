@@ -683,7 +683,9 @@ test('only closed chats can be shared; the shared page is public and every other
   assert.match(closedPage.text, /class="share-sheet-head"/);
   assert.match(closedPage.text, /data-action="close-share-sheet"/);
   assert.match(closedPage.text, /class="pill pill-quiet share-trigger" data-action="open-share-sheet"/);
-  assert.match(closedPage.text, /class="share-sheet-backdrop"/);
+  assert.match(closedPage.text, /<button type="button" class="icon-btn share-sheet-close" data-action="close-share-sheet" aria-label="Close share panel" title="Close">/);
+  assert.match(closedPage.text, /<div class="share-sheet-backdrop" aria-hidden="true" hidden><\/div>/);
+  assert.doesNotMatch(closedPage.text, /share-sheet-backdrop[^>]*data-action/, 'share sheet backdrop no longer closes the sheet');
   assert.doesNotMatch(closedPage.text, /share-trigger only-mobile/);
   assert.match(closedPage.text, /Share chat/);
 
@@ -3201,6 +3203,27 @@ test('copy buttons swap to a check mark and slow submit actions show busy labels
   assert.match(css, /\.check-icon\s*\{[^}]*display:\s*none/s);
   assert.match(css, /\.is-copied \.copy-icon\s*\{[^}]*display:\s*none/s);
   assert.match(css, /\.is-copied \.check-icon\s*\{[^}]*display:\s*inline-flex/s);
+});
+
+test('popover modals ignore backdrop clicks, close via buttons or Escape, and lock background scroll', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.doesNotMatch(relayJs, /event\.target === modal\) closeShortcutsDialog\(/, 'shortcut modal ignores backdrop clicks');
+  assert.doesNotMatch(relayJs, /event\.target === modal\) closeInviteDialog\(/, 'invite modal ignores backdrop clicks');
+  assert.doesNotMatch(relayJs, /event\.target === endModal\) closeEndChatDialog\(/, 'End chat modal ignores backdrop clicks');
+  assert.doesNotMatch(relayJs, /event\.target === modal\) closeShareDeleteDialog\(/, 'shared-chat delete warning ignores backdrop clicks');
+  assert.match(relayJs, /\[data-shortcuts-close\][\s\S]*?closeShortcutsDialog\(true\)/);
+  assert.match(relayJs, /\[data-invite-close\][\s\S]*?closeInviteDialog\(true\)/);
+  assert.match(relayJs, /closeShortcutsDialog\(true\)[\s\S]*?closeInviteDialog\(true\)[\s\S]*?closeEndChatDialog\(true\)[\s\S]*?closeShareDeleteDialog\(true\)/, 'Escape closes each modal');
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /body\.modal-open\s*\{[^}]*overflow:\s*hidden;[^}]*overscroll-behavior:\s*none/s);
+  assert.match(css, /body\.modal-open \.thread,[\s\S]*?body\.drawer-open \.pane-scroll\s*\{[^}]*overflow:\s*hidden/s, 'background scroll containers freeze behind overlays');
+  assert.match(css, /body\.share-sheet-open\s*\{[^}]*overflow:\s*hidden;[^}]*overscroll-behavior:\s*none/s);
+  assert.match(css, /body\.drawer-open\s*\{[^}]*overflow:\s*hidden;[^}]*overscroll-behavior:\s*none/s);
+  assert.doesNotMatch(css, /body\.drawer-open\s*\{[^}]*touch-action:\s*none/s, 'drawer list itself must stay touch-scrollable');
+  assert.match(css, /\.drawer-backdrop\s*\{[^}]*touch-action:\s*none/s);
 });
 
 test('layout guards: hidden fields stay hidden, the phone drawer is not display-none, and the empty mark keeps its size', () => {
