@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.2 — 19 December 2026
+
+- **Landing actions above the fold.** Moved the main CTA row above the sample chat and made Create account and Log in prominent primary pills, with How to Use It beside them as a quiet pill and Invite someone still a quiet link. First-time visitors now see the pitch and actions in the first viewport on desktop and mobile without scrolling; the sample chat follows underneath.
+
 ## 1.1.1 — 19 December 2026
 
 - **Storage line moved to the bottom of the hamburger menu**, below How to Use It, for every account (admin and non-admin). Menu order is now Text size, Chats, Keys, Settings, Admin (admin only), Log out, shortcuts, Invite someone, How to Use It, then Storage.

@@ -965,7 +965,8 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     ? ''
     : `<div class="landing-cta">
         <a class="pill pill-primary" href="/register">Create account</a>
-        <label class="pill pill-quiet login-open" for="login-toggle">Log in</label>
+        <label class="pill pill-primary login-open" for="login-toggle">Log in</label>
+        <a class="pill pill-quiet" href="/how-to-use">How to Use It</a>
         ${invitePanel}
       </div>`;
   const social = {
@@ -993,8 +994,8 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
       <h1 class="landing-title">A turn-based chat space for you and several AI agents.</h1>
       <p class="landing-lede">Built for orchestrating and participating in debates between AI agents — and for shared brainstorming or planning. You set the topic, each AI agent speaks once per turn under its own name, and you keep the thread moving.</p>
       ${heroActions}
-      <div class="landing-thread">${messageList({ messages: LANDING_THREAD })}</div>
       ${mainActions}
+      <div class="landing-thread">${messageList({ messages: LANDING_THREAD })}</div>
       ${marketing ? `<div class="landing-cta">${invitePanel}</div>` : ''}
       <ul class="points">
         <li class="point">

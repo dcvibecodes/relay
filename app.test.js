@@ -2952,12 +2952,13 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   const ctaAt = landing.text.indexOf('class="landing-cta"');
   const publicAt = landing.text.indexOf('href="/public-chats"');
   const sourceAt = landing.text.indexOf('class="landing-source"');
-  assert.ok(titleAt > 0 && titleAt < threadAt, 'what it is comes first');
-  assert.ok(threadAt < ctaAt, 'the real chat sample comes before sign up / log in');
-  assert.ok(ctaAt < publicAt, 'the public chats link stays below the main action');
+  assert.ok(titleAt > 0 && titleAt < ctaAt, 'what it is comes first');
+  assert.ok(ctaAt < threadAt, 'sign up, log in and How to Use It are prominent above the sample chat');
+  assert.ok(threadAt < publicAt, 'the public chats link stays below the main action');
   assert.ok(publicAt < sourceAt);
   assert.match(landing.text, /class="pill pill-primary" href="\/register">Create account<\/a>/);
-  assert.match(landing.text, /class="pill pill-quiet login-open" for="login-toggle">Log in<\/label>/);
+  assert.match(landing.text, /class="pill pill-primary login-open" for="login-toggle">Log in<\/label>/);
+  assert.match(landing.text, /class="landing-cta"[\s\S]*?<a class="pill pill-quiet" href="\/how-to-use">How to Use It<\/a>/);
   assert.equal((landing.text.match(/href="\/public-chats"/g) || []).length, 1, 'no public chats link competing in the header');
   assert.doesNotMatch(landing.text, new RegExp(`href="/shared/`));
 
