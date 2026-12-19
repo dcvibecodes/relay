@@ -579,6 +579,38 @@ svg {
   height: 15px;
 }
 
+.copy-icon,
+.check-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.check-icon {
+  display: none;
+}
+
+.is-copied .copy-icon {
+  display: none;
+}
+
+.is-copied .check-icon {
+  display: inline-flex;
+  color: var(--ok);
+}
+
+.pill:disabled,
+.menu-item:disabled,
+.msg-delete-btn:disabled,
+.key-delete-btn:disabled {
+  opacity: 0.62;
+  cursor: default;
+}
+
+.pill.is-busy {
+  opacity: 0.72;
+}
+
 .send-icon {
   display: none;
 }

@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.1.11** — Delete confirms say “Confirm”; clicking shows “Deleting…” (plus busy labels on slow submits); every copy button swaps to a green check mark when it says “Copied”.
 - **1.1.10** — Landing invite copy icon swaps to a green check mark with “Copied” feedback for 1.6 seconds after copying.
 - **1.1.9** — Guide agent note spacing matched above/below; free-agent note now links Instinct, Meta Muse, Manus, OpenClaw and Hermes Agent.
 - **1.1.8** — Guide free-agent note date uses US format: December 19, 2026.

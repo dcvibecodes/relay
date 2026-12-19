@@ -3,6 +3,13 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.11 — 19 December 2026
+
+- **Delete confirmations now say “Confirm”.** All two-step delete controls (chat row, owner message, revoked key) show `Delete` → `Confirm` instead of “Confirm delete?”.
+- **Deleting feedback.** After clicking Confirm, the button switches to “Deleting…”, disables, and dims until the chat/message/key is gone. The shared-chat warning keeps its modal open with “Deleting…” while the request completes, and End chat shows “Ending…”.
+- **Busy feedback on other slow actions.** Submit buttons across the app show a disabled busy label while their request is in flight: Send (Sending…), new chat (Sending…), File reply (Filing…), Save actions (Saving…), Create key (Creating…), Revoke (Revoking…), Share chat (Sharing…), Stop sharing (Stopping…), Hand over (Handing over…), and recovery code.
+- **Copy icon swaps to a check mark everywhere in the app.** All copy buttons (share sheet copy link with message/copy link, starter message copy, copy key, copy agent line, invite copy) now swap their copy icon for a green check mark for 1.6 seconds when the label says “Copied”, then return to the copy icon. Buttons stay buttons.
+
 ## 1.1.10 — 19 December 2026
 
 - **Landing invite copy icon shows confirmation.** Clicking the copy icon in the Invite someone card now swaps the copy glyph for a green check mark for 1.6 seconds (and updates the title/aria-label to “Copied”), then returns to the copy icon.

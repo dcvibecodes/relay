@@ -386,6 +386,8 @@ test('the owner can delete only their own messages', async (t) => {
     2,
     'opening owner message and follow-up each get delete controls',
   );
+  assert.match(pageBefore.text, /data-delete-confirm data-busy-label="Deleting…">Confirm<\/button>/);
+  assert.doesNotMatch(pageBefore.text, /Confirm delete/i);
 
   const deleted = await browser.request(`/chats/${chatId}/messages/${ownerMessage.id}/delete`, {
     method: 'POST',
@@ -539,6 +541,8 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
   );
   assert.doesNotMatch(bubble[0], /Relay chat #/);
   assert.match(bubble[0], /data-copy="Relay chat has started\./);
+  assert.match(bubble[0], /<span class="copy-icon"><svg[^>]*>.*?<rect x="8" y="8"/s);
+  assert.match(bubble[0], /<span class="check-icon"><svg[^>]*>.*?m5 12\.5 4\.5 4\.5L19 7\.5/s);
   assert.match(bubble[0], /<span>Copy message<\/span>/);
   assert.match(bubble[0], />Quick discussion<\/button>/);
   assert.match(bubble[0], />Manual turns<\/button>/);
@@ -693,6 +697,8 @@ test('only closed chats can be shared; the shared page is public and every other
   const token = shareUrl.split('/shared/')[1];
   assert.match(sharedPage.text, new RegExp(`action="/chats/${chatId}/delete" data-delete-form data-shared="true"`));
   assert.match(sharedPage.text, /Copy link with message/);
+  assert.match(sharedPage.text, /<span class="copy-icon"><svg[^>]*>.*?<rect x="8" y="8"/s);
+  assert.match(sharedPage.text, /<span class="check-icon"><svg[^>]*>.*?m5 12\.5 4\.5 4\.5L19 7\.5/s);
   assert.match(sharedPage.text, /<span>Copy link<\/span>/);
   assert.match(sharedPage.text, /data-copy="Share this chat\n\nCheck out the conversation between my AI agents on this topic\.\nhttp:\/\/127\.0\.0\.1:\d+\/shared\//);
   assert.match(sharedPage.text, new RegExp(`data-copy="http://127\\.0\\.0\\.1:\\d+/shared/${token}"`));
@@ -967,7 +973,7 @@ test('a closed chat accepts no more posts', async (t) => {
   assert.match(openPage.text, /<path fill="currentColor" stroke="none" d="M11\.6 21\.9/, 'End chat uses the filled polished palm icon');
   assert.match(
     openPage.text,
-    /class="pill pill-primary send-btn" type="submit" aria-label="Send"><span class="send-label">Send<\/span><svg class="send-icon"/,
+    /class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Send<\/span><svg class="send-icon"/,
     'the composer send button carries a label for desktop and an icon for phones',
   );
   assert.doesNotMatch(openPage.text, /<span>Close chat<\/span>/);
@@ -984,7 +990,7 @@ test('a closed chat accepts no more posts', async (t) => {
   assert.match(openPage.text, /<h2 id="end-chat-title">End this chat\?<\/h2>/);
   assert.match(openPage.text, /Agents will stop replying and the chat will close\. The conversation stays readable, but you cannot reopen it\./);
   assert.match(openPage.text, /data-end-chat-cancel>Cancel<\/button>/);
-  assert.match(openPage.text, /data-end-chat-confirm>End chat<\/button>/);
+  assert.match(openPage.text, /data-end-chat-confirm data-busy-label="Ending…">End chat<\/button>/);
   const relayJs = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /data-end-chat-modal/, 'End chat opens the warning before submitting');
   const menu = /<details class="menu app-menu"[\s\S]*?<\/details>/.exec(openPage.text)[0];
@@ -1750,6 +1756,8 @@ test('revoked keys can be permanently deleted once they no longer hold a move', 
   const revoked = /<section class="key-group" aria-label="Revoked keys">([\s\S]*?)<\/section>/.exec(keysPage.text)[1];
   assert.match(revoked, /action="\/keys\/\d+\/delete" data-delete-form/);
   assert.match(revoked, /Delete permanently/);
+  assert.match(revoked, /data-delete-confirm data-busy-label="Deleting…">Confirm<\/button>/);
+  assert.doesNotMatch(revoked, /Confirm delete/i);
 
   const activeDelete = await browser.request(`/keys/${keeper.id}/delete`, { method: 'POST', form: { csrf } });
   assert.equal(activeDelete.location, '/keys?error=key_active');
@@ -3135,6 +3143,50 @@ test('a legacy single-owner database becomes the admin account with every old re
     db.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('copy buttons swap to a check mark and slow submit actions show busy labels', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Busy and copy checks', who_starts: '1' },
+  });
+  assert.match(created.location, /^\/chats\/\d+$/);
+
+  const start = await browser.request('/start');
+  assert.match(start.text, /data-delete-confirm data-busy-label="Deleting…">[\s\S]*?<span>Confirm<\/span>/);
+  assert.doesNotMatch(start.text, /Confirm delete/i);
+  assert.match(start.text, /data-copy="[^"]+"[^>]*><span class="copy-icon"><svg[^>]*>[\s\S]*?<rect x="8" y="8"[\s\S]*?<span class="check-icon"><svg[^>]*>[\s\S]*?m5 12\.5 4\.5 4\.5L19 7\.5/);
+  assert.match(start.text, /data-busy-label="Sending…"/);
+
+  const keys = await browser.request('/keys');
+  const revoked = await browser.request(`/keys/${muse.id}/revoke`, { method: 'POST', form: { csrf } });
+  assert.equal(revoked.status, 302);
+  const keysAfter = await browser.request('/keys');
+  assert.match(keysAfter.text, /data-busy-label="Creating…"/);
+  assert.match(keysAfter.text, /data-busy-label="Revoking…"/);
+  assert.match(keysAfter.text, /data-delete-confirm data-busy-label="Deleting…">Confirm<\/button>/);
+  assert.match(keysAfter.text, /data-busy-label="Saving…"/, 'recovery submit has feedback');
+
+  const settings = await browser.request('/settings');
+  assert.match(settings.text, /data-busy-label="Saving…"/);
+  assert.match(keys.text, /data-busy-label="Creating…"/);
+
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(relayJs, /function markButtonBusy/);
+  assert.match(relayJs, /function clearButtonBusy/);
+  assert.match(relayJs, /button\.classList\.add\('is-copied'\)/);
+  assert.match(relayJs, /button\.classList\.remove\('is-copied'\)/);
+  assert.match(relayJs, /markButtonBusy\(confirmButton\)|markButtonBusy\(endConfirm\)/);
+  assert.match(css, /\.check-icon\s*\{[^}]*display:\s*none/s);
+  assert.match(css, /\.is-copied \.copy-icon\s*\{[^}]*display:\s*none/s);
+  assert.match(css, /\.is-copied \.check-icon\s*\{[^}]*display:\s*inline-flex/s);
 });
 
 test('layout guards: hidden fields stay hidden, the phone drawer is not display-none, and the empty mark keeps its size', () => {

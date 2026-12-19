@@ -582,17 +582,18 @@
 
   function setupCopy() {
     document.querySelectorAll('[data-copy]').forEach(function (button) {
-      var label = button.querySelector('span');
+      var label = button.querySelector('span:not(.copy-icon):not(.check-icon)');
       var original = label ? label.textContent : '';
       var timer = null;
       button.addEventListener('click', function () {
         var value = button.getAttribute('data-copy') || '';
         var done = function () {
-          if (!label) return;
-          label.textContent = 'Copied';
+          if (label) label.textContent = 'Copied';
+          button.classList.add('is-copied');
           if (timer) window.clearTimeout(timer);
           timer = window.setTimeout(function () {
-            label.textContent = original;
+            if (label) label.textContent = original;
+            button.classList.remove('is-copied');
           }, 1600);
         };
         if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -689,11 +690,12 @@
       share.addEventListener('click', function () {
         var text = modal.getAttribute('data-invite-message') || '';
         var done = function () {
-          if (!label) return;
-          label.textContent = 'Copied';
+          if (label) label.textContent = 'Copied';
+          share.classList.add('is-copied');
           if (timer) window.clearTimeout(timer);
           timer = window.setTimeout(function () {
-            label.textContent = original;
+            if (label) label.textContent = original;
+            share.classList.remove('is-copied');
           }, 1600);
         };
         var copyFallback = function () {
@@ -725,15 +727,15 @@
       }
       if (endConfirm) {
         endConfirm.addEventListener('click', function () {
+          if (endModal._submitting) return;
           var form = endModal._relayForm;
-          endModal.hidden = true;
-          endModal._relayForm = null;
-          endModal._relayTrigger = null;
-          document.body.classList.remove('modal-open');
-          if (form) {
-            if (typeof form.requestSubmit === 'function') form.requestSubmit();
-            else form.submit();
-          }
+          if (!form) return;
+          endModal._submitting = true;
+          endConfirm.disabled = true;
+          markButtonBusy(endConfirm);
+          form._relayModalBusyButton = endConfirm;
+          if (typeof form.requestSubmit === 'function') form.requestSubmit();
+          else form.submit();
         });
       }
       endModal.addEventListener('click', function (event) {
@@ -747,10 +749,15 @@
         event.preventDefault();
         endModal._relayForm = form;
         endModal._relayTrigger = trigger;
+        endModal._submitting = false;
         endModal.hidden = false;
         document.body.classList.add('modal-open');
         var confirm = endModal.querySelector('[data-end-chat-confirm]');
-        if (confirm) confirm.focus({ preventScroll: true });
+        if (confirm) {
+          confirm.disabled = false;
+          clearButtonBusy(confirm);
+          confirm.focus({ preventScroll: true });
+        }
       });
     });
 
@@ -765,15 +772,15 @@
       }
       if (confirmButton) {
         confirmButton.addEventListener('click', function () {
+          if (modal._submitting) return;
           var form = modal._relayForm;
-          modal.hidden = true;
-          modal._relayForm = null;
-          modal._relayTrigger = null;
-          document.body.classList.remove('modal-open');
-          if (form) {
-            if (typeof form.requestSubmit === 'function') form.requestSubmit();
-            else form.submit();
-          }
+          if (!form) return;
+          modal._submitting = true;
+          confirmButton.disabled = true;
+          markButtonBusy(confirmButton);
+          form._relayModalBusyButton = confirmButton;
+          if (typeof form.requestSubmit === 'function') form.requestSubmit();
+          else form.submit();
         });
       }
       modal.addEventListener('click', function (event) {
@@ -791,20 +798,35 @@
         if (form.getAttribute('data-shared') === 'true' && modal) {
           modal._relayForm = form;
           modal._relayTrigger = trigger;
+          modal._submitting = false;
           modal.hidden = false;
           document.body.classList.add('modal-open');
           var modalConfirm = modal.querySelector('[data-share-delete-confirm]');
-          if (modalConfirm) modalConfirm.focus({ preventScroll: true });
+          if (modalConfirm) {
+            modalConfirm.disabled = false;
+            clearButtonBusy(modalConfirm);
+            modalConfirm.focus({ preventScroll: true });
+          }
           return;
         }
         trigger.hidden = true;
         confirm.hidden = false;
+        confirm.disabled = false;
+        clearButtonBusy(confirm);
         confirm.focus();
         if (timer) window.clearTimeout(timer);
         timer = window.setTimeout(function () {
           confirm.hidden = true;
+          confirm.disabled = false;
+          clearButtonBusy(confirm);
           trigger.hidden = false;
         }, 4000);
+      });
+      confirm.addEventListener('click', function () {
+        if (timer) {
+          window.clearTimeout(timer);
+          timer = null;
+        }
       });
     });
   }
@@ -1394,6 +1416,27 @@
     }
   }
 
+  function markButtonBusy(button) {
+    if (!button || typeof button.getAttribute !== 'function') return;
+    var label = button.getAttribute('data-busy-label');
+    if (!label || button._relayBusyTarget) return;
+    var target = button.querySelector('span:not(.copy-icon):not(.check-icon)') || button;
+    button._relayBusyTarget = target;
+    button._relayBusyOriginal = target.textContent;
+    target.textContent = label;
+    button.classList.add('is-busy');
+    button.setAttribute('aria-busy', 'true');
+  }
+
+  function clearButtonBusy(button) {
+    if (!button || !button._relayBusyTarget) return;
+    button._relayBusyTarget.textContent = button._relayBusyOriginal;
+    button._relayBusyTarget = null;
+    button._relayBusyOriginal = null;
+    button.classList.remove('is-busy');
+    button.removeAttribute('aria-busy');
+  }
+
   function lockFormForSubmit(form) {
     form._relayDisabledButtons = [];
     var scope = attachmentScope(form);
@@ -1423,8 +1466,18 @@
 
   function restoreFormSubmit(form) {
     form._relaySubmitting = false;
+    if (form._relayBusyButton) {
+      clearButtonBusy(form._relayBusyButton);
+      form._relayBusyButton = null;
+    }
+    if (form._relayModalBusyButton) {
+      clearButtonBusy(form._relayModalBusyButton);
+      form._relayModalBusyButton.disabled = false;
+      form._relayModalBusyButton = null;
+    }
     (form._relayDisabledButtons || []).forEach(function (button) {
       button.disabled = false;
+      clearButtonBusy(button);
     });
     delete form._relayDisabledButtons;
     (form._relayDisabledInputs || []).forEach(function (input) {
@@ -1582,7 +1635,21 @@
       form._relaySubmitting = true;
       var submitter = event.submitter || null;
       shareSheetKeepOpen = Boolean(shareSheetOpen && form.closest('.share-bar'));
+      var busyButton = submitter || form._relayModalBusyButton || null;
+      if (!busyButton) {
+        var candidates = form.querySelectorAll('button[type="submit"][data-busy-label]');
+        for (var i = 0; i < candidates.length; i += 1) {
+          if (!candidates[i].hidden && !candidates[i].disabled) {
+            busyButton = candidates[i];
+            break;
+          }
+        }
+      }
       if (submitter) submitter.disabled = true;
+      if (busyButton) {
+        markButtonBusy(busyButton);
+        form._relayBusyButton = busyButton;
+      }
       submitFormAjax(form, url, submitter);
     });
 

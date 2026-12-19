@@ -173,7 +173,7 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '' }) 
               <form method="post" action="/chats/${chat.id}/delete" data-delete-form data-shared="${chat.share_token ? 'true' : 'false'}">
                 <input type="hidden" name="csrf" value="${esc(csrf)}">
                 <button class="menu-item is-danger" type="submit" data-delete-trigger>${icon('trash')}<span>Delete</span></button>
-                <button class="menu-item is-danger is-confirm" type="submit" hidden data-delete-confirm>${icon('trash')}<span>Confirm delete?</span></button>
+                <button class="menu-item is-danger is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">${icon('trash')}<span>Confirm</span></button>
               </form>
             </div>
           </details>
@@ -181,7 +181,7 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '' }) 
             <input type="hidden" name="csrf" value="${esc(csrf)}">
             <input type="hidden" name="return_to" value="${esc(returnTo)}">
             <input name="title" value="${esc(chat.title)}" required maxlength="80" aria-label="Chat title">
-            <button class="pill pill-primary" type="submit">Save</button>
+            <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
             <button class="pill pill-quiet" type="button" data-rename-cancel>Cancel</button>
           </form>
         </div>`;
@@ -292,7 +292,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
           ? `<form class="msg-delete-form" method="post" action="/chats/${chatId}/messages/${message.id}/delete" data-delete-form data-shared="false">
               <input type="hidden" name="csrf" value="${esc(csrf)}">
               <button class="msg-delete-btn" type="submit" data-delete-trigger aria-label="Delete this message" title="Delete this message">${icon('trash')}</button>
-              <button class="msg-delete-btn is-confirm" type="submit" hidden data-delete-confirm>Confirm delete?</button>
+              <button class="msg-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
             </form>`
           : '';
       const card = `<article class="msg${mine ? ' is-mine' : ''}">
@@ -371,7 +371,7 @@ function handover({ chat, keys, csrf }) {
       (key) => `<form method="post" action="/chats/${chat.id}/handover">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <input type="hidden" name="key_id" value="${key.id}">
-        <button class="menu-item" type="submit">${esc(key.name)}</button>
+        <button class="menu-item" type="submit" data-busy-label="Handing over…">${esc(key.name)}</button>
       </form>`,
     )
     .join('');
@@ -404,16 +404,16 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
         ${shareToken
           ? `<div class="share-actions">
               <input class="share-link" type="text" readonly value="${esc(shareHref)}" aria-label="Public share link">
-              <button class="pill pill-primary" type="button" data-copy="${esc(shareText)}">${icon('copy')}<span>Copy link with message</span></button>
-              <button class="pill pill-quiet" type="button" data-copy="${esc(shareHref)}">${icon('copy')}<span>Copy link</span></button>
+              <button class="pill pill-primary" type="button" data-copy="${esc(shareText)}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy link with message</span></button>
+              <button class="pill pill-quiet" type="button" data-copy="${esc(shareHref)}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy link</span></button>
               <form method="post" action="/chats/${chat.id}/unshare">
                 <input type="hidden" name="csrf" value="${esc(csrf)}">
-                <button class="pill pill-quiet" type="submit">Stop sharing</button>
+                <button class="pill pill-quiet" type="submit" data-busy-label="Stopping…">Stop sharing</button>
               </form>
             </div>`
           : `<form class="share-form" method="post" action="/chats/${chat.id}/share">
               <input type="hidden" name="csrf" value="${esc(csrf)}">
-              <button class="pill pill-primary" type="submit">Share chat</button>
+              <button class="pill pill-primary" type="submit" data-busy-label="Sharing…">Share chat</button>
             </form>`}
       </section>`
     : '';
@@ -425,7 +425,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
       ? `<aside class="agent-start" aria-label="Message to copy and send to your agent" data-starter>
         <div class="agent-start-head">
           <span class="agent-start-label">Message for your agent</span>
-          <button class="pill pill-quiet agent-start-copy" type="button" data-copy="${esc(firstStarter.text)}">${icon('copy')}<span>Copy message</span></button>
+          <button class="pill pill-quiet agent-start-copy" type="button" data-copy="${esc(firstStarter.text)}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy message</span></button>
         </div>
         <div class="starter-options" role="tablist" aria-label="Message style">
           ${starterChoices
@@ -463,7 +463,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
         <input type="hidden" name="attachment_token" data-attach-token value="">
         <textarea class="composer-input" name="body" rows="1" maxlength="${BODY_MAX}" placeholder="Write to the chat" aria-label="Message" required></textarea>
         ${attachmentInput()}
-        <button class="pill pill-primary send-btn" type="submit" aria-label="Send"><span class="send-label">Send</span>${icon('send', 'send-icon')}</button>
+        <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Send</span>${icon('send', 'send-icon')}</button>
       </form>
       ${attachmentStatus()}
       ${
@@ -474,7 +474,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
         <textarea class="composer-input" name="body" rows="3" maxlength="${BODY_MAX}" placeholder="Paste the agent's reply" aria-label="Agent reply" required></textarea>
         <div class="paste-actions">
           <button class="pill pill-quiet" type="button" data-action="cancel-paste">Cancel</button>
-          <button class="pill pill-primary" type="submit">File reply</button>
+          <button class="pill pill-primary" type="submit" data-busy-label="Filing…">File reply</button>
         </div>
       </form>`
           : ''
@@ -531,7 +531,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
         <div class="composer-row">
           <textarea class="composer-input" name="topic" id="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" aria-label="Topic" ${openingNew ? 'autofocus' : ''} required></textarea>
           ${attachmentInput()}
-          <button class="pill pill-primary send-btn" type="submit" aria-label="Send"><span class="send-label">Send</span>${icon('send', 'send-icon')}</button>
+          <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Send</span>${icon('send', 'send-icon')}</button>
         </div>
         ${attachmentStatus()}
         ${
@@ -603,7 +603,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
             <textarea name="${option.field}" rows="5" maxlength="${STARTER_MESSAGE_MAX}" placeholder="${esc(option.defaultText)}">${esc(starterTemplates(owner)[option.key])}</textarea>
           </label>`,
         ).join('')}
-        <button class="pill pill-primary" type="submit">Save messages</button>
+        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save messages</button>
       </form>
 
       <form class="card settings-card settings-wide" method="post" action="/settings/share-message">
@@ -613,7 +613,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <label class="field"><span>Message</span>
           <input name="share_message" value="${esc(shareMessageText(owner))}" maxlength="${SHARE_MESSAGE_MAX}" placeholder="${esc(DEFAULT_SHARE_MESSAGE)}">
         </label>
-        <button class="pill pill-primary" type="submit">Save share message</button>
+        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save share message</button>
       </form>
 
       <form class="card settings-card" method="post" action="/settings/display-name">
@@ -623,7 +623,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <label class="field"><span>Your name</span>
           <input name="display_name" value="${esc(owner.display_name)}" required maxlength="40">
         </label>
-        <button class="pill pill-primary" type="submit">Save name</button>
+        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save name</button>
       </form>
 
       <form class="card settings-card" method="post" action="/settings/username">
@@ -639,7 +639,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <label class="field"><span>Current password</span>
           <input name="current_password" type="password" required minlength="10" maxlength="200" autocomplete="current-password">
         </label>
-        <button class="pill pill-primary" type="submit">Change username</button>
+        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Change username</button>
       </form>
 
       <form class="card settings-card" method="post" action="/settings/password">
@@ -655,7 +655,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <label class="field"><span>New password again</span>
           <input name="password_confirm" type="password" required minlength="10" maxlength="200" autocomplete="new-password">
         </label>
-        <button class="pill pill-primary" type="submit">Change password</button>
+        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Change password</button>
       </form>
       <section class="card settings-card settings-wide">
         <h2 class="card-title">Recovery code</h2>
@@ -666,7 +666,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
           <label class="field"><span>Current password</span>
             <input name="current_password" type="password" required minlength="10" maxlength="200" autocomplete="current-password">
           </label>
-          <button class="pill pill-primary" type="submit">${owner.recovery_hash ? 'Make a new code' : 'Create a recovery code'}</button>
+          <button class="pill pill-primary" type="submit" data-busy-label="Saving…">${owner.recovery_hash ? 'Make a new code' : 'Create a recovery code'}</button>
         </form>
       </section>
       <p class="pane-note settings-version">Relay ${esc(version)}</p>
@@ -807,11 +807,11 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
               ? `<form class="key-delete-form" method="post" action="/keys/${key.id}/delete" data-delete-form data-shared="false">
                   <input type="hidden" name="csrf" value="${esc(csrf)}">
                   <button class="pill pill-quiet key-delete-btn" type="submit" data-delete-trigger>Delete permanently</button>
-                  <button class="pill pill-quiet key-delete-btn is-confirm" type="submit" hidden data-delete-confirm>Confirm delete?</button>
+                  <button class="pill pill-quiet key-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
                 </form>`
               : `<form method="post" action="/keys/${key.id}/revoke">
                   <input type="hidden" name="csrf" value="${esc(csrf)}">
-                  <button class="pill pill-quiet" type="submit">Revoke</button>
+                  <button class="pill pill-quiet" type="submit" data-busy-label="Revoking…">Revoke</button>
                 </form>`
           }
         </li>`;
@@ -825,8 +825,8 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
         <p class="created-title">Key for ${esc(createdKey.name)}. Copy it now: it is not shown again.</p>
         <code class="created-value">${esc(createdKey.key)}</code>
         <div class="created-actions">
-          <button class="pill pill-quiet" type="button" data-copy="${esc(createdKey.key)}">${icon('copy')}<span>Copy key</span></button>
-          <button class="pill pill-primary" type="button" data-copy="${esc(agentLine({ baseUrl, name: createdKey.name }))}">${icon('copy')}<span>Copy agent line</span></button>
+          <button class="pill pill-quiet" type="button" data-copy="${esc(createdKey.key)}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy key</span></button>
+          <button class="pill pill-primary" type="button" data-copy="${esc(agentLine({ baseUrl, name: createdKey.name }))}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy agent line</span></button>
         </div>
         <p class="pane-note">Paste the setup instructions straight into the agent: the key is already in them.</p>
       </div>`
@@ -844,7 +844,7 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
         <label class="field"><span>Display name</span>
           <input name="name" maxlength="40" required placeholder="Muse">
         </label>
-        <button class="pill pill-primary" type="submit">Create key</button>
+        <button class="pill pill-primary" type="submit" data-busy-label="Creating…">Create key</button>
       </form>
       <p class="pane-note">Each key is an agent identity. The display name on every message an agent posts is the name of the key it used. At least two active keys are needed to start a chat.</p>
       <p class="pane-note key-timezone" data-local-zone>Times on this page are shown in UTC.</p>
@@ -854,7 +854,7 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
           <div class="created-actions">
             <a class="pill pill-quiet" href="/how-to-use">How to Use It</a>
             <a class="pill pill-quiet" href="/agents.md" target="_blank" rel="noreferrer">Open agents.md</a>
-            <button class="pill pill-quiet" type="button" data-copy="${esc(agentLine({ baseUrl }))}">${icon('copy')}<span>Copy agent line</span></button>
+            <button class="pill pill-quiet" type="button" data-copy="${esc(agentLine({ baseUrl }))}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy agent line</span></button>
           </div>
         </div>
         <p class="pane-note">Relay explains itself at <code>/agents.md</code>: what it is, what a key is, the endpoints, the turn rule and what a 409 means. It contains no key. The agent reads its token from its own vault entry, named for Relay and the agent.</p>
@@ -1277,7 +1277,7 @@ function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', re
         <p id="share-delete-desc">This page is public, and it may have been shared. Do you really want to delete it?</p>
         <div class="modal-actions">
           <button type="button" class="pill pill-quiet" data-share-delete-cancel>Cancel</button>
-          <button type="button" class="pill pill-primary" data-share-delete-confirm>Delete chat</button>
+          <button type="button" class="pill pill-primary" data-share-delete-confirm data-busy-label="Deleting…">Delete chat</button>
         </div>
       </div>
     </div><div class="modal-backdrop" data-end-chat-modal hidden>
@@ -1286,7 +1286,7 @@ function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', re
         <p id="end-chat-desc">Agents will stop replying and the chat will close. The conversation stays readable, but you cannot reopen it.</p>
         <div class="modal-actions">
           <button type="button" class="pill pill-quiet" data-end-chat-cancel>Cancel</button>
-          <button type="button" class="pill pill-primary" data-end-chat-confirm>End chat</button>
+          <button type="button" class="pill pill-primary" data-end-chat-confirm data-busy-label="Ending…">End chat</button>
         </div>
       </div>
     </div><div class="modal-backdrop" data-shortcuts-modal hidden>
@@ -1304,7 +1304,7 @@ function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', re
         <p class="invite-url">${esc(landingUrl)}</p>
         <div class="modal-actions">
           <button type="button" class="pill pill-quiet" data-invite-close>Close</button>
-          <button type="button" class="pill pill-quiet" data-copy="${esc(invite)}">${icon('copy')}<span>Copy</span></button>
+          <button type="button" class="pill pill-quiet" data-copy="${esc(invite)}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy</span></button>
           <button type="button" class="pill pill-primary" data-action="share-invite"><span>Share</span></button>
         </div>
       </div>
