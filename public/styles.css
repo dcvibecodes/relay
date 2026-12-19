@@ -4544,6 +4544,37 @@ html[data-platform="mac"] .shortcut-key-other {
   text-align: right;
 }
 
+.traffic-exclusions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.traffic-exclusions .field textarea {
+  min-height: 58px;
+}
+
+.traffic-exclusions .pane-note {
+  margin: 0;
+}
+
+.traffic-clear-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.traffic-exclusions .pill {
+  align-self: flex-start;
+}
+
 @media (max-width: 720px) {
   .to-top {
     right: 16px;

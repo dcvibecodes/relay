@@ -108,11 +108,15 @@ unless explicitly asked.
   and hides the pending panel; sending attaches the staged token to the real message.
 - **Traffic is aggregate only.** Read `docs/traffic-design-note.md` before changing
   counting. No raw IP/hash/cookie/UA/third-party analytics; one `traffic_daily` row per
-  UTC day, bucket (`public`/`app`/`marketing`), normalised Referer host (`direct`,
-  `other`, cap 50 external sources/day/bucket) and country (`unknown` if no optional
-  `RELAY_GEOIP_CSV`). Count final 200 GET HTML pages only, after `express.static`;
-  never block responses and keep the Admin Traffic card copy honest (views not people,
-  region limits, Direct is a floor).
+  UTC day, bucket (`public`/`app`/`marketing`) and normalised Referer host (`direct`,
+  `other`, cap 50 external sources/day/bucket). Regions were removed in 1.3.3 after
+  live data was Unknown everywhere (no `geoip.js`/column/UI). Count final 200 GET HTML
+  pages only, after `express.static`; never block responses and keep the Admin Traffic
+  card copy honest (views not people, Direct is a floor). Admin traffic exclusions are
+  stored in `app_meta` (`traffic_excluded_ips`), matched in memory with
+  `traffic-filter.js` (IPv4 exact/wildcard/CIDR + exact IPv6); excluded IPs skip future
+  counts. Past totals are not linked to IPs, so the form's clear-history checkbox is the
+  only way to remove old views and defaults checked when history exists.
 - **Scroll controls.** `public/to-top.js` is loaded only on How to Use It, Public Chats
   and shared chat pages (`toTopScript: true`) for the `.to-top` button; auth pages and
   landing never load it. Chat threads have a hidden-until-needed `[data-jump-latest]`

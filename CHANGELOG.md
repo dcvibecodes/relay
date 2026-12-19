@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.3.3 — 19 December 2026
+
+- **Removed traffic regions.** Live data showed region as Unknown for every view because no GeoIP database was present, so the Regions table, `geoip.js`, `RELAY_GEOIP_CSV`, and the `region` column were removed. Existing `traffic_daily` rows migrate by summing counts per day/bucket/source. Page views, Public/After login/Marketing split and Sources remain; honesty copy updated.
+- **Admin IP exclusions for traffic.** New Admin Traffic form stores excluded IP patterns in `app_meta` (`traffic_excluded_ips`): exact IPv4, wildcard IPv4 like `123.123.*.*`, IPv4 CIDR ranges, and exact IPv6 (newlines/commas/comments allowed). Matching requests skip counting from then on. Because past totals were never linked to an IP, the form also has “Also clear existing traffic history” (checked by default when history exists) so saving an exclusion can remove the existing views immediately. Invalid patterns show a clear error and leave the stored rules untouched. New `traffic-filter.js` + tests.
+
 ## 1.3.2 — 19 December 2026
 
 - **Pending attachment is now a distinct bottom-pinned panel, not a chat bubble.** `pendingAttachmentArea()` renders an `<aside class="pending-upload">` with a dashed border and “Pending attachment” heading inside `.thread`; `.thread` is a flex column and the panel uses `margin-top: auto`, so after upload it sits glued to the bottom above the composer instead of right under the last message. Open chats temporarily use 16px bottom padding and leave space beside the End chat hand while pending; the composer still never moves.

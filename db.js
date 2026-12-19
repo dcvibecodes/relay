@@ -131,9 +131,8 @@ CREATE TABLE IF NOT EXISTS traffic_daily (
   day    TEXT NOT NULL,
   bucket TEXT NOT NULL,
   source TEXT NOT NULL,
-  region TEXT NOT NULL,
   count  INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (day, bucket, source, region)
+  PRIMARY KEY (day, bucket, source)
 );
 `;
 
@@ -248,6 +247,36 @@ function migrateColumns(db) {
   }
 }
 
+function migrateTrafficTable(db) {
+  const exists = db.prepare("SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'traffic_daily'").get();
+  if (!exists) return;
+  const cols = new Set(db.prepare('PRAGMA table_info(traffic_daily)').all().map((row) => row.name));
+  if (!cols.has('region')) return;
+  db.pragma('foreign_keys = OFF');
+  db.exec('BEGIN');
+  try {
+    db.exec(`
+      CREATE TABLE traffic_daily_new (
+        day    TEXT NOT NULL,
+        bucket TEXT NOT NULL,
+        source TEXT NOT NULL,
+        count  INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, bucket, source)
+      );
+      INSERT INTO traffic_daily_new (day, bucket, source, count)
+      SELECT day, bucket, source, SUM(count) FROM traffic_daily GROUP BY day, bucket, source;
+      DROP TABLE traffic_daily;
+      ALTER TABLE traffic_daily_new RENAME TO traffic_daily;
+    `);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  } finally {
+    db.pragma('foreign_keys = ON');
+  }
+}
+
 function openDatabase(file) {
   if (file !== ':memory:') {
     fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
@@ -258,6 +287,7 @@ function openDatabase(file) {
   db.exec(TABLES);
   migrateOwnerTable(db);
   migrateColumns(db);
+  migrateTrafficTable(db);
   db.exec(INDEXES);
   db.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS messages_client_token ON messages(chat_id, client_token) WHERE client_token IS NOT NULL',

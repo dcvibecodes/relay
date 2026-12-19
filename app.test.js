@@ -3667,15 +3667,8 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
   assert.doesNotMatch(relayJs, /postNotificationState\(\{ enabled: false \}\)/, 'failed enables and per-device disabling never clear account-wide state without an endpoint');
 });
 
-test('traffic counts aggregate public and after-login views by region and source without storing IPs', async (t) => {
-  const fs = require('node:fs');
-  const os = require('node:os');
-  const path = require('node:path');
-  const geoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-geo-'));
-  const geoFile = path.join(geoDir, 'geoip.csv');
-  fs.writeFileSync(geoFile, '127.0.0.0/8,US\n');
-  t.after(() => fs.rmSync(geoDir, { recursive: true, force: true }));
-  const { base, db } = await startAppWith(t, { geoipFile: geoFile });
+test('traffic counts aggregate public and after-login views by source without regions or stored IPs', async (t) => {
+  const { base, db } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const visitor = client(base);
   const browserUa = { 'user-agent': 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/125 Safari/537.36' };
@@ -3686,13 +3679,14 @@ test('traffic counts aggregate public and after-login views by region and source
   await visitor.request('/', { headers: { 'user-agent': 'Googlebot/2.1 (+http://www.google.com/bot.html)' } });
   await visitor.request('/styles.css', { headers: browserUa });
 
-  const rows = db.prepare('SELECT day, bucket, source, region, count FROM traffic_daily').all();
-  const find = (bucket, source, region) =>
-    rows.find((row) => row.bucket === bucket && row.source === source && row.region === region);
-  assert.equal(find('public', 'example.com', 'US').count, 1);
-  assert.equal(find('public', 'news.example.org', 'US').count, 1);
-  assert.equal(find('public', 'direct', 'US').count, 2, 'signed-out setup GET + direct landing view');
-  assert.equal(find('app', 'direct', 'US').count, 1, 'the /start view after setup');
+  const columns = db.prepare('PRAGMA table_info(traffic_daily)').all().map((row) => row.name);
+  assert.deepEqual(columns, ['day', 'bucket', 'source', 'count'], 'traffic table has no region column');
+  const rows = db.prepare('SELECT day, bucket, source, count FROM traffic_daily').all();
+  const find = (bucket, source) => rows.find((row) => row.bucket === bucket && row.source === source);
+  assert.equal(find('public', 'example.com').count, 1);
+  assert.equal(find('public', 'news.example.org').count, 1);
+  assert.equal(find('public', 'direct').count, 2, 'signed-out setup GET + direct landing view');
+  assert.equal(find('app', 'direct').count, 1, 'the /start view after setup');
   assert.equal(rows.some((row) => /query|secret|google/i.test(row.source)), false);
   assert.equal(rows.some((row) => row.source === 'styles.css'), false);
 
@@ -3703,14 +3697,16 @@ test('traffic counts aggregate public and after-login views by region and source
   assert.match(admin.text, /Today/);
   assert.match(admin.text, /Last 7 days/);
   assert.match(admin.text, /Last 30 days/);
-  assert.match(admin.text, /Regions \(last 30 days\)/);
+  assert.doesNotMatch(admin.text, /Regions|Region<|>Unknown</, 'region is removed from the admin card');
   assert.match(admin.text, /Sources \(last 30 days\)/);
-  assert.match(admin.text, /<th scope="row">US<\/th>/);
   assert.match(admin.text, /<th scope="row">example\.com<\/th>/);
   assert.match(admin.text, /<th scope="row">news\.example\.org<\/th>/);
   assert.match(admin.text, /Counts are page views, not people/);
   assert.match(admin.text, /Direct means no referrer/);
+  assert.match(admin.text, /No IP address is stored with traffic/);
   assert.match(admin.text, /Covered: \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2}/);
+  assert.match(admin.text, /class="traffic-exclusions" method="post" action="\/admin\/traffic\/exclusions"/);
+  assert.match(admin.text, /name="clear_history" value="1" checked/);
   assert.ok(admin.text.indexOf('class="card traffic-card"') < admin.text.indexOf('admin-user-list'), 'Traffic card sits above accounts');
 
   // A spammy referrer cannot grow the source list without limit.
@@ -3726,16 +3722,51 @@ test('traffic counts aggregate public and after-login views by region and source
   assert.doesNotMatch(JSON.stringify(rows), /127\\\.0\\\.0\\\.1/);
 });
 
-test('traffic counting still works with no region database and shows Unknown', async (t) => {
-  const { base, db } = await startAppWith(t);
-  const { browser } = await signedIn(base, t);
+test('traffic IP exclusions skip matching views and can clear existing history', async (t) => {
+  const { base, db } = await startAppWith(t, { trustProxy: true });
+  const { browser, csrf } = await signedIn(base, t);
   const visitor = client(base);
-  await visitor.request('/', { headers: { 'user-agent': 'Mozilla/5.0 Chrome/125' } });
-  const row = db.prepare("SELECT region, count FROM traffic_daily WHERE day = ? AND bucket = 'public' AND source = 'direct'").get(new Date().toISOString().slice(0, 10));
-  assert.ok(row && row.count >= 1);
-  assert.equal(row.region, 'UNKNOWN');
-  const admin = await browser.request('/admin');
-  assert.match(admin.text, /<th scope="row">Unknown<\/th>/);
+  const browserUa = { 'user-agent': 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/125 Safari/537.36' };
+
+  await visitor.request('/', { headers: { ...browserUa, 'x-forwarded-for': '123.123.5.6' } });
+  await visitor.request('/', { headers: { ...browserUa, 'x-forwarded-for': '198.51.100.7' } });
+  assert.ok(db.prepare('SELECT COUNT(*) AS n FROM traffic_daily').get().n > 0);
+
+  const saved = await browser.request('/admin/traffic/exclusions', {
+    method: 'POST',
+    form: { csrf, exclusions: '123.123.*.*\n127.0.*.*', clear_history: '1' },
+  });
+  assert.equal(saved.location, '/admin?notice=traffic_saved_cleared');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM traffic_daily').get().n, 0, 'existing history was cleared');
+  const stored = JSON.parse(db.prepare("SELECT value FROM app_meta WHERE key = 'traffic_excluded_ips'").get().value);
+  assert.deepEqual(stored.map((rule) => rule.text), ['123.123.*.*', '127.0.*.*']);
+
+  const admin = await browser.request('/admin?notice=traffic_saved_cleared');
+  assert.match(admin.text, /Traffic IP exclusions saved and existing traffic history cleared\./);
+  assert.match(admin.text, /123\.123\.\*\.\*/);
+  assert.match(admin.text, /127\.0\.\*\.\*/);
+  assert.match(admin.text, /name="clear_history" value="1">/, 'checkbox starts unchecked once there is no history');
+
+  await visitor.request('/', { headers: { ...browserUa, 'x-forwarded-for': '123.123.99.2' } });
+  await visitor.request('/', { headers: { ...browserUa, 'x-forwarded-for': '127.0.0.1' } });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM traffic_daily').get().n, 0, 'excluded IPs are not counted');
+
+  await visitor.request('/', { headers: { ...browserUa, 'x-forwarded-for': '198.51.100.7' } });
+  const counted = db.prepare("SELECT count FROM traffic_daily WHERE bucket = 'public' AND source = 'direct'").get();
+  assert.ok(counted && counted.count === 1, 'non-excluded IP is counted');
+
+  const bad = await browser.request('/admin/traffic/exclusions', {
+    method: 'POST',
+    form: { csrf, exclusions: 'not-an-ip' },
+  });
+  assert.equal(bad.location, '/admin?error=bad_traffic_exclusion');
+  const badPage = await browser.request('/admin?error=bad_traffic_exclusion');
+  assert.match(badPage.text, /Those IP exclusions were not valid/);
+  assert.deepEqual(
+    JSON.parse(db.prepare("SELECT value FROM app_meta WHERE key = 'traffic_excluded_ips'").get().value).map((rule) => rule.text),
+    ['123.123.*.*', '127.0.*.*'],
+    'invalid save kept the previous rules',
+  );
 });
 
 test('layout guards: hidden fields stay hidden, the phone drawer is not display-none, and the empty mark keeps its size', () => {

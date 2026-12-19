@@ -1467,12 +1467,9 @@ function trafficSummary(rows = [], now = new Date()) {
     }
     return { ...window, counts, total: counts.public + counts.app + counts.marketing };
   });
-  const regionMap = new Map();
   const sourceMap = new Map();
   for (const row of list) {
     const count = Number(row.count || 0);
-    const region = String(row.region || 'UNKNOWN').toUpperCase();
-    regionMap.set(region, (regionMap.get(region) || 0) + count);
     const source = String(row.source || 'direct');
     sourceMap.set(source, (sourceMap.get(source) || 0) + count);
   }
@@ -1483,7 +1480,6 @@ function trafficSummary(rows = [], now = new Date()) {
     range: days.length ? { from: days[0], to: days[days.length - 1] } : null,
     windows,
     buckets: buckets.map((key) => ({ key, label: labels[key] })),
-    regions: [...regionMap.entries()].sort(byCount).map(([name, count]) => ({ name: name === 'UNKNOWN' ? 'Unknown' : name, count })),
     sources: [...sourceMap.entries()]
       .sort(byCount)
       .map(([name, count]) => ({
@@ -1493,8 +1489,21 @@ function trafficSummary(rows = [], now = new Date()) {
   };
 }
 
-function adminPane({ users = [], csrf = '', storage = null, trafficRows = [] }) {
+function adminPane({
+  users = [],
+  csrf = '',
+  storage = null,
+  trafficRows = [],
+  trafficExclusions = [],
+  notice = '',
+  error = '',
+}) {
   const traffic = trafficSummary(trafficRows);
+  const banner = notice
+    ? `<p class="banner" role="status">${esc(notice)}</p>`
+    : error
+      ? `<p class="form-error" role="alert">${esc(error)}</p>`
+      : '';
   const rows = users
     .map(
       (user) => `<li class="card admin-user-row">
@@ -1517,9 +1526,6 @@ function adminPane({ users = [], csrf = '', storage = null, trafficRows = [] }) 
         `<tr><th scope="row">${esc(window.label)}</th><td>${window.counts.public}</td><td>${window.counts.app}</td><td>${window.counts.marketing}</td><td>${window.total}</td></tr>`,
     )
     .join('');
-  const regionRows = traffic.regions.length
-    ? traffic.regions.map((row) => `<tr><th scope="row">${esc(row.name)}</th><td>${row.count}</td></tr>`).join('')
-    : '<tr><td colspan="2">No regions recorded yet.</td></tr>';
   const sourceRows = traffic.sources.length
     ? traffic.sources.map((row) => `<tr><th scope="row">${esc(row.name)}</th><td>${row.count}</td></tr>`).join('')
     : '<tr><td colspan="2">No sources recorded yet.</td></tr>';
@@ -1540,13 +1546,6 @@ function adminPane({ users = [], csrf = '', storage = null, trafficRows = [] }) 
             </table>
           </div>
           <div class="traffic-block">
-            <h3>Regions (last 30 days)</h3>
-            <table class="traffic-table">
-              <thead><tr><th scope="col">Region</th><th scope="col">Views</th></tr></thead>
-              <tbody>${regionRows}</tbody>
-            </table>
-          </div>
-          <div class="traffic-block">
             <h3>Sources (last 30 days)</h3>
             <table class="traffic-table">
               <thead><tr><th scope="col">Website</th><th scope="col">Views</th></tr></thead>
@@ -1554,11 +1553,21 @@ function adminPane({ users = [], csrf = '', storage = null, trafficRows = [] }) 
             </table>
           </div>
         </div>
-        <p class="pane-note">Counts are page views, not people; a refresh is another view. Region is the country estimated from the IP address and can be wrong with VPNs, mobile carriers or shared network egress. Direct means no referrer (typed URLs, bookmarks, in-app opens and most search engines), so it is a floor, not a headcount. Bots are skipped only when their user agent says so.</p>
+        <form class="traffic-exclusions" method="post" action="/admin/traffic/exclusions">
+          <input type="hidden" name="csrf" value="${esc(csrf)}">
+          <label class="field" for="traffic-exclusions"><span>Excluded IP addresses</span>
+            <textarea id="traffic-exclusions" name="exclusions" rows="2" placeholder="123.123.*.*">${esc(trafficExclusions.join('\n'))}</textarea>
+          </label>
+          <p class="pane-note">Skip views from these addresses. Use exact IPs, wildcard IPv4 patterns like <code>123.123.*.*</code>, CIDR ranges, or exact IPv6 addresses, separated by new lines or commas.</p>
+          <label class="traffic-clear-choice"><input type="checkbox" name="clear_history" value="1"${traffic.hasRows ? ' checked' : ''}> Also clear existing traffic history (past totals are not linked to an IP)</label>
+          <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save exclusions</button>
+        </form>
+        <p class="pane-note">Counts are page views, not people; a refresh is another view. Direct means no referrer (typed URLs, bookmarks, in-app opens and most search engines), so it is a floor, not a headcount. Bots are skipped only when their user agent says so. No IP address is stored with traffic.</p>
       </section>`;
   return `<main class="main">
     ${threadHead({ title: 'Admin', csrf, back: 'always', storage })}
     <div class="pane-scroll">
+      ${banner}
       ${trafficCard}
       <p class="pane-note">Accounts and usage. Message content is never shown here.</p>
       <ul class="key-list admin-user-list" aria-label="Registered users">${rows}</ul>

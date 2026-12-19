@@ -194,9 +194,9 @@ function createStore(db) {
     setOwnerNotificationsEnabled: db.prepare('UPDATE owner SET notifications_enabled = ? WHERE id = ?'),
 
     recordTrafficRow: db.prepare(`
-      INSERT INTO traffic_daily (day, bucket, source, region, count)
-      VALUES (?, ?, ?, ?, 1)
-      ON CONFLICT(day, bucket, source, region) DO UPDATE SET count = count + 1`),
+      INSERT INTO traffic_daily (day, bucket, source, count)
+      VALUES (?, ?, ?, 1)
+      ON CONFLICT(day, bucket, source) DO UPDATE SET count = count + 1`),
     trafficSourceExists: db.prepare(
       'SELECT 1 AS found FROM traffic_daily WHERE day = ? AND bucket = ? AND source = ? LIMIT 1',
     ),
@@ -204,9 +204,10 @@ function createStore(db) {
       "SELECT COUNT(DISTINCT source) AS n FROM traffic_daily WHERE day = ? AND bucket = ? AND source NOT IN ('direct', 'other')",
     ),
     listTrafficRows: db.prepare(
-      'SELECT day, bucket, source, region, count FROM traffic_daily WHERE day >= ? ORDER BY day ASC, bucket ASC, source ASC, region ASC',
+      'SELECT day, bucket, source, count FROM traffic_daily WHERE day >= ? ORDER BY day ASC, bucket ASC, source ASC',
     ),
     pruneTraffic: db.prepare('DELETE FROM traffic_daily WHERE day < ?'),
+    clearTraffic: db.prepare('DELETE FROM traffic_daily'),
   };
   let prunedTrafficDay = '';
 
@@ -374,16 +375,15 @@ function createStore(db) {
     setOwnerNotificationsEnabled: (ownerId, enabled) =>
       q.setOwnerNotificationsEnabled.run(enabled ? 1 : 0, ownerId).changes > 0,
 
-    recordTraffic: ({ day, bucket, source, region }) => {
+    recordTraffic: ({ day, bucket, source }) => {
       const cleanDay = String(day || '').slice(0, 10);
       const cleanBucket = String(bucket || 'public');
-      const cleanRegion = String(region || 'unknown').toUpperCase().slice(0, 10) || 'UNKNOWN';
       let cleanSource = String(source || 'direct').toLowerCase().slice(0, 120) || 'direct';
       if (cleanSource !== 'direct' && cleanSource !== 'other') {
         const exists = q.trafficSourceExists.get(cleanDay, cleanBucket, cleanSource);
         if (!exists && q.trafficSourceCount.get(cleanDay, cleanBucket).n >= 50) cleanSource = 'other';
       }
-      q.recordTrafficRow.run(cleanDay, cleanBucket, cleanSource, cleanRegion);
+      q.recordTrafficRow.run(cleanDay, cleanBucket, cleanSource);
       if (prunedTrafficDay !== cleanDay) {
         prunedTrafficDay = cleanDay;
         try {
@@ -398,6 +398,7 @@ function createStore(db) {
       }
     },
     listTrafficRows: (sinceDay) => q.listTrafficRows.all(String(sinceDay || '0000-00-00')),
+    clearTraffic: () => q.clearTraffic.run(),
   };
 }
 

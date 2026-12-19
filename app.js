@@ -32,7 +32,7 @@ const {
 } = require('./attachments');
 const { optimizeUploadedFile } = require('./compression');
 const { getVapidKeys, sendPush, fromB64u, isAllowedPushEndpoint } = require('./push');
-const { createGeoIp } = require('./geoip');
+const { parseTrafficExclusions, isExcludedIp } = require('./traffic-filter');
 
 const SESSION_COOKIE = 'relay_session';
 const TITLE_MAX = 80;
@@ -137,12 +137,15 @@ function createApp(options = {}) {
   );
   fs.mkdirSync(uploadsDir, { recursive: true });
 
-  const geoFile =
-    options.geoipFile ??
-    process.env.RELAY_GEOIP_CSV ??
-    (dbPath === ':memory:' ? '' : path.join(path.dirname(path.resolve(dbPath)), 'geoip.csv'));
-  const geoip = createGeoIp(geoFile);
   let trafficErrorLogged = false;
+  let trafficExclusions = [];
+  try {
+    const stored = store.getMeta('traffic_excluded_ips');
+    const parsed = stored ? JSON.parse(stored) : [];
+    if (Array.isArray(parsed)) trafficExclusions = parsed;
+  } catch {
+    trafficExclusions = [];
+  }
   const pushFetch = options.fetch || fetch;
   const pendingPush = new Set();
 
@@ -538,14 +541,13 @@ function createApp(options = {}) {
 
   app.use((req, res, next) => {
     const bucket = trafficBucket(req);
-    if (!bucket || isBotTraffic(req)) return next();
+    if (!bucket || isBotTraffic(req) || isExcludedIp(req.ip, trafficExclusions)) return next();
     const source = trafficSource(req);
-    const region = geoip.lookup(req.ip) || 'unknown';
     const day = new Date().toISOString().slice(0, 10);
     res.on('finish', () => {
       if (res.statusCode !== 200) return;
       try {
-        store.recordTraffic({ day, bucket, source, region });
+        store.recordTraffic({ day, bucket, source });
       } catch (error) {
         if (!trafficErrorLogged) {
           trafficErrorLogged = true;
@@ -1648,9 +1650,33 @@ function createApp(options = {}) {
           trafficRows: store.listTrafficRows(
             new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
           ),
+          trafficExclusions: trafficExclusions.map((rule) => rule.text || '').filter(Boolean),
+          notice: noticeFor(req.query.notice),
+          error: noticeFor(req.query.error),
         }),
       }),
     );
+  });
+
+  app.post('/admin/traffic/exclusions', requireOwner, checkCsrf, (req, res) => {
+    if (!req.owner.is_admin) {
+      return res.status(403).send(
+        errorPage({
+          status: '403',
+          title: 'Forbidden',
+          message: 'That page is only for the admin account.',
+          backHref: '/start',
+          backLabel: 'Back to chats',
+        }),
+      );
+    }
+    const parsed = parseTrafficExclusions(req.body.exclusions || '');
+    if (parsed.invalid.length > 0) return res.redirect('/admin?error=bad_traffic_exclusion');
+    trafficExclusions = parsed.rules;
+    store.setMeta('traffic_excluded_ips', JSON.stringify(trafficExclusions));
+    const clearHistory = String(req.body.clear_history || '') === '1';
+    if (clearHistory) store.clearTraffic();
+    res.redirect(`/admin?notice=${clearHistory ? 'traffic_saved_cleared' : 'traffic_saved'}`);
   });
 
   app.get('/account', requireOwner, (req, res) => res.redirect('/settings'));
@@ -2090,6 +2116,12 @@ function noticeFor(code) {
       return 'Close the chat before sharing it.';
     case 'notifications':
       return 'Notifications could not be saved for this device.';
+    case 'traffic_saved':
+      return 'Traffic IP exclusions saved.';
+    case 'traffic_saved_cleared':
+      return 'Traffic IP exclusions saved and existing traffic history cleared.';
+    case 'bad_traffic_exclusion':
+      return 'Those IP exclusions were not valid. Use IPv4 wildcards like 123.123.*.*, CIDR ranges, or an exact IPv6 address.';
     default:
       return '';
   }
