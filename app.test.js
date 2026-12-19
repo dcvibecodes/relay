@@ -4937,3 +4937,19 @@ test('phone chat list header carries the app menu for Settings', async (t) => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /body\.view-list \.list-menu \{ display: inline-flex; \}/);
 });
+
+test('swipe right anywhere on a phone chat reveals the list', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /classList\.add\('swipe-back'\)/);
+  assert.match(js, /wasActive && dx > 80\) \{/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /body\.swipe-back:not\(\.view-list\) \.sidebar \{/);
+});
+
+test('phone screens slide fluidly between list and chat', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function animateScreenIn\(fromPath, toPath\)/);
+  assert.match(js, /duration: 260/);
+  assert.match(js, /translateX\(-100%\)/);
+  assert.match(js, /translateX\(100%\)/);
+});

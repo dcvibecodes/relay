@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.1.4** — Swipe right in a chat reveals the list.
 - **2.1.3** — App menu on the phone chat list.
 - **2.1.2** — Dark theme color-scheme and shadow polish.
 - **2.1.1** — No drawer on phones, back goes to the list.

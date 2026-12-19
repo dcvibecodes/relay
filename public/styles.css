@@ -5302,3 +5302,22 @@ html, body { overscroll-behavior: none; }
   body.view-list .list-menu { display: inline-flex; }
   body.view-list .list-menu .menu-panel { right: 0; }
 }
+
+/* Swipe-back: list revealed under the sliding chat (2.1.4) */
+@media (max-width: 720px) {
+  body.swipe-back:not(.view-list) .sidebar {
+    display: flex !important;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    transform: none;
+    visibility: visible;
+    z-index: 0;
+  }
+  body.swipe-back .main {
+    position: relative;
+    z-index: 1;
+    background: var(--bg);
+    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.18);
+  }
+}

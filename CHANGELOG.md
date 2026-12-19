@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.1.4
+
+- Swipe right anywhere on a phone chat slides it with your finger and reveals the chat list underneath. Release past the threshold to land on the list, short of it snaps back.
+
 ## 2.1.3
 
 - The phone chat list header now carries the same app menu as a chat, so Settings, Keys and sign out are reachable without opening a chat first.

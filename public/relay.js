@@ -1348,6 +1348,7 @@
 
   // ---- phone drawer -------------------------------------------------------
   var drawerReturnFocus = null;
+  var suppressScreenAnimation = false;
 
   function drawerOpen() {
     var app = document.querySelector('.app');
@@ -1501,42 +1502,63 @@
       if (drawerLink && drawerOpen()) closeDrawer();
     });
 
-    var startX = null;
-    var startY = null;
-    var tracking = false;
+    // Swipe right anywhere on a phone chat: the chat slides with the finger
+    // and the list is revealed underneath, like Workspace's back gesture.
+    var swipe = null;
     document.addEventListener(
       'touchstart',
       function (event) {
-        if (event.touches.length !== 1) return;
+        if (event.touches.length !== 1 || !isPhoneViewport()) return;
+        if (document.body.classList.contains('view-list')) return;
+        if (event.target.closest('input, textarea, select, button, a, details, .composer, .modal-backdrop')) return;
         var t = event.touches[0];
-        var fromEdge = t.clientX <= 44 && t.clientX >= 12;
-        if (!drawerOpen() && fromEdge) {
-          startX = t.clientX;
-          startY = t.clientY;
-          tracking = true;
-        } else if (drawerOpen() && t.clientX < 320) {
-          startX = t.clientX;
-          startY = t.clientY;
-          tracking = true;
-        }
+        swipe = { x: t.clientX, y: t.clientY, active: false };
       },
       { passive: true },
     );
     document.addEventListener(
-      'touchend',
+      'touchmove',
       function (event) {
-        if (!tracking || startX === null) return;
-        var t = event.changedTouches[0];
-        var dx = t.clientX - startX;
-        var dy = Math.abs(t.clientY - startY);
-        tracking = false;
-        startX = null;
-        if (dy > 60) return;
-        if (!drawerOpen() && dx > 40 && !document.body.classList.contains('view-list')) navigateTo('/start');
-        else if (drawerOpen() && dx < -40) closeDrawer();
+        if (!swipe || event.touches.length !== 1) return;
+        var t = event.touches[0];
+        var dx = t.clientX - swipe.x;
+        var dy = Math.abs(t.clientY - swipe.y);
+        if (!swipe.active) {
+          if (dx < 12 || dy > dx) {
+            if (dy > 24) swipe = null;
+            return;
+          }
+          swipe.active = true;
+          document.body.classList.add('swipe-back');
+        }
+        var main = document.querySelector('.main');
+        if (main) main.style.transform = 'translateX(' + Math.max(0, dx) + 'px)';
       },
       { passive: true },
     );
+    function endSwipe(event) {
+      if (!swipe) return;
+      var wasActive = swipe.active;
+      var t = event.changedTouches[0];
+      var dx = t.clientX - swipe.x;
+      swipe = null;
+      var main = document.querySelector('.main');
+      if (main) main.style.transform = '';
+      document.body.classList.remove('swipe-back');
+      if (wasActive && dx > 80) {
+        if (main && main.animate) {
+          suppressScreenAnimation = true;
+          var slide = main.animate(
+            [{ transform: 'translateX(' + dx + 'px)' }, { transform: 'translateX(100%)' }],
+            { duration: 200, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' },
+          );
+          slide.onfinish = function () { navigateTo('/start'); };
+          slide.oncancel = function () { navigateTo('/start'); };
+        } else navigateTo('/start');
+      }
+    }
+    document.addEventListener('touchend', endSwipe, { passive: true });
+    document.addEventListener('touchcancel', endSwipe, { passive: true });
   }
 
   // ---- layered navigation, live refresh ----------------------------------
@@ -2078,10 +2100,35 @@
 
   async function loadWithStatus(url, opts = {}) {
     liveState.loading = true;
+    var fromPath = location.pathname;
     try {
       await loadPage(url, opts);
+      animateScreenIn(fromPath, location.pathname);
     } finally {
       finishLoading();
+    }
+  }
+
+  // Workspace-style screen slide on phones: list comes in from the left,
+  // a chat opened from the list comes in from the right. 260ms, same easing.
+  function animateScreenIn(fromPath, toPath) {
+    if (suppressScreenAnimation) { suppressScreenAnimation = false; return; }
+    if (!isPhoneViewport() || fromPath === toPath) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var el = null;
+    var from = null;
+    if (toPath === '/start' && fromPath !== '/start') {
+      el = document.querySelector('.sidebar');
+      from = 'translateX(-100%)';
+    } else if (fromPath === '/start' && toPath !== '/start') {
+      el = document.querySelector('.main');
+      from = 'translateX(100%)';
+    }
+    if (el && el.animate) {
+      el.animate([{ transform: from }, { transform: 'none' }], {
+        duration: 260,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      });
     }
   }
 
