@@ -5214,3 +5214,6 @@ html[data-platform="mac"] .shortcut-key-other {
 /* No rubber-band: page never scrolls, thread contains its overscroll (2.0.22) */
 html, body { overscroll-behavior: none; }
 .thread, .chat-list, .sidebar-scroll { overscroll-behavior: contain; }
+
+/* Topic box grows with content, capped at 40% of screen height (2.0.25) */
+.topic-input { max-height: 40dvh; overflow-y: auto; }

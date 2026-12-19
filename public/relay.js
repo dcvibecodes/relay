@@ -72,13 +72,19 @@
     if (!field.offsetParent) return;
     field.style.height = 'auto';
     var border = field.offsetHeight - field.clientHeight;
-    var next = Math.min(field.scrollHeight + border, 180);
+    var cap = field.classList.contains('topic-input')
+      ? Math.max(180, Math.round(window.innerHeight * 0.4))
+      : 180;
+    var next = Math.min(field.scrollHeight + border, cap);
     field.style.height = next + 'px';
   }
 
   function setupComposer(field) {
     grow(field);
     field.addEventListener('input', function () {
+      grow(field);
+    });
+    field.addEventListener('change', function () {
       grow(field);
     });
     if (!field.closest('.composer-row')) return;
@@ -1939,7 +1945,7 @@
   }
 
   function initAppDom() {
-    document.querySelectorAll('.composer-input').forEach(setupComposer);
+    document.querySelectorAll('.composer-input, .topic-input').forEach(setupComposer);
     setupChatTabs();
     setupFilter();
     setupPaste();

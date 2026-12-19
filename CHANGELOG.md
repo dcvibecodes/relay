@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.25
+
+- New chat topic box auto-grows with its content up to 40% of screen height, then scrolls inside, matching the chat composer behaviour.
+
 ## 2.0.24
 
 - New chat topic no longer vanishes when the keyboard is dismissed: the topic field is included in draft preservation, and live refresh is blocked while it holds unsent text.

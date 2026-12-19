@@ -4849,3 +4849,11 @@ test('new chat topic draft survives live refresh and blocks it while unsent', ()
   assert.match(js, /querySelectorAll\('\.composer-input, \.topic-input'\)/);
   assert.match(js, /var topic = document\.querySelector\('\.topic-input'\);\s*if \(topic && topic\.value\.trim\(\) !== ''\) return false;/);
 });
+
+test('new chat topic box auto-grows to a capped height', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /querySelectorAll\('\.composer-input, \.topic-input'\)\.forEach\(setupComposer\)/);
+  assert.match(js, /window\.innerHeight \* 0\.4/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.topic-input \{ max-height: 40dvh; overflow-y: auto; \}/);
+});
