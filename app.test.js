@@ -3056,6 +3056,10 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
     /class="landing-links">\s*<a class="landing-text-link" href="\/how-to-use">How to Use It<\/a>\s*<details class="landing-invite">\s*<summary class="landing-text-link">Invite someone<\/summary>\s*<div class="landing-invite-panel">\s*<p class="invite-message">If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.<\/p>\s*<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>\s*<button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.\s+http:\/\/127\.0\.0\.1:\d+\/" aria-label="Copy invite" title="Copy invite">/,
   );
   assert.doesNotMatch(landing.text, /Click to copy/);
+  assert.match(landing.text, /<button type="button" class="landing-invite-copy"[^>]*><span class="invite-copy-icon"><svg[^>]*>.*?<\/svg><\/span><span class="invite-check-icon"><svg[^>]*>.*?m5 12\.5 4\.5 4\.5L19 7\.5.*?<\/svg><\/span><\/button>/s);
+  const landingScript = await visitor.request('/landing.js');
+  assert.match(landingScript.text, /classList\.add\('is-copied'\)/);
+  assert.match(landingScript.text, /setAttribute\('aria-label', 'Copied'\)/);
   assert.equal((landing.text.match(/href="\/how-to-use"/g) || []).length, 1, 'How to Use It appears once on the landing page');
   assert.doesNotMatch(landing.text, /data-invite-modal/);
   assert.equal((landing.text.match(/href="\/public-chats"/g) || []).length, 1, 'no public chats link competing in the header');

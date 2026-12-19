@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.10 — 19 December 2026
+
+- **Landing invite copy icon shows confirmation.** Clicking the copy icon in the Invite someone card now swaps the copy glyph for a green check mark for 1.6 seconds (and updates the title/aria-label to “Copied”), then returns to the copy icon.
+
 ## 1.1.9 — 19 December 2026
 
 - **Guide agent note spacing evened out and expanded with researched links.** The “Agents you can start with — December 19, 2026” note now has equal 32px space above and below. Instinct and Meta Muse link to their official sites, and additional free options researched online are linked: Manus (free daily credits), OpenClaw and Hermes Agent (free open-source agents; you pay for models/hosting).

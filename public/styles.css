@@ -12,6 +12,7 @@
   --text-3: #9a8a7a;
   --send: #111111;
   --send-ink: #faf6ee;
+  --ok: #1f8a4c;
   --radius: 14px;
   --radius-sm: 10px;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "DejaVu Serif", serif;
@@ -30,6 +31,7 @@
   --text-3: #737373;
   --send: #f5f5f5;
   --send-ink: #101010;
+  --ok: #57c98a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -45,6 +47,7 @@
     --text-3: #737373;
     --send: #f5f5f5;
     --send-ink: #101010;
+    --ok: #57c98a;
   }
 }
 
@@ -2175,14 +2178,34 @@ svg {
 }
 
 .landing-invite-copy:hover,
-.landing-invite-copy:focus-visible,
-.landing-invite-copy.is-copied {
+.landing-invite-copy:focus-visible {
   color: var(--text);
+}
+
+.landing-invite-copy.is-copied {
+  color: var(--ok);
 }
 
 .landing-invite-copy svg {
   width: 16px;
   height: 16px;
+}
+
+.invite-copy-icon,
+.invite-check-icon {
+  display: inline-flex;
+}
+
+.invite-check-icon {
+  display: none;
+}
+
+.landing-invite-copy.is-copied .invite-copy-icon {
+  display: none;
+}
+
+.landing-invite-copy.is-copied .invite-check-icon {
+  display: inline-flex;
 }
 
 .composer-note a {

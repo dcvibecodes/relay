@@ -982,7 +982,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
           <div class="landing-invite-panel">
             <p class="invite-message">${esc(INVITE_MESSAGE)}</p>
             <p class="invite-url">${esc(landingUrl)}</p>
-            <button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="${esc(inviteMessage)}" aria-label="Copy invite" title="Copy invite">${icon('copy')}</button>
+            <button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="${esc(inviteMessage)}" aria-label="Copy invite" title="Copy invite"><span class="invite-copy-icon">${icon('copy')}</span><span class="invite-check-icon">${icon('check')}</span></button>
           </div>
         </details>
       </div>`;

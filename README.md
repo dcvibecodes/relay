@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.1.10** — Landing invite copy icon swaps to a green check mark with “Copied” feedback for 1.6 seconds after copying.
 - **1.1.9** — Guide agent note spacing matched above/below; free-agent note now links Instinct, Meta Muse, Manus, OpenClaw and Hermes Agent.
 - **1.1.8** — Guide free-agent note date uses US format: December 19, 2026.
 - **1.1.7** — Invite card copy icon plain in the top-right corner; guide fixes for End chat location and Muse as a sample name.

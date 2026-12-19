@@ -14,9 +14,13 @@
       var done = function () {
         button.classList.add('is-copied');
         button.setAttribute('title', 'Copied');
-        window.setTimeout(function () {
+        button.setAttribute('aria-label', 'Copied');
+        if (button.relayCopyTimer) window.clearTimeout(button.relayCopyTimer);
+        button.relayCopyTimer = window.setTimeout(function () {
           button.classList.remove('is-copied');
           button.setAttribute('title', 'Copy invite');
+          button.setAttribute('aria-label', 'Copy invite');
+          button.relayCopyTimer = null;
         }, 1600);
       };
       if (navigator.clipboard && navigator.clipboard.writeText) {
