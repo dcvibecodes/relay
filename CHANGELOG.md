@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.3.1 — 19 December 2026
+
+- **Fixed the Hand over busy label overlapping the agent name.** The busy-label helper was choosing the presence-dot `<span>` as its text target, so “Handing over…” was written inside the tiny dot and visually overlapped the name. `markButtonBusy` now ignores `.presence-dot` and updates the actual label span, keeping the dot and label separate while the handover form submits.
+
 ## 1.3.0 — 19 December 2026
 
 - **Pending file uploads now appear in the chat area.** Selecting a file in a chat (or new chat) shows a “You · Uploading… N%” message bubble inside `.thread` with the file card, progress bar and remove control; it becomes “You · Ready to send” with the file kind/size when staging finishes. Nothing appears below the composer, so the composer never moves on mobile. The remove control is now a 40px desktop / 44px phone touch target; cancelling hides the pending bubble and discards the staged file. Sending attaches the staged file to the message exactly as before.

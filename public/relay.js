@@ -1748,7 +1748,8 @@
     if (!button || typeof button.getAttribute !== 'function') return;
     var label = button.getAttribute('data-busy-label');
     if (!label || button._relayBusyTarget) return;
-    var target = button.querySelector('span:not(.copy-icon):not(.check-icon)') || button;
+    var targets = button.querySelectorAll('span:not(.copy-icon):not(.check-icon):not(.presence-dot)');
+    var target = (targets.length && targets[targets.length - 1]) || button;
     button._relayBusyTarget = target;
     button._relayBusyOriginal = target.textContent;
     target.textContent = label;

@@ -77,7 +77,9 @@ unless explicitly asked.
   live countup, or “has not checked in yet” when `last_seen_at` is null/before chat
   creation. Dots (`.presence-dot`, filled `.is-connected`) precede agents in Hand over
   and File as. Never add a typing indicator, and do not bring back a per-chat check
-  schedule: the waiting line shows only the last check time.
+  schedule: the waiting line shows only the last check time. Busy-label targeting in
+  `markButtonBusy` ignores `.presence-dot` so a button with a dot cannot have its label
+  written inside the dot.
 - **Web push.** `push.js` is dependency-free (Node crypto VAPID ES256 + RFC 8291
   aes128gcm; `push.test.js` pins the RFC 8291 Appendix A known-answer vector).
   VAPID keys live in `app_meta` unless env overrides; `RELAY_VAPID_SUBJECT` defaults to

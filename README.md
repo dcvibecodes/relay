@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.3.1** — Hand over busy label no longer writes into the presence dot and overlaps the agent name.
 - **1.3.0** — Upload progress and staged files show as a pending message bubble in the chat area (composer stays fixed on mobile; 44px remove target); push endpoint allowlist + no redirects, per-device notification subscriptions, RFC 8291 known-answer and redirect tests.
 - **1.2.2** — New-chat notifications removed; push fires only for agent replies, and the Settings hint is reworded.
 - **1.2.1** — Removed the unused Check schedule control and its per-chat interval field; waiting line shows only the last check time.

@@ -3339,6 +3339,7 @@ test('agent presence shows connected, last check and never checked in, with dots
   let page = await browser.request(`/chats/${chatId}`);
   assert.match(page.text, /Muse has not checked in yet\./);
   assert.match(page.text, /class="presence-dot" data-presence-dot data-last-seen="" role="img" aria-label="Not checked in yet" title="Not checked in yet"/);
+  assert.match(page.text, /data-busy-label="Handing over…"><span class="presence-dot[^"]*"[^>]*><\/span><span>Muse<\/span><\/button>/);
   assert.doesNotMatch(page.text, /class="presence-dot is-connected"/);
 
   // Any authenticated API request, including a read, counts as checking in.
@@ -3375,6 +3376,7 @@ test('agent presence shows connected, last check and never checked in, with dots
 
   const relayJs = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /function syncPresence/);
+  assert.match(relayJs, /span:not\(\.copy-icon\):not\(\.check-icon\):not\(\.presence-dot\)/, 'busy labels never write into the presence dot');
   assert.match(relayJs, /setInterval\(syncPresence, 15000\)/);
 });
 
