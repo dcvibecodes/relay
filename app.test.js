@@ -1262,6 +1262,17 @@ test('the How to Use It guide is public on the app host and linked from the land
   const guideSignedIn = await browser.request('/how-to-use');
   assert.match(guideSignedIn.text, /Back to chats/);
 
+  const guideAgentCard = /<section class="guide-callout guide-agents-note">[\s\S]*?<\/section>/.exec(guide.text);
+  assert.ok(guideAgentCard, 'How to Use It shows the free-agent card');
+  const keysAgentCard = /<section class="guide-callout guide-agents-note">[\s\S]*?<\/section>/.exec(keys.text);
+  assert.ok(keysAgentCard, 'Keys page shows the free-agent card');
+  assert.equal(keysAgentCard[0], guideAgentCard[0], 'Keys page renders the exact same free-agent card as How to Use It');
+  assert.equal((keys.text.match(/class="guide-callout guide-agents-note"/g) || []).length, 1, 'one card on Keys');
+  assert.ok(
+    keys.text.indexOf('class="guide-callout guide-agents-note"') < keys.text.indexOf('class="card key-form"'),
+    'free-agent card sits above the Create key form so people see where to get agents first',
+  );
+
   const briefing = await visitor.request('/agents.md');
   assert.equal(briefing.status, 200);
   assert.match(briefing.text, /## Checking for your turn/);

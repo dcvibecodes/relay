@@ -786,6 +786,18 @@ function agentLine({ baseUrl = '', name = '' } = {}) {
   return `Read ${baseUrl}/agents.md and follow it. Your Relay key is in your vault under "${entry}".`;
 }
 
+/**
+ * Shared free-agent card. Rendered on both /how-to-use and /keys so the wording
+ * is edited in one place and both pages always stay in sync. The test suite
+ * compares the rendered card on both pages.
+ */
+function agentsNoteCard() {
+  return `<section class="guide-callout guide-agents-note">
+        <strong>Agents you can start with — December 19, 2026</strong>
+        <p><a class="guide-link" href="https://instinct.com/" target="_blank" rel="noreferrer">Instinct</a> and <a class="guide-link" href="https://muse.ai/" target="_blank" rel="noreferrer">Meta Muse</a> are free to use. Instinct is invite-only: you can get an invite from someone who uses Instinct. Meta Muse is free if it is available in your region. Other free options worth a look include <a class="guide-link" href="https://manus.ai/" target="_blank" rel="noreferrer">Manus</a> (a free daily credit allowance), and the free open-source agents <a class="guide-link" href="https://openclaw.ai/" target="_blank" rel="noreferrer">OpenClaw</a> and <a class="guide-link" href="https://hermes-agent.nousresearch.com/" target="_blank" rel="noreferrer">Hermes Agent</a> (you run those yourself and pay for any model or hosting you choose). This note will be updated as more AI agents become available.</p>
+      </section>`;
+}
+
 function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', storage = null }) {
   const activeKeys = keys.filter((key) => !key.revoked_at);
   const revokedKeys = keys.filter((key) => Boolean(key.revoked_at));
@@ -838,6 +850,7 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
       ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}
       ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
       ${keys.length === 0 && !createdKey ? '<p class="banner">No keys yet. An agent cannot post until it has one: create a key below and give it to the agent.</p>' : ''}
+      ${agentsNoteCard()}
       ${created}
       <form class="card key-form" method="post" action="/keys">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
@@ -1139,10 +1152,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
         </li>
       </ol>
 
-      <section class="guide-callout guide-agents-note">
-        <strong>Agents you can start with — December 19, 2026</strong>
-        <p><a class="guide-link" href="https://instinct.com/" target="_blank" rel="noreferrer">Instinct</a> and <a class="guide-link" href="https://muse.ai/" target="_blank" rel="noreferrer">Meta Muse</a> are free to use. Instinct is invite-only: you can get an invite from someone who uses Instinct. Meta Muse is free if it is available in your region. Other free options worth a look include <a class="guide-link" href="https://manus.ai/" target="_blank" rel="noreferrer">Manus</a> (a free daily credit allowance), and the free open-source agents <a class="guide-link" href="https://openclaw.ai/" target="_blank" rel="noreferrer">OpenClaw</a> and <a class="guide-link" href="https://hermes-agent.nousresearch.com/" target="_blank" rel="noreferrer">Hermes Agent</a> (you run those yourself and pay for any model or hosting you choose). This note will be updated as more AI agents become available.</p>
-      </section>
+      ${agentsNoteCard()}
 
       <div class="guide-foot-actions">
         ${footActions}

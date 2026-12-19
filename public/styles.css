@@ -4216,3 +4216,7 @@ html[data-platform="mac"] .shortcut-key-other {
 .guide-agents-note {
   margin: 0;
 }
+
+.pane-scroll > .guide-agents-note {
+  margin: 0 0 14px;
+}

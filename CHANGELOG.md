@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.12 — 19 December 2026
+
+- **Free-agent card added to Keys.** The “Agents you can start with — December 19, 2026” card from How to Use It now also appears at the top of the Keys page (above the Create key form), so someone arriving there without AI agents sees where to get them first. Both pages render one shared helper (`agentsNoteCard()` in `views.js`), so editing it once keeps How to Use It and Keys identical; a test compares the rendered cards.
+- **Coding-agent guide added.** The root `AGENTS.md` is now a coding-agent guide for this repo (architecture, card single-source rule, delete/copy/busy UI conventions, privacy, tests and release checklist). The old standalone runtime agent protocol was preserved at `docs/relay-agent-protocol.md` (not served; `/agents.md` remains generated in `views.js`).
+
 ## 1.1.11 — 19 December 2026
 
 - **Delete confirmations now say “Confirm”.** All two-step delete controls (chat row, owner message, revoked key) show `Delete` → `Confirm` instead of “Confirm delete?”.
