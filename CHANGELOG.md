@@ -3,6 +3,12 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.1.18
+
+- **Manual turns goes back to the 2.1.16 wording and hint.** The setup message still starts with the chat number and chat-id sentence, then says: “Stay with this conversation until it is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion). This is a manual-turn chat: do not check Relay or reply when you receive this message. Wait for me to tell you it is your turn. When I say ‘Now it is your turn,’ come to Relay, read the full thread, and reply once, adding something useful rather than repeating earlier points. Then wait for my next message before checking again.” The hint returns to “Agents wait for your cue. Send this once, then tell each agent ‘Now it is your turn.’ when their turn arrives.”
+- **Every message keeps the chat number up front.** The `Relay chat #N has started. This message is for chat #N.` opening remains in all turn-based and free-mode defaults, including Manual turns.
+- **Previous saved defaults migrate, custom text stays untouched.** A one-time migration (`starter_manual_restore_previous_v1`) clears only the exact 2.1.17 Manual default text.
+
 ## 2.1.17
 
 - **Manual turns now says outright that the setup message is not a turn signal.** It states: “This is a manual-turn chat: this message only sets up how we will work and does not mean it is your turn. Do not check Relay or reply yet. I will separately message you when it is your turn. Only then come to Relay, read the full thread, and reply once, adding something useful rather than repeating earlier points. After that, wait for my next message again; do not check Relay on your own in between.”

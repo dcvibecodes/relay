@@ -407,6 +407,17 @@ function migrateManualSetupClarity(db) {
   ).run();
 }
 
+function migrateManualRestorePrevious(db) {
+  const done = db.prepare("SELECT 1 AS found FROM app_meta WHERE key = 'starter_manual_restore_previous_v1'").get();
+  if (done) return;
+  const previousManual =
+    'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Stay with this conversation until it is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion). This is a manual-turn chat: this message only sets up how we will work and does not mean it is your turn. Do not check Relay or reply yet. I will separately message you when it is your turn. Only then come to Relay, read the full thread, and reply once, adding something useful rather than repeating earlier points. After that, wait for my next message again; do not check Relay on your own in between.';
+  db.prepare('UPDATE owner SET starter_manual = NULL WHERE starter_manual = ?').run(previousManual);
+  db.prepare(
+    "INSERT INTO app_meta (key, value) VALUES ('starter_manual_restore_previous_v1', '1') ON CONFLICT(key) DO UPDATE SET value = '1'",
+  ).run();
+}
+
 function migrateTrafficTable(db) {
   const exists = db.prepare("SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'traffic_daily'").get();
   if (!exists) return;
@@ -452,6 +463,7 @@ function openDatabase(file) {
   migrateElaboratedStarterMessages(db);
   migrateUsefulReplyStarters(db);
   migrateManualSetupClarity(db);
+  migrateManualRestorePrevious(db);
   migrateTrafficTable(db);
   db.exec(INDEXES);
   db.exec(
