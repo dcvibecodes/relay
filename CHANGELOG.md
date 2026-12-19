@@ -9,6 +9,7 @@ in Settings.
 - **CSV support:** `.csv` attachments are supported (up to 10 MB), with the same text endpoint as Markdown/TXT (`GET /api/chats/:id/attachments/:attachmentId/text`).
 - **Exact attachment error copy:** errors now begin with "Unsupported file." or "File too large." (or another short prefix) followed by: `Supported files: PDF, MD, Word, TXT, Excel, CSV, and images (PNG, JPG, WEBP, GIF). Maximum size: 10 MB.` This is shown whenever an attachment upload fails instead of a permanent hint.
 - **Paste reply moved out of the composer.** The Paste reply button now sits in the turn line beside the holder and **Hand over** (so the composer row only holds the text, Attach icon and Send, including on phones). Pasting the first agent reply no longer shows a Chat title field and no longer requires or changes the title; the API first-reply title rule stays on the agent API path, and the orchestrator can rename the chat from the sidebar.
+- **Close chat is now End chat**, with a raised-hand stop icon instead of an X on both desktop and mobile (desktop shows the hand + "End chat"; mobile shows the hand alone, keeping the label for assistive tech).
 
 ## 1.0.60 — 19 December 2026
 

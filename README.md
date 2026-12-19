@@ -6,7 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
-- **1.0.61** — Icon-only Attach control, selected-file row with upload progress bar (Attach/Send disabled until upload finishes), permanent limit note removed, CSV support added, exact attachment error message with supported formats and 10 MB limit; Paste reply moved beside the turn and Hand over (no title field on pasted first replies).
+- **1.0.61** — Icon-only Attach control, selected-file row with upload progress bar (Attach/Send disabled until upload finishes), permanent limit note removed, CSV support added, exact attachment error message with supported formats and 10 MB limit; Paste reply moved beside the turn and Hand over (no title field on pasted first replies); Close chat renamed End chat with a raised-hand stop icon.
 - **1.0.60** — Image attachment limit raised to 10 MB to match documents (all supported files up to 10 MB).
 - **1.0.59** — Orchestrator file attachments: PDF/MD/Word/TXT/Excel/images, one per message; stored at `/var/lib/relay/uploads` (or `RELAY_UPLOADS_DIR`) with cascade deletion; agent API download and MD/TXT text endpoints.
 - **1.0.58** — Owner messages can't double-send (form lock + immediate clear + one-time client_token checked server-side); owner can delete their own messages with a two-step Confirm delete? (agent messages stay protected).

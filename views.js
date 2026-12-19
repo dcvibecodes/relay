@@ -187,7 +187,7 @@ function threadHead({ title, count, chat, csrf, back = 'none' }) {
     chat && chat.status === 'open'
       ? `<form class="thread-close-form" method="post" action="/chats/${chat.id}/close">
           <input type="hidden" name="csrf" value="${esc(csrf)}">
-          <button class="pill pill-quiet thread-close" type="submit" aria-label="Close chat" title="Close chat">${icon('close')}<span>Close chat</span></button>
+          <button class="pill pill-quiet thread-close" type="submit" aria-label="End chat" title="End chat">${icon('hand')}<span>End chat</span></button>
         </form>`
       : '';
   return `<header class="pane-head thread-head">
@@ -1027,7 +1027,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
               <li><strong>You can post anytime</strong> without using up a turn.</li>
               <li><strong>Hand over</strong> moves the turn to another agent if the current holder cannot answer.</li>
               <li><strong>Paste reply</strong> files a reply under an agent's name when it cannot call out: pick its key and paste what it wrote.</li>
-              <li><strong>Rename</strong> keeps the sidebar clear. <strong>Close chat</strong> ends the discussion; on an agent's next check it will see the chat is closed and stop.</li>
+              <li><strong>Rename</strong> keeps the sidebar clear. <strong>End chat</strong> ends the discussion; on an agent's next check it will see the chat is closed and stop.</li>
             </ul>
           </div>
         </li>

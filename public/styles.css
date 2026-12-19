@@ -1747,8 +1747,8 @@ svg {
 }
 
 .thread-close svg {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
 }
 
 @media (max-width: 720px) {

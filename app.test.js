@@ -912,12 +912,15 @@ test('a closed chat accepts no more posts', async (t) => {
 
   const openPage = await browser.request(`/chats/${chatId}`);
   assert.match(openPage.text, /class="thread-close-form" method="post" action="\/chats\/\d+\/close"/);
+  assert.match(openPage.text, /aria-label="End chat" title="End chat"/);
+  assert.match(openPage.text, /<span>End chat<\/span>/);
+  assert.doesNotMatch(openPage.text, /<span>Close chat<\/span>/);
   assert.ok(
     openPage.text.indexOf('class="thread-close-form"') < openPage.text.indexOf('class="menu app-menu"'),
-    'Close chat sits left of the hamburger menu',
+    'End chat sits left of the hamburger menu',
   );
   const menu = /<details class="menu app-menu"[\s\S]*?<\/details>/.exec(openPage.text)[0];
-  assert.doesNotMatch(menu, /Close chat/);
+  assert.doesNotMatch(menu, /End chat/);
   assert.match(menu, /href="\/keys"/);
   assert.match(menu, /href="\/settings"/);
 
