@@ -159,9 +159,7 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '' }) 
         </div>`;
       })
       .join('');
-    return `${rows || `<p class="list-empty">${emptyText}</p>`}${
-      rows ? '<p class="list-empty" data-filter-empty hidden>No matching chats.</p>' : ''
-    }`;
+    return rows || `<p class="list-empty">${emptyText}</p>`;
   };
 
   const privateChats = chats.filter((chat) => !chat.share_token);
@@ -192,6 +190,11 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '' }) 
       <div class="chat-panel" id="panel-public" role="tabpanel" aria-labelledby="tab-public" data-chat-panel="public" hidden>
         <nav class="chat-list" aria-label="Public chats">
           ${renderRows(publicChats, 'No public chats yet.')}
+        </nav>
+      </div>
+      <div class="chat-panel chat-panel-search" id="panel-search" role="region" aria-label="Search results" data-chat-panel="search" hidden>
+        <nav class="chat-list" aria-label="Search results">
+          <p class="list-empty" data-search-empty hidden>No matching chats.</p>
         </nav>
       </div>
     </div>

@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.73 — 19 December 2026
+
+- **Search now covers both chat tabs at once.** While a query is typed, the Private Chats / Public Chats tabs hide and a single combined Search results list shows matching chats from both lists, globally fuzzy-ranked. Clearing the query (or closing search with Escape/outside click) restores the tabs and whichever tab was selected before. No more switching tabs to see other results or having the tab click close the search bar. The native browser clear “×” inside the search field is also suppressed so the bar stays clean.
+
 ## 1.0.72 — 19 December 2026
 
 - **Simpler search overlay.** Removed the magnifier and cross icons inside the 1.0.71 overlay: opening search now fills the whole sidebar header with just the large search field. Clicking anywhere outside the search bar or closing with Escape now clears the query and closes it immediately (returning focus to the magnifier on Escape); Cmd/Ctrl+K still opens it.

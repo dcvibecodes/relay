@@ -325,8 +325,17 @@
   function setupFilter() {
     var input = document.getElementById('chat-filter');
     if (!input) return;
-    var lists = Array.prototype.slice.call(document.querySelectorAll('[data-chat-panel] .chat-list'));
+    var sidebar = input.closest('.sidebar') || document;
+    var tabs = sidebar.querySelector('.chat-tabs');
+    var panels = Array.prototype.slice.call(sidebar.querySelectorAll('[data-chat-panel]'));
+    var searchPanel = sidebar.querySelector('[data-chat-panel="search"]');
+    var searchList = searchPanel ? searchPanel.querySelector('.chat-list') : null;
+    var searchEmpty = searchList ? searchList.querySelector('[data-search-empty]') : null;
+    var lists = Array.prototype.slice.call(
+      sidebar.querySelectorAll('[data-chat-panel="private"] .chat-list, [data-chat-panel="public"] .chat-list'),
+    );
     var records = [];
+    var order = 0;
     lists.forEach(function (list) {
       Array.prototype.slice.call(list.querySelectorAll('.chat-row-shell')).forEach(function (shell, index) {
         var title = shell.querySelector('.chat-title');
@@ -335,6 +344,7 @@
           shell: shell,
           list: list,
           index: index,
+          order: (order += 1),
           title: title ? title.textContent : '',
           notes: previewEl ? previewEl.textContent : '',
         });
@@ -345,15 +355,24 @@
       if (!recordsByList.has(record.list)) recordsByList.set(record.list, []);
       recordsByList.get(record.list).push(record);
     });
+    var searchMode = false;
 
-    function updateEmpty() {
-      recordsByList.forEach(function (listRecords, list) {
-        var visible = listRecords.some(function (record) {
-          return record.shell.style.display !== 'none';
+    function setSearchMode(on) {
+      var next = Boolean(on);
+      if (searchMode === next) return;
+      searchMode = next;
+      if (tabs) tabs.hidden = next;
+      if (next) {
+        panels.forEach(function (panel) {
+          panel.hidden = panel !== searchPanel;
         });
-        var noMatch = list.querySelector('[data-filter-empty]');
-        if (noMatch) noMatch.hidden = visible;
-      });
+      } else {
+        panels.forEach(function (panel) {
+          var name = panel.getAttribute('data-chat-panel');
+          if (name === 'private' || name === 'public') panel.hidden = name !== activeChatTab;
+          else panel.hidden = true;
+        });
+      }
     }
 
     function restoreAll() {
@@ -369,9 +388,9 @@
           .forEach(function (record) {
             list.appendChild(record.shell);
           });
-        var noMatch = list.querySelector('[data-filter-empty]');
-        if (noMatch) noMatch.hidden = true;
       });
+      if (searchEmpty) searchEmpty.hidden = true;
+      setSearchMode(false);
     }
 
     function applyFilter() {
@@ -380,15 +399,20 @@
         restoreAll();
         return;
       }
+      if (!searchList) return;
+      setSearchMode(true);
+      records.forEach(function (record) {
+        record.shell.style.display = 'none';
+      });
       if (!records.length) {
-        updateEmpty();
+        if (searchEmpty) searchEmpty.hidden = false;
         return;
       }
       var ranked = [];
       if (window.RelayFuzzy && typeof window.RelayFuzzy.rank === 'function') {
         ranked = window.RelayFuzzy.rank(records, query, {
           tieBreak: function (a, b) {
-            return a.index - b.index;
+            return a.order - b.order;
           },
         });
       } else {
@@ -401,15 +425,12 @@
             return { reminder: record, score: 1 };
           });
       }
-      records.forEach(function (record) {
-        record.shell.style.display = 'none';
-      });
       ranked.forEach(function (entry) {
         var record = entry.reminder;
         record.shell.style.display = '';
-        record.list.appendChild(record.shell);
+        searchList.appendChild(record.shell);
       });
-      updateEmpty();
+      if (searchEmpty) searchEmpty.hidden = ranked.length > 0;
     }
 
     input.addEventListener('input', applyFilter);

@@ -270,6 +270,12 @@ svg {
   border-color: var(--text-3);
 }
 
+.search-bar-overlay input::-webkit-search-cancel-button,
+.search-bar-overlay input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .chat-list {
   flex: 1 1 auto;
   overflow-y: auto;

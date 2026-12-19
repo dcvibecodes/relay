@@ -2401,9 +2401,13 @@ test('sidebar search is a header icon overlay and the phone attach icon is cente
   assert.match(head, /class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert/);
   assert.match(head, /<div class="search-bar-overlay"[^>]*>\s*<input id="chat-filter" type="search" placeholder="Search chats"[^>]*>\s*<\/div>/);
   assert.doesNotMatch(head, /search-bar-close|data-action="close-search"|search-overlay-ic/, 'search overlay contains only the full-width field');
+  assert.match(page.text, /id="panel-search"[^>]*data-chat-panel="search" hidden/);
+  assert.match(page.text, /data-search-empty hidden>No matching chats\.<\/p>/);
+  assert.doesNotMatch(page.text, /data-filter-empty/, 'one combined empty state covers both tabs during search');
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.search-bar-overlay\s*\{[^}]*clip-path:\s*inset\(0 0 0 100%\)[^}]*transition:\s*clip-path/s);
   assert.match(css, /\.search-bar-overlay\.open\s*\{[^}]*clip-path:\s*inset\(0\)/s);
+  assert.match(css, /\.search-bar-overlay input::-webkit-search-cancel-button[^}]*appearance:\s*none/s, 'no native search cross');
   const attach = /\.composer-row \.attach-toggle\s*\{([^}]*)\}/.exec(css)[1];
   assert.match(attach, /justify-content:\s*center/, 'paperclip stays centered in its phone pill');
   assert.doesNotMatch(attach, /flex-end/);
