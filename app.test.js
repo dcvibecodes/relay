@@ -915,6 +915,11 @@ test('a closed chat accepts no more posts', async (t) => {
   assert.match(openPage.text, /aria-label="End chat" title="End chat"/);
   assert.match(openPage.text, /<span>End chat<\/span>/);
   assert.match(openPage.text, /<path fill="currentColor" stroke="none" d="M11\.6 21\.9/, 'End chat uses the filled polished palm icon');
+  assert.match(
+    openPage.text,
+    /class="pill pill-primary send-btn" type="submit" aria-label="Send"><span class="send-label">Send<\/span><svg class="send-icon"/,
+    'the composer send button carries a label for desktop and an icon for phones',
+  );
   assert.doesNotMatch(openPage.text, /<span>Close chat<\/span>/);
   assert.ok(
     openPage.text.indexOf('class="thread-close-form"') < openPage.text.indexOf('class="menu app-menu"'),
@@ -2394,4 +2399,9 @@ test('layout guards: hidden fields stay hidden, the phone drawer is not display-
   assert.match(css, /html\[data-text-size="5"\]\s*\{[^}]*--text-add:\s*5px/s);
   assert.match(css, /\.app\s*\.msg-body\s*\{[^}]*font-size:\s*calc\(14px \+ var\(--text-add\)\)/s);
   assert.match(css, /\.thread-close svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px/s, 'End chat palm matches the 18px header icons');
+  assert.match(css, /\.send-icon\s*\{[^}]*display:\s*none/s);
+  assert.match(css, /\.composer-row \.pill-primary\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px/s);
+  assert.match(css, /\.composer-row \.pill-primary \.send-icon\s*\{[^}]*display:\s*block;[^}]*width:\s*20px;[^}]*height:\s*20px/s);
+  assert.match(css, /\.composer-row \.pill-primary \.send-label\s*\{[^}]*display:\s*none/s);
+  assert.match(css, /\.composer-row \.attach-toggle\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px/s);
 });

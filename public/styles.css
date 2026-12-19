@@ -554,6 +554,10 @@ svg {
   height: 15px;
 }
 
+.send-icon {
+  display: none;
+}
+
 .composer-note {
   margin-top: 8px;
   font-size: 12.5px;
@@ -1324,8 +1328,19 @@ svg {
   .composer-row .pill-primary {
     order: 2;
     margin-left: 0;
+    width: 44px;
     height: 44px;
-    padding: 0 20px;
+    padding: 0;
+  }
+
+  .composer-row .pill-primary .send-label {
+    display: none;
+  }
+
+  .composer-row .pill-primary .send-icon {
+    display: block;
+    width: 20px;
+    height: 20px;
   }
 
   .paste-form .composer-input {
@@ -3678,10 +3693,18 @@ a.msg-attachment:focus-visible {
   .composer-row .attach-toggle {
     order: 1;
     flex: 0 0 auto;
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
     padding: 0;
     margin: 0;
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--text-2);
+  }
+
+  .composer-row .attach-toggle svg {
+    width: 20px;
+    height: 20px;
   }
 
   .msg-attachment-name {

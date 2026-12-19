@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.70 — 19 December 2026
+
+- **Mobile composer: icon Send and matching attach button.** On phones the Send button is now a 44px circle with a white up-arrow icon (the word “Send” remains on desktop), and the attach button is also 44px round with a 20px paperclip, vertically centered alongside it. Both sit at the same height as the input, and together take 96px including the gap instead of ~120px, giving the text field more room. Desktop composer is unchanged.
+
 ## 1.0.69 — 19 December 2026
 
 - **How to Use It flow corrected.** Naming the agent happens in the Create key form, so the guide no longer lists “Create an API key” and “Name the agent” as two separate steps. Step 1 is now “Create a key and name the agent” (enter the agent's name under Display name, create one key per agent, copy it once), followed by give the key to the agent, point it at `/agents.md`, start a chat, how turns work, and manage it.

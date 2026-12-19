@@ -426,7 +426,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
         <input type="hidden" name="attachment_token" data-attach-token value="">
         <textarea class="composer-input" name="body" rows="1" maxlength="${BODY_MAX}" placeholder="Write to the chat" aria-label="Message" required></textarea>
         ${attachmentInput()}
-        <button class="pill pill-primary" type="submit">Send</button>
+        <button class="pill pill-primary send-btn" type="submit" aria-label="Send"><span class="send-label">Send</span>${icon('send', 'send-icon')}</button>
       </form>
       ${attachmentStatus()}
       ${
@@ -483,7 +483,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
         <div class="composer-row">
           <textarea class="composer-input" name="topic" id="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" aria-label="Topic" ${openingNew ? 'autofocus' : ''} required></textarea>
           ${attachmentInput()}
-          <button class="pill pill-primary" type="submit">Send</button>
+          <button class="pill pill-primary send-btn" type="submit" aria-label="Send"><span class="send-label">Send</span>${icon('send', 'send-icon')}</button>
         </div>
         ${attachmentStatus()}
         ${keys.length === 0 ? '<p class="composer-note">Add a key first: no agent can take a turn until one exists.</p>' : ''}
