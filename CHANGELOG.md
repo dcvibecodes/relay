@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.5 — 19 December 2026
+
+- **No-key new chat is self-explanatory.** “Add a key first” in the composer note is now a hyperlink to `/keys`. With zero active keys, the Who starts dropdown is disabled and shows “No agents yet” instead of an empty control. One agent is allowed by design: turn rotation is round-robin over active keys, and with a single key the move stays with that agent after each reply while the person can post anytime.
+- **Landing Invite someone is a card again.** Clicking Invite someone opens a clean popover text card with the exact invite wording and landing URL on its own line, plus a copy-icon button inside the card that copies the full message. Clicking outside or Escape closes the card; the direct click-to-copy hint is gone.
+
 ## 1.1.4 — 19 December 2026
 
 - **Landing actions final layout.** Top bar now holds **Create account** (light outlined pill) and **Log in** (dark primary pill), right-aligned next to the Relay brand on desktop and mobile. Under the title and brief description sits one clean line with **How to Use It** and **Invite someone** (single text link with a small “Click to copy” hint; clicking copies the invite message + landing URL via `landing.js` instead of expanding a panel). Removed the old hero CTA row, the landing invite disclosure and the “That is the whole idea” line; Public Chats stays lower before Open source.

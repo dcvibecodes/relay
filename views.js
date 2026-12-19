@@ -336,6 +336,7 @@ function attachmentStatus() {
 }
 
 function keyOptions(keys, selectedId) {
+  if (!keys.length) return '<option value="" selected disabled>No agents yet</option>';
   return keys
     .map((key) => `<option value="${key.id}"${key.id === selectedId ? ' selected' : ''}>${esc(key.name)}</option>`)
     .join('');
@@ -519,7 +520,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
         <input type="hidden" name="attachment_token" data-attach-token value="">
         <div class="who-starts">
           <label for="who-starts">Who starts</label>
-          <select id="who-starts" name="who_starts">${keyOptions(keys, keys[0] ? keys[0].id : null)}</select>
+          <select id="who-starts" name="who_starts"${keys.length === 0 ? ' disabled' : ''}>${keyOptions(keys, keys[0] ? keys[0].id : null)}</select>
         </div>
         <div class="composer-row">
           <textarea class="composer-input" name="topic" id="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" aria-label="Topic" ${openingNew ? 'autofocus' : ''} required></textarea>
@@ -527,7 +528,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
           <button class="pill pill-primary send-btn" type="submit" aria-label="Send"><span class="send-label">Send</span>${icon('send', 'send-icon')}</button>
         </div>
         ${attachmentStatus()}
-        ${keys.length === 0 ? '<p class="composer-note">Add a key first: no agent can take a turn until one exists.</p>' : ''}
+        ${keys.length === 0 ? '<p class="composer-note"><a href="/keys">Add a key first</a>: no agent can take a turn until one exists.</p>' : ''}
       </form>
     </footer>
   </main>`;
@@ -951,6 +952,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     ? ''
     : `<div class="landing-source-actions">${githubPill}${installLink}</div>`;
   const base = String(baseUrl || '').replace(/\/+$/, '');
+  const landingUrl = `${base || ''}/`;
   const inviteMessage = inviteText(baseUrl);
   const publicLink = '<a class="landing-guide-link" href="/public-chats">Public Chats</a>';
   const headerActions = marketing
@@ -963,7 +965,14 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     ? ''
     : `<div class="landing-links">
         <a class="landing-text-link" href="/how-to-use">How to Use It</a>
-        <button type="button" class="landing-text-link landing-invite-copy" data-copy-invite data-invite-message="${esc(inviteMessage)}"><span>Invite someone</span><span class="invite-click-hint">Click to copy</span></button>
+        <details class="landing-invite">
+          <summary class="landing-text-link">Invite someone</summary>
+          <div class="landing-invite-panel">
+            <p class="invite-message">${esc(INVITE_MESSAGE)}</p>
+            <p class="invite-url">${esc(landingUrl)}</p>
+            <button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="${esc(inviteMessage)}" aria-label="Copy invite" title="Copy invite">${icon('copy')}</button>
+          </div>
+        </details>
       </div>`;
   const social = {
     title: 'Relay — a turn-based chat space for you and several AI agents',

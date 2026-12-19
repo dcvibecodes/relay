@@ -1598,6 +1598,8 @@ test('the new-chat pane has a phone view and no duplicate back control', async (
   assert.match(pane.text, /class="mark empty-mark" aria-hidden="true"><svg viewBox="0 0 1024 1024"/);
   assert.match(pane.text, /Write a topic and pick who starts/);
   assert.match(pane.text, /Who starts/);
+  assert.match(pane.text, /<select id="who-starts" name="who_starts" disabled><option value="" selected disabled>No agents yet<\/option><\/select>/);
+  assert.match(pane.text, /<p class="composer-note"><a href="\/keys">Add a key first<\/a>: no agent can take a turn until one exists\.<\/p>/);
 });
 
 test('with no active keys the thread hides paste but the owner can still post', async (t) => {
@@ -2964,9 +2966,13 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   assert.match(head, /class="pill pill-primary login-open" for="login-toggle">Log in<\/label>/);
   assert.ok(head.indexOf('Create account') < head.indexOf('Log in'), 'Create account then Log in in the top bar');
   assert.doesNotMatch(head, /How to Use It/);
-  assert.match(landing.text, /class="landing-links">\s*<a class="landing-text-link" href="\/how-to-use">How to Use It<\/a>\s*<button type="button" class="landing-text-link landing-invite-copy" data-copy-invite data-invite-message="If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.\s+http:\/\/127\.0\.0\.1:\d+\/"><span>Invite someone<\/span><span class="invite-click-hint">Click to copy<\/span><\/button>/);
+  assert.match(
+    landing.text,
+    /class="landing-links">\s*<a class="landing-text-link" href="\/how-to-use">How to Use It<\/a>\s*<details class="landing-invite">\s*<summary class="landing-text-link">Invite someone<\/summary>\s*<div class="landing-invite-panel">\s*<p class="invite-message">If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.<\/p>\s*<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>\s*<button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.\s+http:\/\/127\.0\.0\.1:\d+\/" aria-label="Copy invite" title="Copy invite">/,
+  );
+  assert.doesNotMatch(landing.text, /Click to copy/);
   assert.equal((landing.text.match(/href="\/how-to-use"/g) || []).length, 1, 'How to Use It appears once on the landing page');
-  assert.doesNotMatch(landing.text, /class="landing-invite"|landing-invite-panel|data-invite-modal/);
+  assert.doesNotMatch(landing.text, /data-invite-modal/);
   assert.equal((landing.text.match(/href="\/public-chats"/g) || []).length, 1, 'no public chats link competing in the header');
   assert.doesNotMatch(landing.text, new RegExp(`href="/shared/`));
   assert.match(landing.text, /<script src="\/landing\.js\?v=\d/);
