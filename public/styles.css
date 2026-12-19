@@ -441,9 +441,16 @@ svg {
 .move-line {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   min-height: 26px;
   margin-bottom: 8px;
+}
+
+.move-line .paste-toggle {
+  height: 26px;
+  padding: 0 12px;
+  font-size: 12.5px;
 }
 
 .move {
@@ -3490,6 +3497,8 @@ body.share-sheet-open {
 
 .attach-toggle {
   position: relative;
+  width: 36px;
+  padding: 0;
   cursor: pointer;
 }
 
@@ -3502,12 +3511,66 @@ body.share-sheet-open {
   color: var(--text);
 }
 
-.attach-toggle [data-attach-label] {
-  display: inline-block;
-  max-width: 130px;
+.attach-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.attach-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.attach-status-name {
+  max-width: 320px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.attach-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--text-3);
+}
+
+.attach-clear:hover,
+.attach-clear:focus-visible {
+  color: var(--text);
+  background: var(--bg);
+}
+
+.attach-clear svg {
+  width: 12px;
+  height: 12px;
+}
+
+.attach-progress {
+  flex: 1 1 120px;
+  min-width: 60px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.attach-progress-bar {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--text);
+  transition: width 0.1s linear;
 }
 
 .attach-input {
@@ -3605,23 +3668,16 @@ a.msg-attachment:focus-visible {
 
 @media (max-width: 720px) {
   .composer-row .composer-input {
-    flex: 1 1 calc(100% - 96px);
+    flex: 1 1 0;
   }
 
   .composer-row .attach-toggle {
-    order: 3;
-    flex: 0 1 auto;
+    order: 1;
+    flex: 0 0 auto;
+    width: 32px;
     height: 32px;
-    padding: 0 8px;
-    margin-right: auto;
-  }
-
-  .composer-row .paste-toggle {
-    order: 3;
-    flex: 0 1 auto;
-    height: 32px;
-    padding: 0 8px;
-    margin-left: auto;
+    padding: 0;
+    margin: 0;
   }
 
   .msg-attachment-name {

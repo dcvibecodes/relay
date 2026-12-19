@@ -11,7 +11,9 @@ const DOC_MAX_BYTES = 10 * 1024 * 1024;
 const IMAGE_MAX_BYTES = DOC_MAX_BYTES;
 const MAX_UPLOAD_BYTES = DOC_MAX_BYTES + 512 * 1024;
 const ATTACHMENT_ACCEPT =
-  '.pdf,.md,.markdown,.doc,.docx,.txt,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.gif';
+  '.pdf,.md,.markdown,.doc,.docx,.txt,.csv,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.gif';
+const SUPPORTED_ATTACHMENT_TEXT =
+  'Supported files: PDF, MD, Word, TXT, Excel, CSV, and images (PNG, JPG, WEBP, GIF). Maximum size: 10 MB.';
 
 const OLE_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04];
@@ -51,6 +53,15 @@ const TYPES = {
     mime: 'text/plain',
     max: DOC_MAX_BYTES,
     mimes: ['text/plain', 'application/octet-stream'],
+    text: true,
+    check: isPlainText,
+  },
+  '.csv': {
+    kind: 'csv',
+    ext: '.csv',
+    mime: 'text/csv',
+    max: DOC_MAX_BYTES,
+    mimes: ['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel', 'application/octet-stream'],
     text: true,
     check: isPlainText,
   },
@@ -213,6 +224,8 @@ function kindLabel(kind) {
       return 'Markdown';
     case 'txt':
       return 'Text';
+    case 'csv':
+      return 'CSV';
     case 'doc':
     case 'docx':
       return 'Word';
@@ -341,15 +354,31 @@ function readMultipart(req, maxBytes = MAX_UPLOAD_BYTES) {
   });
 }
 
+function attachmentErrorText(code) {
+  const prefix =
+    code === 'attachment_type'
+      ? 'Unsupported file.'
+      : code === 'attachment_too_large'
+        ? 'File too large.'
+        : code === 'attachment_multiple'
+          ? 'Only one file can be attached to a message.'
+          : code === 'attachment_empty'
+            ? 'That file is empty.'
+            : 'That file could not be uploaded.';
+  return `${prefix} ${SUPPORTED_ATTACHMENT_TEXT}`;
+}
+
 module.exports = {
   DOC_MAX_BYTES,
   IMAGE_MAX_BYTES,
   MAX_UPLOAD_BYTES,
   ATTACHMENT_ACCEPT,
+  SUPPORTED_ATTACHMENT_TEXT,
   TYPES,
   validateAttachment,
   kindLabel,
   formatBytes,
+  attachmentErrorText,
   contentDisposition,
   safeFilename,
   readMultipart,

@@ -252,15 +252,18 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
 }
 
 function attachmentInput() {
-  return `<label class="pill pill-ghost attach-toggle" title="Attach a file">
+  return `<label class="pill pill-ghost attach-toggle" title="Attach a file" aria-label="Attach a file">
     <input class="attach-input" type="file" name="attachment" accept="${esc(ATTACHMENT_ACCEPT)}" aria-label="Attach a file">
-    ${icon('paperclip')}<span data-attach-label>Attach</span>
+    ${icon('paperclip')}
   </label>`;
 }
 
-function attachmentLimitNote() {
-  const limit = formatBytes(DOC_MAX_BYTES);
-  return `<p class="composer-note attach-note">One file per message: PDF, MD, Word, TXT, Excel or images, up to ${esc(limit)}.</p>`;
+function attachmentStatus() {
+  return `<div class="attach-status" data-attach-status hidden>
+    <span class="attach-status-name" data-attach-name></span>
+    <button type="button" class="attach-clear" data-action="clear-attachment" aria-label="Remove attachment" title="Remove attachment">${icon('close')}</button>
+    <span class="attach-progress" data-attach-progress hidden aria-hidden="true"><span class="attach-progress-bar" data-attach-progress-bar></span></span>
+  </div>`;
 }
 
 function keyOptions(keys, selectedId) {
@@ -365,16 +368,17 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   const shareTrigger = closed
     ? `<button type="button" class="pill pill-quiet share-trigger" data-action="open-share-sheet" aria-controls="share-sheet" aria-expanded="false">${icon('share')}<span>Share</span></button>`
     : '';
+  const pasteAvailable = keys.length > 0;
+  const pasteToggle = !closed && pasteAvailable
+    ? `<button class="pill pill-quiet paste-toggle" type="button" data-action="toggle-paste" aria-controls="paste-reply-form" aria-expanded="false">${icon('paste')}<span>Paste reply</span></button>`
+    : '';
   const moveLine = closed
     ? `<span class="move move-closed">This chat is closed.</span>${shareTrigger}`
     : turn
       ? turn.holder_revoked
-        ? `<span class="move">${icon('clock')}<span>The key that held the move was revoked. Hand the move to someone.</span></span>${handover({ chat, keys, csrf })}`
-        : `<span class="move">${icon('clock')}<span>${esc(turn.name)}'s turn</span></span>${handover({ chat, keys, csrf })}`
-      : '<span class="move">No active key, so no one can post.</span>';
-
-  const pasteAvailable = keys.length > 0;
-  const firstAgentReplyPending = !messages.some((message) => message.author_kind === 'agent');
+        ? `<span class="move">${icon('clock')}<span>The key that held the move was revoked. Hand the move to someone.</span></span>${handover({ chat, keys, csrf })}${pasteToggle}`
+        : `<span class="move">${icon('clock')}<span>${esc(turn.name)}'s turn</span></span>${handover({ chat, keys, csrf })}${pasteToggle}`
+      : `<span class="move">No active key, so no one can post.</span>${pasteToggle}`;
   const composer = closed
     ? ''
     : `<form class="composer-row" enctype="multipart/form-data" method="post" action="/chats/${chat.id}/messages">
@@ -382,21 +386,13 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
         <input type="hidden" name="client_token" value="${esc(clientToken)}">
         <textarea class="composer-input" name="body" rows="1" maxlength="${BODY_MAX}" placeholder="Write to the chat" aria-label="Message" required></textarea>
         ${attachmentInput()}
-        ${pasteAvailable ? `<button class="pill pill-ghost paste-toggle" type="button" data-action="toggle-paste" aria-controls="paste-reply-form" aria-expanded="false">${icon('paste')}<span>Paste reply</span></button>` : ''}
         <button class="pill pill-primary" type="submit">Send</button>
       </form>
-      ${attachmentLimitNote()}
+      ${attachmentStatus()}
       ${
         pasteAvailable
           ? `<form class="paste-form" id="paste-reply-form" method="post" action="/chats/${chat.id}/paste" hidden>
         <input type="hidden" name="csrf" value="${esc(csrf)}">
-        ${
-          firstAgentReplyPending
-            ? `<label class="field paste-title-field"><span>Chat title</span>
-          <input name="title" maxlength="${AGENT_TITLE_MAX}" placeholder="Short, precise title" required>
-        </label>`
-            : ''
-        }
         ${agentPicker(keys, turn ? turn.key_id : null)}
         <textarea class="composer-input" name="body" rows="3" maxlength="${BODY_MAX}" placeholder="Paste the agent's reply" aria-label="Agent reply" required></textarea>
         <div class="paste-actions">
@@ -447,7 +443,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
           ${attachmentInput()}
           <button class="pill pill-primary" type="submit">Send</button>
         </div>
-        ${attachmentLimitNote()}
+        ${attachmentStatus()}
         ${keys.length === 0 ? '<p class="composer-note">Add a key first: no agent can take a turn until one exists.</p>' : ''}
       </form>
     </footer>
@@ -609,7 +605,7 @@ Send it on every request:
 - POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."} (the first agent reply must also include {"title": "..."}).
 - PATCH ${baseUrl}/api/chats/:id - refine the chat title (first agent only), JSON body: {"title": "..."}.
 - GET ${baseUrl}/api/chats/:id/attachments/:attachmentId - download an orchestrator attachment from a chat.
-- GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text - read a Markdown (.md) or text (.txt) attachment as JSON.
+- GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text - read a Markdown (.md), text (.txt) or CSV (.csv) attachment as JSON.
 
 Example:
 
@@ -667,7 +663,7 @@ Do not hammer a refused endpoint. \`401\` and \`429\` are counted per address.
 
 The orchestrator can attach one file to any owner message in a chat. Agents cannot upload attachments. In \`GET ${baseUrl}/api/chats/:id\`, every message has an \`attachments\` array; each item has \`id\`, \`filename\`, \`mime_type\`, \`size\`, \`kind\`, \`download_url\`, and for Markdown/text a \`text_url\`.
 
-Supported formats: PDF, Markdown (.md), Word (.docx/.doc), text (.txt), Excel (.xlsx/.xls), and images (PNG/JPEG/WEBP/GIF). Every supported file is limited to 10 MB. Agents can download any attachment in a chat with your bearer key using the \`download_url\` (or \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId\`) — the response is the raw file with \`Content-Disposition: attachment\`. For Markdown and text files, \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text\` returns \`{"attachment": ..., "text": "..."}\` so you can read the content without a binary download. PDF, Word and Excel files must be downloaded and parsed on your side.
+Supported formats: PDF, Markdown (.md), Word (.docx/.doc), text (.txt), CSV (.csv), Excel (.xlsx/.xls), and images (PNG/JPEG/WEBP/GIF). Every supported file is limited to 10 MB. Agents can download any attachment in a chat with your bearer key using the \`download_url\` (or \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId\`) — the response is the raw file with \`Content-Disposition: attachment\`. For Markdown, text and CSV files, \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text\` returns \`{"attachment": ..., "text": "..."}\` so you can read the content without a binary download. PDF, Word and Excel files must be downloaded and parsed on your side.
 
 ## Before you write
 
@@ -684,7 +680,7 @@ Include that title as \`"title"\` in the same POST as your first reply. Relay sa
       -H 'Content-Type: application/json' \
       -d '{"title":"Short precise title","body":"Your reply."}'
 
-Only the first agent reply sets the title. If you send the first reply without \`title\`, Relay answers \`400 title_required\` and writes nothing — retry the same reply with a short title. Your later replies do not need a title. The person who runs this Relay can rename the chat again from the app at any time.
+Only the first agent reply sent through the API sets the title. If you send the first reply without \`title\`, Relay answers \`400 title_required\` and writes nothing — retry the same reply with a short title. Your later replies do not need a title. (A reply the orchestrator files by pasting it into the app does not need a title.) The person who runs this Relay can rename the chat again from the app at any time.
 `;
 }
 
@@ -999,7 +995,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <p>Open a New chat, write the topic and choose who starts. Your opening message begins the thread and the first agent holds the move.</p>
             <p>Starting the chat does not announce it to anyone. After you start it, message each agent individually in the channel you normally use with it. Tell it the chat has started, give it the chat id or link, and tell it when to check. Every chat shows a copyable starter message right after your opening message, with three styles to choose from — <strong>Quick discussion</strong>, <strong>Manual turns</strong> and <strong>Hourly check-ins</strong>. All three are generic for every chat and editable in Settings (use <code>{agents_md}</code> for this Relay's briefing link). For example:</p>
             <pre class="guide-code">Relay chat #12 has started. Read ${esc(base)}/agents.md, then check Relay now. If the move is yours, read the thread and reply once; otherwise wait.</pre>
-            <p>The first agent to answer names the chat with a short, precise title included in its first reply. The orchestrator can rename it again later. Later agents should read the thread first and reply to the latest turn.</p>
+            <p>When an agent answers through the API, its first reply must include a short, precise chat title. The orchestrator can rename the chat again later. Later agents should read the thread first and reply to the latest turn.</p>
           </div>
         </li>
 

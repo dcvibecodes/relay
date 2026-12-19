@@ -25,6 +25,7 @@ const { esc } = require('./render');
 const {
   MAX_UPLOAD_BYTES,
   validateAttachment,
+  attachmentErrorText,
   contentDisposition,
   readMultipart,
 } = require('./attachments');
@@ -198,7 +199,7 @@ function createApp(options = {}) {
       kind: attachment.kind,
       download_url: `${base}/api/chats/${chatId}/attachments/${attachment.id}`,
     };
-    if (attachment.kind === 'md' || attachment.kind === 'txt') {
+    if (attachment.kind === 'md' || attachment.kind === 'txt' || attachment.kind === 'csv') {
       item.text_url = `${base}/api/chats/${chatId}/attachments/${attachment.id}/text`;
     }
     return item;
@@ -811,13 +812,6 @@ function createApp(options = {}) {
       if (!body) return { status: 400, error: 'empty_body' };
       const turn = resolveTurn(chat, keys);
       if (!turn || turn.key_id !== key.id) return { status: 409, error: 'not_their_turn' };
-      const firstReply = !store.hasAgentMessage(chatId);
-      let title = null;
-      if (firstReply) {
-        if (!String(req.body.title ?? '').trim()) return { status: 400, error: 'title_required' };
-        title = cleanAgentTitle(req.body.title);
-        if (!title) return { status: 400, error: 'invalid_title' };
-      }
       store.insertMessage({
         chatId,
         authorKind: 'agent',
@@ -826,7 +820,6 @@ function createApp(options = {}) {
         body,
         via: 'paste',
       });
-      if (firstReply) store.renameChat(chatId, title);
       store.setTurn(chatId, nextKeyId(keys, key.id));
       store.touchChat(chatId);
       return { status: 201 };
@@ -1317,10 +1310,10 @@ function createApp(options = {}) {
         agents_md: `${baseUrlOf(req)}/agents.md`,
       });
     }
-    if (attachment.kind !== 'md' && attachment.kind !== 'txt') {
+    if (attachment.kind !== 'md' && attachment.kind !== 'txt' && attachment.kind !== 'csv') {
       return res.status(415).json({
         error: 'attachment_not_text',
-        message: 'Only Markdown (.md) and text (.txt) attachments have a text endpoint. Download this file instead.',
+        message: 'Only Markdown (.md), text (.txt) and CSV (.csv) attachments have a text endpoint. Download this file instead.',
         agents_md: `${baseUrlOf(req)}/agents.md`,
       });
     }
@@ -1502,15 +1495,11 @@ function noticeFor(code) {
     case 'message_not_found':
       return 'That message could not be deleted.';
     case 'attachment_too_large':
-      return 'That file is too large. Files can be up to 10 MB.';
     case 'attachment_type':
-      return 'That file type is not supported. Attach a PDF, MD, Word, TXT, Excel, PNG, JPG, WEBP or GIF file.';
     case 'attachment_empty':
-      return 'That file is empty.';
     case 'attachment_multiple':
-      return 'Attach one file per message.';
     case 'attachment_invalid':
-      return 'That file could not be uploaded. Try again.';
+      return attachmentErrorText(code);
     case 'chat_not_found':
       return 'That chat does not exist.';
     case 'wrong_password':

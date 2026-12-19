@@ -81,18 +81,64 @@
     });
   }
 
+  function attachmentScope(form) {
+    if (!form) return null;
+    return (form.closest && form.closest('.composer')) || form;
+  }
+
+  function setAttachmentProgress(form, ratio) {
+    if (!form) return;
+    var scope = attachmentScope(form);
+    var progress = scope.querySelector('[data-attach-progress]');
+    var bar = scope.querySelector('[data-attach-progress-bar]');
+    if (!progress) return;
+    progress.hidden = false;
+    if (bar) {
+      var pct = Math.max(0, Math.min(100, Math.round(Number(ratio || 0) * 100)));
+      bar.style.width = pct + '%';
+    }
+  }
+
+  function resetAttachmentProgress(form) {
+    if (!form) return;
+    var scope = attachmentScope(form);
+    var progress = scope.querySelector('[data-attach-progress]');
+    var bar = scope.querySelector('[data-attach-progress-bar]');
+    if (progress) progress.hidden = true;
+    if (bar) bar.style.width = '0%';
+  }
+
   function setupAttachmentInputs() {
     document.querySelectorAll('.attach-toggle').forEach(function (label) {
       var input = label.querySelector('.attach-input');
-      var text = label.querySelector('[data-attach-label]');
-      if (!input || !text) return;
-      var base = text.textContent || 'Attach';
+      var form = label.closest('form');
+      if (!input || !form) return;
+      var scope = attachmentScope(form);
+      var status = scope.querySelector('[data-attach-status]');
+      var name = scope.querySelector('[data-attach-name]');
+      var clear = scope.querySelector('[data-action="clear-attachment"]');
       function sync() {
         var file = input.files && input.files[0];
-        text.textContent = file ? file.name : base;
         label.classList.toggle('has-file', Boolean(file));
+        if (status) status.hidden = !file;
+        if (name) name.textContent = file ? file.name : '';
+        if (!file) resetAttachmentProgress(form);
       }
-      input.addEventListener('change', sync);
+      input.addEventListener('change', function () {
+        resetAttachmentProgress(form);
+        sync();
+      });
+      if (clear) {
+        clear.addEventListener('click', function () {
+          input.value = '';
+          resetAttachmentProgress(form);
+          sync();
+          if (liveState.pending && liveRefreshSafe()) {
+            liveState.pending = false;
+            scheduleLiveRefresh(30);
+          }
+        });
+      }
       sync();
     });
   }
@@ -243,7 +289,7 @@
 
     document.querySelectorAll('[data-action="toggle-paste"]').forEach(function (button) {
       button.addEventListener('click', function () {
-        setPasteOpen(true);
+        setPasteOpen(button.getAttribute('aria-expanded') !== 'true');
       });
     });
 
@@ -957,10 +1003,20 @@
 
   function lockFormForSubmit(form) {
     form._relayDisabledButtons = [];
-    form.querySelectorAll('button[type="submit"]').forEach(function (button) {
+    var scope = attachmentScope(form);
+    var buttons = Array.prototype.slice.call(form.querySelectorAll('button[type="submit"]'));
+    if (scope) buttons = buttons.concat(Array.prototype.slice.call(scope.querySelectorAll('[data-action="clear-attachment"]')));
+    Array.prototype.forEach.call(buttons, function (button) {
       if (!button.disabled) {
         button.disabled = true;
         form._relayDisabledButtons.push(button);
+      }
+    });
+    form._relayDisabledInputs = [];
+    form.querySelectorAll('input[type="file"]').forEach(function (input) {
+      if (!input.disabled) {
+        input.disabled = true;
+        form._relayDisabledInputs.push(input);
       }
     });
     var field = form.querySelector('textarea.composer-input');
@@ -978,6 +1034,11 @@
       button.disabled = false;
     });
     delete form._relayDisabledButtons;
+    (form._relayDisabledInputs || []).forEach(function (input) {
+      input.disabled = false;
+    });
+    delete form._relayDisabledInputs;
+    resetAttachmentProgress(form);
     if (form._relayDraftValue !== undefined) {
       var field = form.querySelector('textarea.composer-input');
       if (field) {
@@ -989,25 +1050,73 @@
     }
   }
 
+  function sendMultipartXhr(form, body, url) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', url.href, true);
+      xhr.setRequestHeader('Accept', 'text/html');
+      xhr.setRequestHeader('X-Relay-Client', CLIENT_ID);
+      if (xhr.upload) {
+        xhr.upload.addEventListener('progress', function (event) {
+          if (event.lengthComputable && event.total > 0) {
+            setAttachmentProgress(form, event.loaded / event.total);
+          }
+        });
+      }
+      xhr.addEventListener('load', function () {
+        var ids = form.querySelectorAll('input[type="file"]');
+        var hasFile = false;
+        for (var i = 0; i < ids.length; i += 1) {
+          if (ids[i].files && ids[i].files.length > 0) hasFile = true;
+        }
+        if (hasFile) setAttachmentProgress(form, 1);
+        resolve({ html: xhr.responseText, finalUrl: new URL(xhr.responseURL || url.href, location.href) });
+      });
+      xhr.addEventListener('error', function () {
+        reject(new Error('upload failed'));
+      });
+      xhr.addEventListener('abort', function () {
+        reject(new Error('upload aborted'));
+      });
+      xhr.send(body);
+    });
+  }
+
   async function submitFormAjax(form, url, submitter) {
     var method = String(form.getAttribute('method') || 'GET').toUpperCase();
     var headers = { Accept: 'text/html', 'X-Relay-Client': CLIENT_ID };
     var multipart = String(form.getAttribute('enctype') || '').toLowerCase() === 'multipart/form-data';
     var body = null;
     if (method !== 'GET') body = multipart ? new FormData(form) : new URLSearchParams(new FormData(form));
+    var hasAttachment = Boolean(form.querySelector('.attach-input:not(:disabled)'));
+    var fileSelected = false;
+    if (hasAttachment) {
+      form.querySelectorAll('.attach-input').forEach(function (input) {
+        if (input.files && input.files.length > 0) fileSelected = true;
+      });
+    }
+    if (fileSelected) setAttachmentProgress(form, 0);
     lockFormForSubmit(form);
     var savedDraft = form._relayDraftValue;
     liveState.loading = true;
     try {
-      var response = await fetch(url.href, {
-        method: method,
-        body: body,
-        headers: headers,
-        credentials: 'same-origin',
-        redirect: 'follow',
-      });
-      var html = await response.text();
-      var finalUrl = new URL(response.url || url.href, location.href);
+      var html;
+      var finalUrl;
+      if (multipart) {
+        var xhrResult = await sendMultipartXhr(form, body, url);
+        html = xhrResult.html;
+        finalUrl = xhrResult.finalUrl;
+      } else {
+        var response = await fetch(url.href, {
+          method: method,
+          body: body,
+          headers: headers,
+          credentials: 'same-origin',
+          redirect: 'follow',
+        });
+        html = await response.text();
+        finalUrl = new URL(response.url || url.href, location.href);
+      }
       var doc = new DOMParser().parseFromString(html, 'text/html');
       if (!doc.querySelector('.app') || !document.querySelector('.app')) {
         window.location.href = finalUrl.href;

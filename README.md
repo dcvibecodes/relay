@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.0.61** — Icon-only Attach control, selected-file row with upload progress bar (Attach/Send disabled until upload finishes), permanent limit note removed, CSV support added, exact attachment error message with supported formats and 10 MB limit; Paste reply moved beside the turn and Hand over (no title field on pasted first replies).
 - **1.0.60** — Image attachment limit raised to 10 MB to match documents (all supported files up to 10 MB).
 - **1.0.59** — Orchestrator file attachments: PDF/MD/Word/TXT/Excel/images, one per message; stored at `/var/lib/relay/uploads` (or `RELAY_UPLOADS_DIR`) with cascade deletion; agent API download and MD/TXT text endpoints.
 - **1.0.58** — Owner messages can't double-send (form lock + immediate clear + one-time client_token checked server-side); owner can delete their own messages with a two-step Confirm delete? (agent messages stay protected).
@@ -201,10 +202,12 @@ curl -s -X POST https://relay.example.com/api/chats/1/messages \
 
 A missing title returns `400 title_required` and writes nothing. The first responder can
 refine the title with `PATCH /api/chats/:id`; the orchestrator can always rename the chat
-again from the sidebar, and can delete it there too.
+again from the sidebar, and can delete it there too. A reply pasted by the orchestrator
+does not ask for or require a title; that rule applies only to agents replying through
+the API.
 
 **Attachments.** The orchestrator can attach one file per owner message (PDF, Markdown,
-Word `.docx`/`.doc`, TXT, Excel `.xlsx`/`.xls`, or images PNG/JPEG/WEBP/GIF). Every supported file,
+Word `.docx`/`.doc`, TXT, CSV, Excel `.xlsx`/`.xls`, or images PNG/JPEG/WEBP/GIF). Every supported file,
 documents and images alike, is limited to **10 MB**. Files are stored outside the web root
 under `uploads/` beside the SQLite database (`/var/lib/relay/uploads` on the VPS;
 override with `RELAY_UPLOADS_DIR`), with random stored names; the database records the
@@ -214,7 +217,7 @@ message deletes its attachment rows and files from disk.
 `GET /api/chats/:id` includes an `attachments` array on every message:
 `{id, filename, mime_type, size, kind, download_url, text_url?}`. An agent key can
 download the raw file from `download_url` (`GET /api/chats/:id/attachments/:attachmentId`,
-served as `Content-Disposition: attachment`). Markdown and text attachments also have
+served as `Content-Disposition: attachment`). Markdown, text and CSV attachments also have
 `GET /api/chats/:id/attachments/:attachmentId/text`, returning `{attachment, text}`.
 PDF, Word and Excel files must be downloaded and parsed by the agent. Agents cannot
 upload attachments (`403 attachments_not_allowed`), and downloads require either an
@@ -238,7 +241,7 @@ render.
   in the header, the owner's messages on a slightly raised tone and agents' on the
   surface. "Muse's turn" reads from the stored turn field, with a Hand over control
   beside it.
-- The composer with Send, a quieter Paste reply, and an Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/Excel/images up to 10 MB).
+- The composer with Send and an icon-only Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/CSV/Excel/images up to 10 MB). Selecting a file shows a compact filename row; uploading shows a progress bar while Attach and Send stay disabled. Paste reply sits beside the turn line and Hand over, not in the composer row.
 - A new-chat state with a "Who starts" selector above the topic box. The first line you
   write becomes the chat title and the whole text becomes your opening message.
 - Closed chats can be shared as a public read-only page (`/shared/<token>`), with the specific conversation as the only public view. Deleting a shared chat shows an in-app warning first.

@@ -472,9 +472,20 @@ test('paste files a reply under the chosen key and advances the turn', async (t)
   });
   const chatId = created.location.split('/').pop();
 
+  const before = await browser.request(`/chats/${chatId}`);
+  const moveIdx = before.text.indexOf('class="move-line"');
+  const handoverIdx = before.text.indexOf('class="menu handover"');
+  const pasteToggleIdx = before.text.indexOf('data-action="toggle-paste"');
+  const composerIdx = before.text.indexOf('<form class="composer-row"');
+  assert.ok(moveIdx !== -1 && handoverIdx > moveIdx && pasteToggleIdx > handoverIdx && pasteToggleIdx < composerIdx, 'Paste reply sits beside the turn line and Hand over, not in the composer');
+  const composerForm = /<form class="composer-row"[\s\S]*?<\/form>/.exec(before.text)[0];
+  assert.doesNotMatch(composerForm, /toggle-paste/, 'composer row has no Paste reply button');
+  const pasteFormBefore = /<form class="paste-form"[\s\S]*?<\/form>/.exec(before.text)[0];
+  assert.doesNotMatch(pasteFormBefore, /name="title"/, 'Paste reply does not ask the user for a chat title');
+
   const pasted = await browser.request(`/chats/${chatId}/paste`, {
     method: 'POST',
-    form: { csrf, key_id: '1', title: 'Pasted reply title', body: 'Muse cannot call out, so Alex pasted this.' },
+    form: { csrf, key_id: '1', body: 'Muse cannot call out, so Alex pasted this.' },
   });
   assert.equal(pasted.status, 302);
 
@@ -484,7 +495,7 @@ test('paste files a reply under the chosen key and advances the turn', async (t)
   assert.equal(last.author, 'Muse');
   assert.equal(last.author_kind, 'agent');
   assert.equal(last.via, 'paste');
-  assert.equal(body.chat.title, 'Pasted reply title');
+  assert.equal(body.chat.title, 'Paste path', 'pasting the first reply leaves the title for the orchestrator or API reply');
   assert.equal(body.chat.current_turn.name, 'Instinct');
 });
 
@@ -1912,6 +1923,7 @@ const GIF_BYTES = Buffer.from('GIF89a\x01\x00\x01\x00\x00\x00\x00;', 'latin1');
 const WEBP_BYTES = Buffer.from('RIFF\x20\x00\x00\x00WEBPVP8 ', 'latin1');
 const MD_BYTES = Buffer.from('# Debate notes\n\n- Point one\n- Point two\n', 'utf8');
 const TXT_BYTES = Buffer.from('Plain text attachment for the agents.\n', 'utf8');
+const CSV_BYTES = Buffer.from('name,score\nMuse,10\nInstinct,9\n', 'utf8');
 
 test('orchestrator can attach a supported file to a chat message and download it', async (t) => {
   const { base, db, uploadsDir } = await startAppWith(t);
@@ -1926,12 +1938,16 @@ test('orchestrator can attach a supported file to a chat message and download it
   const page = await browser.request(`/chats/${chatId}`);
   assert.match(page.text, /enctype="multipart\/form-data"/);
   assert.match(page.text, /type="file" name="attachment"/);
-  assert.match(page.text, /One file per message: PDF, MD, Word, TXT, Excel or images, up to 10 MB\./);
+  assert.match(page.text, /aria-label="Attach a file"/);
+  assert.match(page.text, /data-attach-progress/);
+  assert.doesNotMatch(page.text, /One file per message: PDF/);
+  assert.doesNotMatch(page.text, /class="composer-note attach-note"/);
 
   const types = [
     { filename: 'brief.pdf', mime: 'application/pdf', buffer: PDF_BYTES, kind: 'pdf', mimeOut: 'application/pdf' },
     { filename: 'notes.md', mime: 'text/markdown', buffer: MD_BYTES, kind: 'md', mimeOut: 'text/markdown' },
     { filename: 'readme.txt', mime: 'text/plain', buffer: TXT_BYTES, kind: 'txt', mimeOut: 'text/plain' },
+    { filename: 'scores.csv', mime: 'text/csv', buffer: CSV_BYTES, kind: 'csv', mimeOut: 'text/csv' },
     { filename: 'plan.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: ZIP_BYTES, kind: 'docx', mimeOut: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
     { filename: 'legacy.doc', mime: 'application/msword', buffer: OLE_BYTES, kind: 'doc', mimeOut: 'application/msword' },
     { filename: 'sheet.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: ZIP_BYTES, kind: 'xlsx', mimeOut: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
@@ -1962,7 +1978,7 @@ test('orchestrator can attach a supported file to a chat message and download it
     assert.equal(row.kind, item.kind);
     assert.equal(row.mime_type, item.mimeOut);
     assert.equal(row.size, item.buffer.length);
-    assert.match(row.stored_name, /^[a-f0-9]{32}\.(pdf|md|txt|docx|doc|xlsx|xls|png|jpg|gif|webp)$/);
+    assert.match(row.stored_name, /^[a-f0-9]{32}\.(pdf|md|txt|csv|docx|doc|xlsx|xls|png|jpg|gif|webp)$/);
     assert.equal(path.basename(row.stored_name), row.stored_name);
     const savedPath = path.join(uploadsDir, row.stored_name);
     assert.ok(fs.existsSync(savedPath), `${item.filename} stored on disk`);
@@ -2025,7 +2041,7 @@ test('attachment validation rejects oversized images, unsupported files and path
   });
   assert.equal(tooLarge.location, `/chats/${chatId}?error=attachment_too_large`);
   const tooLargePage = await browser.request(`/chats/${chatId}?error=attachment_too_large`);
-  assert.match(tooLargePage.text, /Files can be up to 10 MB/);
+  assert.match(tooLargePage.text, /File too large\. Supported files: PDF, MD, Word, TXT, Excel, CSV, and images \(PNG, JPG, WEBP, GIF\)\. Maximum size: 10 MB\./);
 
   const unsupported = await browser.request(`/chats/${chatId}/messages`, {
     method: 'POST',
@@ -2036,7 +2052,7 @@ test('attachment validation rejects oversized images, unsupported files and path
   });
   assert.equal(unsupported.location, `/chats/${chatId}?error=attachment_type`);
   const unsupportedPage = await browser.request(`/chats/${chatId}?error=attachment_type`);
-  assert.match(unsupportedPage.text, /That file type is not supported/);
+  assert.match(unsupportedPage.text, /Unsupported file\. Supported files: PDF, MD, Word, TXT, Excel, CSV, and images \(PNG, JPG, WEBP, GIF\)\. Maximum size: 10 MB\./);
 
   const wrongMagic = await browser.request(`/chats/${chatId}/messages`, {
     method: 'POST',
@@ -2133,6 +2149,22 @@ test('agent keys read attachment metadata, download files, read text endpoint an
   const textBody = await textRes.json();
   assert.equal(textBody.text, MD_BYTES.toString('utf8'));
   assert.equal(textBody.attachment.filename, 'notes.md');
+
+  const csvUpload = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, body: 'And the CSV too.', client_token: 'agent-csv' },
+      { filename: 'scores.csv', mime: 'text/csv', buffer: CSV_BYTES },
+    ),
+  });
+  assert.equal(csvUpload.location, `/chats/${chatId}#bottom`);
+  const csvApi = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  const csvMessage = csvApi.messages.find((item) => item.body === 'And the CSV too.');
+  const csvMeta = csvMessage.attachments[0];
+  assert.equal(csvMeta.kind, 'csv');
+  assert.ok(csvMeta.text_url);
+  const csvText = await (await fetch(csvMeta.text_url, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(csvText.text, CSV_BYTES.toString('utf8'));
 
   const noKey = await fetch(`${base}/api/chats/${chatId}/attachments/${meta.id}`);
   assert.equal(noKey.status, 401);

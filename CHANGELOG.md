@@ -3,6 +3,13 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.0.61 — 19 December 2026
+
+- **Composer cleanup + upload progress.** Removed the permanent attachment-limit note under the composer. The Attach control is now icon-only (paperclip), and a compact filename row appears only after selecting a file (with a remove button). While a file uploads, a progress bar fills for that file and both Attach and Send stay disabled until the upload finishes; errors restore the typed draft.
+- **CSV support:** `.csv` attachments are supported (up to 10 MB), with the same text endpoint as Markdown/TXT (`GET /api/chats/:id/attachments/:attachmentId/text`).
+- **Exact attachment error copy:** errors now begin with "Unsupported file." or "File too large." (or another short prefix) followed by: `Supported files: PDF, MD, Word, TXT, Excel, CSV, and images (PNG, JPG, WEBP, GIF). Maximum size: 10 MB.` This is shown whenever an attachment upload fails instead of a permanent hint.
+- **Paste reply moved out of the composer.** The Paste reply button now sits in the turn line beside the holder and **Hand over** (so the composer row only holds the text, Attach icon and Send, including on phones). Pasting the first agent reply no longer shows a Chat title field and no longer requires or changes the title; the API first-reply title rule stays on the agent API path, and the orchestrator can rename the chat from the sidebar.
+
 ## 1.0.60 — 19 December 2026
 
 - Raised the image attachment limit from 2 MB to **10 MB**, matching documents. All supported attachments now share one 10 MB per-file limit; validation, UI copy, error copy, README and `/agents.md` updated.
