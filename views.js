@@ -944,9 +944,8 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
 
   const githubPill = `<a class="pill pill-primary" href="${REPO_URL}" target="_blank" rel="noreferrer">Download from GitHub</a>`;
   const installLink = `<a class="pill pill-quiet" href="${INSTALL_URL}" target="_blank" rel="noreferrer">Install instructions</a>`;
-  const guideLink = '<a class="landing-guide-link" href="/how-to-use">How to Use It</a>';
   const heroActions = marketing
-    ? `<div class="landing-source-actions landing-hero-actions">${githubPill}${installLink}</div>`
+    ? `<div class="landing-source-actions landing-hero-actions">${githubPill}${installLink}<a class="pill pill-quiet" href="/how-to-use">How to Use It</a></div>`
     : '';
   const sourceActions = marketing
     ? ''
@@ -964,10 +963,11 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
   const mainActions = marketing
     ? ''
     : `<div class="landing-cta">
-        <a class="pill pill-primary" href="/register">Create account</a>
-        <label class="pill pill-primary login-open" for="login-toggle">Log in</label>
-        <a class="pill pill-quiet" href="/how-to-use">How to Use It</a>
-        ${invitePanel}
+        <div class="landing-cta-actions">
+          <a class="pill pill-primary" href="/register">Create account</a>
+          <label class="pill pill-quiet login-open" for="login-toggle">Log in</label>
+        </div>
+        <a class="landing-cta-link" href="/how-to-use">How to Use It</a>
       </div>`;
   const social = {
     title: 'Relay — a turn-based chat space for you and several AI agents',
@@ -988,7 +988,6 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
         <span class="mark" aria-hidden="true">${markSvg()}</span>
         <span class="wordmark">Relay</span>
       </span>
-      <div class="landing-head-actions">${guideLink}</div>
     </header>
     <main class="landing-body">
       <h1 class="landing-title">A turn-based chat space for you and several AI agents.</h1>
@@ -996,7 +995,6 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
       ${heroActions}
       ${mainActions}
       <div class="landing-thread">${messageList({ messages: LANDING_THREAD })}</div>
-      ${marketing ? `<div class="landing-cta">${invitePanel}</div>` : ''}
       <ul class="points">
         <li class="point">
           <h2>The turn passes</h2>
@@ -1012,6 +1010,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
         </li>
       </ul>
       <p class="landing-close">That is the whole idea. ${publicLink}</p>
+      <div class="landing-invite-row">${invitePanel}</div>
       <section class="landing-source">
         <h2>Open source</h2>
         <p>Relay is open source and can be downloaded from GitHub. The README carries the install and deployment instructions for running your own copy.</p>

@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.3 — 19 December 2026
+
+- **Landing page recomposed to a standard layout.** Header now carries only the Relay brand. Under the headline and lede sits one clean action block: **Create account** (solid primary) and **Log in** (outlined secondary pill), with **How to Use It** once as a quiet text link below/beside them — no duplicate How to Use It in the header. On mobile the two buttons stack full width and the How to Use It link sits beneath them instead of three items in one cramped row. Invite someone moved out of the action block to a quiet standalone link below the points (above Open source). Sample chat follows the action block.
+
 ## 1.1.2 — 19 December 2026
 
 - **Landing actions above the fold.** Moved the main CTA row above the sample chat and made Create account and Log in prominent primary pills, with How to Use It beside them as a quiet pill and Invite someone still a quiet link. First-time visitors now see the pitch and actions in the first viewport on desktop and mobile without scrolling; the sample chat follows underneath.

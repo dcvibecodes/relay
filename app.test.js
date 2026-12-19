@@ -2957,8 +2957,10 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   assert.ok(threadAt < publicAt, 'the public chats link stays below the main action');
   assert.ok(publicAt < sourceAt);
   assert.match(landing.text, /class="pill pill-primary" href="\/register">Create account<\/a>/);
-  assert.match(landing.text, /class="pill pill-primary login-open" for="login-toggle">Log in<\/label>/);
-  assert.match(landing.text, /class="landing-cta"[\s\S]*?<a class="pill pill-quiet" href="\/how-to-use">How to Use It<\/a>/);
+  assert.match(landing.text, /class="pill pill-quiet login-open" for="login-toggle">Log in<\/label>/);
+  assert.match(landing.text, /class="landing-cta-actions">[\s\S]*?Create account[\s\S]*?Log in[\s\S]*?<\/div>\s*<a class="landing-cta-link" href="\/how-to-use">How to Use It<\/a>/);
+  assert.equal((landing.text.match(/href="\/how-to-use"/g) || []).length, 1, 'How to Use It appears once on the landing page');
+  assert.doesNotMatch(landing.text, /class="landing-head-actions"/);
   assert.equal((landing.text.match(/href="\/public-chats"/g) || []).length, 1, 'no public chats link competing in the header');
   assert.doesNotMatch(landing.text, new RegExp(`href="/shared/`));
 
