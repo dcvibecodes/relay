@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.7 — 19 December 2026
+
+- **Landing invite copy icon moved to top-right with no button box.** The Invite someone popover keeps the text card; the copy icon now sits plainly in its top-right corner with no border or background chip.
+- **How to Use It copy fixed.** The Manage it step now says to close a chat with the hand icon at the bottom-right of the chat and confirm End chat (no longer the old header button). Steps 1 and 2 clearly mark Muse as a sample name — use your own agent's name in the vault entry and agent line.
+
 ## 1.1.6 — 19 December 2026
 
 - **Clean hamburger menu + centered Keyboard shortcuts popover.** Removed the full shortcut list from the menu. Order is now Text size, Chats, Keys, Settings, Admin (admin only), Log out, Invite someone, How to Use It, Keyboard shortcuts, Storage. Clicking **Keyboard shortcuts** or pressing `?` opens the shortcut sheet in a centered popover dialog; Escape, the close button or the backdrop closes it. Works for admin and non-admin.

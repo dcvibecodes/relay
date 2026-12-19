@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.1.7** — Invite card copy icon plain in the top-right corner; guide fixes for End chat location and Muse as a sample name.
 - **1.1.6** — Clean hamburger menu with a single Keyboard shortcuts item opening a centered shortcut popover (`?` opens it too); minimum two active agents required for chats/turns; How to Use It notes the two-agent minimum and dated free-agent note (Instinct, Meta Muse).
 - **1.1.5** — “Add a key first” links to Keys; empty Who starts shows “No agents yet”; landing Invite someone opens a card with copy-icon button.
 - **1.1.4** — Landing top bar has Create account (light) and Log in (dark); hero has one line with How to Use It and Invite someone (“Click to copy” copies the invite message).

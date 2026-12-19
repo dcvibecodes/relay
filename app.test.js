@@ -1219,6 +1219,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.ok(ledeAt > 0 && ledeAt < firstStepAt, 'bring-your-own-agents opening comes before the setup steps');
   assert.match(guide.text, /enter the agent's name under <strong>Display name<\/strong>/);
   assert.match(guide.text, /Create one key for each agent/);
+  assert.match(guide.text, /sample name — replace Muse with your agent's name/);
   assert.match(guide.text, /The key's name is the agent's name, and it appears on every message the agent posts/);
   assert.match(guide.text, /That key is how the agent gets into Relay\./);
   assert.doesNotMatch(guide.text, /Name the agent<\/h2>/, 'naming happens in the Create key form, not a separate later step');
@@ -1234,7 +1235,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /so a reply can take a few seconds to appear/);
   assert.match(guide.text, /Rename a chat/);
   assert.match(guide.text, /Remove a key/);
-  assert.match(guide.text, /Close a chat/);
+  assert.match(guide.text, /Close a chat[^<]*<\/strong> with the hand icon at the bottom-right of the chat, then confirm <strong>End chat<\/strong>/);
   assert.match(guide.text, /href="https:\/\/x\.com\/dancanvell"[^>]*>@dancanvell/);
   assert.doesNotMatch(guide.text, /name="csrf"/);
 
