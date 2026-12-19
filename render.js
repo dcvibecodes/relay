@@ -125,6 +125,7 @@ const ICONS = {
   download: '<path d="M12 4v11M7.5 11.5 12 16l4.5-4.5M5 20h14"/>',
   send: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   sidebar: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9 5v14"/>',
+  users: '<circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><path d="M16 5.5a3 3 0 0 1 0 5.8"/><path d="M17.5 14.8c1.8.5 3 1.9 3.4 4.2"/>',
 };
 
 function icon(name, className = '') {

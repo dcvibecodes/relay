@@ -88,7 +88,20 @@ function countLabel(count) {
   return `<span class="count">${count}</span>`;
 }
 
-function appMenu({ csrf = '' } = {}) {
+function storageMenu(storage) {
+  if (!storage) return '';
+  const used = esc(formatBytes(storage.usedBytes));
+  const value = storage.isAdmin
+    ? `${used} used · Admin, no limit`
+    : `${used} of ${esc(formatBytes(storage.limitBytes))} used`;
+  return `<div class="storage-menu" aria-label="Storage used">
+        <span class="storage-label">Storage</span>
+        <span class="storage-value">${value}</span>
+      </div>`;
+}
+
+function appMenu({ csrf = '', storage = null } = {}) {
+  const isAdmin = Boolean(storage && storage.isAdmin);
   return `<details class="menu app-menu">
     <summary class="icon-btn menu-toggle" aria-label="Menu" title="Menu">${icon('menu')}</summary>
     <div class="menu-panel app-menu-panel">
@@ -100,10 +113,12 @@ function appMenu({ csrf = '' } = {}) {
           <button type="button" class="text-size-btn" data-text-size-step="1" aria-label="Increase text size" title="Larger text">${icon('plus')}</button>
         </span>
       </div>
+      ${storageMenu(storage)}
       <div class="menu-divider" aria-hidden="true"></div>
       <button type="button" class="menu-item" data-action="open-chats">${icon('chat')}<span>Chats</span></button>
       <a class="menu-item" href="/keys">${icon('key')}<span>Keys</span></a>
       <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
+      ${isAdmin ? `<a class="menu-item" href="/admin">${icon('users')}<span>Admin</span></a>` : ''}
       <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Log out</span></button></form>
       <div class="menu-divider" aria-hidden="true"></div>
       <div class="shortcut-sheet" aria-label="Keyboard shortcuts">
@@ -204,7 +219,7 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '' }) 
   </aside>`;
 }
 
-function threadHead({ title, count, chat, csrf, back = 'none' }) {
+function threadHead({ title, count, chat, csrf, back = 'none', storage = null }) {
   // On a phone the drawer is the only way to the list, so a thread and the new
   // chat carry no back chevron: Settings and Keys keep theirs, because they have
   // a real parent to return to and are not part of the drawer's flow.
@@ -220,7 +235,7 @@ function threadHead({ title, count, chat, csrf, back = 'none' }) {
     ${typeof count === 'number' ? countLabel(count) : ''}
     <div class="head-actions">
       <button class="icon-btn sidebar-toggle" type="button" data-action="toggle-sidebar" aria-label="Hide sidebar" title="Hide sidebar" aria-controls="chats-drawer" aria-expanded="true">${icon('sidebar')}</button>
-      ${appMenu({ csrf })}
+      ${appMenu({ csrf, storage })}
     </div>
   </header>`;
 }
@@ -358,7 +373,7 @@ function shareMessage(chat, url, note = DEFAULT_SHARE_MESSAGE) {
   return `${chat.title}\n\n${line}\n${url}`;
 }
 
-function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', shareToken = '', shareNote = '' }) {
+function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', shareToken = '', shareNote = '', storage = null }) {
   const closed = chat.status !== 'open';
   const base = String(baseUrl || '').replace(/\/+$/, '');
   const shareHref = closed && shareToken ? `${base}/shared/${shareToken}` : '';
@@ -459,7 +474,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
       : '';
 
   return `<main class="main${closeForm ? ' has-thread-close' : ''}">
-    ${threadHead({ title: chat.title, count: messages.length, chat, csrf })}
+    ${threadHead({ title: chat.title, count: messages.length, chat, csrf, storage })}
     <div class="thread-shell">
       <div class="thread">${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true })}</div>
       ${closeForm}
@@ -468,7 +483,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   </main>`;
 }
 
-function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice = '' }) {
+function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice = '', storage = null }) {
   const empty = openingNew
     ? `<div class="empty-state">
         <span class="mark empty-mark" aria-hidden="true">${markSvg()}</span>
@@ -487,7 +502,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
       </div>`;
 
   return `<main class="main">
-    ${threadHead({ title: 'New chat', csrf })}
+    ${threadHead({ title: 'New chat', csrf, storage })}
     <div class="thread thread-empty">${empty}</div>
     <footer class="composer">
       ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}
@@ -510,7 +525,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
   </main>`;
 }
 
-function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '' }) {
+function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '', storage = null }) {
   const noticeText =
     notice === 'name'
       ? 'Your name in chats was changed.'
@@ -537,7 +552,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
     .join('');
 
   return `<main class="main">
-    ${threadHead({ title: 'Settings', csrf, back: 'always' })}
+    ${threadHead({ title: 'Settings', csrf, back: 'always', storage })}
     <div class="pane-scroll">
       ${banner}
       <div class="settings-grid">
@@ -750,7 +765,7 @@ function agentLine({ baseUrl = '', name = '' } = {}) {
   return `Read ${baseUrl}/agents.md and follow it. Your Relay key is in your vault under "${entry}".`;
 }
 
-function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '' }) {
+function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', storage = null }) {
   const activeKeys = keys.filter((key) => !key.revoked_at);
   const revokedKeys = keys.filter((key) => Boolean(key.revoked_at));
   const renderRows = (list) =>
@@ -797,7 +812,7 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '' }) 
     : '';
 
   return `<main class="main">
-    ${threadHead({ title: 'Keys', csrf, back: 'always' })}
+    ${threadHead({ title: 'Keys', csrf, back: 'always', storage })}
     <div class="pane-scroll">
       ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}
       ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
@@ -916,6 +931,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
         </label>
         <button class="pill pill-primary" type="submit">Sign in</button>
         <a class="auth-link" href="/forgot">Forgot password?</a>
+        <a class="auth-link" href="/register">Create an account</a>
       </form>`;
 
   const githubPill = `<a class="pill pill-primary" href="${REPO_URL}" target="_blank" rel="noreferrer">Download from GitHub</a>`;
@@ -1232,6 +1248,57 @@ function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', re
   });
 }
 
+function registerPage({ error = '', username = '' } = {}) {
+  return layout({
+    title: 'Relay · create an account',
+    bodyClass: 'view-auth',
+    body: `<main class="auth">
+      <form class="auth-card" method="post" action="/register">
+        <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
+        <p class="auth-sub">Create your account. It gets its own chats, keys and 25 MB of storage.</p>
+        ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
+        <label class="field"><span>Username</span>
+          <input name="username" value="${esc(username)}" autocomplete="username" required maxlength="60" autocapitalize="none">
+        </label>
+        <label class="field"><span>Password</span>
+          <input name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="200">
+        </label>
+        <label class="field"><span>Password again</span>
+          <input name="password_confirm" type="password" autocomplete="new-password" required minlength="10" maxlength="200">
+        </label>
+        <button class="pill pill-primary auth-submit" type="submit">Create account</button>
+        <a class="auth-link" href="/login">Already have an account? Sign in</a>
+      </form>
+    </main>`,
+  });
+}
+
+function adminPane({ users = [], csrf = '', storage = null }) {
+  const rows = users
+    .map(
+      (user) => `<li class="card admin-user-row">
+        <div class="admin-user-main">
+          <span class="key-name">${esc(user.username)}</span>
+          ${user.is_admin ? '<span class="admin-badge">Admin</span>' : ''}
+        </div>
+        <div class="key-meta admin-user-meta">
+          <span>Joined <time datetime="${esc(user.created_at)}" data-local-time="moment">${esc(formatMoment(user.created_at))}</time></span>
+          <span>${user.chat_count} ${user.chat_count === 1 ? 'chat' : 'chats'}</span>
+          <span>${user.message_count} ${user.message_count === 1 ? 'message' : 'messages'}</span>
+          <span>${esc(formatBytes(user.used_bytes))} disk usage</span>
+        </div>
+      </li>`,
+    )
+    .join('');
+  return `<main class="main">
+    ${threadHead({ title: 'Admin', csrf, back: 'always', storage })}
+    <div class="pane-scroll">
+      <p class="pane-note">Accounts and usage. Message content is never shown here.</p>
+      <ul class="key-list admin-user-list" aria-label="Registered users">${rows}</ul>
+    </div>
+  </main>`;
+}
+
 function authPage({ mode, error, username = '' }) {
   const setup = mode === 'setup';
   return layout({
@@ -1240,7 +1307,7 @@ function authPage({ mode, error, username = '' }) {
     body: `<main class="auth">
       <form class="auth-card" method="post" action="${setup ? '/setup' : '/login'}">
         <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
-        <p class="auth-sub">${setup ? 'Set up the owner account. This is the only account: you, not the agents. Agents use keys.' : 'Sign in to open your chats.'}</p>
+        <p class="auth-sub">${setup ? 'Set up the admin account. Other people can register their own accounts; agents use keys.' : 'Sign in to open your chats.'}</p>
         ${error ? `<p class="form-error">${esc(error)}</p>` : ''}
         <label class="field"><span>Username</span>
           <input name="username" value="${esc(username)}" autocomplete="username" required maxlength="60" autocapitalize="none">
@@ -1360,6 +1427,8 @@ module.exports = {
   errorPage,
   newChatPane,
   keysPane,
+  adminPane,
+  registerPage,
   threadPane,
   sidebar,
 };

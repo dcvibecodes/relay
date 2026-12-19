@@ -86,6 +86,19 @@ async function signedIn(base, t) {
   return { browser, csrf: csrfOf(chats.text) };
 }
 
+async function registerUser(base, username, password = 'Correct-Horse-9') {
+  const browser = client(base);
+  const created = await browser.request('/register', {
+    method: 'POST',
+    form: { username, password, password_confirm: password },
+  });
+  assert.equal(created.status, 302);
+  assert.equal(created.location, '/start');
+  const start = await browser.request('/start');
+  assert.equal(start.status, 200);
+  return { browser, csrf: csrfOf(start.text), password };
+}
+
 async function makeKey(browser, csrf, name) {
   const page = await browser.request('/keys', {
     method: 'POST',
@@ -1396,12 +1409,12 @@ test('env values seed the first run only and never overwrite the database', asyn
   const admin = { username: 'owner', password: 'seeded-from-env-1', displayName: 'Alex' };
 
   const first = createApp({ dbPath, admin });
-  const seeded = first.store.getOwner();
+  const seeded = first.store.getOwner(1);
   assert.equal(seeded.username, 'owner');
   assert.equal(verifyPassword('seeded-from-env-1', seeded.password_hash), true);
 
   // What the account screen does, without the HTTP round trip.
-  first.store.updateOwnerPassword(hashPassword('Chosen-By-Alex-2027'));
+  first.store.updateOwnerPassword(1, hashPassword('Chosen-By-Alex-2027'));
   first.db.close();
 
   const second = createApp({ dbPath, admin });
@@ -1409,7 +1422,7 @@ test('env values seed the first run only and never overwrite the database', asyn
     second.db.close();
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  const owner = second.store.getOwner();
+  const owner = second.store.getOwner(1);
   assert.equal(verifyPassword('seeded-from-env-1', owner.password_hash), false, 'the env value must not overwrite the database');
   assert.equal(verifyPassword('Chosen-By-Alex-2027', owner.password_hash), true);
 });
@@ -2600,6 +2613,326 @@ test('sidebar search is a header icon overlay and the phone attach icon is cente
   const attach = /\.composer-row \.attach-toggle\s*\{([^}]*)\}/.exec(css)[1];
   assert.match(attach, /justify-content:\s*center/, 'paperclip stays centered in its phone pill');
   assert.doesNotMatch(attach, /flex-end/);
+});
+
+test('a second account registers and cannot reach the admin chats, keys or files', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
+  const admin = await signedIn(base, t);
+  const adminOwner = db.prepare('SELECT * FROM owner WHERE id = 1').get();
+  assert.equal(adminOwner.is_admin, 1, 'the original account is the admin');
+  const muse = await makeKey(admin.browser, admin.csrf, 'Muse');
+  const created = await admin.browser.request('/chats', {
+    method: 'POST',
+    form: { csrf: admin.csrf, topic: 'Admin private topic', who_starts: String(muse.id) },
+  });
+  const adminChatId = created.location.split('/').pop();
+  await admin.browser.request(`/chats/${adminChatId}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf: admin.csrf, body: 'Admin private message', client_token: 'admin-private-file' },
+      { filename: 'admin-secret.txt', mime: 'text/plain', buffer: TXT_BYTES },
+    ),
+  });
+  const adminAttachment = db.prepare("SELECT * FROM attachments WHERE filename = 'admin-secret.txt'").get();
+  assert.ok(adminAttachment);
+  assert.equal(adminAttachment.owner_id, adminOwner.id);
+
+  const other = await registerUser(base, 'second');
+  const otherOwner = db.prepare("SELECT * FROM owner WHERE username = 'second'").get();
+  assert.ok(otherOwner);
+  assert.equal(otherOwner.is_admin, 0);
+  const otherStart = await other.browser.request('/start');
+  assert.doesNotMatch(otherStart.text, /Admin private topic/);
+  const otherKeys = await other.browser.request('/keys');
+  assert.doesNotMatch(otherKeys.text, /class="key-name">Muse</);
+  const otherMenu = await other.browser.request('/start');
+  assert.match(otherMenu.text, /Storage[\s\S]*?of 25 MB used/);
+
+  // Direct ids belonging to the admin are unreachable and cannot be mutated.
+  assert.equal((await other.browser.request(`/chats/${adminChatId}`)).status, 404);
+  assert.equal((await other.browser.request(`/chats/${adminChatId}/attachments/${adminAttachment.id}`)).status, 404);
+  for (const [route, form] of [
+    [`/chats/${adminChatId}/rename`, { title: 'Stolen' }],
+    [`/chats/${adminChatId}/close`, {}],
+    [`/chats/${adminChatId}/delete`, {}],
+    [`/chats/${adminChatId}/messages`, { body: 'intruder', client_token: 'intruder' }],
+  ]) {
+    await other.browser.request(route, { method: 'POST', form: { csrf: other.csrf, ...form } });
+  }
+  const adminChatAfter = db.prepare('SELECT * FROM chats WHERE id = ?').get(Number(adminChatId));
+  assert.equal(adminChatAfter.title, 'Admin private topic');
+  assert.equal(adminChatAfter.status, 'open');
+  assert.equal(adminChatAfter.owner_id, adminOwner.id);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(Number(adminChatId)).n, 2);
+  assert.ok(fs.existsSync(path.join(uploadsDir, adminAttachment.stored_name)));
+  assert.equal((await admin.browser.request('/keys')).text.match(/Muse/g).length >= 1, true);
+
+  // The second account gets its own key and chat, and the same key name is allowed.
+  const otherMuse = await makeKey(other.browser, other.csrf, 'Muse');
+  const otherCreated = await other.browser.request('/chats', {
+    method: 'POST',
+    form: { csrf: other.csrf, topic: 'Second own chat', who_starts: String(otherMuse.id) },
+  });
+  const otherChatId = otherCreated.location.split('/').pop();
+  await other.browser.request(`/chats/${otherChatId}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf: other.csrf, body: 'Second own message', client_token: 'second-own-file' },
+      { filename: 'second-own.txt', mime: 'text/plain', buffer: TXT_BYTES },
+    ),
+  });
+  const otherAttachment = db.prepare("SELECT * FROM attachments WHERE filename = 'second-own.txt'").get();
+  assert.equal(otherAttachment.owner_id, otherOwner.id);
+  const ownPage = await other.browser.request(`/chats/${otherChatId}`);
+  assert.equal(ownPage.status, 200);
+  assert.match(ownPage.text, /Second own chat/);
+  assert.doesNotMatch(ownPage.text, /Admin private topic|Admin private message/);
+
+  // By API the second account's key sees only its own chats/files.
+  const apiHeaders = { authorization: `Bearer ${otherMuse.key}` };
+  const apiList = await (await fetch(`${base}/api/chats`, { headers: apiHeaders })).json();
+  assert.deepEqual(apiList.chats.map((chat) => chat.id), [Number(otherChatId)]);
+  const apiMe = await (await fetch(`${base}/api/v1/me`, { headers: apiHeaders })).json();
+  assert.deepEqual(apiMe.chats.map((chat) => chat.id), [Number(otherChatId)]);
+  const apiAdminChat = await fetch(`${base}/api/chats/${adminChatId}`, { headers: apiHeaders });
+  assert.equal(apiAdminChat.status, 404);
+  assert.equal((await apiAdminChat.json()).error, 'chat_not_found');
+  assert.equal((await fetch(`${base}/api/chats/${adminChatId}/attachments/${adminAttachment.id}`, { headers: apiHeaders })).status, 404);
+  assert.equal((await fetch(`${base}/api/chats/${adminChatId}/attachments/${adminAttachment.id}/text`, { headers: apiHeaders })).status, 404);
+  const apiPatch = await fetch(`${base}/api/chats/${adminChatId}`, {
+    method: 'PATCH',
+    headers: { ...apiHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'API theft' }),
+  });
+  assert.equal(apiPatch.status, 404);
+  const apiPost = await fetch(`${base}/api/chats/${adminChatId}/messages`, {
+    method: 'POST',
+    headers: { ...apiHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Theft', body: 'intruder' }),
+  });
+  assert.equal(apiPost.status, 404);
+  assert.equal(db.prepare('SELECT title FROM chats WHERE id = ?').get(Number(adminChatId)).title, 'Admin private topic');
+  const ownApiPost = await fetch(`${base}/api/chats/${otherChatId}/messages`, {
+    method: 'POST',
+    headers: { ...apiHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Second API title', body: 'Second API reply' }),
+  });
+  assert.equal(ownApiPost.status, 201, 'a key works on its own owner chat');
+  assert.equal(db.prepare('SELECT title FROM chats WHERE id = ?').get(Number(otherChatId)).title, 'Second API title');
+  const adminKeyOnOtherChat = await fetch(`${base}/api/chats/${otherChatId}`, {
+    headers: { authorization: `Bearer ${muse.key}` },
+  });
+  assert.equal(adminKeyOnOtherChat.status, 404, 'the admin key cannot see another account chat');
+
+  // The admin can see the account in the panel, with counts and size only.
+  const panel = await admin.browser.request('/admin');
+  assert.equal(panel.status, 200);
+  const panelMain = /<main class="main">([\s\S]*?)<\/main>/.exec(panel.text)[1];
+  assert.match(panelMain, />second</);
+  assert.match(panelMain, />tester</);
+  const secondRow = /<li class="card admin-user-row">[\s\S]*?>second<[\s\S]*?<\/li>/.exec(panelMain)[0];
+  assert.match(secondRow, /1 chat\b/);
+  assert.match(secondRow, /3 messages\b/);
+  assert.match(secondRow, /disk usage/);
+  assert.doesNotMatch(panelMain, /Admin private topic|Admin private message|Second own chat|Second own message|alex-secret/);
+  assert.doesNotMatch(panel.text, /Second own chat|Second own message/);
+  assert.doesNotMatch(panel.text, new RegExp(`href="/chats/${otherChatId}"`), 'admin panel has no link into another account');
+  assert.equal((await admin.browser.request(`/chats/${otherChatId}`)).status, 404);
+  assert.equal((await admin.browser.request(`/chats/${otherChatId}/attachments/${otherAttachment.id}`)).status, 404);
+  assert.doesNotMatch((await admin.browser.request('/keys')).text, /class="key-name">Second</);
+  const blocked = await other.browser.request('/admin');
+  assert.equal(blocked.status, 403);
+  assert.doesNotMatch(blocked.text, />second</);
+  const duplicate = await client(base).request('/register', {
+    method: 'POST',
+    form: { username: 'second', password: 'another-password-1', password_confirm: 'another-password-1' },
+  });
+  assert.equal(duplicate.status, 409);
+});
+
+test('the 25 MB free limit rejects writes, shows the message in the new chat window, and deleting frees space', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
+  const { STORAGE_LIMIT_MESSAGE } = require('./app');
+  const admin = await signedIn(base, t);
+  const other = await registerUser(base, 'limited');
+  const otherOwner = db.prepare("SELECT * FROM owner WHERE username = 'limited'").get();
+  const limit = 25 * 1024 * 1024;
+  const key = await makeKey(other.browser, other.csrf, 'Muse');
+  const created = await other.browser.request('/chats', {
+    method: 'POST',
+    form: { csrf: other.csrf, topic: 'Quota room', who_starts: String(key.id) },
+  });
+  const chatId = created.location.split('/').pop();
+  const fiveMb = Buffer.alloc(5 * 1024 * 1024, 0x41);
+  fiveMb.write('PK\x03\x04', 0, 'latin1');
+  const docxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+  for (let index = 1; index <= 4; index += 1) {
+    const sent = await other.browser.request(`/chats/${chatId}/messages`, {
+      method: 'POST',
+      formData: uploadForm(
+        { csrf: other.csrf, body: `Fill ${index}`, client_token: `fill-${index}` },
+        { filename: `fill-${index}.docx`, mime: docxMime, buffer: fiveMb },
+      ),
+    });
+    assert.equal(sent.location, `/chats/${chatId}#bottom`, `fill ${index} should fit`);
+  }
+  const storedRows = db.prepare('SELECT stored_size, original_size FROM attachments WHERE owner_id = ?').all(otherOwner.id);
+  assert.equal(storedRows.length, 4);
+  assert.ok(storedRows.every((row) => row.stored_size === 5 * 1024 * 1024));
+
+  // A fifth 5 MB file in the new-chat window crosses the limit and is rejected.
+  const overflow = await other.browser.request('/chats', {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf: other.csrf, topic: 'Overflow room', who_starts: String(key.id) },
+      { filename: 'fill-5.docx', mime: docxMime, buffer: fiveMb },
+    ),
+  });
+  assert.equal(overflow.location, '/start?error=storage_limit');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE owner_id = ?').get(otherOwner.id).n, 1);
+  assert.equal(fs.readdirSync(uploadsDir).filter((name) => name.endsWith('.docx')).length, 4, 'rejected upload leaves no file behind');
+  const newChatOver = await other.browser.request('/start?error=storage_limit');
+  assert.ok(newChatOver.text.includes(STORAGE_LIMIT_MESSAGE), 'new chat window shows the exact storage message');
+  assert.match(newChatOver.text, /Dan Canvell on X/);
+  assert.doesNotMatch(newChatOver.text, /@dancanvell|https:\/\/x\.com\/dancanvell/);
+
+  // The staging upload endpoint rejects the same crossing write.
+  const stagedOver = await other.browser.request('/attachments/stage', {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf: other.csrf, chat_id: chatId },
+      { filename: 'staged-over.docx', mime: docxMime, buffer: fiveMb },
+    ),
+  });
+  assert.equal(stagedOver.status, 413);
+  const stagedBody = JSON.parse(stagedOver.text);
+  assert.equal(stagedBody.error, 'storage_limit');
+  assert.equal(stagedBody.message, STORAGE_LIMIT_MESSAGE);
+
+  // Fill the remaining 40 bytes so the account sits exactly at 25 MB.
+  const nearFiveMb = Buffer.alloc(5 * 1024 * 1024 - 40, 0x41);
+  nearFiveMb.write('PK\x03\x04', 0, 'latin1');
+  const nearly = await other.browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf: other.csrf, body: 'Fill 5', client_token: 'fill-5-near' },
+      { filename: 'fill-5-near.docx', mime: docxMime, buffer: nearFiveMb },
+    ),
+  });
+  assert.equal(nearly.location, `/chats/${chatId}#bottom`);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE owner_id = ?').get(otherOwner.id).n, 5);
+
+  // Even a short message on the existing chat is rejected at the limit.
+  const overMessage = await other.browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf: other.csrf, body: 'one more byte', client_token: 'over-message' },
+  });
+  assert.equal(overMessage.location, `/chats/${chatId}?error=storage_limit`);
+  const overPage = await other.browser.request(`/chats/${chatId}?error=storage_limit`);
+  assert.ok(overPage.text.includes(STORAGE_LIMIT_MESSAGE));
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE owner_id = ?').get(otherOwner.id).n, 6);
+
+  // Deleting the chat frees the space and the account can post again.
+  const deleted = await other.browser.request(`/chats/${chatId}/delete`, {
+    method: 'POST',
+    form: { csrf: other.csrf },
+  });
+  assert.equal(deleted.location, '/start');
+  const afterDelete = await other.browser.request('/start');
+  assert.ok(!afterDelete.text.includes(STORAGE_LIMIT_MESSAGE));
+  assert.match(afterDelete.text, /0 B of 25 MB used/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE owner_id = ?').get(otherOwner.id).n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE owner_id = ?').get(otherOwner.id).n, 0);
+  assert.equal(db.prepare('SELECT COALESCE(SUM(COALESCE(stored_size, size)), 0) AS n FROM attachments WHERE owner_id = ?').get(otherOwner.id).n, 0);
+  const again = await other.browser.request('/chats', {
+    method: 'POST',
+    form: { csrf: other.csrf, topic: 'After freeing space', who_starts: String(key.id) },
+  });
+  assert.match(again.location, /^\/chats\/\d+$/);
+
+  // The admin bypasses the free limit and sees no-limit storage in the menu.
+  const adminOwner = db.prepare('SELECT * FROM owner WHERE id = 1').get();
+  const now = new Date().toISOString();
+  const adminChat = db
+    .prepare("INSERT INTO chats (owner_id, title, status, current_turn_key_id, created_at, updated_at) VALUES (?, 'Admin huge', 'open', NULL, ?, ?)")
+    .run(adminOwner.id, now, now).lastInsertRowid;
+  const adminMessage = db
+    .prepare("INSERT INTO messages (owner_id, chat_id, author_kind, author_name, body, via, created_at) VALUES (?, ?, 'owner', 'Alex', 'x', 'web', ?)")
+    .run(adminOwner.id, adminChat, now).lastInsertRowid;
+  db.prepare(
+    "INSERT INTO attachments (owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at) VALUES (?, ?, ?, 'big.bin', 'big.bin', 'application/octet-stream', ?, ?, ?, '', '', 'file', ?)",
+  ).run(adminOwner.id, adminChat, adminMessage, 30 * 1024 * 1024, 30 * 1024 * 1024, 30 * 1024 * 1024, now);
+  assert.ok(db.prepare('SELECT COALESCE(SUM(COALESCE(stored_size, size)), 0) AS n FROM attachments WHERE owner_id = ?').get(adminOwner.id).n > limit);
+  const adminStart = await admin.browser.request('/start');
+  assert.match(adminStart.text, /Admin, no limit/);
+  const adminCreated = await admin.browser.request('/chats', {
+    method: 'POST',
+    form: { csrf: admin.csrf, topic: 'Admin over the limit is fine', who_starts: '' },
+  });
+  assert.match(adminCreated.location, /^\/chats\/\d+$/);
+});
+
+test('a legacy single-owner database becomes the admin account with every old record attached to it', () => {
+  const Database = require('better-sqlite3');
+  const { openDatabase } = require('./db');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-migrate-test-'));
+  const dbPath = path.join(dir, 'relay.db');
+  const legacy = new Database(dbPath);
+  legacy.exec(`
+    CREATE TABLE owner (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      username TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    INSERT INTO owner (id, username, display_name, password_hash, created_at)
+    VALUES (1, 'existing-admin', 'Existing Admin', 'scrypt$old', '2026-01-01T00:00:00.000Z');
+    CREATE TABLE api_keys (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE,
+      key_prefix TEXT NOT NULL, created_at TEXT NOT NULL, last_used_at TEXT, revoked_at TEXT
+    );
+    INSERT INTO api_keys (name, key_hash, key_prefix, created_at) VALUES ('Muse', 'hash-1', 'relay_sk_muse', '2026-01-02T00:00:00.000Z');
+    CREATE TABLE chats (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open',
+      current_turn_key_id INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, closed_at TEXT
+    );
+    INSERT INTO chats (title, status, created_at, updated_at) VALUES ('Old chat', 'open', '2026-01-03T00:00:00.000Z', '2026-01-03T00:00:00.000Z');
+    CREATE TABLE messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, author_kind TEXT NOT NULL,
+      author_key_id INTEGER, author_name TEXT NOT NULL, body TEXT NOT NULL, via TEXT NOT NULL, created_at TEXT NOT NULL
+    );
+    INSERT INTO messages (chat_id, author_kind, author_name, body, via, created_at)
+    VALUES (1, 'owner', 'Existing Admin', 'Old message', 'web', '2026-01-03T00:00:00.000Z');
+    CREATE TABLE attachments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL,
+      filename TEXT NOT NULL, stored_name TEXT NOT NULL UNIQUE, mime_type TEXT NOT NULL,
+      size INTEGER NOT NULL, kind TEXT NOT NULL, created_at TEXT NOT NULL
+    );
+    INSERT INTO attachments (chat_id, message_id, filename, stored_name, mime_type, size, kind, created_at)
+    VALUES (1, 1, 'old.txt', 'old.txt', 'text/plain', 9, 'txt', '2026-01-03T00:00:00.000Z');
+  `);
+  legacy.close();
+  const db = openDatabase(dbPath);
+  try {
+    const owner = db.prepare('SELECT * FROM owner WHERE id = 1').get();
+    assert.equal(owner.username, 'existing-admin');
+    assert.equal(owner.display_name, 'Existing Admin');
+    assert.equal(owner.is_admin, 1);
+    assert.equal(db.prepare('SELECT owner_id FROM api_keys WHERE name = ?').get('Muse').owner_id, 1);
+    assert.equal(db.prepare('SELECT owner_id FROM chats WHERE title = ?').get('Old chat').owner_id, 1);
+    assert.equal(db.prepare('SELECT owner_id FROM messages WHERE body = ?').get('Old message').owner_id, 1);
+    const attachment = db.prepare('SELECT * FROM attachments WHERE filename = ?').get('old.txt');
+    assert.equal(attachment.owner_id, 1);
+    assert.equal(attachment.stored_size, 9);
+    assert.equal(attachment.original_size, 9);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM owner').get().n, 1);
+    assert.deepEqual(db.pragma('foreign_key_check'), []);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('layout guards: hidden fields stay hidden, the phone drawer is not display-none, and the empty mark keeps its size', () => {

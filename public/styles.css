@@ -3280,6 +3280,25 @@ html[data-text-size="5"] { --text-add: 5px; }
   padding: 6px 10px;
 }
 
+.storage-menu {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 10px 6px;
+  font-size: 12px;
+}
+
+.storage-label {
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.storage-value {
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
 .text-size-label {
   font-size: 12px;
   color: var(--text-3);
@@ -3938,4 +3957,42 @@ html[data-platform="mac"] .shortcut-key-other {
 .shortcut-hint:hover,
 .shortcut-hint:focus-visible {
   color: var(--text-2);
+}
+
+
+/* ---------- admin panel ---------- */
+
+.admin-user-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-user-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+}
+
+.admin-user-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-badge {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.admin-user-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
 }

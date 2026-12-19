@@ -3,6 +3,17 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.0 — 19 December 2026
+
+- **Multi-tenant accounts.** Relay now supports multiple self-registered accounts on the same database. Every account has its own chats, messages, agent keys, attachments and settings; every reads and write is filtered by the signed-in account (and API keys by their owning account), including SSE live updates.
+  - **Registration:** `/register` (linked from the login panel) creates an account with username and password and signs it in.
+  - **Admin:** the existing account is migrated in place to admin (`owner.is_admin = 1`), keeping its id, username, password, settings, chats, keys, messages and files. Fresh setup and environment-seeded accounts are also admin. Admin is a flag on the account, not a separate role table.
+  - **Scoped records:** `chats`, `messages`, `api_keys`, `attachments` and `staged_attachments` all carry `owner_id`; existing single-tenant rows are backfilled to the admin during automatic migration. Staged tokens, attachments, chat routes and every agent API endpoint check the owner.
+  - **Admin panel:** `/admin` (menu item under Settings, admin only) lists username, join date, chat count, message count and disk usage. It reads only counts/sizes/dates — never message text — and has no links into users' chats.
+  - **Storage menu:** every account's hamburger menu shows storage used (`X of 25 MB used`, or `X used · Admin, no limit` for admin).
+  - **25 MB free limit:** non-admin accounts are capped at message body bytes + stored attachment bytes (staged files included; metadata/app overhead excluded). Uploads and messages/pastes/API replies that would cross it are rejected at write time. The new-chat window shows the limit message naming Dan Canvell on X with no handle. Deleting chats frees space and refreshes the storage figure immediately. Admin has no limit.
+  - Recovery/reset tokens, sessions, settings updates and password resets are scoped per account.
+
 ## 1.0.78 — 19 December 2026
 
 - **End chat hand tightened.** The floating palm icon is 10% smaller (42px → 38px) and the hover/focus background circle is removed, so the icon only transitions from 50% to 100% opacity.

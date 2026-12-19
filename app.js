@@ -21,7 +21,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, keysPane, threadPane, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, keysPane, threadPane, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText } = require('./views');
 const { esc } = require('./render');
 const {
   MAX_UPLOAD_BYTES,
@@ -34,6 +34,9 @@ const { optimizeUploadedFile } = require('./compression');
 
 const SESSION_COOKIE = 'relay_session';
 const TITLE_MAX = 80;
+const STORAGE_LIMIT_BYTES = 25 * 1024 * 1024;
+const STORAGE_LIMIT_MESSAGE =
+  'This is a free app built for testing, and the free tier stops at 25 MB. Delete some chats to free space, or message Dan Canvell on X about a paid plan. No paid plan exists yet.';
 
 function parseCookies(req) {
   const header = req.headers.cookie;
@@ -207,9 +210,29 @@ function createApp(options = {}) {
     return true;
   }
 
-  function messagesWithAttachments(chatId) {
-    const messages = store.listMessages(chatId);
-    const attachments = store.listAttachmentsByChat(chatId);
+  function textBytes(value) {
+    return Buffer.byteLength(String(value ?? ''), 'utf8');
+  }
+
+  function storageInfo(owner) {
+    const usedBytes = store.storageBytesForOwner(owner.id);
+    const isAdmin = Boolean(owner.is_admin);
+    return {
+      usedBytes,
+      limitBytes: STORAGE_LIMIT_BYTES,
+      isAdmin,
+      full: !isAdmin && usedBytes >= STORAGE_LIMIT_BYTES,
+    };
+  }
+
+  function canStore(owner, additionalBytes) {
+    if (owner.is_admin) return true;
+    return store.storageBytesForOwner(owner.id) + Math.max(0, Number(additionalBytes) || 0) <= STORAGE_LIMIT_BYTES;
+  }
+
+  function messagesWithAttachments(ownerId, chatId) {
+    const messages = store.listMessages(ownerId, chatId);
+    const attachments = store.listAttachmentsByChat(ownerId, chatId);
     if (!attachments.length) return messages.map((message) => ({ ...message, attachments: [] }));
     const byMessage = new Map();
     for (const attachment of attachments) {
@@ -251,27 +274,28 @@ function createApp(options = {}) {
     const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     for (const row of store.listStagedBefore(cutoff)) {
       removeAttachmentFile(row.stored_name);
-      store.deleteStagedAttachment(row.token);
+      store.deleteStagedAttachment(row.owner_id, row.token);
     }
   }
 
-  function stagedAttachmentFor(token, expectedChatId) {
+  function stagedAttachmentFor(ownerId, token, expectedChatId) {
     const staged = token ? store.getStagedAttachment(token) : null;
-    if (!staged) return { error: 'attachment_invalid' };
+    if (!staged || staged.owner_id !== ownerId) return { error: 'attachment_invalid' };
     if (expectedChatId === null) {
       if (staged.chat_id !== null) return { error: 'attachment_invalid' };
     } else if (staged.chat_id !== expectedChatId) {
       return { error: 'attachment_invalid' };
     }
     if (!attachmentFileExists(staged)) {
-      store.deleteStagedAttachment(staged.token);
+      store.deleteStagedAttachment(ownerId, staged.token);
       return { error: 'attachment_invalid' };
     }
     return { staged };
   }
 
-  function attachStagedToMessage(staged, chatId, messageId) {
+  function attachStagedToMessage(ownerId, staged, chatId, messageId) {
     store.insertAttachment({
+      ownerId,
       chatId,
       messageId,
       filename: staged.filename,
@@ -284,7 +308,7 @@ function createApp(options = {}) {
       optimization: staged.optimization,
       kind: staged.kind,
     });
-    store.deleteStagedAttachment(staged.token);
+    store.deleteStagedAttachment(ownerId, staged.token);
   }
 
   cleanupStagedAttachments();
@@ -328,10 +352,15 @@ function createApp(options = {}) {
     .trim()
     .toLowerCase();
   const setupLocked = Boolean(adminUser && adminPassword);
-  if (setupLocked && !store.getOwner()) {
-    store.createOwner({ username: adminUser, displayName: adminName, passwordHash: hashPassword(adminPassword) });
+  if (setupLocked && store.countOwners() === 0) {
+    const adminId = store.createOwner({
+      username: adminUser,
+      displayName: adminName,
+      passwordHash: hashPassword(adminPassword),
+      isAdmin: true,
+    });
     const recovery = generateRecoveryCode();
-    store.setRecoveryHash(recovery.hash);
+    store.setRecoveryHash(adminId, recovery.hash);
     // On a public box there is no screen to show it on, so it goes to the journal once.
     console.log(`relay: recovery code for ${adminUser}: ${recovery.code} (shown once, stored hashed)`);
   }
@@ -356,9 +385,10 @@ function createApp(options = {}) {
     sseClients.delete(client);
     if (client.timer) clearInterval(client.timer);
   }
-  function publish(type, chatId = null, origin = '') {
+  function publish(type, chatId = null, origin = '', ownerId = null) {
     const frame = `event: update\ndata: ${JSON.stringify({ type, chat_id: chatId ?? null, at: Date.now() })}\n\n`;
     for (const client of sseClients) {
+      if (ownerId !== null && client.ownerId !== ownerId) continue;
       if (origin && client.id && client.id === origin) continue;
       try {
         client.res.write(frame);
@@ -425,12 +455,13 @@ function createApp(options = {}) {
     return session;
   }
 
-  function startSession(res) {
+  function startSession(res, ownerId) {
     const token = generateToken();
     const csrf = generateToken();
     store.deleteExpiredSessions();
     store.createSession({
       id: sha256(token),
+      ownerId,
       csrf,
       expiresAt: new Date(Date.now() + sessionTtlMs).toISOString(),
     });
@@ -438,19 +469,24 @@ function createApp(options = {}) {
     return csrf;
   }
 
-  /** End every session, then sign this device back in with a new cookie. */
-  function rotateSession(res) {
-    store.deleteAllSessions();
-    startSession(res);
+  /** End this account's sessions, then sign this device back in with a new cookie. */
+  function rotateSession(res, ownerId) {
+    store.deleteOwnerSessions(ownerId);
+    startSession(res, ownerId);
   }
 
   function requireOwner(req, res, next) {
-    if (!store.getOwner()) return res.redirect('/setup');
+    if (store.countOwners() === 0) return res.redirect('/setup');
     const session = currentSession(req);
     if (!session) return res.redirect('/login');
+    const owner = store.getOwner(session.owner_id);
+    if (!owner) {
+      store.deleteSession(session.id);
+      return res.redirect('/login');
+    }
     req.session = session;
     req.csrf = session.csrf;
-    req.owner = store.getOwner();
+    req.owner = owner;
     next();
   }
 
@@ -476,7 +512,7 @@ function createApp(options = {}) {
     });
     if (typeof res.flushHeaders === 'function') res.flushHeaders();
     res.write(': connected\n\n');
-    const client = { id: String(req.query.client || '').slice(0, 120), res, timer: null };
+    const client = { id: String(req.query.client || '').slice(0, 120), ownerId: req.owner.id, res, timer: null };
     client.timer = setInterval(() => {
       try {
         res.write(': ping\n\n');
@@ -490,10 +526,6 @@ function createApp(options = {}) {
     res.on('close', cleanup);
     res.on('error', cleanup);
   });
-
-  function pageCtx(extra = {}) {
-    return { chats: store.listChats(), keys: store.listActiveKeys(), ...extra };
-  }
 
   // ---- public briefing -----------------------------------------------------
 
@@ -536,10 +568,10 @@ function createApp(options = {}) {
     res.send(
       sharedChatPage({
         chat: shared,
-        messages: messagesWithAttachments(shared.id),
+        messages: messagesWithAttachments(shared.owner_id, shared.id),
         token: shared.share_token,
         baseUrl: baseUrlOf(req),
-        shareNote: shareMessageText(store.getOwner()),
+        shareNote: shareMessageText(store.getOwner(shared.owner_id)),
       }),
     );
   });
@@ -547,18 +579,18 @@ function createApp(options = {}) {
   // ---- pages ---------------------------------------------------------------
 
   app.get('/', (req, res) => {
-    if (!store.getOwner()) return res.redirect('/setup');
+    if (store.countOwners() === 0) return res.redirect('/setup');
     if (currentSession(req)) return res.redirect('/start');
     res.send(landingPage({ baseUrl: baseUrlOf(req) }));
   });
 
   app.get('/setup', (req, res) => {
-    if (setupLocked || store.getOwner()) return res.redirect('/login');
+    if (setupLocked || store.countOwners() > 0) return res.redirect('/login');
     res.send(authPage({ mode: 'setup' }));
   });
 
   app.post('/setup', (req, res) => {
-    if (setupLocked || store.getOwner()) return res.redirect('/login');
+    if (setupLocked || store.countOwners() > 0) return res.redirect('/login');
     const username = String(req.body.username || '').trim();
     const displayName = String(req.body.display_name || '').trim() || 'You';
     const password = String(req.body.password || '');
@@ -573,24 +605,70 @@ function createApp(options = {}) {
     if (password !== confirm) {
       return res.status(400).send(authPage({ mode: 'setup', error: 'The two passwords do not match.', username }));
     }
-    store.createOwner({ username, displayName, passwordHash: hashPassword(password) });
+    const ownerId = store.createOwner({
+      username,
+      displayName,
+      passwordHash: hashPassword(password),
+      isAdmin: true,
+    });
     const recovery = generateRecoveryCode();
-    store.setRecoveryHash(recovery.hash);
-    startSession(res);
+    store.setRecoveryHash(ownerId, recovery.hash);
+    startSession(res, ownerId);
     res.send(recoveryPage({ code: recovery.code }));
+  });
+
+  app.get('/register', (req, res) => {
+    if (store.countOwners() === 0) return res.redirect('/setup');
+    if (currentSession(req)) return res.redirect('/start');
+    res.send(registerPage());
+  });
+
+  app.post('/register', (req, res) => {
+    if (store.countOwners() === 0) return res.redirect('/setup');
+    const username = String(req.body.username || '').trim();
+    const password = String(req.body.password || '');
+    const confirm = String(req.body.password_confirm || '');
+    if (!/^[a-zA-Z0-9._-]{3,60}$/.test(username)) {
+      return res.status(400).send(registerPage({ error: 'Use 3 to 60 letters, digits, dots, dashes or underscores.', username }));
+    }
+    if (store.getOwnerByUsername(username)) {
+      return res.status(409).send(registerPage({ error: 'That username is already taken.', username }));
+    }
+    const problem = passwordProblem(password, username);
+    if (problem) {
+      return res.status(400).send(registerPage({ error: problem, username }));
+    }
+    if (password !== confirm) {
+      return res.status(400).send(registerPage({ error: 'The two passwords do not match.', username }));
+    }
+    let ownerId;
+    try {
+      ownerId = store.createOwner({
+        username,
+        displayName: username,
+        passwordHash: hashPassword(password),
+        isAdmin: false,
+      });
+    } catch (error) {
+      if (/UNIQUE/i.test(String(error && error.message))) {
+        return res.status(409).send(registerPage({ error: 'That username is already taken.', username }));
+      }
+      throw error;
+    }
+    startSession(res, ownerId);
+    res.redirect('/start');
   });
 
   // /login is the landing page; the sign-in panel opens only when the person
   // clicks Log in on the page. Existing sessions go straight to the app.
   app.get('/login', (req, res) => {
-    if (!store.getOwner()) return res.redirect('/setup');
+    if (store.countOwners() === 0) return res.redirect('/setup');
     if (currentSession(req)) return res.redirect('/start');
     res.send(landingPage({ reset: req.query.reset === '1', baseUrl: baseUrlOf(req) }));
   });
 
   app.post('/login', (req, res) => {
-    const owner = store.getOwner();
-    if (!owner) return res.redirect(setupLocked ? '/login' : '/setup');
+    if (store.countOwners() === 0) return res.redirect(setupLocked ? '/login' : '/setup');
     const ip = req.ip || 'unknown';
     const limit = loginLimiter.blocked(ip);
     if (limit.blocked) {
@@ -599,12 +677,13 @@ function createApp(options = {}) {
     }
     const username = String(req.body.username || '').trim();
     const password = String(req.body.password || '');
-    if (username !== owner.username || !verifyPassword(password, owner.password_hash)) {
+    const owner = username ? store.getOwnerByUsername(username) : null;
+    if (!owner || !verifyPassword(password, owner.password_hash)) {
       loginLimiter.fail(ip);
       return res.status(401).send(landingPage({ open: true, error: 'That username and password do not match.', baseUrl: baseUrlOf(req) }));
     }
     loginLimiter.clear(ip);
-    startSession(res);
+    startSession(res, owner.id);
     res.redirect('/start');
   });
 
@@ -616,13 +695,12 @@ function createApp(options = {}) {
   });
 
   app.get('/forgot', (req, res) => {
-    if (!store.getOwner()) return res.redirect('/setup');
+    if (store.countOwners() === 0) return res.redirect('/setup');
     res.send(forgotPage({ step: 'code' }));
   });
 
   app.post('/forgot', (req, res) => {
-    const owner = store.getOwner();
-    if (!owner) return res.redirect('/setup');
+    if (store.countOwners() === 0) return res.redirect('/setup');
     const ip = req.ip || 'unknown';
     const limit = recoveryLimiter.blocked(ip);
     if (limit.blocked) {
@@ -630,7 +708,8 @@ function createApp(options = {}) {
       return res.status(429).send(forgotPage({ step: 'code', error: 'Too many attempts. Wait a few minutes and try again.' }));
     }
     const code = String(req.body.code || '').trim().toUpperCase();
-    if (!owner.recovery_hash || !hashesMatch(sha256(code), owner.recovery_hash)) {
+    const owner = code ? store.getOwnerByRecoveryHash(sha256(code)) : null;
+    if (!owner || !owner.recovery_hash || !hashesMatch(sha256(code), owner.recovery_hash)) {
       recoveryLimiter.fail(ip);
       // Deliberately says nothing about whether a code is set or what it should be.
       return res.status(401).send(forgotPage({ step: 'code', error: 'That recovery code is not right.' }));
@@ -638,7 +717,11 @@ function createApp(options = {}) {
     recoveryLimiter.clear(ip);
     const token = generateToken();
     store.deleteExpiredResetTokens();
-    store.createResetToken({ id: sha256(token), expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString() });
+    store.createResetToken({
+      ownerId: owner.id,
+      id: sha256(token),
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+    });
     res.redirect(`/forgot/reset?token=${encodeURIComponent(token)}`);
   });
 
@@ -652,13 +735,13 @@ function createApp(options = {}) {
   });
 
   app.post('/forgot/reset', (req, res) => {
-    const owner = store.getOwner();
-    if (!owner) return res.redirect('/setup');
     const token = String(req.body.token || '');
     const row = token ? store.getResetToken(sha256(token)) : null;
     if (!row || row.expires_at <= nowIso()) {
       return res.status(400).send(forgotPage({ step: 'code', error: 'That reset link expired. Start again.' }));
     }
+    const owner = store.getOwner(row.owner_id);
+    if (!owner) return res.redirect('/forgot');
     const username = String(req.body.username || '').trim();
     const password = String(req.body.password || '');
     const confirm = String(req.body.password_confirm || '');
@@ -673,12 +756,12 @@ function createApp(options = {}) {
       return res.status(400).send(forgotPage({ step: 'reset', token, error: 'The two passwords do not match.', username }));
     }
     store.tx(() => {
-      store.updateOwnerUsername(username);
-      store.updateOwnerPassword(hashPassword(password));
-      store.setRecoveryHash(null);
+      store.updateOwnerUsername(owner.id, username);
+      store.updateOwnerPassword(owner.id, hashPassword(password));
+      store.setRecoveryHash(owner.id, null);
       store.deleteResetToken(sha256(token));
-      store.deleteAllResetTokens();
-      store.deleteAllSessions();
+      store.deleteOwnerResetTokens(owner.id);
+      store.deleteOwnerSessions(owner.id);
     })();
     res.redirect('/login?reset=1');
   });
@@ -709,12 +792,18 @@ function createApp(options = {}) {
       console.error('relay: could not prepare staged attachment:', error.message);
       return res.status(500).json({ error: 'attachment_invalid', message: attachmentErrorText('attachment_invalid') });
     }
+    if (!canStore(req.owner, file.storedSize)) {
+      removeAttachmentFile(file.storedName);
+      return res.status(413).json({ error: 'storage_limit', message: STORAGE_LIMIT_MESSAGE });
+    }
     const rawChatId = Number(req.body?.chat_id);
-    const chatId = Number.isInteger(rawChatId) && rawChatId > 0 && store.getChat(rawChatId) ? rawChatId : null;
+    const chatId =
+      Number.isInteger(rawChatId) && rawChatId > 0 && store.getChat(req.owner.id, rawChatId) ? rawChatId : null;
     const token = generateToken();
     try {
       store.createStagedAttachment({
         token,
+        ownerId: req.owner.id,
         chatId,
         filename: file.filename,
         storedName: file.storedName,
@@ -746,15 +835,18 @@ function createApp(options = {}) {
 
   app.post('/attachments/stage/:token/delete', requireOwner, checkCsrf, (req, res) => {
     const staged = store.getStagedAttachment(String(req.params.token || ''));
-    if (staged) {
+    if (staged && staged.owner_id === req.owner.id) {
       removeAttachmentFile(staged.stored_name);
-      store.deleteStagedAttachment(staged.token);
+      store.deleteStagedAttachment(req.owner.id, staged.token);
     }
     res.status(204).end();
   });
 
   app.get('/start', requireOwner, (req, res) => {
-    const chats = store.listChats();
+    const storage = storageInfo(req.owner);
+    const chats = store.listChats(req.owner.id);
+    let notice = noticeFor(req.query.error);
+    if (!notice && storage.full) notice = STORAGE_LIMIT_MESSAGE;
     res.send(
       appPage({
         returnTo: req.originalUrl,
@@ -764,11 +856,12 @@ function createApp(options = {}) {
         view: 'new',
         csrf: req.csrf,
         main: newChatPane({
-          keys: store.listActiveKeys(),
+          keys: store.listActiveKeys(req.owner.id),
           csrf: req.csrf,
           hasChats: chats.length > 0,
           openingNew: true,
-          notice: noticeFor(req.query.error),
+          notice,
+          storage,
         }),
       }),
     );
@@ -787,11 +880,11 @@ function createApp(options = {}) {
     const file = uploaded.file;
     let staged = null;
     if (stagedToken) {
-      const picked = stagedAttachmentFor(stagedToken, null);
+      const picked = stagedAttachmentFor(req.owner.id, stagedToken, null);
       if (picked.error) return res.redirect(`/start?error=${picked.error}`);
       staged = picked.staged;
     }
-    const keys = store.listActiveKeys();
+    const keys = store.listActiveKeys(req.owner.id);
     const wanted = Number(req.body.who_starts);
     const start = keys.find((key) => key.id === wanted) || keys[0] || null;
     let savedName = null;
@@ -804,11 +897,14 @@ function createApp(options = {}) {
         return res.redirect('/start?error=attachment_invalid');
       }
     }
-    let chatId;
+    let created;
     try {
-      chatId = store.tx(() => {
-        const id = store.createChat({ title: titleFromTopic(topic), turnKeyId: start ? start.id : null });
+      created = store.tx(() => {
+        const added = textBytes(topic) + (file ? file.storedSize : 0);
+        if (!canStore(req.owner, added)) return { error: 'storage_limit' };
+        const id = store.createChat({ ownerId: req.owner.id, title: titleFromTopic(topic), turnKeyId: start ? start.id : null });
         const message = store.insertMessage({
+          ownerId: req.owner.id,
           chatId: id,
           authorKind: 'owner',
           authorKeyId: null,
@@ -816,9 +912,10 @@ function createApp(options = {}) {
           body: topic,
           via: 'web',
         });
-        if (staged) attachStagedToMessage(staged, id, message.id);
+        if (staged) attachStagedToMessage(req.owner.id, staged, id, message.id);
         if (file) {
           store.insertAttachment({
+            ownerId: req.owner.id,
             chatId: id,
             messageId: message.id,
             filename: file.filename,
@@ -832,35 +929,40 @@ function createApp(options = {}) {
             kind: file.kind,
           });
         }
-        return id;
+        return { id };
       })();
     } catch (error) {
       if (savedName) removeAttachmentFile(savedName);
       console.error('relay: could not create chat with attachment:', error.message);
       return res.redirect('/start?error=attachment_invalid');
     }
-    publish('chat', chatId, originOf(req));
+    if (created.error) {
+      if (savedName) removeAttachmentFile(savedName);
+      return res.redirect(`/start?error=${created.error}`);
+    }
+    const chatId = created.id;
+    publish('chat', chatId, originOf(req), req.owner.id);
     res.redirect(`/chats/${chatId}`);
   });
 
   app.get('/chats/:id', requireOwner, (req, res) => {
-    const chat = store.getChat(Number(req.params.id));
+    const chat = store.getChat(req.owner.id, Number(req.params.id));
     if (!chat) {
       return res.status(404).send(errorPage({ status: '404', title: 'Not found', message: 'That chat does not exist.' }));
     }
-    const keys = store.listActiveKeys();
-    const share = store.getShare(chat.id);
+    const keys = store.listActiveKeys(req.owner.id);
+    const share = store.getShare(req.owner.id, chat.id);
     res.send(
       appPage({
         returnTo: req.originalUrl,
         owner: req.owner,
-        chats: store.listChats(),
+        chats: store.listChats(req.owner.id),
         activeId: chat.id,
         chatStatus: chat.status,
         csrf: req.csrf,
         main: threadPane({
           chat,
-          messages: messagesWithAttachments(chat.id),
+          messages: messagesWithAttachments(req.owner.id, chat.id),
           keys,
           turn: resolveTurn(chat, keys),
           ownerName: req.owner.display_name,
@@ -871,6 +973,7 @@ function createApp(options = {}) {
           shareNote: shareMessageText(req.owner),
           csrf: req.csrf,
           notice: noticeFor(req.query.error),
+          storage: storageInfo(req.owner),
         }),
       }),
     );
@@ -886,7 +989,7 @@ function createApp(options = {}) {
     const file = uploaded.file;
     let staged = null;
     if (stagedToken) {
-      const picked = stagedAttachmentFor(stagedToken, chatId);
+      const picked = stagedAttachmentFor(req.owner.id, stagedToken, chatId);
       if (picked.error) return res.redirect(`/chats/${chatId}?error=${picked.error}`);
       staged = picked.staged;
     }
@@ -903,14 +1006,17 @@ function createApp(options = {}) {
     let result;
     try {
       result = store.tx(() => {
-        const chat = store.getChat(chatId);
+        const chat = store.getChat(req.owner.id, chatId);
         if (!chat) return { status: 404, error: 'chat_not_found' };
         if (chat.status !== 'open') return { status: 409, error: 'chat_closed' };
         if (!body) return { status: 400, error: 'empty_body' };
-        if (clientToken && store.getMessageByClientToken(chatId, clientToken)) {
+        if (clientToken && store.getMessageByClientToken(req.owner.id, chatId, clientToken)) {
           return { status: 201, duplicate: true };
         }
+        const added = textBytes(body) + (file ? file.storedSize : 0);
+        if (!canStore(req.owner, added)) return { status: 413, error: 'storage_limit' };
         const message = store.insertMessage({
+          ownerId: req.owner.id,
           chatId,
           authorKind: 'owner',
           authorKeyId: null,
@@ -919,9 +1025,10 @@ function createApp(options = {}) {
           via: 'web',
           clientToken,
         });
-        if (staged) attachStagedToMessage(staged, chatId, message.id);
+        if (staged) attachStagedToMessage(req.owner.id, staged, chatId, message.id);
         if (file) {
           store.insertAttachment({
+            ownerId: req.owner.id,
             chatId,
             messageId: message.id,
             filename: file.filename,
@@ -935,7 +1042,7 @@ function createApp(options = {}) {
             kind: file.kind,
           });
         }
-        store.touchChat(chatId);
+        store.touchChat(req.owner.id, chatId);
         return { status: 201 };
       })();
     } catch (error) {
@@ -948,7 +1055,7 @@ function createApp(options = {}) {
       savedName = null;
     }
     if (result.status === 201) {
-      if (!result.duplicate) publish('chat', chatId, originOf(req));
+      if (!result.duplicate) publish('chat', chatId, originOf(req), req.owner.id);
       return res.redirect(`/chats/${chatId}#bottom`);
     }
     res.redirect(`/chats/${chatId}?error=${result.error}`);
@@ -956,7 +1063,7 @@ function createApp(options = {}) {
 
   app.get('/chats/:id/attachments/:attachmentId', requireOwner, (req, res) => {
     const chatId = Number(req.params.id);
-    const attachment = store.getAttachment(chatId, Number(req.params.attachmentId));
+    const attachment = store.getAttachment(req.owner.id, chatId, Number(req.params.attachmentId));
     if (!attachment || !sendAttachment(res, attachment)) {
       return res.status(404).send(
         errorPage({
@@ -973,13 +1080,15 @@ function createApp(options = {}) {
   app.post('/chats/:id/messages/:messageId/delete', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
     const messageId = Number(req.params.messageId);
-    const chat = store.getChat(chatId);
+    const chat = store.getChat(req.owner.id, chatId);
     if (!chat) return res.redirect('/start');
-    const files = store.listMessageAttachments(chatId, messageId).map((attachment) => attachment.stored_name);
-    const deleted = store.deleteOwnerMessage(chatId, messageId);
+    const files = store
+      .listMessageAttachments(req.owner.id, chatId, messageId)
+      .map((attachment) => attachment.stored_name);
+    const deleted = store.deleteOwnerMessage(req.owner.id, chatId, messageId);
     if (!deleted) return res.redirect(`/chats/${chatId}?error=message_not_found`);
     removeAttachmentFiles(files);
-    publish('chat', chatId, originOf(req));
+    publish('chat', chatId, originOf(req), req.owner.id);
     res.redirect(`/chats/${chatId}`);
   });
 
@@ -988,16 +1097,18 @@ function createApp(options = {}) {
     const body = cleanBody(req.body.body);
     const keyId = Number(req.body.key_id);
     const result = store.tx(() => {
-      const chat = store.getChat(chatId);
+      const chat = store.getChat(req.owner.id, chatId);
       if (!chat) return { status: 404, error: 'chat_not_found' };
       if (chat.status !== 'open') return { status: 409, error: 'chat_closed' };
-      const keys = store.listActiveKeys();
+      const keys = store.listActiveKeys(req.owner.id);
       const key = keys.find((row) => row.id === keyId);
       if (!key) return { status: 400, error: 'unknown_key' };
       if (!body) return { status: 400, error: 'empty_body' };
       const turn = resolveTurn(chat, keys);
       if (!turn || turn.key_id !== key.id) return { status: 409, error: 'not_their_turn' };
+      if (!canStore(req.owner, textBytes(body))) return { status: 413, error: 'storage_limit' };
       store.insertMessage({
+        ownerId: req.owner.id,
         chatId,
         authorKind: 'agent',
         authorKeyId: key.id,
@@ -1005,12 +1116,12 @@ function createApp(options = {}) {
         body,
         via: 'paste',
       });
-      store.setTurn(chatId, nextKeyId(keys, key.id));
-      store.touchChat(chatId);
+      store.setTurn(req.owner.id, chatId, nextKeyId(keys, key.id));
+      store.touchChat(req.owner.id, chatId);
       return { status: 201 };
     })();
     if (result.status === 201) {
-      publish('chat', chatId, originOf(req));
+      publish('chat', chatId, originOf(req), req.owner.id);
       return res.redirect(`/chats/${chatId}#bottom`);
     }
     res.redirect(`/chats/${chatId}?error=${result.error}`);
@@ -1020,74 +1131,74 @@ function createApp(options = {}) {
     const chatId = Number(req.params.id);
     const keyId = Number(req.body.key_id);
     const result = store.tx(() => {
-      const chat = store.getChat(chatId);
+      const chat = store.getChat(req.owner.id, chatId);
       if (!chat) return { error: 'chat_not_found' };
       if (chat.status !== 'open') return { error: 'chat_closed' };
-      const keys = store.listActiveKeys();
+      const keys = store.listActiveKeys(req.owner.id);
       if (!keys.some((key) => key.id === keyId)) return { error: 'unknown_key' };
-      store.setTurn(chatId, keyId);
+      store.setTurn(req.owner.id, chatId, keyId);
       return { ok: true };
     })();
     if (!result.ok) {
       if (result.error === 'chat_not_found') return res.redirect('/chats');
       return res.redirect(`/chats/${chatId}?error=${result.error}`);
     }
-    publish('chat', chatId, originOf(req));
+    publish('chat', chatId, originOf(req), req.owner.id);
     res.redirect(`/chats/${chatId}`);
   });
 
   app.post('/chats/:id/close', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
-    if (store.closeChat(chatId)) publish('chat', chatId, originOf(req));
+    if (store.closeChat(req.owner.id, chatId)) publish('chat', chatId, originOf(req), req.owner.id);
     res.redirect(`/chats/${chatId}`);
   });
 
   app.post('/chats/:id/share', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
-    const chat = store.getChat(chatId);
+    const chat = store.getChat(req.owner.id, chatId);
     if (!chat) return res.redirect('/start');
     if (chat.status !== 'closed') return res.redirect(`/chats/${chatId}?error=share_closed_only`);
     store.tx(() => {
-      if (!store.getShare(chatId)) store.createShare({ chatId, token: generateToken() });
+      if (!store.getShare(req.owner.id, chatId)) store.createShare({ ownerId: req.owner.id, chatId, token: generateToken() });
     })();
-    publish('chat', chatId, originOf(req));
+    publish('chat', chatId, originOf(req), req.owner.id);
     res.redirect(`/chats/${chatId}`);
   });
 
   app.post('/chats/:id/unshare', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
-    if (store.getShare(chatId)) {
-      store.deleteShare(chatId);
-      publish('chat', chatId, originOf(req));
+    if (store.getShare(req.owner.id, chatId)) {
+      store.deleteShare(req.owner.id, chatId);
+      publish('chat', chatId, originOf(req), req.owner.id);
     }
     res.redirect(`/chats/${chatId}`);
   });
 
   app.post('/chats/:id/rename', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
-    const chat = store.getChat(chatId);
+    const chat = store.getChat(req.owner.id, chatId);
     if (!chat) return res.redirect('/start');
     const title = cleanTitle(req.body.title);
     if (!title) return res.redirect(`/chats/${chatId}?error=bad_title`);
-    store.renameChat(chatId, title);
-    publish('chat', chatId, originOf(req));
+    store.renameChat(req.owner.id, chatId, title);
+    publish('chat', chatId, originOf(req), req.owner.id);
     res.redirect(safeReturnPath(req.body.return_to, `/chats/${chatId}`));
   });
 
   app.post('/chats/:id/delete', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
-    const existed = Boolean(store.getChat(chatId));
+    const existed = Boolean(store.getChat(req.owner.id, chatId));
     const files = existed
-      ? store.listChatAttachmentNames(chatId).concat(store.listStagedAttachmentNames(chatId))
+      ? store.listChatAttachmentNames(req.owner.id, chatId).concat(store.listStagedAttachmentNames(req.owner.id, chatId))
       : [];
     if (existed) {
       store.tx(() => {
-        store.deleteChat(chatId);
+        store.deleteChat(req.owner.id, chatId);
       })();
     }
     if (existed) {
       removeAttachmentFiles(files);
-      publish('chat', chatId, originOf(req));
+      publish('chat', chatId, originOf(req), req.owner.id);
     }
     res.redirect('/start');
   });
@@ -1105,17 +1216,18 @@ function createApp(options = {}) {
       appPage({
         returnTo: req.originalUrl,
         owner: req.owner,
-        chats: store.listChats(),
+        chats: store.listChats(req.owner.id),
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
         main: keysPane({
-          keys: store.listKeys(),
+          keys: store.listKeys(req.owner.id),
           csrf: req.csrf,
           createdKey: null,
           notice: req.query.notice === 'key_deleted' ? 'Revoked key deleted permanently.' : '',
           error: keyError,
           baseUrl: baseUrlOf(req),
+          storage: storageInfo(req.owner),
         }),
       }),
     );
@@ -1126,55 +1238,57 @@ function createApp(options = {}) {
     if (!name) {
       return res.send(
         appPage({
-        returnTo: req.originalUrl,
+          returnTo: req.originalUrl,
           owner: req.owner,
-          chats: store.listChats(),
+          chats: store.listChats(req.owner.id),
           activeId: -1,
           view: 'thread',
           csrf: req.csrf,
-          main: keysPane({ keys: store.listKeys(), csrf: req.csrf, error: 'A key needs a display name.', baseUrl: baseUrlOf(req) }),
+          main: keysPane({ keys: store.listKeys(req.owner.id), csrf: req.csrf, error: 'A key needs a display name.', baseUrl: baseUrlOf(req), storage: storageInfo(req.owner) }),
         }),
       );
     }
     const generated = generateApiKey();
     const id = store.tx(() => {
-      const clash = store.listActiveKeys().some((key) => key.name.trim().toLowerCase() === name.toLowerCase());
+      const clash = store.listActiveKeys(req.owner.id).some((key) => key.name.trim().toLowerCase() === name.toLowerCase());
       if (clash) return null;
-      return store.createKey({ name, hash: generated.hash, prefix: generated.prefix });
+      return store.createKey({ ownerId: req.owner.id, name, hash: generated.hash, prefix: generated.prefix });
     })();
     if (!id) {
       return res.send(
         appPage({
           returnTo: req.originalUrl,
           owner: req.owner,
-          chats: store.listChats(),
+          chats: store.listChats(req.owner.id),
           activeId: -1,
           view: 'thread',
           csrf: req.csrf,
           main: keysPane({
-            keys: store.listKeys(),
+            keys: store.listKeys(req.owner.id),
             csrf: req.csrf,
             error: `A key named "${name}" already exists. Choose a different name, or revoke the existing key first.`,
             baseUrl: baseUrlOf(req),
+            storage: storageInfo(req.owner),
           }),
         }),
       );
     }
-    const key = store.getKey(id);
-    publish('keys', null, originOf(req));
+    const key = store.getKey(req.owner.id, id);
+    publish('keys', null, originOf(req), req.owner.id);
     res.send(
       appPage({
         returnTo: req.originalUrl,
         owner: req.owner,
-        chats: store.listChats(),
+        chats: store.listChats(req.owner.id),
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
         main: keysPane({
-          keys: store.listKeys(),
+          keys: store.listKeys(req.owner.id),
           csrf: req.csrf,
           createdKey: { name: key.name, key: generated.key },
           baseUrl: baseUrlOf(req),
+          storage: storageInfo(req.owner),
         }),
       }),
     );
@@ -1186,31 +1300,31 @@ function createApp(options = {}) {
     // its stored holder, so the thread says the holder was revoked and asks for a
     // deliberate hand over, rather than quietly putting another name on the move.
     store.tx(() => {
-      store.revokeKey(keyId);
+      store.revokeKey(req.owner.id, keyId);
     })();
-    publish('keys', null, originOf(req));
+    publish('keys', null, originOf(req), req.owner.id);
     res.redirect('/keys');
   });
 
   app.post('/keys/:id/delete', requireOwner, checkCsrf, (req, res) => {
     const keyId = Number(req.params.id);
-    const key = store.getKey(keyId);
+    const key = store.getKey(req.owner.id, keyId);
     if (!key) return res.redirect('/keys?error=key_missing');
     if (!key.revoked_at) return res.redirect('/keys?error=key_active');
-    if (store.openChatsHeldBy(keyId).length > 0) return res.redirect('/keys?error=key_holds_turn');
-    const deleted = store.deleteRevokedKey(keyId);
-    if (deleted) publish('keys', null, originOf(req));
+    if (store.openChatsHeldBy(req.owner.id, keyId).length > 0) return res.redirect('/keys?error=key_holds_turn');
+    const deleted = store.deleteRevokedKey(req.owner.id, keyId);
+    if (deleted) publish('keys', null, originOf(req), req.owner.id);
     res.redirect('/keys?notice=key_deleted');
   });
 
   app.get('/settings', requireOwner, (req, res) => {
-    const owner = store.getOwner();
+    const owner = req.owner;
     const changed = ['name', 'username', 'password', 'starter', 'share_message'].includes(req.query.changed) ? req.query.changed : '';
     res.send(
       appPage({
         returnTo: req.originalUrl,
         owner,
-        chats: store.listChats(),
+        chats: store.listChats(req.owner.id),
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
@@ -1220,6 +1334,7 @@ function createApp(options = {}) {
           notice: changed,
           error: noticeFor(req.query.error),
           version: pkg.version,
+          storage: storageInfo(req.owner),
         }),
       }),
     );
@@ -1234,8 +1349,8 @@ function createApp(options = {}) {
       if (raw.length > STARTER_MESSAGE_MAX) return res.redirect('/settings?error=starter_long');
       values[option.key] = raw || null;
     }
-    store.updateOwnerStarterMessages(values);
-    publish('keys', null, originOf(req));
+    store.updateOwnerStarterMessages(req.owner.id, values);
+    publish('keys', null, originOf(req), req.owner.id);
     res.redirect('/settings?changed=starter');
   });
 
@@ -1244,21 +1359,21 @@ function createApp(options = {}) {
       .replace(/\s+/g, ' ')
       .trim();
     if (raw.length > SHARE_MESSAGE_MAX) return res.redirect('/settings?error=share_message_long');
-    store.updateOwnerShareMessage(raw || null);
-    publish('keys', null, originOf(req));
+    store.updateOwnerShareMessage(req.owner.id, raw || null);
+    publish('keys', null, originOf(req), req.owner.id);
     res.redirect('/settings?changed=share_message');
   });
 
   app.post('/settings/display-name', requireOwner, checkCsrf, (req, res) => {
     const name = String(req.body.display_name || '').trim().replace(/\s+/g, ' ');
     if (name.length < 1 || name.length > 40) return res.redirect('/settings?error=bad_name');
-    store.updateOwnerDisplayName(name);
-    publish('chat', null, originOf(req));
+    store.updateOwnerDisplayName(req.owner.id, name);
+    publish('chat', null, originOf(req), req.owner.id);
     res.redirect('/settings?changed=name');
   });
 
   app.post('/settings/username', requireOwner, checkCsrf, (req, res) => {
-    const owner = store.getOwner();
+    const owner = req.owner;
     const username = String(req.body.username || '').trim();
     const current = String(req.body.current_password || '');
     if (!verifyPassword(current, owner.password_hash)) {
@@ -1267,13 +1382,15 @@ function createApp(options = {}) {
     if (!/^[a-zA-Z0-9._-]{3,60}$/.test(username)) {
       return res.redirect('/settings?error=bad_username');
     }
-    store.updateOwnerUsername(username);
-    rotateSession(res);
+    const existing = store.getOwnerByUsername(username);
+    if (existing && existing.id !== owner.id) return res.redirect('/settings?error=bad_username');
+    store.updateOwnerUsername(owner.id, username);
+    rotateSession(res, owner.id);
     res.redirect('/settings?changed=username');
   });
 
   app.post('/settings/password', requireOwner, checkCsrf, (req, res) => {
-    const owner = store.getOwner();
+    const owner = req.owner;
     const current = String(req.body.current_password || '');
     const password = String(req.body.password || '');
     const confirm = String(req.body.password_confirm || '');
@@ -1283,28 +1400,59 @@ function createApp(options = {}) {
     const problem = passwordProblem(password, owner.username);
     if (problem) return res.redirect('/settings?error=weak_password');
     if (password !== confirm) return res.redirect('/settings?error=mismatch');
-    store.updateOwnerPassword(hashPassword(password));
-    rotateSession(res);
+    store.updateOwnerPassword(owner.id, hashPassword(password));
+    rotateSession(res, owner.id);
     res.redirect('/settings?changed=password');
   });
 
   app.post('/settings/recovery', requireOwner, checkCsrf, (req, res) => {
-    const owner = store.getOwner();
+    const owner = req.owner;
     const current = String(req.body.current_password || '');
     if (!verifyPassword(current, owner.password_hash)) {
       return res.redirect('/settings?error=wrong_password');
     }
     const recovery = generateRecoveryCode();
-    store.setRecoveryHash(recovery.hash);
+    store.setRecoveryHash(owner.id, recovery.hash);
     res.send(
       appPage({
         returnTo: req.originalUrl,
-        owner: store.getOwner(),
-        chats: store.listChats(),
+        owner,
+        chats: store.listChats(owner.id),
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
-        main: settingsPane({ owner: store.getOwner(), csrf: req.csrf, recoveryCode: recovery.code, version: pkg.version }),
+        main: settingsPane({
+          owner,
+          csrf: req.csrf,
+          recoveryCode: recovery.code,
+          version: pkg.version,
+          storage: storageInfo(owner),
+        }),
+      }),
+    );
+  });
+
+  app.get('/admin', requireOwner, (req, res) => {
+    if (!req.owner.is_admin) {
+      return res.status(403).send(
+        errorPage({
+          status: '403',
+          title: 'Forbidden',
+          message: 'That page is only for the admin account.',
+          backHref: '/start',
+          backLabel: 'Back to chats',
+        }),
+      );
+    }
+    res.send(
+      appPage({
+        returnTo: req.originalUrl,
+        owner: req.owner,
+        chats: store.listChats(req.owner.id),
+        activeId: -1,
+        view: 'thread',
+        csrf: req.csrf,
+        main: adminPane({ users: store.listAdminUsers(), csrf: req.csrf, storage: storageInfo(req.owner) }),
       }),
     );
   });
@@ -1359,8 +1507,9 @@ function createApp(options = {}) {
   });
 
   app.get('/api/v1/me', apiAuth, (req, res) => {
-    const keys = store.listActiveKeys();
-    const chats = store.listChats().map((chat) => {
+    const ownerId = req.apiKey.owner_id;
+    const keys = store.listActiveKeys(ownerId);
+    const chats = store.listChats(ownerId).map((chat) => {
       const turn = resolveTurn(chat, keys);
       return {
         id: chat.id,
@@ -1384,7 +1533,7 @@ function createApp(options = {}) {
   });
 
   app.get('/api/chats', apiAuth, (req, res) => {
-    const chats = store.listChats().map((chat) => ({
+    const chats = store.listChats(req.apiKey.owner_id).map((chat) => ({
       id: chat.id,
       title: chat.title,
       status: chat.status,
@@ -1398,11 +1547,12 @@ function createApp(options = {}) {
   });
 
   app.get('/api/chats/:id', apiAuth, (req, res) => {
-    const chat = store.getChat(Number(req.params.id));
+    const ownerId = req.apiKey.owner_id;
+    const chat = store.getChat(ownerId, Number(req.params.id));
     if (!chat) return res.status(404).json({ error: 'chat_not_found' });
-    const keys = store.listActiveKeys();
+    const keys = store.listActiveKeys(ownerId);
     const turn = resolveTurn(chat, keys);
-    const owner = store.getOwner();
+    const owner = store.getOwner(ownerId);
     const base = baseUrlOf(req);
     res.json({
       chat: {
@@ -1415,7 +1565,7 @@ function createApp(options = {}) {
         holder_revoked: Boolean(turn && turn.holder_revoked),
         your_turn: Boolean(turn && turn.key_id === req.apiKey.id),
       },
-      messages: messagesWithAttachments(chat.id).map((message) => ({
+      messages: messagesWithAttachments(ownerId, chat.id).map((message) => ({
         id: message.id,
         author: message.author_kind === 'owner' ? owner?.display_name ?? message.author_name : message.author_name,
         author_kind: message.author_kind,
@@ -1428,10 +1578,11 @@ function createApp(options = {}) {
   });
 
   app.patch('/api/chats/:id', apiAuth, (req, res) => {
+    const ownerId = req.apiKey.owner_id;
     const chatId = Number(req.params.id);
-    const chat = store.getChat(chatId);
+    const chat = store.getChat(ownerId, chatId);
     if (!chat) return res.status(404).json({ error: 'chat_not_found' });
-    const firstKeyId = store.firstAgentKeyId(chatId);
+    const firstKeyId = store.firstAgentKeyId(ownerId, chatId);
     if (firstKeyId === null) {
       return res.status(409).json({
         error: 'title_set_on_first_reply',
@@ -1455,9 +1606,9 @@ function createApp(options = {}) {
         agents_md: `${baseUrlOf(req)}/agents.md`,
       });
     }
-    store.renameChat(chatId, title);
-    publish('chat', chatId, '');
-    const updated = store.getChat(chatId);
+    store.renameChat(ownerId, chatId, title);
+    publish('chat', chatId, '', ownerId);
+    const updated = store.getChat(ownerId, chatId);
     res.json({
       chat: {
         id: updated.id,
@@ -1470,7 +1621,7 @@ function createApp(options = {}) {
 
   app.get('/api/chats/:id/attachments/:attachmentId', apiAuth, (req, res) => {
     const chatId = Number(req.params.id);
-    const attachment = store.getAttachment(chatId, Number(req.params.attachmentId));
+    const attachment = store.getAttachment(req.apiKey.owner_id, chatId, Number(req.params.attachmentId));
     if (!attachment) {
       return res.status(404).json({
         error: 'attachment_not_found',
@@ -1489,7 +1640,7 @@ function createApp(options = {}) {
 
   app.get('/api/chats/:id/attachments/:attachmentId/text', apiAuth, (req, res) => {
     const chatId = Number(req.params.id);
-    const attachment = store.getAttachment(chatId, Number(req.params.attachmentId));
+    const attachment = store.getAttachment(req.apiKey.owner_id, chatId, Number(req.params.attachmentId));
     if (!attachment) {
       return res.status(404).json({
         error: 'attachment_not_found',
@@ -1538,9 +1689,10 @@ function createApp(options = {}) {
         agents_md: `${baseUrlOf(req)}/agents.md`,
       });
     }
+    const ownerId = req.apiKey.owner_id;
     const body = cleanBody(req.body?.body);
     const result = store.tx(() => {
-      const chat = store.getChat(chatId);
+      const chat = store.getChat(ownerId, chatId);
       if (!chat) return { status: 404, error: 'chat_not_found' };
       if (chat.status !== 'open') {
         return {
@@ -1558,7 +1710,7 @@ function createApp(options = {}) {
           agents_md: `${baseUrlOf(req)}/agents.md`,
         };
       }
-      const keys = store.listActiveKeys();
+      const keys = store.listActiveKeys(ownerId);
       const turn = resolveTurn(chat, keys);
       if (!turn) {
         return {
@@ -1587,7 +1739,7 @@ function createApp(options = {}) {
           hint: 'Read the chat, then post when the move reaches you.',
         };
       }
-      const firstReply = !store.hasAgentMessage(chatId);
+      const firstReply = !store.hasAgentMessage(ownerId, chatId);
       let title = null;
       if (firstReply) {
         if (!String(req.body?.title ?? '').trim()) {
@@ -1608,7 +1760,17 @@ function createApp(options = {}) {
           };
         }
       }
+      const owner = store.getOwner(ownerId);
+      if (!owner || !canStore(owner, textBytes(body))) {
+        return {
+          status: 409,
+          error: 'storage_limit',
+          message: STORAGE_LIMIT_MESSAGE,
+          agents_md: `${baseUrlOf(req)}/agents.md`,
+        };
+      }
       const message = store.insertMessage({
+        ownerId,
         chatId,
         authorKind: 'agent',
         authorKeyId: req.apiKey.id,
@@ -1616,10 +1778,10 @@ function createApp(options = {}) {
         body,
         via: 'api',
       });
-      if (firstReply) store.renameChat(chatId, title);
+      if (firstReply) store.renameChat(ownerId, chatId, title);
       const nextId = nextKeyId(keys, req.apiKey.id);
-      store.setTurn(chatId, nextId);
-      store.touchChat(chatId);
+      store.setTurn(ownerId, chatId, nextId);
+      store.touchChat(ownerId, chatId);
       const next = keys.find((key) => key.id === nextId) || null;
       return {
         status: 201,
@@ -1630,7 +1792,7 @@ function createApp(options = {}) {
       };
     })();
     if (result.status !== 201) return res.status(result.status).json(result);
-    publish('chat', chatId, '');
+    publish('chat', chatId, '', ownerId);
     res.status(201).json({
       message: {
         id: result.message.id,
@@ -1667,6 +1829,8 @@ function previewOf(body) {
 
 function noticeFor(code) {
   switch (code) {
+    case 'storage_limit':
+      return STORAGE_LIMIT_MESSAGE;
     case 'not_their_turn':
       return 'That key does not hold the move, so nothing was filed.';
     case 'chat_closed':
@@ -1712,4 +1876,4 @@ function noticeFor(code) {
   }
 }
 
-module.exports = { createApp, titleFromTopic, cleanBody, SESSION_COOKIE };
+module.exports = { createApp, titleFromTopic, cleanBody, SESSION_COOKIE, STORAGE_LIMIT_BYTES, STORAGE_LIMIT_MESSAGE };

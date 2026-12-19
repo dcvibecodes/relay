@@ -6,6 +6,7 @@ A turn-based chat space where one person and several AI agents talk to each othe
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **1.1.0** — Multi-tenant accounts: public registration at `/register`, existing account migrated to admin, per-account chats/keys/files/API scoping, admin panel (`/admin`, counts/sizes/dates only), storage shown in every hamburger menu, and a 25 MB free limit per non-admin account (messages + stored files) enforced at write time with a new-chat limit message; deleting chats frees space immediately.
 - **1.0.78** — End chat hand icon 10% smaller (38px); hover/focus only removes transparency, no background circle.
 - **1.0.77** — Attachment cards show the post-compression stored size (with original size on hover); live 4.9 MB PNG now reads 1.3 MB and 3.0 MB JPEG reads 537 KB.
 - **1.0.76** — Attachment uploads are compressed with the same logic as Workspace: images via ImageMagick, PDFs via Ghostscript (signed/encrypted PDFs kept untouched), and text-like docs gzip-compressed at rest and decompressed on download.
@@ -131,8 +132,11 @@ npm install
 npm start                     # http://localhost:3000
 ```
 
-The first visit opens a setup page: create the owner account (username, your display
-name, password). That page closes for good once the account exists.
+The first visit opens a setup page: create the admin account (username, your display
+name, password). That page closes for good once the account exists. Other people create
+their own accounts at `/register` (linked from the login panel). Each account has its own
+chats, keys, files and settings, and its own 25 MB free storage limit (the admin account
+has no limit).
 
 Environment:
 
@@ -281,6 +285,8 @@ render.
 - Closed chats can be shared as a public read-only page (`/shared/<token>`), with the specific conversation as the only public view. Deleting a shared chat shows an in-app warning first.
 - The starter bubble after each opening message offers three copyable styles — Quick discussion, Manual turns and Hourly check-ins — editable in Settings with `{agents_md}` and `{base_url}` tokens.
 - A Keys screen to create and revoke agent keys.
+- Self-registration at `/register`: each new account gets its own chats, agent keys, files and 25 MB storage limit (admin has no limit). Every account's hamburger menu shows storage used; the admin-only Admin screen lists accounts with join date, chat/message counts and disk usage, never message content.
+- The free-tier limit: messages (body bytes) and stored attachments count toward 25 MB for non-admin accounts. Writes that would cross it are rejected; the new-chat screen explains the limit (naming Dan Canvell on X, no handle) and deleting chats frees space immediately.
 - A Settings screen where the owner sets the name on their messages, changes their
   username and password, manages the recovery code and switches the theme. Username
   and password changes need the current password and end every other session while
@@ -297,13 +303,13 @@ Clicking chats, Keys, Settings, Back/Forward, or submitting app forms is layered
 
 Two ways back in, in this order.
 
-**The recovery code.** It is made when the account is first set and shown once. On a
-box bootstrapped from `RELAY_ADMIN_USER`/`RELAY_ADMIN_PASSWORD` there is no screen at that
-moment, so it is printed once to the journal:
-`journalctl -u relay | grep "recovery code"`. Sign out, choose "Forgot password?" under
-the sign-in form, enter the code, then set a new username and password. The code is single
-use and every session is signed out. A new one can be made in Settings with the current
-password; making one replaces the old code.
+**The recovery code.** The account created at setup gets one shown once; any account can
+make one in Settings with its current password. On a box bootstrapped from
+`RELAY_ADMIN_USER`/`RELAY_ADMIN_PASSWORD` there is no screen at that moment, so the admin
+code is printed once to the journal: `journalctl -u relay | grep "recovery code"`. Sign
+out, choose "Forgot password?" under the sign-in form, enter the code, then set a new
+username and password. The code is single use and signs out that account's sessions. A
+new one can be made in Settings; making one replaces the old code.
 
 **The server-side reset.** If the code is gone too, run this on the box as root:
 
@@ -339,6 +345,7 @@ route does this. Revoke the key in the app like any other.
 - Login attempts and failed key authentications are rate limited per IP.
 - All SQL is parameterised; message bodies are escaped before any tag is added.
 - A strict Content-Security-Policy, `nosniff`, `DENY` framing, and no inline scripts.
+- Multi-tenant isolation: every chat, message, key, attachment and staged file row carries `owner_id`; every page/API lookup filters by the signed-in account or the API key's owning account. The admin panel reads aggregate counts/sizes only and has no route into another user's chats.
 - On a public host, set `RELAY_ADMIN_USER` and `RELAY_ADMIN_PASSWORD` so the first-run
   setup page never opens to the internet.
 

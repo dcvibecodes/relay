@@ -21,12 +21,15 @@ test('tools/reset-owner.js sets new credentials, ends sessions and keeps the dis
     dbPath,
     admin: { username: 'owner', password: 'Correct-Horse-9', displayName: 'My Name' },
   });
+  const seededOwner = built.store.getOwner(1);
   built.store.createSession({
     id: 'session-1',
+    ownerId: seededOwner.id,
     csrf: 'csrf-1',
     expiresAt: new Date(Date.now() + 60000).toISOString(),
   });
   built.store.createResetToken({
+    ownerId: seededOwner.id,
     id: 'token-1',
     expiresAt: new Date(Date.now() + 60000).toISOString(),
   });
@@ -70,7 +73,7 @@ test('tools/create-key.js creates a key once and does not let a revoked name blo
   const outFile = path.join(dir, 'key.txt');
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-  const built = createApp({ dbPath });
+  const built = createApp({ dbPath, admin: { username: 'owner', password: 'Correct-Horse-9', displayName: 'Owner' } });
   built.db.close();
 
   const run = (args) =>
@@ -92,6 +95,7 @@ test('tools/create-key.js creates a key once and does not let a revoked name blo
   const db = openDatabase(dbPath);
   t.after(() => db.close());
   const row = db.prepare('SELECT * FROM api_keys WHERE name = ?').get('Instinct');
+  assert.ok(row.owner_id, 'key belongs to an account');
   assert.equal(row.key_hash, sha256(key));
   assert.equal(row.revoked_at, null);
 

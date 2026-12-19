@@ -39,7 +39,7 @@ if (!fs.existsSync(dbPath)) {
 const password = crypto.randomBytes(18).toString('base64url');
 const db = openDatabase(dbPath);
 
-const owner = db.prepare('SELECT id FROM owner WHERE id = 1').get();
+const owner = db.prepare('SELECT id FROM owner ORDER BY is_admin DESC, id ASC LIMIT 1').get();
 if (!owner) {
   console.error('no owner row: open the app once with RELAY_ADMIN_USER and RELAY_ADMIN_PASSWORD set');
   db.close();
@@ -48,12 +48,13 @@ if (!owner) {
 
 let signedOut = 0;
 db.transaction(() => {
-  db.prepare('UPDATE owner SET username = ?, password_hash = ?, recovery_hash = NULL WHERE id = 1').run(
+  db.prepare('UPDATE owner SET username = ?, password_hash = ?, recovery_hash = NULL WHERE id = ?').run(
     username,
     hashPassword(password),
+    owner.id,
   );
-  signedOut = db.prepare('DELETE FROM sessions').run().changes;
-  db.prepare('DELETE FROM reset_tokens').run();
+  signedOut = db.prepare('DELETE FROM sessions WHERE owner_id = ?').run(owner.id).changes;
+  db.prepare('DELETE FROM reset_tokens WHERE owner_id = ?').run(owner.id);
 })();
 db.close();
 

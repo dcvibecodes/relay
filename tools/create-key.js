@@ -38,17 +38,24 @@ if (!fs.existsSync(dbPath)) {
 const db = new Database(dbPath);
 db.pragma('foreign_keys = ON');
 
-const clash = db.prepare('SELECT id FROM api_keys WHERE name = ? COLLATE NOCASE AND revoked_at IS NULL').all(name);
+const owner = db.prepare('SELECT id, username FROM owner ORDER BY is_admin DESC, id ASC LIMIT 1').get();
+if (!owner) {
+  console.error('no account exists yet: open the app and set one up before creating a key');
+  db.close();
+  process.exit(2);
+}
+
+const clash = db.prepare('SELECT id FROM api_keys WHERE owner_id = ? AND name = ? COLLATE NOCASE AND revoked_at IS NULL').all(owner.id, name);
 if (clash.length > 0) {
-  console.error(`an active key named "${name}" already exists (id ${clash.map((row) => row.id).join(', ')}). Revoke it in the app, or pass a different name. Names are unique among active keys; a revoked key with the same name does not block a new one.`);
+  console.error(`an active key named "${name}" already exists for ${owner.username} (id ${clash.map((row) => row.id).join(', ')}). Revoke it in the app, or pass a different name. Names are unique among active keys; a revoked key with the same name does not block a new one.`);
   db.close();
   process.exit(2);
 }
 
 const generated = generateApiKey();
 const info = db
-  .prepare('INSERT INTO api_keys (name, key_hash, key_prefix, created_at) VALUES (?, ?, ?, ?)')
-  .run(name, generated.hash, generated.prefix, new Date().toISOString());
+  .prepare('INSERT INTO api_keys (owner_id, name, key_hash, key_prefix, created_at) VALUES (?, ?, ?, ?, ?)')
+  .run(owner.id, name, generated.hash, generated.prefix, new Date().toISOString());
 db.close();
 
 console.log(`created key "${name}" (id ${info.lastInsertRowid})`);
