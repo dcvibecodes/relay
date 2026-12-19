@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.14
+
+- The message-for-your-agent bubble now notes that these messages can be customized in Settings, so nobody feels tied to the preconfigured wording.
+
 ## 2.0.13
 
 - Attachment inputs bind through a delegated change listener as a fallback, so a file chosen after a live refresh replaced the composer still stages and shows its preview.
