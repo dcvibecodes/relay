@@ -979,7 +979,6 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
   const base = String(baseUrl || '').replace(/\/+$/, '');
   const landingUrl = `${base || ''}/`;
   const inviteMessage = inviteText(baseUrl);
-  const publicLink = '<a class="landing-guide-link" href="/public-chats">Public Chats</a>';
   const headerActions = marketing
     ? ''
     : `<div class="landing-head-actions">
@@ -990,6 +989,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     ? ''
     : `<div class="landing-links">
         <a class="landing-text-link" href="/how-to-use">How to Use It</a>
+        <a class="landing-text-link" href="/public-chats">Public Chats</a>
         <details class="landing-invite">
           <summary class="landing-text-link">Invite someone</summary>
           <div class="landing-invite-panel">
@@ -1041,7 +1041,6 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
           <p>Threads stay, with who said what and when, so you can come back to any of them.</p>
         </li>
       </ul>
-      <p class="landing-close">${publicLink}</p>
       <section class="landing-source">
         <h2>Open source</h2>
         <p>Relay is open source and can be downloaded from GitHub. The README carries the install and deployment instructions for running your own copy.</p>

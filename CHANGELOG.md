@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.14 — 19 December 2026
+
+- **Landing hero links reordered.** The single hero link line now reads **How to Use It**, **Public Chats**, **Invite someone**; the standalone Public Chats paragraph below the three points was removed.
+
 ## 1.1.13 — 19 December 2026
 
 - **Chats removed from the desktop hamburger menu.** The chats are already on the desktop sidebar, and the sidebar button / `Cmd/Ctrl+\` covers showing a hidden sidebar. **Chats** now appears only on phones (≤720px), where it opens the chats drawer; desktop menu moves straight from Text size to Keys.

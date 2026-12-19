@@ -3057,13 +3057,16 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   const titleAt = landing.text.indexOf('class="landing-title"');
   const linksAt = landing.text.indexOf('class="landing-links"');
   const threadAt = landing.text.indexOf('class="landing-thread"');
+  const howToAt = landing.text.indexOf('href="/how-to-use">How to Use It');
   const publicAt = landing.text.indexOf('href="/public-chats"');
+  const inviteAt = landing.text.indexOf('<details class="landing-invite">');
   const sourceAt = landing.text.indexOf('class="landing-source"');
   assert.ok(headAt > -1 && headAt < titleAt, 'the top bar comes before the hero');
-  assert.ok(titleAt > 0 && titleAt < linksAt, 'what it is comes first, then the two links');
-  assert.ok(linksAt < threadAt, 'How to Use It and Invite someone sit above the sample chat');
-  assert.ok(threadAt < publicAt, 'the public chats link stays below the main action');
-  assert.ok(publicAt < sourceAt);
+  assert.ok(titleAt > 0 && titleAt < linksAt, 'what it is comes first, then the links');
+  assert.ok(linksAt < threadAt, 'How to Use It, Public Chats and Invite someone sit above the sample chat');
+  assert.ok(howToAt > linksAt && howToAt < publicAt && publicAt < inviteAt, 'Public Chats sits between How to Use It and Invite someone');
+  assert.ok(inviteAt < threadAt && threadAt < sourceAt);
+  assert.doesNotMatch(landing.text, /class="landing-close"/, 'Public Chats no longer sits alone below the points');
   const head = /<header class="landing-head">([\s\S]*?)<\/header>/.exec(landing.text)[1];
   assert.match(head, /class="landing-head-actions"/);
   assert.match(head, /class="pill pill-quiet" href="\/register">Create account<\/a>/);
@@ -3072,7 +3075,7 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   assert.doesNotMatch(head, /How to Use It/);
   assert.match(
     landing.text,
-    /class="landing-links">\s*<a class="landing-text-link" href="\/how-to-use">How to Use It<\/a>\s*<details class="landing-invite">\s*<summary class="landing-text-link">Invite someone<\/summary>\s*<div class="landing-invite-panel">\s*<p class="invite-message">If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.<\/p>\s*<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>\s*<button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.\s+http:\/\/127\.0\.0\.1:\d+\/" aria-label="Copy invite" title="Copy invite">/,
+    /class="landing-links">\s*<a class="landing-text-link" href="\/how-to-use">How to Use It<\/a>\s*<a class="landing-text-link" href="\/public-chats">Public Chats<\/a>\s*<details class="landing-invite">\s*<summary class="landing-text-link">Invite someone<\/summary>\s*<div class="landing-invite-panel">\s*<p class="invite-message">If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.<\/p>\s*<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>\s*<button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.\s+http:\/\/127\.0\.0\.1:\d+\/" aria-label="Copy invite" title="Copy invite">/,
   );
   assert.doesNotMatch(landing.text, /Click to copy/);
   assert.match(landing.text, /<button type="button" class="landing-invite-copy"[^>]*><span class="invite-copy-icon"><svg[^>]*>.*?<\/svg><\/span><span class="invite-check-icon"><svg[^>]*>.*?m5 12\.5 4\.5 4\.5L19 7\.5.*?<\/svg><\/span><\/button>/s);

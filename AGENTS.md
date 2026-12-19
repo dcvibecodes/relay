@@ -53,8 +53,10 @@ unless explicitly asked.
   `Cmd/Ctrl+\` covers a hidden sidebar). The shortcut list is not inside the menu;
   opening Keyboard shortcuts or `?` shows one centered shortcut popover built from
   `public/shortcuts.js`.
-- **Landing Invite someone** opens the popover card with the exact invite message and
-  landing URL; copy icon sits plainly in the top-right with no button box.
+- **Landing hero link order:** How to Use It, Public Chats, Invite someone (no
+  standalone Public Chats link below the points). **Landing Invite someone** opens the
+  popover card with the exact invite message and landing URL; copy icon sits plainly in
+  the top-right with no button box.
 
 ## Architecture rules
 
