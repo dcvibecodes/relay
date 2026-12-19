@@ -603,12 +603,13 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
   return `<main class="main">
     ${threadHead({ title: 'New chat', csrf, storage })}
     <form class="new-chat-form" ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/chats">
-      <div class="thread thread-empty">${empty}${pendingAttachmentArea()}</div>
+      <div class="thread thread-empty">${empty}${openingNew ? '' : pendingAttachmentArea()}</div>
       <footer class="composer">
         ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <input type="hidden" name="attachment_token" data-attach-token value="">
-        <div class="composer-row">
+        ${openingNew ? pendingAttachmentArea() : ''}
+        <div class="composer-row${openingNew ? ' composer-row-end' : '' }">
           ${openingNew ? '' : `<textarea class="composer-input" name="topic" id="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" aria-label="Topic" required></textarea>`}
           ${attachmentInput()}
           <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">${openingNew ? 'Start chat' : 'Send'}</span>${icon('send', 'send-icon')}</button>

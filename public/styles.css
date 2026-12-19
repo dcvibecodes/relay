@@ -5146,3 +5146,6 @@ html[data-platform="mac"] .shortcut-key-other {
   .new-chat-options .mode-options { grid-template-columns: 1fr; }
   .topic-input { font-size: 16px; }
 }
+
+.composer-row-end { justify-content: flex-end; }
+.new-chat-form .pending-upload { margin-bottom: 10px; }

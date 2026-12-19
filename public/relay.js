@@ -83,6 +83,7 @@
 
   function attachmentScope(form) {
     if (!form) return null;
+    if (form.querySelector('[data-attach-status]')) return form;
     return (
       document.querySelector('.thread') ||
       (form.closest && form.closest('.composer')) ||

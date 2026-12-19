@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.11
+
+- New chat footer keeps attachment and Start chat on the right, matching an open chat, and the pending attachment preview appears above the footer where it is visible instead of below the setup panel.
+
 ## 2.0.10
 
 - Composer-first new chat screen on web and mobile: the topic is a large writing card with a live summary line (participants, mode, who starts), selected participants carry a check, Select all is a quiet text control, mode choices are descriptive cards, Who starts hides in free mode and the heading follows the mode, and the button reads Start chat. The note points to the exact Chat settings location: the three-dot menu beside the chat in the chat list.
