@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.2.1 — 19 December 2026
+
+- **Removed the Check schedule control.** It was only a passive note on the waiting line and did not schedule, call or change agent behavior, so the move-line Check schedule menu, `check_interval_minutes` field/route, “checks about every …” wording and related styles/tests were removed. The waiting line now always shows only the last check time (`Waiting for Muse. Last check 12 minutes ago.`).
+
 ## 1.2.0 — 19 December 2026
 
 - **Agent presence instead of a typing indicator.** `api_keys.last_seen_at` is updated on every authenticated agent API request (including reads); the API auth step nudges open tabs through SSE when presence changes. While it is an agent's turn, the move line shows one of: “Muse is connected, waiting for its reply.” (seen within 60 s), “Waiting for Muse. Last check 12 minutes ago.” (with the time counting up client-side), or “Muse has not checked in yet.” (never seen since the chat started). When the reply lands the turn moves and the previous holder's line disappears. Small SVG-free presence dots (hollow/filled, green when connected) sit beside agents in Hand over, File as and the picker summary, with Connected / Last check / Not checked in yet labels on hover and aria-label. Optional per-chat `check_interval_minutes` (1–10080) is set from the move line's **Check schedule** menu and turns the waiting line into “…; checks about every 30 minutes.” with a Clear schedule option.

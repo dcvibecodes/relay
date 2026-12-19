@@ -1285,16 +1285,6 @@
     return days + (days === 1 ? ' day ago' : ' days ago');
   }
 
-  function formatInterval(minutes) {
-    var value = Number(minutes);
-    if (!Number.isFinite(value) || value <= 0) return '';
-    if (value % 60 === 0) {
-      var hours = value / 60;
-      return hours + (hours === 1 ? ' hour' : ' hours');
-    }
-    return value + (value === 1 ? ' minute' : ' minutes');
-  }
-
   function syncPresence() {
     var now = Date.now();
     document.querySelectorAll('[data-presence-line]').forEach(function (line) {
@@ -1302,18 +1292,14 @@
       var lastText = line.getAttribute('data-last-seen') || '';
       var last = lastText ? Date.parse(lastText) : NaN;
       var created = Date.parse(line.getAttribute('data-chat-created') || '') || 0;
-      var interval = Number(line.getAttribute('data-interval') || 0);
       var text;
       if (!Number.isFinite(last) || last < created) {
         text = name + ' has not checked in yet.';
       } else {
         var age = Math.max(0, now - last);
-        if (age < 60000) {
-          text = name + ' is connected, waiting for its reply.';
-        } else {
-          text = 'Waiting for ' + name + '. Last check ' + formatAgo(age);
-          text += interval ? '; checks about every ' + formatInterval(interval) + '.' : '.';
-        }
+        text = age < 60000
+          ? name + ' is connected, waiting for its reply.'
+          : 'Waiting for ' + name + '. Last check ' + formatAgo(age) + '.';
       }
       if (line.textContent !== text) line.textContent = text;
     });

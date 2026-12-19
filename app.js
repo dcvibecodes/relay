@@ -1276,23 +1276,6 @@ function createApp(options = {}) {
     res.redirect(`/chats/${chatId}?error=${result.error}`);
   });
 
-  app.post('/chats/:id/check-interval', requireOwner, checkCsrf, (req, res) => {
-    const chatId = Number(req.params.id);
-    const chat = store.getChat(req.owner.id, chatId);
-    if (!chat) return res.redirect('/start');
-    const raw = String(req.body.minutes || '').trim();
-    let minutes = null;
-    if (String(req.body.clear || '') !== '1' && raw !== '') {
-      minutes = Number(raw);
-      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 10080) {
-        return res.redirect(`/chats/${chatId}?error=bad_interval`);
-      }
-    }
-    store.setCheckInterval(req.owner.id, chatId, minutes);
-    publish('chat', chatId, originOf(req), req.owner.id);
-    res.redirect(`/chats/${chatId}`);
-  });
-
   app.post('/chats/:id/handover', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
     const keyId = Number(req.body.key_id);
@@ -2116,8 +2099,6 @@ function noticeFor(code) {
       return `The share message must be ${SHARE_MESSAGE_MAX} characters or fewer.`;
     case 'share_closed_only':
       return 'Close the chat before sharing it.';
-    case 'bad_interval':
-      return 'Enter a whole number of minutes from 1 to 10080, or use Clear schedule.';
     case 'notifications':
       return 'Notifications could not be saved for this device.';
     default:

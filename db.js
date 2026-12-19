@@ -54,7 +54,6 @@ CREATE TABLE IF NOT EXISTS chats (
   status              TEXT NOT NULL DEFAULT 'open',
   current_turn_key_id INTEGER REFERENCES api_keys(id),
   listed              INTEGER NOT NULL DEFAULT 1,
-  check_interval_minutes INTEGER,
   created_at          TEXT NOT NULL,
   updated_at          TEXT NOT NULL,
   closed_at           TEXT
@@ -241,9 +240,6 @@ function migrateColumns(db) {
   const chatColumns = new Set(db.prepare('PRAGMA table_info(chats)').all().map((row) => row.name));
   if (!chatColumns.has('listed')) {
     db.exec('ALTER TABLE chats ADD COLUMN listed INTEGER NOT NULL DEFAULT 1');
-  }
-  if (!chatColumns.has('check_interval_minutes')) {
-    db.exec('ALTER TABLE chats ADD COLUMN check_interval_minutes INTEGER');
   }
 
   const messageColumns = new Set(db.prepare('PRAGMA table_info(messages)').all().map((row) => row.name));

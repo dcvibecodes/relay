@@ -106,7 +106,6 @@ function createStore(db) {
     ),
     setTurn: db.prepare('UPDATE chats SET current_turn_key_id = ? WHERE id = ? AND owner_id = ?'),
     renameChat: db.prepare('UPDATE chats SET title = ? WHERE id = ? AND owner_id = ?'),
-    setCheckInterval: db.prepare('UPDATE chats SET check_interval_minutes = ? WHERE id = ? AND owner_id = ?'),
     deleteChat: db.prepare('DELETE FROM chats WHERE id = ? AND owner_id = ?'),
     touchChat: db.prepare('UPDATE chats SET updated_at = ? WHERE id = ? AND owner_id = ?'),
     closeChat: db.prepare(
@@ -274,7 +273,6 @@ function createStore(db) {
     },
     setTurn: (ownerId, chatId, keyId) => q.setTurn.run(keyId, chatId, ownerId),
     renameChat: (ownerId, chatId, title) => q.renameChat.run(title, chatId, ownerId).changes > 0,
-    setCheckInterval: (ownerId, chatId, minutes) => q.setCheckInterval.run(minutes, chatId, ownerId).changes > 0,
     deleteChat: (ownerId, chatId) => q.deleteChat.run(chatId, ownerId).changes > 0,
     touchChat: (ownerId, chatId) => q.touchChat.run(nowIso(), chatId, ownerId),
     closeChat: (ownerId, chatId) => q.closeChat.run(nowIso(), nowIso(), chatId, ownerId).changes > 0,

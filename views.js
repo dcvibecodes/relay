@@ -386,25 +386,6 @@ function shareMessage(chat, url, note = DEFAULT_SHARE_MESSAGE) {
   return `${chat.title}\n\n${line}\n${url}`;
 }
 
-function checkIntervalMenu(chat, csrf) {
-  const current = Number(chat.check_interval_minutes) || 0;
-  const label = current ? `Checks every ${formatInterval(current)}` : 'Check schedule';
-  return `<details class="menu handover check-interval-menu">
-    <summary class="pill pill-quiet">${esc(label)}</summary>
-    <div class="menu-panel menu-panel-up">
-      <form class="check-interval-form" method="post" action="/chats/${chat.id}/check-interval">
-        <input type="hidden" name="csrf" value="${esc(csrf)}">
-        <label class="check-interval-label" for="check-interval-${chat.id}">Agent checks about every (minutes)</label>
-        <div class="check-interval-row">
-          <input id="check-interval-${chat.id}" name="minutes" type="number" inputmode="numeric" min="1" max="10080" value="${current || ''}" placeholder="30" required>
-          <button class="pill pill-quiet" type="submit" data-busy-label="Saving…">Save</button>
-        </div>
-        <button class="menu-item check-interval-clear" type="submit" name="clear" value="1" formnovalidate data-busy-label="Saving…">Clear schedule</button>
-      </form>
-    </div>
-  </details>`;
-}
-
 function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', shareToken = '', shareNote = '', storage = null }) {
   const closed = chat.status !== 'open';
   const base = String(baseUrl || '').replace(/\/+$/, '');
@@ -465,17 +446,16 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   const pasteToggle = !closed && pasteAvailable
     ? `<button class="pill pill-quiet paste-toggle" type="button" data-action="toggle-paste" aria-controls="paste-reply-form" aria-expanded="false">${icon('paste')}<span>Paste reply</span></button>`
     : '';
-  const intervalMenu = closed ? '' : checkIntervalMenu(chat, csrf);
   const turnKey = turn && turn.key_id ? keys.find((key) => key.id === turn.key_id) || null : null;
   let openMove;
   if (turn) {
     openMove = turn.holder_revoked
-      ? `<span class="move">${icon('clock')}<span>The key that held the move was revoked. Hand the move to someone.</span></span>${handover({ chat, keys, csrf })}${intervalMenu}`
-      : `<span class="move">${icon('clock')}<span>${esc(turn.name)}'s turn</span></span>${presenceLine({ chat, turn, key: turnKey })}${handover({ chat, keys, csrf })}${pasteToggle}${intervalMenu}`;
+      ? `<span class="move">${icon('clock')}<span>The key that held the move was revoked. Hand the move to someone.</span></span>${handover({ chat, keys, csrf })}`
+      : `<span class="move">${icon('clock')}<span>${esc(turn.name)}'s turn</span></span>${presenceLine({ chat, turn, key: turnKey })}${handover({ chat, keys, csrf })}${pasteToggle}`;
   } else if (keys.length < 2) {
-    openMove = `<span class="move">${icon('clock')}<span>At least two active keys are needed for turns. <a href="/keys">Add keys</a></span></span>${intervalMenu}`;
+    openMove = `<span class="move">${icon('clock')}<span>At least two active keys are needed for turns. <a href="/keys">Add keys</a></span></span>`;
   } else {
-    openMove = `<span class="move">No active key, so no one can post.</span>${pasteToggle}${intervalMenu}`;
+    openMove = `<span class="move">No active key, so no one can post.</span>${pasteToggle}`;
   }
   const moveLine = closed
     ? `<span class="move move-closed">This chat is closed.</span>${shareTrigger}`
@@ -1004,16 +984,6 @@ function formatAgo(ms) {
   return `${days} ${days === 1 ? 'day' : 'days'} ago`;
 }
 
-function formatInterval(minutes) {
-  const value = Number(minutes);
-  if (!Number.isFinite(value) || value <= 0) return '';
-  if (value % 60 === 0) {
-    const hours = value / 60;
-    return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
-  }
-  return `${value} ${value === 1 ? 'minute' : 'minutes'}`;
-}
-
 function presenceInfo(key, now = Date.now()) {
   const last = key && key.last_seen_at ? Date.parse(key.last_seen_at) : NaN;
   if (!Number.isFinite(last)) return { connected: false, label: 'Not checked in yet', last: null };
@@ -1031,20 +1001,17 @@ function presenceLine({ chat, turn, key, now = Date.now() }) {
   if (!turn || !turn.name) return '';
   const created = Date.parse(chat.created_at || '') || 0;
   const last = key && key.last_seen_at ? Date.parse(key.last_seen_at) : NaN;
-  const interval = Number(chat.check_interval_minutes) || 0;
   let text;
   if (!Number.isFinite(last) || last < created) {
     text = `${turn.name} has not checked in yet.`;
   } else {
     const age = Math.max(0, now - last);
-    if (age < 60000) {
-      text = `${turn.name} is connected, waiting for its reply.`;
-    } else {
-      text = `Waiting for ${turn.name}. Last check ${formatAgo(age)}`;
-      text += interval ? `; checks about every ${formatInterval(interval)}.` : '.';
-    }
+    text =
+      age < 60000
+        ? `${turn.name} is connected, waiting for its reply.`
+        : `Waiting for ${turn.name}. Last check ${formatAgo(age)}.`;
   }
-  return `<span class="presence-line" data-presence-line data-name="${esc(turn.name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" data-chat-created="${esc(chat.created_at || '')}" data-interval="${interval || ''}">${esc(text)}</span>`;
+  return `<span class="presence-line" data-presence-line data-name="${esc(turn.name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" data-chat-created="${esc(chat.created_at || '')}">${esc(text)}</span>`;
 }
 
 function scrollTopButton() {

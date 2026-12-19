@@ -3273,7 +3273,7 @@ test('popover modals ignore backdrop clicks, close via buttons or Escape, and lo
   assert.match(css, /\.drawer-backdrop\s*\{[^}]*touch-action:\s*none/s);
 });
 
-test('agent presence shows connected, last check and never checked in, with dots and a check interval', async (t) => {
+test('agent presence shows connected, last check and never checked in, with dots', async (t) => {
   const { base, db } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
@@ -3288,7 +3288,6 @@ test('agent presence shows connected, last check and never checked in, with dots
   assert.match(page.text, /Muse has not checked in yet\./);
   assert.match(page.text, /class="presence-dot" data-presence-dot data-last-seen="" role="img" aria-label="Not checked in yet" title="Not checked in yet"/);
   assert.doesNotMatch(page.text, /class="presence-dot is-connected"/);
-  assert.match(page.text, /class="pill pill-quiet">Check schedule<\/summary>/);
 
   // Any authenticated API request, including a read, counts as checking in.
   const me = await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${muse.key}` } });
@@ -3304,30 +3303,12 @@ test('agent presence shows connected, last check and never checked in, with dots
   page = await browser.request(`/chats/${chatId}`);
   assert.match(page.text, /Waiting for Muse\. Last check 12 minutes ago\./);
   assert.match(page.text, /title="Last check 12 minutes ago"/);
-
-  const saved = await browser.request(`/chats/${chatId}/check-interval`, {
+  assert.doesNotMatch(page.text, /Check schedule|check-interval|checks about every|data-interval/);
+  const removedEndpoint = await browser.request(`/chats/${chatId}/check-interval`, {
     method: 'POST',
     form: { csrf, minutes: '30' },
   });
-  assert.equal(saved.location, `/chats/${chatId}`);
-  page = await browser.request(`/chats/${chatId}`);
-  assert.match(page.text, /Waiting for Muse\. Last check 12 minutes ago; checks about every 30 minutes\./);
-  assert.match(page.text, /class="pill pill-quiet">Checks every 30 minutes<\/summary>/);
-
-  const badInterval = await browser.request(`/chats/${chatId}/check-interval`, {
-    method: 'POST',
-    form: { csrf, minutes: '0' },
-  });
-  assert.equal(badInterval.location, `/chats/${chatId}?error=bad_interval`);
-
-  const cleared = await browser.request(`/chats/${chatId}/check-interval`, {
-    method: 'POST',
-    form: { csrf, clear: '1' },
-  });
-  assert.equal(cleared.location, `/chats/${chatId}`);
-  page = await browser.request(`/chats/${chatId}`);
-  assert.match(page.text, /Waiting for Muse\. Last check 12 minutes ago\./);
-  assert.doesNotMatch(page.text, /Last check 12 minutes ago; checks about every/);
+  assert.equal(removedEndpoint.status, 404, 'the removed Check schedule endpoint is gone');
 
   // The reply lands: Muse is no longer the holder, so Muse's presence line is gone.
   const replied = await fetch(`${base}/api/chats/${chatId}/messages`, {

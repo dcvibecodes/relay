@@ -4285,44 +4285,6 @@ html[data-platform="mac"] .shortcut-key-other {
   margin-right: 6px;
 }
 
-.check-interval-menu .menu-panel {
-  width: 230px;
-  padding: 10px;
-}
-
-.check-interval-form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.check-interval-label {
-  font-size: 12px;
-  color: var(--text-3);
-}
-
-.check-interval-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.check-interval-row input {
-  width: 84px;
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 13px;
-}
-
-.check-interval-clear {
-  padding: 6px 8px;
-  font-size: 12px;
-}
-
 .jump-latest {
   position: absolute;
   right: 18px;

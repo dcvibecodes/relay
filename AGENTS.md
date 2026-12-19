@@ -76,9 +76,8 @@ unless explicitly asked.
   `keys` SSE hint. While an agent holds the turn show Connected (<60 s), Waiting with a
   live countup, or “has not checked in yet” when `last_seen_at` is null/before chat
   creation. Dots (`.presence-dot`, filled `.is-connected`) precede agents in Hand over
-  and File as. Per-chat `check_interval_minutes` is set only via
-  `POST /chats/:id/check-interval` from the Check schedule menu (1–10080); never add a
-  typing indicator.
+  and File as. Never add a typing indicator, and do not bring back a per-chat check
+  schedule: the waiting line shows only the last check time.
 - **Web push.** `push.js` is dependency-free (Node crypto VAPID ES256 + RFC 8291
   aes128gcm). VAPID keys live in `app_meta` unless env overrides. `push_subscriptions`
   is one row per owner/device; `owner.notifications_enabled` is per account. Settings'
