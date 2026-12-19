@@ -4953,3 +4953,20 @@ test('phone screens slide fluidly between list and chat', () => {
   assert.match(js, /translateX\(-100%\)/);
   assert.match(js, /translateX\(100%\)/);
 });
+
+test('chat list menu has no Chats item, chat menu keeps it', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const start = await browser.request('/start');
+  const listMenu = /class="list-menu">([\s\S]*?)<div class="chat-tabs"/.exec(start.text)[1];
+  assert.doesNotMatch(listMenu, /data-action="open-chats"/);
+  assert.match(listMenu, /href="\/settings"/);
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Menu chats item', who_starts: String(muse.id) },
+  });
+  const thread = await browser.request(created.location);
+  assert.match(thread.text, /data-action="open-chats"/);
+});

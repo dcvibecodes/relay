@@ -144,7 +144,7 @@ function shortcutSheet() {
       </div>`;
 }
 
-function appMenu({ csrf = '', storage = null } = {}) {
+function appMenu({ csrf = '', storage = null, showChats = true } = {}) {
   const isAdmin = Boolean(storage && storage.isAdmin);
   return `<details class="menu app-menu">
     <summary class="icon-btn menu-toggle" aria-label="Menu" title="Menu">${icon('menu')}</summary>
@@ -158,7 +158,7 @@ function appMenu({ csrf = '', storage = null } = {}) {
         </span>
       </div>
       <div class="menu-divider" aria-hidden="true"></div>
-      <button type="button" class="menu-item only-mobile" data-action="open-chats">${icon('chat')}<span>Chats</span></button>
+      ${showChats ? `<button type="button" class="menu-item only-mobile" data-action="open-chats">${icon('chat')}<span>Chats</span></button>` : ''}
       <a class="menu-item" href="/keys">${icon('key')}<span>Keys</span></a>
       <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
       ${isAdmin ? `<a class="menu-item" href="/admin">${icon('users')}<span>Admin</span></a>` : ''}
@@ -225,7 +225,7 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '', re
       <div class="head-actions">
         <button type="button" class="icon-btn search-open-btn" data-action="open-search" aria-label="Search chats" title="Search chats" aria-expanded="false" aria-controls="sidebar-search">${icon('search')}</button>
         ${showNew ? `<a class="icon-btn" href="/new" aria-label="New chat" title="New chat (n)">${icon('plus')}</a>` : ''}
-        <span class="list-menu">${appMenu({ csrf, storage })}</span>
+        <span class="list-menu">${appMenu({ csrf, storage, showChats: false })}</span>
       </div>
       <div class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert>
         <input id="chat-filter" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">

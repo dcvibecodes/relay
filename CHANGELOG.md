@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.1.5
+
+- The Chats item is gone from the chat list menu, where it did nothing. Inside a chat it stays and slides the list in.
+
 ## 2.1.4
 
 - Swipe right anywhere on a phone chat slides it with your finger and reveals the chat list underneath. Release past the threshold to land on the list, short of it snaps back.
