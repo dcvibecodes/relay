@@ -34,9 +34,10 @@ test('the author is never handed the turn back to itself while another key exist
   }
 });
 
-test('a single key keeps the turn', () => {
+test('a single key cannot hold a turn', () => {
   const single = activeKeys([keys[1]]);
-  assert.equal(nextKeyId(single, 1), 1);
+  assert.equal(nextKeyId(single, 1), null);
+  assert.equal(resolveTurn({ status: 'open', current_turn_key_id: 1 }, single), null);
 });
 
 test('an unknown current key falls back to the first active key', () => {

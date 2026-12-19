@@ -4127,3 +4127,43 @@ html[data-platform="mac"] .shortcut-key-other {
   flex-wrap: wrap;
   gap: 4px 14px;
 }
+
+
+/* ---------- centered keyboard shortcuts modal ---------- */
+
+.shortcut-modal {
+  width: min(100%, 460px);
+  max-height: min(86dvh, 660px);
+  overflow-y: auto;
+}
+
+.shortcut-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.shortcut-modal-head h2 {
+  margin: 0;
+}
+
+.shortcut-modal .shortcut-sheet {
+  padding: 2px 0 0;
+}
+
+.shortcut-modal .shortcut-group-title {
+  margin: 0 4px 3px;
+  font-family: var(--sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.guide-agents-note {
+  margin-top: 28px;
+}

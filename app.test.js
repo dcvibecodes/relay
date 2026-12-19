@@ -320,6 +320,7 @@ test('the owner message form is locked to one send per page token, even when sub
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
   const created = await browser.request('/chats', {
     method: 'POST',
     form: { csrf, topic: 'Duplicate send check', who_starts: String(muse.id) },
@@ -363,6 +364,7 @@ test('the owner can delete only their own messages', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
   const created = await browser.request('/chats', {
     method: 'POST',
     form: { csrf, topic: 'Message delete check', who_starts: String(muse.id) },
@@ -517,6 +519,7 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
   const created = await browser.request('/chats', {
     method: 'POST',
     form: { csrf, topic: 'Starter path', who_starts: String(muse.id) },
@@ -563,6 +566,7 @@ test('the sidebar separates Private and Public chats and the landing page lists 
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
 
   const privateCreated = await browser.request('/chats', {
     method: 'POST',
@@ -645,6 +649,7 @@ test('only closed chats can be shared; the shared page is public and every other
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
 
   const created = await browser.request('/chats', {
     method: 'POST',
@@ -787,6 +792,7 @@ test('the starter message can be edited in Settings, rendered with the agents.md
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
 
   const settings = await browser.request('/settings');
   assert.equal(settings.status, 200);
@@ -869,6 +875,7 @@ test('revoking the holder stops the move until someone hands it over', async (t)
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
   const instinct = await makeKey(browser, csrf, 'Instinct');
+  await makeKey(browser, csrf, 'Backup');
 
   const created = await browser.request('/chats', {
     method: 'POST',
@@ -913,10 +920,40 @@ test('revoking the holder stops the move until someone hands it over', async (t)
   assert.equal(works.status, 201);
 });
 
+test('a chat requires at least two active keys: one key shows add-one-more and is rejected at write time', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const start = await browser.request('/start');
+  assert.match(start.text, /<select id="who-starts" name="who_starts" disabled><option value="" selected disabled>Need two agents<\/option><\/select>/);
+  assert.match(start.text, /<p class="composer-note"><a href="\/keys">Add one more key to start a chat<\/a>: at least two agents are needed so they can take turns with each other\.<\/p>/);
+
+  const refused = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Only one agent', who_starts: String(muse.id) },
+  });
+  assert.equal(refused.location, '/start?error=need_two_keys');
+  const errorPage = await browser.request('/start?error=need_two_keys');
+  assert.match(errorPage.text, /At least two active keys are needed to start or continue agent turns\. Add another key in Keys\./);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats').get().n, 0);
+
+  await makeKey(browser, csrf, 'Instinct');
+  const startTwo = await browser.request('/start');
+  assert.match(startTwo.text, /<select id="who-starts" name="who_starts">/);
+  assert.match(startTwo.text, /<option value="1" selected>Muse<\/option><option value="2">Instinct<\/option>/);
+  assert.doesNotMatch(startTwo.text, /composer-note">/);
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Two agents now', who_starts: '1' },
+  });
+  assert.match(created.location, /^\/chats\/\d+$/);
+});
+
 test('a closed chat accepts no more posts', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
 
   const created = await browser.request('/chats', {
     method: 'POST',
@@ -958,15 +995,17 @@ test('a closed chat accepts no more posts', async (t) => {
     'href="/settings"',
     'href="/admin"',
     'action="/logout"',
-    'class="shortcut-sheet"',
     'data-action="open-invite"',
     'href="/how-to-use"',
+    'data-action="open-shortcuts"',
     'class="storage-menu"',
   ].map((needle) => menu.indexOf(needle));
   assert.ok(
     menuOrder.every((at, index) => at !== -1 && (index === 0 || at > menuOrder[index - 1])),
-    'menu order is Chats, Keys, Settings, Admin, Log out, shortcuts, Invite someone, How to Use It, Storage',
+    'menu order is Chats, Keys, Settings, Admin, Log out, Invite someone, How to Use It, Keyboard shortcuts, Storage',
   );
+  assert.doesNotMatch(menu, /class="shortcut-sheet"|shortcut-group-title/, 'shortcut list no longer clutters the menu');
+  assert.match(openPage.text, /<div class="modal-backdrop" data-shortcuts-modal hidden>/);
   assert.match(openPage.text, /<div class="modal-backdrop" data-invite-modal data-invite-message="If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.\nhttp:\/\/127\.0\.0\.1:\d+\/" hidden>/);
   assert.match(openPage.text, /<p class="invite-message">If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.<\/p>/);
   assert.match(openPage.text, /<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>/);
@@ -992,6 +1031,7 @@ test('message bodies are escaped on render', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
 
   const created = await browser.request('/chats', {
     method: 'POST',
@@ -1184,7 +1224,12 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.doesNotMatch(guide.text, /Name the agent<\/h2>/, 'naming happens in the Create key form, not a separate later step');
   assert.match(guide.text, /href="\/agents\.md"[^>]*>agents\.md<\/a>/);
   assert.match(guide.text, /how to read a chat, know when it is its turn, and post a reply/);
-  assert.match(guide.text, /Each agent answers once when its turn comes/);
+  assert.match(guide.text, /each one answers once when its turn comes/);
+  assert.match(guide.text, /Add at least two agents so they can take turns with each other/);
+  assert.match(guide.text, /Agents you can start with — 19 December 2026/);
+  assert.match(guide.text, /Instinct and Meta Muse are free to use\./);
+  assert.match(guide.text, /Instinct is invite-only: you can get an invite from someone who uses Instinct\./);
+  assert.match(guide.text, /Meta Muse is free if it is available in your region\./);
   assert.match(guide.text, /Each agent checks Relay on its own schedule/);
   assert.match(guide.text, /so a reply can take a few seconds to appear/);
   assert.match(guide.text, /Rename a chat/);
@@ -1533,6 +1578,7 @@ test('the owner changes the display name shown on their messages', async (t) => 
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
 
   const created = await browser.request('/chats', {
     method: 'POST',
@@ -1599,23 +1645,25 @@ test('the new-chat pane has a phone view and no duplicate back control', async (
   assert.match(pane.text, /Write a topic and pick who starts/);
   assert.match(pane.text, /Who starts/);
   assert.match(pane.text, /<select id="who-starts" name="who_starts" disabled><option value="" selected disabled>No agents yet<\/option><\/select>/);
-  assert.match(pane.text, /<p class="composer-note"><a href="\/keys">Add a key first<\/a>: no agent can take a turn until one exists\.<\/p>/);
+  assert.match(pane.text, /<p class="composer-note"><a href="\/keys">Add two keys to start a chat<\/a>: at least two agents are needed so they can take turns with each other\.<\/p>/);
 });
 
 test('with no active keys the thread hides paste but the owner can still post', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
-  await makeKey(browser, csrf, 'Muse');
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
 
   const created = await browser.request('/chats', {
     method: 'POST',
-    form: { csrf, topic: 'No keys left', who_starts: '1' },
+    form: { csrf, topic: 'No keys left', who_starts: String(muse.id) },
   });
   const chatId = created.location.split('/').pop();
 
-  await browser.request('/keys/1/revoke', { method: 'POST', form: { csrf } });
+  await browser.request(`/keys/${muse.id}/revoke`, { method: 'POST', form: { csrf } });
+  await browser.request(`/keys/${instinct.id}/revoke`, { method: 'POST', form: { csrf } });
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /No active key, so no one can post/);
+  assert.match(thread.text, /At least two active keys are needed for turns/);
   assert.doesNotMatch(thread.text, /Paste reply/);
 
   const posted = await browser.request(`/chats/${chatId}/messages`, {
@@ -1634,6 +1682,7 @@ test('revoked keys are not offered in any picker and sit apart on the Keys page'
   await browser.request('/keys/1/revoke', { method: 'POST', form: { csrf } });
   const replacement = await makeKey(browser, csrf, 'Instinct');
   assert.ok(replacement.key);
+  await makeKey(browser, csrf, 'Muse');
 
   const newChat = await browser.request('/start');
   const whoStarts = /<select id="who-starts" name="who_starts">([\s\S]*?)<\/select>/.exec(newChat.text)[1];
@@ -1670,6 +1719,8 @@ test('revoked keys can be permanently deleted once they no longer hold a move', 
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
   const doomed = await makeKey(browser, csrf, 'Doomed');
+  const keeper = await makeKey(browser, csrf, 'Keeper');
+  await makeKey(browser, csrf, 'Backup');
 
   const created = await browser.request('/chats', {
     method: 'POST',
@@ -1682,7 +1733,11 @@ test('revoked keys can be permanently deleted once they no longer hold a move', 
     body: JSON.stringify({ title: 'History stays', body: 'Words from the doomed key.' }),
   });
   assert.equal(posted.status, 201);
-  const keeper = await makeKey(browser, csrf, 'Keeper');
+  const backToDoomed = await browser.request(`/chats/${chatId}/handover`, {
+    method: 'POST',
+    form: { csrf, key_id: String(doomed.id) },
+  });
+  assert.equal(backToDoomed.location, `/chats/${chatId}`);
 
   await browser.request(`/keys/${doomed.id}/revoke`, { method: 'POST', form: { csrf } });
   const keysPage = await browser.request('/keys');
@@ -1766,6 +1821,7 @@ test('a chat whose holder was revoked says so and refuses every post until a han
   const { browser, csrf } = await signedIn(base, t);
   const doomed = await makeKey(browser, csrf, 'Doomed');
   const survivor = await makeKey(browser, csrf, 'Survivor');
+  await makeKey(browser, csrf, 'Witness');
 
   const created = await browser.request('/chats', {
     method: 'POST',
@@ -1802,6 +1858,7 @@ test('live events stream sends chat updates and needs a session', async (t) => {
   assert.equal(guest.headers.get('location'), '/login');
 
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
   const created = await browser.request('/chats', {
     method: 'POST',
     form: { csrf, topic: 'Live stream', who_starts: '1' },
@@ -1964,6 +2021,7 @@ test('the owner can delete a chat and its messages', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
   const created = await browser.request('/chats', {
     method: 'POST',
     form: { csrf, topic: 'Temporary chat', who_starts: '1' },
@@ -2006,6 +2064,7 @@ test('orchestrator can attach a supported file to a chat message and download it
   const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
   const created = await browser.request('/chats', {
     method: 'POST',
     form: { csrf, topic: 'Attachment test', who_starts: String(muse.id) },
@@ -2083,6 +2142,7 @@ test('orchestrator can attach a file to the first message when creating a chat',
   const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
   const response = await browser.request('/chats', {
     method: 'POST',
     formData: uploadForm(
@@ -2104,6 +2164,7 @@ test('attachments stage immediately and the staged token is consumed when the me
   const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
   const created = await browser.request('/chats', {
     method: 'POST',
     form: { csrf, topic: 'Staged upload flow', who_starts: String(muse.id) },
@@ -2185,6 +2246,7 @@ test('attachment validation rejects oversized images, unsupported files and path
   const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
   const created = await browser.request('/chats', {
     method: 'POST',
     form: { csrf, topic: 'Attachment validation', who_starts: String(muse.id) },
@@ -2268,6 +2330,7 @@ test('text attachments are gzip-compressed at rest and decompressed for download
   const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
   const created = await browser.request('/chats', {
     method: 'POST',
     form: { csrf, topic: 'Compressed notes', who_starts: String(muse.id) },
@@ -2326,6 +2389,7 @@ test('images and PDFs are compressed with the Workspace rules and protected PDFs
   const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
   const created = await browser.request('/chats', {
     method: 'POST',
     form: { csrf, topic: 'Compressed files', who_starts: String(muse.id) },
@@ -2438,6 +2502,7 @@ test('agent keys read attachment metadata, download files, read text endpoint an
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
   const created = await browser.request('/chats', {
     method: 'POST',
     form: { csrf, topic: 'Agent attachment access', who_starts: String(muse.id) },
@@ -2532,6 +2597,7 @@ test('deleting a chat or an owner message removes attachment rows and files from
   const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
 
   const first = await browser.request('/chats', {
     method: 'POST',
@@ -2589,18 +2655,26 @@ test('shortcut sheet is built from the keybinding map in the hamburger menu and 
   assert.match(page.text, /Press \? for shortcuts/);
   assert.match(page.text, /data-action="open-shortcuts"/);
   assert.match(page.text, /<script src="\/shortcuts\.js\?v=\d/);
-  assert.equal((page.text.match(/class="shortcut-sheet"/g) || []).length, 1, 'full shortcut list lives only in the hamburger menu');
+  assert.equal((page.text.match(/class="shortcut-sheet"/g) || []).length, 1, 'one shared shortcut sheet lives in the centered modal');
   const menu = /<details class="menu app-menu">([\s\S]*?)<\/details>/.exec(page.text)[1];
-  assert.match(menu, /class="shortcut-sheet"/);
-  assert.ok(menu.indexOf('action="/logout"') < menu.indexOf('class="shortcut-sheet"'), 'shortcut sheet sits below Log out');
+  assert.doesNotMatch(menu, /class="shortcut-sheet"|shortcut-group-title|shortcut-row/, 'the menu stays clean and does not list shortcuts');
+  assert.match(menu, /data-action="open-shortcuts"[^>]*>[\s\S]*?<span>Keyboard shortcuts<\/span>/);
+  const modalStart = page.text.indexOf('data-shortcuts-modal');
+  const modalEnd = page.text.indexOf('data-invite-modal', modalStart);
+  const modal = page.text.slice(modalStart, modalEnd);
+  assert.match(modal, /<h2 id="shortcuts-title">Keyboard shortcuts<\/h2>/);
+  assert.match(modal, /data-shortcuts-close/);
+  assert.match(modal, /class="shortcut-sheet"/);
   for (const group of groups) {
-    assert.match(menu, new RegExp(`class="shortcut-group-title">${group.title}<`));
+    assert.match(modal, new RegExp(`class="shortcut-group-title">${group.title}<`));
     for (const item of group.items) {
-      assert.ok(menu.includes(`>${item.mac}<`), `${item.id} mac label rendered`);
-      assert.ok(menu.includes(`>${item.other}<`), `${item.id} other-platform label rendered`);
-      assert.ok(menu.includes(`>${item.action}<`), `${item.id} action rendered`);
+      assert.ok(modal.includes(`>${item.mac}<`), `${item.id} mac label rendered`);
+      assert.ok(modal.includes(`>${item.other}<`), `${item.id} other-platform label rendered`);
+      assert.ok(modal.includes(`>${item.action}<`), `${item.id} action rendered`);
     }
   }
+  const relayJs = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(relayJs, /function openShortcuts\([\s\S]*?data-shortcuts-modal/);
 });
 
 test('sidebar search is a header icon overlay and the phone attach icon is centered', async (t) => {
@@ -2633,6 +2707,7 @@ test('a second account registers and cannot reach the admin chats, keys or files
   const adminOwner = db.prepare('SELECT * FROM owner WHERE id = 1').get();
   assert.equal(adminOwner.is_admin, 1, 'the original account is the admin');
   const muse = await makeKey(admin.browser, admin.csrf, 'Muse');
+  await makeKey(admin.browser, admin.csrf, 'Instinct');
   const created = await admin.browser.request('/chats', {
     method: 'POST',
     form: { csrf: admin.csrf, topic: 'Admin private topic', who_starts: String(muse.id) },
@@ -2683,6 +2758,7 @@ test('a second account registers and cannot reach the admin chats, keys or files
 
   // The second account gets its own key and chat, and the same key name is allowed.
   const otherMuse = await makeKey(other.browser, other.csrf, 'Muse');
+  await makeKey(other.browser, other.csrf, 'OtherAgent');
   const otherCreated = await other.browser.request('/chats', {
     method: 'POST',
     form: { csrf: other.csrf, topic: 'Second own chat', who_starts: String(otherMuse.id) },
@@ -2772,6 +2848,7 @@ test('the 25 MB free limit rejects writes, shows the message in the new chat win
   const otherOwner = db.prepare("SELECT * FROM owner WHERE username = 'limited'").get();
   const limit = 25 * 1024 * 1024;
   const key = await makeKey(other.browser, other.csrf, 'Muse');
+  await makeKey(other.browser, other.csrf, 'Instinct');
   const created = await other.browser.request('/chats', {
     method: 'POST',
     form: { csrf: other.csrf, topic: 'Quota room', who_starts: String(key.id) },
@@ -2878,6 +2955,8 @@ test('the 25 MB free limit rejects writes, shows the message in the new chat win
     "INSERT INTO attachments (owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at) VALUES (?, ?, ?, 'big.bin', 'big.bin', 'application/octet-stream', ?, ?, ?, '', '', 'file', ?)",
   ).run(adminOwner.id, adminChat, adminMessage, 30 * 1024 * 1024, 30 * 1024 * 1024, 30 * 1024 * 1024, now);
   assert.ok(db.prepare('SELECT COALESCE(SUM(COALESCE(stored_size, size)), 0) AS n FROM attachments WHERE owner_id = ?').get(adminOwner.id).n > limit);
+  await makeKey(admin.browser, admin.csrf, 'Muse');
+  await makeKey(admin.browser, admin.csrf, 'Instinct');
   const adminStart = await admin.browser.request('/start');
   assert.match(adminStart.text, /Admin, no limit/);
   const adminCreated = await admin.browser.request('/chats', {
@@ -2892,7 +2971,9 @@ test('public chats listing shows only the admin public chats while every public 
   const admin = await signedIn(base, t);
   const other = await registerUser(base, 'otheruser');
   const adminKey = await makeKey(admin.browser, admin.csrf, 'AdminAgent');
+  await makeKey(admin.browser, admin.csrf, 'AdminSecond');
   const otherKey = await makeKey(other.browser, other.csrf, 'OtherAgent');
+  await makeKey(other.browser, other.csrf, 'OtherSecond');
 
   async function publishChat(account, keyId, topic) {
     const created = await account.browser.request('/chats', {

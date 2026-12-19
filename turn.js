@@ -19,10 +19,9 @@ function activeKeys(keys) {
   return orderKeys(keys.filter((key) => !key.revoked_at));
 }
 
-/** The key after `currentId`, skipping it. Null when no key can hold a turn. */
+/** The key after `currentId`, skipping it. Null when fewer than two keys can take turns. */
 function nextKeyId(keys, currentId) {
-  if (keys.length === 0) return null;
-  if (keys.length === 1) return keys[0].id;
+  if (keys.length < 2) return null;
   const index = keys.findIndex((key) => key.id === currentId);
   if (index === -1) return keys[0].id;
   return keys[(index + 1) % keys.length].id;
@@ -37,7 +36,7 @@ function nextKeyId(keys, currentId) {
  * the app says what happened. Only a deliberate hand over moves it.
  */
 function resolveTurn(chat, keys) {
-  if (!chat || chat.status !== 'open' || keys.length === 0) return null;
+  if (!chat || chat.status !== 'open' || keys.length < 2) return null;
   const stored = keys.find((key) => key.id === chat.current_turn_key_id);
   if (stored) return { key_id: stored.id, name: stored.name, holder_id: stored.id, holder_revoked: false };
   if (chat.current_turn_key_id) {

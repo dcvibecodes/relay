@@ -1870,23 +1870,46 @@
     return String(event.key || '').toLowerCase() === String(match.key || '').toLowerCase();
   }
 
+  function closeShortcutsDialog(restoreFocus) {
+    var modal = document.querySelector('[data-shortcuts-modal]');
+    if (!modal || modal.hidden) return false;
+    var trigger = modal._relayTrigger;
+    modal.hidden = true;
+    modal._relayTrigger = null;
+    document.body.classList.remove('modal-open');
+    if (restoreFocus && trigger && typeof trigger.focus === 'function') {
+      trigger.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
   function openShortcuts() {
-    var menu = document.querySelector('.app-menu');
-    if (!menu) return;
-    document.querySelectorAll('details.menu[open], details.chat-row-menu[open]').forEach(function (other) {
-      if (other !== menu) other.removeAttribute('open');
-    });
-    menu.setAttribute('open', '');
-    var summary = menu.querySelector('summary');
-    if (summary && typeof summary.focus === 'function') summary.focus({ preventScroll: true });
+    var modal = document.querySelector('[data-shortcuts-modal]');
+    if (!modal) return;
+    closeOpenPanel();
+    modal._relayTrigger = document.activeElement;
+    modal.hidden = false;
+    document.body.classList.add('modal-open');
+    var close = modal.querySelector('[data-shortcuts-close]');
+    if (close) close.focus({ preventScroll: true });
   }
 
   function setupShortcuts() {
     document.addEventListener('click', function (event) {
       var trigger = event.target && event.target.closest ? event.target.closest('[data-action="open-shortcuts"]') : null;
-      if (!trigger) return;
-      event.preventDefault();
-      openShortcuts();
+      if (trigger) {
+        event.preventDefault();
+        openShortcuts();
+        return;
+      }
+      var close = event.target && event.target.closest ? event.target.closest('[data-shortcuts-close]') : null;
+      if (close) {
+        event.preventDefault();
+        closeShortcutsDialog(true);
+        return;
+      }
+      var modal = document.querySelector('[data-shortcuts-modal]');
+      if (modal && !modal.hidden && event.target === modal) closeShortcutsDialog(true);
     });
     document.addEventListener('keydown', function (event) {
       if (event.defaultPrevented || event.isComposing) return;
@@ -1927,6 +1950,10 @@
           return;
         }
         if (item.id === 'escape') {
+          if (closeShortcutsDialog(true)) {
+            event.preventDefault();
+            return;
+          }
           if (closeInviteDialog(true)) {
             event.preventDefault();
             return;

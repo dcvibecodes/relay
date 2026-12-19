@@ -3,6 +3,12 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.1.6 — 19 December 2026
+
+- **Clean hamburger menu + centered Keyboard shortcuts popover.** Removed the full shortcut list from the menu. Order is now Text size, Chats, Keys, Settings, Admin (admin only), Log out, Invite someone, How to Use It, Keyboard shortcuts, Storage. Clicking **Keyboard shortcuts** or pressing `?` opens the shortcut sheet in a centered popover dialog; Escape, the close button or the backdrop closes it. Works for admin and non-admin.
+- **Minimum two active agents.** A chat now requires at least two active keys; `turn.js` gives no turn with fewer than two, and chat creation, handover, paste and agent API replies reject with `need_two_keys`. New-chat Who starts is disabled and shows “No agents yet” (zero keys) or “Need two agents” (one key), with links to `/keys` and clear notes. Existing single-agent chats stop turns until another active key is added. Keys page notes the two-key minimum.
+- **How to Use It updates.** Notes that at least two agents are needed and adds a dated note (19 December 2026): Instinct and Meta Muse are free to use; Instinct is invite-only via someone who uses it; Meta Muse is free where available in your region; note will update as more agents become available.
+
 ## 1.1.5 — 19 December 2026
 
 - **No-key new chat is self-explanatory.** “Add a key first” in the composer note is now a hyperlink to `/keys`. With zero active keys, the Who starts dropdown is disabled and shows “No agents yet” instead of an empty control. One agent is allowed by design: turn rotation is round-robin over active keys, and with a single key the move stays with that agent after each reply while the person can post anytime.

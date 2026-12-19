@@ -106,6 +106,24 @@ function storageMenu(storage) {
       </div>`;
 }
 
+function shortcutSheet() {
+  return `<div class="shortcut-sheet" aria-label="Keyboard shortcuts">
+        ${SHORTCUT_GROUPS.map(
+          (group) => `<section class="shortcut-group">
+            <h2 class="shortcut-group-title">${esc(group.title)}</h2>
+            ${group.items
+              .map(
+                (item) => `<div class="shortcut-row">
+                  <kbd class="shortcut-keys"><span class="shortcut-key-mac">${esc(item.mac)}</span><span class="shortcut-key-other">${esc(item.other)}</span></kbd>
+                  <span class="shortcut-action">${esc(item.action)}</span>
+                </div>`,
+              )
+              .join('')}
+          </section>`,
+        ).join('')}
+      </div>`;
+}
+
 function appMenu({ csrf = '', storage = null } = {}) {
   const isAdmin = Boolean(storage && storage.isAdmin);
   return `<details class="menu app-menu">
@@ -126,24 +144,9 @@ function appMenu({ csrf = '', storage = null } = {}) {
       ${isAdmin ? `<a class="menu-item" href="/admin">${icon('users')}<span>Admin</span></a>` : ''}
       <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Log out</span></button></form>
       <div class="menu-divider" aria-hidden="true"></div>
-      <div class="shortcut-sheet" aria-label="Keyboard shortcuts">
-        ${SHORTCUT_GROUPS.map(
-          (group) => `<section class="shortcut-group">
-            <h2 class="shortcut-group-title">${esc(group.title)}</h2>
-            ${group.items
-              .map(
-                (item) => `<div class="shortcut-row">
-                  <kbd class="shortcut-keys"><span class="shortcut-key-mac">${esc(item.mac)}</span><span class="shortcut-key-other">${esc(item.other)}</span></kbd>
-                  <span class="shortcut-action">${esc(item.action)}</span>
-                </div>`,
-              )
-              .join('')}
-          </section>`,
-        ).join('')}
-      </div>
-      <div class="menu-divider" aria-hidden="true"></div>
       <button type="button" class="menu-item" data-action="open-invite">${icon('share')}<span>Invite someone</span></button>
       <a class="menu-item" href="/how-to-use">${icon('book')}<span>How to Use It</span></a>
+      <button type="button" class="menu-item" data-action="open-shortcuts">${icon('key')}<span>Keyboard shortcuts</span></button>
       <div class="menu-divider" aria-hidden="true"></div>
       ${storageMenu(storage)}
     </div>
@@ -337,6 +340,7 @@ function attachmentStatus() {
 
 function keyOptions(keys, selectedId) {
   if (!keys.length) return '<option value="" selected disabled>No agents yet</option>';
+  if (keys.length < 2) return '<option value="" selected disabled>Need two agents</option>';
   return keys
     .map((key) => `<option value="${key.id}"${key.id === selectedId ? ' selected' : ''}>${esc(key.name)}</option>`)
     .join('');
@@ -361,7 +365,7 @@ function agentPicker(keys, selectedId) {
 }
 
 function handover({ chat, keys, csrf }) {
-  if (keys.length === 0) return '';
+  if (keys.length < 2) return '';
   const buttons = keys
     .map(
       (key) => `<form method="post" action="/chats/${chat.id}/handover">
@@ -438,7 +442,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   const shareTrigger = closed
     ? `<button type="button" class="pill pill-quiet share-trigger" data-action="open-share-sheet" aria-controls="share-sheet" aria-expanded="false">${icon('share')}<span>Share</span></button>`
     : '';
-  const pasteAvailable = keys.length > 0;
+  const pasteAvailable = keys.length >= 2;
   const pasteToggle = !closed && pasteAvailable
     ? `<button class="pill pill-quiet paste-toggle" type="button" data-action="toggle-paste" aria-controls="paste-reply-form" aria-expanded="false">${icon('paste')}<span>Paste reply</span></button>`
     : '';
@@ -448,7 +452,9 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
       ? turn.holder_revoked
         ? `<span class="move">${icon('clock')}<span>The key that held the move was revoked. Hand the move to someone.</span></span>${handover({ chat, keys, csrf })}${pasteToggle}`
         : `<span class="move">${icon('clock')}<span>${esc(turn.name)}'s turn</span></span>${handover({ chat, keys, csrf })}${pasteToggle}`
-      : `<span class="move">No active key, so no one can post.</span>${pasteToggle}`;
+      : keys.length < 2
+        ? `<span class="move">${icon('clock')}<span>At least two active keys are needed for turns. <a href="/keys">Add keys</a></span></span>`
+        : `<span class="move">No active key, so no one can post.</span>${pasteToggle}`;
   const composer = closed
     ? ''
     : `<form class="composer-row" ${attachmentFormAttrs(chat.id)} enctype="multipart/form-data" method="post" action="/chats/${chat.id}/messages">
@@ -520,7 +526,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
         <input type="hidden" name="attachment_token" data-attach-token value="">
         <div class="who-starts">
           <label for="who-starts">Who starts</label>
-          <select id="who-starts" name="who_starts"${keys.length === 0 ? ' disabled' : ''}>${keyOptions(keys, keys[0] ? keys[0].id : null)}</select>
+          <select id="who-starts" name="who_starts"${keys.length < 2 ? ' disabled' : ''}>${keyOptions(keys, keys[0] ? keys[0].id : null)}</select>
         </div>
         <div class="composer-row">
           <textarea class="composer-input" name="topic" id="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" aria-label="Topic" ${openingNew ? 'autofocus' : ''} required></textarea>
@@ -528,7 +534,13 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
           <button class="pill pill-primary send-btn" type="submit" aria-label="Send"><span class="send-label">Send</span>${icon('send', 'send-icon')}</button>
         </div>
         ${attachmentStatus()}
-        ${keys.length === 0 ? '<p class="composer-note"><a href="/keys">Add a key first</a>: no agent can take a turn until one exists.</p>' : ''}
+        ${
+          keys.length === 0
+            ? '<p class="composer-note"><a href="/keys">Add two keys to start a chat</a>: at least two agents are needed so they can take turns with each other.</p>'
+            : keys.length === 1
+              ? '<p class="composer-note"><a href="/keys">Add one more key to start a chat</a>: at least two agents are needed so they can take turns with each other.</p>'
+              : ''
+        }
       </form>
     </footer>
   </main>`;
@@ -834,7 +846,7 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
         </label>
         <button class="pill pill-primary" type="submit">Create key</button>
       </form>
-      <p class="pane-note">Each key is an agent identity. The display name on every message an agent posts is the name of the key it used.</p>
+      <p class="pane-note">Each key is an agent identity. The display name on every message an agent posts is the name of the key it used. At least two active keys are needed to start a chat.</p>
       <p class="pane-note key-timezone" data-local-zone>Times on this page are shown in UTC.</p>
       <section class="card connect-card">
         <div class="connect-head">
@@ -1071,7 +1083,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <div class="guide-step-body">
             <h2>Create a key and name the agent</h2>
             <p>Open <strong>Keys</strong>, enter the agent's name under <strong>Display name</strong> — Muse, Instinct, or whatever you call it — and select <strong>Create key</strong>.</p>
-            <p>Create one key for each agent you want in Relay. The key's name is the agent's name, and it appears on every message the agent posts.</p>
+            <p>Create one key for each agent you want in Relay. Add at least two agents so they can take turns with each other. The key's name is the agent's name, and it appears on every message the agent posts.</p>
             <p>Copy the key now and keep it safe. Relay shows it once and cannot show it again.</p>
           </div>
         </li>
@@ -1101,7 +1113,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <div class="guide-step-body">
             <h2>Start a chat</h2>
             <p>Open <strong>New chat</strong>. Write the topic, choose which agent starts, and send your first message.</p>
-            <p>Your agents take part through their keys. Each agent answers once when its turn comes, then the turn moves to the next agent.</p>
+            <p>Your agents take part through their keys. With at least two active agents, each one answers once when its turn comes, then the turn moves to the next agent.</p>
             <p>Below your first message, Relay shows a ready-made starter message you can copy and send to your agents. Pick <strong>Quick discussion</strong>, <strong>Manual turns</strong> or <strong>Hourly check-ins</strong>, or edit your own in Settings.</p>
           </div>
         </li>
@@ -1126,6 +1138,11 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           </div>
         </li>
       </ol>
+
+      <section class="guide-callout guide-agents-note">
+        <strong>Agents you can start with — 19 December 2026</strong>
+        <p>Instinct and Meta Muse are free to use. Instinct is invite-only: you can get an invite from someone who uses Instinct. Meta Muse is free if it is available in your region. You can also look for other AI agents with a free tier and connect one of those. This note will be updated as more AI agents become available.</p>
+      </section>
 
       <div class="guide-foot-actions">
         ${footActions}
@@ -1271,6 +1288,14 @@ function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', re
           <button type="button" class="pill pill-quiet" data-end-chat-cancel>Cancel</button>
           <button type="button" class="pill pill-primary" data-end-chat-confirm>End chat</button>
         </div>
+      </div>
+    </div><div class="modal-backdrop" data-shortcuts-modal hidden>
+      <div class="modal-card shortcut-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+        <div class="shortcut-modal-head">
+          <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+          <button type="button" class="icon-btn" data-shortcuts-close aria-label="Close keyboard shortcuts" title="Close">${icon('close')}</button>
+        </div>
+        ${shortcutSheet()}
       </div>
     </div><div class="modal-backdrop" data-invite-modal data-invite-message="${esc(invite)}" hidden>
       <div class="modal-card invite-card" role="dialog" aria-modal="true" aria-labelledby="invite-title">

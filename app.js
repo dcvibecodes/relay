@@ -875,6 +875,8 @@ function createApp(options = {}) {
   app.post('/chats', requireOwner, multipartUpload, checkCsrfWithUpload, async (req, res) => {
     const topic = cleanBody(req.body.topic);
     if (!topic) return res.redirect('/start?error=empty_body');
+    const keys = store.listActiveKeys(req.owner.id);
+    if (keys.length < 2) return res.redirect('/start?error=need_two_keys');
     const stagedToken = String(req.body.attachment_token || '').trim();
     const uploaded = stagedToken ? { file: null } : uploadedAttachment(req);
     if (uploaded.error) return res.redirect(`/start?error=${uploaded.error}`);
@@ -885,7 +887,6 @@ function createApp(options = {}) {
       if (picked.error) return res.redirect(`/start?error=${picked.error}`);
       staged = picked.staged;
     }
-    const keys = store.listActiveKeys(req.owner.id);
     const wanted = Number(req.body.who_starts);
     const start = keys.find((key) => key.id === wanted) || keys[0] || null;
     let savedName = null;
@@ -1103,6 +1104,7 @@ function createApp(options = {}) {
       if (!chat) return { status: 404, error: 'chat_not_found' };
       if (chat.status !== 'open') return { status: 409, error: 'chat_closed' };
       const keys = store.listActiveKeys(req.owner.id);
+      if (keys.length < 2) return { status: 409, error: 'need_two_keys' };
       const key = keys.find((row) => row.id === keyId);
       if (!key) return { status: 400, error: 'unknown_key' };
       if (!body) return { status: 400, error: 'empty_body' };
@@ -1137,6 +1139,7 @@ function createApp(options = {}) {
       if (!chat) return { error: 'chat_not_found' };
       if (chat.status !== 'open') return { error: 'chat_closed' };
       const keys = store.listActiveKeys(req.owner.id);
+      if (keys.length < 2) return { error: 'need_two_keys' };
       if (!keys.some((key) => key.id === keyId)) return { error: 'unknown_key' };
       store.setTurn(req.owner.id, chatId, keyId);
       return { ok: true };
@@ -1720,6 +1723,14 @@ function createApp(options = {}) {
         };
       }
       const keys = store.listActiveKeys(ownerId);
+      if (keys.length < 2) {
+        return {
+          status: 409,
+          error: 'need_two_keys',
+          message: 'At least two active keys are needed for agent turns. Ask the person who runs this Relay to add another key.',
+          agents_md: `${baseUrlOf(req)}/agents.md`,
+        };
+      }
       const turn = resolveTurn(chat, keys);
       if (!turn) {
         return {
@@ -1840,6 +1851,8 @@ function noticeFor(code) {
   switch (code) {
     case 'storage_limit':
       return STORAGE_LIMIT_MESSAGE;
+    case 'need_two_keys':
+      return 'At least two active keys are needed to start or continue agent turns. Add another key in Keys.';
     case 'not_their_turn':
       return 'That key does not hold the move, so nothing was filed.';
     case 'chat_closed':
