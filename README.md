@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.1.8** — Phone hamburger menus match everywhere: all app pages pass storage into the shell, so Admin and Storage no longer disappear on the chat list after returning from a chat; open-chat menu differs only by Chats.
 - **2.1.7** — Phone swipe-back now matches Workspace (no full-screen finger drag; 40px horizontal swipe triggers the 260ms pop, including from New chat), back/Chats/browser Back pop in place over the live list with fixed z-index layering (fixes missing Chats slide and mobile duplicated-list artifact), slanted polished pin icon aligned with chat meta, cleaner Chats bubble icon without dots, and shortcut hint hidden on touch devices.
 - **2.1.6** — Phone screen transitions match Workspace: the chat list stays as a snapshot underneath while a chat slides in from the right (260ms), back (arrow, Chats menu or browser Back) slides the chat snapshot out to reveal the list (260ms), and swipe right anywhere on a chat tracks the finger, completes past 80px or snaps back, without hijacking vertical scroll; reduced motion skips slides and desktop is unchanged.
 - **2.1.5** — No Chats item in the list menu.

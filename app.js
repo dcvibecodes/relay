@@ -1205,6 +1205,7 @@ function createApp(options = {}) {
         activeId: chat.id,
         chatStatus: chat.status,
         csrf: req.csrf,
+        storage: storageInfo(req.owner),
         main: threadPane({
           chat,
           messages: messagesWithAttachments(req.owner.id, chat.id),
@@ -1455,6 +1456,7 @@ function createApp(options = {}) {
         activeId: chat.id,
         chatStatus: chat.status,
         csrf: req.csrf,
+        storage: storageInfo(req.owner),
         main: chatSettingsPane({
           chat,
           keys,
@@ -1590,6 +1592,7 @@ function createApp(options = {}) {
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
+        storage: storageInfo(req.owner),
         main: keysPane({
           keys: store.listKeys(req.owner.id),
           csrf: req.csrf,
@@ -1615,6 +1618,7 @@ function createApp(options = {}) {
           activeId: -1,
           view: 'thread',
           csrf: req.csrf,
+          storage: storageInfo(req.owner),
           main: keysPane({ keys: store.listKeys(req.owner.id), csrf: req.csrf, error: 'A key needs a display name.', baseUrl: baseUrlOf(req), storage: storageInfo(req.owner) }),
         }),
       );
@@ -1635,6 +1639,7 @@ function createApp(options = {}) {
           activeId: -1,
           view: 'thread',
           csrf: req.csrf,
+          storage: storageInfo(req.owner),
           main: keysPane({
             keys: store.listKeys(req.owner.id),
             csrf: req.csrf,
@@ -1656,6 +1661,7 @@ function createApp(options = {}) {
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
+        storage: storageInfo(req.owner),
         main: keysPane({
           keys: store.listKeys(req.owner.id),
           csrf: req.csrf,
@@ -1702,6 +1708,7 @@ function createApp(options = {}) {
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
+        storage: storageInfo(req.owner),
         main: settingsPane({
           owner,
           csrf: req.csrf,
@@ -1818,6 +1825,7 @@ function createApp(options = {}) {
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
+        storage: storageInfo(req.owner),
         main: settingsPane({
           owner,
           csrf: req.csrf,
@@ -1890,6 +1898,7 @@ function createApp(options = {}) {
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
+        storage: storageInfo(req.owner),
         main: adminPane({
           users: store.listAdminUsers(),
           csrf: req.csrf,

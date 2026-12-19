@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.1.8
+
+- **Phone hamburger menu items are now identical on the chat list and open chats (except Chats).** Only `/start` and `/new` passed `storage` into `appPage`, so every other page rendered its hidden sidebar list menu without Admin and Storage. After a phone pop reused the current page's sidebar list, those two rows disappeared. Every `appPage` route now receives `storage: storageInfo(req.owner)`, so the chat list menu always shows Keys, Settings, Admin (when admin), Sign out, Invite someone, How to Use It, Keyboard shortcuts and Storage, and the open-chat menu differs only by the Chats item.
+
 ## 2.1.7
 
 - **Swipe right now behaves like Workspace on every phone detail screen, including New chat.** A rightward swipe (40px, clearly horizontal) triggers the same 260ms pop slide over the list instead of dragging the chat all the way across the screen. Vertical movement cancels, short swipes do nothing, and a completed swipe suppresses its trailing click. New chat, chats, Chat settings, Settings and Keys all return to the list; the old live finger-tracking `swipe-back` layer is gone.

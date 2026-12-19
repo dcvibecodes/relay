@@ -5124,3 +5124,52 @@ test('Chats menu icon is a clean bubble without dots and shortcut hint is deskto
   assert.match(css, /@media \(hover: none\) and \(pointer: coarse\) \{\s*\.new-chat-setup \.shortcut-hint \{ display: none; \}\s*\}/, 'coarse-pointer phones/tablets never show keyboard shortcut hint');
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.new-chat-setup \.shortcut-hint \{ display: none; \}/, 'phone width also hides the shortcut hint');
 });
+
+test('phone hamburger menu items match on the chat list and in an open chat, except Chats', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Menu parity room', who_starts: String(muse.id) },
+  });
+  const chatPath = created.location;
+  function menuRows(html) {
+    const rows = [...html.matchAll(/<span>([^<]+)<\/span>/g)].map((match) => match[1]);
+    if (/class="storage-menu"/.test(html)) rows.push('Storage');
+    return rows;
+  }
+  function listMenu(html) {
+    const start = html.indexOf('<span class="list-menu">');
+    const end = html.indexOf('<div class="search-bar-overlay"', start);
+    return html.slice(start, end);
+  }
+  const start = await browser.request('/start');
+  const listRows = menuRows(listMenu(start.text));
+  assert.ok(listRows.includes('Admin'), 'admin account sees Admin on the chat list menu');
+  assert.ok(listRows.includes('Storage'), 'chat list menu shows Storage usage');
+  assert.ok(!listRows.includes('Chats'), 'chat list menu has no Chats item');
+
+  const thread = await browser.request(chatPath);
+  const chatSidebarRows = menuRows(listMenu(thread.text));
+  assert.deepEqual(chatSidebarRows, listRows, 'sidebar menu on an open chat matches the list menu exactly');
+  const threadMenus = [...thread.text.matchAll(/<details class="menu app-menu">([\s\S]*?)<\/details>/g)].map((m) => m[1]);
+  assert.ok(threadMenus.length >= 2, 'chat page has sidebar menu and thread header menu');
+  const threadRows = menuRows(threadMenus[1]);
+  assert.deepEqual(
+    threadRows.filter((row) => row !== 'Chats'),
+    listRows,
+    'open-chat hamburger menu differs only by the Chats item',
+  );
+  assert.ok(threadRows.includes('Chats'));
+
+  // Other app pages rendered into the phone sidebar also carry the same admin/storage menu.
+  for (const path of [`${chatPath}/settings`, '/settings', '/keys', '/admin']) {
+    const page = await browser.request(path);
+    assert.equal(page.status, 200, path);
+    const rows = menuRows(listMenu(page.text));
+    assert.ok(rows.includes('Admin'), `${path} sidebar menu includes Admin`);
+    assert.ok(rows.includes('Storage'), `${path} sidebar menu includes Storage`);
+  }
+});
