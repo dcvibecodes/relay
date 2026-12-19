@@ -1700,7 +1700,7 @@ function adminPane({
           <label class="field" for="traffic-exclusions"><span>Excluded IP addresses</span>
             <textarea id="traffic-exclusions" name="exclusions" rows="2" placeholder="123.123.*.*">${esc(trafficExclusions.join('\n'))}</textarea>
           </label>
-          <p class="pane-note">Skip views from these addresses. Use exact IPs, wildcard IPv4 patterns like <code>123.123.*.*</code>, CIDR ranges, or exact IPv6 addresses, separated by new lines or commas.</p>
+          <p class="pane-note">Skip views from these addresses. Use exact IPs, wildcard IPv4 patterns like <code>123.123.*.*</code>, CIDR ranges including IPv6 prefixes like <code>2409:40e7:e1:49d::/64</code>, or exact IPv6 addresses, separated by new lines or commas.</p>
           <label class="traffic-clear-choice"><input type="checkbox" name="clear_history" value="1"> Also clear existing traffic history (past totals are not linked to an IP)</label>
           <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save exclusions</button>
         </form>

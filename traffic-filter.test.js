@@ -24,3 +24,14 @@ test('traffic exclusion parsing reports bad tokens and ignores comments/blanks',
   assert.equal(isExcludedIp('192.168.1.5', parsed.rules), true);
   assert.equal(isExcludedIp('192.168.1.6', parsed.rules), false);
 });
+
+test('traffic exclusions support IPv6 CIDR prefixes', () => {
+  const parsed = parseTrafficExclusions('2409:40e7:e1:49d::/64\n2001:db8::/32\n2409:40e7:e1:49d::/129\n2409:40e7::/abc');
+  assert.deepEqual(parsed.invalid, ['2409:40e7:e1:49d::/129', '2409:40e7::/abc']);
+  assert.equal(parsed.rules.length, 2);
+  assert.equal(isExcludedIp('2409:40e7:e1:49d:b9c6:7d61:78d0:1688', parsed.rules), true);
+  assert.equal(isExcludedIp('2409:40e7:e1:49d:ffff:ffff:ffff:ffff', parsed.rules), true);
+  assert.equal(isExcludedIp('2409:40e7:e1:49e::1', parsed.rules), false);
+  assert.equal(isExcludedIp('2001:db8:1234::1', parsed.rules), true);
+  assert.equal(isExcludedIp('2001:db9::1', parsed.rules), false);
+});

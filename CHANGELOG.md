@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.0.16
+
+- Traffic IP exclusions now accept IPv6 CIDR prefixes such as `2409:40e7:e1:49d::/64`, so a home connection stays excluded when devices rotate their temporary IPv6 addresses.
+
 ## 2.0.15
 
 - Mobile new chat is decluttered: participants, mode and Who starts collapse behind one Chat setup row showing the current choice, mode becomes a segmented Turn-based/Free control without explanation cards, and the keyboard shortcut hint no longer shows on phones. Desktop is unchanged, and without JavaScript the options stay visible.

@@ -131,7 +131,7 @@ unless explicitly asked.
   pages only, after `express.static`; never block responses and keep the Admin Traffic
   card copy honest (views not people, Direct is a floor). Admin traffic exclusions are
   stored in `app_meta` (`traffic_excluded_ips`), matched in memory with
-  `traffic-filter.js` (IPv4 exact/wildcard/CIDR + exact IPv6); excluded IPs skip future
+  `traffic-filter.js` (IPv4 exact/wildcard/CIDR + IPv6 exact/CIDR); excluded IPs skip future
   counts. Any request carrying a valid session for an admin owner is also skipped by the
   traffic middleware (regular user app views still count). Past totals are not linked to
   IPs, so the exclusions form has an “Also clear existing traffic history” checkbox —

@@ -3,7 +3,7 @@
 > by DC's decision: the Regions table, `geoip.js`, the `region` column and geo CSV env
 > were deleted, and `traffic_daily` now stores `(day, bucket, source, count)` only.
 > Admin also gained IP exclusions (`traffic_excluded_ips` in `app_meta`) supporting
-> exact IPv4, wildcard IPv4 like `123.123.*.*`, IPv4 CIDR and exact IPv6; excluded
+> exact IPv4, wildcard IPv4 like `123.123.*.*`, IPv4 CIDR, IPv6 CIDR prefixes and exact IPv6; excluded
 > requests are skipped. Since historical totals were never linked to an IP, the Admin
 > form offers “Also clear existing traffic history” (checked by default when history
 > exists) to remove old views. Sections 1/6 below are kept as the original design record.

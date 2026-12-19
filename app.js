@@ -2326,7 +2326,7 @@ function noticeFor(code) {
     case 'traffic_reset':
       return 'Traffic views reset. IP exclusions were left untouched.';
     case 'bad_traffic_exclusion':
-      return 'Those IP exclusions were not valid. Use IPv4 wildcards like 123.123.*.*, CIDR ranges, or an exact IPv6 address.';
+      return 'Those IP exclusions were not valid. Use IPv4 wildcards like 123.123.*.*, CIDR ranges including IPv6 prefixes, or an exact IPv6 address.';
     default:
       return '';
   }

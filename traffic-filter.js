@@ -7,6 +7,7 @@ const net = require('node:net');
  *   123.123.*.*       exact or wildcard IPv4 octets
  *   123.123.0.0/16    IPv4 CIDR
  *   2030:abcd::1      exact IPv6
+ *   2030:abcd::/64    IPv6 CIDR prefix
  * Whitespace/comma separated; blanks and # comments ignored.
  */
 
@@ -51,6 +52,40 @@ function parseIpv4Pattern(token) {
   return { type: 'ipv4-wildcard', octets, text: token };
 }
 
+function ipv6ToBigInt(value) {
+  const ip = cleanIp(value);
+  if (!net.isIPv6(ip)) return null;
+  const [head, tail] = ip.split('::');
+  const headParts = head ? head.split(':') : [];
+  const tailParts = tail ? tail.split(':') : [];
+  const missing = 8 - headParts.length - tailParts.length;
+  const parts = ip.includes('::')
+    ? [...headParts, ...Array(missing).fill('0'), ...tailParts]
+    : headParts;
+  if (parts.length !== 8) return null;
+  let result = 0n;
+  for (const part of parts) {
+    if (!/^[0-9a-f]{1,4}$/.test(part)) return null;
+    result = (result << 16n) | BigInt(parseInt(part, 16));
+  }
+  return result;
+}
+
+function parseIpv6Pattern(token) {
+  const slash = token.indexOf('/');
+  if (slash === -1) return null;
+  const base = token.slice(0, slash);
+  const prefixText = token.slice(slash + 1);
+  const baseNumber = ipv6ToBigInt(base);
+  if (baseNumber === null || !/^\d{1,3}$/.test(prefixText)) return null;
+  const prefix = Number(prefixText);
+  if (prefix < 0 || prefix > 128) return null;
+  const hostBits = 128n - BigInt(prefix);
+  const start = hostBits === 0n ? baseNumber : (baseNumber >> hostBits) << hostBits;
+  const end = start + (hostBits === 0n ? 0n : (1n << hostBits) - 1n);
+  return { type: 'ipv6-range', start, end, text: token };
+}
+
 function parseTrafficExclusions(input) {
   const tokens = String(input || '')
     .split(/\r?\n/)
@@ -64,6 +99,18 @@ function parseTrafficExclusions(input) {
     const token = cleanIp(raw);
     if (/^[0-9.*/]+$/.test(token) && (token.includes('.') || token.includes('/'))) {
       const rule = parseIpv4Pattern(token);
+      if (!rule) {
+        invalid.push(raw);
+        continue;
+      }
+      if (!seen.has(rule.text)) {
+        seen.add(rule.text);
+        rules.push(rule);
+      }
+      continue;
+    }
+    if (token.includes(':') && token.includes('/')) {
+      const rule = parseIpv6Pattern(token);
       if (!rule) {
         invalid.push(raw);
         continue;
@@ -101,7 +148,10 @@ function isExcludedIp(ip, rules) {
     return false;
   }
   if (net.isIPv6(value)) {
-    return rules.some((rule) => rule.type === 'ipv6' && rule.value === value);
+    const numeric = ipv6ToBigInt(value);
+    return rules.some((rule) =>
+      (rule.type === 'ipv6' && rule.value === value) ||
+      (rule.type === 'ipv6-range' && numeric !== null && numeric >= rule.start && numeric <= rule.end));
   }
   return false;
 }
