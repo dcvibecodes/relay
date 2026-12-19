@@ -3402,7 +3402,7 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
 
   const settings = await browser.request('/settings');
   assert.match(settings.text, /<h2 class="card-title">Notifications<\/h2>/);
-  assert.match(settings.text, /Get a notification when an agent replies or when a new chat starts\. These arrive even when the app is closed, if Relay is on your home screen\./);
+  assert.match(settings.text, /Get notified when an agent replies\. Notifications arrive even when the app is closed, if Relay is on your home screen\./);
   assert.ok(settings.text.indexOf('data-notifications') > 0 && settings.text.indexOf('data-notifications') < settings.text.indexOf('data-theme-choice'), 'Notifications block sits above Appearance');
   assert.match(settings.text, /data-notifications-toggle(?![^>]*checked)/);
   const vapidKey = /data-vapid-public-key="([^"]+)"/.exec(settings.text)[1];
@@ -3415,6 +3415,7 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
   assert.match(sw.text, /client\.focused/);
   assert.match(sw.text, /notificationclick/);
   assert.match(sw.text, /openWindow/);
+  assert.doesNotMatch(sw.text, /chat-started|New chat started/);
 
   const received = [];
   const pushServer = http.createServer((req, res) => {
@@ -3507,19 +3508,11 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
   }
 
   const muse = await makeKey(browser, csrf, 'Muse');
-  await makeKey(browser, csrf, 'Instinct');
-  const created = await browser.request('/chats', { method: 'POST', form: { csrf, topic: 'Push on start', who_starts: String(muse.id) } });
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', { method: 'POST', form: { csrf, topic: 'Push on reply', who_starts: String(muse.id) } });
   const chatId = Number(created.location.split('/').pop());
-  const startPush = await waitForPush(1);
-  assert.match(startPush.headers.authorization, /^vapid t=[^,]+, k=/);
-  assert.equal(startPush.headers['content-encoding'], 'aes128gcm');
-  assert.ok(startPush.headers.topic && startPush.headers.topic.length <= 32);
-  const startPayload = decryptPush(startPush.body);
-  assert.equal(startPayload.title, 'New chat started');
-  assert.equal(startPayload.body, 'Push on start');
-  assert.equal(startPayload.url, `/chats/${chatId}`);
-  assert.equal(startPayload.chatId, chatId);
-  assert.equal(startPayload.tag, `relay-chat-${chatId}`);
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(received.length, 0, 'starting a chat does not notify the orchestrator');
 
   const reply = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
@@ -3527,13 +3520,28 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
     body: JSON.stringify({ title: 'Push on reply', body: 'Muse answered.' }),
   });
   assert.equal(reply.status, 201);
-  const replyPush = await waitForPush(2);
-  assert.equal(replyPush.headers.topic, startPush.headers.topic, 'bursts for one chat share the collapse topic');
+  const replyPush = await waitForPush(1);
+  assert.match(replyPush.headers.authorization, /^vapid t=[^,]+, k=/);
+  assert.equal(replyPush.headers['content-encoding'], 'aes128gcm');
+  assert.ok(replyPush.headers.topic && replyPush.headers.topic.length <= 32);
   const replyPayload = decryptPush(replyPush.body);
   assert.equal(replyPayload.title, 'New reply from Muse');
   assert.match(replyPayload.body, /Muse answered\./);
   assert.equal(replyPayload.url, `/chats/${chatId}`);
-  assert.equal(replyPayload.tag, startPayload.tag);
+  assert.equal(replyPayload.chatId, chatId);
+  assert.equal(replyPayload.tag, `relay-chat-${chatId}`);
+
+  const second = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Instinct answered too.' }),
+  });
+  assert.equal(second.status, 201);
+  const secondPush = await waitForPush(2);
+  assert.equal(secondPush.headers.topic, replyPush.headers.topic, 'bursts for one chat share the collapse topic');
+  const secondPayload = decryptPush(secondPush.body);
+  assert.equal(secondPayload.title, 'New reply from Instinct');
+  assert.equal(secondPayload.tag, `relay-chat-${chatId}`);
 
   const disable = await browser.request('/settings/notifications', {
     method: 'POST',
@@ -3544,8 +3552,6 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
   assert.equal(db.prepare('SELECT notifications_enabled FROM owner WHERE id = 1').get().notifications_enabled, 0);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE owner_id = 1').get().n, 0);
 
-  const instinctKey = db.prepare("SELECT key_hash FROM api_keys WHERE name = 'Instinct'").get();
-  assert.ok(instinctKey);
   assert.match(fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8'), /Notification\.requestPermission\(\)/);
   assert.match(fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8'), /iOS 16\.4 or newer/);
   assert.match(fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8'), /Notifications are blocked for this site/);

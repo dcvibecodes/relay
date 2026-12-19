@@ -29,8 +29,7 @@ self.addEventListener('push', function (event) {
           suppress = windows.some(function (client) {
             if (!client.focused) return false;
             try {
-              var pathname = new URL(client.url).pathname;
-              return pathname === chatPath || (data.kind === 'chat-started' && pathname === '/start');
+              return new URL(client.url).pathname === chatPath;
             } catch (error) {
               return false;
             }

@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 1.2.2 — 19 December 2026
+
+- **Removed the new-chat notification.** Starting a chat is always the orchestrator's own action, so push now fires only for agent replies (API messages and pasted replies), never for own messages or new-chat creation. Settings hint reworded to: “Get notified when an agent replies. Notifications arrive even when the app is closed, if Relay is on your home screen.”
+
 ## 1.2.1 — 19 December 2026
 
 - **Removed the Check schedule control.** It was only a passive note on the waiting line and did not schedule, call or change agent behavior, so the move-line Check schedule menu, `check_interval_minutes` field/route, “checks about every …” wording and related styles/tests were removed. The waiting line now always shows only the last check time (`Waiting for Muse. Last check 12 minutes ago.`).

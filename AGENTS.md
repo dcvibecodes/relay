@@ -84,9 +84,9 @@ unless explicitly asked.
   Notifications block sits above Appearance and JS (`setupNotifications` in
   `public/relay.js`) handles permission, unsupported/iPhone Home Screen/denied copy,
   SW subscribe/unsubscribe and `POST /settings/notifications`. `public/sw.js` suppresses
-  a chat open+focused, collapses by chat `tag`, and opens the chat on click. Notify on
-  agent messages and new chats, never on ordinary owner messages; keep the server async
-  (`notifyOwner`) and remove subscriptions on 404/410.
+  a chat open+focused, collapses by chat `tag`, and opens the chat on click. Notify
+  only on agent messages (API or pasted), never on owner messages or new-chat creation;
+  keep the server async (`notifyOwner`) and remove subscriptions on 404/410.
 - **Traffic is aggregate only.** Read `docs/traffic-design-note.md` before changing
   counting. No raw IP/hash/cookie/UA/third-party analytics; one `traffic_daily` row per
   UTC day, bucket (`public`/`app`/`marketing`), normalised Referer host (`direct`,

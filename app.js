@@ -1073,14 +1073,6 @@ function createApp(options = {}) {
     }
     const chatId = created.id;
     publish('chat', chatId, originOf(req), req.owner.id);
-    notifyOwner(req.owner.id, {
-      title: 'New chat started',
-      body: titleFromTopic(topic),
-      url: `/chats/${chatId}`,
-      chatId,
-      kind: 'chat-started',
-      tag: `relay-chat-${chatId}`,
-    }).catch(() => {});
     res.redirect(`/chats/${chatId}`);
   });
 
@@ -1268,7 +1260,6 @@ function createApp(options = {}) {
         body: `${result.chatTitle}: ${previewOf(body)}`,
         url: `/chats/${chatId}`,
         chatId,
-        kind: 'reply',
         tag: `relay-chat-${chatId}`,
       }).catch(() => {});
       return res.redirect(`/chats/${chatId}#bottom`);
@@ -2016,7 +2007,6 @@ function createApp(options = {}) {
       body: `${result.title}: ${previewOf(result.message.body)}`,
       url: `/chats/${chatId}`,
       chatId,
-      kind: 'reply',
       tag: `relay-chat-${chatId}`,
     }).catch(() => {});
     res.status(201).json({

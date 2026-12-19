@@ -592,7 +592,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
           <span class="notifications-toggle-track" aria-hidden="true"></span>
           <span class="notifications-toggle-label">Notify me when an agent replies or a chat starts</span>
         </label>
-        <p class="pane-note" id="notifications-hint" data-notifications-hint>Get a notification when an agent replies or when a new chat starts. These arrive even when the app is closed, if Relay is on your home screen.</p>
+        <p class="pane-note" id="notifications-hint" data-notifications-hint>Get notified when an agent replies. Notifications arrive even when the app is closed, if Relay is on your home screen.</p>
       </section>
 
       <section class="card settings-card">
