@@ -1696,7 +1696,7 @@ test('the new-chat pane has a phone view and no duplicate back control', async (
 
   const pane = await browser.request('/new');
   assert.match(pane.text, /<body class="view-new">/);
-  assert.doesNotMatch(pane.text, /class="icon-btn only-mobile" href="\/chats"/, 'the drawer is the way to the list');
+  assert.doesNotMatch(pane.text, /class="icon-btn only-mobile" href="\/chats"/);
   assert.doesNotMatch(pane.text, /drawer-toggle|data-action="toggle-drawer"/, 'the chat bubble is gone from the header');
   assert.match(pane.text, /aria-label="Menu"/);
   assert.match(pane.text, /class="menu-item only-mobile" data-action="open-chats"/);
@@ -4889,7 +4889,8 @@ test('mobile landing is the chat list with a New chat button, /new opens compose
   const { browser } = await signedIn(base, t);
   const start = await browser.request('/start');
   assert.match(start.text, /body class="[^"]*view-list/);
-  assert.match(start.text, /class="new-chat-cta" href="\/new"/);
+  assert.doesNotMatch(start.text, /new-chat-cta/);
+  assert.match(start.text, /href="\/new" aria-label="New chat"/);
   const fresh = await browser.request('/new');
   assert.match(fresh.text, /body class="[^"]*view-new/);
   assert.match(fresh.text, /data-new-chat-heading/);
@@ -4898,4 +4899,22 @@ test('mobile landing is the chat list with a New chat button, /new opens compose
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /body\.view-list \.sidebar \{/);
   assert.match(css, /body\.view-list \.main,/);
+});
+
+test('phones have no drawer: Chats and back go to the list page', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Back to list', who_starts: String(muse.id) },
+  });
+  const thread = await browser.request(created.location);
+  assert.match(thread.text, /class="icon-btn only-mobile" href="\/start" aria-label="Back to chats"/);
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /navigateTo\('\/start'\);/);
+  assert.doesNotMatch(js, /openDrawer\(openChats\)/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /body:not\(\.view-list\) \.sidebar,/);
 });

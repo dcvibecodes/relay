@@ -230,7 +230,6 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '', re
         <input id="chat-filter" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
       </div>
     </header>
-    <a class="new-chat-cta" href="/new">${icon('plus')}<span>New chat</span></a>
     <div class="chat-tabs" role="tablist" aria-label="Chat lists">
       <button type="button" class="chat-tab is-active" role="tab" id="tab-private" aria-selected="true" aria-controls="panel-private" data-chat-tab="private"><span>Private Chats</span><span class="tab-count">${privateChats.length}</span></button>
       <button type="button" class="chat-tab" role="tab" id="tab-public" aria-selected="false" aria-controls="panel-public" data-chat-tab="public"><span>Public Chats</span><span class="tab-count">${publicChats.length}</span></button>
@@ -267,7 +266,7 @@ function threadHead({ title, count, chat, csrf, back = 'none', storage = null })
         ? `<a class="icon-btn only-mobile" href="/chats" aria-label="Back to chats">${icon('back')}</a>`
         : '';
   return `<header class="pane-head thread-head">
-    ${backLink}
+    ${backLink || (chat && chat.id ? `<a class="icon-btn only-mobile" href="/start" aria-label="Back to chats">${icon('back')}</a>` : '')}
     <h2 class="pane-title">${esc(title)}</h2>
     ${typeof count === 'number' ? countLabel(count) : ''}
     <div class="head-actions">

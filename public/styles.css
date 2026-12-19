@@ -5251,8 +5251,7 @@ html, body { overscroll-behavior: none; }
 .chat-meta .chat-pin { color: var(--text-2); }
 .chat-meta .chat-pin svg { width: 14px; height: 14px; }
 
-/* Mobile landing is the chat list; New chat is a button on top (2.1.0) */
-.new-chat-cta { display: none; }
+/* Mobile landing is the chat list (2.1.0) */
 @media (max-width: 720px) {
   body.view-list .sidebar {
     position: static;
@@ -5267,19 +5266,11 @@ html, body { overscroll-behavior: none; }
   body.view-list .drawer-backdrop,
   body.view-list .sidebar-reveal,
   body.view-list .sidebar-resizer { display: none !important; }
-  body.view-list .new-chat-cta {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    margin: 10px 12px 4px;
-    padding: 13px;
-    border-radius: 12px;
-    background: var(--text);
-    color: var(--bg);
-    font-weight: 650;
-    font-size: 15px;
-    text-decoration: none;
-  }
-  body.view-list .new-chat-cta svg { width: 18px; height: 18px; }
+}
+
+/* No drawer on phones: the list is a page, back goes to it (2.1.1) */
+@media (max-width: 720px) {
+  body:not(.view-list) .sidebar,
+  .drawer-backdrop { display: none !important; }
+  body.view-list .sidebar { display: flex; }
 }

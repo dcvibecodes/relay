@@ -1477,7 +1477,7 @@
         event.preventDefault();
         closeOpenPanel();
         if (isPhoneViewport()) {
-          openDrawer(openChats);
+          navigateTo('/start');
         } else {
           if (sidebarHidden()) toggleSidebar();
           var active = document.querySelector('.sidebar .chat-row.is-selected') || document.querySelector('.sidebar .chat-row');
@@ -1532,7 +1532,7 @@
         tracking = false;
         startX = null;
         if (dy > 60) return;
-        if (!drawerOpen() && dx > 40) openDrawer();
+        if (!drawerOpen() && dx > 40 && !document.body.classList.contains('view-list')) navigateTo('/start');
         else if (drawerOpen() && dx < -40) closeDrawer();
       },
       { passive: true },
