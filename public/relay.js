@@ -725,7 +725,6 @@
         }
         sync();
         setupMessageCollapse();
-    setupStarterCollapse();
       });
     });
     sync();
@@ -2986,6 +2985,7 @@
     setupMessageRetention();
     setupShortenChat();
     setupMessageCollapse();
+    setupStarterCollapse();
     setupFocus();
     setupSearch();
     setupSearchLanding();

@@ -666,7 +666,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   const firstStarter = starterChoices[0];
   const starterBubble =
     messages.length > 0 && (messages[0].author_kind === 'owner' || messages[0].via === 'orchestrator')
-      ? `<aside class="agent-start" aria-label="Message to copy and send to your agent" data-starter>
+      ? `<aside class="agent-start is-collapsed" aria-label="Message to copy and send to your agent" data-starter>
         <div class="agent-start-head">
           <span class="agent-start-label">Message for your agent</span>
           <button class="pill pill-quiet agent-start-copy" type="button" data-copy="${esc(firstStarter.text)}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy message</span></button>

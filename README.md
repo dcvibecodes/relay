@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.8.9** — Starter card collapsed by default.
 - **2.8.8** — Starter card collapses behind See more.
 - **2.8.7** — Send tap keeps composer focus.
 - **2.8.6** — Keyboard stays open after sending.

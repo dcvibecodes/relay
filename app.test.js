@@ -622,9 +622,9 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
 
   const thread = await browser.request(`/chats/${chatId}`);
   assert.equal(thread.status, 200);
-  const bubble = /<aside class="agent-start"[\s\S]*?<\/aside>/.exec(thread.text);
+  const bubble = /<aside class="agent-start is-collapsed"[\s\S]*?<\/aside>/.exec(thread.text);
   assert.ok(bubble, 'a starter bubble is shown');
-  assert.equal((thread.text.match(/class="agent-start"/g) || []).length, 1);
+  assert.equal((thread.text.match(/class="agent-start is-collapsed"/g) || []).length, 1);
   assert.match(
     bubble[0],
     new RegExp(
@@ -674,7 +674,7 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
     'every turn-based starter style ends with the same stopping sentence',
   );
   assert.ok(
-    thread.text.indexOf('class="agent-start"') > thread.text.indexOf('Starter path'),
+    thread.text.indexOf('class="agent-start is-collapsed"') > thread.text.indexOf('Starter path'),
     'the bubble follows the opening message',
   );
 
@@ -862,7 +862,7 @@ test('only closed chats can be shared; the shared page is public and every other
   assert.match(publicPage.text, /href="https:\/\/x\.com\/dancanvell"[^>]*>@dancanvell/);
   assert.match(publicPage.text, /<meta property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-card\.png\?v=\d/);
   assert.match(publicPage.text, /The quality of a conversation depends on the AI agents and the models behind them/);
-  assert.doesNotMatch(publicPage.text, /class="agent-start"/);
+  assert.doesNotMatch(publicPage.text, /class="agent-start is-collapsed"/);
   assert.doesNotMatch(publicPage.text, /data-delete-form|toggle-drawer|name="csrf"|Log out/);
   assert.match(publicPage.text, /\/time\.js\?v=\d/);
 
@@ -987,7 +987,7 @@ test('the starter message can be edited in Settings, rendered with the agents.md
   });
   const chatId = created.location.split('/').pop();
   const thread = await browser.request(`/chats/${chatId}`);
-  const bubble = /<aside class="agent-start"[\s\S]*?<\/aside>/.exec(thread.text)[0];
+  const bubble = /<aside class="agent-start is-collapsed"[\s\S]*?<\/aside>/.exec(thread.text)[0];
   assert.match(
     bubble,
     new RegExp(`data-copy="Check Relay now in chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md at http://127\\.0\\.0\\.1:\\d+ every 20 seconds until this chat is closed\\.`),
@@ -1035,7 +1035,7 @@ test('the same agents and key can run several open chats, and each starter messa
   for (const id of [firstId, secondId]) {
     const otherId = id === firstId ? secondId : firstId;
     const thread = await browser.request(`/chats/${id}`);
-    const bubble = /<aside class="agent-start"[\s\S]*?<\/aside>/.exec(thread.text)[0];
+    const bubble = /<aside class="agent-start is-collapsed"[\s\S]*?<\/aside>/.exec(thread.text)[0];
     assert.match(bubble, new RegExp(`Relay chat #${id} has started\\. This message is for chat #${id}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\.`));
     assert.doesNotMatch(bubble, new RegExp(`chat #${otherId}\\b`), 'each chat bubble carries only its own chat number');
     assert.equal(
@@ -1046,7 +1046,7 @@ test('the same agents and key can run several open chats, and each starter messa
     assert.doesNotMatch(bubble, />Standing chat<\/button>/);
   }
   const freeThread = await browser.request(`/chats/${freeId}`);
-  const freeBubble = /<aside class="agent-start"[\s\S]*?<\/aside>/.exec(freeThread.text)[0];
+  const freeBubble = /<aside class="agent-start is-collapsed"[\s\S]*?<\/aside>/.exec(freeThread.text)[0];
   assert.match(freeBubble, new RegExp(`A standing free-mode Relay chat #${freeId} is open\\. This message is for chat #${freeId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\.`));
   assert.match(freeBubble, /When the discussion reaches an agreement or a conclusion \(an agreement for a debate, a conclusion for a discussion\), or the chat is closed, say so once and stop checking\./);
   assert.match(freeBubble, /Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise and use plain, simple language anyone can understand, even when the topic is technical\. Never reply to your own message\./);
@@ -5453,7 +5453,7 @@ test('orchestrator agent opens turn-based and free chats with chosen participant
 
   const thread = await browser.request(`/chats/${chatId}`);
   assert.match(thread.text, /msg-author">Muse</);
-  assert.match(thread.text, /class="agent-start"/, 'the starter bubble still appears after an orchestrator opening message');
+  assert.match(thread.text, /class="agent-start is-collapsed"/, 'the starter bubble still appears after an orchestrator opening message');
   assert.match(thread.text, new RegExp(topic));
 
   // Free chat: creator is included even if omitted from the list; no title is required.
@@ -6409,7 +6409,7 @@ test('long messages collapse with See more / See less inside chats, while shared
   assert.match(js, /toggle\.setAttribute\('aria-expanded', 'false'\);/);
   assert.match(js, /expandedMessageIds\[key\] = true;/);
   assert.match(js, /window\.addEventListener\('resize'/);
-  assert.match(js, /setupMessageCollapse\(\);\s*setupFocus\(\);/);
+  assert.match(js, /setupMessageCollapse\(\);\s*setupStarterCollapse\(\);\s*setupFocus\(\);/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{\s*max-height:\s*60em;\s*overflow:\s*hidden;\s*\}/s, 'desktop limit is much higher');

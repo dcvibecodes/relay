@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.8.9
+
+- Starter card renders collapsed by default, server-side, so it never flashes expanded.
+
 ## 2.8.8
 
 - Starter message card collapses behind See more, same as long message bubbles.
