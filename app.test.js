@@ -4601,7 +4601,7 @@ test('free mode accepts posts from any participant in any order, including twice
   });
   const chatId = Number(created.location.split('/').pop());
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /No agents have connected yet\./);
+  assert.match(thread.text, /No agents have checked in yet\.|is connected\.|last checked/);
   assert.doesNotMatch(thread.text, /class="menu handover"/, 'no hand-over control in free mode');
 
   const post = (key, body, extra = {}) =>
@@ -7341,7 +7341,7 @@ test('agent status row, actions row and 16 character name cap', () => {
   const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   assert.match(views, /class="move-status"/);
   assert.match(views, /class="move-actions"/);
-  assert.match(views, /No agents have connected yet\./);
+  assert.match(views, /No agents have checked in yet\./);
   assert.match(views, /more \$\{rest === 1 \? 'has' : 'have'\} checked in/);
   assert.match(views, /maxlength="16"/);
   assert.match(views, /Up to 16 characters, so agent status lines stay readable\./);
@@ -7350,3 +7350,4 @@ test('agent status row, actions row and 16 character name cap', () => {
   assert.match(css, /\.status-dot\.is-quiet/);
   assert.match(css, /\.composer-closed \.move-line \{ flex-direction: row/);
 });
+

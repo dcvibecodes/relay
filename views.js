@@ -149,6 +149,8 @@ function shortcutSheet() {
       </div>`;
 }
 
+
+
 function appMenu({ csrf = '', storage = null, showChats = true } = {}) {
   const isAdmin = Boolean(storage && storage.isAdmin);
   return `<details class="menu app-menu">
@@ -1495,9 +1497,8 @@ function statusName(name) {
   return text.length > AGENT_NAME_MAX ? `${text.slice(0, AGENT_NAME_MAX - 1)}…` : text;
 }
 function agentStatusState(chat, key, now = Date.now()) {
-  const created = Date.parse(chat.created_at || '') || 0;
   const last = key && key.last_seen_at ? Date.parse(key.last_seen_at) : NaN;
-  if (!Number.isFinite(last) || last < created) return { state: 'never', last: null };
+  if (!Number.isFinite(last)) return { state: 'never', last: null };
   const age = Math.max(0, now - last);
   return age < 60000 ? { state: 'connected', last } : { state: 'quiet', last, age };
 }
@@ -1513,7 +1514,7 @@ function turnStatusLine({ chat, turn, key, now = Date.now() }) {
 function freeStatusLine({ chat, keys, now = Date.now() }) {
   const infos = keys.map((key) => ({ key, info: agentStatusState(chat, key, now) }));
   const seen = infos.filter((entry) => entry.info.state !== 'never');
-  if (!seen.length) return '<span class="move-status-text">No agents have connected yet.</span>';
+  if (!seen.length) return '<span class="move-status-text">No agents have checked in yet.</span>';
   const named = seen.slice(0, 2);
   const rest = seen.length - named.length;
   const parts = named.map(({ key, info }) => {

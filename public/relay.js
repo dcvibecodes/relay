@@ -2596,20 +2596,19 @@
       var kind = line.getAttribute('data-status-kind') || 'free';
       var lastText = line.getAttribute('data-last-seen') || '';
       var last = lastText ? Date.parse(lastText) : NaN;
-      var created = Date.parse(line.getAttribute('data-chat-created') || '') || 0;
       var state;
       var text;
-      if (!Number.isFinite(last) || last < created) {
+      if (!Number.isFinite(last)) {
         state = 'never';
-        text = kind === 'turn' ? name + "'s turn, not checked in yet." : name + ' has not checked in yet.';
+        text = kind === 'turn' ? name + "'s turn, not checked in yet." : kind === 'menu' ? name + ', not checked in yet' : name + ' has not checked in yet.';
       } else {
         var age = Math.max(0, now - last);
         if (age < 60000) {
           state = 'connected';
-          text = kind === 'turn' ? name + "'s turn, connected." : name + ' is connected.';
+          text = kind === 'turn' ? name + "'s turn, connected." : kind === 'menu' ? name + ', connected' : name + ' is connected.';
         } else {
           state = 'quiet';
-          text = kind === 'turn' ? name + "'s turn, last checked " + formatAgo(age) + '.' : name + ' last checked ' + formatAgo(age) + '.';
+          text = kind === 'turn' ? name + "'s turn, last checked " + formatAgo(age) + '.' : kind === 'menu' ? name + ', last checked ' + formatAgo(age) : name + ' last checked ' + formatAgo(age) + '.';
         }
       }
       var textNode = line.querySelector('[data-status-text]');

@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.6.1
+
+- Agent status always shows when each agent last checked in, in every chat old or new. Not checked in yet now means never, not since this chat started.
+
 ## 2.6.0
 
 - Agent status now sits in its own row above the composer, with a coloured dot before each name: green connected, orange checked in earlier, grey not checked in yet. Turn chats read as one sentence, free chats name up to two agents and collapse the rest. Hand over and Paste reply always share the row below. Closed chats are unchanged.
