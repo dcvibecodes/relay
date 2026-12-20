@@ -7302,9 +7302,19 @@ test('live refresh never closes open modals and auto-save keeps the shorten moda
   assert.match(js, /fetch\('\/chats\/' \+ encodeURIComponent\(chatId\) \+ '\/message-retention'/);
   assert.match(js, /Accept: 'application\/json'/);
   assert.match(js, /function setShortenStatus\(modal, text, isError\)/);
-  assert.match(js, /setShortenStatus\(modal, status, false\);/);
+  assert.match(js, /showShortenSavedLabel\(modal\);/);
   assert.match(js, /modal\._relayNeedsRefresh = true;/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.shorten-save-status\s*\{[^}]*color:\s*var\(--text-2\);/s);
   assert.match(css, /\.shorten-save-status\.is-error\s*\{[^}]*color:\s*var\(--red\);/s);
+});
+
+test('automatic shortening Save button says Saved then returns to Save', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function showShortenSavedLabel\(modal\)/);
+  assert.match(js, /submit\.textContent = 'Saved';/);
+  assert.match(js, /\}, 2500\);/);
+  assert.match(js, /showShortenSavedLabel\(modal\);/);
+  assert.doesNotMatch(js, /'Saved\. Deleted '/);
+  assert.doesNotMatch(js, /: 'Saved\.';/);
 });

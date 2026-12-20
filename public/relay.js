@@ -1123,6 +1123,33 @@
     node.classList.toggle('is-error', Boolean(isError));
   }
 
+  function clearShortenSavedLabel(modal) {
+    if (modal._relaySavedTimer) {
+      clearTimeout(modal._relaySavedTimer);
+      modal._relaySavedTimer = null;
+    }
+    var submit = modal.querySelector('[data-shorten-auto-form] button[type="submit"]');
+    if (submit && submit._relaySavedLabel) {
+      submit.textContent = 'Save';
+      submit._relaySavedLabel = false;
+    }
+  }
+
+  function showShortenSavedLabel(modal) {
+    clearShortenSavedLabel(modal);
+    var submit = modal.querySelector('[data-shorten-auto-form] button[type="submit"]');
+    if (!submit) return;
+    submit.textContent = 'Saved';
+    submit._relaySavedLabel = true;
+    modal._relaySavedTimer = setTimeout(function () {
+      modal._relaySavedTimer = null;
+      if (submit._relaySavedLabel) {
+        submit.textContent = 'Save';
+        submit._relaySavedLabel = false;
+      }
+    }, 2500);
+  }
+
   function shortenOptionLabel(modal, value) {
     var select = modal.querySelector('[data-shorten-auto-select]');
     if (!select) return value;
@@ -1159,6 +1186,7 @@
 
   function closeShortenModal(modal, restoreFocus) {
     if (!modal || modal.hidden) return;
+    clearShortenSavedLabel(modal);
     var trigger = modal._relayTrigger;
     modal.hidden = true;
     modal._relayChatId = '';
@@ -1183,6 +1211,7 @@
     modal._relayCountError = false;
     modal._relayAutoTouched = false;
     modal._relayNeedsRefresh = false;
+    clearShortenSavedLabel(modal);
     setShortenStatus(modal, '', false);
     var titleNode = modal.querySelector('[data-shorten-chat-title]');
     if (titleNode) titleNode.textContent = title;
@@ -1240,6 +1269,7 @@
       var autoSelect = modal.querySelector('[data-shorten-auto-select]');
       if (autoSelect) autoSelect.addEventListener('change', function () {
         modal._relayAutoTouched = true;
+        clearShortenSavedLabel(modal);
         setShortenStatus(modal, '', false);
         updateShortenAutoHint(modal);
       });
@@ -1254,6 +1284,7 @@
           var submit = autoForm.querySelector('button[type="submit"]');
           var params = new URLSearchParams(new FormData(autoForm));
           autoForm._relaySaving = true;
+          clearShortenSavedLabel(modal);
           if (submit) {
             submit.disabled = true;
             markButtonBusy(submit);
@@ -1291,10 +1322,10 @@
               updateShortenCount(modal);
               syncChatSettingsRetention(chatId, data, modal);
               var deleted = Math.max(0, Number(data.deleted) || 0);
-              var status = deleted > 0
-                ? 'Saved. Deleted ' + deleted + ' old message' + (deleted === 1 ? '' : 's') + ' now.'
-                : 'Saved.';
-              setShortenStatus(modal, status, false);
+              setShortenStatus(modal, deleted > 0
+                ? 'Deleted ' + deleted + ' old message' + (deleted === 1 ? '' : 's') + ' now.'
+                : '', false);
+              showShortenSavedLabel(modal);
               if (deleted > 0) {
                 modal._relayNeedsRefresh = true;
                 if (livePath()) liveState.pending = true;
@@ -1308,7 +1339,14 @@
               autoForm._relaySaving = false;
               if (submit) {
                 submit.disabled = false;
-                clearButtonBusy(submit);
+                if (submit._relaySavedLabel) {
+                  submit.classList.remove('is-busy');
+                  submit.removeAttribute('aria-busy');
+                  submit._relayBusyTarget = null;
+                  submit._relayBusyOriginal = null;
+                } else {
+                  clearButtonBusy(submit);
+                }
               }
             });
         });

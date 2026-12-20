@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.4.3** — Shortening Save button says Saved.
 - **2.4.2** — Bulk Delete is a compact Workspace-style floating pill bar; live refresh waits for selection mode, inline rename/confirm, Paste reply, drawer and share sheet (fixes the Delete bar vanishing); a stylesheet-version mismatch after deploy triggers a full reload so the pinned ghost row fades on desktop too.
 - **2.4.1** — Open pop-ups stay open on tab/focus toggles and background polls; **Save** in Shorten chat keeps the pop-up open with inline feedback; Use Settings default vs Off is explained; pinned chats show as faded **Pinned above** ghost rows inside their group; **+ New group** gets a balanced divider row.
 - **2.4.0** — Pinned chats now appear in a **Pinned** section at the top of each Private/Public panel (even when grouped, with the group name in the meta row) and appear only once; the **Move to group** menu offers only No group and existing groups, with group creation staying at **+ New group** at the top of the panel.

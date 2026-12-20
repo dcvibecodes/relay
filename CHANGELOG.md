@@ -1,6 +1,10 @@
 # Changelog
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
+
+## 2.4.3
+
+- Automatic shortening Save button now reads Saving, then Saved for a few seconds, then Save again. The redundant saved line below it is gone, deletion detail still shows when old messages were deleted.
 in Settings.
 
 ## 2.4.2
