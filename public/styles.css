@@ -2115,7 +2115,7 @@ svg {
 }
 
 .chat-row-popover .menu-item.is-danger {
-  color: var(--red);
+  color: var(--text-3);
 }
 
 .chat-row-popover .menu-item.is-danger:hover,
@@ -3936,11 +3936,19 @@ body.share-sheet-open {
 }
 
 .key-row.is-revoked .key-delete-btn {
-  color: var(--red);
+  color: var(--text-3);
 }
 
 .key-delete-btn {
+  color: var(--text-3);
+}
+
+.key-delete-btn:hover,
+.key-delete-btn:focus-visible,
+.key-row.is-revoked .key-delete-btn:hover,
+.key-row.is-revoked .key-delete-btn:focus-visible {
   color: var(--red);
+  background: color-mix(in srgb, var(--red) 12%, transparent);
 }
 
 .key-delete-btn.is-confirm {
@@ -3976,16 +3984,18 @@ body.share-sheet-open {
   height: 24px;
   padding: 0 5px;
   border-radius: 6px;
-  color: var(--red);
+  color: var(--text-3);
   font-size: 11.5px;
   font-weight: 500;
-  transition: color 0.15s ease, background-color 0.15s ease;
+  opacity: 0.6;
+  transition: color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
 }
 
 .msg-delete-btn:hover,
 .msg-delete-btn:focus-visible {
   color: var(--red);
   background: color-mix(in srgb, var(--red) 12%, transparent);
+  opacity: 1;
 }
 
 .msg-delete-btn svg {
@@ -3997,7 +4007,15 @@ body.share-sheet-open {
   padding: 0 8px;
   color: var(--red);
   background: color-mix(in srgb, var(--red) 14%, transparent);
+  opacity: 1;
   font-weight: 600;
+}
+
+.msg-delete-btn.is-confirm:hover,
+.msg-delete-btn.is-confirm:focus-visible {
+  background: color-mix(in srgb, var(--red) 18%, transparent);
+  color: var(--red);
+  opacity: 1;
 }
 
 /* ---------- orchestrator file attachments ---------- */

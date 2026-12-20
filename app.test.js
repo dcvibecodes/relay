@@ -3148,10 +3148,17 @@ test('sidebar tabs swipe left/right like Workspace with wrap and slide animation
   assert.match(css, /@keyframes tab-swipe-left\s*\{\s*from\s*\{\s*opacity:\s*0\.55;\s*transform:\s*translateX\(18px\);\s*\}\s*to\s*\{\s*opacity:\s*1;\s*transform:\s*none;\s*\}\s*\}/);
   assert.match(css, /@keyframes tab-swipe-right\s*\{\s*from\s*\{\s*opacity:\s*0\.55;\s*transform:\s*translateX\(-18px\);\s*\}\s*to\s*\{\s*opacity:\s*1;\s*transform:\s*none;\s*\}\s*\}/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.chat-panels\.tab-swipe-left,\s*\.chat-panels\.tab-swipe-right\s*\{\s*animation:\s*none;\s*\}\s*\}/);
-  assert.match(css, /\.chat-row-popover \.menu-item\.is-danger\s*\{[^}]*color:\s*var\(--red\);[^}]*\}/s);
+  assert.match(css, /\.chat-row-popover \.menu-item\.is-danger\s*\{[^}]*color:\s*var\(--text-3\);[^}]*\}/s);
+  assert.match(css, /\.chat-row-popover \.menu-item\.is-danger:hover,\s*\.chat-row-popover \.menu-item\.is-danger:focus-visible\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--red\) 12%, transparent\);[^}]*color:\s*var\(--red\);[^}]*\}/s);
   assert.match(css, /\.chat-row-popover \.menu-item\.is-confirm\s*\{[^}]*color:\s*var\(--red\);[^}]*background:\s*color-mix\(in srgb, var\(--red\) 14%, transparent\);[^}]*\}/s);
-  assert.match(css, /\.msg-delete-btn\s*\{[^}]*color:\s*var\(--red\);[^}]*\}/s);
-  assert.match(css, /\.msg-delete-btn\.is-confirm\s*\{[^}]*color:\s*var\(--red\);[^}]*background:\s*color-mix\(in srgb, var\(--red\) 14%, transparent\);[^}]*\}/s);
+  assert.match(css, /\.msg-delete-btn\s*\{[^}]*color:\s*var\(--text-3\);[^}]*opacity:\s*0\.6;[^}]*\}/s);
+  assert.match(css, /\.msg-delete-btn:hover,\s*\.msg-delete-btn:focus-visible\s*\{[^}]*color:\s*var\(--red\);[^}]*background:\s*color-mix\(in srgb, var\(--red\) 12%, transparent\);[^}]*opacity:\s*1;[^}]*\}/s);
+  assert.match(css, /\.msg-delete-btn\.is-confirm\s*\{[^}]*color:\s*var\(--red\);[^}]*background:\s*color-mix\(in srgb, var\(--red\) 14%, transparent\);[^}]*opacity:\s*1;[^}]*\}/s);
+  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+  assert.ok(
+    render.includes("trash: '<path d=\"M4 7h16\"/><path d=\"M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7\"/><path d=\"M6.5 7l.8 11.5A1.5 1.5 0 0 0 8.8 20h6.4a1.5 1.5 0 0 0 1.5-1.5L17.5 7\"/><path d=\"M10 11v5M14 11v5\"/>'"),
+    'the trash can icon is the refined rounded outline shape',
+  );
 });
 
 test('sidebar search finds a chat when the query is just its chat number', async (t) => {

@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.1.26
+
+- **Delete controls are muted until hovered, matching Workspace.** Chat/doc menu Delete items, message trash icons and key delete controls are muted gray by default; hovering or keyboard-focusing turns the icon and text red with a light red highlight, and the inline **Confirm** state is red with a red tinted background.
+- **Refined trash-can icon.** Replaced the angular trash glyph with a smoother rounded outline (curved handle, rounded body and two inner strokes) that matches the rest of Relay's stroke icons.
+
 ## 2.1.25
 
 - **Swipe between Private, Public and Docs just like Workspace.** On the sidebar/list screen (phone full screen or touch/pen on desktop), a horizontal swipe switches tabs with the Workspace gesture: touch/pen pointer events only (mouse ignored), 40px horizontal threshold with `|dx| > |dy| * 1.2`, left swipe goes to the next tab, right swipe to the previous, wrapping around Private → Public → Docs → Private. Short/vertical drags, searches, open modals/menus and phone chat screens are ignored; a trailing click is suppressed for 500ms. The incoming panel animates in for 0.18s ease-out (`opacity .55` + 18px from the matching side), and `prefers-reduced-motion` disables the animation.
