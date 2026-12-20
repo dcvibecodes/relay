@@ -2641,6 +2641,15 @@
     });
   }
 
+  function setupSendKeepsKeyboard() {
+    document.querySelectorAll('.composer-row .send-btn').forEach(function (button) {
+      button.addEventListener('pointerdown', function (event) {
+        var composer = document.querySelector('.composer-row .composer-input');
+        if (composer && document.activeElement === composer) event.preventDefault();
+      });
+    });
+  }
+
   function setupAgentStrip() {
     var strip = document.querySelector('[data-agent-strip]');
     var sheet = document.querySelector('[data-agent-sheet]');
@@ -2963,6 +2972,7 @@
     setupAttachmentInputs();
     setupJumpLatest();
     setupAgentStrip();
+    setupSendKeepsKeyboard();
     setupNotifications();
     syncSidebarUi();
     syncShareSheet();
