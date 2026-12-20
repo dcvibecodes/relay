@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.5.1
+
+- Send button busy animation now moves the arrow upward in a steady loop instead of pulsing.
+
 ## 2.5.0
 
 - Closed chats show a Closed label in the second row of the chat list, beside the number, time, pin and group label. Open chats stay unlabelled, like unpinned chats.

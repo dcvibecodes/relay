@@ -6256,12 +6256,14 @@ body.chat-selection-mode .chat-list {
   background: var(--surface-2, var(--elev));
 }
 /* Send button busy feedback, visible on mobile icon-only button */
-@keyframes send-busy-pulse {
-  0%, 100% { transform: translate(0, 0); opacity: 1; }
-  50% { transform: translate(2px, -2px); opacity: 0.45; }
+@keyframes send-busy-rise {
+  0% { transform: translateY(6px); opacity: 0; }
+  35% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translateY(-6px); opacity: 0; }
 }
 .send-btn.is-busy .send-icon {
-  animation: send-busy-pulse 0.9s ease-in-out infinite;
+  animation: send-busy-rise 0.9s linear infinite;
 }
 .send-btn.is-busy {
   opacity: 0.85;

@@ -7331,6 +7331,6 @@ test('closed chats carry a Closed label in the list meta row', () => {
   assert.match(views, /chat\.status !== 'open' \? '<span class="chat-closed-label">Closed<\/span>'/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.chat-closed-label \{/);
-  assert.match(css, /@keyframes send-busy-pulse/);
-  assert.match(css, /\.send-btn\.is-busy \.send-icon \{[^}]*animation: send-busy-pulse/);
+  assert.match(css, /@keyframes send-busy-rise/);
+  assert.match(css, /\.send-btn\.is-busy \.send-icon \{[^}]*animation: send-busy-rise/);
 });
