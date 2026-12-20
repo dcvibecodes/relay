@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.8.0** — Agent status strip at the bottom of the chat list.
 - **2.7.0** — First reply names free chats too; owner title wins; agents report technical failures.
 - **2.6.5** — Free status names grey agents too.
 - **2.6.4** — Presence colours by last 24 hours.

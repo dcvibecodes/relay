@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.8.0
+
+- Agent status strip at the bottom of the chat list and sidebar, always visible, two rows: dot, name and time for agents checked in within 24 hours, most recent first, six named then "+N more". Tapping opens the full list, grey agents in their own section.
+
 ## 2.7.0
 
 - First agent reply names the chat in free mode too, unless the owner already renamed it, in which case their title wins and agents cannot change it. agents.md now tells agents to report technical failures to the owner through their own channel instead of staying silent.

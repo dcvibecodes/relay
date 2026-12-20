@@ -2616,6 +2616,18 @@
       var dot = line.querySelector('[data-status-dot]');
       if (dot) dot.className = 'status-dot is-' + state;
     });
+    document.querySelectorAll('[data-strip-agent]').forEach(function (chip) {
+      var name = chip.getAttribute('data-name') || '';
+      var last = Date.parse(chip.getAttribute('data-last-seen') || '');
+      var age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
+      var state = age < 60000 ? 'connected' : age < 86400000 ? 'quiet' : 'never';
+      var minutes = Math.floor(age / 60000);
+      var ago = minutes < 1 ? 'now' : minutes < 60 ? minutes + 'm' : Math.floor(minutes / 60) + 'h';
+      var textNode = chip.querySelector('[data-strip-text]');
+      if (textNode) textNode.textContent = name + ' ' + ago;
+      var dot = chip.querySelector('[data-status-dot]');
+      if (dot) dot.className = 'status-dot is-' + state;
+    });
     document.querySelectorAll('[data-presence-dot]').forEach(function (dot) {
       var lastText = dot.getAttribute('data-last-seen') || '';
       var last = lastText ? Date.parse(lastText) : NaN;
@@ -2627,6 +2639,20 @@
       dot.setAttribute('title', label);
       dot.setAttribute('aria-label', label);
     });
+  }
+
+  function setupAgentStrip() {
+    var strip = document.querySelector('[data-agent-strip]');
+    var sheet = document.querySelector('[data-agent-sheet]');
+    if (!strip || !sheet) return;
+    var close = function () { sheet.hidden = true; strip.setAttribute('aria-expanded', 'false'); };
+    strip.addEventListener('click', function () {
+      sheet.hidden = !sheet.hidden;
+      strip.setAttribute('aria-expanded', sheet.hidden ? 'false' : 'true');
+    });
+    var closeBtn = sheet.querySelector('[data-agent-sheet-close]');
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    document.addEventListener('keydown', function (event) { if (event.key === 'Escape') close(); });
   }
 
   function jumpLatestReduceMotion() {
@@ -2936,6 +2962,7 @@
     setupSearchLanding();
     setupAttachmentInputs();
     setupJumpLatest();
+    setupAgentStrip();
     setupNotifications();
     syncSidebarUi();
     syncShareSheet();

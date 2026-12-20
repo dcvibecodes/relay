@@ -180,7 +180,35 @@ function appMenu({ csrf = '', storage = null, showChats = true } = {}) {
   </details>`;
 }
 
-function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, storage = null, ownerId = null }) {
+function shortAgo(ms) {
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return `${minutes}m`;
+  return `${Math.floor(minutes / 60)}h`;
+}
+
+function agentStatusStrip(keys = [], now = Date.now()) {
+  const entries = keys.map((key) => ({ key, info: presenceInfo(key, now) }));
+  const seen = entries.filter((entry) => entry.info.state !== 'never')
+    .sort((a, b) => Date.parse(b.key.last_seen_at) - Date.parse(a.key.last_seen_at));
+  const grey = entries.filter((entry) => entry.info.state === 'never');
+  const named = seen.slice(0, 6);
+  const rest = seen.length - named.length;
+  const chip = ({ key, info }) => `<span class="agent-strip-chip" data-strip-agent data-name="${esc(statusName(key.name))}" data-last-seen="${esc(key.last_seen_at || '')}">${statusDot(info.state)}<span data-strip-text>${esc(statusName(key.name))} ${esc(shortAgo(Math.max(0, now - Date.parse(key.last_seen_at))))}</span></span>`;
+  const line = seen.length
+    ? named.map(chip).join('') + (rest > 0 ? `<span class="agent-strip-more">+${rest} more</span>` : '')
+    : '<span class="agent-strip-empty">No agents have checked in in the last 24 hours.</span>';
+  const sheetRow = ({ key, info }) => `<div class="agent-sheet-row">${statusDot(info.state)}<span class="agent-sheet-name">${esc(statusName(key.name))}</span><span class="agent-sheet-time">${esc(info.state === 'connected' ? 'connected' : info.state === 'quiet' ? `last checked ${formatAgo(Math.max(0, now - Date.parse(key.last_seen_at)))}` : 'not checked in in the last 24 hours')}</span></div>`;
+  return `<div class="agent-strip-wrap">
+      <button type="button" class="agent-strip" data-agent-strip aria-haspopup="true" aria-expanded="false" aria-label="Agent status">${line}</button>
+      <div class="agent-sheet" data-agent-sheet hidden role="dialog" aria-label="Agent status">
+        <div class="agent-sheet-head"><span>Agent status</span><button type="button" class="icon-btn" data-agent-sheet-close aria-label="Close">${icon('close')}</button></div>
+        ${seen.map(sheetRow).join('')}${grey.length ? `<p class="agent-sheet-label">Not checked in in the last 24 hours</p>${grey.map(sheetRow).join('')}` : ''}
+      </div>
+    </div>`;
+}
+
+function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, storage = null, ownerId = null, agentKeys = [] }) {
   const groupNameById = new Map(groups.map((group) => [String(group.id), group.name]));
   const renderRows = (items, emptyText = '', showGroupLabel = false) => {
     const rows = items
@@ -420,6 +448,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       <input type="hidden" name="csrf" value="${esc(csrf)}">
       <input type="hidden" name="return_to" value="${esc(returnTo)}">
     </form>
+    ${agentStatusStrip(agentKeys)}
     <div class="sidebar-resizer" data-sidebar-resizer role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize. Double-click to reset."></div>
   </aside>`;
 }
@@ -1934,14 +1963,14 @@ function shortenModal({ csrf = '', returnTo = '', globalDays = null } = {}) {
   </div>`;
 }
 
-function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null }) {
+function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null, agentKeys = [] }) {
   const bodyClass = view ? `view-${view}` : activeId ? 'view-thread' : 'view-list';
   const invite = inviteText(baseUrl);
   const landingUrl = invite.slice(invite.indexOf('\n') + 1);
   return layout({
     title: 'Relay',
     bodyClass,
-    body: `<div class="app">${sidebar({ chats, docs, groups, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
+    body: `<div class="app">${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
         <p id="share-delete-desc">This page is public, and it may have been shared. Do you really want to delete it?</p>
