@@ -2598,11 +2598,11 @@
       var last = lastText ? Date.parse(lastText) : NaN;
       var state;
       var text;
-      if (!Number.isFinite(last)) {
+      var age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
+      if (age >= 86400000) {
         state = 'never';
-        text = kind === 'turn' ? name + "'s turn, not checked in yet." : kind === 'menu' ? name + ', not checked in yet' : name + ' has not checked in yet.';
+        text = kind === 'turn' ? name + "'s turn, not checked in in the last 24 hours." : name + ' has not checked in in the last 24 hours.';
       } else {
-        var age = Math.max(0, now - last);
         if (age < 60000) {
           state = 'connected';
           text = kind === 'turn' ? name + "'s turn, connected." : kind === 'menu' ? name + ', connected' : name + ' is connected.';
@@ -2620,12 +2620,9 @@
       var lastText = dot.getAttribute('data-last-seen') || '';
       var last = lastText ? Date.parse(lastText) : NaN;
       var label;
-      if (!Number.isFinite(last)) label = 'Not checked in yet';
-      else {
-        var age = Math.max(0, now - last);
-        label = age < 60000 ? 'Connected' : 'Last check ' + formatAgo(age);
-      }
-      var state = !Number.isFinite(last) ? 'never' : now - last < 60000 ? 'connected' : 'quiet';
+      var age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
+      var label = age < 60000 ? 'Connected' : age < 86400000 ? 'Last check ' + formatAgo(age) : 'Not checked in in the last 24 hours';
+      var state = age < 60000 ? 'connected' : age < 86400000 ? 'quiet' : 'never';
       dot.className = 'presence-dot is-' + state;
       dot.setAttribute('title', label);
       dot.setAttribute('aria-label', label);

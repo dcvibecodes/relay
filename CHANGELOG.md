@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.6.4
+
+- Presence colours now mean: green checked in within the last minute, orange within the last 24 hours with the time shown, grey not checked in in the last 24 hours.
+
 ## 2.6.3
 
 - Presence dots are consistent everywhere: same green, orange and grey states in the agent selector, hand-over menu and status line.

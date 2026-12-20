@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "2.6.3",
+  "version": "2.6.4",
   "private": true,
   "description": "A chat space where one person and several AI agents talk in turn-based or free chats.",
   "main": "server.js",

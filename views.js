@@ -1480,10 +1480,10 @@ function formatAgo(ms) {
 
 function presenceInfo(key, now = Date.now()) {
   const last = key && key.last_seen_at ? Date.parse(key.last_seen_at) : NaN;
-  if (!Number.isFinite(last)) return { state: 'never', connected: false, label: 'Not checked in yet', last: null };
-  const age = Math.max(0, now - last);
+  const age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
   if (age < 60000) return { state: 'connected', connected: true, label: 'Connected', last };
-  return { state: 'quiet', connected: false, label: `Last check ${formatAgo(age)}`, last };
+  if (age < 86400000) return { state: 'quiet', connected: false, label: `Last check ${formatAgo(age)}`, last };
+  return { state: 'never', connected: false, label: 'Not checked in in the last 24 hours', last };
 }
 
 function presenceDot(key, now = Date.now()) {
@@ -1498,9 +1498,10 @@ function statusName(name) {
 }
 function agentStatusState(chat, key, now = Date.now()) {
   const last = key && key.last_seen_at ? Date.parse(key.last_seen_at) : NaN;
-  if (!Number.isFinite(last)) return { state: 'never', last: null };
-  const age = Math.max(0, now - last);
-  return age < 60000 ? { state: 'connected', last } : { state: 'quiet', last, age };
+  const age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
+  if (age < 60000) return { state: 'connected', last, age };
+  if (age < 86400000) return { state: 'quiet', last, age };
+  return { state: 'never', last, age };
 }
 function statusDot(state) {
   return `<span class="status-dot is-${state}" data-status-dot aria-hidden="true"></span>`;
@@ -1508,13 +1509,13 @@ function statusDot(state) {
 function turnStatusLine({ chat, turn, key, now = Date.now() }) {
   const info = agentStatusState(chat, key, now);
   const name = statusName(turn.name);
-  const tail = info.state === 'never' ? 'not checked in yet' : info.state === 'connected' ? 'connected' : `last checked ${formatAgo(info.age)}`;
+  const tail = info.state === 'never' ? 'not checked in in the last 24 hours' : info.state === 'connected' ? 'connected' : `last checked ${formatAgo(info.age)}`;
   return `<span class="move-status-text" data-status-agent data-status-kind="turn" data-name="${esc(name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" data-chat-created="${esc(chat.created_at || '')}">${statusDot(info.state)}<span data-status-text>${esc(name)}'s turn, ${esc(tail)}.</span></span>`;
 }
 function freeStatusLine({ chat, keys, now = Date.now() }) {
   const infos = keys.map((key) => ({ key, info: agentStatusState(chat, key, now) }));
   const seen = infos.filter((entry) => entry.info.state !== 'never');
-  if (!seen.length) return '<span class="move-status-text">No agents have checked in yet.</span>';
+  if (!seen.length) return '<span class="move-status-text">No agents have checked in in the last 24 hours.</span>';
   const named = seen.slice(0, 2);
   const rest = seen.length - named.length;
   const parts = named.map(({ key, info }) => {
