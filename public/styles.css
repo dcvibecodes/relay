@@ -2269,12 +2269,6 @@ svg {
   .chat-row-more {
     opacity: 1;
   }
-
-  .chat-group-add {
-    width: 32px;
-    height: 32px;
-    margin-right: 36px;
-  }
 }
 
 @media (max-width: 720px) {
@@ -5845,6 +5839,14 @@ html, body { overscroll-behavior: none; }
 .chat-group-add svg {
   width: 15px;
   height: 15px;
+}
+
+@media (hover: none), (max-width: 720px) {
+  .chat-group-add {
+    width: 32px;
+    height: 32px;
+    margin-right: 36px;
+  }
 }
 
 .chat-group-head:hover .chat-row-more,

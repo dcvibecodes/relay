@@ -5668,6 +5668,7 @@ test('orchestrator can create chats in a group by name or id and list groups', a
     { topic: 'Other group', participants: ['Instinct'], mode: 'free', group_id: otherGroup.id },
     { topic: 'Other group by id', participants: ['Instinct'], mode: 'free', group: otherGroup.id },
     { topic: 'Conflict', participants: ['Instinct'], mode: 'free', group: 'Research', group_id: 999999 },
+    { topic: 'Array group', participants: ['Instinct'], mode: 'free', group: [] },
   ]) {
     res = await postChat(muse.key, payload);
     assert.equal(res.status, 400);
@@ -6871,6 +6872,57 @@ test('group header + starts a new chat in that group and main New chat stays ung
   const viewsJs = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   assert.match(viewsJs, /class="chat-group-add" href="\/new\?group=\$\{group\.id\}"/);
   assert.match(viewsJs, /data-new-chat-group/);
+});
+
+test('deep sweep: group button mobile hit area, attachment download links and partial update chrome refresh', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  await browser.request('/groups', {
+    method: 'POST',
+    form: { csrf, name: 'Research', created_tab: 'private', return_to: '/start' },
+  });
+  const group = (await browser.request('/start')).text.match(/data-group-id="(\d+)"/);
+  assert.ok(group);
+  await browser.request('/groups', {
+    method: 'POST',
+    form: { csrf, name: group[1], created_tab: 'private', return_to: '/start' },
+  });
+  const numericNamed = await browser.request(`/new?group=${group[1]}`);
+  assert.match(numericNamed.text, /Group: <strong>Research<\/strong>/, 'numeric group query prefers the group id used by the + link over a group named with that number');
+  assert.doesNotMatch(numericNamed.text, new RegExp(`Group: <strong>${group[1]}</strong>`));
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Deep sweep chat', who_starts: String(muse.id), group_id: group[1] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const reply = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}` },
+    body: uploadForm({ title: 'Deep sweep chat', body: 'Here is the file.' }, { filename: 'deep.txt', mime: 'text/plain', buffer: TXT_BYTES }),
+  });
+  assert.equal(reply.status, 201);
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /<a class="msg-attachment" href="\/chats\/\d+\/attachments\/\d+" download title="Download deep\.txt">/, 'thread attachment links download directly instead of going through AJAX navigation');
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function appChromeKey\(node\)/);
+  assert.match(js, /function syncAppChrome\(oldApp, newApp\)/);
+  assert.match(js, /syncAppChrome\(oldApp, newApp\);/);
+  assert.match(js, /oldApp\.classList\.remove\('drawer-open'\);/);
+  assert.match(js, /var newHasComposer = Boolean\(newMain\.querySelector\(':scope > \.composer > \.composer-row'\)\);/);
+  assert.match(js, /if \(newHasComposer && oldPendingNodes\.length\) \{/);
+  assert.match(js, /document\.querySelectorAll\('\.modal-backdrop input\[name="return_to"\]'\)\.forEach\(function \(input\) \{\s*input\.value = '\/start';/);
+  const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.match(appJs, /if \(typeof value === 'string' \|\| typeof value === 'number'\) return String\(value\)\.trim\(\) !== '';\s*return true;/);
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(
+    css,
+    /\.chat-group-add svg\s*\{[^}]*\}\s*@media \(hover: none\), \(max-width: 720px\)\s*\{\s*\.chat-group-add\s*\{\s*width:\s*32px;\s*height:\s*32px;\s*margin-right:\s*36px;\s*\}\s*\}/s,
+    'mobile group + hit area rule comes after the base rule so it wins',
+  );
 });
 
 test('Select and bulk delete remove multiple docs and chats, warn about shared chats and leave tombstones', async (t) => {

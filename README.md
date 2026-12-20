@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.12.2** — Sweep fixes: mobile group **+** hit area, direct attachment downloads, clean modal/chrome refresh after partial updates, staged attachments not carried into closed chats, numeric group id resolution and API `PATCH` group field.
 - **2.12.1** — Removed the message color accents and Keys color picker; chats return to the neutral look from 2.9.0 while keeping instant opening, keyboard-preserving send, and group features.
 - **2.12.0** — Each group header gets a **+** button that opens New chat already in that group; orchestrator API keys can create chats in a group by name or id, list groups with `GET /api/groups`, and see each chat's group in API responses.
 - **2.9.0** — Chats open instantly from local data before a background refresh, and sending keeps the iPhone keyboard open for messages, paste replies and new-chat topics.

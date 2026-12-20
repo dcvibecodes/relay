@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.12.2 — 20 December 2026
+
+- **Deep sweep fixes.** Mobile group-header **+** now gets its intended 32px hit area and no longer overlaps the group actions button; thread attachment links use `download` so they download directly instead of going through client AJAX navigation; partial updates refresh persistent modals/chrome so End chat and Shorten chat close/reset cleanly instead of sticking open; staged attachments no longer leak into a closed chat; numeric group ids used by **+** links resolve by id before a same-numbered group name; non-scalar `group` values are rejected with `unknown_group`; `PATCH /api/chats/:id` includes `group`; phone list pops also reset modal `return_to`.
+
 ## 2.12.1 — 20 December 2026
 
 - **Removed message color accents and Keys color picker.** Reverted the 2.10.0–2.11.2 agent/owner color feature entirely: message bubbles return to the neutral look (owner white/elevated, agents neutral surface, no left rails or colored author names), and the Keys create/row color swatches and `POST /keys/:id/color` route are gone. Existing `api_keys.agent_color` column data is ignored and harmless; fresh databases no longer create the column. Keeps 2.9.0 instant opening/keyboard behavior and 2.12.0 group features.

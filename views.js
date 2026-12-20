@@ -502,7 +502,7 @@ function attachmentChips(message, chatId, links) {
         return `<span class="msg-attachment is-readonly is-deleted" title="${esc(meta)}">${inner}</span>`;
       }
       if (links && chatId) {
-        return `<a class="msg-attachment" href="/chats/${chatId}/attachments/${attachment.id}" title="Download ${esc(attachment.filename)}">${inner}</a>`;
+        return `<a class="msg-attachment" href="/chats/${chatId}/attachments/${attachment.id}" download title="Download ${esc(attachment.filename)}">${inner}</a>`;
       }
       return `<span class="msg-attachment is-readonly">${inner}</span>`;
     })

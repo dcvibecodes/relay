@@ -202,14 +202,17 @@ function createApp(options = {}) {
     if (typeof value !== 'string') return null;
     const cleaned = value.replace(/\s+/g, ' ').trim();
     if (!cleaned) return null;
-    const byName = store.findChatGroupByName(ownerId, cleaned);
-    if (byName) return byName;
-    if (/^\d+$/.test(cleaned)) return store.getChatGroup(ownerId, Number(cleaned)) || null;
-    return null;
+    if (/^\d+$/.test(cleaned)) {
+      const byId = store.getChatGroup(ownerId, Number(cleaned));
+      if (byId) return byId;
+    }
+    return store.findChatGroupByName(ownerId, cleaned) || null;
   }
 
   function hasGroupField(value) {
-    return value !== undefined && value !== null && String(value).trim() !== '';
+    if (value === undefined || value === null) return false;
+    if (typeof value === 'string' || typeof value === 'number') return String(value).trim() !== '';
+    return true;
   }
 
   function chatGroupInfo(ownerId, chat) {
@@ -2732,6 +2735,7 @@ function createApp(options = {}) {
         title: updated.title,
         status: updated.status,
         updated_at: updated.updated_at,
+        group: chatGroupInfo(ownerId, updated),
       },
     });
   });

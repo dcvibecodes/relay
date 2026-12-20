@@ -2475,6 +2475,9 @@
     sidebar.querySelectorAll('input[name="return_to"]').forEach(function (input) {
       input.value = '/start';
     });
+    document.querySelectorAll('.modal-backdrop input[name="return_to"]').forEach(function (input) {
+      input.value = '/start';
+    });
     var main = document.querySelector('.app > .main');
     if (main) main.remove();
     if (typeof closeOpenPanel === 'function') closeOpenPanel();
@@ -3293,13 +3296,14 @@
     if (oldHead && newHead) oldHead.replaceWith(document.importNode(newHead, true));
     var oldShell = oldMain.querySelector(':scope > .thread-shell');
     var newShell = newMain.querySelector(':scope > .thread-shell');
+    var newHasComposer = Boolean(newMain.querySelector(':scope > .composer > .composer-row'));
     var oldThreadEl = oldShell ? oldShell.querySelector(':scope > .thread') : null;
     var oldPendingNodes = oldThreadEl
       ? Array.prototype.slice.call(oldThreadEl.querySelectorAll(':scope > [data-attach-status], :scope > [data-attach-error]'))
       : [];
     var oldHadPendingClass = Boolean(oldThreadEl && oldThreadEl.classList.contains('has-pending-attachment'));
     if (oldShell && newShell) oldShell.replaceWith(document.importNode(newShell, true));
-    if (oldPendingNodes.length) {
+    if (newHasComposer && oldPendingNodes.length) {
       var newThreadEl = oldMain.querySelector('.thread');
       if (newThreadEl) {
         var newPendingNodes = newThreadEl.querySelectorAll(':scope > [data-attach-status], :scope > [data-attach-error]');
@@ -3374,6 +3378,49 @@
     syncJumpLatest();
   }
 
+  function appChromeKey(node) {
+    if (!node || !node.classList) return '';
+    if (node.classList.contains('drawer-backdrop')) return 'drawer-backdrop';
+    if (node.classList.contains('sidebar-reveal')) return 'sidebar-reveal';
+    if (node.classList.contains('share-sheet-backdrop')) return 'share-sheet-backdrop';
+    var modalAttrs = [
+      'data-share-delete-modal',
+      'data-end-chat-modal',
+      'data-shortcuts-modal',
+      'data-invite-modal',
+      'data-unpin-retention-modal',
+      'data-shorten-modal',
+    ];
+    for (var i = 0; i < modalAttrs.length; i += 1) {
+      if (node.hasAttribute(modalAttrs[i])) return modalAttrs[i];
+    }
+    if (node.classList.contains('modal-backdrop')) return 'modal-backdrop';
+    return '';
+  }
+
+  function syncAppChrome(oldApp, newApp) {
+    var freshByKey = new Map();
+    Array.prototype.slice.call(newApp.children).forEach(function (node) {
+      if (node.classList && (node.classList.contains('sidebar') || node.classList.contains('main'))) return;
+      var key = appChromeKey(node);
+      if (key && !freshByKey.has(key)) freshByKey.set(key, node);
+    });
+    Array.prototype.slice.call(oldApp.children).forEach(function (node) {
+      if (node.classList && (node.classList.contains('sidebar') || node.classList.contains('main'))) return;
+      var key = appChromeKey(node);
+      var fresh = key ? freshByKey.get(key) : null;
+      if (fresh) {
+        freshByKey.delete(key);
+        node.replaceWith(document.importNode(fresh, true));
+      } else {
+        node.remove();
+      }
+    });
+    freshByKey.forEach(function (node) {
+      oldApp.appendChild(document.importNode(node, true));
+    });
+  }
+
   function swapPage(doc, finalUrl, opts) {
     finishNavAnimation();
     var oldApp = document.querySelector('.app');
@@ -3445,7 +3492,11 @@
     } else {
       oldApp.replaceWith(document.importNode(newApp, true));
     }
-    if (partial) restoreSidebarScroll(document.querySelector('.app > .sidebar'), sidebarScroll);
+    if (partial) {
+      syncAppChrome(oldApp, newApp);
+      oldApp.classList.remove('drawer-open');
+      restoreSidebarScroll(document.querySelector('.app > .sidebar'), sidebarScroll);
+    }
     if (draft) restoreDraft(draft);
     initAppDom();
     if (transferredField) {
@@ -3514,6 +3565,8 @@
     var push = animate && fromList;
     var snapshot = push ? screenSnapshot('.sidebar', 20) : null;
     var oldMain = app.querySelector(':scope > .main');
+    app.classList.remove('drawer-open');
+    shareSheetOpen = false;
     document.body.className = entry.view || 'view-thread';
     if (oldMain) {
       oldMain.replaceWith(newMain);
