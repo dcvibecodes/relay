@@ -21,16 +21,16 @@ const {
 const BODY_MAX = 8000;
 const AGENT_NAME_MAX = 16;
 const AGENT_COLORS = [
-  { key: 'blue', label: 'Dusty blue' },
-  { key: 'teal', label: 'Slate teal' },
-  { key: 'sage', label: 'Sage' },
+  { key: 'blue', label: 'Denim blue' },
+  { key: 'teal', label: 'Deep teal' },
+  { key: 'sage', label: 'Fern green' },
   { key: 'olive', label: 'Olive' },
-  { key: 'ochre', label: 'Ochre' },
-  { key: 'clay', label: 'Clay' },
-  { key: 'rose', label: 'Rosewood' },
+  { key: 'ochre', label: 'Golden ochre' },
+  { key: 'clay', label: 'Terracotta' },
+  { key: 'rose', label: 'Berry rose' },
   { key: 'plum', label: 'Plum' },
-  { key: 'violet', label: 'Violet' },
-  { key: 'graphite', label: 'Graphite' },
+  { key: 'violet', label: 'Indigo violet' },
+  { key: 'graphite', label: 'Slate graphite' },
 ];
 const AGENT_COLOR_KEYS = new Set(AGENT_COLORS.map((color) => color.key));
 

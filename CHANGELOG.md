@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.11.2
+
+- **More contrasting agent colors.** Refreshed the 10 muted agent accents so each hue is clearly distinct from the others: Denim blue, Deep teal, Fern green, Olive, Golden ochre, Terracotta, Berry rose, Plum, Indigo violet and Slate graphite. Existing saved color keys keep working; the palette is brighter and more separated while staying classy and readable in light and dark modes.
+
 ## 2.11.1
 
 - **Permanent accent belongs to the human owner.** Corrected 2.11.0: your own messages (the logged-in account owner, the white/elevated bubble) now carry the permanent black accent in light mode and white in dark mode, while every AI agent key — including keys with Orchestrator access — uses its chosen muted palette color and rotates automatically if untouched. Removed the temporary orchestrator-agent accent lock and create-form color disabling; the Save color button remains hidden when JavaScript auto-save is active.

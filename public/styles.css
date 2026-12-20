@@ -397,16 +397,16 @@ svg {
 
 /* ---------- agent message colors (muted palette, shared with Keys) ---------- */
 
-.agent-color-blue { --agent-color: #5f7f9f; }
-.agent-color-teal { --agent-color: #4f8583; }
-.agent-color-sage { --agent-color: #6f8b66; }
-.agent-color-olive { --agent-color: #8a8757; }
-.agent-color-ochre { --agent-color: #a9854f; }
-.agent-color-clay { --agent-color: #a8735f; }
-.agent-color-rose { --agent-color: #9e6b78; }
-.agent-color-plum { --agent-color: #82648b; }
-.agent-color-violet { --agent-color: #716fa0; }
-.agent-color-graphite { --agent-color: #70747f; }
+.agent-color-blue { --agent-color: #3f6fa8; }
+.agent-color-teal { --agent-color: #2f8f8a; }
+.agent-color-sage { --agent-color: #4f8f5f; }
+.agent-color-olive { --agent-color: #7f943f; }
+.agent-color-ochre { --agent-color: #b58a2e; }
+.agent-color-clay { --agent-color: #c26a3d; }
+.agent-color-rose { --agent-color: #b34f8f; }
+.agent-color-plum { --agent-color: #8250a8; }
+.agent-color-violet { --agent-color: #5b5fb0; }
+.agent-color-graphite { --agent-color: #5c6470; }
 .agent-color-owner { --agent-color: #111111; }
 :root[data-theme="dark"] .agent-color-owner { --agent-color: #f5f5f5; }
 @media (prefers-color-scheme: dark) {

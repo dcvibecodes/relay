@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.11.2** — Agent color palette refreshed with clearly contrasting muted hues: Denim blue, Deep teal, Fern green, Olive, Golden ochre, Terracotta, Berry rose, Plum, Indigo violet, Slate graphite.
 - **2.11.1** — Your own messages get the permanent black accent (white in dark mode); all AI agents use the rotating muted palette colors, including agents with Orchestrator access.
 - **2.11.0** — Muted agent message colors chosen in Keys; the redundant Save color button hides when swatch auto-save is active.
 - **2.10.0** — Agent replies get muted message colors chosen in Keys: a slim left rail and matching author name, with your own messages staying neutral.
