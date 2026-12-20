@@ -1435,6 +1435,21 @@
     });
   }
 
+  function setupKeyColors() {
+    document.querySelectorAll('.key-color-form').forEach(function (form) {
+      if (form._relayKeyColorBound) return;
+      form._relayKeyColorBound = true;
+      form.querySelectorAll('input[type="radio"]').forEach(function (input) {
+        input.addEventListener('change', function () {
+          if (form._relaySubmitting) return;
+          var submit = form.querySelector('button[type="submit"]');
+          if (typeof form.requestSubmit === 'function') form.requestSubmit(submit || undefined);
+          else form.submit();
+        });
+      });
+    });
+  }
+
   function setupChatOptions() {
     var form = document.querySelector('form[action="/chats"]');
     if (!form) return;
@@ -3104,6 +3119,7 @@
     setupChatRename();
     setupParticipantRails();
     setupParticipantSelectAll();
+    setupKeyColors();
     setupChatOptions();
     setupChatGroups();
     setupChatSelection();

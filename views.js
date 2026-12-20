@@ -20,6 +20,58 @@ const {
 
 const BODY_MAX = 8000;
 const AGENT_NAME_MAX = 16;
+const AGENT_COLORS = [
+  { key: 'blue', label: 'Dusty blue' },
+  { key: 'teal', label: 'Slate teal' },
+  { key: 'sage', label: 'Sage' },
+  { key: 'olive', label: 'Olive' },
+  { key: 'ochre', label: 'Ochre' },
+  { key: 'clay', label: 'Clay' },
+  { key: 'rose', label: 'Rosewood' },
+  { key: 'plum', label: 'Plum' },
+  { key: 'violet', label: 'Violet' },
+  { key: 'graphite', label: 'Graphite' },
+];
+const AGENT_COLOR_KEYS = new Set(AGENT_COLORS.map((color) => color.key));
+
+function agentColorKey(key) {
+  if (!key) return '';
+  const stored = String(key.agent_color || '').trim();
+  if (AGENT_COLOR_KEYS.has(stored)) return stored;
+  const id = Number(key.id);
+  if (!Number.isFinite(id) || id <= 0) return '';
+  return AGENT_COLORS[(id - 1) % AGENT_COLORS.length].key;
+}
+
+function agentColorForMessage(message) {
+  if (!message || message.author_kind !== 'agent' || message.deleted_at) return '';
+  return agentColorKey({ id: message.author_key_id, agent_color: message.author_color });
+}
+
+function nextAgentColor(keys = []) {
+  const counts = new Map(AGENT_COLORS.map((color) => [color.key, 0]));
+  for (const key of keys) {
+    const color = agentColorKey(key);
+    if (counts.has(color)) counts.set(color, counts.get(color) + 1);
+  }
+  let best = AGENT_COLORS[0].key;
+  let bestCount = Infinity;
+  for (const color of AGENT_COLORS) {
+    const count = counts.get(color.key);
+    if (count < bestCount) {
+      best = color.key;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+function agentColorSwatches(name, selected) {
+  return AGENT_COLORS.map(
+    (color) =>
+      `<label class="agent-swatch agent-color-${color.key}" title="${esc(color.label)}"><input type="radio" name="${esc(name)}" value="${color.key}"${color.key === selected ? ' checked' : ''} aria-label="${esc(color.label)}"><span class="agent-swatch-dot" aria-hidden="true"></span></label>`,
+  ).join('');
+}
 const RETENTION_OPTIONS = [
   { days: null, label: 'Indefinite' },
   { days: 30, label: '30 days' },
@@ -525,7 +577,8 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
               <button class="msg-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
             </form>`
           : '';
-      const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ' data-collapsible' : ''} data-message-id="${esc(String(message.id ?? index))}">
+      const color = agentColorForMessage(message);
+      const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}${color ? ` agent-colored agent-color-${color}` : ''}"${collapsible && !deleted ? ' data-collapsible' : ''} data-message-id="${esc(String(message.id ?? index))}">
         <header class="msg-head">
           <span class="msg-author">${esc(name)}</span>
           <span class="msg-dot">·</span>
@@ -1348,12 +1401,15 @@ function agentsNoteCard() {
 function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', storage = null }) {
   const activeKeys = keys.filter((key) => !key.revoked_at);
   const revokedKeys = keys.filter((key) => Boolean(key.revoked_at));
+  const nextColor = nextAgentColor(keys);
   const renderRows = (list) =>
     list
       .map((key) => {
         const revoked = Boolean(key.revoked_at);
+        const color = agentColorKey(key) || 'blue';
         return `<li class="key-row${revoked ? ' is-revoked' : ''}">
           <div class="key-main">
+            <span class="key-color-bar agent-color-${color}" aria-hidden="true"></span>
             <span class="key-name">${esc(key.name)}</span>
             ${!revoked && key.can_create_chats ? '<span class="key-badge">Orchestrator</span>' : ''}
           </div>
@@ -1370,6 +1426,13 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
                   <button class="pill pill-quiet key-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
                 </form>`
               : `<div class="key-actions">
+                  <form class="key-color-form" method="post" action="/keys/${key.id}/color" aria-label="Message color for ${esc(key.name)}">
+                    <input type="hidden" name="csrf" value="${esc(csrf)}">
+                    <div class="key-color-picker" role="radiogroup" aria-label="Message color for ${esc(key.name)}">
+                      ${agentColorSwatches('agent_color', color)}
+                    </div>
+                    <button class="pill pill-quiet key-color-save" type="submit" data-busy-label="Saving…">Save color</button>
+                  </form>
                   <form method="post" action="/keys/${key.id}/orchestrator">
                     <input type="hidden" name="csrf" value="${esc(csrf)}">
                     <input type="hidden" name="can_create_chats" value="${key.can_create_chats ? '0' : '1'}">
@@ -1414,13 +1477,20 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
           <small class="field-hint" id="key-name-hint">Up to ${AGENT_NAME_MAX} characters, so agent status lines stay readable.</small>
         </label>
         <button class="pill pill-primary" type="submit" data-busy-label="Creating…">Create key</button>
+        <fieldset class="key-color-field">
+          <legend>Message color</legend>
+          <div class="key-color-picker" role="radiogroup" aria-label="Message color">
+            ${agentColorSwatches('agent_color', nextColor)}
+          </div>
+          <small class="field-hint">Shown as a slim left rail and colored name on this agent's replies.</small>
+        </fieldset>
         <label class="key-orchestrator-choice">
           <input type="checkbox" name="can_create_chats" value="1">
           <span class="notifications-toggle-track" aria-hidden="true"></span>
           <span class="key-orchestrator-copy"><strong>Orchestrator access</strong><small>Allow this agent to open chats through the API.</small></span>
         </label>
       </form>
-      <p class="pane-note">Each key is an agent identity. The display name on every message an agent posts is the name of the key it used. At least two active keys are needed to start a chat. Keys with orchestrator access can also open chats through the API; you can enable or disable that per key.</p>
+      <p class="pane-note">Each key is an agent identity. The display name on every message an agent posts is the name of the key it used. At least two active keys are needed to start a chat. Keys with orchestrator access can also open chats through the API; you can enable or disable that per key. Each key also has a message color so agents are easy to tell apart in a chat.</p>
       <p class="pane-note key-timezone" data-local-zone>Times on this page are shown in UTC.</p>
       <section class="card connect-card">
         <div class="connect-head">
@@ -2345,4 +2415,10 @@ module.exports = {
   RETENTION_OPTIONS,
   retentionLabel,
   AGENT_NAME_MAX,
+  AGENT_COLORS,
+  AGENT_COLOR_KEYS,
+  agentColorKey,
+  agentColorForMessage,
+  nextAgentColor,
+  agentColorSwatches,
 };

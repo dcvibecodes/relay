@@ -90,18 +90,21 @@ function createStore(db) {
     deleteExpiredSessions: db.prepare('DELETE FROM sessions WHERE expires_at <= ?'),
 
     listKeys: db.prepare(
-      'SELECT id, owner_id, name, key_prefix, can_create_chats, created_at, last_used_at, last_seen_at, revoked_at FROM api_keys WHERE owner_id = ? ORDER BY created_at ASC, id ASC',
+      'SELECT id, owner_id, name, key_prefix, can_create_chats, agent_color, created_at, last_used_at, last_seen_at, revoked_at FROM api_keys WHERE owner_id = ? ORDER BY created_at ASC, id ASC',
     ),
     listActiveKeys: db.prepare(
-      'SELECT id, owner_id, name, key_prefix, can_create_chats, created_at, last_seen_at, revoked_at FROM api_keys WHERE owner_id = ? AND revoked_at IS NULL ORDER BY created_at ASC, id ASC',
+      'SELECT id, owner_id, name, key_prefix, can_create_chats, agent_color, created_at, last_seen_at, revoked_at FROM api_keys WHERE owner_id = ? AND revoked_at IS NULL ORDER BY created_at ASC, id ASC',
     ),
     getKey: db.prepare('SELECT * FROM api_keys WHERE id = ? AND owner_id = ?'),
     keyByHash: db.prepare('SELECT * FROM api_keys WHERE key_hash = ?'),
     insertKey: db.prepare(
-      'INSERT INTO api_keys (owner_id, name, key_hash, key_prefix, can_create_chats, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO api_keys (owner_id, name, key_hash, key_prefix, can_create_chats, agent_color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     ),
     setKeyCanCreateChats: db.prepare(
       'UPDATE api_keys SET can_create_chats = ? WHERE id = ? AND owner_id = ? AND revoked_at IS NULL',
+    ),
+    setKeyAgentColor: db.prepare(
+      'UPDATE api_keys SET agent_color = ? WHERE id = ? AND owner_id = ? AND revoked_at IS NULL',
     ),
     touchKey: db.prepare('UPDATE api_keys SET last_used_at = ?, last_seen_at = ? WHERE id = ?'),
     revokeKey: db.prepare(
@@ -178,7 +181,7 @@ function createStore(db) {
           WHERE p.chat_id = c.id AND p.key_id = ? AND k.revoked_at IS NULL
         )`),
     listChatParticipantKeys: db.prepare(`
-      SELECT k.id, k.owner_id, k.name, k.created_at, k.last_seen_at, k.revoked_at
+      SELECT k.id, k.owner_id, k.name, k.agent_color, k.created_at, k.last_seen_at, k.revoked_at
       FROM chat_participants p
       JOIN chats c ON c.id = p.chat_id AND c.owner_id = ?
       JOIN api_keys k ON k.id = p.key_id AND k.owner_id = c.owner_id
@@ -207,9 +210,13 @@ function createStore(db) {
       "SELECT id FROM chats WHERE status = 'open' AND owner_id = ? AND current_turn_key_id = ?",
     ),
 
-    listMessages: db.prepare(
-      'SELECT id, owner_id, chat_id, author_kind, author_key_id, author_name, body, via, deleted_at, created_at FROM messages WHERE owner_id = ? AND chat_id = ? ORDER BY id ASC',
-    ),
+    listMessages: db.prepare(`
+      SELECT m.id, m.owner_id, m.chat_id, m.author_kind, m.author_key_id, m.author_name, m.body, m.via, m.deleted_at, m.created_at,
+             k.agent_color AS author_color
+      FROM messages m
+      LEFT JOIN api_keys k ON k.id = m.author_key_id AND k.owner_id = m.owner_id
+      WHERE m.owner_id = ? AND m.chat_id = ?
+      ORDER BY m.id ASC`),
     hasAgentMessage: db.prepare(
       "SELECT 1 AS found FROM messages WHERE owner_id = ? AND chat_id = ? AND author_kind = 'agent' AND via != 'orchestrator' LIMIT 1",
     ),
@@ -393,12 +400,14 @@ function createStore(db) {
         q.clearKeyTurnRefs.run(id);
         return q.deleteRevokedKey.run(id, ownerId).changes > 0;
       })(),
-    createKey: ({ ownerId, name, hash, prefix, canCreateChats = false }) => {
-      const info = q.insertKey.run(ownerId, name, hash, prefix, canCreateChats ? 1 : 0, nowIso());
+    createKey: ({ ownerId, name, hash, prefix, canCreateChats = false, agentColor = null }) => {
+      const info = q.insertKey.run(ownerId, name, hash, prefix, canCreateChats ? 1 : 0, agentColor || null, nowIso());
       return Number(info.lastInsertRowid);
     },
     setKeyCanCreateChats: (ownerId, keyId, canCreateChats) =>
       q.setKeyCanCreateChats.run(canCreateChats ? 1 : 0, keyId, ownerId).changes > 0,
+    setKeyAgentColor: (ownerId, keyId, agentColor) =>
+      q.setKeyAgentColor.run(agentColor || null, keyId, ownerId).changes > 0,
 
     listChats: (ownerId) => q.listChats.all(ownerId),
     listChatsForKey: (ownerId, keyId) => q.listChatsForKey.all(ownerId, keyId),

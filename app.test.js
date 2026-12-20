@@ -6156,6 +6156,96 @@ test('chat opening renders from the embedded local pane before refreshing, and s
   assert.match(js, /if \(seq !== requestSeq\) return;/);
 });
 
+test('agent message colors are chosen in Keys and shown as muted rails on agent messages', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const defaultKey = await makeKey(browser, csrf, 'Default');
+  const muse = await makeKey(browser, csrf, 'Muse');
+  // makeKey does not pass a color; use the create form path to assign explicit colors.
+  const keysWithDefault = await browser.request('/keys');
+  assert.match(keysWithDefault.text, new RegExp(`action="/keys/${defaultKey.id}/color"`));
+  assert.match(keysWithDefault.text, /class="key-color-bar agent-color-blue"/, 'a key without a stored color falls back to the palette by id');
+  assert.match(keysWithDefault.text, /class="agent-swatch agent-color-plum"/);
+  assert.match(keysWithDefault.text, /class="key-color-picker" role="radiogroup"/);
+  assert.equal((keysWithDefault.text.match(/class="agent-swatch agent-color-/g) || []).length, 30, 'create form plus two active key rows each show all 10 swatches');
+
+  const recolored = await browser.request(`/keys/${defaultKey.id}/color`, {
+    method: 'POST',
+    form: { csrf, agent_color: 'ochre' },
+  });
+  assert.equal(recolored.location, '/keys?notice=color_saved');
+  assert.equal(db.prepare('SELECT agent_color FROM api_keys WHERE id = ?').get(defaultKey.id).agent_color, 'ochre');
+  const savedPage = await browser.request('/keys?notice=color_saved');
+  assert.match(savedPage.text, /Message color saved\./);
+  assert.match(savedPage.text, new RegExp(`class="key-color-bar agent-color-ochre"`));
+  assert.match(savedPage.text, /class="agent-swatch agent-color-ochre"[^>]*><input type="radio" name="agent_color" value="ochre" checked/);
+
+  const bad = await browser.request(`/keys/${defaultKey.id}/color`, {
+    method: 'POST',
+    form: { csrf, agent_color: 'neon' },
+  });
+  assert.equal(bad.location, '/keys?error=bad_color');
+  const badPage = await browser.request('/keys?error=bad_color');
+  assert.match(badPage.text, /Choose one of the available message colors\./);
+  assert.equal(db.prepare('SELECT agent_color FROM api_keys WHERE id = ?').get(defaultKey.id).agent_color, 'ochre', 'an invalid color does not overwrite the saved color');
+
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  await browser.request(`/keys/${muse.id}/color`, { method: 'POST', form: { csrf, agent_color: 'plum' } });
+  await browser.request(`/keys/${instinct.id}/color`, { method: 'POST', form: { csrf, agent_color: 'teal' } });
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Color room',
+      who_starts: String(muse.id),
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+    },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const postAgent = (key, body, title) =>
+    fetch(`${base}/api/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify(title ? { title, body } : { body }),
+    });
+  assert.equal((await postAgent(muse.key, 'Muse colored reply', 'Color room')).status, 201);
+  assert.equal((await postAgent(instinct.key, 'Instinct colored reply')).status, 201);
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /<article class="msg agent-colored agent-color-plum"[^>]*>[\s\S]*?<span class="msg-author">Muse<\/span>/);
+  assert.match(thread.text, /<article class="msg agent-colored agent-color-teal"[^>]*>[\s\S]*?<span class="msg-author">Instinct<\/span>/);
+  assert.equal((thread.text.match(/class="msg[^"]*agent-colored/g) || []).length, 2, 'owner messages stay neutral and uncolored');
+  assert.match(thread.text, /<article class="msg is-mine"[^>]*data-message-id=/);
+
+  // A pasted reply is filed under the chosen agent key and carries that key's color.
+  await browser.request(`/chats/${chatId}/paste`, {
+    method: 'POST',
+    form: { csrf, key_id: String(muse.id), body: 'Pasted Muse reply' },
+  });
+  const afterPaste = await browser.request(`/chats/${chatId}`);
+  assert.match(afterPaste.text, /<article class="msg agent-colored agent-color-plum"[^>]*>[\s\S]*?<span class="msg-author">Muse<\/span>/);
+  assert.match(afterPaste.text, /Pasted Muse reply/);
+
+  // Deleting an agent message keeps the tombstone neutral (no color rail).
+  const museMessage = db.prepare("SELECT id FROM messages WHERE chat_id = ? AND author_name = 'Muse' AND body = 'Muse colored reply'").get(chatId);
+  await browser.request(`/chats/${chatId}/messages/${museMessage.id}/delete`, { method: 'POST', form: { csrf } });
+  const afterDelete = await browser.request(`/chats/${chatId}`);
+  assert.match(afterDelete.text, /<article class="msg is-deleted"[^>]*>[\s\S]*?Muse&#39;s message has been deleted/);
+  assert.doesNotMatch(afterDelete.text, /class="msg agent-colored agent-color-plum is-deleted/);
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function setupKeyColors\(\)/);
+  assert.match(js, /setupKeyColors\(\);/);
+  assert.match(js, /form\.requestSubmit\(submit \|\| undefined\)/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const paletteClasses = css.match(/\.agent-color-(?:blue|teal|sage|olive|ochre|clay|rose|plum|violet|graphite)\s*\{/g) || [];
+  assert.equal(paletteClasses.length, 10, 'ten muted agent colors are defined');
+  assert.match(css, /\.msg\.agent-colored::before\s*\{[^}]*left:\s*0;[^}]*width:\s*3px;[^}]*background:\s*var\(--agent-color\)/s);
+  assert.match(css, /\.msg\.agent-colored \.msg-author\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--agent-color\) 72%, var\(--text\)\)/s);
+  assert.match(css, /\.agent-swatch input:checked \+ \.agent-swatch-dot\s*\{[^}]*outline:\s*2px solid var\(--text\)/s);
+  assert.match(css, /\.key-color-bar\s*\{[^}]*width:\s*3px;[^}]*background:\s*var\(--agent-color\)/s);
+});
+
 test('phone list-to-chat push keeps the list snapshot underneath while the chat slides in', async (t) => {
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
@@ -6468,7 +6558,7 @@ test('long messages collapse with See more / See less inside chats, while shared
   assert.equal(reply.status, 201);
 
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /<article class="msg" data-collapsible data-message-id="\d+">/);
+  assert.match(thread.text, /<article class="msg[^"]*" data-collapsible data-message-id="\d+">/);
   assert.match(thread.text, /<button type="button" class="msg-toggle" data-msg-toggle aria-expanded="false" hidden>See more<\/button>/);
   assert.match(thread.text, /Paragraph 30: this is a long message/);
 
