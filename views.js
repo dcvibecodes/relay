@@ -185,6 +185,17 @@ function shortAgo(ms) {
   if (minutes < 60) return `${minutes}m`;
   return `${Math.floor(minutes / 60)}h`;
 }
+function shortPresenceTime(info) {
+  if (!info || info.state === 'never') return '24h+';
+  return shortAgo(Math.max(0, info.age));
+}
+function statusFullText({ name, kind, info }) {
+  const tail = info.state === 'never' ? 'not checked in in the last 24 hours' : info.state === 'connected' ? 'connected' : `last checked ${formatAgo(info.age)}`;
+  if (kind === 'turn') return `${name}'s turn, ${tail}.`;
+  if (info.state === 'never') return `${name} has not checked in in the last 24 hours.`;
+  if (info.state === 'connected') return `${name} is connected.`;
+  return `${name} last checked ${formatAgo(info.age)}.`;
+}
 
 function agentStatusStrip(keys = [], now = Date.now()) {
   const entries = keys.map((key) => ({ key, info: presenceInfo(key, now) }));
@@ -1548,8 +1559,9 @@ function statusDot(state) {
 function turnStatusLine({ turn, key, now = Date.now() }) {
   const info = agentStatusState(key, now);
   const name = statusName(turn.name);
-  const tail = info.state === 'never' ? 'not checked in in the last 24 hours' : info.state === 'connected' ? 'connected' : `last checked ${formatAgo(info.age)}`;
-  return `<span class="move-status-text" data-status-agent data-status-kind="turn" data-name="${esc(name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}">${statusDot(info.state)}<span data-status-text>${esc(name)}'s turn, ${esc(tail)}.</span></span>`;
+  const short = shortPresenceTime(info);
+  const full = statusFullText({ name, kind: 'turn', info });
+  return `<span class="move-status-chip" data-status-agent data-status-kind="turn" data-name="${esc(name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" title="${esc(full)}" aria-label="${esc(full)}">${statusDot(info.state)}<span data-status-text>${esc(name)}'s turn · ${esc(short)}</span></span>`;
 }
 function freeStatusLine({ keys, now = Date.now() }) {
   const infos = keys.map((key) => ({ key, info: agentStatusState(key, now) }));
@@ -1559,11 +1571,15 @@ function freeStatusLine({ keys, now = Date.now() }) {
   const rest = seen.filter((entry) => !named.includes(entry)).length;
   const parts = named.map(({ key, info }) => {
     const name = statusName(key.name);
-    const tail = info.state === 'connected' ? 'is connected' : info.state === 'quiet' ? `last checked ${formatAgo(info.age)}` : 'has not checked in in the last 24 hours';
-    return `<span class="move-status-text" data-status-agent data-status-kind="free" data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}">${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(tail)}.</span></span>`;
+    const short = shortPresenceTime(info);
+    const full = statusFullText({ name, kind: 'free', info });
+    return `<span class="move-status-chip" data-status-agent data-status-kind="free" data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}" title="${esc(full)}" aria-label="${esc(full)}">${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(short)}</span></span>`;
   });
-  if (rest > 0) parts.push(`<span class="move-status-text">And ${rest} more ${rest === 1 ? 'has' : 'have'} checked in in the last 24 hours.</span>`);
-  return parts.join(' ');
+  if (rest > 0) {
+    const restFull = `And ${rest} more ${rest === 1 ? 'has' : 'have'} checked in in the last 24 hours.`;
+    parts.push(`<span class="move-status-rest" title="${esc(restFull)}" aria-label="${esc(restFull)}">+${rest} more</span>`);
+  }
+  return parts.join('');
 }
 
 function scrollTopButton() {

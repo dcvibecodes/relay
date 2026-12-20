@@ -2666,33 +2666,44 @@
       var kind = line.getAttribute('data-status-kind') || 'free';
       var lastText = line.getAttribute('data-last-seen') || '';
       var last = lastText ? Date.parse(lastText) : NaN;
-      var state;
-      var text;
       var age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
+      var state;
+      var short;
+      var full;
       if (age >= 86400000) {
         state = 'never';
-        text = kind === 'turn' ? name + "'s turn, not checked in in the last 24 hours." : name + ' has not checked in in the last 24 hours.';
+        short = '24h+';
+        full = kind === 'turn' ? name + "'s turn, not checked in in the last 24 hours." : name + ' has not checked in in the last 24 hours.';
+      } else if (age < 60000) {
+        state = 'connected';
+        short = 'now';
+        full = kind === 'turn' ? name + "'s turn, connected." : name + ' is connected.';
       } else {
-        if (age < 60000) {
-          state = 'connected';
-          text = kind === 'turn' ? name + "'s turn, connected." : name + ' is connected.';
-        } else {
-          state = 'quiet';
-          text = kind === 'turn' ? name + "'s turn, last checked " + formatAgo(age) + '.' : name + ' last checked ' + formatAgo(age) + '.';
-        }
+        state = 'quiet';
+        var minutes = Math.floor(age / 60000);
+        short = minutes < 60 ? minutes + 'm' : Math.floor(minutes / 60) + 'h';
+        full = kind === 'turn' ? name + "'s turn, last checked " + formatAgo(age) + '.' : name + ' last checked ' + formatAgo(age) + '.';
       }
+      var text = kind === 'turn' ? name + "'s turn · " + short : name + ' ' + short;
       var textNode = line.querySelector('[data-status-text]');
       if (textNode && textNode.textContent !== text) textNode.textContent = text;
       var dot = line.querySelector('[data-status-dot]');
       if (dot) dot.className = 'status-dot is-' + state;
+      if (line.getAttribute('title') !== full) line.setAttribute('title', full);
+      if (line.getAttribute('aria-label') !== full) line.setAttribute('aria-label', full);
     });
     document.querySelectorAll('[data-strip-agent]').forEach(function (chip) {
       var name = chip.getAttribute('data-name') || '';
       var last = Date.parse(chip.getAttribute('data-last-seen') || '');
       var age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
       var state = age < 60000 ? 'connected' : age < 86400000 ? 'quiet' : 'never';
-      var minutes = Math.floor(age / 60000);
-      var ago = minutes < 1 ? 'now' : minutes < 60 ? minutes + 'm' : Math.floor(minutes / 60) + 'h';
+      var ago;
+      if (state === 'never') {
+        ago = '24h+';
+      } else {
+        var minutes = Math.floor(age / 60000);
+        ago = minutes < 1 ? 'now' : minutes < 60 ? minutes + 'm' : Math.floor(minutes / 60) + 'h';
+      }
       var textNode = chip.querySelector('[data-strip-text]');
       if (textNode) textNode.textContent = name + ' ' + ago;
       var dot = chip.querySelector('[data-status-dot]');

@@ -3875,7 +3875,9 @@ test('agent presence shows connected, last check and never checked in, with dots
   const chatId = created.location.split('/').pop();
 
   let page = await browser.request(`/chats/${chatId}`);
-  assert.match(page.text, /Muse's turn, not checked in in the last 24 hours\./);
+  assert.match(page.text, /data-status-text>Muse's turn · 24h\+<\/span>/);
+  assert.match(page.text, /title="Muse&#39;s turn, not checked in in the last 24 hours\."/);
+  assert.match(page.text, /aria-label="Muse&#39;s turn, not checked in in the last 24 hours\."/);
   assert.match(page.text, /class="presence-dot is-never" data-presence-dot data-last-seen="" role="img" aria-label="Not checked in in the last 24 hours" title="Not checked in in the last 24 hours"/);
   assert.match(page.text, /data-busy-label="Handing over…"><span class="presence-dot[^"]*"[^>]*><\/span><span>Muse<\/span><\/button>/);
   assert.doesNotMatch(page.text, /class="presence-dot is-connected"/);
@@ -3884,7 +3886,8 @@ test('agent presence shows connected, last check and never checked in, with dots
   const me = await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${muse.key}` } });
   assert.equal(me.status, 200);
   page = await browser.request(`/chats/${chatId}`);
-  assert.match(page.text, /Muse's turn, connected\./);
+  assert.match(page.text, /data-status-text>Muse's turn · now<\/span>/);
+  assert.match(page.text, /title="Muse&#39;s turn, connected\."/);
   assert.match(page.text, /class="presence-dot is-connected"/);
   assert.match(page.text, /data-presence-dot[^>]*title="Connected"/);
 
@@ -3892,7 +3895,8 @@ test('agent presence shows connected, last check and never checked in, with dots
   db.prepare('UPDATE chats SET created_at = ? WHERE id = ?').run(new Date(Date.now() - 30 * 60 * 1000).toISOString(), Number(chatId));
   db.prepare('UPDATE api_keys SET last_seen_at = ? WHERE id = ?').run(oldSeen, muse.id);
   page = await browser.request(`/chats/${chatId}`);
-  assert.match(page.text, /Muse's turn, last checked 12 minutes ago\./);
+  assert.match(page.text, /data-status-text>Muse's turn · 12m<\/span>/);
+  assert.match(page.text, /title="Muse&#39;s turn, last checked 12 minutes ago\."/);
   assert.match(page.text, /title="Last check 12 minutes ago"/);
   assert.doesNotMatch(page.text, /Check schedule|check-interval|checks about every|data-interval/);
   const removedEndpoint = await browser.request(`/chats/${chatId}/check-interval`, {
@@ -3909,13 +3913,133 @@ test('agent presence shows connected, last check and never checked in, with dots
   });
   assert.equal(replied.status, 201);
   page = await browser.request(`/chats/${chatId}`);
-  assert.match(page.text, /Instinct's turn, not checked in in the last 24 hours\./);
-  assert.doesNotMatch(page.text, /Muse's turn, connected|Muse's turn, last checked/);
+  assert.match(page.text, /data-status-text>Instinct's turn · 24h\+<\/span>/);
+  assert.doesNotMatch(page.text, /Muse's turn · (?:now|12m|24h\+)|Muse's turn, connected|Muse's turn, last checked/);
 
   const relayJs = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /function syncPresence/);
   assert.match(relayJs, /span:not\(\.copy-icon\):not\(\.check-icon\):not\(\.presence-dot\)/, 'busy labels never write into the presence dot');
   assert.match(relayJs, /setInterval\(syncPresence, 15000\)/);
+});
+
+test('chat status chips cover every presence state and threshold in turn and free modes', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const sage = await makeKey(browser, csrf, 'Sage');
+  const nova = await makeKey(browser, csrf, 'Nova');
+  const setSeen = (id, agoMs) => {
+    const value = agoMs === null ? null : new Date(Date.now() - agoMs).toISOString();
+    db.prepare('UPDATE api_keys SET last_seen_at = ? WHERE id = ?').run(value, id);
+  };
+
+  const free = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Free status chips',
+      mode: 'free',
+      who_starts: String(muse.id),
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id), String(sage.id), String(nova.id)],
+    },
+  });
+  const freeId = Number(free.location.split('/').pop());
+
+  setSeen(muse.id, 10 * 1000);
+  setSeen(instinct.id, 30 * 60 * 1000);
+  setSeen(sage.id, 2 * 60 * 60 * 1000);
+  setSeen(nova.id, null);
+  let page = await browser.request(`/chats/${freeId}`);
+  assert.match(page.text, /data-status-text>Muse now<\/span>/);
+  assert.match(page.text, /title="Muse is connected\."/);
+  assert.match(page.text, /data-status-text>Instinct 30m<\/span>/);
+  assert.match(page.text, /title="Instinct last checked 30 minutes ago\."/);
+  assert.match(page.text, /class="move-status-rest"[^>]*title="And 1 more has checked in in the last 24 hours\." aria-label="And 1 more has checked in in the last 24 hours\.">\+1 more<\/span>/);
+  assert.doesNotMatch(page.text, /data-status-kind="free" data-name="Sage"/, 'only the first two participants get chips');
+  assert.doesNotMatch(page.text, /data-status-kind="free" data-name="Nova"/, 'extra grey participants are not counted in +N');
+  assert.doesNotMatch(page.text, /data-status-text>[^<]*(?:is connected|last checked|has checked in|have checked in)/, 'visible chips stay short; full sentences are only in title/aria-label');
+
+  // Grey first-two participants are shown as 24h+, and an extra seen participant still counts.
+  setSeen(muse.id, 25 * 60 * 60 * 1000);
+  setSeen(instinct.id, null);
+  setSeen(sage.id, 5 * 1000);
+  page = await browser.request(`/chats/${freeId}`);
+  assert.match(page.text, /data-status-text>Muse 24h\+<\/span>/);
+  assert.match(page.text, /title="Muse has not checked in in the last 24 hours\."/);
+  assert.match(page.text, /data-status-text>Instinct 24h\+<\/span>/);
+  assert.match(page.text, /class="move-status-rest"[^>]*>\+1 more<\/span>/);
+
+  // Both grey, no seen extras.
+  setSeen(sage.id, 26 * 60 * 60 * 1000);
+  page = await browser.request(`/chats/${freeId}`);
+  assert.match(page.text, /data-status-text>Muse 24h\+<\/span>/);
+  assert.match(page.text, /data-status-text>Instinct 24h\+<\/span>/);
+  assert.doesNotMatch(page.text, /move-status-rest/);
+
+  // Hours display.
+  setSeen(muse.id, 2 * 60 * 60 * 1000);
+  setSeen(instinct.id, 5 * 1000);
+  page = await browser.request(`/chats/${freeId}`);
+  assert.match(page.text, /data-status-text>Muse 2h<\/span>/);
+  assert.match(page.text, /data-status-text>Instinct now<\/span>/);
+
+  // Single-participant free chat.
+  const solo = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Solo free status', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  const soloId = Number(solo.location.split('/').pop());
+  setSeen(muse.id, 30 * 1000);
+  page = await browser.request(`/chats/${soloId}`);
+  assert.match(page.text, /data-status-text>Muse now<\/span>/);
+  assert.doesNotMatch(page.text, /move-status-rest/);
+
+  // Turn-based thresholds.
+  const turn = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Turn status chips', who_starts: String(muse.id), mode: 'turn' },
+  });
+  const turnId = Number(turn.location.split('/').pop());
+  setSeen(muse.id, 2 * 60 * 60 * 1000);
+  page = await browser.request(`/chats/${turnId}`);
+  assert.match(page.text, /data-status-text>Muse's turn · 2h<\/span>/);
+  assert.match(page.text, /title="Muse&#39;s turn, last checked 2 hours ago\."/);
+  setSeen(muse.id, 30 * 60 * 1000);
+  page = await browser.request(`/chats/${turnId}`);
+  assert.match(page.text, /data-status-text>Muse's turn · 30m<\/span>/);
+  setSeen(muse.id, 30 * 1000);
+  page = await browser.request(`/chats/${turnId}`);
+  assert.match(page.text, /data-status-text>Muse's turn · now<\/span>/);
+  setSeen(muse.id, null);
+  page = await browser.request(`/chats/${turnId}`);
+  assert.match(page.text, /data-status-text>Muse's turn · 24h\+<\/span>/);
+  assert.match(page.text, /title="Muse&#39;s turn, not checked in in the last 24 hours\."/);
+
+  // Revoked keys drop out; with none left, the free row says so.
+  for (const key of [muse, instinct, sage, nova]) {
+    await browser.request(`/keys/${key.id}/revoke`, { method: 'POST', form: { csrf } });
+  }
+  page = await browser.request(`/chats/${freeId}`);
+  assert.match(page.text, /<span class="move-status-text">No active agents\.<\/span>/);
+
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(views, /function shortPresenceTime\(info\)/);
+  assert.match(views, /if \(!info \|\| info\.state === 'never'\) return '24h\+';/);
+  assert.match(views, /class="move-status-chip"/);
+  assert.match(views, /class="move-status-rest"/);
+  assert.match(views, /\\u2019|'s turn · /);
+  assert.match(js, /short = '24h\+';/);
+  assert.match(js, /var text = kind === 'turn' \? name \+ "'s turn · " \+ short : name \+ ' ' \+ short;/);
+  assert.match(js, /line\.setAttribute\('title', full\);/);
+  assert.match(js, /line\.setAttribute\('aria-label', full\);/);
+  assert.match(js, /if \(state === 'never'\) \{\s*ago = '24h\+';/);
+  assert.match(css, /\.move-status \{ display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;/);
+  assert.match(css, /\.move-status-chip \{ display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var\(--text-2\);/);
+  assert.match(css, /\.move-status-rest \{ color: var\(--text-3\); white-space: nowrap;/);
 });
 
 test('long public pages get scroll-to-top, landing footer has Back to top, and chats get jump-to-latest', async (t) => {

@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.13.0 — 20 December 2026
+
+- **Compact agent status in the chat view.** The status row above the composer now uses the same short style as the sidebar strip instead of full sentences: coloured dot + `now` / `30m` / `2h` / `24h+`. Turn-based chats show the holder once as `● Muse's turn · 30m`; free chats show the first two participants in stable order as `● Muse now  ● Instinct 30m`, with `+N more` for additional checked-in participants and grey `24h+` chips. The full old sentences remain in `title` and `aria-label` for hover and screen readers. The 15-second presence tick updates text, dot colour and labels in place without reordering chips; revoked-holder, missing-key and closed-chat lines are unchanged.
+
 ## 2.12.2 — 20 December 2026
 
 - **Deep sweep fixes.** Mobile group-header **+** now gets its intended 32px hit area and no longer overlaps the group actions button; thread attachment links use `download` so they download directly instead of going through client AJAX navigation; partial updates refresh persistent modals/chrome so End chat and Shorten chat close/reset cleanly instead of sticking open; staged attachments no longer leak into a closed chat; numeric group ids used by **+** links resolve by id before a same-numbered group name; non-scalar `group` values are rejected with `unknown_group`; `PATCH /api/chats/:id` includes `group`; phone list pops also reset modal `return_to`.

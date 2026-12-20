@@ -6302,9 +6302,11 @@ body.chat-selection-mode .chat-list {
 /* Agent status row above composer actions */
 .move-line { flex-direction: column; align-items: stretch; gap: 6px; }
 .composer-closed .move-line { flex-direction: row; align-items: center; }
-.move-status { font-size: 12.5px; line-height: 1.45; color: var(--text-3); }
+.move-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12.5px; line-height: 1.45; color: var(--text-3); }
 .move-status-text { display: inline; }
-.move-status .status-dot { display: inline-block; margin-right: 6px; }
+.move-status-chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--text-2); }
+.move-status-rest { color: var(--text-3); white-space: nowrap; }
+.move-status .status-dot { display: inline-block; margin-right: 0; }
 .status-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; position: relative; top: -0.5px; }
 .status-dot.is-connected { background: var(--ok); }
 .status-dot.is-quiet { background: #e8930c; }
