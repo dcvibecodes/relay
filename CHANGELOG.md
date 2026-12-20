@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.6.3
+
+- Presence dots are consistent everywhere: same green, orange and grey states in the agent selector, hand-over menu and status line.
+
 ## 2.6.2
 
 - Agent status sentences now flow inline, one after the other, wrapping naturally instead of each taking its own row.

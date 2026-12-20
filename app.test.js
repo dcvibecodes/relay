@@ -3881,7 +3881,7 @@ test('agent presence shows connected, last check and never checked in, with dots
 
   let page = await browser.request(`/chats/${chatId}`);
   assert.match(page.text, /Muse's turn, not checked in yet\./);
-  assert.match(page.text, /class="presence-dot" data-presence-dot data-last-seen="" role="img" aria-label="Not checked in yet" title="Not checked in yet"/);
+  assert.match(page.text, /class="presence-dot is-never" data-presence-dot data-last-seen="" role="img" aria-label="Not checked in yet" title="Not checked in yet"/);
   assert.match(page.text, /data-busy-label="Handing over…"><span class="presence-dot[^"]*"[^>]*><\/span><span>Muse<\/span><\/button>/);
   assert.doesNotMatch(page.text, /class="presence-dot is-connected"/);
 

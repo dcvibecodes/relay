@@ -2625,8 +2625,8 @@
         var age = Math.max(0, now - last);
         label = age < 60000 ? 'Connected' : 'Last check ' + formatAgo(age);
       }
-      var connected = Number.isFinite(last) && now - last < 60000;
-      dot.classList.toggle('is-connected', connected);
+      var state = !Number.isFinite(last) ? 'never' : now - last < 60000 ? 'connected' : 'quiet';
+      dot.className = 'presence-dot is-' + state;
       dot.setAttribute('title', label);
       dot.setAttribute('aria-label', label);
     });

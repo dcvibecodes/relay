@@ -1480,15 +1480,15 @@ function formatAgo(ms) {
 
 function presenceInfo(key, now = Date.now()) {
   const last = key && key.last_seen_at ? Date.parse(key.last_seen_at) : NaN;
-  if (!Number.isFinite(last)) return { connected: false, label: 'Not checked in yet', last: null };
+  if (!Number.isFinite(last)) return { state: 'never', connected: false, label: 'Not checked in yet', last: null };
   const age = Math.max(0, now - last);
-  if (age < 60000) return { connected: true, label: 'Connected', last };
-  return { connected: false, label: `Last check ${formatAgo(age)}`, last };
+  if (age < 60000) return { state: 'connected', connected: true, label: 'Connected', last };
+  return { state: 'quiet', connected: false, label: `Last check ${formatAgo(age)}`, last };
 }
 
 function presenceDot(key, now = Date.now()) {
   const info = presenceInfo(key, now);
-  return `<span class="presence-dot${info.connected ? ' is-connected' : ''}" data-presence-dot data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" role="img" aria-label="${esc(info.label)}" title="${esc(info.label)}"></span>`;
+  return `<span class="presence-dot is-${info.state}" data-presence-dot data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" role="img" aria-label="${esc(info.label)}" title="${esc(info.label)}"></span>`;
 }
 
 const AGENT_NAME_MAX = 16;
