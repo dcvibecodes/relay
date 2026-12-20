@@ -407,10 +407,10 @@ svg {
 .agent-color-plum { --agent-color: #82648b; }
 .agent-color-violet { --agent-color: #716fa0; }
 .agent-color-graphite { --agent-color: #70747f; }
-.agent-color-orchestrator { --agent-color: #111111; }
-:root[data-theme="dark"] .agent-color-orchestrator { --agent-color: #f5f5f5; }
+.agent-color-owner { --agent-color: #111111; }
+:root[data-theme="dark"] .agent-color-owner { --agent-color: #f5f5f5; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .agent-color-orchestrator { --agent-color: #f5f5f5; }
+  :root:not([data-theme="light"]) .agent-color-owner { --agent-color: #f5f5f5; }
 }
 
 .msg {
@@ -982,23 +982,6 @@ svg {
 .key-color-field .field-hint {
   font-size: 12px;
   color: var(--text-3);
-}
-
-.key-color-field.is-muted {
-  opacity: 0.45;
-}
-
-.key-color-locked {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  color: var(--text-3);
-}
-
-.key-color-locked .agent-swatch-dot {
-  width: 18px;
-  height: 18px;
 }
 
 .key-color-form {

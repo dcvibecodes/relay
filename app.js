@@ -21,7 +21,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, nextKeyIdAfterRemoval, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, chatSettingsPane, keysPane, threadPane, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, AGENT_COLOR_KEYS, nextAgentColor, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, chatSettingsPane, keysPane, threadPane, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, AGENT_COLOR_KEYS, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
 const { esc } = require('./render');
 const {
   MAX_UPLOAD_BYTES,
@@ -1941,7 +1941,7 @@ function createApp(options = {}) {
     const name = String(req.body.name || '').trim().replace(/\s+/g, ' ');
     const canCreateChats = req.body && (req.body.can_create_chats === '1' || req.body.can_create_chats === 'on');
     const requestedColor = String((req.body && req.body.agent_color) || '').trim();
-    const agentColor = !canCreateChats && AGENT_COLOR_KEYS.has(requestedColor) ? requestedColor : null;
+    const agentColor = AGENT_COLOR_KEYS.has(requestedColor) ? requestedColor : null;
     if (!name || name.length > AGENT_NAME_MAX) {
       return res.send(
         appPage({
@@ -2023,10 +2023,6 @@ function createApp(options = {}) {
     if (key.revoked_at) return res.redirect('/keys?error=key_active');
     const enabled = req.body && (req.body.can_create_chats === '1' || req.body.can_create_chats === 'on');
     if (store.setKeyCanCreateChats(req.owner.id, keyId, enabled)) {
-      if (!enabled && !AGENT_COLOR_KEYS.has(String(key.agent_color || '').trim())) {
-        const color = nextAgentColor(store.listKeys(req.owner.id).filter((other) => other.id !== keyId && !other.can_create_chats));
-        store.setKeyAgentColor(req.owner.id, keyId, color);
-      }
       publish('keys', null, originOf(req), req.owner.id);
     }
     res.redirect(`/keys?notice=${enabled ? 'orchestrator_on' : 'orchestrator_off'}`);

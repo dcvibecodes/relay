@@ -1449,20 +1449,6 @@
         });
       });
     });
-    document.querySelectorAll('.key-form').forEach(function (form) {
-      var toggle = form.querySelector('input[name="can_create_chats"]');
-      var field = form.querySelector('.key-color-field');
-      if (!toggle || !field) return;
-      var sync = function () {
-        field.classList.toggle('is-muted', toggle.checked);
-        field.disabled = toggle.checked;
-      };
-      if (!toggle._relayKeyColorSync) {
-        toggle._relayKeyColorSync = true;
-        toggle.addEventListener('change', sync);
-      }
-      sync();
-    });
   }
 
   function setupChatOptions() {

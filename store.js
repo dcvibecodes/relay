@@ -212,7 +212,7 @@ function createStore(db) {
 
     listMessages: db.prepare(`
       SELECT m.id, m.owner_id, m.chat_id, m.author_kind, m.author_key_id, m.author_name, m.body, m.via, m.deleted_at, m.created_at,
-             k.agent_color AS author_color, k.can_create_chats AS author_can_create_chats
+             k.agent_color AS author_color
       FROM messages m
       LEFT JOIN api_keys k ON k.id = m.author_key_id AND k.owner_id = m.owner_id
       WHERE m.owner_id = ? AND m.chat_id = ?

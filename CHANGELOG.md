@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.11.1
+
+- **Permanent accent belongs to the human owner.** Corrected 2.11.0: your own messages (the logged-in account owner, the white/elevated bubble) now carry the permanent black accent in light mode and white in dark mode, while every AI agent key — including keys with Orchestrator access — uses its chosen muted palette color and rotates automatically if untouched. Removed the temporary orchestrator-agent accent lock and create-form color disabling; the Save color button remains hidden when JavaScript auto-save is active.
+
 ## 2.11.0
 
 - **Permanent orchestrator accent.** Keys with Orchestrator access now use a fixed black accent (white in dark mode) for their message rail and author name instead of rotating through the 10 palette colors, and they stay out of the automatic color rotation. The Keys row shows “Permanent orchestrator accent” instead of a color picker while Orchestrator access is on; turning it off gives the key the next free rotation color. Checking Orchestrator access in the create form disables and dims the color swatches, and the form hint explains the permanent accent.
