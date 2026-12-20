@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.14.0 — 20 December 2026
+
+- **Cleaner chat actions.** Hand over and Paste reply no longer sit as visible pills under the status row. They are tucked into one quiet `⋯` Chat actions menu on the right of the compact status row: turn-based chats list active agents under “Hand over to” plus Paste reply, revoked-holder chats keep Hand over only, and free chats show just Paste reply. Paste reply closes the menu and opens the existing paste panel; the menu opens upward, right-aligned, scrolls for long agent lists, and keeps open-menu live-refresh blocking. No menu appears when no action is available.
+- **Removed the total chat count beside Relay.** The sidebar title is just the Relay wordmark again; the message count in each chat's title is unchanged.
+
 ## 2.13.0 — 20 December 2026
 
 - **Compact agent status in the chat view.** The status row above the composer now uses the same short style as the sidebar strip instead of full sentences: coloured dot + `now` / `30m` / `2h` / `24h+`. Turn-based chats show the holder once as `● Muse's turn · 30m`; free chats show the first two participants in stable order as `● Muse now  ● Instinct 30m`, with `+N more` for additional checked-in participants and grey `24h+` chips. The full old sentences remain in `title` and `aria-label` for hover and screen readers. The 15-second presence tick updates text, dot colour and labels in place without reordering chips; revoked-holder, missing-key and closed-chat lines are unchanged.

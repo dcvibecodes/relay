@@ -498,12 +498,6 @@ svg {
   margin-bottom: 8px;
 }
 
-.move-line .paste-toggle {
-  height: 26px;
-  padding: 0 12px;
-  font-size: 12.5px;
-}
-
 .move {
   display: inline-flex;
   align-items: center;
@@ -885,13 +879,6 @@ svg {
 
 .menu-panel form {
   margin: 0;
-}
-
-.handover summary {
-  height: 26px;
-  padding: 0 12px;
-  font-size: 12.5px;
-  font-weight: 500;
 }
 
 /* ---------- keys ---------- */
@@ -6311,8 +6298,15 @@ body.chat-selection-mode .chat-list {
 .status-dot.is-connected { background: var(--ok); }
 .status-dot.is-quiet { background: #e8930c; }
 .status-dot.is-never { background: var(--text-3); opacity: 0.55; }
-.move-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.move-actions:empty { display: none; }
+.move-status-row { display: flex; align-items: center; gap: 8px; }
+.move-status-row > .move-status { flex: 1 1 auto; min-width: 0; }
+.chat-actions { flex: none; }
+.chat-actions-toggle { width: 30px; height: 30px; color: var(--text-3); }
+.chat-actions-toggle:hover,
+.chat-actions-toggle:focus-visible,
+.chat-actions[open] > .chat-actions-toggle { color: var(--text); background: var(--bg); }
+.chat-actions-panel { min-width: 200px; max-height: min(60dvh, 360px); overflow-y: auto; right: 0; left: auto; }
+.menu-label { padding: 6px 10px 4px; font-size: 11.5px; font-weight: 600; color: var(--text-3); }
 .field-hint { display: block; margin-top: 6px; font-size: 12px; color: var(--text-3); font-weight: 400; }
 
 .agent-strip-wrap { position: relative; flex: none; border-top: 1px solid var(--line-edge); }

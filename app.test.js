@@ -553,10 +553,18 @@ test('paste files a reply under the chosen key and advances the turn', async (t)
 
   const before = await browser.request(`/chats/${chatId}`);
   const moveIdx = before.text.indexOf('class="move-line"');
-  const handoverIdx = before.text.indexOf('class="menu handover"');
+  const statusRowIdx = before.text.indexOf('class="move-status-row"');
+  const actionsIdx = before.text.indexOf('class="menu chat-actions"');
+  const handoverIdx = before.text.indexOf('class="menu-label">Hand over to');
   const pasteToggleIdx = before.text.indexOf('data-action="toggle-paste"');
   const composerIdx = before.text.indexOf('<form class="composer-row"');
-  assert.ok(moveIdx !== -1 && handoverIdx > moveIdx && pasteToggleIdx > handoverIdx && pasteToggleIdx < composerIdx, 'Paste reply sits beside the turn line and Hand over, not in the composer');
+  assert.ok(
+    moveIdx !== -1 && statusRowIdx > moveIdx && actionsIdx > statusRowIdx && handoverIdx > actionsIdx && pasteToggleIdx > handoverIdx && pasteToggleIdx < composerIdx,
+    'Hand over and Paste reply sit inside the compact chat-actions menu on the status row, not in the composer',
+  );
+  const chatActions = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(before.text)[0];
+  assert.match(chatActions, /class="icon-btn chat-actions-toggle" aria-label="Chat actions" title="Chat actions"/);
+  assert.match(chatActions, /<div class="menu-panel menu-panel-up chat-actions-panel">/);
   const composerForm = /<form class="composer-row"[\s\S]*?<\/form>/.exec(before.text)[0];
   assert.doesNotMatch(composerForm, /toggle-paste/, 'composer row has no Paste reply button');
   const pasteFormBefore = /<form class="paste-form"[\s\S]*?<\/form>/.exec(before.text)[0];
@@ -1969,7 +1977,7 @@ test('with no active keys the thread hides paste but the owner can still post', 
   await browser.request(`/keys/${instinct.id}/revoke`, { method: 'POST', form: { csrf } });
   const thread = await browser.request(`/chats/${chatId}`);
   assert.match(thread.text, /At least two active keys are needed for turns/);
-  assert.doesNotMatch(thread.text, /Paste reply/);
+  assert.doesNotMatch(thread.text, /Paste reply|class="menu chat-actions"/);
 
   const posted = await browser.request(`/chats/${chatId}/messages`, {
     method: 'POST',
@@ -2117,10 +2125,12 @@ test('a second active key with the same name is refused and agent names stay cle
   assert.match(pasteForm, new RegExp(`class="agent-picker-option" role="option" data-agent-id="${instinct.id}" aria-selected="false" title="Instinct">[\\s\\S]*?<span>Instinct</span></button>`));
   assert.match(pasteForm, /class="agent-picker-value">Muse</);
   assert.doesNotMatch(thread.text, /relay_sk_/);
-  const handover = /<details class="menu handover">([\s\S]*?)<\/details>/.exec(thread.text)[1];
-  assert.match(handover, /<span>Muse<\/span><\/button>/);
-  assert.match(handover, /<span>Instinct<\/span><\/button>/);
-  assert.doesNotMatch(handover, /relay_sk_/);
+  const chatActions = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(thread.text)[1];
+  assert.match(chatActions, /class="menu-label">Hand over to<\/div>/);
+  assert.match(chatActions, /<span>Muse<\/span><\/button>/);
+  assert.match(chatActions, /<span>Instinct<\/span><\/button>/);
+  assert.match(chatActions, /data-action="toggle-paste"[\s\S]*?<span>Paste reply<\/span>/);
+  assert.doesNotMatch(chatActions, /relay_sk_/);
 });
 
 test('a chat whose holder was revoked says so and refuses every post until a hand over', async (t) => {
@@ -2140,6 +2150,10 @@ test('a chat whose holder was revoked says so and refuses every post until a han
   const thread = await browser.request(`/chats/${chatId}`);
   assert.match(thread.text, /The key that held the move was revoked/);
   assert.doesNotMatch(thread.text, /Survivor's turn/, 'no other key is presented as the holder');
+  const revokedActions = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(thread.text)[1];
+  assert.match(revokedActions, /class="menu-label">Hand over to<\/div>/);
+  assert.match(revokedActions, /<span>Survivor<\/span><\/button>/);
+  assert.doesNotMatch(revokedActions, /toggle-paste|Paste reply/, 'revoked-holder row keeps Hand over only');
 
   const refused = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
@@ -4722,7 +4736,10 @@ test('free mode accepts posts from any participant in any order, including twice
   const thread = await browser.request(`/chats/${chatId}`);
   assert.match(thread.text, /Muse has not checked in in the last 24 hours\./);
   assert.match(thread.text, /Instinct has not checked in in the last 24 hours\./);
-  assert.doesNotMatch(thread.text, /class="menu handover"/, 'no hand-over control in free mode');
+  assert.doesNotMatch(thread.text, /class="menu handover"|class="menu-label">Hand over to|action="\/chats\/\d+\/handover"/, 'no hand-over control in free mode');
+  const freeActions = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(thread.text)[1];
+  assert.match(freeActions, /data-action="toggle-paste"[\s\S]*?<span>Paste reply<\/span>/);
+  assert.doesNotMatch(freeActions, /menu-label|handover/);
 
   const post = (key, body, extra = {}) =>
     fetch(`${base}/api/chats/${chatId}/messages`, {
@@ -7782,12 +7799,41 @@ test('closed chats carry a Closed label in the list meta row', () => {
   assert.match(css, /\.send-btn\.is-busy \.send-icon \{[^}]*animation: send-busy-rise/);
 });
 
+test('sidebar title omits total chat count while thread header keeps message count', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Count check', who_starts: String(muse.id) },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const start = await browser.request('/start');
+  const sidebarHead = /<header class="pane-head sidebar-head">([\s\S]*?)<\/header>/.exec(start.text)[1];
+  assert.match(sidebarHead, /<h1 class="wordmark landing-brand">[\s\S]*?<\/span>Relay<\/h1>\s*<div class="head-actions">/, 'no total chat count between the Relay title and header actions');
+  assert.doesNotMatch(sidebarHead, /<span class="count">/);
+
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /<h2 class="pane-title">Count check<\/h2>\s*<span class="count">1<\/span>/, 'chat header keeps its message count');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.doesNotMatch(views, /Relay<\/h1>\s*\$\{countLabel\(chats\.length\)\}/);
+  assert.match(views, /\$\{typeof count === 'number' \? countLabel\(count\) : ''\}/);
+});
+
 test('agent status row, actions row and 16 character name cap', () => {
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   assert.match(views, /class="move-status"/);
-  assert.match(views, /class="move-actions"/);
+  assert.match(views, /class="move-status-row"/);
+  assert.match(views, /class="menu chat-actions"/);
+  assert.match(views, /function chatActionsMenu\(items\)/);
+  assert.match(views, /class="menu-label">Hand over to<\/div>/);
+  assert.match(views, /aria-label="Chat actions" title="Chat actions"/);
+  assert.match(views, /data-action="toggle-paste"/);
+  const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(relayJs, /var menu = button\.closest\('details\.menu'\);\s*if \(menu\) menu\.removeAttribute\('open'\);/);
   assert.match(views, /No agents have checked in in the last 24 hours\./);
   assert.match(views, /more \$\{rest === 1 \? 'has' : 'have'\} checked in in the last 24 hours/);
   assert.match(views, /const AGENT_NAME_MAX = 16;/);
@@ -7798,6 +7844,9 @@ test('agent status row, actions row and 16 character name cap', () => {
   assert.match(css, /\.status-dot\.is-connected/);
   assert.match(css, /\.status-dot\.is-quiet/);
   assert.match(css, /\.composer-closed \.move-line \{ flex-direction: row/);
+  assert.match(css, /\.move-status-row \{ display: flex; align-items: center; gap: 8px; \}/);
+  assert.match(css, /\.chat-actions-panel \{ min-width: 200px; max-height: min\(60dvh, 360px\); overflow-y: auto; right: 0; left: auto; \}/);
+  assert.doesNotMatch(css, /\.move-actions\b/);
 });
 
 

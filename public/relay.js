@@ -642,6 +642,8 @@
       if (button._relayPasteBound) return;
       button._relayPasteBound = true;
       button.addEventListener('click', function () {
+        var menu = button.closest('details.menu');
+        if (menu) menu.removeAttribute('open');
         setPasteOpen(button.getAttribute('aria-expanded') !== 'true');
       });
     });

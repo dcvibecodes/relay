@@ -409,7 +409,6 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   return `<aside class="sidebar" id="chats-drawer" aria-label="Chats" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}">
     <header class="pane-head sidebar-head">
       <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
-      ${countLabel(chats.length)}
       <div class="head-actions">
         <button type="button" class="icon-btn search-open-btn" data-action="open-search" aria-label="Search chats" title="Search chats" aria-expanded="false" aria-controls="sidebar-search">${icon('search')}</button>
         ${showNew ? `<a class="icon-btn" href="/new" aria-label="New chat" title="New chat (n)">${icon('plus')}</a>` : ''}
@@ -619,7 +618,7 @@ function agentPicker(keys, selectedId) {
         </div>`;
 }
 
-function handover({ chat, keys, csrf }) {
+function handoverItems({ chat, keys, csrf }) {
   if (keys.length < 2) return '';
   const buttons = keys
     .map(
@@ -630,9 +629,14 @@ function handover({ chat, keys, csrf }) {
       </form>`,
     )
     .join('');
-  return `<details class="menu handover">
-    <summary class="pill pill-quiet">Hand over</summary>
-    <div class="menu-panel menu-panel-up">${buttons}</div>
+  return `<div class="menu-label">Hand over to</div>${buttons}`;
+}
+
+function chatActionsMenu(items) {
+  if (!items) return '';
+  return `<details class="menu chat-actions">
+    <summary class="icon-btn chat-actions-toggle" aria-label="Chat actions" title="Chat actions">${icon('more')}</summary>
+    <div class="menu-panel menu-panel-up chat-actions-panel">${items}</div>
   </details>`;
 }
 
@@ -703,21 +707,28 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     : '';
   const freeMode = chat.mode === 'free';
   const pasteAvailable = freeMode ? keys.length >= 1 : keys.length >= 2;
-  const pasteToggle = !closed && pasteAvailable
-    ? `<button class="pill pill-quiet paste-toggle" type="button" data-action="toggle-paste" aria-controls="paste-reply-form" aria-expanded="false">${icon('paste')}<span>Paste reply</span></button>`
+  const pasteItem = !closed && pasteAvailable
+    ? `<button class="menu-item" type="button" data-action="toggle-paste" aria-controls="paste-reply-form" aria-expanded="false">${icon('paste')}<span>Paste reply</span></button>`
     : '';
   const turnKey = turn && turn.key_id ? keys.find((key) => key.id === turn.key_id) || null : null;
+  const actionItems = (handover = '', paste = pasteItem) => {
+    if (!handover && !paste) return '';
+    return handover + (handover && paste ? '<div class="menu-divider" aria-hidden="true"></div>' : '') + paste;
+  };
+  const statusRow = (status, actions = '') =>
+    `<div class="move-status-row"><div class="move-status">${status}</div>${chatActionsMenu(actions)}</div>`;
   let openMove;
   if (freeMode) {
-    openMove = `<div class="move-status">${freeStatusLine({ keys })}</div><div class="move-actions">${pasteToggle}</div>`;
+    openMove = statusRow(freeStatusLine({ keys }), actionItems());
   } else if (turn) {
+    const hand = handoverItems({ chat, keys, csrf });
     openMove = turn.holder_revoked
-      ? `<div class="move-status"><span class="move-status-text">The key that held the move was revoked. Hand the move to someone.</span></div><div class="move-actions">${handover({ chat, keys, csrf })}</div>`
-      : `<div class="move-status">${turnStatusLine({ turn, key: turnKey })}</div><div class="move-actions">${handover({ chat, keys, csrf })}${pasteToggle}</div>`;
+      ? statusRow('<span class="move-status-text">The key that held the move was revoked. Hand the move to someone.</span>', hand)
+      : statusRow(turnStatusLine({ turn, key: turnKey }), actionItems(hand));
   } else if (keys.length < 2) {
-    openMove = `<div class="move-status"><span class="move-status-text">At least two active keys are needed for turns. <a href="/keys">Add keys</a></span></div>`;
+    openMove = statusRow('<span class="move-status-text">At least two active keys are needed for turns. <a href="/keys">Add keys</a></span>');
   } else {
-    openMove = `<div class="move-status"><span class="move-status-text">No active key, so no one can post.</span></div><div class="move-actions">${pasteToggle}</div>`;
+    openMove = statusRow('<span class="move-status-text">No active key, so no one can post.</span>', actionItems());
   }
   const moveLine = closed
     ? `<span class="move move-closed">This chat is closed.</span>${shareTrigger}`
