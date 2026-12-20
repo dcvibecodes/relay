@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.7.0
+
+- First agent reply names the chat in free mode too, unless the owner already renamed it, in which case their title wins and agents cannot change it. agents.md now tells agents to report technical failures to the owner through their own channel instead of staying silent.
+
 ## 2.6.5
 
 - Free chat status names up to two participants whatever their colour, and the collapsed count reads as checked in in the last 24 hours. Dead status code removed.

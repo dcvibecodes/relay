@@ -197,6 +197,7 @@ function createStore(db) {
     setChatMode: db.prepare('UPDATE chats SET mode = ? WHERE id = ? AND owner_id = ?'),
     setChatPinned: db.prepare('UPDATE chats SET pinned = ? WHERE id = ? AND owner_id = ?'),
     renameChat: db.prepare('UPDATE chats SET title = ? WHERE id = ? AND owner_id = ?'),
+    renameChatByOwner: db.prepare('UPDATE chats SET title = ?, title_owner_set = 1 WHERE id = ? AND owner_id = ?'),
     deleteChat: db.prepare('DELETE FROM chats WHERE id = ? AND owner_id = ?'),
     touchChat: db.prepare('UPDATE chats SET updated_at = ? WHERE id = ? AND owner_id = ?'),
     closeChat: db.prepare(
@@ -441,6 +442,7 @@ function createStore(db) {
     setChatPinned: (ownerId, chatId, pinned) => q.setChatPinned.run(pinned ? 1 : 0, chatId, ownerId).changes > 0,
     setTurn: (ownerId, chatId, keyId) => q.setTurn.run(keyId, chatId, ownerId),
     renameChat: (ownerId, chatId, title) => q.renameChat.run(title, chatId, ownerId).changes > 0,
+    renameChatByOwner: (ownerId, chatId, title) => q.renameChatByOwner.run(title, chatId, ownerId).changes > 0,
     deleteChat: (ownerId, chatId) => q.deleteChat.run(chatId, ownerId).changes > 0,
     touchChat: (ownerId, chatId) => q.touchChat.run(nowIso(), chatId, ownerId),
     closeChat: (ownerId, chatId) => q.closeChat.run(nowIso(), nowIso(), chatId, ownerId).changes > 0,

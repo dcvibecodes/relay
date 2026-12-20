@@ -1065,7 +1065,7 @@ test('the same agents and key can run several open chats, and each starter messa
   };
   await post(firstId, { title: 'First answer', body: 'Muse answers the first chat.' });
   await post(secondId, { title: 'Second answer', body: 'Muse answers the second chat.' });
-  await post(freeId, { body: 'Muse checks the standing chat.' });
+  await post(freeId, { title: 'Standing coordination question', body: 'Muse checks the standing chat.' });
 
   const firstThread = await (await fetch(`${base}/api/chats/${firstId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
   const secondThread = await (await fetch(`${base}/api/chats/${secondId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
@@ -2300,22 +2300,14 @@ test('the first agent reply names the chat; the owner can rename; later agents c
   assert.match(start.text, /data-rename-trigger/);
   assert.match(start.text, /data-delete-trigger/);
 
-  // First responder may still refine via PATCH; invalid titles are refused.
+  // Owner renamed, so agents can no longer change the title via PATCH.
   const apiRenamed = await fetch(`${base}/api/chats/${chatId}`, {
     method: 'PATCH',
     headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
     body: JSON.stringify({ title: 'Agent refined header' }),
   });
-  assert.equal(apiRenamed.status, 200);
-  assert.equal((await apiRenamed.json()).chat.title, 'Agent refined header');
-
-  const bad = await fetch(`${base}/api/chats/${chatId}`, {
-    method: 'PATCH',
-    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ title: '   ' }),
-  });
-  assert.equal(bad.status, 400);
-  assert.equal((await bad.json()).error, 'invalid_title');
+  assert.equal(apiRenamed.status, 403);
+  assert.equal((await apiRenamed.json()).error, 'title_owner_set');
 
   // Second agent reply does not need or change the title.
   const second = await fetch(`${base}/api/chats/${chatId}/messages`, {
@@ -2326,7 +2318,7 @@ test('the first agent reply names the chat; the owner can rename; later agents c
   assert.equal(second.status, 201);
   const secondBody = await second.json();
   assert.equal(secondBody.renamed, false);
-  assert.equal(secondBody.chat.title, 'Agent refined header');
+  assert.equal(secondBody.chat.title, 'Release checklist');
 
   const briefing = await browser.request('/agents.md');
   assert.match(briefing.text, /title_required/);
@@ -4205,7 +4197,7 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
   const freeReply = await fetch(`${base}/api/chats/${freeChatId}/messages`, {
     method: 'POST',
     headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ body: 'Free mode reply.' }),
+    body: JSON.stringify({ title: 'Free mode reply', body: 'Free mode reply.' }),
   });
   assert.equal(freeReply.status, 201);
   const freePush = await waitForPush(3);
@@ -4610,11 +4602,13 @@ test('free mode accepts posts from any participant in any order, including twice
       headers: { authorization: `Bearer ${key.key}`, 'content-type': 'application/json' },
       body: JSON.stringify({ ...extra, body }),
     });
-  const one = await post(muse, 'Muse first without a title.');
+  const noTitle = await post(muse, 'Muse first without a title.');
+  assert.equal(noTitle.status, 400, 'free mode first reply also requires a title');
+  const one = await post(muse, 'Muse first.', { title: 'Free room' });
   assert.equal(one.status, 201);
   const oneBody = await one.json();
-  assert.equal(oneBody.renamed, false);
-  assert.equal(oneBody.chat.title, 'Free room', 'free mode keeps the owner topic title when the agent omits title');
+  assert.equal(oneBody.renamed, true);
+  assert.equal(oneBody.chat.title, 'Free room');
   assert.equal(oneBody.next_turn, null);
   const two = await post(muse, 'Muse twice in a row.');
   assert.equal(two.status, 201);
@@ -4642,7 +4636,7 @@ test('free mode accepts posts from any participant in any order, including twice
     assert.equal(entry.current_turn, null);
   }
 
-  // In free mode the first agent reply may optionally set the title.
+  // In free mode the first agent reply sets the title, unless the owner renamed first.
   const titledChat = await browser.request('/chats', {
     method: 'POST',
     form: {
@@ -4746,7 +4740,7 @@ test('chat settings add and remove participants, enforce two on turn-based, and 
       headers: { authorization: `Bearer ${key.key}`, 'content-type': 'application/json' },
       body: JSON.stringify({ body }),
     });
-  const instinctPost = await freePost(instinct, 'Instinct posts first in free mode.');
+  const instinctPost = await fetch(`${base}/api/chats/${chatId}/messages`, { method: 'POST', headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Settings room', body: 'Instinct posts first in free mode.' }) });
   assert.equal(instinctPost.status, 201);
   const codingPost = await freePost(coding, 'Coding Agent posts next.');
   assert.equal(codingPost.status, 201);
@@ -5479,7 +5473,7 @@ test('orchestrator agent opens turn-based and free chats with chosen participant
   const freeReply = await fetch(`${base}/api/chats/${freeBody.chat.id}/messages`, {
     method: 'POST',
     headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ body: 'Free reply without a title.' }),
+    body: JSON.stringify({ title: 'Standing sync room', body: 'Free reply with a title.' }),
   });
   assert.equal(freeReply.status, 201);
   const freeAfter = await (await fetch(`${base}/api/chats/${freeBody.chat.id}`, { headers: { authorization: `Bearer ${instinct.key}` } })).json();
@@ -5626,7 +5620,7 @@ test('turn-based chats need two selected participants while free chats allow one
   const freePost = await fetch(`${base}/api/chats/${freeId}/messages`, {
     method: 'POST',
     headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ body: 'A one-participant free chat works.' }),
+    body: JSON.stringify({ title: 'Solo free chat', body: 'A one-participant free chat works.' }),
   });
   assert.equal(freePost.status, 201);
   const instinctFree = await fetch(`${base}/api/chats/${freeId}`, { headers: { authorization: `Bearer ${instinct.key}` } });

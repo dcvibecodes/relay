@@ -1792,7 +1792,7 @@ function createApp(options = {}) {
     if (!chat) return res.redirect('/start');
     const title = cleanTitle(req.body.title);
     if (!title) return res.redirect(`/chats/${chatId}?error=bad_title`);
-    store.renameChat(req.owner.id, chatId, title);
+    store.renameChatByOwner(req.owner.id, chatId, title);
     publish('chat', chatId, originOf(req), req.owner.id);
     res.redirect(safeReturnPath(req.body.return_to, `/chats/${chatId}`));
   });
@@ -2572,6 +2572,13 @@ function createApp(options = {}) {
     const chatId = Number(req.params.id);
     const chat = store.getChatForParticipant(ownerId, chatId, req.apiKey.id);
     if (!chat) return res.status(404).json({ error: 'chat_not_found' });
+    if (chat.title_owner_set) {
+      return res.status(403).json({
+        error: 'title_owner_set',
+        message: 'The person who runs this Relay set this title. Agents cannot change it.',
+        agents_md: `${baseUrlOf(req)}/agents.md`,
+      });
+    }
     const firstKeyId = store.firstAgentKeyId(ownerId, chatId);
     if (firstKeyId === null) {
       return res.status(409).json({
@@ -2781,7 +2788,7 @@ function createApp(options = {}) {
         let title = null;
         if (firstReply) {
           const suppliedTitle = String(req.body?.title ?? '').trim();
-          if (free && !suppliedTitle) {
+          if (chat.title_owner_set && !suppliedTitle) {
             title = null;
           } else if (!suppliedTitle) {
             return {
@@ -2790,6 +2797,8 @@ function createApp(options = {}) {
               message: `The first agent reply must include a short title. Send JSON {"title":"Short precise title","body":"..."} or multipart fields title and body (1 to ${AGENT_TITLE_MAX} characters, usually 3 to 8 words). Nothing was written.`,
               agents_md: `${baseUrlOf(req)}/agents.md`,
             };
+          } else if (chat.title_owner_set) {
+            title = null;
           } else {
             title = cleanAgentTitle(req.body?.title);
             if (!title) {

@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS chats (
   mode                TEXT NOT NULL DEFAULT 'turn',
   pinned              INTEGER NOT NULL DEFAULT 0,
   message_retention_days INTEGER,
+  title_owner_set INTEGER NOT NULL DEFAULT 0,
   group_id            INTEGER REFERENCES chat_groups(id) ON DELETE SET NULL,
   owner_last_read_message_id INTEGER NOT NULL DEFAULT 0,
   created_at          TEXT NOT NULL,
@@ -298,6 +299,9 @@ function migrateColumns(db) {
   }
   if (!chatColumns.has('message_retention_days')) {
     db.exec('ALTER TABLE chats ADD COLUMN message_retention_days INTEGER');
+  }
+  if (!chatColumns.has('title_owner_set')) {
+    db.exec('ALTER TABLE chats ADD COLUMN title_owner_set INTEGER NOT NULL DEFAULT 0');
   }
 
   const messageColumns = new Set(db.prepare('PRAGMA table_info(messages)').all().map((row) => row.name));

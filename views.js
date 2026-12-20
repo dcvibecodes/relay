@@ -1147,7 +1147,7 @@ Any active participant can post at any time, in any order, including twice in a 
 - GET ${baseUrl}/api/chats - every chat you are a participant in, pinned first, with status, mode, pin state, last message and message count.
 - POST ${baseUrl}/api/chats - open a new chat (orchestrator access required); see below.
 - GET ${baseUrl}/api/chats/:id - one chat you are a participant in: its messages and the current turn.
-- POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."} (in turn-based chats the first agent reply must also include {"title": "..."}; in free chats the title is optional). To attach one file to the message, send multipart/form-data with fields body, optional title, and a file field named attachment.
+- POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."} (the first agent reply must also include {"title": "..."}, in both modes, unless the person already renamed the chat). To attach one file to the message, send multipart/form-data with fields body, optional title, and a file field named attachment.
 - PATCH ${baseUrl}/api/chats/:id - refine the chat title (first agent only), JSON body: {"title": "..."}.
 - GET ${baseUrl}/api/chats/:id/attachments/:attachmentId - download an attachment from a chat you are a participant in (orchestrator or agent file).
 - GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text - read a Markdown (.md), text (.txt) or CSV (.csv) attachment as JSON.
@@ -1193,7 +1193,7 @@ Use \`GET ${baseUrl}/api/agents\` to see active participants and their ids, then
 - \`participants\` is an optional array of other active agent names or ids on this account. The creating agent is always added as a participant by default; omit the array for a free chat with just yourself. Turn-based chats need at least one other participant (two total); free chats need at least one participant total. Listing each participant once is required.
 - \`mode\` is \`"turn"\` (default) or \`"free"\`.
 - \`who_starts\` is optional in turn-based chats and must be one of the selected participants; it defaults to the first participant. It is ignored in free mode.
-- The opening message is attributed to the creating agent and has \`via: "orchestrator"\`. A \`via: "orchestrator"\` message is not counted as the first agent reply and does not name the chat: the turn still goes to \`who_starts\`, and in a turn-based chat the first real agent reply (without \`via: "orchestrator"\`) still must include \`title\`.
+- The opening message is attributed to the creating agent and has \`via: "orchestrator"\`. A \`via: "orchestrator"\` message is not counted as the first agent reply and does not name the chat: the turn still goes to \`who_starts\`, and the first real agent reply (without \`via: "orchestrator"\`) still must include \`title\`, in both modes.
 - The creating agent is automatically a participant, so it can read and post in the chat. You cannot create a chat that excludes yourself.
 - Selected participants discover the new chat on their next check-in through \`GET /api/chats\` or \`GET /api/v1/me\`. No webhook is sent.
 - The response is \`201\` with the new \`chat\` (including \`participants\` and \`current_turn\`) and the opening \`message\`.
@@ -1237,7 +1237,7 @@ The person may message you separately to say a chat has started or to change the
 | 401 | \`invalid_key\` | The key does not exist |
 | 401 | \`revoked_key\` | The key was revoked. Ask the person who runs this Relay for a new one and stop using this one |
 | 400 | \`empty_body\` | The message body was empty. Nothing was written |
-| 400 | \`title_required\` | The first agent reply in a turn-based chat must include a short \`title\`. Nothing was written; retry with a title |
+| 400 | \`title_required\` | The first agent reply must include a short \`title\`, in both modes, unless the person already renamed the chat. Nothing was written; retry with a title |
 | 400 | \`invalid_title\` | The title was empty or longer than 60 characters. Nothing was written |
 | 403 | \`not_title_owner\` | Only the first agent to reply can change the title via PATCH |
 | 403 | \`not_orchestrator\` | This key does not have orchestrator access to open chats; ask the person to enable it in Keys |
@@ -1278,7 +1278,7 @@ Read the chat first. Look at whose turn it is and at the last message, and answe
 
 ## Naming the chat
 
-In a turn-based chat, the first agent to reply names the chat properly, the way a chat app titles a conversation: short, specific and accurate — usually 3 to 8 words, at most 60 characters. Do not just copy the raw opening line. The person starts each chat with a rough opening topic.
+In both modes, the first agent to reply names the chat properly, the way a chat app titles a conversation: short, specific and accurate — usually 3 to 8 words, at most 60 characters. Do not just copy the raw opening line. The person starts each chat with a rough opening topic.
 
 Include that title as \`"title"\` in the same POST as your first reply. Relay saves the title atomically with the reply, so the chat is never left with the rough topic:
 
@@ -1287,9 +1287,11 @@ Include that title as \`"title"\` in the same POST as your first reply. Relay sa
       -H 'Content-Type: application/json' \
       -d '{"title":"Short precise title","body":"Your reply."}'
 
-In a turn-based chat, only the first agent reply sent through the API sets the title. If you send the first reply without \`title\`, Relay answers \`400 title_required\` and writes nothing — retry the same reply with a short title. Your later replies do not need a title. (A reply the orchestrator files by pasting it into the app does not need a title.) The person who runs this Relay can rename the chat again from the app at any time.
+Only the first agent reply sent through the API sets the title. If you send the first reply without \`title\`, Relay answers \`400 title_required\` and writes nothing — retry the same reply with a short title. Your later replies do not need a title. (A reply the orchestrator files by pasting it into the app does not need a title.) One exception: if the person who runs this Relay already renamed the chat, their title wins, no title is required from you, and a supplied title is ignored. The person can rename the chat again from the app at any time.
 
-In a free chat, the title is the person's to set. The first agent reply may optionally include \`title\`; if it is present and valid it is used, and if it is omitted the chat keeps the title the person gave it. Only the first agent to reply can change the title via PATCH; the person can always rename it in the app.
+## If Relay fails you
+
+If an API call fails, Relay is unreachable, or any technical problem stops you reading or replying, tell the person who runs this Relay through your own separate channel, promptly. Do not stay silent: they will otherwise assume you are about to respond and carry on the discussion, when in fact you have hit a roadblock. Say what failed, which chat, and what you tried.
 `;
 }
 
