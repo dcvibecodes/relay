@@ -1344,11 +1344,27 @@ function createApp(options = {}) {
     const messageId = Number(req.params.messageId);
     const chat = store.getChat(req.owner.id, chatId);
     if (!chat) return res.redirect('/start');
+    const message = store.getMessageForOwner(req.owner.id, chatId, messageId);
+    if (!message) return res.redirect(`/chats/${chatId}?error=message_not_found`);
+    if (message.author_kind === 'agent' && message.deleted_at) return res.redirect(`/chats/${chatId}`);
     const files = store
       .listMessageAttachments(req.owner.id, chatId, messageId)
       .map((attachment) => attachment.stored_name);
-    const deleted = store.deleteOwnerMessage(req.owner.id, chatId, messageId);
-    if (!deleted) return res.redirect(`/chats/${chatId}?error=message_not_found`);
+    let changed = false;
+    if (message.author_kind === 'owner') {
+      changed = store.deleteOwnerMessage(req.owner.id, chatId, messageId);
+    } else if (message.author_kind === 'agent') {
+      const tombstone = `${message.author_name}'s message has been deleted by ${req.owner.display_name}.`;
+      changed = store.tx(() => {
+        const updated = store.softDeleteAgentMessage(req.owner.id, chatId, messageId, tombstone);
+        if (!updated) return false;
+        for (const attachment of store.listMessageAttachments(req.owner.id, chatId, messageId)) {
+          store.deleteAttachment(req.owner.id, chatId, attachment.id);
+        }
+        return true;
+      })();
+    }
+    if (!changed) return res.redirect(`/chats/${chatId}?error=message_not_found`);
     removeAttachmentFiles(files);
     publish('chat', chatId, originOf(req), req.owner.id);
     res.redirect(`/chats/${chatId}`);
@@ -2091,6 +2107,8 @@ function createApp(options = {}) {
         body: message.body,
         via: message.via,
         at: message.created_at,
+        deleted: Boolean(message.deleted_at),
+        deleted_at: message.deleted_at || null,
         attachments: (message.attachments || []).map((attachment) => apiAttachment(attachment, chat.id, base)),
       })),
     });

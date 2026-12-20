@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS messages (
   body          TEXT NOT NULL,
   via           TEXT NOT NULL,
   client_token  TEXT,
+  deleted_at    TEXT,
   created_at    TEXT NOT NULL
 );
 
@@ -268,6 +269,9 @@ function migrateColumns(db) {
   const messageColumns = new Set(db.prepare('PRAGMA table_info(messages)').all().map((row) => row.name));
   if (!messageColumns.has('client_token')) {
     db.exec('ALTER TABLE messages ADD COLUMN client_token TEXT');
+  }
+  if (!messageColumns.has('deleted_at')) {
+    db.exec('ALTER TABLE messages ADD COLUMN deleted_at TEXT');
   }
   if (!chatColumns.has('owner_last_read_message_id')) {
     db.exec('ALTER TABLE chats ADD COLUMN owner_last_read_message_id INTEGER NOT NULL DEFAULT 0');

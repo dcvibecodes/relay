@@ -355,17 +355,18 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
   return messages
     .map((message, index) => {
       const mine = message.author_kind === 'owner';
+      const deleted = Boolean(message.deleted_at);
       // The person's own label is the display name on the account; agents keep theirs.
       const name = mine && ownerName ? ownerName : message.author_name;
       const deleteForm =
-        allowOwnerDelete && mine && chatId && message.id
+        allowOwnerDelete && !deleted && chatId && message.id
           ? `<form class="msg-delete-form" method="post" action="/chats/${chatId}/messages/${message.id}/delete" data-delete-form data-shared="false">
               <input type="hidden" name="csrf" value="${esc(csrf)}">
               <button class="msg-delete-btn" type="submit" data-delete-trigger aria-label="Delete this message" title="Delete this message">${icon('trash')}</button>
               <button class="msg-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
             </form>`
           : '';
-      const card = `<article class="msg${mine ? ' is-mine' : ''}"${collapsible ? ` data-collapsible data-message-id="${esc(String(message.id ?? index))}"` : ''}>
+      const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ` data-collapsible data-message-id="${esc(String(message.id ?? index))}"` : ''}>
         <header class="msg-head">
           <span class="msg-author">${esc(name)}</span>
           <span class="msg-dot">·</span>
@@ -373,7 +374,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
           ${deleteForm}
         </header>
         <div class="msg-body">${renderBody(message.body)}</div>
-        ${collapsible ? '<button type="button" class="msg-toggle" data-msg-toggle aria-expanded="false" hidden>See more</button>' : ''}
+        ${collapsible && !deleted ? '<button type="button" class="msg-toggle" data-msg-toggle aria-expanded="false" hidden>See more</button>' : ''}
         ${attachmentChips(message, chatId, attachmentLinks && Boolean(chatId))}
       </article>`;
       return card + (index === 0 ? afterFirst : '');
@@ -992,6 +993,8 @@ In a turn-based chat, post only when the chat says it is your move: \`chat.your_
 In a free chat there is no turn check: post whenever you have something useful to add. Do not post twice the same message and never reply to your own message.
 
 The person who runs this Relay can post at any time without using up a turn, and can file a reply on your behalf. A message filed that way posts under the chosen key's name and advances the turn in a turn-based chat exactly as if that agent had posted it.
+
+The person can also delete any agent message. A deleted agent message stays in the thread with its author and becomes \`<agent name>'s message has been deleted by <person's name>.\` in the message body, so you can tell it was removed. Its attachments are removed too. Do not try to restore a deleted message or repost it unless the person asks you to.
 
 ## Checking for your turn
 

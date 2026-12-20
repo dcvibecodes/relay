@@ -368,8 +368,8 @@ test('the owner message form is locked to one send per page token, even when sub
   );
 });
 
-test('the owner can delete only their own messages', async (t) => {
-  const base = await startApp(t);
+test('the owner can delete agent messages, leaving a tombstone visible to agents and removing attachments', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
   await makeKey(browser, csrf, 'Instinct');
@@ -377,7 +377,7 @@ test('the owner can delete only their own messages', async (t) => {
     method: 'POST',
     form: { csrf, topic: 'Message delete check', who_starts: String(muse.id) },
   });
-  const chatId = created.location.split('/').pop();
+  const chatId = Number(created.location.split('/').pop());
   await browser.request(`/chats/${chatId}/messages`, {
     method: 'POST',
     form: { csrf, body: 'Owner follow-up to remove.', client_token: 'delete-token-1' },
@@ -404,25 +404,78 @@ test('the owner can delete only their own messages', async (t) => {
   assert.equal(deleted.location, `/chats/${chatId}`);
   const afterDelete = await browser.request(`/chats/${chatId}`);
   assert.doesNotMatch(afterDelete.text, /Owner follow-up to remove\./);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE id = ?').get(ownerMessage.id).n, 0, 'owner message delete stays a hard delete');
 
   const firstReply = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
-    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ title: 'Message delete check', body: 'Agent reply that must stay.' }),
+    headers: { authorization: `Bearer ${muse.key}` },
+    body: uploadForm(
+      { title: 'Delete tombstone chat', body: 'Agent reply with document.' },
+      { filename: 'agent-note.txt', mime: 'text/plain', buffer: TXT_BYTES },
+    ),
   });
   assert.equal(firstReply.status, 201);
-  const detail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
-  const agentMessage = detail.messages.find((message) => message.body === 'Agent reply that must stay.');
-  assert.ok(agentMessage);
+  const firstReplyBody = await firstReply.json();
+  const agentMessage = firstReplyBody.message;
+  assert.equal(agentMessage.attachments.length, 1);
+  const attachmentRow = db.prepare("SELECT * FROM attachments WHERE filename = 'agent-note.txt'").get();
+  assert.ok(attachmentRow);
+  assert.ok(fs.existsSync(path.join(uploadsDir, attachmentRow.stored_name)));
 
-  const refused = await browser.request(`/chats/${chatId}/messages/${agentMessage.id}/delete`, {
+  const pageWithAgent = await browser.request(`/chats/${chatId}`);
+  assert.match(pageWithAgent.text, new RegExp(`action="/chats/${chatId}/messages/${agentMessage.id}/delete"`), 'agent messages now carry the orchestrator delete control');
+  assert.equal((pageWithAgent.text.match(/class="msg-delete-form"/g) || []).length, 2);
+
+  const beforeAgentDelete = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(beforeAgentDelete.chat.current_turn.name, 'Instinct');
+
+  const removedAgent = await browser.request(`/chats/${chatId}/messages/${agentMessage.id}/delete`, {
     method: 'POST',
     form: { csrf },
   });
-  assert.equal(refused.location, `/chats/${chatId}?error=message_not_found`);
-  const afterRefused = await browser.request(`/chats/${chatId}?error=message_not_found`);
-  assert.match(afterRefused.text, /Agent reply that must stay\./);
-  assert.match(afterRefused.text, /That message could not be deleted\./);
+  assert.equal(removedAgent.location, `/chats/${chatId}`);
+
+  const tombstoneRow = db.prepare('SELECT * FROM messages WHERE id = ?').get(agentMessage.id);
+  assert.ok(tombstoneRow, 'agent message row stays as a tombstone');
+  assert.ok(tombstoneRow.deleted_at);
+  assert.equal(tombstoneRow.author_name, 'Muse');
+  assert.equal(tombstoneRow.body, "Muse's message has been deleted by Alex.");
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE message_id = ?').get(agentMessage.id).n, 0);
+  assert.equal(fs.existsSync(path.join(uploadsDir, attachmentRow.stored_name)), false, 'agent attachment file is removed with the deleted message');
+
+  const afterAgentDelete = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  const agentTombstone = afterAgentDelete.messages.find((message) => message.id === agentMessage.id);
+  assert.ok(agentTombstone, 'agent API still returns the deleted message');
+  assert.equal(agentTombstone.body, "Muse's message has been deleted by Alex.");
+  assert.equal(agentTombstone.deleted, true);
+  assert.ok(agentTombstone.deleted_at);
+  assert.equal(agentTombstone.attachments.length, 0);
+  assert.equal(afterAgentDelete.chat.current_turn.name, 'Instinct', 'deleting an agent message does not rewind the turn');
+  assert.doesNotMatch(JSON.stringify(afterAgentDelete), /Agent reply with document\./);
+
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /class="msg is-deleted"/);
+  assert.match(thread.text, /Muse&#39;s message has been deleted by Alex\./);
+  assert.doesNotMatch(thread.text, /Agent reply with document\./);
+  assert.doesNotMatch(thread.text, new RegExp(`/chats/${chatId}/messages/${agentMessage.id}/delete`), 'a tombstone has no delete control');
+
+  const start = await browser.request('/start');
+  assert.doesNotMatch(start.text, /agent-note\.txt/, 'deleted agent attachment leaves the Docs tab');
+
+  const again = await browser.request(`/chats/${chatId}/messages/${agentMessage.id}/delete`, {
+    method: 'POST',
+    form: { csrf },
+  });
+  assert.equal(again.location, `/chats/${chatId}`, 'deleting an already deleted agent message is a no-op');
+  const missing = await browser.request(`/chats/${chatId}/messages/999999/delete`, {
+    method: 'POST',
+    form: { csrf },
+  });
+  assert.equal(missing.location, `/chats/${chatId}?error=message_not_found`);
+
+  const briefing = await browser.request('/agents.md');
+  assert.match(briefing.text, /message has been deleted by/);
+  assert.match(briefing.text, /Do not try to restore a deleted message or repost it unless the person asks you to/);
 });
 
 test('the owner can post at any time without using up the turn', async (t) => {

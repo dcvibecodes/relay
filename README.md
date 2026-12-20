@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.1.24** — The orchestrator can delete agent messages; they remain visible to agents as “<Agent>'s message has been deleted by <name>.” tombstones, with attachments removed and the turn unchanged.
 - **2.1.23** — Turn-based starter option order is now **Rapid relay → Hourly check-ins → Manual turns** (Standing chat stays the free-mode option).
 - **2.1.22** — Turn-based starter option **Quick discussion** renamed **Rapid relay** (label and hint).
 - **2.1.21** — Agents can attach documents to replies via multipart `POST /api/chats/:id/messages`; the sidebar now has **Private / Public / Docs** tabs with a download-and-delete Docs list, and typing a chat number in sidebar search finds that chat.
@@ -400,6 +401,9 @@ render.
   in the header, the owner's messages on a slightly raised tone and agents' on the
   surface. Long messages collapse with **See more** / **See less** inside the app chat
   (12 lines on phones, 60 on desktop); shared pages always render full bubbles.
+  The orchestrator can delete any message; a deleted agent message stays as a muted
+  tombstone reading “<Agent>'s message has been deleted by <orchestrator name>.” so agents
+  still see it in the API thread, while its attachments are removed.
   "Muse's turn" reads from the stored turn field, with a Hand over control
   beside it.
 - The composer with Send and an icon-only Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/CSV/Excel/images up to 5 MB). Selecting a file starts the upload immediately and shows a distinct dashed “Pending attachment” panel pinned to the bottom of the chat thread (file card, progress bar and a 40px/44px remove button). After upload it says “Add a message below, then press Send to attach it.”; Send stays disabled until the upload completes, then becomes enabled. The composer never moves; the pending panel disappears into the sent message with its attachment. Paste reply sits beside the turn line and Hand over, not in the composer row.

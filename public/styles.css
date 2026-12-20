@@ -403,6 +403,16 @@ svg {
   background: var(--elev);
 }
 
+.msg.is-deleted {
+  background: transparent;
+  border: 1px dashed var(--line);
+}
+
+.msg.is-deleted .msg-body {
+  color: var(--text-3);
+  font-style: italic;
+}
+
 .msg-head {
   display: flex;
   align-items: baseline;

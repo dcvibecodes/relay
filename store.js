@@ -167,7 +167,7 @@ function createStore(db) {
     ),
 
     listMessages: db.prepare(
-      'SELECT id, owner_id, chat_id, author_kind, author_key_id, author_name, body, via, created_at FROM messages WHERE owner_id = ? AND chat_id = ? ORDER BY id ASC',
+      'SELECT id, owner_id, chat_id, author_kind, author_key_id, author_name, body, via, deleted_at, created_at FROM messages WHERE owner_id = ? AND chat_id = ? ORDER BY id ASC',
     ),
     hasAgentMessage: db.prepare(
       "SELECT 1 AS found FROM messages WHERE owner_id = ? AND chat_id = ? AND author_kind = 'agent' LIMIT 1",
@@ -180,11 +180,15 @@ function createStore(db) {
       'INSERT INTO messages (owner_id, chat_id, author_kind, author_key_id, author_name, body, via, client_token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     ),
     getMessage: db.prepare('SELECT * FROM messages WHERE id = ?'),
+    getMessageForOwner: db.prepare('SELECT * FROM messages WHERE id = ? AND chat_id = ? AND owner_id = ?'),
     getMessageByClientToken: db.prepare(
       'SELECT * FROM messages WHERE owner_id = ? AND chat_id = ? AND client_token = ? LIMIT 1',
     ),
     deleteOwnerMessage: db.prepare(
       "DELETE FROM messages WHERE id = ? AND chat_id = ? AND owner_id = ? AND author_kind = 'owner'",
+    ),
+    softDeleteAgentMessage: db.prepare(
+      "UPDATE messages SET body = ?, deleted_at = ? WHERE id = ? AND chat_id = ? AND owner_id = ? AND author_kind = 'agent' AND deleted_at IS NULL",
     ),
     listAttachmentsByChat: db.prepare(
       'SELECT id, owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at FROM attachments WHERE owner_id = ? AND chat_id = ? ORDER BY id ASC',
@@ -395,6 +399,10 @@ function createStore(db) {
       q.getMessageByClientToken.get(ownerId, chatId, clientToken) || null,
     deleteOwnerMessage: (ownerId, chatId, messageId) =>
       q.deleteOwnerMessage.run(messageId, chatId, ownerId).changes > 0,
+    getMessageForOwner: (ownerId, chatId, messageId) =>
+      q.getMessageForOwner.get(messageId, chatId, ownerId) || null,
+    softDeleteAgentMessage: (ownerId, chatId, messageId, tombstone) =>
+      q.softDeleteAgentMessage.run(tombstone, nowIso(), messageId, chatId, ownerId).changes > 0,
     listAttachmentsByChat: (ownerId, chatId) => q.listAttachmentsByChat.all(ownerId, chatId),
     getAttachment: (ownerId, chatId, attachmentId) => q.getAttachment.get(attachmentId, chatId, ownerId) || null,
     insertAttachment: (attachment) => {
