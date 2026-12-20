@@ -4161,7 +4161,7 @@ body.share-sheet-open {
   align-items: baseline;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 2px 12px;
+  gap: 2px 28px;
   margin-bottom: 8px;
 }
 
@@ -6268,8 +6268,9 @@ body.chat-selection-mode .chat-list {
 .move-line { flex-direction: column; align-items: stretch; gap: 6px; }
 .composer-closed .move-line { flex-direction: row; align-items: center; }
 .move-status { font-size: 12.5px; line-height: 1.45; color: var(--text-3); }
-.move-status-text { display: inline; }
-.move-status .status-dot { display: inline-block; margin-right: 6px; }
+.move-status-text { display: inline-flex; align-items: center; gap: 6px; margin-right: 28px; white-space: nowrap; }
+.move-status-text:last-child { margin-right: 0; }
+.move-status .status-dot { display: inline-block; }
 .status-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; position: relative; top: -0.5px; }
 .status-dot.is-connected { background: var(--ok); }
 .status-dot.is-quiet { background: #e8930c; }
@@ -6280,7 +6281,7 @@ body.chat-selection-mode .chat-list {
 
 .agent-strip-wrap { position: relative; flex: none; border-top: 1px solid var(--line-edge); }
 .agent-strip {
-  display: flex; flex-wrap: wrap; align-content: center; gap: 2px 12px;
+  display: flex; flex-wrap: wrap; align-content: center; gap: 2px 28px;
   width: 100%; min-height: 52px; max-height: 52px; overflow: hidden;
   padding: 6px 14px; background: none; border: 0; cursor: pointer;
   font: inherit; font-size: 12.5px; color: var(--text-2); text-align: left;

@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.8.3
+
+- Wider gap between agent groups in the chat status line and the strip, so each dot clearly belongs to its own name and time.
+
 ## 2.8.2
 
 - Chat status line uses the strip format: dot, name and short time ("Instinct\'s turn · 12m", "Muse · now", grey "24h+"), collapsed count "+N more in 24h".

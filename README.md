@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.8.3** — Wider gap between agent status groups.
 - **2.8.2** — Short status format in chat window too.
 - **2.8.1** — Agent strip empty state wording.
 - **2.8.0** — Agent status strip at the bottom of the chat list.
