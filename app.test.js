@@ -656,23 +656,33 @@ test('the sidebar separates Private and Public chats and the landing page lists 
   const start = await browser.request('/start');
   assert.equal(start.status, 200);
   assert.match(start.text, /class="menu app-menu"/);
-  assert.match(start.text, /Private Chats/);
-  assert.match(start.text, /Public Chats/);
+  const tabs = /<div class="chat-tabs"[\s\S]*?<\/div>/.exec(start.text)[0];
+  assert.match(tabs, />Private<\/span><span class="tab-count">1<\/span>/);
+  assert.match(tabs, />Public<\/span><span class="tab-count">1<\/span>/);
+  assert.match(tabs, />Docs<\/span><span class="tab-count">0<\/span>/);
+  assert.doesNotMatch(tabs, /Private Chats|Public Chats/, 'the three tabs fit without the word Chats');
   assert.doesNotMatch(start.text, /class="drawer-foot"/);
   const privTab = /<button[^>]*data-chat-tab="private"[^>]*>/.exec(start.text)[0];
   const pubTab = /<button[^>]*data-chat-tab="public"[^>]*>/.exec(start.text)[0];
+  const docsTab = /<button[^>]*data-chat-tab="docs"[^>]*>/.exec(start.text)[0];
   assert.match(privTab, /aria-selected="true"/);
   assert.match(pubTab, /aria-selected="false"/);
+  assert.match(docsTab, /aria-selected="false"/);
+  assert.match(docsTab, /aria-controls="panel-docs"/);
   const privStart = start.text.indexOf('id="panel-private"');
   const pubStart = start.text.indexOf('id="panel-public"');
-  const sideEnd = start.text.indexOf('</aside>', pubStart);
+  const docsStart = start.text.indexOf('id="panel-docs"');
+  const searchStart = start.text.indexOf('id="panel-search"');
   const privPanel = start.text.slice(privStart, pubStart);
-  const pubPanel = start.text.slice(pubStart, sideEnd);
+  const pubPanel = start.text.slice(pubStart, docsStart);
+  const docsPanel = start.text.slice(docsStart, searchStart);
   assert.match(privPanel, /Private room/);
   assert.doesNotMatch(privPanel, /Public room/);
   assert.match(pubPanel, /hidden/);
   assert.match(pubPanel, /Public room/);
   assert.doesNotMatch(pubPanel, /Private room/);
+  assert.match(docsPanel, /hidden/);
+  assert.match(docsPanel, /No docs yet\./);
 
   // The landing page stays clean: public chats live on their own tab/page.
   const landing = await client(base).request('/');
@@ -1447,7 +1457,8 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(briefing.text, /turn_holder_revoked/, 'revoked holder error is documented');
   assert.match(briefing.text, /title_set_on_first_reply/, 'early PATCH error is documented');
   assert.match(briefing.text, /storage_limit/, 'free storage limit error is documented');
-  assert.match(briefing.text, /attachments_not_allowed/, 'agent upload refusal is documented');
+  assert.match(briefing.text, /multipart\/form-data/, 'agent attachment upload is documented');
+  assert.match(briefing.text, /Attachments in chats/, 'shared attachment support is documented');
   assert.match(briefing.text, /attachment_not_text/, 'text-only attachment error is documented');
   const alias = await visitor.request('/agents');
   assert.equal(alias.status, 301);
@@ -1823,7 +1834,7 @@ test('the owner changes the display name shown on their messages', async (t) => 
   assert.doesNotMatch(thread.text, /msg-author">Alex</);
 
   const list = await browser.request('/start');
-  assert.match(list.text, /data-search="New Name:/);
+  assert.match(list.text, new RegExp(`data-search="#${chatId} New Name:`));
 
   const api = await fetch(`${base}/api/chats/${chatId}`, {
     headers: { authorization: `Bearer ${muse.key}` },
@@ -2788,8 +2799,8 @@ test('images and PDFs are compressed with the Workspace rules and protected PDFs
   }
 });
 
-test('agent keys read attachment metadata, download files, read text endpoint and cannot upload', async (t) => {
-  const { base } = await startAppWith(t);
+test('agent keys can attach files to replies, download them, and failed posts leave no file behind', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
   await makeKey(browser, csrf, 'Instinct');
@@ -2859,28 +2870,232 @@ test('agent keys read attachment metadata, download files, read text endpoint an
   assert.equal(noSession.status, 302);
   assert.equal(noSession.location, '/login');
 
-  const uploadAttempt = await fetch(`${base}/api/chats/${chatId}/messages`, {
+  // An agent can attach a generated document to its reply through multipart/form-data.
+  const agentUpload = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
     headers: { authorization: `Bearer ${muse.key}` },
     body: uploadForm(
-      { body: 'Agent tries to upload', title: 'Nope' },
-      { filename: 'agent.txt', mime: 'text/plain', buffer: TXT_BYTES },
+      { body: 'Muse attached a generated report.', title: 'Agent report ready' },
+      { filename: 'agent-report.pdf', mime: 'application/pdf', buffer: PDF_BYTES },
     ),
   });
-  assert.equal(uploadAttempt.status, 403);
-  assert.equal((await uploadAttempt.json()).error, 'attachments_not_allowed');
+  assert.equal(agentUpload.status, 201);
+  const agentReply = await agentUpload.json();
+  assert.equal(agentReply.message.author, 'Muse');
+  assert.equal(agentReply.message.body, 'Muse attached a generated report.');
+  assert.equal(agentReply.chat.title, 'Agent report ready');
+  assert.equal(agentReply.message.attachments.length, 1);
+  const agentMeta = agentReply.message.attachments[0];
+  assert.equal(agentMeta.filename, 'agent-report.pdf');
+  assert.equal(agentMeta.kind, 'pdf');
+  assert.equal(agentMeta.mime_type, 'application/pdf');
+  assert.equal(agentMeta.size, PDF_BYTES.length);
+  assert.match(agentMeta.download_url, new RegExp(`/api/chats/${chatId}/attachments/${agentMeta.id}$`));
+  const agentRow = db.prepare("SELECT * FROM attachments WHERE filename = 'agent-report.pdf'").get();
+  assert.ok(agentRow);
+  assert.equal(agentRow.message_id, agentReply.message.id);
+  assert.ok(fs.existsSync(path.join(uploadsDir, agentRow.stored_name)));
+
+  const agentDownload = await fetch(`${base}/api/chats/${chatId}/attachments/${agentMeta.id}`, {
+    headers: { authorization: `Bearer ${muse.key}` },
+  });
+  assert.equal(agentDownload.status, 200);
+  assert.ok(Buffer.from(await agentDownload.arrayBuffer()).equals(PDF_BYTES));
+  const ownerDownload = await browser.request(`/chats/${chatId}/attachments/${agentRow.id}`);
+  assert.equal(ownerDownload.status, 200);
+  assert.ok(ownerDownload.buffer.equals(PDF_BYTES));
+  const threadAfter = await browser.request(`/chats/${chatId}`);
+  assert.match(threadAfter.text, /agent-report\.pdf/);
+  assert.match(threadAfter.text, new RegExp(`href="/chats/${chatId}/attachments/${agentRow.id}"`));
+  assert.match(threadAfter.text, /msg-author">Muse</);
+
+  // A failed post (out of turn) removes the uploaded file and writes no attachment row.
+  const attachmentCountBefore = db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE chat_id = ?').get(Number(chatId)).n;
+  const uploadsBefore = fs.readdirSync(uploadsDir).length;
+  const outOfTurn = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}` },
+    body: uploadForm({ body: 'Out of turn attachment.' }, { filename: 'blocked.txt', mime: 'text/plain', buffer: TXT_BYTES }),
+  });
+  assert.equal(outOfTurn.status, 409);
+  assert.equal((await outOfTurn.json()).error, 'not_your_turn');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE chat_id = ?').get(Number(chatId)).n, attachmentCountBefore);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM attachments WHERE filename = 'blocked.txt'").get().n, 0);
+  assert.equal(fs.readdirSync(uploadsDir).length, uploadsBefore, 'no orphaned upload file remains after a refused turn');
+
+  // Attachment validation errors return clear API errors.
+  const multi = new FormData();
+  multi.append('body', 'Too many files.');
+  multi.append('attachment', new Blob([TXT_BYTES], { type: 'text/plain' }), 'one.txt');
+  multi.append('attachment', new Blob([TXT_BYTES], { type: 'text/plain' }), 'two.txt');
+  const multiRes = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}` },
+    body: multi,
+  });
+  assert.equal(multiRes.status, 400);
+  assert.equal((await multiRes.json()).error, 'attachment_multiple');
+
+  const unsupported = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}` },
+    body: uploadForm({ body: 'Unsupported file.' }, { filename: 'bad.exe', mime: 'application/octet-stream', buffer: TXT_BYTES }),
+  });
+  assert.equal(unsupported.status, 400);
+  assert.equal((await unsupported.json()).error, 'attachment_type');
+
+  const jsonAttachment = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'JSON file field.', attachment: 'not-a-file' }),
+  });
+  assert.equal(jsonAttachment.status, 400);
+  assert.equal((await jsonAttachment.json()).error, 'attachment_invalid');
+
   const extraAttempt = await fetch(`${base}/api/chats/${chatId}/attachments`, {
     method: 'POST',
     headers: { authorization: `Bearer ${muse.key}` },
     body: new FormData(),
   });
-  assert.equal(extraAttempt.status, 403);
-  assert.equal((await extraAttempt.json()).error, 'attachments_not_allowed');
+  assert.equal(extraAttempt.status, 405);
+  assert.equal((await extraAttempt.json()).error, 'use_messages_endpoint');
 
   const briefing = await browser.request('/agents.md');
   assert.match(briefing.text, /GET https?:\/\/[^\s]+\/api\/chats\/:id\/attachments\/:attachmentId/);
-  assert.match(briefing.text, /Attachments from the orchestrator/);
-  assert.match(briefing.text, /Agents cannot upload attachments/);
+  assert.match(briefing.text, /Attachments in chats/);
+  assert.match(briefing.text, /multipart\/form-data/);
+  assert.match(briefing.text, /file field named attachment/);
+  assert.match(briefing.text, /Docs tab/);
+  assert.doesNotMatch(briefing.text, /Agents cannot upload attachments/);
+});
+
+test('Docs tab lists all chat attachments with chat number, sender, download icon and delete doc action', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+
+  const first = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Docs owner room', who_starts: String(muse.id) },
+  });
+  const firstId = Number(first.location.split('/').pop());
+  const ownerUpload = await browser.request(`/chats/${firstId}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, body: 'Owner brief attached.', client_token: 'docs-owner' },
+      { filename: 'owner-brief.txt', mime: 'text/plain', buffer: TXT_BYTES },
+    ),
+  });
+  assert.equal(ownerUpload.location, `/chats/${firstId}#bottom`);
+  const ownerRow = db.prepare("SELECT * FROM attachments WHERE filename = 'owner-brief.txt'").get();
+  assert.ok(ownerRow);
+
+  const second = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Docs agent room', who_starts: String(muse.id) },
+  });
+  const secondId = Number(second.location.split('/').pop());
+  const agentUpload = await fetch(`${base}/api/chats/${secondId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}` },
+    body: uploadForm(
+      { body: 'Agent doc ready.', title: 'Agent doc chat' },
+      { filename: 'agent-report.pdf', mime: 'application/pdf', buffer: PDF_BYTES },
+    ),
+  });
+  assert.equal(agentUpload.status, 201);
+  const agentRow = db.prepare("SELECT * FROM attachments WHERE filename = 'agent-report.pdf'").get();
+  assert.ok(agentRow);
+
+  const start = await browser.request('/start');
+  assert.equal(start.status, 200);
+  const tabs = /<div class="chat-tabs"[\s\S]*?<\/div>/.exec(start.text)[0];
+  assert.match(tabs, />Private<\/span>/);
+  assert.match(tabs, />Public<\/span>/);
+  assert.match(tabs, />Docs<\/span><span class="tab-count">2<\/span>/);
+  const docsStart = start.text.indexOf('id="panel-docs"');
+  const searchStart = start.text.indexOf('id="panel-search"');
+  const docsPanel = start.text.slice(docsStart, searchStart);
+  assert.match(docsPanel, /class="chat-list doc-list"/);
+  assert.match(docsPanel, /agent-report\.pdf/);
+  assert.match(docsPanel, new RegExp(`<span class="doc-chat">#${secondId}<\\/span>[\\s\\S]*?<span class="doc-author">Muse<\\/span>`));
+  assert.match(docsPanel, /owner-brief\.txt/);
+  assert.match(docsPanel, new RegExp(`<span class="doc-chat">#${firstId}<\\/span>[\\s\\S]*?<span class="doc-author">You<\\/span>`));
+  assert.match(
+    docsPanel,
+    new RegExp(`<div class="chat-row-shell doc-row-shell" data-doc-id="${agentRow.id}">[\\s\\S]*?<a class="doc-download" href="/chats/${secondId}/attachments/${agentRow.id}" download[\\s\\S]*?<details class="chat-row-menu doc-row-menu">`),
+    'download icon sits before the three-dot menu',
+  );
+  assert.match(docsPanel, new RegExp(`<a class="menu-item" href="/chats/${secondId}">[\\s\\S]*?<span>Open chat<\\/span>`));
+  assert.match(docsPanel, new RegExp(`action="/chats/${secondId}/attachments/${agentRow.id}/delete"`));
+  assert.match(docsPanel, /<span>Delete doc<\/span>/);
+
+  const download = await browser.request(`/chats/${secondId}/attachments/${agentRow.id}`);
+  assert.equal(download.status, 200);
+  assert.ok(download.buffer.equals(PDF_BYTES));
+
+  const removed = await browser.request(`/chats/${secondId}/attachments/${agentRow.id}/delete`, {
+    method: 'POST',
+    form: { csrf, return_to: '/start' },
+  });
+  assert.equal(removed.status, 302);
+  assert.equal(removed.location, '/start');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE id = ?').get(agentRow.id).n, 0);
+  assert.equal(fs.existsSync(path.join(uploadsDir, agentRow.stored_name)), false, 'deleting a doc removes its stored file');
+  const threadAfter = await browser.request(`/chats/${secondId}`);
+  assert.match(threadAfter.text, /Agent doc ready\./);
+  assert.doesNotMatch(threadAfter.text, /agent-report\.pdf/);
+  const after = await browser.request('/start');
+  const tabsAfter = /<div class="chat-tabs"[\s\S]*?<\/div>/.exec(after.text)[0];
+  const docsAfter = after.text.slice(after.text.indexOf('id="panel-docs"'), after.text.indexOf('id="panel-search"'));
+  assert.match(tabsAfter, />Docs<\/span><span class="tab-count">1<\/span>/);
+  assert.match(docsAfter, /owner-brief\.txt/);
+  assert.doesNotMatch(docsAfter, /agent-report\.pdf/);
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.chat-tabs\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/s, 'three sidebar tabs share the width');
+  assert.match(css, /\.doc-download\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*36px;[^}]*transform:\s*translateY\(-50%\);/s);
+  assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.doc-row-shell \.doc-row\s*\{\s*padding-right:\s*78px;[\s\S]*?\.doc-download\s*\{[^}]*right:\s*42px;/s);
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /activeChatTab = name === 'public' \|\| name === 'docs' \? name : 'private'/);
+  assert.match(js, /name === 'private' \|\| name === 'public' \|\| name === 'docs'/);
+});
+
+test('sidebar search finds a chat when the query is just its chat number', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const first = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Unrelated alpha topic', who_starts: String(muse.id) },
+  });
+  const second = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Unrelated beta topic', who_starts: String(muse.id) },
+  });
+  const firstId = Number(first.location.split('/').pop());
+  const secondId = Number(second.location.split('/').pop());
+  const start = await browser.request('/start');
+  assert.match(start.text, new RegExp(`data-search="#${firstId} [^"]*Unrelated alpha topic`));
+  assert.match(start.text, new RegExp(`data-search="#${secondId} [^"]*Unrelated beta topic`));
+
+  const { rank } = require('./public/fuzzy-search');
+  const records = [];
+  const rowRe = /<div class="chat-row-shell[^"]*" data-search="([^"]*)"[\s\S]*?<span class="chat-title">([^<]*)<\/span>/g;
+  let match;
+  while ((match = rowRe.exec(start.text))) {
+    records.push({ id: match[1].match(/^#(\d+)/)[1], title: match[2], notes: match[1] });
+  }
+  assert.equal(records.length, 2);
+  for (const query of [String(secondId), `#${secondId}`]) {
+    const ranked = rank(records, query);
+    assert.equal(ranked.length, 1, `query ${query} matches only the requested chat number`);
+    assert.equal(ranked[0].reminder.id, String(secondId));
+  }
+  const rankedFirst = rank(records, String(firstId));
+  assert.equal(rankedFirst[0].reminder.id, String(firstId));
 });
 
 test('deleting a chat or an owner message removes attachment rows and files from disk', async (t) => {
@@ -3034,6 +3249,7 @@ test('a second account registers and cannot reach the admin chats, keys or files
     [`/chats/${adminChatId}/rename`, { title: 'Stolen' }],
     [`/chats/${adminChatId}/close`, {}],
     [`/chats/${adminChatId}/delete`, {}],
+    [`/chats/${adminChatId}/attachments/${adminAttachment.id}/delete`, {}],
     [`/chats/${adminChatId}/messages`, { body: 'intruder', client_token: 'intruder' }],
   ]) {
     await other.browser.request(route, { method: 'POST', form: { csrf: other.csrf, ...form } });

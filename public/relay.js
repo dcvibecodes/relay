@@ -447,7 +447,7 @@
     if (!tabs.length) return;
 
     function activate(name) {
-      activeChatTab = name === 'public' ? 'public' : 'private';
+      activeChatTab = name === 'public' || name === 'docs' ? name : 'private';
       tabs.forEach(function (btn) {
         var on = btn.getAttribute('data-chat-tab') === activeChatTab;
         btn.classList.toggle('is-active', on);
@@ -512,7 +512,7 @@
       } else {
         panels.forEach(function (panel) {
           var name = panel.getAttribute('data-chat-panel');
-          if (name === 'private' || name === 'public') panel.hidden = name !== activeChatTab;
+          if (name === 'private' || name === 'public' || name === 'docs') panel.hidden = name !== activeChatTab;
           else panel.hidden = true;
         });
       }

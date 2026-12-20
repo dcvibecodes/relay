@@ -200,6 +200,19 @@ function createStore(db) {
       'SELECT id, owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at FROM attachments WHERE owner_id = ? AND chat_id = ? AND message_id = ? ORDER BY id ASC',
     ),
     listChatAttachmentNames: db.prepare('SELECT stored_name FROM attachments WHERE owner_id = ? AND chat_id = ?'),
+    deleteAttachment: db.prepare('DELETE FROM attachments WHERE id = ? AND chat_id = ? AND owner_id = ?'),
+    listDocsForOwner: db.prepare(`
+      SELECT a.id, a.owner_id, a.chat_id, a.message_id, a.filename, a.stored_name, a.mime_type,
+             a.size, a.stored_size, a.original_size, a.compression, a.optimization, a.kind, a.created_at,
+             c.title AS chat_title, c.status AS chat_status,
+             m.author_kind AS author_kind, m.author_name AS author_name,
+             o.display_name AS owner_display_name
+      FROM attachments a
+      JOIN chats c ON c.id = a.chat_id AND c.owner_id = a.owner_id
+      JOIN messages m ON m.id = a.message_id AND m.owner_id = a.owner_id
+      JOIN owner o ON o.id = a.owner_id
+      WHERE a.owner_id = ?
+      ORDER BY a.created_at DESC, a.id DESC`),
     insertStagedAttachment: db.prepare(
       'INSERT INTO staged_attachments (token, owner_id, chat_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     ),
@@ -406,6 +419,9 @@ function createStore(db) {
       q.listMessageAttachments.all(ownerId, chatId, messageId),
     listChatAttachmentNames: (ownerId, chatId) =>
       q.listChatAttachmentNames.all(ownerId, chatId).map((row) => row.stored_name),
+    deleteAttachment: (ownerId, chatId, attachmentId) =>
+      q.deleteAttachment.run(attachmentId, chatId, ownerId).changes > 0,
+    listDocsForOwner: (ownerId) => q.listDocsForOwner.all(ownerId),
     createStagedAttachment: (item) => {
       q.insertStagedAttachment.run(
         item.token,

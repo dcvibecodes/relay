@@ -1074,6 +1074,7 @@ function createApp(options = {}) {
         baseUrl: baseUrlOf(req),
         owner: req.owner,
         chats,
+        docs: store.listDocsForOwner(req.owner.id),
         activeId: -1,
         view,
         storage,
@@ -1205,6 +1206,7 @@ function createApp(options = {}) {
         baseUrl: baseUrlOf(req),
         owner: req.owner,
         chats: store.listChats(req.owner.id),
+        docs: store.listDocsForOwner(req.owner.id),
         activeId: chat.id,
         chatStatus: chat.status,
         csrf: req.csrf,
@@ -1324,6 +1326,17 @@ function createApp(options = {}) {
         }),
       );
     }
+  });
+
+  app.post('/chats/:id/attachments/:attachmentId/delete', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const attachmentId = Number(req.params.attachmentId);
+    const attachment = store.getAttachment(req.owner.id, chatId, attachmentId);
+    if (attachment && store.deleteAttachment(req.owner.id, chatId, attachmentId)) {
+      removeAttachmentFile(attachment.stored_name);
+      publish('chat', chatId, originOf(req), req.owner.id);
+    }
+    res.redirect(safeReturnPath(req.body && req.body.return_to, `/chats/${chatId}`));
   });
 
   app.post('/chats/:id/messages/:messageId/delete', requireOwner, checkCsrf, (req, res) => {
@@ -1456,6 +1469,7 @@ function createApp(options = {}) {
         baseUrl: baseUrlOf(req),
         owner: req.owner,
         chats: store.listChats(req.owner.id),
+        docs: store.listDocsForOwner(req.owner.id),
         activeId: chat.id,
         chatStatus: chat.status,
         csrf: req.csrf,
@@ -1592,6 +1606,7 @@ function createApp(options = {}) {
         baseUrl: baseUrlOf(req),
         owner: req.owner,
         chats: store.listChats(req.owner.id),
+        docs: store.listDocsForOwner(req.owner.id),
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
@@ -1618,6 +1633,7 @@ function createApp(options = {}) {
           baseUrl: baseUrlOf(req),
           owner: req.owner,
           chats: store.listChats(req.owner.id),
+          docs: store.listDocsForOwner(req.owner.id),
           activeId: -1,
           view: 'thread',
           csrf: req.csrf,
@@ -1639,6 +1655,7 @@ function createApp(options = {}) {
           baseUrl: baseUrlOf(req),
           owner: req.owner,
           chats: store.listChats(req.owner.id),
+          docs: store.listDocsForOwner(req.owner.id),
           activeId: -1,
           view: 'thread',
           csrf: req.csrf,
@@ -1661,6 +1678,7 @@ function createApp(options = {}) {
         baseUrl: baseUrlOf(req),
         owner: req.owner,
         chats: store.listChats(req.owner.id),
+        docs: store.listDocsForOwner(req.owner.id),
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
@@ -1708,6 +1726,7 @@ function createApp(options = {}) {
         baseUrl: baseUrlOf(req),
         owner,
         chats: store.listChats(req.owner.id),
+        docs: store.listDocsForOwner(req.owner.id),
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
@@ -1825,6 +1844,7 @@ function createApp(options = {}) {
         baseUrl: baseUrlOf(req),
         owner,
         chats: store.listChats(owner.id),
+        docs: store.listDocsForOwner(owner.id),
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
@@ -1898,6 +1918,7 @@ function createApp(options = {}) {
         baseUrl: baseUrlOf(req),
         owner: req.owner,
         chats: store.listChats(req.owner.id),
+        docs: store.listDocsForOwner(req.owner.id),
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
@@ -2170,146 +2191,208 @@ function createApp(options = {}) {
   });
 
   app.post('/api/chats/:id/attachments', apiAuth, (req, res) => {
-    res.status(403).json({
-      error: 'attachments_not_allowed',
-      message: 'Only the orchestrator can attach files. Agents cannot upload attachments.',
+    res.status(405).json({
+      error: 'use_messages_endpoint',
+      message: 'Attach a file by posting multipart/form-data to POST /api/chats/:id/messages with the message body and a file field named attachment.',
       agents_md: `${baseUrlOf(req)}/agents.md`,
     });
   });
 
-  app.post('/api/chats/:id/messages', apiAuth, (req, res) => {
+  app.post('/api/chats/:id/messages', apiAuth, multipartUpload, async (req, res) => {
     const chatId = Number(req.params.id);
-    if (
-      req.is('multipart/form-data') ||
-      (req.body && ['attachment', 'attachments', 'file'].some((key) => Object.prototype.hasOwnProperty.call(req.body, key)))
-    ) {
-      return res.status(403).json({
-        error: 'attachments_not_allowed',
-        message: 'Only the orchestrator can attach files. Agents cannot upload attachments.',
+    if (req.uploadError) {
+      const code = req.uploadError === 'attachment_too_large' ? 'attachment_too_large' : req.uploadError;
+      return res.status(code === 'attachment_too_large' ? 413 : 400).json({
+        error: code,
+        message: attachmentErrorText(code),
         agents_md: `${baseUrlOf(req)}/agents.md`,
       });
     }
+    const isMultipart = Boolean(req.is('multipart/form-data'));
+    if (
+      !isMultipart &&
+      req.body &&
+      ['attachment', 'attachments', 'file'].some((key) => Object.prototype.hasOwnProperty.call(req.body, key))
+    ) {
+      return res.status(400).json({
+        error: 'attachment_invalid',
+        message: 'Attach a file by sending multipart/form-data to POST /api/chats/:id/messages with a file field named attachment.',
+        agents_md: `${baseUrlOf(req)}/agents.md`,
+      });
+    }
+    const uploaded = uploadedAttachment(req);
+    if (uploaded.error) {
+      return res.status(uploaded.error === 'attachment_too_large' ? 413 : 400).json({
+        error: uploaded.error,
+        message: attachmentErrorText(uploaded.error),
+        agents_md: `${baseUrlOf(req)}/agents.md`,
+      });
+    }
+    const file = uploaded.file;
+    let savedName = null;
+    if (file) {
+      try {
+        await storeAttachmentFile(file);
+        savedName = file.storedName;
+      } catch (error) {
+        console.error('relay: could not prepare agent attachment:', error.message);
+        return res.status(500).json({
+          error: 'attachment_invalid',
+          message: attachmentErrorText('attachment_invalid'),
+          agents_md: `${baseUrlOf(req)}/agents.md`,
+        });
+      }
+    }
     const ownerId = req.apiKey.owner_id;
     const body = cleanBody(req.body?.body);
-    const result = store.tx(() => {
-      const chat = store.getChatForParticipant(ownerId, chatId, req.apiKey.id);
-      if (!chat) return { status: 404, error: 'chat_not_found' };
-      if (chat.status !== 'open') {
-        return {
-          status: 409,
-          error: 'chat_closed',
-          message: 'This chat is closed, so nobody can post in it.',
-          agents_md: `${baseUrlOf(req)}/agents.md`,
-        };
-      }
-      if (!body) {
-        return {
-          status: 400,
-          error: 'empty_body',
-          message: `Send JSON {"body": "..."} up to ${BODY_MAX} characters.`,
-          agents_md: `${baseUrlOf(req)}/agents.md`,
-        };
-      }
-      const free = chat.mode === 'free';
-      const keys = store.listChatParticipantKeys(ownerId, chatId);
-      if (!free) {
-        if (keys.length < 2) {
+    let result;
+    try {
+      result = store.tx(() => {
+        const chat = store.getChatForParticipant(ownerId, chatId, req.apiKey.id);
+        if (!chat) return { status: 404, error: 'chat_not_found' };
+        if (chat.status !== 'open') {
           return {
             status: 409,
-            error: 'need_two_keys',
-            message: 'At least two participants are needed for agent turns. Ask the person who runs this Relay to add another participant.',
+            error: 'chat_closed',
+            message: 'This chat is closed, so nobody can post in it.',
             agents_md: `${baseUrlOf(req)}/agents.md`,
           };
         }
-        const turn = resolveTurn(chat, keys);
-        if (!turn) {
-          return {
-            status: 409,
-            error: 'no_active_keys',
-            message: 'No active key holds the move, so no one can post. Tell the person who runs this Relay.',
-            agents_md: `${baseUrlOf(req)}/agents.md`,
-          };
-        }
-        if (turn.holder_revoked) {
-          return {
-            status: 409,
-            error: 'turn_holder_revoked',
-            message: `The key that held the move in "${chat.title}" was revoked, so the move is not anyone's until it is handed over. Nothing was written. Do not retry; the person who runs this Relay has to hand the move over.`,
-            current_turn: { key_id: null, name: null, holder_revoked: true },
-            agents_md: `${baseUrlOf(req)}/agents.md`,
-          };
-        }
-        if (turn.key_id !== req.apiKey.id) {
-          return {
-            status: 409,
-            error: 'not_your_turn',
-            message: `It is not your turn: it is ${turn.name}'s move in "${chat.title}". Nothing was written. Do not retry in a loop and do not post twice.`,
-            current_turn: turn,
-            agents_md: `${baseUrlOf(req)}/agents.md`,
-            hint: 'Read the chat, then post when the move reaches you.',
-          };
-        }
-      }
-      const firstReply = !store.hasAgentMessage(ownerId, chatId);
-      let title = null;
-      if (firstReply) {
-        const suppliedTitle = String(req.body?.title ?? '').trim();
-        if (free && !suppliedTitle) {
-          title = null;
-        } else if (!suppliedTitle) {
+        if (!body) {
           return {
             status: 400,
-            error: 'title_required',
-            message: `The first agent reply must include a short title. Send JSON {"title":"Short precise title","body":"..."} (1 to ${AGENT_TITLE_MAX} characters, usually 3 to 8 words). Nothing was written.`,
+            error: 'empty_body',
+            message: `Send JSON {"body": "..."} or multipart/form-data with a body field, up to ${BODY_MAX} characters.`,
             agents_md: `${baseUrlOf(req)}/agents.md`,
           };
-        } else {
-          title = cleanAgentTitle(req.body?.title);
-          if (!title) {
+        }
+        const free = chat.mode === 'free';
+        const keys = store.listChatParticipantKeys(ownerId, chatId);
+        if (!free) {
+          if (keys.length < 2) {
             return {
-              status: 400,
-              error: 'invalid_title',
-              message: `The chat title must be 1 to ${AGENT_TITLE_MAX} characters. Nothing was written.`,
+              status: 409,
+              error: 'need_two_keys',
+              message: 'At least two participants are needed for agent turns. Ask the person who runs this Relay to add another participant.',
               agents_md: `${baseUrlOf(req)}/agents.md`,
             };
           }
+          const turn = resolveTurn(chat, keys);
+          if (!turn) {
+            return {
+              status: 409,
+              error: 'no_active_keys',
+              message: 'No active key holds the move, so no one can post. Tell the person who runs this Relay.',
+              agents_md: `${baseUrlOf(req)}/agents.md`,
+            };
+          }
+          if (turn.holder_revoked) {
+            return {
+              status: 409,
+              error: 'turn_holder_revoked',
+              message: `The key that held the move in "${chat.title}" was revoked, so the move is not anyone's until it is handed over. Nothing was written. Do not retry; the person who runs this Relay has to hand the move over.`,
+              current_turn: { key_id: null, name: null, holder_revoked: true },
+              agents_md: `${baseUrlOf(req)}/agents.md`,
+            };
+          }
+          if (turn.key_id !== req.apiKey.id) {
+            return {
+              status: 409,
+              error: 'not_your_turn',
+              message: `It is not your turn: it is ${turn.name}'s move in "${chat.title}". Nothing was written. Do not retry in a loop and do not post twice.`,
+              current_turn: turn,
+              agents_md: `${baseUrlOf(req)}/agents.md`,
+              hint: 'Read the chat, then post when the move reaches you.',
+            };
+          }
         }
-      }
-      const owner = store.getOwner(ownerId);
-      if (!owner || !canStore(owner, textBytes(body))) {
+        const firstReply = !store.hasAgentMessage(ownerId, chatId);
+        let title = null;
+        if (firstReply) {
+          const suppliedTitle = String(req.body?.title ?? '').trim();
+          if (free && !suppliedTitle) {
+            title = null;
+          } else if (!suppliedTitle) {
+            return {
+              status: 400,
+              error: 'title_required',
+              message: `The first agent reply must include a short title. Send JSON {"title":"Short precise title","body":"..."} or multipart fields title and body (1 to ${AGENT_TITLE_MAX} characters, usually 3 to 8 words). Nothing was written.`,
+              agents_md: `${baseUrlOf(req)}/agents.md`,
+            };
+          } else {
+            title = cleanAgentTitle(req.body?.title);
+            if (!title) {
+              return {
+                status: 400,
+                error: 'invalid_title',
+                message: `The chat title must be 1 to ${AGENT_TITLE_MAX} characters. Nothing was written.`,
+                agents_md: `${baseUrlOf(req)}/agents.md`,
+              };
+            }
+          }
+        }
+        const owner = store.getOwner(ownerId);
+        const added = textBytes(body) + (file ? file.storedSize : 0);
+        if (!owner || !canStore(owner, added)) {
+          return {
+            status: 409,
+            error: 'storage_limit',
+            message: STORAGE_LIMIT_MESSAGE,
+            agents_md: `${baseUrlOf(req)}/agents.md`,
+          };
+        }
+        const message = store.insertMessage({
+          ownerId,
+          chatId,
+          authorKind: 'agent',
+          authorKeyId: req.apiKey.id,
+          authorName: req.apiKey.name,
+          body,
+          via: 'api',
+        });
+        let attachment = null;
+        if (file) {
+          attachment = store.insertAttachment({
+            ownerId,
+            chatId,
+            messageId: message.id,
+            filename: file.filename,
+            storedName: file.storedName,
+            mimeType: file.mimeType,
+            size: file.size,
+            storedSize: file.storedSize,
+            originalSize: file.originalSize,
+            compression: file.compression,
+            optimization: file.optimization,
+            kind: file.kind,
+          });
+        }
+        if (firstReply && title) store.renameChat(ownerId, chatId, title);
+        let nextId = null;
+        if (!free) {
+          nextId = nextKeyId(keys, req.apiKey.id);
+          store.setTurn(ownerId, chatId, nextId);
+        }
+        store.touchChat(ownerId, chatId);
+        const next = !free && nextId !== null ? keys.find((key) => key.id === nextId) || null : null;
         return {
-          status: 409,
-          error: 'storage_limit',
-          message: STORAGE_LIMIT_MESSAGE,
-          agents_md: `${baseUrlOf(req)}/agents.md`,
+          status: 201,
+          message,
+          attachment,
+          next_turn: next ? { key_id: next.id, name: next.name } : null,
+          title: title || chat.title,
+          renamed: Boolean(firstReply && title),
         };
-      }
-      const message = store.insertMessage({
-        ownerId,
-        chatId,
-        authorKind: 'agent',
-        authorKeyId: req.apiKey.id,
-        authorName: req.apiKey.name,
-        body,
-        via: 'api',
-      });
-      if (firstReply && title) store.renameChat(ownerId, chatId, title);
-      let nextId = null;
-      if (!free) {
-        nextId = nextKeyId(keys, req.apiKey.id);
-        store.setTurn(ownerId, chatId, nextId);
-      }
-      store.touchChat(ownerId, chatId);
-      const next = !free && nextId !== null ? keys.find((key) => key.id === nextId) || null : null;
-      return {
-        status: 201,
-        message,
-        next_turn: next ? { key_id: next.id, name: next.name } : null,
-        title: title || chat.title,
-        renamed: Boolean(firstReply && title),
-      };
-    })();
-    if (result.status !== 201) return res.status(result.status).json(result);
+      })();
+    } catch (error) {
+      if (savedName) removeAttachmentFile(savedName);
+      console.error('relay: could not save agent message:', error.message);
+      return res.status(500).json({ error: 'server_error' });
+    }
+    if (result.status !== 201) {
+      if (savedName) removeAttachmentFile(savedName);
+      return res.status(result.status).json(result);
+    }
     publish('chat', chatId, '', ownerId);
     notifyOwner(ownerId, {
       title: `New reply from ${req.apiKey.name}`,
@@ -2324,6 +2407,7 @@ function createApp(options = {}) {
         author: result.message.author_name,
         body: result.message.body,
         at: result.message.created_at,
+        attachments: result.attachment ? [apiAttachment(result.attachment, chatId, baseUrlOf(req))] : [],
       },
       next_turn: result.next_turn,
       chat: { id: chatId, title: result.title },

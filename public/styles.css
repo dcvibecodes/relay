@@ -1970,6 +1970,78 @@ svg {
   height: 15px;
 }
 
+/* Docs tab: all attachments across chats. */
+.doc-row-shell .doc-row {
+  display: block;
+  padding: 10px 70px 10px 10px;
+  border-radius: var(--radius-sm);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.doc-row:hover {
+  background: var(--bg);
+}
+
+.doc-title {
+  display: block;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.doc-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 1px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-3);
+}
+
+.doc-chat {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-author {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-download {
+  position: absolute;
+  top: 50%;
+  right: 36px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--text-3);
+  transform: translateY(-50%);
+}
+
+.doc-download:hover,
+.doc-download:focus-visible {
+  background: var(--line-soft);
+  color: var(--text);
+}
+
+.doc-download svg {
+  width: 15px;
+  height: 15px;
+}
+
 .chat-row-shell:hover .chat-row-more,
 .chat-row-shell:focus-within .chat-row-more,
 .chat-row-shell.is-selected .chat-row-more,
@@ -2085,6 +2157,16 @@ svg {
   }
 
   .chat-unread {
+    right: 42px;
+  }
+
+  .doc-row-shell .doc-row {
+    padding-right: 78px;
+  }
+
+  .doc-download {
+    width: 32px;
+    height: 32px;
     right: 42px;
   }
 
@@ -3230,7 +3312,7 @@ body.drawer-open .pane-scroll {
 
 .chat-tabs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   flex: none;
   padding: 4px 10px 8px;

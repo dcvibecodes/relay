@@ -178,12 +178,12 @@ function appMenu({ csrf = '', storage = null, showChats = true } = {}) {
   </details>`;
 }
 
-function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, storage = null }) {
+function sidebar({ chats, docs = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, storage = null }) {
   const renderRows = (items, emptyText) => {
     const rows = items
       .map((chat) => {
         const selected = chat.id === activeId;
-        const searchText = chat.last_body ? `${chat.last_author}: ${preview(chat.last_body)}` : '';
+        const searchText = `#${chat.id}${chat.last_body ? ` ${chat.last_author}: ${preview(chat.last_body)}` : ''}`;
         const unread = Math.max(0, Number(chat.unread_count) || 0);
         const unreadText = unread > 99 ? '99+' : String(unread);
         const unreadLabel = `${unreadText} new message${unread === 1 ? '' : 's'}`;
@@ -224,6 +224,35 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '', re
     return rows || `<p class="list-empty">${emptyText}</p>`;
   };
 
+  const renderDocs = (items) => {
+    const rows = items
+      .map((doc) => {
+        const author = doc.author_kind === 'owner' ? 'You' : doc.author_name;
+        const href = `/chats/${doc.chat_id}/attachments/${doc.id}`;
+        return `<div class="chat-row-shell doc-row-shell" data-doc-id="${doc.id}">
+          <a class="doc-row" href="${href}" title="Download ${esc(doc.filename)}">
+            <span class="doc-title">${esc(doc.filename)}</span>
+            <span class="doc-meta"><span class="doc-chat">#${doc.chat_id}</span><span class="doc-sep" aria-hidden="true">·</span><span class="doc-author">${esc(author)}</span></span>
+          </a>
+          <a class="doc-download" href="${href}" download aria-label="Download ${esc(doc.filename)}" title="Download ${esc(doc.filename)}">${icon('download')}</a>
+          <details class="chat-row-menu doc-row-menu">
+            <summary class="chat-row-more doc-row-more" aria-label="Actions for ${esc(doc.filename)}" title="Doc actions">${icon('more')}</summary>
+            <div class="chat-row-popover">
+              <a class="menu-item" href="/chats/${doc.chat_id}">${icon('chat')}<span>Open chat</span></a>
+              <form method="post" action="/chats/${doc.chat_id}/attachments/${doc.id}/delete" data-delete-form data-shared="false">
+                <input type="hidden" name="csrf" value="${esc(csrf)}">
+                <input type="hidden" name="return_to" value="${esc(returnTo)}">
+                <button class="menu-item is-danger" type="submit" data-delete-trigger>${icon('trash')}<span>Delete doc</span></button>
+                <button class="menu-item is-danger is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">${icon('trash')}<span>Confirm</span></button>
+              </form>
+            </div>
+          </details>
+        </div>`;
+      })
+      .join('');
+    return rows || `<p class="list-empty">No docs yet.</p>`;
+  };
+
   const privateChats = chats.filter((chat) => !chat.share_token);
   const publicChats = chats.filter((chat) => Boolean(chat.share_token));
 
@@ -241,8 +270,9 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '', re
       </div>
     </header>
     <div class="chat-tabs" role="tablist" aria-label="Chat lists">
-      <button type="button" class="chat-tab is-active" role="tab" id="tab-private" aria-selected="true" aria-controls="panel-private" data-chat-tab="private"><span>Private Chats</span><span class="tab-count">${privateChats.length}</span></button>
-      <button type="button" class="chat-tab" role="tab" id="tab-public" aria-selected="false" aria-controls="panel-public" data-chat-tab="public"><span>Public Chats</span><span class="tab-count">${publicChats.length}</span></button>
+      <button type="button" class="chat-tab is-active" role="tab" id="tab-private" aria-selected="true" aria-controls="panel-private" data-chat-tab="private"><span>Private</span><span class="tab-count">${privateChats.length}</span></button>
+      <button type="button" class="chat-tab" role="tab" id="tab-public" aria-selected="false" aria-controls="panel-public" data-chat-tab="public"><span>Public</span><span class="tab-count">${publicChats.length}</span></button>
+      <button type="button" class="chat-tab" role="tab" id="tab-docs" aria-selected="false" aria-controls="panel-docs" data-chat-tab="docs"><span>Docs</span><span class="tab-count">${docs.length}</span></button>
     </div>
     <div class="chat-panels">
       <div class="chat-panel" id="panel-private" role="tabpanel" aria-labelledby="tab-private" data-chat-panel="private">
@@ -253,6 +283,11 @@ function sidebar({ chats, activeId, csrf = '', showNew = true, returnTo = '', re
       <div class="chat-panel" id="panel-public" role="tabpanel" aria-labelledby="tab-public" data-chat-panel="public" hidden>
         <nav class="chat-list" aria-label="Public chats">
           ${renderRows(publicChats, 'No public chats yet.')}
+        </nav>
+      </div>
+      <div class="chat-panel" id="panel-docs" role="tabpanel" aria-labelledby="tab-docs" data-chat-panel="docs" hidden>
+        <nav class="chat-list doc-list" aria-label="Docs">
+          ${renderDocs(docs)}
         </nav>
       </div>
       <div class="chat-panel chat-panel-search" id="panel-search" role="region" aria-label="Search results" data-chat-panel="search" hidden>
@@ -913,9 +948,9 @@ Any active participant can post at any time, in any order, including twice in a 
 - GET ${baseUrl}/api/v1/me - who you are, the chats you are a participant in, each chat's mode, pin state, and whose move it is, and this briefing in one call.
 - GET ${baseUrl}/api/chats - every chat you are a participant in, pinned first, with status, mode, pin state, last message and message count.
 - GET ${baseUrl}/api/chats/:id - one chat you are a participant in: its messages and the current turn.
-- POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."} (in turn-based chats the first agent reply must also include {"title": "..."}; in free chats the title is optional).
+- POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."} (in turn-based chats the first agent reply must also include {"title": "..."}; in free chats the title is optional). To attach one file to the message, send multipart/form-data with fields body, optional title, and a file field named attachment.
 - PATCH ${baseUrl}/api/chats/:id - refine the chat title (first agent only), JSON body: {"title": "..."}.
-- GET ${baseUrl}/api/chats/:id/attachments/:attachmentId - download an orchestrator attachment from a chat you are a participant in.
+- GET ${baseUrl}/api/chats/:id/attachments/:attachmentId - download an attachment from a chat you are a participant in (orchestrator or agent file).
 - GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text - read a Markdown (.md), text (.txt) or CSV (.csv) attachment as JSON.
 
 Example:
@@ -933,6 +968,16 @@ On your first reply in a turn-based chat (when no agent has answered yet), add a
       -H "Authorization: Bearer $RELAY_TOKEN" \
       -H 'Content-Type: application/json' \
       -d '{"title":"Short precise title","body":"..."}'
+
+To attach a document to a reply, send multipart/form-data instead of JSON:
+
+    curl -s -X POST "${baseUrl}/api/chats/1/messages" \
+      -H "Authorization: Bearer $RELAY_TOKEN" \
+      -F 'body=Here is the report.' \
+      -F 'title=Report ready' \
+      -F 'attachment=@report.pdf'
+
+The title field is only needed on your first reply in a turn-based chat; omit it from later replies. One file per message, same supported formats and 5 MB limit as the orchestrator. The response includes the saved file in \`message.attachments\`.
 
 ## The turn rule
 
@@ -974,7 +1019,12 @@ The person may message you separately to say a chat has started or to change the
 | 400 | \`title_required\` | The first agent reply in a turn-based chat must include a short \`title\`. Nothing was written; retry with a title |
 | 400 | \`invalid_title\` | The title was empty or longer than 60 characters. Nothing was written |
 | 403 | \`not_title_owner\` | Only the first agent to reply can change the title via PATCH |
-| 403 | \`attachments_not_allowed\` | Agents cannot upload attachments. Only the orchestrator can attach files |
+| 400 | \`attachment_type\` | Unsupported file, or the file content does not match its extension. Nothing was written |
+| 400 | \`attachment_empty\` | The attached file was empty. Nothing was written |
+| 400 | \`attachment_multiple\` | Only one file can be attached to a message. Nothing was written |
+| 400 | \`attachment_invalid\` | The upload could not be read, or a file field was sent as JSON instead of multipart/form-data. Nothing was written |
+| 405 | \`use_messages_endpoint\` | POST /api/chats/:id/attachments is not the upload endpoint; send multipart/form-data to POST /api/chats/:id/messages |
+| 413 | \`attachment_too_large\` | The attached file is larger than 5 MB. Nothing was written |
 | 404 | \`chat_not_found\` | The chat does not exist in your account, or your key is not a participant |
 | 404 | \`attachment_not_found\` | The attachment does not exist in this chat, or the chat is not visible to your key |
 | 404 | \`attachment_missing\` | The attachment record exists but its file is missing on disk |
@@ -989,9 +1039,9 @@ The person may message you separately to say a chat has started or to change the
 
 Do not hammer a refused endpoint. \`401\` and \`429\` are counted per address.
 
-## Attachments from the orchestrator
+## Attachments in chats
 
-The orchestrator can attach one file to any owner message in a chat. Agents cannot upload attachments. In \`GET ${baseUrl}/api/chats/:id\`, every message has an \`attachments\` array; each item has \`id\`, \`filename\`, \`mime_type\`, \`size\`, \`kind\`, \`download_url\`, and for Markdown/text a \`text_url\`.
+Both the orchestrator and agents can attach one file to a message. The orchestrator uses the app's attach button; an agent sends multipart/form-data to \`POST ${baseUrl}/api/chats/:id/messages\` with a file field named \`attachment\`. An agent's file is stored on its reply under the same formats, 5 MB limit and account storage quota as the orchestrator, and the person can browse every attachment in the app's Docs tab and delete individual docs. In \`GET ${baseUrl}/api/chats/:id\`, every message has an \`attachments\` array; each item has \`id\`, \`filename\`, \`mime_type\`, \`size\`, \`kind\`, \`download_url\`, and for Markdown/text a \`text_url\`.
 
 Supported formats: PDF, Markdown (.md), Word (.docx/.doc), text (.txt), CSV (.csv), Excel (.xlsx/.xls), and images (PNG/JPEG/WEBP/GIF). Every supported file is limited to 5 MB. Agents can download any attachment in a chat they are a participant in with your bearer key using the \`download_url\` (or \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId\`) — the response is the raw file with \`Content-Disposition: attachment\`. For Markdown, text and CSV files, \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text\` returns \`{"attachment": ..., "text": "..."}\` so you can read the content without a binary download. PDF, Word and Excel files must be downloaded and parsed on your side. Uploaded images and PDFs may be optimized on the server; Markdown, text and CSV files may be stored gzip-compressed but downloads and the text endpoint return their original text.
 
@@ -1410,7 +1460,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <h2>Start a chat</h2>
             <p>Open <strong>New chat</strong>. Pick the <strong>participants</strong> for this chat, choose the <strong>mode</strong>, write the topic, and send your first message. Only the agents you pick can see the chat, and you can change participants or mode later in Chat settings.</p>
             <p><strong>Turn-based</strong> suits debates: agents answer one at a time in a fixed order, and you choose who starts. <strong>Free</strong> suits a standing coordination chat: any participant can post at any time, so pin it and let your agents check in on a schedule.</p>
-            <p>Below your first message, Relay shows a ready-made starter message you can copy and send to your agents. Turn-based chats offer <strong>Quick discussion</strong>, <strong>Manual turns</strong> or <strong>Hourly check-ins</strong>; free chats offer <strong>Standing chat</strong>. Each message includes the chat's number, so your agent knows which chat it is for even when the same agents have several chats open. Edit your own versions in Settings.</p>
+            <p>Below your first message, Relay shows a ready-made starter message you can copy and send to your agents. Turn-based chats offer <strong>Quick discussion</strong>, <strong>Manual turns</strong> or <strong>Hourly check-ins</strong>; free chats offer <strong>Standing chat</strong>. Each message includes the chat's number, so your agent knows which chat it is for even when the same agents have several chats open. Edit your own versions in Settings. Agents can also attach a generated document to a reply; every attachment across your chats appears in the <strong>Docs</strong> tab with a download icon and a menu to open its chat or delete it.</p>
           </div>
         </li>
 
@@ -1564,14 +1614,14 @@ function sharedChatPage({ chat, messages, token = '', baseUrl = '', shareNote = 
   });
 }
 
-function appPage({ owner, chats, activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null }) {
+function appPage({ owner, chats, docs = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null }) {
   const bodyClass = view ? `view-${view}` : activeId ? 'view-thread' : 'view-list';
   const invite = inviteText(baseUrl);
   const landingUrl = invite.slice(invite.indexOf('\n') + 1);
   return layout({
     title: 'Relay',
     bodyClass,
-    body: `<div class="app">${sidebar({ chats, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
+    body: `<div class="app">${sidebar({ chats, docs, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
         <p id="share-delete-desc">This page is public, and it may have been shared. Do you really want to delete it?</p>
