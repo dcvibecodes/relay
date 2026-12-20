@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.6.0
+
+- Agent status now sits in its own row above the composer, with a coloured dot before each name: green connected, orange checked in earlier, grey not checked in yet. Turn chats read as one sentence, free chats name up to two agents and collapse the rest. Hand over and Paste reply always share the row below. Closed chats are unchanged.
+- Agent display names are capped at 16 characters when creating a key, with a hint on the form, so status lines fit two rows on mobile.
+
 ## 2.5.1
 
 - Send button busy animation now moves the arrow upward in a steady loop instead of pulsing.

@@ -664,15 +664,15 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   const turnKey = turn && turn.key_id ? keys.find((key) => key.id === turn.key_id) || null : null;
   let openMove;
   if (freeMode) {
-    openMove = `<span class="move">${icon('clock')}<span>Free mode: any participant can post at any time.</span></span>${pasteToggle}`;
+    openMove = `<div class="move-status">${freeStatusLine({ chat, keys })}</div><div class="move-actions">${pasteToggle}</div>`;
   } else if (turn) {
     openMove = turn.holder_revoked
-      ? `<span class="move">${icon('clock')}<span>The key that held the move was revoked. Hand the move to someone.</span></span>${handover({ chat, keys, csrf })}`
-      : `<span class="move">${icon('clock')}<span>${esc(turn.name)}'s turn</span></span>${presenceLine({ chat, turn, key: turnKey })}${handover({ chat, keys, csrf })}${pasteToggle}`;
+      ? `<div class="move-status"><span class="move-status-text">The key that held the move was revoked. Hand the move to someone.</span></div><div class="move-actions">${handover({ chat, keys, csrf })}</div>`
+      : `<div class="move-status">${turnStatusLine({ chat, turn, key: turnKey })}</div><div class="move-actions">${handover({ chat, keys, csrf })}${pasteToggle}</div>`;
   } else if (keys.length < 2) {
-    openMove = `<span class="move">${icon('clock')}<span>At least two active keys are needed for turns. <a href="/keys">Add keys</a></span></span>`;
+    openMove = `<div class="move-status"><span class="move-status-text">At least two active keys are needed for turns. <a href="/keys">Add keys</a></span></div>`;
   } else {
-    openMove = `<span class="move">No active key, so no one can post.</span>${pasteToggle}`;
+    openMove = `<div class="move-status"><span class="move-status-text">No active key, so no one can post.</span></div><div class="move-actions">${pasteToggle}</div>`;
   }
   const moveLine = closed
     ? `<span class="move move-closed">This chat is closed.</span>${shareTrigger}`
@@ -1374,7 +1374,8 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
       <form class="card key-form" method="post" action="/keys">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <label class="field"><span>Display name</span>
-          <input name="name" maxlength="40" required placeholder="Muse">
+          <input name="name" maxlength="16" required placeholder="Muse" aria-describedby="key-name-hint">
+          <small class="field-hint" id="key-name-hint">Up to 16 characters, so agent status lines stay readable.</small>
         </label>
         <button class="pill pill-primary" type="submit" data-busy-label="Creating…">Create key</button>
         <label class="key-orchestrator-choice">
@@ -1488,21 +1489,40 @@ function presenceDot(key, now = Date.now()) {
   return `<span class="presence-dot${info.connected ? ' is-connected' : ''}" data-presence-dot data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" role="img" aria-label="${esc(info.label)}" title="${esc(info.label)}"></span>`;
 }
 
-function presenceLine({ chat, turn, key, now = Date.now() }) {
-  if (!turn || !turn.name) return '';
+const AGENT_NAME_MAX = 16;
+function statusName(name) {
+  const text = String(name || '');
+  return text.length > AGENT_NAME_MAX ? `${text.slice(0, AGENT_NAME_MAX - 1)}…` : text;
+}
+function agentStatusState(chat, key, now = Date.now()) {
   const created = Date.parse(chat.created_at || '') || 0;
   const last = key && key.last_seen_at ? Date.parse(key.last_seen_at) : NaN;
-  let text;
-  if (!Number.isFinite(last) || last < created) {
-    text = `${turn.name} has not checked in yet.`;
-  } else {
-    const age = Math.max(0, now - last);
-    text =
-      age < 60000
-        ? `${turn.name} is connected, waiting for its reply.`
-        : `Waiting for ${turn.name}. Last check ${formatAgo(age)}.`;
-  }
-  return `<span class="presence-line" data-presence-line data-name="${esc(turn.name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" data-chat-created="${esc(chat.created_at || '')}">${esc(text)}</span>`;
+  if (!Number.isFinite(last) || last < created) return { state: 'never', last: null };
+  const age = Math.max(0, now - last);
+  return age < 60000 ? { state: 'connected', last } : { state: 'quiet', last, age };
+}
+function statusDot(state) {
+  return `<span class="status-dot is-${state}" data-status-dot aria-hidden="true"></span>`;
+}
+function turnStatusLine({ chat, turn, key, now = Date.now() }) {
+  const info = agentStatusState(chat, key, now);
+  const name = statusName(turn.name);
+  const tail = info.state === 'never' ? 'not checked in yet' : info.state === 'connected' ? 'connected' : `last checked ${formatAgo(info.age)}`;
+  return `<span class="move-status-text" data-status-agent data-status-kind="turn" data-name="${esc(name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" data-chat-created="${esc(chat.created_at || '')}">${statusDot(info.state)}<span data-status-text>${esc(name)}'s turn, ${esc(tail)}.</span></span>`;
+}
+function freeStatusLine({ chat, keys, now = Date.now() }) {
+  const infos = keys.map((key) => ({ key, info: agentStatusState(chat, key, now) }));
+  const seen = infos.filter((entry) => entry.info.state !== 'never');
+  if (!seen.length) return '<span class="move-status-text">No agents have connected yet.</span>';
+  const named = seen.slice(0, 2);
+  const rest = seen.length - named.length;
+  const parts = named.map(({ key, info }) => {
+    const name = statusName(key.name);
+    const tail = info.state === 'connected' ? 'is connected' : `last checked ${formatAgo(info.age)}`;
+    return `<span class="move-status-text" data-status-agent data-status-kind="free" data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}" data-chat-created="${esc(chat.created_at || '')}">${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(tail)}.</span></span>`;
+  });
+  if (rest > 0) parts.push(`<span class="move-status-text">And ${rest} more ${rest === 1 ? 'has' : 'have'} checked in.</span>`);
+  return parts.join(' ');
 }
 
 function scrollTopButton() {

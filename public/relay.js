@@ -2591,21 +2591,31 @@
 
   function syncPresence() {
     var now = Date.now();
-    document.querySelectorAll('[data-presence-line]').forEach(function (line) {
+    document.querySelectorAll('[data-status-agent]').forEach(function (line) {
       var name = line.getAttribute('data-name') || '';
+      var kind = line.getAttribute('data-status-kind') || 'free';
       var lastText = line.getAttribute('data-last-seen') || '';
       var last = lastText ? Date.parse(lastText) : NaN;
       var created = Date.parse(line.getAttribute('data-chat-created') || '') || 0;
+      var state;
       var text;
       if (!Number.isFinite(last) || last < created) {
-        text = name + ' has not checked in yet.';
+        state = 'never';
+        text = kind === 'turn' ? name + "'s turn, not checked in yet." : name + ' has not checked in yet.';
       } else {
         var age = Math.max(0, now - last);
-        text = age < 60000
-          ? name + ' is connected, waiting for its reply.'
-          : 'Waiting for ' + name + '. Last check ' + formatAgo(age) + '.';
+        if (age < 60000) {
+          state = 'connected';
+          text = kind === 'turn' ? name + "'s turn, connected." : name + ' is connected.';
+        } else {
+          state = 'quiet';
+          text = kind === 'turn' ? name + "'s turn, last checked " + formatAgo(age) + '.' : name + ' last checked ' + formatAgo(age) + '.';
+        }
       }
-      if (line.textContent !== text) line.textContent = text;
+      var textNode = line.querySelector('[data-status-text]');
+      if (textNode && textNode.textContent !== text) textNode.textContent = text;
+      var dot = line.querySelector('[data-status-dot]');
+      if (dot) dot.className = 'status-dot is-' + state;
     });
     document.querySelectorAll('[data-presence-dot]').forEach(function (dot) {
       var lastText = dot.getAttribute('data-last-seen') || '';

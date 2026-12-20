@@ -1903,9 +1903,9 @@ function createApp(options = {}) {
   });
 
   app.post('/keys', requireOwner, checkCsrf, (req, res) => {
-    const name = String(req.body.name || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    const name = String(req.body.name || '').trim().replace(/\s+/g, ' ');
     const canCreateChats = req.body && (req.body.can_create_chats === '1' || req.body.can_create_chats === 'on');
-    if (!name) {
+    if (!name || name.length > 16) {
       return res.send(
         appPage({
           returnTo: req.originalUrl,
@@ -1918,7 +1918,7 @@ function createApp(options = {}) {
           view: 'thread',
           csrf: req.csrf,
           storage: storageInfo(req.owner),
-          main: keysPane({ keys: store.listKeys(req.owner.id), csrf: req.csrf, error: 'A key needs a display name.', baseUrl: baseUrlOf(req), storage: storageInfo(req.owner) }),
+          main: keysPane({ keys: store.listKeys(req.owner.id), csrf: req.csrf, error: name ? 'A display name can be at most 16 characters.' : 'A key needs a display name.', baseUrl: baseUrlOf(req), storage: storageInfo(req.owner) }),
         }),
       );
     }
