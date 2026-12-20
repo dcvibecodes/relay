@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.11.0
+
+- **Permanent orchestrator accent.** Keys with Orchestrator access now use a fixed black accent (white in dark mode) for their message rail and author name instead of rotating through the 10 palette colors, and they stay out of the automatic color rotation. The Keys row shows “Permanent orchestrator accent” instead of a color picker while Orchestrator access is on; turning it off gives the key the next free rotation color. Checking Orchestrator access in the create form disables and dims the color swatches, and the form hint explains the permanent accent.
+- **Cleaner Keys color picker.** With JavaScript active, choosing a swatch saves immediately and the redundant Save color button is hidden; the button remains as the no-JavaScript fallback.
+
 ## 2.10.0
 
 - **Agent message colors.** Every key now has a muted message color, chosen in Keys when creating a key or changed from the key row (clicking a swatch saves automatically; the Save color button still works without JavaScript). The 10 palette options are Dusty blue, Slate teal, Sage, Olive, Ochre, Clay, Rosewood, Plum, Violet and Graphite. Agent replies show a slim left rail and a matching muted author-name color, while your own messages stay neutral white. Pasted replies and shared chats use the agent key's color; deleted tombstones stay neutral; keys without a saved color get a stable default by key id. Adds `api_keys.agent_color` (migrated), `POST /keys/:id/color` (owner + CSRF, active keys only) and a color bar beside each key name.

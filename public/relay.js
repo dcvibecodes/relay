@@ -1439,14 +1439,29 @@
     document.querySelectorAll('.key-color-form').forEach(function (form) {
       if (form._relayKeyColorBound) return;
       form._relayKeyColorBound = true;
+      var save = form.querySelector('.key-color-save');
+      if (save) save.hidden = true;
       form.querySelectorAll('input[type="radio"]').forEach(function (input) {
         input.addEventListener('change', function () {
           if (form._relaySubmitting) return;
-          var submit = form.querySelector('button[type="submit"]');
-          if (typeof form.requestSubmit === 'function') form.requestSubmit(submit || undefined);
+          if (typeof form.requestSubmit === 'function') form.requestSubmit();
           else form.submit();
         });
       });
+    });
+    document.querySelectorAll('.key-form').forEach(function (form) {
+      var toggle = form.querySelector('input[name="can_create_chats"]');
+      var field = form.querySelector('.key-color-field');
+      if (!toggle || !field) return;
+      var sync = function () {
+        field.classList.toggle('is-muted', toggle.checked);
+        field.disabled = toggle.checked;
+      };
+      if (!toggle._relayKeyColorSync) {
+        toggle._relayKeyColorSync = true;
+        toggle.addEventListener('change', sync);
+      }
+      sync();
     });
   }
 

@@ -36,6 +36,7 @@ const AGENT_COLOR_KEYS = new Set(AGENT_COLORS.map((color) => color.key));
 
 function agentColorKey(key) {
   if (!key) return '';
+  if (key.can_create_chats) return 'orchestrator';
   const stored = String(key.agent_color || '').trim();
   if (AGENT_COLOR_KEYS.has(stored)) return stored;
   const id = Number(key.id);
@@ -45,12 +46,17 @@ function agentColorKey(key) {
 
 function agentColorForMessage(message) {
   if (!message || message.author_kind !== 'agent' || message.deleted_at) return '';
-  return agentColorKey({ id: message.author_key_id, agent_color: message.author_color });
+  return agentColorKey({
+    id: message.author_key_id,
+    agent_color: message.author_color,
+    can_create_chats: message.author_can_create_chats,
+  });
 }
 
 function nextAgentColor(keys = []) {
   const counts = new Map(AGENT_COLORS.map((color) => [color.key, 0]));
   for (const key of keys) {
+    if (key && key.can_create_chats) continue;
     const color = agentColorKey(key);
     if (counts.has(color)) counts.set(color, counts.get(color) + 1);
   }
@@ -1406,6 +1412,7 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
     list
       .map((key) => {
         const revoked = Boolean(key.revoked_at);
+        const orchestrator = Boolean(key.can_create_chats);
         const color = agentColorKey(key) || 'blue';
         return `<li class="key-row${revoked ? ' is-revoked' : ''}">
           <div class="key-main">
@@ -1426,13 +1433,17 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
                   <button class="pill pill-quiet key-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
                 </form>`
               : `<div class="key-actions">
-                  <form class="key-color-form" method="post" action="/keys/${key.id}/color" aria-label="Message color for ${esc(key.name)}">
+                  ${
+                    orchestrator
+                      ? `<span class="key-color-locked agent-color-orchestrator" title="Orchestrator keys use the permanent orchestrator accent"><span class="agent-swatch-dot" aria-hidden="true"></span><span>Permanent orchestrator accent</span></span>`
+                      : `<form class="key-color-form" method="post" action="/keys/${key.id}/color" aria-label="Message color for ${esc(key.name)}">
                     <input type="hidden" name="csrf" value="${esc(csrf)}">
                     <div class="key-color-picker" role="radiogroup" aria-label="Message color for ${esc(key.name)}">
                       ${agentColorSwatches('agent_color', color)}
                     </div>
                     <button class="pill pill-quiet key-color-save" type="submit" data-busy-label="Saving…">Save color</button>
-                  </form>
+                  </form>`
+                  }
                   <form method="post" action="/keys/${key.id}/orchestrator">
                     <input type="hidden" name="csrf" value="${esc(csrf)}">
                     <input type="hidden" name="can_create_chats" value="${key.can_create_chats ? '0' : '1'}">
@@ -1482,7 +1493,7 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
           <div class="key-color-picker" role="radiogroup" aria-label="Message color">
             ${agentColorSwatches('agent_color', nextColor)}
           </div>
-          <small class="field-hint">Shown as a slim left rail and colored name on this agent's replies.</small>
+          <small class="field-hint">Shown as a slim left rail and colored name on this agent's replies. Orchestrator keys use the permanent orchestrator accent instead.</small>
         </fieldset>
         <label class="key-orchestrator-choice">
           <input type="checkbox" name="can_create_chats" value="1">

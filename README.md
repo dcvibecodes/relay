@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.11.0** — Orchestrator keys get a permanent black accent (white in dark mode) and stay out of the color rotation; the redundant Save color button hides when swatch auto-save is active.
 - **2.10.0** — Agent replies get muted message colors chosen in Keys: a slim left rail and matching author name, with your own messages staying neutral.
 - **2.9.0** — Chats open instantly from local data before a background refresh, and sending keeps the iPhone keyboard open for messages, paste replies and new-chat topics.
 - **2.8.10** — Agent status strip shows keys on Settings/recovery, grows instead of clipping, and the agent sheet guards live refresh; starter card hides See more when it fits and stays readable without JavaScript; title ownership is documented and exposed in the API.

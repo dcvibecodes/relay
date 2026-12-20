@@ -6236,14 +6236,79 @@ test('agent message colors are chosen in Keys and shown as muted rails on agent 
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /function setupKeyColors\(\)/);
   assert.match(js, /setupKeyColors\(\);/);
-  assert.match(js, /form\.requestSubmit\(submit \|\| undefined\)/);
+  assert.match(js, /if \(save\) save\.hidden = true;/);
+  assert.match(js, /if \(typeof form\.requestSubmit === 'function'\) form\.requestSubmit\(\);/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const paletteClasses = css.match(/\.agent-color-(?:blue|teal|sage|olive|ochre|clay|rose|plum|violet|graphite)\s*\{/g) || [];
   assert.equal(paletteClasses.length, 10, 'ten muted agent colors are defined');
+  assert.match(css, /\.agent-color-orchestrator\s*\{[^}]*--agent-color:\s*#111111/);
+  assert.match(css, /:root\[data-theme="dark"\] \.agent-color-orchestrator\s*\{[^}]*--agent-color:\s*#f5f5f5/);
   assert.match(css, /\.msg\.agent-colored::before\s*\{[^}]*left:\s*0;[^}]*width:\s*3px;[^}]*background:\s*var\(--agent-color\)/s);
   assert.match(css, /\.msg\.agent-colored \.msg-author\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--agent-color\) 72%, var\(--text\)\)/s);
   assert.match(css, /\.agent-swatch input:checked \+ \.agent-swatch-dot\s*\{[^}]*outline:\s*2px solid var\(--text\)/s);
   assert.match(css, /\.key-color-bar\s*\{[^}]*width:\s*3px;[^}]*background:\s*var\(--agent-color\)/s);
+});
+
+test('orchestrator keys use a permanent black accent and stay out of the color rotation', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const createdKey = await browser.request('/keys', {
+    method: 'POST',
+    form: { csrf, name: 'Muse', can_create_chats: '1', agent_color: 'plum' },
+  });
+  const museKey = /relay_sk_[A-Za-z0-9_-]+/.exec(createdKey.text)[0];
+  const museId = Math.max(...[...createdKey.text.matchAll(/\/keys\/(\d+)\/revoke/g)].map((m) => Number(m[1])));
+  const row = db.prepare('SELECT agent_color, can_create_chats FROM api_keys WHERE id = ?').get(museId);
+  assert.equal(row.can_create_chats, 1);
+  assert.equal(row.agent_color, null, 'orchestrator keys do not consume a rotation color');
+
+  const keysPage = await browser.request('/keys');
+  assert.match(keysPage.text, /class="key-color-bar agent-color-orchestrator"/);
+  assert.match(keysPage.text, /class="key-color-locked agent-color-orchestrator"[^>]*><span class="agent-swatch-dot" aria-hidden="true"><\/span><span>Permanent orchestrator accent<\/span>/);
+  assert.doesNotMatch(keysPage.text, new RegExp(`action="/keys/${museId}/color"`));
+  assert.match(keysPage.text, /class="agent-swatch agent-color-blue"[^>]*><input type="radio" name="agent_color" value="blue" checked/, 'the create form still starts at Dusty blue because the orchestrator is outside the rotation');
+
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const chat = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Orchestrator color room',
+      who_starts: String(museId),
+      participants_submitted: '1',
+      participants: [String(museId), String(instinct.id)],
+    },
+  });
+  const chatId = Number(chat.location.split('/').pop());
+  const reply = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${museKey}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Orchestrator color room', body: 'Opened through orchestrator access.' }),
+  });
+  assert.equal(reply.status, 201);
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /<article class="msg agent-colored agent-color-orchestrator"[^>]*>[\s\S]*?<span class="msg-author">Muse<\/span>/);
+
+  const disabled = await browser.request(`/keys/${museId}/orchestrator`, {
+    method: 'POST',
+    form: { csrf, can_create_chats: '0' },
+  });
+  assert.equal(disabled.location, '/keys?notice=orchestrator_off');
+  const afterDisable = db.prepare('SELECT agent_color, can_create_chats FROM api_keys WHERE id = ?').get(museId);
+  assert.equal(afterDisable.can_create_chats, 0);
+  assert.equal(afterDisable.agent_color, 'blue', 'turning orchestrator access off gives the key the next free rotation color');
+  const keysAfter = await browser.request('/keys?notice=orchestrator_off');
+  assert.match(keysAfter.text, new RegExp(`action="/keys/${museId}/color"`));
+  assert.match(keysAfter.text, /class="key-color-bar agent-color-blue"/);
+  const threadAfter = await browser.request(`/chats/${chatId}`);
+  assert.match(threadAfter.text, /<article class="msg agent-colored agent-color-blue"[^>]*>[\s\S]*?<span class="msg-author">Muse<\/span>/);
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /field\.classList\.toggle\('is-muted', toggle\.checked\);/);
+  assert.match(js, /field\.disabled = toggle\.checked;/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.key-color-field\.is-muted\s*\{[^}]*opacity:\s*0\.45/);
+  assert.match(css, /@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme="light"\]\) \.agent-color-orchestrator\s*\{[^}]*--agent-color:\s*#f5f5f5/s);
 });
 
 test('phone list-to-chat push keeps the list snapshot underneath while the chat slides in', async (t) => {
