@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.6.2** — Status sentences flow inline.
 - **2.6.1** — Last check-in always shown in agent status.
 - **2.6.0** — Live agent status row, 16 character agent names.
 - **2.5.1** — Send arrow rises while sending.

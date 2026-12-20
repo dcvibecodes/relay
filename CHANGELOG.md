@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.6.2
+
+- Agent status sentences now flow inline, one after the other, wrapping naturally instead of each taking its own row.
+
 ## 2.6.1
 
 - Agent status always shows when each agent last checked in, in every chat old or new. Not checked in yet now means never, not since this chat started.
