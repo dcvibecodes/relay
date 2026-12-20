@@ -3872,7 +3872,7 @@ test('agent presence shows connected, last check and never checked in, with dots
   const chatId = created.location.split('/').pop();
 
   let page = await browser.request(`/chats/${chatId}`);
-  assert.match(page.text, /Muse's turn · 24h\+/);
+  assert.match(page.text, /Muse's turn, not checked in in the last 24 hours\./);
   assert.match(page.text, /class="presence-dot is-never" data-presence-dot data-last-seen="" role="img" aria-label="Not checked in in the last 24 hours" title="Not checked in in the last 24 hours"/);
   assert.match(page.text, /data-busy-label="Handing over…"><span class="presence-dot[^"]*"[^>]*><\/span><span>Muse<\/span><\/button>/);
   assert.doesNotMatch(page.text, /class="presence-dot is-connected"/);
@@ -3881,7 +3881,7 @@ test('agent presence shows connected, last check and never checked in, with dots
   const me = await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${muse.key}` } });
   assert.equal(me.status, 200);
   page = await browser.request(`/chats/${chatId}`);
-  assert.match(page.text, /Muse's turn · now/);
+  assert.match(page.text, /Muse's turn, connected\./);
   assert.match(page.text, /class="presence-dot is-connected"/);
   assert.match(page.text, /data-presence-dot[^>]*title="Connected"/);
 
@@ -3889,7 +3889,7 @@ test('agent presence shows connected, last check and never checked in, with dots
   db.prepare('UPDATE chats SET created_at = ? WHERE id = ?').run(new Date(Date.now() - 30 * 60 * 1000).toISOString(), Number(chatId));
   db.prepare('UPDATE api_keys SET last_seen_at = ? WHERE id = ?').run(oldSeen, muse.id);
   page = await browser.request(`/chats/${chatId}`);
-  assert.match(page.text, /Muse's turn · 12m/);
+  assert.match(page.text, /Muse's turn, last checked 12 minutes ago\./);
   assert.match(page.text, /title="Last check 12 minutes ago"/);
   assert.doesNotMatch(page.text, /Check schedule|check-interval|checks about every|data-interval/);
   const removedEndpoint = await browser.request(`/chats/${chatId}/check-interval`, {
@@ -3906,8 +3906,8 @@ test('agent presence shows connected, last check and never checked in, with dots
   });
   assert.equal(replied.status, 201);
   page = await browser.request(`/chats/${chatId}`);
-  assert.match(page.text, /Instinct's turn · 24h\+/);
-  assert.doesNotMatch(page.text, /Muse's turn · now|Muse's turn · 12m/);
+  assert.match(page.text, /Instinct's turn, not checked in in the last 24 hours\./);
+  assert.doesNotMatch(page.text, /Muse's turn, connected|Muse's turn, last checked/);
 
   const relayJs = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /function syncPresence/);
@@ -4593,7 +4593,7 @@ test('free mode accepts posts from any participant in any order, including twice
   });
   const chatId = Number(created.location.split('/').pop());
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /No agents have checked in in the last 24 hours\.|· now|· \d+[mh]/);
+  assert.match(thread.text, /No agents have checked in in the last 24 hours\.|is connected\.|last checked/);
   assert.doesNotMatch(thread.text, /class="menu handover"/, 'no hand-over control in free mode');
 
   const post = (key, body, extra = {}) =>
@@ -7336,7 +7336,7 @@ test('agent status row, actions row and 16 character name cap', () => {
   assert.match(views, /class="move-status"/);
   assert.match(views, /class="move-actions"/);
   assert.match(views, /No agents have checked in in the last 24 hours\./);
-  assert.match(views, /more in 24h/);
+  assert.match(views, /more \$\{rest === 1 \? 'has' : 'have'\} checked in in the last 24 hours/);
   assert.match(views, /maxlength="16"/);
   assert.match(views, /Up to 16 characters, so agent status lines stay readable\./);
   assert.match(app, /name\.length > 16/);

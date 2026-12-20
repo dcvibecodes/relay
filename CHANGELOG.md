@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.8.4
+
+- Chat status line back to full sentences; the short format read as disorganised. Strip keeps the short format.
+
 ## 2.8.3
 
 - Wider gap between agent groups in the chat status line and the strip, so each dot clearly belongs to its own name and time.
