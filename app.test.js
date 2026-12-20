@@ -1485,6 +1485,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /Deleting a document leaves a tombstone in the chat saying who deleted it/);
   assert.match(guide.text, /Organize chats<\/strong> into groups inside Private or Public: use <strong>New group<\/strong> at the top of the panel to create one, then <strong>Move to group<\/strong> in a chat's menu to add chats/);
   assert.match(guide.text, /Deleting a group keeps its chats\. Collapse a group with its chevron; collapsed groups are remembered on this device\./);
+  assert.match(guide.text, /press the <strong>\+<\/strong> beside a group name to start a new chat already in that group/);
   assert.match(guide.text, /Pinned chats always appear in a <strong>Pinned<\/strong> section above everything else, even when they belong to a group; their group name shows in the small meta line under the title\./);
   assert.doesNotMatch(guide.text, /New group<\/strong> or <strong>Move to group<\/strong> in a chat's menu/);
   assert.match(guide.text, /Select and delete in bulk<\/strong> from any chat or document menu/);
@@ -5296,7 +5297,10 @@ test('the agent briefing explains participants, free mode, pinning and the coord
   assert.match(briefing.text, /chat_not_found/);
   assert.match(briefing.text, /## Opening a chat \(orchestrator access\)/);
   assert.match(briefing.text, /GET https?:\/\/[^\s]+\/api\/agents - active agent keys/);
+  assert.match(briefing.text, /GET https?:\/\/[^\s]+\/api\/groups - the groups/);
   assert.match(briefing.text, /POST https?:\/\/[^\s]+\/api\/chats - open a new chat/);
+  assert.match(briefing.text, /`group` is optional and accepts a group name or id/);
+  assert.match(briefing.text, /\| 400 \| `unknown_group` \|/);
   assert.match(briefing.text, /not_orchestrator/);
   assert.match(briefing.text, /via: "orchestrator"/);
   assert.match(briefing.text, /\| 403 \| `title_owner_set` \|/);
@@ -5587,6 +5591,99 @@ test('orchestrator chat creation validates input, scoping, revoked keys and perm
 
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats').get().n, 0, 'failed creations write no chat');
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE via = 'orchestrator'").get().n, 0, 'failed creations write no opening message');
+});
+
+test('orchestrator can create chats in a group by name or id and list groups', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const admin = await signedIn(base, t);
+  const muse = await makeKey(admin.browser, admin.csrf, 'Muse');
+  const instinct = await makeKey(admin.browser, admin.csrf, 'Instinct');
+  await admin.browser.request(`/keys/${muse.id}/orchestrator`, {
+    method: 'POST',
+    form: { csrf: admin.csrf, can_create_chats: '1' },
+  });
+  await admin.browser.request('/groups', {
+    method: 'POST',
+    form: { csrf: admin.csrf, name: 'Research', created_tab: 'private', return_to: '/start' },
+  });
+  const group = db.prepare("SELECT * FROM chat_groups WHERE name = 'Research'").get();
+  const postChat = (key, payload) =>
+    fetch(`${base}/api/chats`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  const auth = (key) => ({ authorization: `Bearer ${key}` });
+
+  let res = await fetch(`${base}/api/groups`, { headers: auth(muse.key) });
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).groups, [{ id: group.id, name: 'Research' }]);
+  res = await fetch(`${base}/api/groups`, { headers: auth(instinct.key) });
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).error, 'not_orchestrator');
+
+  res = await postChat(muse.key, {
+    topic: 'Grouped by name',
+    participants: ['Instinct'],
+    mode: 'free',
+    group: 'Research',
+  });
+  assert.equal(res.status, 201);
+  const byName = await res.json();
+  const byNameId = byName.chat.id;
+  assert.deepEqual(byName.chat.group, { id: group.id, name: 'Research' });
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(byNameId).group_id, group.id);
+
+  const listed = await (await fetch(`${base}/api/chats`, { headers: auth(muse.key) })).json();
+  assert.deepEqual(listed.chats.find((chat) => chat.id === byNameId).group, { id: group.id, name: 'Research' });
+  const detail = await (await fetch(`${base}/api/chats/${byNameId}`, { headers: auth(muse.key) })).json();
+  assert.deepEqual(detail.chat.group, { id: group.id, name: 'Research' });
+  const me = await (await fetch(`${base}/api/v1/me`, { headers: auth(muse.key) })).json();
+  assert.deepEqual(me.chats.find((chat) => chat.id === byNameId).group, { id: group.id, name: 'Research' });
+
+  res = await postChat(muse.key, {
+    topic: 'Grouped by id',
+    participants: ['Instinct'],
+    mode: 'free',
+    group_id: group.id,
+  });
+  assert.equal(res.status, 201);
+  assert.deepEqual((await res.json()).chat.group, { id: group.id, name: 'Research' });
+
+  res = await postChat(muse.key, { topic: 'Ungrouped API chat', participants: ['Instinct'], mode: 'free' });
+  assert.equal(res.status, 201);
+  assert.equal((await res.json()).chat.group, null);
+
+  const other = await registerUser(base, 'other-group-api');
+  await other.browser.request('/groups', {
+    method: 'POST',
+    form: { csrf: other.csrf, name: 'Other research', created_tab: 'private', return_to: '/start' },
+  });
+  const otherGroup = db.prepare("SELECT * FROM chat_groups WHERE name = 'Other research'").get();
+
+  const chatCount = db.prepare('SELECT COUNT(*) AS n FROM chats').get().n;
+  const messageCount = db.prepare('SELECT COUNT(*) AS n FROM messages').get().n;
+  for (const payload of [
+    { topic: 'Missing group', participants: ['Instinct'], mode: 'free', group: 'Missing' },
+    { topic: 'Other group', participants: ['Instinct'], mode: 'free', group_id: otherGroup.id },
+    { topic: 'Other group by id', participants: ['Instinct'], mode: 'free', group: otherGroup.id },
+    { topic: 'Conflict', participants: ['Instinct'], mode: 'free', group: 'Research', group_id: 999999 },
+  ]) {
+    res = await postChat(muse.key, payload);
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).error, 'unknown_group');
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats').get().n, chatCount, 'unknown groups create no chat');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages').get().n, messageCount, 'unknown groups write no opening message');
+
+  res = await postChat(instinct.key, {
+    topic: 'No orchestrator access',
+    participants: ['Muse'],
+    mode: 'free',
+    group: 'Research',
+  });
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).error, 'not_orchestrator');
 });
 
 test('turn-based chats need two selected participants while free chats allow one; need_two_keys is scoped to participants', async (t) => {
@@ -6828,6 +6925,104 @@ test('chat groups live in Private and Public, rename/move/delete without deletin
   assert.match(css, /\.chat-group-chats \.chat-row-shell \.chat-row\s*\{\s*padding-left:\s*18px;\s*\}/);
   assert.match(css, /\.chat-move-menu\[open\] > summary svg:last-child\s*\{\s*transform:\s*rotate\(0deg\);\s*\}/);
   assert.doesNotMatch(css, /\.chat-move-new-form/);
+});
+
+test('group header + starts a new chat in that group and main New chat stays ungrouped', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  await browser.request('/groups', {
+    method: 'POST',
+    form: { csrf, name: 'Research', created_tab: 'private', return_to: '/start' },
+  });
+  const group = db.prepare("SELECT * FROM chat_groups WHERE name = 'Research'").get();
+
+  const start = await browser.request('/start');
+  const priv = start.text.slice(start.text.indexOf('id="panel-private"'), start.text.indexOf('id="panel-public"'));
+  const groupSection = new RegExp(`<section class="chat-group" data-group-id="${group.id}"[\\s\\S]*?</section>`).exec(priv)[0];
+  assert.match(
+    groupSection,
+    new RegExp(`<a class="chat-group-add" href="/new\\?group=${group.id}" aria-label="New chat in Research" title="New chat in Research">`),
+    'group header has a New chat plus link',
+  );
+
+  const mainNew = await browser.request('/new');
+  const mainForm = mainNew.text.slice(mainNew.text.indexOf('<form class="new-chat-form"'), mainNew.text.indexOf('</form>', mainNew.text.indexOf('<form class="new-chat-form"')));
+  assert.doesNotMatch(mainNew.text, /data-new-chat-group/, 'main New chat shows no Group label');
+  assert.doesNotMatch(mainForm, /name="group_id"/, 'main New chat submits no group_id');
+
+  const groupNew = await browser.request(`/new?group=${group.id}`);
+  assert.match(groupNew.text, /<p class="new-chat-group" data-new-chat-group>[\s\S]*?<span>Group: <strong>Research<\/strong><\/span><\/p>/);
+  assert.match(groupNew.text, new RegExp(`<input type="hidden" name="group_id" value="${group.id}">`));
+
+  const unknown = await browser.request('/new?group=999999');
+  assert.match(unknown.text, /That group does not exist\./);
+  assert.doesNotMatch(unknown.text, /data-new-chat-group/);
+
+  const other = await registerUser(base, 'other-group-user');
+  await other.browser.request('/groups', {
+    method: 'POST',
+    form: { csrf: other.csrf, name: 'Private to other', created_tab: 'private', return_to: '/start' },
+  });
+  const otherGroup = db.prepare("SELECT * FROM chat_groups WHERE name = 'Private to other'").get();
+  const foreign = await browser.request(`/new?group=${otherGroup.id}`);
+  assert.match(foreign.text, /That group does not exist\./);
+  assert.doesNotMatch(foreign.text, /Private to other/);
+  assert.doesNotMatch(foreign.text, /data-new-chat-group/);
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Grouped from plus', group_id: String(group.id), who_starts: String(muse.id) },
+  });
+  assert.match(created.location, /^\/chats\/\d+$/);
+  const chatId = Number(created.location.split('/').pop());
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(chatId).group_id, group.id);
+  const after = await browser.request('/start');
+  const afterPriv = after.text.slice(after.text.indexOf('id="panel-private"'), after.text.indexOf('id="panel-public"'));
+  const afterSection = new RegExp(`<section class="chat-group" data-group-id="${group.id}"[\\s\\S]*?</section>`).exec(afterPriv)[0];
+  assert.match(afterSection, /<span class="chat-group-count">1<\/span>/);
+  assert.match(afterSection, /Grouped from plus/);
+
+  const ungrouped = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Ungrouped main', who_starts: String(muse.id) },
+  });
+  const ungroupedId = Number(ungrouped.location.split('/').pop());
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(ungroupedId).group_id, null);
+
+  const countBefore = db.prepare('SELECT COUNT(*) AS n FROM chats').get().n;
+  const invalid = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Missing group', group_id: '999999', who_starts: String(muse.id) },
+  });
+  assert.equal(invalid.location, '/new?error=group_missing');
+  const foreignPost = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Foreign group', group_id: String(otherGroup.id), who_starts: String(muse.id) },
+  });
+  assert.equal(foreignPost.location, '/new?error=group_missing');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats').get().n, countBefore, 'invalid group creates no chat');
+
+  const refused = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'One participant in group',
+      group_id: String(group.id),
+      who_starts: String(muse.id),
+      mode: 'turn',
+      participants_submitted: '1',
+      participants: [String(muse.id)],
+    },
+  });
+  assert.equal(refused.location, `/new?group=${group.id}&error=need_two_keys`, 'validation errors keep the group context');
+  const refusedPage = await browser.request(refused.location);
+  assert.match(refusedPage.text, new RegExp(`<input type="hidden" name="group_id" value="${group.id}">`));
+
+  const viewsJs = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(viewsJs, /class="chat-group-add" href="\/new\?group=\$\{group\.id\}"/);
+  assert.match(viewsJs, /data-new-chat-group/);
 });
 
 test('Select and bulk delete remove multiple docs and chats, warn about shared chats and leave tombstones', async (t) => {

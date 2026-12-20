@@ -196,6 +196,27 @@ function createApp(options = {}) {
 
   const db = openDatabase(dbPath);
   const store = createStore(db);
+
+  function resolveChatGroup(ownerId, value) {
+    if (typeof value === 'number' && Number.isInteger(value)) return store.getChatGroup(ownerId, value) || null;
+    if (typeof value !== 'string') return null;
+    const cleaned = value.replace(/\s+/g, ' ').trim();
+    if (!cleaned) return null;
+    const byName = store.findChatGroupByName(ownerId, cleaned);
+    if (byName) return byName;
+    if (/^\d+$/.test(cleaned)) return store.getChatGroup(ownerId, Number(cleaned)) || null;
+    return null;
+  }
+
+  function hasGroupField(value) {
+    return value !== undefined && value !== null && String(value).trim() !== '';
+  }
+
+  function chatGroupInfo(ownerId, chat) {
+    if (!chat || !chat.group_id) return null;
+    const group = store.getChatGroup(ownerId, chat.group_id);
+    return group ? { id: group.id, name: group.name } : null;
+  }
   const uploadsDir = path.resolve(
     options.uploadsDir ??
       process.env.RELAY_UPLOADS_DIR ??
@@ -370,7 +391,7 @@ function createApp(options = {}) {
     return entries;
   }
 
-  function apiChatShape(chat, keys, keyId) {
+  function apiChatShape(chat, keys, keyId, group = null) {
     const free = chat.mode === 'free';
     const turn = chatTurn(chat, keys);
     const open = chat.status === 'open';
@@ -383,6 +404,7 @@ function createApp(options = {}) {
       mode: chat.mode === 'free' ? 'free' : 'turn',
       pinned: Boolean(chat.pinned),
       title_owner_set: Boolean(chat.title_owner_set),
+      group: group || null,
       participants: keys.map((key) => ({ id: key.id, name: key.name })),
       current_turn: !free && turn ? { key_id: turn.key_id, name: turn.name } : null,
       holder_revoked: !free && Boolean(turn && turn.holder_revoked),
@@ -1219,6 +1241,12 @@ function createApp(options = {}) {
     const chats = store.listChats(req.owner.id);
     let notice = pageNotice(req.query);
     if (!notice && storage.full) notice = STORAGE_LIMIT_MESSAGE;
+    let group = null;
+    const rawGroup = req.query && req.query.group;
+    if (rawGroup !== undefined && String(rawGroup).trim() !== '') {
+      group = resolveChatGroup(req.owner.id, String(rawGroup).trim());
+      if (!group && !req.query.error) notice = noticeFor('group_missing');
+    }
     res.send(
       appPage({
         returnTo: req.originalUrl,
@@ -1240,6 +1268,7 @@ function createApp(options = {}) {
           notice,
           storage,
           ownerId: req.owner.id,
+          group,
         }),
         paneCache: buildPaneCache(req, chats),
       }),
@@ -1249,11 +1278,25 @@ function createApp(options = {}) {
   // the sidebar and the new-chat pane together either way.
   app.get('/start', requireOwner, startPage('list'));
   app.get('/new', requireOwner, startPage('new'));
-  app.get('/chats', requireOwner, (req, res) => res.redirect(req.query.new ? '/new' : '/start'));
+  app.get('/chats', requireOwner, (req, res) => {
+    if (!req.query.new) return res.redirect('/start');
+    const rawGroup = String(req.query.group ?? '').trim();
+    return res.redirect(rawGroup ? `/new?group=${encodeURIComponent(rawGroup)}` : '/new');
+  });
 
   app.post('/chats', requireOwner, multipartUpload, checkCsrfWithUpload, async (req, res) => {
+    const rawGroupId = String(req.body && req.body.group_id !== undefined ? req.body.group_id : '').trim();
+    let selectedGroup = null;
+    if (rawGroupId !== '') {
+      selectedGroup = /^\d+$/.test(rawGroupId) ? store.getChatGroup(req.owner.id, Number(rawGroupId)) : null;
+      if (!selectedGroup) return res.redirect('/new?error=group_missing');
+    }
+    const errorTarget = (code, fallback = '/new') => {
+      if (selectedGroup) return `/new?group=${selectedGroup.id}&error=${encodeURIComponent(code)}`;
+      return `${fallback}?error=${encodeURIComponent(code)}`;
+    };
     const topic = cleanBody(req.body.topic);
-    if (!topic) return res.redirect('/new?error=empty_body');
+    if (!topic) return res.redirect(errorTarget('empty_body'));
     const keys = store.listActiveKeys(req.owner.id);
     const mode = req.body && req.body.mode === 'free' ? 'free' : 'turn';
     const rawParticipants = participantIdsFromBody(req.body ? req.body.participants : undefined);
@@ -1267,16 +1310,16 @@ function createApp(options = {}) {
           ? []
           : keys.map((key) => key.id);
     const participantKeys = activeParticipantSelection(keys, requestedParticipants);
-    if (mode === 'turn' && participantKeys.length < 2) return res.redirect('/new?error=need_two_keys');
-    if (mode === 'free' && participantKeys.length < 1) return res.redirect('/new?error=need_participant');
+    if (mode === 'turn' && participantKeys.length < 2) return res.redirect(errorTarget('need_two_keys'));
+    if (mode === 'free' && participantKeys.length < 1) return res.redirect(errorTarget('need_participant'));
     const stagedToken = String(req.body.attachment_token || '').trim();
     const uploaded = stagedToken ? { file: null } : uploadedAttachment(req);
-    if (uploaded.error) return res.redirect(`/start?error=${uploaded.error}`);
+    if (uploaded.error) return res.redirect(errorTarget(uploaded.error, '/start'));
     const file = uploaded.file;
     let staged = null;
     if (stagedToken) {
       const picked = stagedAttachmentFor(req.owner.id, stagedToken, null);
-      if (picked.error) return res.redirect(`/start?error=${picked.error}`);
+      if (picked.error) return res.redirect(errorTarget(picked.error, '/start'));
       staged = picked.staged;
     }
     const wanted = Number(req.body.who_starts);
@@ -1288,12 +1331,13 @@ function createApp(options = {}) {
         savedName = file.storedName;
       } catch (error) {
         console.error('relay: could not prepare chat attachment:', error.message);
-        return res.redirect('/new?error=attachment_invalid');
+        return res.redirect(errorTarget('attachment_invalid'));
       }
     }
     let created;
     try {
       created = store.tx(() => {
+        if (selectedGroup && !store.getChatGroup(req.owner.id, selectedGroup.id)) return { error: 'group_missing' };
         const added = textBytes(topic) + (file ? file.storedSize : 0);
         if (!canStore(req.owner, added)) return { error: 'storage_limit' };
         const id = store.createChat({
@@ -1303,6 +1347,9 @@ function createApp(options = {}) {
           mode,
           participantKeyIds: participantKeys.map((key) => key.id),
         });
+        if (selectedGroup && !store.setChatGroup(req.owner.id, id, selectedGroup.id)) {
+          throw new Error('could not assign chat group');
+        }
         const message = store.insertMessage({
           ownerId: req.owner.id,
           chatId: id,
@@ -1334,11 +1381,12 @@ function createApp(options = {}) {
     } catch (error) {
       if (savedName) removeAttachmentFile(savedName);
       console.error('relay: could not create chat with attachment:', error.message);
-      return res.redirect('/new?error=attachment_invalid');
+      return res.redirect(errorTarget('attachment_invalid'));
     }
     if (created.error) {
       if (savedName) removeAttachmentFile(savedName);
-      return res.redirect(`/start?error=${created.error}`);
+      if (created.error === 'group_missing') return res.redirect('/new?error=group_missing');
+      return res.redirect(errorTarget(created.error, '/start'));
     }
     const chatId = created.id;
     publish('chat', chatId, originOf(req), req.owner.id);
@@ -2426,6 +2474,7 @@ function createApp(options = {}) {
         status: chat.status,
         mode: chat.mode === 'free' ? 'free' : 'turn',
         pinned: Boolean(chat.pinned),
+        group: chatGroupInfo(ownerId, chat),
         your_turn: free ? open : Boolean(turn && turn.key_id === req.apiKey.id),
         current_turn: !free && turn && turn.key_id !== null ? turn.name : null,
         holder_revoked: !free && Boolean(turn && turn.holder_revoked),
@@ -2448,12 +2497,14 @@ function createApp(options = {}) {
   });
 
   app.get('/api/chats', apiAuth, (req, res) => {
-    const chats = store.listChatsForKey(req.apiKey.owner_id, req.apiKey.id).map((chat) => ({
+    const ownerId = req.apiKey.owner_id;
+    const chats = store.listChatsForKey(ownerId, req.apiKey.id).map((chat) => ({
       id: chat.id,
       title: chat.title,
       status: chat.status,
       mode: chat.mode === 'free' ? 'free' : 'turn',
       pinned: Boolean(chat.pinned),
+      group: chatGroupInfo(ownerId, chat),
       updated_at: chat.updated_at,
       message_count: chat.message_count,
       last_message: chat.last_body
@@ -2470,6 +2521,19 @@ function createApp(options = {}) {
       is_self: key.id === req.apiKey.id,
     }));
     res.json({ agents });
+  });
+
+  app.get('/api/groups', apiAuth, (req, res) => {
+    const base = baseUrlOf(req);
+    if (!req.apiKey.can_create_chats) {
+      return res.status(403).json({
+        error: 'not_orchestrator',
+        message: 'This key cannot open chats. Ask the person who runs this Relay to enable orchestrator access for this key in Keys.',
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    const groups = store.listChatGroups(req.apiKey.owner_id).map((group) => ({ id: group.id, name: group.name }));
+    res.json({ groups });
   });
 
   app.post('/api/chats', apiAuth, (req, res) => {
@@ -2554,6 +2618,21 @@ function createApp(options = {}) {
       }
       starter = resolved;
     }
+    const hasGroup = hasGroupField(req.body?.group);
+    const hasGroupId = hasGroupField(req.body?.group_id);
+    let group = null;
+    if (hasGroup || hasGroupId) {
+      const byGroup = hasGroup ? resolveChatGroup(ownerId, req.body.group) : null;
+      const byId = hasGroupId ? resolveChatGroup(ownerId, req.body.group_id) : null;
+      if ((hasGroup && !byGroup) || (hasGroupId && !byId) || (byGroup && byId && byGroup.id !== byId.id)) {
+        return res.status(400).json({
+          error: 'unknown_group',
+          message: 'No group matches the supplied group name or id on this account. Use GET /api/groups to see groups, or omit group to create an ungrouped chat.',
+          agents_md: `${base}/agents.md`,
+        });
+      }
+      group = byGroup || byId;
+    }
     const owner = store.getOwner(ownerId);
     if (!owner || !canStore(owner, textBytes(topic))) {
       return res.status(409).json({
@@ -2570,6 +2649,9 @@ function createApp(options = {}) {
         mode,
         participantKeyIds: participantKeys.map((key) => key.id),
       });
+      if (group && !store.setChatGroup(ownerId, chatId, group.id)) {
+        throw new Error('could not assign chat group');
+      }
       const message = store.insertMessage({
         ownerId,
         chatId,
@@ -2585,7 +2667,7 @@ function createApp(options = {}) {
     })();
     publish('chat', created.chatId, '', ownerId);
     res.status(201).json({
-      chat: apiChatShape(created.chat, created.keys, req.apiKey.id),
+      chat: apiChatShape(created.chat, created.keys, req.apiKey.id, chatGroupInfo(ownerId, created.chat)),
       message: {
         id: created.message.id,
         author: created.message.author_name,
@@ -2608,7 +2690,7 @@ function createApp(options = {}) {
     const owner = store.getOwner(ownerId);
     const base = baseUrlOf(req);
     res.json({
-      chat: apiChatShape(chat, keys, req.apiKey.id),
+      chat: apiChatShape(chat, keys, req.apiKey.id, chatGroupInfo(ownerId, chat)),
       messages: messagesWithAttachments(ownerId, chat.id).map((message) => ({
         id: message.id,
         author: message.author_kind === 'owner' ? owner?.display_name ?? message.author_name : message.author_name,

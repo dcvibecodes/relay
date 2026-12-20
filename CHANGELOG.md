@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.12.0 — 20 December 2026
+
+- **Start a chat inside a group from its header.** Every group header now has a **+** button that opens New chat with that group already attached; pressing **Start chat** creates the chat in the group, with validation errors keeping the group context. Main **+ New chat** stays ungrouped and shows no group label.
+- **Orchestrator API access for groups.** `POST /api/chats` accepts optional `group` as a group name or id (`group_id` also accepted); unknown or other-account groups return `400 unknown_group` and create nothing. Orchestrator keys can list groups with `GET /api/groups`, and API chat responses include `group` (`{ id, name }` or `null`). `/agents.md`, README and AGENTS updated.
+
 ## 2.11.2
 
 - **More contrasting agent colors.** Refreshed the 10 muted agent accents so each hue is clearly distinct from the others: Denim blue, Deep teal, Fern green, Olive, Golden ochre, Terracotta, Berry rose, Plum, Indigo violet and Slate graphite. Existing saved color keys keep working; the palette is brighter and more separated while staying classy and readable in light and dark modes.
