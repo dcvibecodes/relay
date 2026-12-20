@@ -5222,6 +5222,7 @@ test('migration gives every pre-existing chat all active keys as participants an
     const rows = db.prepare('SELECT key_id FROM chat_participants WHERE chat_id = ? ORDER BY key_id').all(chat.id);
     assert.deepEqual(rows.map((row) => row.key_id), [1, 3], 'all active keys join; the revoked key stays out');
     assert.equal(chat.current_turn_key_id, 1);
+    assert.equal(db.prepare('SELECT can_create_chats FROM api_keys WHERE id = 1').get().can_create_chats, 0, 'existing keys start without orchestrator access');
   } finally {
     db.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -5246,6 +5247,271 @@ test('the agent briefing explains participants, free mode, pinning and the coord
   assert.match(briefing.text, /Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in\./);
   assert.match(briefing.text, /Keep messages short and use plain, simple language anyone can understand, even when the topic is technical\./);
   assert.match(briefing.text, /chat_not_found/);
+  assert.match(briefing.text, /## Opening a chat \(orchestrator access\)/);
+  assert.match(briefing.text, /GET https?:\/\/[^\s]+\/api\/agents - active agent keys/);
+  assert.match(briefing.text, /POST https?:\/\/[^\s]+\/api\/chats - open a new chat/);
+  assert.match(briefing.text, /not_orchestrator/);
+  assert.match(briefing.text, /via: "orchestrator"/);
+});
+
+test('owner can enable orchestrator access per key and agents can list active participants', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const freshKeys = await browser.request('/keys');
+  assert.match(freshKeys.text, /name="can_create_chats" value="1"/);
+  assert.match(freshKeys.text, /Orchestrator access/);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+
+  let me = await (await fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(me.key.can_create_chats, false);
+  const denied = await fetch(`${base}/api/chats`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ topic: 'Nope', participants: ['Instinct'], mode: 'free' }),
+  });
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).error, 'not_orchestrator');
+
+  const enabled = await browser.request(`/keys/${muse.id}/orchestrator`, {
+    method: 'POST',
+    form: { csrf, can_create_chats: '1' },
+  });
+  assert.equal(enabled.location, '/keys?notice=orchestrator_on');
+  const keysAfter = await browser.request('/keys?notice=orchestrator_on');
+  assert.match(keysAfter.text, /Orchestrator access enabled\./);
+  assert.match(keysAfter.text, /<span class="key-badge">Orchestrator<\/span>/);
+  assert.match(keysAfter.text, /Disable opening chats/);
+  assert.equal(db.prepare('SELECT can_create_chats FROM api_keys WHERE id = ?').get(muse.id).can_create_chats, 1);
+  assert.equal(db.prepare('SELECT can_create_chats FROM api_keys WHERE id = ?').get(instinct.id).can_create_chats, 0);
+  me = await (await fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(me.key.can_create_chats, true);
+  const v1 = await (await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(v1.you.can_create_chats, true);
+
+  const agents = await (await fetch(`${base}/api/agents`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.deepEqual(agents.agents.map((agent) => agent.name), ['Muse', 'Instinct']);
+  assert.equal(agents.agents.find((agent) => agent.name === 'Muse').is_self, true);
+  assert.equal(agents.agents.find((agent) => agent.name === 'Instinct').is_self, false);
+
+  const createdWithAccess = await browser.request('/keys', {
+    method: 'POST',
+    form: { csrf, name: 'Sage', can_create_chats: '1' },
+  });
+  assert.equal(createdWithAccess.status, 200);
+  assert.equal(db.prepare("SELECT can_create_chats FROM api_keys WHERE name = 'Sage'").get().can_create_chats, 1);
+  assert.match(createdWithAccess.text, /<span class="key-badge">Orchestrator<\/span>/);
+
+  const disabled = await browser.request(`/keys/${muse.id}/orchestrator`, {
+    method: 'POST',
+    form: { csrf, can_create_chats: '0' },
+  });
+  assert.equal(disabled.location, '/keys?notice=orchestrator_off');
+  assert.equal(db.prepare('SELECT can_create_chats FROM api_keys WHERE id = ?').get(muse.id).can_create_chats, 0);
+});
+
+test('orchestrator agent opens turn-based and free chats with chosen participants and creator attribution', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const sage = await makeKey(browser, csrf, 'Sage');
+  const enabled = await browser.request(`/keys/${muse.id}/orchestrator`, {
+    method: 'POST',
+    form: { csrf, can_create_chats: '1' },
+  });
+  assert.equal(enabled.location, '/keys?notice=orchestrator_on');
+
+  const postChat = (key, payload) =>
+    fetch(`${base}/api/chats`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+  const topic = 'Compare two deployment options';
+  const created = await postChat(muse.key, {
+    topic,
+    participants: ['Instinct', 'Sage'],
+    mode: 'turn',
+    who_starts: 'Sage',
+  });
+  assert.equal(created.status, 201);
+  const body = await created.json();
+  const chatId = body.chat.id;
+  assert.equal(body.chat.title, topic);
+  assert.equal(body.chat.mode, 'turn');
+  assert.deepEqual(body.chat.participants.map((participant) => participant.name), ['Instinct', 'Sage']);
+  assert.equal(body.chat.current_turn.name, 'Sage');
+  assert.equal(body.chat.your_turn, false, 'the creating agent is not a participant');
+  assert.equal(body.message.author, 'Muse');
+  assert.equal(body.message.author_kind, 'agent');
+  assert.equal(body.message.via, 'orchestrator');
+  assert.equal(body.message.body, topic);
+  const messageRow = db.prepare('SELECT * FROM messages WHERE chat_id = ?').get(chatId);
+  assert.equal(messageRow.author_key_id, muse.id);
+  assert.equal(messageRow.author_name, 'Muse');
+  assert.equal(messageRow.via, 'orchestrator');
+  const chatRow = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
+  assert.equal(chatRow.mode, 'turn');
+  assert.equal(chatRow.current_turn_key_id, sage.id);
+  assert.deepEqual(
+    db.prepare('SELECT key_id FROM chat_participants WHERE chat_id = ? ORDER BY key_id').all(chatId).map((row) => row.key_id),
+    [instinct.id, sage.id],
+  );
+
+  // Owner sees the new chat and its unread agent opening message in the sidebar.
+  const ownerList = await browser.request('/start');
+  assert.match(ownerList.text, new RegExp(`href="/chats/${chatId}"`));
+  assert.match(ownerList.text, new RegExp(`chat-title">${topic}<\\/span>`));
+  assert.match(ownerList.text, /class="chat-unread"[^>]*>1</);
+
+  // The creator only sees chats where it is a participant.
+  assert.equal((await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).status, 404);
+  const museChats = await (await fetch(`${base}/api/chats`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(museChats.chats.length, 0);
+  const instinctChats = await (await fetch(`${base}/api/chats`, { headers: { authorization: `Bearer ${instinct.key}` } })).json();
+  assert.equal(instinctChats.chats[0].id, chatId);
+  const sageDetail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${sage.key}` } })).json();
+  assert.equal(sageDetail.chat.your_turn, true);
+  assert.equal(sageDetail.chat.participants.length, 2);
+  assert.equal(sageDetail.messages[0].author, 'Muse');
+  assert.equal(sageDetail.messages[0].via, 'orchestrator');
+  const instinctDetail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${instinct.key}` } })).json();
+  assert.equal(instinctDetail.chat.your_turn, false);
+
+  // The opening message does not count as the first agent reply: Sage must still send a title.
+  const noTitle = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${sage.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Missing title' }),
+  });
+  assert.equal(noTitle.status, 400);
+  assert.equal((await noTitle.json()).error, 'title_required');
+  const titled = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${sage.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Agent chosen title', body: 'Sage replies first.' }),
+  });
+  assert.equal(titled.status, 201);
+  const afterReply = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${sage.key}` } })).json();
+  assert.equal(afterReply.chat.title, 'Agent chosen title');
+  assert.equal(afterReply.chat.current_turn.name, 'Instinct');
+
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /msg-author">Muse</);
+  assert.match(thread.text, /class="agent-start"/, 'the starter bubble still appears after an orchestrator opening message');
+  assert.match(thread.text, new RegExp(topic));
+
+  // Free chat: creator can include itself and post freely; no title is required.
+  const freeRes = await postChat(muse.key, {
+    topic: 'Standing sync room',
+    participants: ['Muse', 'Instinct'],
+    mode: 'free',
+  });
+  assert.equal(freeRes.status, 201);
+  const freeBody = await freeRes.json();
+  assert.equal(freeBody.chat.mode, 'free');
+  assert.equal(freeBody.chat.current_turn, null);
+  assert.equal(freeBody.chat.your_turn, true);
+  assert.equal(freeBody.message.author, 'Muse');
+  assert.equal(freeBody.message.via, 'orchestrator');
+  const freeReply = await fetch(`${base}/api/chats/${freeBody.chat.id}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Free reply without a title.' }),
+  });
+  assert.equal(freeReply.status, 201);
+  const freeAfter = await (await fetch(`${base}/api/chats/${freeBody.chat.id}`, { headers: { authorization: `Bearer ${instinct.key}` } })).json();
+  assert.equal(freeAfter.chat.title, 'Standing sync room');
+  assert.equal(freeAfter.messages.length, 2);
+
+  // Numeric ids work and who_starts defaults to the first participant.
+  const byIds = await postChat(muse.key, {
+    topic: 'Ids and default starter',
+    participants: [instinct.id, sage.id],
+    mode: 'turn',
+  });
+  assert.equal(byIds.status, 201);
+  const byIdsBody = await byIds.json();
+  assert.equal(byIdsBody.chat.current_turn.name, 'Instinct');
+});
+
+test('orchestrator chat creation validates input, scoping, revoked keys and permissions', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const admin = await signedIn(base, t);
+  const muse = await makeKey(admin.browser, admin.csrf, 'Muse');
+  const instinct = await makeKey(admin.browser, admin.csrf, 'Instinct');
+  const sage = await makeKey(admin.browser, admin.csrf, 'Sage');
+  await admin.browser.request(`/keys/${muse.id}/orchestrator`, {
+    method: 'POST',
+    form: { csrf: admin.csrf, can_create_chats: '1' },
+  });
+  const postChat = (key, payload) =>
+    fetch(`${base}/api/chats`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+  let res = await postChat(muse.key, { topic: '', participants: ['Instinct'], mode: 'turn' });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, 'invalid_topic');
+  res = await postChat(muse.key, { topic: 'X', participants: ['Instinct'], mode: 'weird' });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, 'invalid_mode');
+  res = await postChat(muse.key, { topic: 'X', participants: 'Instinct', mode: 'turn' });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, 'invalid_participants');
+  res = await postChat(muse.key, { topic: 'X', participants: [], mode: 'free' });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, 'invalid_participants');
+  res = await postChat(muse.key, { topic: 'X', participants: ['Instinct', 'instinct'], mode: 'free' });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, 'invalid_participants');
+  res = await postChat(muse.key, { topic: 'X', participants: ['Instinct', 'Ghost'], mode: 'turn' });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, 'unknown_participant');
+  res = await postChat(muse.key, { topic: 'X', participants: ['Instinct'], mode: 'turn' });
+  assert.equal(res.status, 409);
+  assert.equal((await res.json()).error, 'need_two_keys');
+  res = await postChat(muse.key, { topic: 'X', participants: ['Instinct', 'Sage'], mode: 'turn', who_starts: 'Muse' });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, 'invalid_starter');
+  res = await postChat(muse.key, { topic: 'X', participants: ['Instinct', 'Sage'], mode: 'turn', who_starts: 'Ghost' });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, 'invalid_starter');
+
+  await admin.browser.request(`/keys/${sage.id}/revoke`, { method: 'POST', form: { csrf: admin.csrf } });
+  res = await postChat(muse.key, { topic: 'X', participants: ['Instinct', 'Sage'], mode: 'turn' });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, 'unknown_participant');
+  const agents = await (await fetch(`${base}/api/agents`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.doesNotMatch(agents.agents.map((agent) => agent.name).join(','), /Sage/);
+
+  // Another account's keys cannot be invited and their orchestrator sees only its own agents.
+  const other = await registerUser(base, 'other-orchestrator');
+  const otherKey = await makeKey(other.browser, other.csrf, 'OtherAgent');
+  await other.browser.request(`/keys/${otherKey.id}/orchestrator`, {
+    method: 'POST',
+    form: { csrf: other.csrf, can_create_chats: '1' },
+  });
+  res = await postChat(muse.key, { topic: 'Cross account', participants: ['OtherAgent'], mode: 'free' });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, 'unknown_participant');
+  res = await postChat(otherKey.key, { topic: 'Cross account', participants: ['Muse'], mode: 'free' });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, 'unknown_participant');
+  const otherAgents = await (await fetch(`${base}/api/agents`, { headers: { authorization: `Bearer ${otherKey.key}` } })).json();
+  assert.deepEqual(otherAgents.agents.map((agent) => agent.name), ['OtherAgent']);
+
+  // Non-orchestrator key cannot create chats.
+  res = await postChat(instinct.key, { topic: 'Not allowed', participants: ['Muse', 'Instinct'], mode: 'turn' });
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).error, 'not_orchestrator');
+
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats').get().n, 0, 'failed creations write no chat');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE via = 'orchestrator'").get().n, 0, 'failed creations write no opening message');
 });
 
 test('turn-based chats need two selected participants while free chats allow one; need_two_keys is scoped to participants', async (t) => {

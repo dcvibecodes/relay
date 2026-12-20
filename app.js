@@ -131,6 +131,20 @@ function activeParticipantSelection(activeKeys, requestedIds) {
   return activeKeys.filter((key) => wanted.has(key.id));
 }
 
+function resolveAgentReference(value, activeKeys) {
+  if (typeof value === 'number' && Number.isInteger(value)) {
+    return activeKeys.find((key) => key.id === value) || null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const byName = activeKeys.find((key) => key.name.toLowerCase() === trimmed.toLowerCase());
+    if (byName) return byName;
+    if (/^\d+$/.test(trimmed)) return activeKeys.find((key) => key.id === Number(trimmed)) || null;
+  }
+  return null;
+}
+
 function safeReturnPath(value, fallback) {
   if (typeof value !== 'string') return fallback;
   const path = value.trim();
@@ -292,6 +306,7 @@ function createApp(options = {}) {
       updated_at: chat.updated_at,
       mode: chat.mode === 'free' ? 'free' : 'turn',
       pinned: Boolean(chat.pinned),
+      participants: keys.map((key) => ({ id: key.id, name: key.name })),
       current_turn: !free && turn ? { key_id: turn.key_id, name: turn.name } : null,
       holder_revoked: !free && Boolean(turn && turn.holder_revoked),
       your_turn: free ? open : Boolean(turn && turn.key_id === keyId),
@@ -1608,6 +1623,11 @@ function createApp(options = {}) {
   });
 
   app.get('/keys', requireOwner, (req, res) => {
+    const keyNotices = {
+      key_deleted: 'Revoked key deleted permanently.',
+      orchestrator_on: 'Orchestrator access enabled.',
+      orchestrator_off: 'Orchestrator access disabled.',
+    };
     const keyError =
       req.query.error === 'key_active'
         ? 'Only revoked keys can be deleted. Revoke the key first.'
@@ -1631,7 +1651,7 @@ function createApp(options = {}) {
           keys: store.listKeys(req.owner.id),
           csrf: req.csrf,
           createdKey: null,
-          notice: req.query.notice === 'key_deleted' ? 'Revoked key deleted permanently.' : '',
+          notice: keyNotices[req.query.notice] || '',
           error: keyError,
           baseUrl: baseUrlOf(req),
           storage: storageInfo(req.owner),
@@ -1642,6 +1662,7 @@ function createApp(options = {}) {
 
   app.post('/keys', requireOwner, checkCsrf, (req, res) => {
     const name = String(req.body.name || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    const canCreateChats = req.body && (req.body.can_create_chats === '1' || req.body.can_create_chats === 'on');
     if (!name) {
       return res.send(
         appPage({
@@ -1662,7 +1683,7 @@ function createApp(options = {}) {
     const id = store.tx(() => {
       const clash = store.listActiveKeys(req.owner.id).some((key) => key.name.trim().toLowerCase() === name.toLowerCase());
       if (clash) return null;
-      return store.createKey({ ownerId: req.owner.id, name, hash: generated.hash, prefix: generated.prefix });
+      return store.createKey({ ownerId: req.owner.id, name, hash: generated.hash, prefix: generated.prefix, canCreateChats });
     })();
     if (!id) {
       return res.send(
@@ -1708,6 +1729,18 @@ function createApp(options = {}) {
         }),
       }),
     );
+  });
+
+  app.post('/keys/:id/orchestrator', requireOwner, checkCsrf, (req, res) => {
+    const keyId = Number(req.params.id);
+    const key = store.getKey(req.owner.id, keyId);
+    if (!key) return res.redirect('/keys?error=key_missing');
+    if (key.revoked_at) return res.redirect('/keys?error=key_active');
+    const enabled = req.body && (req.body.can_create_chats === '1' || req.body.can_create_chats === 'on');
+    if (store.setKeyCanCreateChats(req.owner.id, keyId, enabled)) {
+      publish('keys', null, originOf(req), req.owner.id);
+    }
+    res.redirect(`/keys?notice=${enabled ? 'orchestrator_on' : 'orchestrator_off'}`);
   });
 
   app.post('/keys/:id/revoke', requireOwner, checkCsrf, (req, res) => {
@@ -2042,7 +2075,14 @@ function createApp(options = {}) {
   }
 
   app.get('/api/me', apiAuth, (req, res) => {
-    res.json({ key: { id: req.apiKey.id, name: req.apiKey.name, created_at: req.apiKey.created_at } });
+    res.json({
+      key: {
+        id: req.apiKey.id,
+        name: req.apiKey.name,
+        can_create_chats: Boolean(req.apiKey.can_create_chats),
+        created_at: req.apiKey.created_at,
+      },
+    });
   });
 
   app.get('/api/v1/me', apiAuth, (req, res) => {
@@ -2067,7 +2107,11 @@ function createApp(options = {}) {
       };
     });
     res.json({
-      you: { name: req.apiKey.name, key_id: req.apiKey.id },
+      you: {
+        name: req.apiKey.name,
+        key_id: req.apiKey.id,
+        can_create_chats: Boolean(req.apiKey.can_create_chats),
+      },
       base_url: baseUrlOf(req),
       briefing: `${req.apiKey.name}, read ${baseUrlOf(req)}/agents.md. Your key is in your vault under "Relay - ${req.apiKey.name}".`,
       agents_md: `${baseUrlOf(req)}/agents.md`,
@@ -2089,6 +2133,137 @@ function createApp(options = {}) {
         : null,
     }));
     res.json({ chats });
+  });
+
+  app.get('/api/agents', apiAuth, (req, res) => {
+    const agents = store.listActiveKeys(req.apiKey.owner_id).map((key) => ({
+      id: key.id,
+      name: key.name,
+      is_self: key.id === req.apiKey.id,
+    }));
+    res.json({ agents });
+  });
+
+  app.post('/api/chats', apiAuth, (req, res) => {
+    const ownerId = req.apiKey.owner_id;
+    const base = baseUrlOf(req);
+    if (!req.apiKey.can_create_chats) {
+      return res.status(403).json({
+        error: 'not_orchestrator',
+        message: 'This key cannot open chats. Ask the person who runs this Relay to enable orchestrator access for this key in Keys.',
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    const topic = cleanBody(req.body?.topic);
+    if (!topic) {
+      return res.status(400).json({
+        error: 'invalid_topic',
+        message: `Send JSON {"topic":"...","participants":["Muse","Instinct"],"mode":"turn","who_starts":"Muse"} with a non-empty topic up to ${BODY_MAX} characters.`,
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    const rawMode = req.body?.mode;
+    const mode = rawMode === undefined || rawMode === null || rawMode === '' ? 'turn' : rawMode;
+    if (mode !== 'turn' && mode !== 'free') {
+      return res.status(400).json({
+        error: 'invalid_mode',
+        message: 'Mode must be "turn" or "free".',
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    const rawParticipants = req.body?.participants;
+    if (!Array.isArray(rawParticipants) || rawParticipants.length === 0) {
+      return res.status(400).json({
+        error: 'invalid_participants',
+        message: 'Send participants as a non-empty array of active agent names or ids, for example ["Muse","Instinct"].',
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    const activeKeys = store.listActiveKeys(ownerId);
+    const participantKeys = [];
+    const seen = new Set();
+    for (const value of rawParticipants) {
+      const key = resolveAgentReference(value, activeKeys);
+      if (!key) {
+        return res.status(400).json({
+          error: 'unknown_participant',
+          message: `No active agent matches participant "${String(value)}". Use GET /api/agents to see active names and ids.`,
+          agents_md: `${base}/agents.md`,
+        });
+      }
+      if (seen.has(key.id)) {
+        return res.status(400).json({
+          error: 'invalid_participants',
+          message: 'List each participant once.',
+          agents_md: `${base}/agents.md`,
+        });
+      }
+      seen.add(key.id);
+      participantKeys.push(key);
+    }
+    if (mode === 'turn' && participantKeys.length < 2) {
+      return res.status(409).json({
+        error: 'need_two_keys',
+        message: 'A turn-based chat needs at least two active participants.',
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    let starter = participantKeys[0];
+    const rawStarter = req.body?.who_starts;
+    if (mode === 'turn' && rawStarter !== undefined && rawStarter !== null && String(rawStarter).trim() !== '') {
+      const resolved = resolveAgentReference(rawStarter, activeKeys);
+      if (!resolved || !seen.has(resolved.id)) {
+        return res.status(400).json({
+          error: 'invalid_starter',
+          message: 'who_starts must be one of the selected participants.',
+          agents_md: `${base}/agents.md`,
+        });
+      }
+      starter = resolved;
+    }
+    const owner = store.getOwner(ownerId);
+    if (!owner || !canStore(owner, textBytes(topic))) {
+      return res.status(409).json({
+        error: 'storage_limit',
+        message: STORAGE_LIMIT_MESSAGE,
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    const created = store.tx(() => {
+      const chatId = store.createChat({
+        ownerId,
+        title: titleFromTopic(topic),
+        turnKeyId: mode === 'turn' ? starter.id : null,
+        mode,
+        participantKeyIds: participantKeys.map((key) => key.id),
+      });
+      const message = store.insertMessage({
+        ownerId,
+        chatId,
+        authorKind: 'agent',
+        authorKeyId: req.apiKey.id,
+        authorName: req.apiKey.name,
+        body: topic,
+        via: 'orchestrator',
+      });
+      const chat = store.getChat(ownerId, chatId);
+      return { chatId, chat, message };
+    })();
+    publish('chat', created.chatId, '', ownerId);
+    res.status(201).json({
+      chat: apiChatShape(created.chat, participantKeys, req.apiKey.id),
+      message: {
+        id: created.message.id,
+        author: created.message.author_name,
+        author_kind: created.message.author_kind,
+        body: created.message.body,
+        via: created.message.via,
+        at: created.message.created_at,
+        deleted: false,
+        deleted_at: null,
+        attachments: [],
+      },
+    });
   });
 
   app.get('/api/chats/:id', apiAuth, (req, res) => {

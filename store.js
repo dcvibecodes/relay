@@ -67,15 +67,18 @@ function createStore(db) {
     deleteExpiredSessions: db.prepare('DELETE FROM sessions WHERE expires_at <= ?'),
 
     listKeys: db.prepare(
-      'SELECT id, owner_id, name, key_prefix, created_at, last_used_at, last_seen_at, revoked_at FROM api_keys WHERE owner_id = ? ORDER BY created_at ASC, id ASC',
+      'SELECT id, owner_id, name, key_prefix, can_create_chats, created_at, last_used_at, last_seen_at, revoked_at FROM api_keys WHERE owner_id = ? ORDER BY created_at ASC, id ASC',
     ),
     listActiveKeys: db.prepare(
-      'SELECT id, owner_id, name, key_prefix, created_at, last_seen_at, revoked_at FROM api_keys WHERE owner_id = ? AND revoked_at IS NULL ORDER BY created_at ASC, id ASC',
+      'SELECT id, owner_id, name, key_prefix, can_create_chats, created_at, last_seen_at, revoked_at FROM api_keys WHERE owner_id = ? AND revoked_at IS NULL ORDER BY created_at ASC, id ASC',
     ),
     getKey: db.prepare('SELECT * FROM api_keys WHERE id = ? AND owner_id = ?'),
     keyByHash: db.prepare('SELECT * FROM api_keys WHERE key_hash = ?'),
     insertKey: db.prepare(
-      'INSERT INTO api_keys (owner_id, name, key_hash, key_prefix, created_at) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO api_keys (owner_id, name, key_hash, key_prefix, can_create_chats, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    ),
+    setKeyCanCreateChats: db.prepare(
+      'UPDATE api_keys SET can_create_chats = ? WHERE id = ? AND owner_id = ? AND revoked_at IS NULL',
     ),
     touchKey: db.prepare('UPDATE api_keys SET last_used_at = ?, last_seen_at = ? WHERE id = ?'),
     revokeKey: db.prepare(
@@ -170,10 +173,10 @@ function createStore(db) {
       'SELECT id, owner_id, chat_id, author_kind, author_key_id, author_name, body, via, deleted_at, created_at FROM messages WHERE owner_id = ? AND chat_id = ? ORDER BY id ASC',
     ),
     hasAgentMessage: db.prepare(
-      "SELECT 1 AS found FROM messages WHERE owner_id = ? AND chat_id = ? AND author_kind = 'agent' LIMIT 1",
+      "SELECT 1 AS found FROM messages WHERE owner_id = ? AND chat_id = ? AND author_kind = 'agent' AND via != 'orchestrator' LIMIT 1",
     ),
     firstAgentMessage: db.prepare(
-      "SELECT author_key_id FROM messages WHERE owner_id = ? AND chat_id = ? AND author_kind = 'agent' ORDER BY id ASC LIMIT 1",
+      "SELECT author_key_id FROM messages WHERE owner_id = ? AND chat_id = ? AND author_kind = 'agent' AND via != 'orchestrator' ORDER BY id ASC LIMIT 1",
     ),
     countMessages: db.prepare('SELECT COUNT(*) AS count FROM messages WHERE owner_id = ? AND chat_id = ?'),
     insertMessage: db.prepare(
@@ -334,10 +337,12 @@ function createStore(db) {
         q.clearKeyTurnRefs.run(id);
         return q.deleteRevokedKey.run(id, ownerId).changes > 0;
       })(),
-    createKey: ({ ownerId, name, hash, prefix }) => {
-      const info = q.insertKey.run(ownerId, name, hash, prefix, nowIso());
+    createKey: ({ ownerId, name, hash, prefix, canCreateChats = false }) => {
+      const info = q.insertKey.run(ownerId, name, hash, prefix, canCreateChats ? 1 : 0, nowIso());
       return Number(info.lastInsertRowid);
     },
+    setKeyCanCreateChats: (ownerId, keyId, canCreateChats) =>
+      q.setKeyCanCreateChats.run(canCreateChats ? 1 : 0, keyId, ownerId).changes > 0,
 
     listChats: (ownerId) => q.listChats.all(ownerId),
     listChatsForKey: (ownerId, keyId) => q.listChatsForKey.all(ownerId, keyId),

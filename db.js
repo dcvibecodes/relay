@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS api_keys (
   name         TEXT NOT NULL,
   key_hash     TEXT NOT NULL UNIQUE,
   key_prefix   TEXT NOT NULL,
+  can_create_chats INTEGER NOT NULL DEFAULT 0,
   created_at   TEXT NOT NULL,
   last_used_at TEXT,
   last_seen_at TEXT,
@@ -247,6 +248,9 @@ function migrateColumns(db) {
   const keyColumns = new Set(db.prepare('PRAGMA table_info(api_keys)').all().map((row) => row.name));
   if (!keyColumns.has('last_seen_at')) {
     db.exec('ALTER TABLE api_keys ADD COLUMN last_seen_at TEXT');
+  }
+  if (!keyColumns.has('can_create_chats')) {
+    db.exec('ALTER TABLE api_keys ADD COLUMN can_create_chats INTEGER NOT NULL DEFAULT 0');
   }
   db.exec('UPDATE api_keys SET last_seen_at = last_used_at WHERE last_seen_at IS NULL AND last_used_at IS NOT NULL');
 
