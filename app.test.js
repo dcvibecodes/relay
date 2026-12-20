@@ -2013,7 +2013,8 @@ test('revoked keys are not offered in any picker and sit apart on the Keys page'
   const pasteForm = /<form class="paste-form"[\s\S]*?<\/form>/.exec(thread.text)[0];
   assert.match(pasteForm, /<input type="hidden" name="key_id" value="2">/);
   assert.match(pasteForm, /class="agent-picker-value">Instinct</);
-  assert.match(pasteForm, /class="agent-picker-option"[^>]*aria-selected="true"[^>]*>[\s\S]*?<span>Instinct<\/span><\/button>/);
+  assert.match(pasteForm, /class="agent-picker-option"[^>]*aria-selected="true"[^>]*><span>Instinct<\/span><\/button>/);
+  assert.doesNotMatch(pasteForm, /presence-dot|data-presence-dot/, 'the File as picker is plain names only');
   assert.doesNotMatch(pasteForm, /value="1"/);
   assert.doesNotMatch(thread.text, /relay_sk_/);
   assert.doesNotMatch(thread.text, /name="key_id" value="1"/);
@@ -2124,10 +2125,12 @@ test('a second active key with the same name is refused and agent names stay cle
   assert.match(pasteForm, new RegExp(`class="agent-picker-option" role="option" data-agent-id="${muse.id}" aria-selected="true" title="Muse">[\\s\\S]*?<span>Muse</span></button>`));
   assert.match(pasteForm, new RegExp(`class="agent-picker-option" role="option" data-agent-id="${instinct.id}" aria-selected="false" title="Instinct">[\\s\\S]*?<span>Instinct</span></button>`));
   assert.match(pasteForm, /class="agent-picker-value">Muse</);
+  assert.doesNotMatch(pasteForm, /presence-dot|data-presence-dot/, 'File as summary and options show plain names only');
+  assert.match(pasteForm, /<summary class="agent-picker-toggle"><span class="agent-picker-value">Muse<\/span><svg[\s\S]*?<\/svg><\/summary>/);
   assert.doesNotMatch(thread.text, /relay_sk_/);
   const chatActions = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(thread.text)[1];
   assert.match(chatActions, /class="menu-label">Hand over to<\/div>/);
-  assert.match(chatActions, /<span>Muse<\/span><\/button>/);
+  assert.match(chatActions, /<span class="presence-dot[^"]*"[^>]*><\/span><span>Muse<\/span><\/button>/, 'Hand over keeps presence dots');
   assert.match(chatActions, /<span>Instinct<\/span><\/button>/);
   assert.match(chatActions, /data-action="toggle-paste"[\s\S]*?<span>Paste reply<\/span>/);
   assert.doesNotMatch(chatActions, /relay_sk_/);

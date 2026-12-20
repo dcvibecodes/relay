@@ -605,14 +605,14 @@ function agentPicker(keys, selectedId) {
   const options = keys
     .map(
       (key) =>
-        `<button type="button" class="agent-picker-option" role="option" data-agent-id="${key.id}" aria-selected="${chosen && key.id === chosen.id ? 'true' : 'false'}" title="${esc(key.name)}">${presenceDot(key)}<span>${esc(key.name)}</span></button>`,
+        `<button type="button" class="agent-picker-option" role="option" data-agent-id="${key.id}" aria-selected="${chosen && key.id === chosen.id ? 'true' : 'false'}" title="${esc(key.name)}"><span>${esc(key.name)}</span></button>`,
     )
     .join('');
   return `<div class="paste-who">
           <span class="paste-label">File as</span>
           <input type="hidden" name="key_id" value="${chosen ? chosen.id : ''}">
           <details class="menu agent-picker" data-agent-picker>
-            <summary class="agent-picker-toggle">${chosen ? presenceDot(chosen) : ''}<span class="agent-picker-value">${chosen ? esc(chosen.name) : ''}</span>${icon('chevron')}</summary>
+            <summary class="agent-picker-toggle"><span class="agent-picker-value">${chosen ? esc(chosen.name) : ''}</span>${icon('chevron')}</summary>
             <div class="agent-picker-menu" role="listbox" aria-label="File reply as agent">${options}</div>
           </details>
         </div>`;

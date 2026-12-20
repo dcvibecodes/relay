@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.14.1 — 20 December 2026
+
+- **Plain names in File as.** The Paste reply panel's File as picker no longer repeats presence dots in its collapsed summary or options; it shows just agent names. Hand over to keeps its coloured availability dots and tooltips.
+
 ## 2.14.0 — 20 December 2026
 
 - **Cleaner chat actions.** Hand over and Paste reply no longer sit as visible pills under the status row. They are tucked into one quiet `⋯` Chat actions menu on the right of the compact status row: turn-based chats list active agents under “Hand over to” plus Paste reply, revoked-holder chats keep Hand over only, and free chats show just Paste reply. Paste reply closes the menu and opens the existing paste panel; the menu opens upward, right-aligned, scrolls for long agent lists, and keeps open-menu live-refresh blocking. No menu appears when no action is available.

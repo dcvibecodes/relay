@@ -104,8 +104,9 @@ unless explicitly asked.
   every authenticated API request (including reads); API presence changes publish a
   `keys` SSE hint. While an agent holds the turn show Connected (<60 s), Waiting with a
   live countup, or “has not checked in yet” when `last_seen_at` is null/before chat
-  creation. Dots (`.presence-dot`, filled `.is-connected`) precede agents in Hand over
-  and File as. Never add a typing indicator, and do not bring back a per-chat check
+  creation. Dots (`.presence-dot`, filled `.is-connected`) precede agents in Hand
+  over. The File as picker summary and options stay plain agent names (no dots);
+  it is an attribution choice, not availability. Never add a typing indicator, and do not bring back a per-chat check
   schedule: the waiting line shows only the last check time. Busy-label targeting in
   `markButtonBusy` ignores `.presence-dot` so a button with a dot cannot have its label
   written inside the dot.
