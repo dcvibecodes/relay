@@ -5832,6 +5832,32 @@ html, body { overscroll-behavior: none; }
   padding-left: 18px;
 }
 
+.chat-group-chats .chat-pinned-ghost .chat-row {
+  padding-left: 18px;
+  cursor: default;
+}
+
+.chat-pinned-ghost {
+  opacity: 0.5;
+  pointer-events: none;
+  user-select: none;
+}
+
+.chat-pinned-ghost .chat-row:hover {
+  background: transparent;
+}
+
+.chat-pinned-note {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
 .chat-group-rename-form {
   display: flex;
   align-items: center;
@@ -5863,7 +5889,9 @@ html, body { overscroll-behavior: none; }
 }
 
 .chat-group-create {
-  padding: 2px 8px 4px;
+  padding: 4px 10px 4px;
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
 }
 
 .chat-group-create > summary {
@@ -6174,4 +6202,13 @@ body.chat-selection-mode .doc-row-shell.is-picked .selection-check {
   .shorten-card {
     padding: 16px;
   }
+}
+
+/* Shorten-chat save feedback (2.4.1) */
+.shorten-save-status {
+  color: var(--text-2);
+}
+
+.shorten-save-status.is-error {
+  color: var(--red);
 }

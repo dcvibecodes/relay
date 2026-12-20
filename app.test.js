@@ -6796,6 +6796,10 @@ test('Shorten chat deletes older messages and attachments in one sweep from the 
   assert.match(start.text, /Use Settings default \(Off\)/);
   assert.match(start.text, /Delete messages older than/);
   assert.match(start.text, /Automatic shortening in this chat/);
+  assert.match(start.text, /“Use Settings default” follows the global setting if it changes\. “Off” overrides it and keeps this chat exempt even when the global setting is turned on\./);
+  assert.match(start.text, /data-shorten-save-status role="status" hidden/);
+  assert.match(start.text, /data-shorten-auto-form[\s\S]*?data-busy-label="Saving…">Save<\/button>/);
+  assert.doesNotMatch(start.text, /Save automatic setting/);
 
   const swept = await browser.request(`/chats/${chatId}/shorten`, {
     method: 'POST',
@@ -6938,6 +6942,9 @@ test('automatic message retention supports global default, per-chat override, co
   assert.match(settingsC.text, /Overridden for this chat: Off\. The Settings default \(Off\) does not apply here\./);
   assert.match(settingsC.text, /<option value="0" selected>Off — keep all messages in this chat<\/option>/);
   assert.match(settingsA.text, /Change global setting/);
+  assert.match(settingsA.text, /“Use Settings default” follows the global setting if it changes\. “Off” overrides it and keeps this chat exempt even when the global setting is turned on\./);
+  assert.match(settingsA.text, /data-busy-label="Saving…">Save<\/button>/);
+  assert.doesNotMatch(settingsA.text, /Save automatic setting/);
 
   // Settings global card counts only chats that inherit the global setting.
   const settings = await browser.request('/settings');
@@ -7000,6 +7007,28 @@ test('automatic message retention supports global default, per-chat override, co
   });
   assert.equal(backA30.location, `/chats/${chatA}/settings?notice=message_retention_saved&deleted=1`);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE chat_id = ? AND body = 'override-45'").get(chatA).n, 0);
+
+  // JSON save path used by the shorten modal returns state and updated counts without a redirect.
+  const jsonSave = await browser.request(`/chats/${chatA}/message-retention`, {
+    method: 'POST',
+    headers: { accept: 'application/json' },
+    form: { csrf, message_retention_days: 'inherit' },
+  });
+  assert.equal(jsonSave.status, 200);
+  const jsonBody = JSON.parse(jsonSave.text);
+  assert.equal(jsonBody.ok, true);
+  assert.equal(jsonBody.message_retention_days, null);
+  assert.equal(jsonBody.global_days, 30);
+  assert.equal(typeof jsonBody.deleted, 'number');
+  assert.equal(typeof jsonBody.counts['30'], 'number');
+  assert.equal(db.prepare('SELECT message_retention_days FROM chats WHERE id = ?').get(chatA).message_retention_days, null);
+  const jsonBad = await browser.request(`/chats/${chatA}/message-retention`, {
+    method: 'POST',
+    headers: { accept: 'application/json' },
+    form: { csrf, message_retention_days: '45' },
+  });
+  assert.equal(jsonBad.status, 400);
+  assert.equal(JSON.parse(jsonBad.text).error, 'bad_retention');
 
   // Invalid range and CSRF are refused; turning global retention off is allowed.
   const bad = await browser.request(`/settings/message-retention`, {
@@ -7167,13 +7196,16 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.match(researchSection, /<span class="chat-group-count">3<\/span>/, 'group count includes its pinned chat in this panel');
   assert.match(researchSection, /Group chat one/);
   assert.match(researchSection, /Group chat two/);
-  assert.doesNotMatch(researchSection, /Pinned grouped plan/, 'pinned chat is not duplicated in its group rows');
-  assert.doesNotMatch(researchSection, new RegExp(`data-chat-id="${pGrouped}"`));
+  assert.match(researchSection, new RegExp(`<div class="chat-pinned-ghost" data-pinned-ghost="${pGrouped}" aria-hidden="true">`), 'pinned chat appears as a faded ghost row in its group');
+  assert.match(researchSection, /<span class="chat-title">Pinned grouped plan<\/span>[\s\S]*?<span class="chat-pinned-note">Pinned above<\/span>/);
+  assert.doesNotMatch(researchSection, new RegExp(`data-chat-id="${pGrouped}"`), 'ghost row is not an interactive duplicate');
+  assert.equal(rowCount(researchSection, pGrouped), 0);
   const soloSection = new RegExp(`<section class="chat-group" data-group-id="${solo.id}"[\\s\\S]*?</section>`).exec(priv)[0];
   assert.match(soloSection, /<span class="chat-group-name">Solo<\/span>/);
   assert.match(soloSection, /<span class="chat-group-count">1<\/span>/, 'pinned-only group header count stays truthful');
-  assert.match(soloSection, new RegExp(`<div class="chat-group-chats" id="group-chats-private-${solo.id}">\\s*</div>`), 'pinned-only group has an empty rows container below its header');
-  assert.doesNotMatch(soloSection, /data-chat-id=/, 'pinned chat is not repeated inside the group');
+  assert.match(soloSection, new RegExp(`<div class="chat-pinned-ghost" data-pinned-ghost="${pSolo}" aria-hidden="true">`), 'pinned-only group shows a faded ghost row below its header');
+  assert.match(soloSection, /Pinned solo plan[\s\S]*?Pinned above/);
+  assert.doesNotMatch(soloSection, /data-chat-id=/, 'pinned chat is not repeated as an interactive row inside the group');
 
   const pubPinnedSection = /<section class="chat-pinned-section" data-pinned-section>[\s\S]*?<\/section>/.exec(pub)[0];
   assert.ok(pubPinnedSection, 'public panel has its own Pinned section');
@@ -7185,7 +7217,9 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.equal(rowCount(priv, pubPinned), 0, 'public pinned chat is not in the private panel');
   const crossSection = new RegExp(`<section class="chat-group" data-group-id="${cross.id}"[\\s\\S]*?</section>`).exec(pub)[0];
   assert.match(crossSection, /<span class="chat-group-count">1<\/span>/);
-  assert.doesNotMatch(crossSection, /data-chat-id=/, 'public pinned-only group renders its header below with no duplicate row');
+  assert.match(crossSection, new RegExp(`<div class="chat-pinned-ghost" data-pinned-ghost="${pubPinned}" aria-hidden="true">`), 'public pinned-only group shows a faded ghost row below its header');
+  assert.match(crossSection, /Public pinned plan[\s\S]*?Pinned above/);
+  assert.doesNotMatch(crossSection, /data-chat-id=/, 'public pinned-only group has no interactive duplicate row');
   assert.ok(pub.indexOf('data-pinned-section') < pub.indexOf('Public ungrouped plan'));
   assert.ok(pub.indexOf('Public ungrouped plan') < pub.indexOf(`data-group-id="${cross.id}"`));
 
@@ -7198,6 +7232,7 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   const afterResearch = new RegExp(`<section class="chat-group" data-group-id="${research.id}"[\\s\\S]*?</section>`).exec(afterPriv)[0];
   assert.match(afterResearch, /<span class="chat-group-count">3<\/span>/);
   assert.match(afterResearch, /Pinned grouped plan/);
+  assert.doesNotMatch(afterResearch, new RegExp(`data-pinned-ghost="${pGrouped}"`), 'ghost row disappears after unpinning');
   assert.equal(rowCount(afterPriv, pGrouped), 1);
   const unpinnedGroupedRow = afterResearch.slice(afterResearch.indexOf(`data-chat-id="${pGrouped}"`));
   assert.doesNotMatch(unpinnedGroupedRow.slice(0, 700), /chat-group-label/, 'group rows below do not repeat the meta label');
@@ -7229,13 +7264,37 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.equal(rowCount(splitPriv, splitPrivate), 1);
   const splitPubCross = new RegExp(`<section class="chat-group" data-group-id="${cross.id}"[\\s\\S]*?</section>`).exec(splitPub)[0];
   assert.match(splitPubCross, /<span class="chat-group-count">1<\/span>/, 'public count stays per-panel');
-  assert.doesNotMatch(splitPubCross, /data-chat-id=/, 'public pinned chat stays out of public group rows');
+  assert.match(splitPubCross, new RegExp(`<div class="chat-pinned-ghost" data-pinned-ghost="${pubPinned}" aria-hidden="true">`));
+  assert.doesNotMatch(splitPubCross, /data-chat-id=/, 'public pinned chat has no interactive duplicate in public group rows');
   assert.match(splitPub, /<span class="chat-group-label" title="Cross">Cross<\/span>/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.chat-pinned-section\s*\{/);
   assert.match(css, /\.chat-pinned-title\s*\{[^}]*height:\s*30px;[^}]*color:\s*var\(--text-3\);[^}]*font-size:\s*11\.5px;[^}]*font-weight:\s*600;[^}]*letter-spacing:\s*0\.02em;[^}]*text-transform:\s*uppercase;/s);
   assert.match(css, /\.chat-meta \.chat-group-label\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;[^}]*color:\s*var\(--text-3\);/s);
+  assert.match(css, /\.chat-pinned-ghost\s*\{[^}]*opacity:\s*0\.5;[^}]*pointer-events:\s*none;[^}]*user-select:\s*none;/s);
+  assert.match(css, /\.chat-pinned-note\s*\{[^}]*color:\s*var\(--text-2\);[^}]*font-weight:\s*500;/s);
+  assert.match(css, /\.chat-group-create\s*\{[^}]*padding:\s*4px 10px 4px;[^}]*border-bottom:\s*1px solid var\(--line-soft\);/s);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /recordsByParent\.forEach\(function \(parentRecords, parent\)/);
+});
+
+
+test('live refresh never closes open modals and auto-save keeps the shorten modal open', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function hasOpenModal\(\)/);
+  assert.match(js, /if \(document\.body\.classList\.contains\('modal-open'\)\) return true;/);
+  assert.match(js, /var modals = document\.querySelectorAll\('\.modal-backdrop:not\(\[hidden\]\)'\);/);
+  assert.match(js, /function resumePendingLiveRefresh\(\)/);
+  assert.match(js, /function liveRefreshSafe\(\) \{\s*if \(!livePath\(\)\) return false;\s*if \(hasOpenModal\(\)\) return false;/);
+  assert.match(js, /if \(opts\.preserveScroll && hasOpenModal\(\)\) return;/);
+  assert.match(js, /resumePendingLiveRefresh\(\);/);
+  assert.match(js, /fetch\('\/chats\/' \+ encodeURIComponent\(chatId\) \+ '\/message-retention'/);
+  assert.match(js, /Accept: 'application\/json'/);
+  assert.match(js, /function setShortenStatus\(modal, text, isError\)/);
+  assert.match(js, /setShortenStatus\(modal, status, false\);/);
+  assert.match(js, /modal\._relayNeedsRefresh = true;/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.shorten-save-status\s*\{[^}]*color:\s*var\(--text-2\);/s);
+  assert.match(css, /\.shorten-save-status\.is-error\s*\{[^}]*color:\s*var\(--red\);/s);
 });

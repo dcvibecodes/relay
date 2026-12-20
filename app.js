@@ -1372,8 +1372,12 @@ function createApp(options = {}) {
   app.post('/chats/:id/message-retention', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
     const returnTo = req.body && req.body.return_to;
+    const wantsJson = /application\/json/i.test(String(req.get('accept') || ''));
     const chat = store.getChat(req.owner.id, chatId);
-    if (!chat) return res.redirect('/start');
+    if (!chat) {
+      if (wantsJson) return res.status(404).json({ ok: false, error: 'chat_not_found', message: 'That chat does not exist.' });
+      return res.redirect('/start');
+    }
     const raw = String((req.body && req.body.message_retention_days) ?? 'inherit').trim();
     let value = null;
     if (raw === '' || raw === 'inherit') {
@@ -1382,13 +1386,30 @@ function createApp(options = {}) {
       const days = Number(raw);
       if (days === 0) value = 0;
       else if (RETENTION_DAYS.includes(days)) value = days;
+      else if (wantsJson) return res.status(400).json({ ok: false, error: 'bad_retention', message: 'Pick a retention period from the list.' });
       else return redirectWithQuery(res, returnTo, 'error', 'bad_retention', `/chats/${chatId}`);
     }
-    if (!store.setChatMessageRetention(req.owner.id, chatId, value)) return res.redirect('/start');
+    if (!store.setChatMessageRetention(req.owner.id, chatId, value)) {
+      if (wantsJson) return res.status(404).json({ ok: false, error: 'chat_not_found', message: 'That chat does not exist.' });
+      return res.redirect('/start');
+    }
     const ownerDays = RETENTION_DAYS.includes(req.owner.message_retention_days) ? req.owner.message_retention_days : null;
     const effective = effectiveMessageRetention(ownerDays, value);
     const deleted = effective ? pruneChatMessages(req.owner.id, chatId, effective, originOf(req)) : 0;
     if (!deleted) publish('chat', chatId, originOf(req), req.owner.id);
+    if (wantsJson) {
+      const counts = {};
+      for (const days of RETENTION_DAYS) {
+        counts[days] = store.countMessagesOlderThan(req.owner.id, chatId, retentionCutoff(days));
+      }
+      return res.json({
+        ok: true,
+        message_retention_days: value,
+        global_days: ownerDays,
+        deleted,
+        counts,
+      });
+    }
     redirectWithParams(res, chatReturnTarget(returnTo, chatId), { notice: 'message_retention_saved', deleted }, `/chats/${chatId}`);
   });
 

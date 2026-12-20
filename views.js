@@ -250,7 +250,15 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     return rows || (emptyText ? `<p class="list-empty">${emptyText}</p>` : '');
   };
 
+  const renderPinnedGhost = (chat) => `<div class="chat-pinned-ghost" data-pinned-ghost="${chat.id}" aria-hidden="true">
+    <div class="chat-row">
+      <span class="chat-title">${esc(chat.title)}</span>
+      <span class="chat-meta"><span class="chat-id">#${chat.id}</span><time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time><span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span><span class="chat-pinned-note">Pinned above</span></span>
+    </div>
+  </div>`;
+
   const renderGroupSection = (group, items, panelName, totalCount = items.length) => {
+    const groupRows = items.map((chat) => (chat.pinned ? renderPinnedGhost(chat) : renderRows([chat]))).join('');
     const chatsId = `group-chats-${panelName}-${group.id}`;
     return `<section class="chat-group" data-group-id="${group.id}" data-group-tab="${panelName}">
       <div class="chat-group-head">
@@ -280,7 +288,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
         <button class="pill pill-quiet" type="button" data-group-rename-cancel>Cancel</button>
       </form>
       <div class="chat-group-chats" id="${chatsId}">
-        ${renderRows(items)}
+        ${groupRows}
       </div>
     </section>`;
   };
@@ -294,7 +302,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     const groupSections = groups
       .map((group) => {
         const groupChats = items.filter((chat) => chat.group_id === group.id);
-        return { group, chats: groupChats.filter((chat) => !chat.pinned), total: groupChats.length };
+        return { group, chats: groupChats, total: groupChats.length };
       })
       .filter(({ group, total }) => total > 0 || (!groupedIds.has(group.id) && group.created_tab === panelName));
     const pinnedSection = pinnedChats.length
@@ -875,8 +883,9 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
             </span>
           </label>
           <p class="pane-note" data-chat-message-retention-hint>${esc(retentionHint)} <a href="/settings">Change global setting</a>. Saving a period also deletes older messages in this chat now and keeps clearing them automatically.</p>
+          <p class="pane-note">“Use Settings default” follows the global setting if it changes. “Off” overrides it and keeps this chat exempt even when the global setting is turned on.</p>
           <div class="created-actions">
-            <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save automatic setting</button>
+            <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
             <button class="pill pill-quiet" type="button" data-shorten-chat="${chat.id}" data-chat-title="${esc(chat.title)}">Shorten chat now</button>
           </div>
         </form>
@@ -1889,8 +1898,10 @@ function shortenModal({ csrf = '', returnTo = '', globalDays = null } = {}) {
             ${icon('chevron')}
           </span>
         </label>
+        <p class="pane-note">“Use Settings default” follows the global setting if it changes. “Off” overrides it and keeps this chat exempt even when the global setting is turned on.</p>
         <p class="pane-note" data-shorten-auto-hint>Using Settings default (${esc(globalLabel)}). Saving a period also deletes older messages now.</p>
-        <button class="pill pill-quiet" type="submit" data-busy-label="Saving…">Save automatic setting</button>
+        <button class="pill pill-quiet" type="submit" data-busy-label="Saving…">Save</button>
+        <p class="pane-note shorten-save-status" data-shorten-save-status role="status" hidden></p>
       </form>
       <div class="modal-actions">
         <button type="button" class="pill pill-quiet" data-shorten-cancel>Cancel</button>

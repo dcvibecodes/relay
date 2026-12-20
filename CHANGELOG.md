@@ -3,6 +3,14 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.4.1
+
+- **Open pop-ups no longer disappear on focus/visibility toggles or the 30-second poll.** Live refresh is now blocked whenever any modal is open (`body.modal-open` or a visible `.modal-backdrop`), and a live refresh already in flight will not swap the page while a modal is open. Pending refreshes resume after the modal closes.
+- **Shorten chat automatic save keeps the pop-up open.** The button is now **Save**. Saving automatic shortening uses a JSON response, shows inline **Saved.** / **Saved. Deleted N old messages now.** feedback, updates the counts, hint and any Chat settings form behind it, and leaves the pop-up open until you close it with Escape, the close button or Cancel. Saving a period that deletes old messages refreshes the page after the pop-up closes.
+- **Clarified Use Settings default vs Off.** Both can read “off” when the global default is Off, but they are different: **Use Settings default** follows the global setting if it changes later, while **Off** overrides it and keeps that chat exempt even when the global setting is turned on. The explanation now appears in both Chat settings and the Shorten chat pop-up.
+- **Pinned chats still show inside their group as a faded ghost row.** In a group section, a pinned chat in that panel now renders as a 50% opacity, non-interactive row with a muted **Pinned above** note, so the group count matches what is visible and nobody wonders where the pinned chat went. The real interactive row remains once in the Pinned section (search and bulk selection ignore the ghost row); unpinning replaces the ghost with the normal group row.
+- **New group row visual balance.** The **+ New group** control now has a matching bottom divider and symmetric padding so it sits visually centered between the chat rows above and below without double divider lines.
+
 ## 2.4.0
 
 - **Pinned section at the top of each panel.** Private and Public each render a non-collapsible **Pinned** section above everything else when that panel has pinned chats. Pinned chats keep their pinned sort order (most recently updated first), appear exactly once, and are removed from ungrouped rows and group rows below. Group membership does not change: unpinning returns a chat to its group (or ungrouped rows) and removes the section when the panel has no pinned chats left.
