@@ -7325,3 +7325,12 @@ test('expanded messages survive a full reload via session storage', () => {
   assert.match(js, /function saveExpandedMessageIds\(\)/);
   assert.match(js, /expandedMessageIds\[key\] = true; saveExpandedMessageIds\(\);/);
 });
+
+test('closed chats carry a Closed label in the list meta row', () => {
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(views, /chat\.status !== 'open' \? '<span class="chat-closed-label">Closed<\/span>'/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.chat-closed-label \{/);
+  assert.match(css, /@keyframes send-busy-pulse/);
+  assert.match(css, /\.send-btn\.is-busy \.send-icon \{[^}]*animation: send-busy-pulse/);
+});

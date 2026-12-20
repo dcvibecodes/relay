@@ -193,7 +193,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
           <span class="selection-check" aria-hidden="true">${icon('check')}</span>
           <a class="chat-row${selected ? ' is-selected' : ''}" href="/chats/${chat.id}">
             <span class="chat-title">${esc(chat.title)}</span>
-            <span class="chat-meta"><span class="chat-id">#${chat.id}</span><time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}${groupLabel ? `<span class="chat-group-label" title="${esc(groupLabel)}">${esc(groupLabel)}</span>` : ''}</span>
+            <span class="chat-meta"><span class="chat-id">#${chat.id}</span><time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}${chat.status !== 'open' ? '<span class="chat-closed-label">Closed</span>' : ''}${groupLabel ? `<span class="chat-group-label" title="${esc(groupLabel)}">${esc(groupLabel)}</span>` : ''}</span>
             ${unread > 0 ? `<span class="chat-unread" title="${esc(unreadLabel)}" aria-label="${esc(unreadLabel)}">${esc(unreadText)}</span>` : ''}
           </a>
           <details class="chat-row-menu">

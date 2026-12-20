@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.5.0
+
+- Closed chats show a Closed label in the second row of the chat list, beside the number, time, pin and group label. Open chats stay unlabelled, like unpinned chats.
+- Send button now animates while a message is sending, visible on the mobile icon-only button, until the message lands and the page updates.
+
 ## 2.4.4
 
 - Expanded long messages now survive a full page reload, including deployment restarts, via session storage.

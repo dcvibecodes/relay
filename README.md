@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.5.0** — Closed label in chat list, animated send button.
 - **2.4.4** — Expanded messages survive reloads.
 - **2.4.3** — Shortening Save button says Saved.
 - **2.4.2** — Bulk Delete is a compact Workspace-style floating pill bar; live refresh waits for selection mode, inline rename/confirm, Paste reply, drawer and share sheet (fixes the Delete bar vanishing); a stylesheet-version mismatch after deploy triggers a full reload so the pinned ghost row fades on desktop too.

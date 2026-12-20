@@ -6243,3 +6243,29 @@ body.chat-selection-mode .chat-list {
 .shorten-save-status.is-error {
   color: var(--red);
 }
+
+/* Closed label in chat list meta row */
+.chat-closed-label {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-2);
+  background: var(--surface-2, var(--elev));
+}
+/* Send button busy feedback, visible on mobile icon-only button */
+@keyframes send-busy-pulse {
+  0%, 100% { transform: translate(0, 0); opacity: 1; }
+  50% { transform: translate(2px, -2px); opacity: 0.45; }
+}
+.send-btn.is-busy .send-icon {
+  animation: send-busy-pulse 0.9s ease-in-out infinite;
+}
+.send-btn.is-busy {
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: reduce) {
+  .send-btn.is-busy .send-icon { animation: none; opacity: 0.55; }
+}
