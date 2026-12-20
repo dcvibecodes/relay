@@ -1832,22 +1832,7 @@ function createApp(options = {}) {
     const chat = store.getChat(req.owner.id, chatId);
     if (!chat) return res.redirect('/start');
     let groupId = null;
-    const hasNewGroupField = Boolean(req.body && Object.prototype.hasOwnProperty.call(req.body, 'new_group'));
-    if (hasNewGroupField) {
-      const newGroupName = cleanGroupName(req.body.new_group);
-      if (!newGroupName) return redirectWithQuery(res, returnTo, 'error', 'group_name', `/chats/${chatId}`);
-      const duplicate = store.findChatGroupByName(req.owner.id, newGroupName);
-      if (duplicate) {
-        groupId = duplicate.id;
-      } else {
-        const created = store.createChatGroup({
-          ownerId: req.owner.id,
-          name: newGroupName,
-          createdTab: store.getShare(req.owner.id, chatId) ? 'public' : 'private',
-        });
-        groupId = created.id;
-      }
-    } else if (req.body && String(req.body.group_id || '').trim() !== '') {
+    if (req.body && String(req.body.group_id || '').trim() !== '') {
       const requested = Number(req.body.group_id);
       const group = Number.isInteger(requested) ? store.getChatGroup(req.owner.id, requested) : null;
       if (!group) return redirectWithQuery(res, returnTo, 'error', 'group_missing', `/chats/${chatId}`);

@@ -179,7 +179,8 @@ function appMenu({ csrf = '', storage = null, showChats = true } = {}) {
 }
 
 function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, storage = null, ownerId = null }) {
-  const renderRows = (items, emptyText = '') => {
+  const groupNameById = new Map(groups.map((group) => [String(group.id), group.name]));
+  const renderRows = (items, emptyText = '', showGroupLabel = false) => {
     const rows = items
       .map((chat) => {
         const selected = chat.id === activeId;
@@ -187,11 +188,12 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
         const unread = Math.max(0, Number(chat.unread_count) || 0);
         const unreadText = unread > 99 ? '99+' : String(unread);
         const unreadLabel = `${unreadText} new message${unread === 1 ? '' : 's'}`;
+        const groupLabel = showGroupLabel && chat.group_id ? groupNameById.get(String(chat.group_id)) || '' : '';
         return `<div class="chat-row-shell${selected ? ' is-selected' : ''}${unread > 0 ? ' has-unread' : ''}" data-chat-id="${chat.id}" data-shared="${chat.share_token ? 'true' : 'false'}" data-search="${esc(searchText)}">
           <span class="selection-check" aria-hidden="true">${icon('check')}</span>
           <a class="chat-row${selected ? ' is-selected' : ''}" href="/chats/${chat.id}">
             <span class="chat-title">${esc(chat.title)}</span>
-            <span class="chat-meta"><span class="chat-id">#${chat.id}</span><time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}</span>
+            <span class="chat-meta"><span class="chat-id">#${chat.id}</span><time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}${groupLabel ? `<span class="chat-group-label" title="${esc(groupLabel)}">${esc(groupLabel)}</span>` : ''}</span>
             ${unread > 0 ? `<span class="chat-unread" title="${esc(unreadLabel)}" aria-label="${esc(unreadLabel)}">${esc(unreadText)}</span>` : ''}
           </a>
           <details class="chat-row-menu">
@@ -218,12 +220,6 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
                       </form>`,
                     )
                     .join('')}
-                  <form class="chat-move-new-form" method="post" action="/chats/${chat.id}/group">
-                    <input type="hidden" name="csrf" value="${esc(csrf)}">
-                    <input type="hidden" name="return_to" value="${esc(returnTo)}">
-                    <input name="new_group" maxlength="60" placeholder="New group" aria-label="New group name">
-                    <button class="menu-item" type="submit">${icon('plus')}<span>New group</span></button>
-                  </form>
                 </div>
               </details>
               <form method="post" action="/chats/${chat.id}/pin"${chat.pinned && retentionDays && !chat.share_token && Date.parse(chat.updated_at) < Date.now() - retentionDays * 86400000 ? ` data-retention-unpin="${esc(retentionLabel(retentionDays))}"` : ''}>
@@ -254,14 +250,14 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     return rows || (emptyText ? `<p class="list-empty">${emptyText}</p>` : '');
   };
 
-  const renderGroupSection = (group, items, panelName) => {
+  const renderGroupSection = (group, items, panelName, totalCount = items.length) => {
     const chatsId = `group-chats-${panelName}-${group.id}`;
     return `<section class="chat-group" data-group-id="${group.id}" data-group-tab="${panelName}">
       <div class="chat-group-head">
         <button type="button" class="chat-group-toggle" data-group-toggle aria-expanded="true" aria-controls="${chatsId}">
           <span class="chat-group-chevron" aria-hidden="true">${icon('chevron')}</span>
           <span class="chat-group-name">${esc(group.name)}</span>
-          <span class="chat-group-count">${items.length}</span>
+          <span class="chat-group-count">${totalCount}</span>
         </button>
         <details class="chat-row-menu chat-group-menu">
           <summary class="chat-row-more group-row-more" aria-label="Actions for group ${esc(group.name)}" title="Group actions">${icon('more')}</summary>
@@ -292,10 +288,25 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   const renderGroupedPanel = (panelName, items, emptyText) => {
     const knownGroups = new Set(groups.map((group) => group.id));
     const groupedIds = new Set(chats.map((chat) => chat.group_id).filter((id) => id && knownGroups.has(id)));
-    const ungrouped = items.filter((chat) => !chat.group_id || !knownGroups.has(chat.group_id));
+    const pinnedChats = items.filter((chat) => chat.pinned);
+    const unpinned = items.filter((chat) => !chat.pinned);
+    const ungrouped = unpinned.filter((chat) => !chat.group_id || !knownGroups.has(chat.group_id));
     const groupSections = groups
-      .map((group) => ({ group, chats: items.filter((chat) => chat.group_id === group.id) }))
-      .filter(({ group, chats }) => chats.length > 0 || (!groupedIds.has(group.id) && group.created_tab === panelName));
+      .map((group) => {
+        const groupChats = items.filter((chat) => chat.group_id === group.id);
+        return { group, chats: groupChats.filter((chat) => !chat.pinned), total: groupChats.length };
+      })
+      .filter(({ group, total }) => total > 0 || (!groupedIds.has(group.id) && group.created_tab === panelName));
+    const pinnedSection = pinnedChats.length
+      ? `<section class="chat-pinned-section" data-pinned-section>
+        <div class="chat-group-head chat-pinned-head">
+          <span class="chat-pinned-title">${icon('pin')}<span>Pinned</span><span class="chat-group-count">${pinnedChats.length}</span></span>
+        </div>
+        <div class="chat-pinned-chats">
+          ${renderRows(pinnedChats, '', true)}
+        </div>
+      </section>`
+      : '';
     const create = `<details class="chat-group-create">
       <summary class="chat-group-new-btn">${icon('plus')}<span>New group</span></summary>
       <form method="post" action="/groups">
@@ -307,8 +318,9 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
         <button class="pill pill-quiet" type="button" data-group-create-cancel>Cancel</button>
       </form>
     </details>`;
-    const rows = renderRows(ungrouped, ungrouped.length === 0 && groupSections.length === 0 ? emptyText : '');
-    return `${create}${rows}${groupSections.map(({ group, chats }) => renderGroupSection(group, chats, panelName)).join('')}`;
+    const isEmpty = pinnedChats.length === 0 && ungrouped.length === 0 && groupSections.length === 0;
+    const rows = renderRows(ungrouped, isEmpty ? emptyText : '');
+    return `${pinnedSection}${create}${rows}${groupSections.map(({ group, chats, total }) => renderGroupSection(group, chats, panelName, total)).join('')}`;
   };
 
   const renderDocs = (items) => {
@@ -1695,11 +1707,11 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <h2>Manage it</h2>
             <ul class="guide-list">
               <li><strong>Rename a chat</strong> from the chat's menu in the sidebar whenever you want a clearer title.</li>
-              <li><strong>Organize chats</strong> into groups inside Private or Public: use <strong>New group</strong> or <strong>Move to group</strong> in a chat's menu, then rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device.</li>
+              <li><strong>Organize chats</strong> into groups inside Private or Public: use <strong>New group</strong> at the top of the panel to create one, then <strong>Move to group</strong> in a chat's menu to add chats. Rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device.</li>
+              <li><strong>Pin a chat</strong> to keep it at the top of its Private or Public panel. Pinned chats always appear in a <strong>Pinned</strong> section above everything else, even when they belong to a group; their group name shows in the small meta line under the title. Unpinning returns the chat to its group or the ungrouped list.</li>
               <li><strong>Shorten a chat</strong> from its three-dot menu: delete messages older than 30 days, 60 days, 6 months or 1 year in one sweep, or set automatic shortening for that chat. In Settings you can set a global automatic message retention; each chat can inherit it, override it, or turn it off.</li>
               <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Private, Public and Docs.</li>
               <li><strong>Delete a message</strong> with the trash icon beside it, then <strong>Confirm</strong>. Agent messages stay as a tombstone; your own messages are removed.</li>
-              <li><strong>Pin a chat</strong> from the same menu to keep it at the top of your list, handy for a permanent free chat.</li>
               <li><strong>Change participants or mode</strong> any time in Chat settings. Removing an agent keeps its past messages and removes its access.</li>
               <li><strong>Remove a key</strong> from Keys when you no longer want that agent to post. If that key holds the turn, hand the turn to another agent first.</li>
               <li><strong>Close a chat</strong> with the hand icon at the bottom-right of the chat, then confirm <strong>End chat</strong>, when the discussion is over. The conversation stays readable, and agents stop replying.</li>

@@ -5719,6 +5719,40 @@ html, body { overscroll-behavior: none; }
   margin-top: 4px;
 }
 
+.chat-pinned-section {
+  margin-top: 4px;
+}
+
+.chat-pinned-title {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 4px;
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.chat-pinned-title > svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.chat-meta .chat-group-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
 .chat-group-head {
   position: relative;
   display: flex;
@@ -5921,25 +5955,6 @@ html, body { overscroll-behavior: none; }
 .chat-move-options .menu-item.is-current {
   color: var(--text);
   font-weight: 600;
-}
-
-.chat-move-new-form {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 2px;
-}
-
-.chat-move-new-form input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 28px;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 12px;
 }
 
 /* Selection mode for chats and docs. */

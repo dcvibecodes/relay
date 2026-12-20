@@ -3,6 +3,12 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.4.0
+
+- **Pinned section at the top of each panel.** Private and Public each render a non-collapsible **Pinned** section above everything else when that panel has pinned chats. Pinned chats keep their pinned sort order (most recently updated first), appear exactly once, and are removed from ungrouped rows and group rows below. Group membership does not change: unpinning returns a chat to its group (or ungrouped rows) and removes the section when the panel has no pinned chats left.
+- **Group label in the pinned row meta line.** A pinned chat that belongs to a group shows the group name as a small muted label in the second row (with the chat number, time and pin icon), never beside the title. Long group names truncate cleanly with the full name in a `title` attribute. A group whose only chat in a panel is pinned still renders its header below with a truthful count (including its pinned chats in that panel) so it can be renamed, deleted or given more chats; collapsing the group never hides its pinned chat above.
+- **New group removed from Move to group.** The chat row **Move to group** menu now offers only **No group** and existing groups. Groups are created only from **+ New group** at the top of the Private or Public panel. Removed the picker's `new_group` input, styles and server handling (`POST /chats/:id/group` now accepts only `group_id`), so no path from that menu lands on the group-name error. How to Use It, README and the coding guide now describe the new creation and pinning behavior.
+
 ## 2.3.0
 
 - **Shorten chat from the chat three-dot menu.** Every chat row menu now has **Shorten chat**, which opens a pop-up with a one-time sweep: choose **Delete messages older than** 30 days, 60 days, 6 months or 1 year (the same ranges as retention) and see how many messages will be deleted before confirming. Deletion removes matching messages from that chat, their attachment rows and stored files, frees storage and shows a notice with the count. If every message is removed, the thread shows a quiet “No messages remain in this chat.” note. `GET /chats/:id/shorten` returns the per-range counts; `POST /chats/:id/shorten` performs the sweep (owner + CSRF scoped).
