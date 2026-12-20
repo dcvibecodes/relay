@@ -6736,7 +6736,8 @@ test('Select and bulk delete remove multiple docs and chats, warn about shared c
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /body\.chat-selection-mode \.chat-row-shell \.selection-check,\s*body\.chat-selection-mode \.doc-row-shell \.selection-check\s*\{\s*display:\s*grid;\s*\}/s);
   assert.match(css, /body\.chat-selection-mode \.chat-row-shell\.is-picked \.selection-check,\s*body\.chat-selection-mode \.doc-row-shell\.is-picked \.selection-check\s*\{[^}]*background:\s*var\(--text\);/s);
-  assert.match(css, /\.chat-select-delete\s*\{[^}]*background:\s*var\(--red\);[^}]*color:\s*#fff;/s);
+  assert.match(css, /\.chat-select-actions\s*\{[^}]*position:\s*absolute;[^}]*left:\s*50%;[^}]*bottom:\s*calc\(12px \+ env\(safe-area-inset-bottom\)\);[^}]*transform:\s*translateX\(-50%\);[^}]*border:\s*1px solid var\(--line\);[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--elev\);[^}]*box-shadow:/s, 'bulk actions float as a Workspace-style pill bar');
+  assert.match(css, /\.chat-select-delete\s*\{[^}]*width:\s*auto;[^}]*min-height:\s*34px;[^}]*padding:\s*0 14px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--red\);[^}]*color:\s*#fff;[^}]*font-size:\s*13px;[^}]*font-weight:\s*600;/s, 'bulk delete is a compact Workspace-style pill');
   assert.match(css, /\.chat-select-warning\s*\{[^}]*color:\s*var\(--red\);/s);
 });
 
@@ -7288,7 +7289,16 @@ test('live refresh never closes open modals and auto-save keeps the shorten moda
   assert.match(js, /function resumePendingLiveRefresh\(\)/);
   assert.match(js, /function liveRefreshSafe\(\) \{\s*if \(!livePath\(\)\) return false;\s*if \(hasOpenModal\(\)\) return false;/);
   assert.match(js, /if \(opts\.preserveScroll && hasOpenModal\(\)\) return;/);
+  assert.match(js, /if \(chatSelection\.active \|\| document\.body\.classList\.contains\('chat-selection-mode'\)\) return false;/);
+  assert.match(js, /if \(document\.body\.classList\.contains\('drawer-open'\)\) return false;/);
+  assert.match(js, /if \(shareSheetOpen \|\| document\.body\.classList\.contains\('share-sheet-open'\)\) return false;/);
+  assert.match(js, /\.chat-row-shell\.is-renaming, \.chat-group\.is-renaming, \.chat-rename-form:not\(\[hidden\]\), \.chat-group-rename-form:not\(\[hidden\]\)/);
+  assert.match(js, /\[data-delete-confirm\]:not\(\[hidden\]\)/);
+  assert.match(js, /\.paste-form:not\(\[hidden\]\)/);
   assert.match(js, /resumePendingLiveRefresh\(\);/);
+  assert.match(js, /var newStylesheet = doc\.querySelector\('link\[rel="stylesheet"\]\[href\*="\/styles\.css"\]'\);/);
+  assert.match(js, /if \(newStylesheet && oldStylesheet && newStylesheet\.getAttribute\('href'\) !== oldStylesheet\.getAttribute\('href'\)\)/);
+  assert.match(js, /if \(finalUrl\.href === location\.href\) window\.location\.reload\(\);/);
   assert.match(js, /fetch\('\/chats\/' \+ encodeURIComponent\(chatId\) \+ '\/message-retention'/);
   assert.match(js, /Accept: 'application\/json'/);
   assert.match(js, /function setShortenStatus\(modal, text, isError\)/);

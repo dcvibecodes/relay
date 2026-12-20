@@ -2105,7 +2105,12 @@
         syncChatSelectionUi();
       });
     }
-    if (cancelButton) cancelButton.addEventListener('click', exitChatSelection);
+    if (cancelButton) {
+      cancelButton.addEventListener('click', function () {
+        exitChatSelection();
+        resumePendingLiveRefresh();
+      });
+    }
     if (deleteButton) {
       deleteButton.addEventListener('click', function () {
         if (!chatSelection.active || chatSelection.ids.size === 0) return;
@@ -3094,6 +3099,13 @@
       finalUrl.hash = target.hash;
     }
     var doc = new DOMParser().parseFromString(html, 'text/html');
+    var newStylesheet = doc.querySelector('link[rel="stylesheet"][href*="/styles.css"]');
+    var oldStylesheet = document.querySelector('link[rel="stylesheet"][href*="/styles.css"]');
+    if (newStylesheet && oldStylesheet && newStylesheet.getAttribute('href') !== oldStylesheet.getAttribute('href')) {
+      if (finalUrl.href === location.href) window.location.reload();
+      else window.location.href = finalUrl.href;
+      return;
+    }
     if (!doc.querySelector('.app') || !document.querySelector('.app')) {
       window.location.href = finalUrl.href;
       return;
@@ -3399,6 +3411,12 @@
     if (!livePath()) return false;
     if (hasOpenModal()) return false;
     if (document.body.classList.contains('nav-animating')) return false;
+    if (chatSelection.active || document.body.classList.contains('chat-selection-mode')) return false;
+    if (document.body.classList.contains('drawer-open')) return false;
+    if (shareSheetOpen || document.body.classList.contains('share-sheet-open')) return false;
+    if (document.querySelector('.chat-row-shell.is-renaming, .chat-group.is-renaming, .chat-rename-form:not([hidden]), .chat-group-rename-form:not([hidden])')) return false;
+    if (document.querySelector('[data-delete-confirm]:not([hidden])')) return false;
+    if (document.querySelector('.paste-form:not([hidden])')) return false;
     var active = document.activeElement;
     if (active && active.closest && active.closest('.app')) {
       if (typingInField(active) && !active.closest('.composer-row') && !active.closest('.paste-form')) return false;
@@ -3412,7 +3430,6 @@
     for (var i = 0; i < openDetails.length; i += 1) {
       if (openDetails[i].getClientRects().length > 0) return false;
     }
-    if (shareSheetOpen) return false;
     var fileInputs = document.querySelectorAll('.attach-input');
     for (var f = 0; f < fileInputs.length; f += 1) {
       if (fileInputs[f].files && fileInputs[f].files.length > 0) return false;

@@ -6076,26 +6076,57 @@ body.chat-selection-mode .doc-row-shell.is-picked .selection-check {
 }
 
 .chat-select-actions {
-  flex: none;
-  padding: 8px 10px 10px;
-  border-top: 1px solid var(--line-soft);
+  position: absolute;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 45;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--elev);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.chat-select-actions:has(.chat-select-warning:not([hidden])) {
+  border-radius: 18px;
+  padding: 8px 12px;
+}
+
+body.chat-selection-mode .chat-list {
+  padding-bottom: 84px;
 }
 
 .chat-select-warning {
-  margin: 0 0 8px;
+  flex: 1 1 100%;
+  margin: 0 4px 2px;
   color: var(--red);
   font-size: 12px;
   line-height: 1.35;
+  text-align: center;
 }
 
 .chat-select-delete {
-  width: 100%;
-  height: 36px;
-  border-radius: 10px;
+  flex: none;
+  width: auto;
+  min-height: 34px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
   background: var(--red);
   color: #fff;
   font-size: 13px;
   font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
 }
 
 .chat-select-delete:disabled {

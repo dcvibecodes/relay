@@ -3,6 +3,12 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.4.2
+
+- **Bulk-action Delete matches Workspace.** The full-width bright red bar is replaced by a compact floating pill bar at the bottom of the sidebar (border, elevated background, soft shadow, 999px radius) with a compact 34px pill **Delete** button, matching Workspace's selection-actions pattern. The chat list gets bottom padding in selection mode so the floating bar never hides the last row.
+- **Auto refresh is blocked while any action UI is open.** Live refresh now also waits for bulk selection mode (including the armed Confirm state), inline chat/group rename forms, inline Delete → Confirm controls, the Paste reply panel, the phone drawer, and the share sheet, in addition to modals, open menus, search and drafts. Cancel/close resumes any pending refresh. This fixes the bulk Delete bar disappearing after a few seconds.
+- **Pinned group ghost row fades on desktop too after a deploy.** Live refresh now checks whether the fetched page's stylesheet version differs from the loaded one; if a deploy changed the asset version, it does a full reload so new HTML is never paired with stale CSS. The 50% opacity **Pinned above** ghost row now renders identically on desktop and phone after a deploy.
+
 ## 2.4.1
 
 - **Open pop-ups no longer disappear on focus/visibility toggles or the 30-second poll.** Live refresh is now blocked whenever any modal is open (`body.modal-open` or a visible `.modal-backdrop`), and a live refresh already in flight will not swap the page while a modal is open. Pending refreshes resume after the modal closes.
