@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.8.1
+
+- Agent strip says "No agents yet." when the account has no keys, instead of implying agents exist but have not checked in.
+
 ## 2.8.0
 
 - Agent status strip at the bottom of the chat list and sidebar, always visible, two rows: dot, name and time for agents checked in within 24 hours, most recent first, six named then "+N more". Tapping opens the full list, grey agents in their own section.

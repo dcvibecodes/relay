@@ -197,7 +197,7 @@ function agentStatusStrip(keys = [], now = Date.now()) {
   const chip = ({ key, info }) => `<span class="agent-strip-chip" data-strip-agent data-name="${esc(statusName(key.name))}" data-last-seen="${esc(key.last_seen_at || '')}">${statusDot(info.state)}<span data-strip-text>${esc(statusName(key.name))} ${esc(shortAgo(Math.max(0, now - Date.parse(key.last_seen_at))))}</span></span>`;
   const line = seen.length
     ? named.map(chip).join('') + (rest > 0 ? `<span class="agent-strip-more">+${rest} more</span>` : '')
-    : '<span class="agent-strip-empty">No agents have checked in in the last 24 hours.</span>';
+    : `<span class="agent-strip-empty">${keys.length ? 'No agents have checked in in the last 24 hours.' : 'No agents yet.'}</span>`;
   const sheetRow = ({ key, info }) => `<div class="agent-sheet-row">${statusDot(info.state)}<span class="agent-sheet-name">${esc(statusName(key.name))}</span><span class="agent-sheet-time">${esc(info.state === 'connected' ? 'connected' : info.state === 'quiet' ? `last checked ${formatAgo(Math.max(0, now - Date.parse(key.last_seen_at)))}` : 'not checked in in the last 24 hours')}</span></div>`;
   return `<div class="agent-strip-wrap">
       <button type="button" class="agent-strip" data-agent-strip aria-haspopup="true" aria-expanded="false" aria-label="Agent status">${line}</button>
