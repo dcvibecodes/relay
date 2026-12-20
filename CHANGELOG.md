@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.8.6
+
+- Keyboard stays open after sending a message: focus returns to the composer, like WhatsApp.
+
 ## 2.8.5
 
 - Restored 2.8.1 status behaviour exactly: full sentences flowing inline in the chat window, short format only on the strip, original strip spacing.

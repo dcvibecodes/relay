@@ -3388,6 +3388,10 @@
       var scrollBottom = /\/(messages|paste)$/.test(url.pathname) || url.pathname === '/chats';
       var failed = Boolean(finalUrl.search && /[?&]error=/.test(finalUrl.search));
       swapPage(doc, finalUrl, { history: 'push', preserveScroll: false, scrollBottom: scrollBottom });
+      if (!failed && /\/messages$/.test(url.pathname)) {
+        var composer = document.querySelector('.composer-row .composer-input');
+        if (composer) composer.focus({ preventScroll: true });
+      }
       if (failed && savedDraft !== undefined) {
         var field = document.querySelector('.composer-row .composer-input');
         if (field) {
