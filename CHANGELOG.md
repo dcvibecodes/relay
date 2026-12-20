@@ -3,6 +3,11 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.1.25
+
+- **Swipe between Private, Public and Docs just like Workspace.** On the sidebar/list screen (phone full screen or touch/pen on desktop), a horizontal swipe switches tabs with the Workspace gesture: touch/pen pointer events only (mouse ignored), 40px horizontal threshold with `|dx| > |dy| * 1.2`, left swipe goes to the next tab, right swipe to the previous, wrapping around Private → Public → Docs → Private. Short/vertical drags, searches, open modals/menus and phone chat screens are ignored; a trailing click is suppressed for 500ms. The incoming panel animates in for 0.18s ease-out (`opacity .55` + 18px from the matching side), and `prefers-reduced-motion` disables the animation.
+- **Delete icons and Confirm are red like Workspace.** Added `--red` (`#c53030` light, `#f87171` dark) and applied it to chat/doc menu Delete items, message delete trash icons, key delete controls and the inline **Confirm** state (red text with a light red tinted background).
+
 ## 2.1.24
 
 - **The orchestrator can now delete agent messages too.** Every message in the thread gets the two-step Delete → Confirm control (except tombstones). Deleting an owner message keeps the existing hard-delete behavior; deleting an agent message replaces its body with “<Agent>'s message has been deleted by <orchestrator name>.”, marks it deleted (`messages.deleted_at`), removes its attachments and stored files, and leaves the message in the thread as a muted dashed tombstone with the agent's name and time. The turn and chat title do not change, and deleting again is a harmless no-op.

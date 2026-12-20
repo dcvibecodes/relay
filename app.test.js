@@ -3119,8 +3119,39 @@ test('Docs tab lists all chat attachments with chat number, sender, download ico
   assert.match(css, /\.doc-download\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*36px;[^}]*transform:\s*translateY\(-50%\);/s);
   assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.doc-row-shell \.doc-row\s*\{\s*padding-right:\s*78px;[\s\S]*?\.doc-download\s*\{[^}]*right:\s*42px;/s);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  assert.match(js, /activeChatTab = name === 'public' \|\| name === 'docs' \? name : 'private'/);
-  assert.match(js, /name === 'private' \|\| name === 'public' \|\| name === 'docs'/);
+  assert.match(js, /var CHAT_TAB_ORDER = \['private', 'public', 'docs'\];/);
+  assert.match(js, /function activateChatTab\(name, options\)/);
+  assert.match(js, /CHAT_TAB_ORDER\.indexOf\(panelName\) !== -1/);
+});
+
+test('sidebar tabs swipe left/right like Workspace with wrap and slide animation, and delete controls are red', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /var CHAT_TAB_ORDER = \['private', 'public', 'docs'\];/);
+  assert.match(js, /var TAB_SWIPE_THRESHOLD = 40;/);
+  assert.match(js, /function canStartTabSwipe\(target\)/);
+  assert.match(js, /event\.pointerType === 'mouse'/);
+  assert.match(js, /Math\.abs\(dx\) < TAB_SWIPE_THRESHOLD \|\| Math\.abs\(dx\) <= Math\.abs\(dy\) \* 1\.2/);
+  assert.match(js, /var direction = dx < 0 \? 1 : -1;/);
+  assert.match(js, /CHAT_TAB_ORDER\[\(index \+ direction \+ CHAT_TAB_ORDER\.length\) % CHAT_TAB_ORDER\.length\]/);
+  assert.match(js, /suppressClickUntil = performance\.now\(\) \+ 500;/);
+  assert.match(js, /activateChatTab\(next, \{ direction: direction \}\);/);
+  assert.match(js, /panels\.classList\.add\(options\.direction > 0 \? 'tab-swipe-left' : 'tab-swipe-right'\);/);
+  assert.match(js, /overlay && overlay\.classList\.contains\('open'\)/);
+  assert.match(js, /target\.closest\('\.chat-tab, \.chat-row, \.doc-row'\)/);
+  assert.match(js, /setupTabSwipe\(\);\s*setupNavigation\(\);/);
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /:root\s*\{[\s\S]*?--red:\s*#c53030;/);
+  assert.match(css, /:root\[data-theme="dark"\]\s*\{[\s\S]*?--red:\s*#f87171;/);
+  assert.match(css, /\.chat-panels\.tab-swipe-left\s*\{\s*animation:\s*tab-swipe-left 0\.18s ease-out;\s*\}/);
+  assert.match(css, /\.chat-panels\.tab-swipe-right\s*\{\s*animation:\s*tab-swipe-right 0\.18s ease-out;\s*\}/);
+  assert.match(css, /@keyframes tab-swipe-left\s*\{\s*from\s*\{\s*opacity:\s*0\.55;\s*transform:\s*translateX\(18px\);\s*\}\s*to\s*\{\s*opacity:\s*1;\s*transform:\s*none;\s*\}\s*\}/);
+  assert.match(css, /@keyframes tab-swipe-right\s*\{\s*from\s*\{\s*opacity:\s*0\.55;\s*transform:\s*translateX\(-18px\);\s*\}\s*to\s*\{\s*opacity:\s*1;\s*transform:\s*none;\s*\}\s*\}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.chat-panels\.tab-swipe-left,\s*\.chat-panels\.tab-swipe-right\s*\{\s*animation:\s*none;\s*\}\s*\}/);
+  assert.match(css, /\.chat-row-popover \.menu-item\.is-danger\s*\{[^}]*color:\s*var\(--red\);[^}]*\}/s);
+  assert.match(css, /\.chat-row-popover \.menu-item\.is-confirm\s*\{[^}]*color:\s*var\(--red\);[^}]*background:\s*color-mix\(in srgb, var\(--red\) 14%, transparent\);[^}]*\}/s);
+  assert.match(css, /\.msg-delete-btn\s*\{[^}]*color:\s*var\(--red\);[^}]*\}/s);
+  assert.match(css, /\.msg-delete-btn\.is-confirm\s*\{[^}]*color:\s*var\(--red\);[^}]*background:\s*color-mix\(in srgb, var\(--red\) 14%, transparent\);[^}]*\}/s);
 });
 
 test('sidebar search finds a chat when the query is just its chat number', async (t) => {

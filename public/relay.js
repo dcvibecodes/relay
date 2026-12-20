@@ -439,31 +439,40 @@
     });
   }
 
+  var CHAT_TAB_ORDER = ['private', 'public', 'docs'];
   var activeChatTab = 'private';
+
+  function activateChatTab(name, options) {
+    activeChatTab = CHAT_TAB_ORDER.indexOf(name) !== -1 ? name : 'private';
+    document.querySelectorAll('[data-chat-tab]').forEach(function (btn) {
+      var on = btn.getAttribute('data-chat-tab') === activeChatTab;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-chat-panel]').forEach(function (panel) {
+      var panelName = panel.getAttribute('data-chat-panel');
+      if (CHAT_TAB_ORDER.indexOf(panelName) !== -1) panel.hidden = panelName !== activeChatTab;
+      else panel.hidden = true;
+    });
+    if (options && options.direction && !prefersReducedMotion()) {
+      var panels = document.querySelector('.chat-panels');
+      if (panels) {
+        panels.classList.remove('tab-swipe-left', 'tab-swipe-right');
+        void panels.offsetWidth;
+        panels.classList.add(options.direction > 0 ? 'tab-swipe-left' : 'tab-swipe-right');
+      }
+    }
+  }
 
   function setupChatTabs() {
     var tabs = Array.prototype.slice.call(document.querySelectorAll('[data-chat-tab]'));
-    var panels = Array.prototype.slice.call(document.querySelectorAll('[data-chat-panel]'));
     if (!tabs.length) return;
-
-    function activate(name) {
-      activeChatTab = name === 'public' || name === 'docs' ? name : 'private';
-      tabs.forEach(function (btn) {
-        var on = btn.getAttribute('data-chat-tab') === activeChatTab;
-        btn.classList.toggle('is-active', on);
-        btn.setAttribute('aria-selected', on ? 'true' : 'false');
-      });
-      panels.forEach(function (panel) {
-        panel.hidden = panel.getAttribute('data-chat-panel') !== activeChatTab;
-      });
-    }
-
     tabs.forEach(function (btn) {
       btn.addEventListener('click', function () {
-        activate(btn.getAttribute('data-chat-tab'));
+        activateChatTab(btn.getAttribute('data-chat-tab'));
       });
     });
-    activate(activeChatTab);
+    activateChatTab(activeChatTab);
   }
 
   function setupFilter() {
@@ -1574,6 +1583,75 @@
   }
 
   var SWIPE_THRESHOLD = 40;
+  var TAB_SWIPE_THRESHOLD = 40;
+
+  function canStartTabSwipe(target) {
+    if (!target || !target.closest) return false;
+    if (!document.querySelector('.app')) return false;
+    if (isPhoneViewport() && !document.body.classList.contains('view-list')) return false;
+    if (document.body.classList.contains('modal-open') || document.body.classList.contains('share-sheet-open')) return false;
+    if (document.body.classList.contains('drawer-open')) return false;
+    var overlay = document.querySelector('[data-sidebar-search]');
+    if (overlay && overlay.classList.contains('open')) return false;
+    var filter = document.getElementById('chat-filter');
+    if (filter && filter.value.trim() !== '') return false;
+    var searchPanel = document.querySelector('[data-chat-panel="search"]');
+    if (searchPanel && !searchPanel.hidden) return false;
+    if (!target.closest('.sidebar')) return false;
+    if (target.closest('.chat-row-popover, .chat-row-menu[open], .chat-row-more, .doc-download, .chat-rename-form, .search-bar-overlay, .sidebar-resizer')) return false;
+    if (target.closest('.chat-tab, .chat-row, .doc-row')) return true;
+    if (target.closest('.chat-list, .chat-tabs')) return true;
+    return false;
+  }
+
+  function setupTabSwipe() {
+    var swipe = null;
+    var suppressClickUntil = 0;
+    document.addEventListener(
+      'pointerdown',
+      function (event) {
+        if (event.pointerType === 'mouse' || !canStartTabSwipe(event.target)) {
+          swipe = null;
+          return;
+        }
+        swipe = { x: event.clientX, y: event.clientY, id: event.pointerId };
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'pointerup',
+      function (event) {
+        if (!swipe || event.pointerId !== swipe.id) return;
+        var current = swipe;
+        swipe = null;
+        var dx = event.clientX - current.x;
+        var dy = event.clientY - current.y;
+        if (Math.abs(dx) < TAB_SWIPE_THRESHOLD || Math.abs(dx) <= Math.abs(dy) * 1.2) return;
+        var direction = dx < 0 ? 1 : -1;
+        var index = CHAT_TAB_ORDER.indexOf(activeChatTab);
+        var next = CHAT_TAB_ORDER[(index + direction + CHAT_TAB_ORDER.length) % CHAT_TAB_ORDER.length];
+        suppressClickUntil = performance.now() + 500;
+        activateChatTab(next, { direction: direction });
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'pointercancel',
+      function (event) {
+        if (swipe && event.pointerId === swipe.id) swipe = null;
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'click',
+      function (event) {
+        if (performance.now() >= suppressClickUntil) return;
+        event.preventDefault();
+        event.stopPropagation();
+      },
+      true,
+    );
+  }
 
   function setupPhoneSwipe() {
     var swipe = null;
@@ -3086,6 +3164,7 @@
     setupShareSheet();
     setupDrawer();
     setupPhoneSwipe();
+    setupTabSwipe();
     setupNavigation();
     window.setInterval(syncPresence, 15000);
     document.addEventListener('click', function (event) {
