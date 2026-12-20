@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS owner (
   is_admin      INTEGER NOT NULL DEFAULT 0,
   notifications_enabled INTEGER NOT NULL DEFAULT 0,
   chat_retention_days INTEGER,
+  message_retention_days INTEGER,
   created_at    TEXT NOT NULL
 );
 
@@ -67,6 +68,7 @@ CREATE TABLE IF NOT EXISTS chats (
   listed              INTEGER NOT NULL DEFAULT 1,
   mode                TEXT NOT NULL DEFAULT 'turn',
   pinned              INTEGER NOT NULL DEFAULT 0,
+  message_retention_days INTEGER,
   group_id            INTEGER REFERENCES chat_groups(id) ON DELETE SET NULL,
   owner_last_read_message_id INTEGER NOT NULL DEFAULT 0,
   created_at          TEXT NOT NULL,
@@ -277,6 +279,9 @@ function migrateColumns(db) {
   if (!retentionOwnerColumns.has('chat_retention_days')) {
     db.exec('ALTER TABLE owner ADD COLUMN chat_retention_days INTEGER');
   }
+  if (!retentionOwnerColumns.has('message_retention_days')) {
+    db.exec('ALTER TABLE owner ADD COLUMN message_retention_days INTEGER');
+  }
 
   const chatColumns = new Set(db.prepare('PRAGMA table_info(chats)').all().map((row) => row.name));
   if (!chatColumns.has('listed')) {
@@ -290,6 +295,9 @@ function migrateColumns(db) {
   }
   if (!chatColumns.has('group_id')) {
     db.exec('ALTER TABLE chats ADD COLUMN group_id INTEGER REFERENCES chat_groups(id) ON DELETE SET NULL');
+  }
+  if (!chatColumns.has('message_retention_days')) {
+    db.exec('ALTER TABLE chats ADD COLUMN message_retention_days INTEGER');
   }
 
   const messageColumns = new Set(db.prepare('PRAGMA table_info(messages)').all().map((row) => row.name));

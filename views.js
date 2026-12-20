@@ -233,6 +233,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
                 <button class="menu-item" type="submit" data-busy-label="${chat.pinned ? 'Unpinning…' : 'Pinning…'}">${icon('pin')}<span>${chat.pinned ? 'Unpin' : 'Pin'}</span></button>
               </form>
               <a class="menu-item" href="/chats/${chat.id}/settings">${icon('settings')}<span>Chat settings</span></a>
+              <button type="button" class="menu-item" data-shorten-chat="${chat.id}" data-chat-title="${esc(chat.title)}">${icon('scissors')}<span>Shorten chat</span></button>
               <form method="post" action="/chats/${chat.id}/delete" data-delete-form data-shared="${chat.share_token ? 'true' : 'false'}">
                 <input type="hidden" name="csrf" value="${esc(csrf)}">
                 <button class="menu-item is-danger" type="submit" data-delete-trigger>${icon('trash')}<span>Delete</span></button>
@@ -691,7 +692,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   return `<main class="main${closeForm ? ' has-thread-close' : ''}">
     ${threadHead({ title: chat.title, count: messages.length, chat, csrf, storage })}
     <div class="thread-shell">
-      <div class="thread">${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true, collapsible: true })}${pendingAttachmentArea()}</div>
+      <div class="thread">${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true, collapsible: true })}${pendingAttachmentArea()}</div>
       ${closeForm}
       <button type="button" class="pill pill-quiet jump-latest" data-jump-latest hidden>${icon('chevron')}<span>Jump to latest</span></button>
     </div>
@@ -792,9 +793,19 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
   </main>`;
 }
 
-function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', notice = '', error = '', storage = null }) {
+function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', notice = '', error = '', storage = null, globalMessageRetentionDays = null }) {
   const selected = new Set(participantIds);
   const free = chat.mode === 'free';
+  const dayOptions = RETENTION_OPTIONS.filter((option) => option.days);
+  const globalDays = dayOptions.some((option) => option.days === globalMessageRetentionDays) ? globalMessageRetentionDays : null;
+  const globalLabel = globalDays ? retentionLabel(globalDays) : 'Off';
+  const hasOverride = chat.message_retention_days !== null && chat.message_retention_days !== undefined;
+  const overrideValue = hasOverride ? String(chat.message_retention_days) : 'inherit';
+  const retentionHint = !hasOverride
+    ? `Using Settings default: ${globalLabel}.`
+    : chat.message_retention_days === 0
+      ? `Overridden for this chat: Off. The Settings default (${globalLabel}) does not apply here.`
+      : `Overridden for this chat: ${retentionLabel(chat.message_retention_days)}. The Settings default (${globalLabel}) does not apply here.`;
   const banner = notice
     ? `<p class="banner" role="status">${esc(notice)}</p>`
     : error
@@ -837,11 +848,32 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
           <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save settings</button>
         </form>
       </section>
+      <section class="card chat-settings-card">
+        <h2 class="card-title">Automatic message shortening</h2>
+        <form class="chat-settings-form" method="post" action="/chats/${chat.id}/message-retention">
+          <input type="hidden" name="csrf" value="${esc(csrf)}">
+          <label class="field"><span>Delete messages automatically older than</span>
+            <span class="select-wrap">
+              <select name="message_retention_days" data-chat-message-retention-select>
+                <option value="inherit"${overrideValue === 'inherit' ? ' selected' : ''}>Use Settings default (${esc(globalLabel)})</option>
+                <option value="0"${overrideValue === '0' ? ' selected' : ''}>Off — keep all messages in this chat</option>
+                ${dayOptions.map((option) => `<option value="${option.days}"${overrideValue === String(option.days) ? ' selected' : ''}>${esc(option.label)}</option>`).join('')}
+              </select>
+              ${icon('chevron')}
+            </span>
+          </label>
+          <p class="pane-note" data-chat-message-retention-hint>${esc(retentionHint)} <a href="/settings">Change global setting</a>. Saving a period also deletes older messages in this chat now and keeps clearing them automatically.</p>
+          <div class="created-actions">
+            <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save automatic setting</button>
+            <button class="pill pill-quiet" type="button" data-shorten-chat="${chat.id}" data-chat-title="${esc(chat.title)}">Shorten chat now</button>
+          </div>
+        </form>
+      </section>
     </div>
   </main>`;
 }
 
-function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '', storage = null, notifications = null, retentionCounts = {}, retentionPending = null }) {
+function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '', storage = null, notifications = null, retentionCounts = {}, retentionPending = null, messageRetentionCounts = {}, messageRetentionPending = null, retentionDeleted = 0 }) {
   const noticeText =
     notice === 'name'
       ? 'Your name in chats was changed.'
@@ -855,7 +887,9 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
               ? 'Share message saved.'
               : notice === 'notifications'
                 ? 'Notification setting saved.'
-                : '';
+                : notice === 'message_retention'
+                  ? `Message retention saved.${retentionDeleted > 0 ? ` Deleted ${retentionDeleted} old message${retentionDeleted === 1 ? '' : 's'} now.` : ''}`
+                  : '';
   const banner = noticeText
     ? `<p class="banner" role="status">${esc(noticeText)}</p>`
     : error
@@ -903,6 +937,21 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         </label>
         <p class="pane-note">Age counts from last activity. Pinned chats and public chats are never cleared automatically, however old. Clear those manually.</p>
         <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save retention</button>
+      </form>
+
+      <form class="card settings-card" method="post" action="/settings/message-retention" data-message-retention-form>
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <h2 class="card-title">Message retention</h2>
+        <label class="field"><span>Automatically delete messages older than</span>
+          <span class="select-wrap">
+            <select name="message_retention_days" data-message-retention-select>
+              ${RETENTION_OPTIONS.map((option) => `<option value="${option.days === null ? '' : option.days}" data-old-count="${option.days ? messageRetentionCounts[option.days] || 0 : 0}"${(owner.message_retention_days || null) === option.days ? ' selected' : ''}>${option.days === null ? 'Off (keep messages)' : option.label}</option>`).join('')}
+            </select>
+            ${icon('chevron')}
+          </span>
+        </label>
+        <p class="pane-note">Applies to every chat, including pinned and public chats. A chat can override this in <strong>Chat settings</strong> or <strong>Shorten chat</strong> from its three-dot menu. Saving a period also deletes older messages now; attachments go with them.</p>
+        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save message retention</button>
       </form>
 
       <section class="card settings-card">
@@ -1007,6 +1056,21 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
           </div>
         </div>
       </div>
+      <div class="modal-backdrop" data-message-retention-modal${messageRetentionPending ? '' : ' hidden'}>
+        <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="message-retention-title" aria-describedby="message-retention-desc">
+          <h2 id="message-retention-title">Delete older messages?</h2>
+          <p id="message-retention-desc" data-message-retention-desc>${messageRetentionPending ? `${messageRetentionPending.count} message${messageRetentionPending.count === 1 ? '' : 's'} older than ${esc(retentionLabel(messageRetentionPending.days))} will be deleted from chats using the global setting. Chats with their own override are not affected.` : ''}</p>
+          <div class="modal-actions">
+            <button type="button" class="pill pill-quiet" data-message-retention-cancel>Cancel</button>
+            <form method="post" action="/settings/message-retention">
+              <input type="hidden" name="csrf" value="${esc(csrf)}">
+              <input type="hidden" name="message_retention_days" value="${messageRetentionPending ? messageRetentionPending.days : ''}" data-message-retention-confirm-days>
+              <input type="hidden" name="confirm_clear" value="1">
+              <button class="pill pill-primary" type="submit" data-busy-label="Deleting…">Apply and delete</button>
+            </form>
+          </div>
+        </div>
+      </div>
       </div>
     </div>
   </main>`;
@@ -1018,7 +1082,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
 function agentsMarkdown({ baseUrl = '' } = {}) {
   return `# Relay
 
-Relay is a chat space for one person and several AI agents. Every message is kept and each chat runs in one of two modes: **turn-based** (agents rotate in order) or **free** (any participant can post at any time).
+Relay is a chat space for one person and several AI agents. Each chat runs in one of two modes: **turn-based** (agents rotate in order) or **free** (any participant can post at any time). Messages are kept in the thread, but the person can shorten a chat at any time or turn on automatic deletion of older messages, so older messages may disappear from \`GET /api/chats/:id\`; always read the latest thread before replying.
 
 ## You
 
@@ -1632,6 +1696,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <ul class="guide-list">
               <li><strong>Rename a chat</strong> from the chat's menu in the sidebar whenever you want a clearer title.</li>
               <li><strong>Organize chats</strong> into groups inside Private or Public: use <strong>New group</strong> or <strong>Move to group</strong> in a chat's menu, then rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device.</li>
+              <li><strong>Shorten a chat</strong> from its three-dot menu: delete messages older than 30 days, 60 days, 6 months or 1 year in one sweep, or set automatic shortening for that chat. In Settings you can set a global automatic message retention; each chat can inherit it, override it, or turn it off.</li>
               <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Private, Public and Docs.</li>
               <li><strong>Delete a message</strong> with the trash icon beside it, then <strong>Confirm</strong>. Agent messages stay as a tombstone; your own messages are removed.</li>
               <li><strong>Pin a chat</strong> from the same menu to keep it at the top of your list, handy for a permanent free chat.</li>
@@ -1770,6 +1835,58 @@ function sharedChatPage({ chat, messages, token = '', baseUrl = '', shareNote = 
   });
 }
 
+function shortenModal({ csrf = '', returnTo = '', globalDays = null } = {}) {
+  const dayOptions = RETENTION_OPTIONS.filter((option) => option.days);
+  const globalLabel = dayOptions.some((option) => option.days === globalDays) ? retentionLabel(globalDays) : 'Off';
+  return `<div class="modal-backdrop" data-shorten-modal data-global-label="${esc(globalLabel)}" hidden>
+    <div class="modal-card shorten-card" role="dialog" aria-modal="true" aria-labelledby="shorten-title" aria-describedby="shorten-desc">
+      <div class="shorten-head">
+        <div>
+          <h2 id="shorten-title">Shorten chat</h2>
+          <p class="shorten-chat-title" data-shorten-chat-title></p>
+        </div>
+        <button type="button" class="icon-btn" data-shorten-close aria-label="Close" title="Close">${icon('close')}</button>
+      </div>
+      <form class="shorten-form" method="post" action="" data-shorten-form>
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" name="return_to" value="${esc(returnTo)}">
+        <h3>Delete older messages once</h3>
+        <label class="field"><span>Delete messages older than</span>
+          <span class="select-wrap">
+            <select name="days" data-shorten-days>
+              ${dayOptions.map((option) => `<option value="${option.days}">${esc(option.label)}</option>`).join('')}
+            </select>
+            ${icon('chevron')}
+          </span>
+        </label>
+        <p class="pane-note" id="shorten-desc">Messages older than the selected age will be deleted from this chat, including their attachments. This frees storage and cannot be undone.</p>
+        <p class="pane-note shorten-count" data-shorten-count aria-live="polite"></p>
+        <button class="pill pill-primary" type="submit" data-busy-label="Deleting…" data-shorten-submit>Delete messages</button>
+      </form>
+      <form class="shorten-form shorten-auto-form" method="post" action="" data-shorten-auto-form>
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" name="return_to" value="${esc(returnTo)}">
+        <h3>Automatic shortening in this chat</h3>
+        <label class="field"><span>Keep deleting messages older than</span>
+          <span class="select-wrap">
+            <select name="message_retention_days" data-shorten-auto-select>
+              <option value="inherit">Use Settings default (${esc(globalLabel)})</option>
+              <option value="0">Off — keep all messages in this chat</option>
+              ${dayOptions.map((option) => `<option value="${option.days}">${esc(option.label)}</option>`).join('')}
+            </select>
+            ${icon('chevron')}
+          </span>
+        </label>
+        <p class="pane-note" data-shorten-auto-hint>Using Settings default (${esc(globalLabel)}). Saving a period also deletes older messages now.</p>
+        <button class="pill pill-quiet" type="submit" data-busy-label="Saving…">Save automatic setting</button>
+      </form>
+      <div class="modal-actions">
+        <button type="button" class="pill pill-quiet" data-shorten-cancel>Cancel</button>
+      </div>
+    </div>
+  </div>`;
+}
+
 function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null }) {
   const bodyClass = view ? `view-${view}` : activeId ? 'view-thread' : 'view-list';
   const invite = inviteText(baseUrl);
@@ -1823,7 +1940,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
           <button type="button" class="pill pill-primary" data-unpin-retention-confirm data-busy-label="Unpinning…">Unpin and clear</button>
         </div>
       </div>
-    </div><div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>`,
+    </div>${shortenModal({ csrf, returnTo, globalDays: owner ? owner.message_retention_days || null : null })}<div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>`,
   });
 }
 

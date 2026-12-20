@@ -162,9 +162,30 @@ function safeReturnPath(value, fallback) {
 }
 
 function redirectWithQuery(res, returnTo, key, value, fallback = '/start') {
+  return redirectWithParams(res, returnTo, { [key]: value }, fallback);
+}
+
+function chatReturnTarget(returnTo, chatId) {
+  const base = safeReturnPath(returnTo, `/chats/${chatId}`);
+  const path = base.split(/[?#]/)[0];
+  if (path === '/start' || path === `/chats/${chatId}` || path === `/chats/${chatId}/settings`) return base;
+  return `/chats/${chatId}`;
+}
+
+function redirectWithParams(res, returnTo, params, fallback = '/start') {
   const base = safeReturnPath(returnTo, fallback);
-  const sep = base.includes('?') ? '&' : '?';
-  res.redirect(`${base}${sep}${key}=${encodeURIComponent(value)}`);
+  const hashAt = base.indexOf('#');
+  const hash = hashAt === -1 ? '' : base.slice(hashAt);
+  const beforeHash = hashAt === -1 ? base : base.slice(0, hashAt);
+  const qAt = beforeHash.indexOf('?');
+  const pathname = qAt === -1 ? beforeHash : beforeHash.slice(0, qAt);
+  const search = new URLSearchParams(qAt === -1 ? '' : beforeHash.slice(qAt + 1));
+  for (const key of ['error', 'shortened', 'deleted', 'notice', 'message_retention']) search.delete(key);
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null) search.set(key, String(value));
+  }
+  const query = search.toString();
+  res.redirect(`${pathname}${query ? `?${query}` : ''}${hash}`);
 }
 
 function createApp(options = {}) {
@@ -411,6 +432,24 @@ function createApp(options = {}) {
   function retentionCutoff(days) {
     return new Date(Date.now() - days * 86400000).toISOString();
   }
+  function pageNotice(query = {}) {
+    if (query.shortened !== undefined) {
+      const days = Number(query.shortened);
+      const deleted = Math.max(0, Number(query.deleted) || 0);
+      if (RETENTION_DAYS.includes(days)) {
+        return deleted > 0
+          ? `Deleted ${deleted} message${deleted === 1 ? '' : 's'} older than ${retentionLabel(days)}.`
+          : `No messages older than ${retentionLabel(days)} to delete.`;
+      }
+    }
+    if (query.notice === 'message_retention_saved') {
+      const deleted = Math.max(0, Number(query.deleted) || 0);
+      return deleted > 0
+        ? `Automatic message shortening saved. Deleted ${deleted} old message${deleted === 1 ? '' : 's'} now.`
+        : 'Automatic message shortening saved.';
+    }
+    return noticeFor(query.error);
+  }
   function deleteChatFully(ownerId, chatId) {
     const files = store.listChatAttachmentNames(ownerId, chatId).concat(store.listStagedAttachmentNames(ownerId, chatId));
     store.tx(() => { store.deleteChat(ownerId, chatId); })();
@@ -429,10 +468,36 @@ function createApp(options = {}) {
     }
     return cleared;
   }
-  runRetentionSweep();
-  const retentionTimer = setInterval(() => runRetentionSweep(), 24 * 60 * 60 * 1000);
-  if (typeof retentionTimer.unref === 'function') retentionTimer.unref();
-
+  function pruneChatMessages(ownerId, chatId, days, origin = '') {
+    if (!RETENTION_DAYS.includes(days)) return 0;
+    const cutoff = retentionCutoff(days);
+    const files = store.listOldMessageAttachmentNames(ownerId, chatId, cutoff);
+    const deleted = store.tx(() => store.deleteMessagesOlderThan(ownerId, chatId, cutoff))();
+    if (deleted > 0) {
+      removeAttachmentFiles(files);
+      publish('chat', chatId, origin, ownerId);
+    }
+    return deleted;
+  }
+  function effectiveMessageRetention(ownerDays, chatDays) {
+    if (chatDays === 0) return null;
+    if (Number.isInteger(chatDays) && chatDays > 0) return chatDays;
+    return RETENTION_DAYS.includes(ownerDays) ? ownerDays : null;
+  }
+  function runMessageRetentionSweep(ownerId = null) {
+    const owners = ownerId
+      ? [{ id: ownerId, message_retention_days: (store.getOwner(ownerId) || {}).message_retention_days ?? null }]
+      : store.ownersWithMessageRetention();
+    let deleted = 0;
+    for (const owner of owners) {
+      for (const chat of store.listChats(owner.id)) {
+        const days = effectiveMessageRetention(owner.message_retention_days, chat.message_retention_days);
+        if (!days) continue;
+        deleted += pruneChatMessages(owner.id, chat.id, days);
+      }
+    }
+    return deleted;
+  }
   function multipartUpload(req, res, next) {
     if (!/^multipart\/form-data/i.test(String(req.headers['content-type'] || ''))) {
       req.files = [];
@@ -527,6 +592,15 @@ function createApp(options = {}) {
   };
 
   app.locals.pendingPush = pendingPush;
+
+  runRetentionSweep();
+  runMessageRetentionSweep();
+  const retentionTimer = setInterval(() => {
+    runRetentionSweep();
+    runMessageRetentionSweep();
+  }, 24 * 60 * 60 * 1000);
+  if (typeof retentionTimer.unref === 'function') retentionTimer.unref();
+
 
   function notificationsConfig(owner) {
     return {
@@ -1102,7 +1176,7 @@ function createApp(options = {}) {
   const startPage = (view) => (req, res) => {
     const storage = storageInfo(req.owner);
     const chats = store.listChats(req.owner.id);
-    let notice = noticeFor(req.query.error);
+    let notice = pageNotice(req.query);
     if (!notice && storage.full) notice = STORAGE_LIMIT_MESSAGE;
     res.send(
       appPage({
@@ -1261,11 +1335,61 @@ function createApp(options = {}) {
           shareToken: share ? share.token : '',
           shareNote: shareMessageText(req.owner),
           csrf: req.csrf,
-          notice: noticeFor(req.query.error),
+          notice: pageNotice(req.query),
           storage: storageInfo(req.owner),
         }),
       }),
     );
+  });
+
+  app.get('/chats/:id/shorten', requireOwner, (req, res) => {
+    const chat = store.getChat(req.owner.id, Number(req.params.id));
+    if (!chat) return res.status(404).json({ error: 'chat_not_found' });
+    const counts = {};
+    for (const days of RETENTION_DAYS) {
+      counts[days] = store.countMessagesOlderThan(req.owner.id, chat.id, retentionCutoff(days));
+    }
+    res.json({
+      chat_id: chat.id,
+      title: chat.title,
+      counts,
+      message_retention_days: chat.message_retention_days ?? null,
+      global_days: RETENTION_DAYS.includes(req.owner.message_retention_days) ? req.owner.message_retention_days : null,
+    });
+  });
+
+  app.post('/chats/:id/shorten', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const returnTo = req.body && req.body.return_to;
+    const chat = store.getChat(req.owner.id, chatId);
+    if (!chat) return res.redirect('/start');
+    const days = Number(req.body && req.body.days);
+    if (!RETENTION_DAYS.includes(days)) return redirectWithQuery(res, returnTo, 'error', 'bad_retention', `/chats/${chatId}`);
+    const deleted = pruneChatMessages(req.owner.id, chatId, days, originOf(req));
+    redirectWithParams(res, chatReturnTarget(returnTo, chatId), { shortened: days, deleted }, `/chats/${chatId}`);
+  });
+
+  app.post('/chats/:id/message-retention', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const returnTo = req.body && req.body.return_to;
+    const chat = store.getChat(req.owner.id, chatId);
+    if (!chat) return res.redirect('/start');
+    const raw = String((req.body && req.body.message_retention_days) ?? 'inherit').trim();
+    let value = null;
+    if (raw === '' || raw === 'inherit') {
+      value = null;
+    } else {
+      const days = Number(raw);
+      if (days === 0) value = 0;
+      else if (RETENTION_DAYS.includes(days)) value = days;
+      else return redirectWithQuery(res, returnTo, 'error', 'bad_retention', `/chats/${chatId}`);
+    }
+    if (!store.setChatMessageRetention(req.owner.id, chatId, value)) return res.redirect('/start');
+    const ownerDays = RETENTION_DAYS.includes(req.owner.message_retention_days) ? req.owner.message_retention_days : null;
+    const effective = effectiveMessageRetention(ownerDays, value);
+    const deleted = effective ? pruneChatMessages(req.owner.id, chatId, effective, originOf(req)) : 0;
+    if (!deleted) publish('chat', chatId, originOf(req), req.owner.id);
+    redirectWithParams(res, chatReturnTarget(returnTo, chatId), { notice: 'message_retention_saved', deleted }, `/chats/${chatId}`);
   });
 
   app.post('/chats/:id/messages', requireOwner, multipartUpload, checkCsrfWithUpload, async (req, res) => {
@@ -1528,7 +1652,12 @@ function createApp(options = {}) {
     }
     const keys = store.listActiveKeys(req.owner.id);
     const participantIds = store.listChatParticipantKeys(req.owner.id, chat.id).map((key) => key.id);
-    const notice = req.query.notice === 'saved' ? 'Chat settings saved.' : '';
+    const notice =
+      req.query.notice === 'saved'
+        ? 'Chat settings saved.'
+        : req.query.shortened !== undefined || req.query.notice === 'message_retention_saved'
+          ? pageNotice(req.query)
+          : '';
     const error =
       req.query.error === 'need_two_keys'
         ? 'A turn-based chat needs at least two participants.'
@@ -1555,6 +1684,7 @@ function createApp(options = {}) {
           notice,
           error,
           storage: storageInfo(req.owner),
+          globalMessageRetentionDays: req.owner.message_retention_days || null,
         }),
       }),
     );
@@ -1877,7 +2007,7 @@ function createApp(options = {}) {
 
   app.get('/settings', requireOwner, (req, res) => {
     const owner = req.owner;
-    const changed = ['name', 'username', 'password', 'starter', 'share_message', 'retention'].includes(req.query.changed) ? req.query.changed : '';
+    const changed = ['name', 'username', 'password', 'starter', 'share_message', 'retention', 'message_retention'].includes(req.query.changed) ? req.query.changed : '';
     res.send(
       appPage({
         returnTo: req.originalUrl,
@@ -1902,6 +2032,13 @@ function createApp(options = {}) {
           retentionPending: RETENTION_DAYS.includes(Number(req.query.retention))
             ? { days: Number(req.query.retention), count: store.retentionCandidates(owner.id, retentionCutoff(Number(req.query.retention))).length }
             : null,
+          messageRetentionCounts: Object.fromEntries(
+            RETENTION_DAYS.map((days) => [days, store.countMessagesOlderThanOwner(owner.id, retentionCutoff(days))]),
+          ),
+          messageRetentionPending: RETENTION_DAYS.includes(Number(req.query.message_retention))
+            ? { days: Number(req.query.message_retention), count: store.countMessagesOlderThanOwner(owner.id, retentionCutoff(Number(req.query.message_retention))) }
+            : null,
+          retentionDeleted: Math.max(0, Number(req.query.deleted) || 0),
         }),
       }),
     );
@@ -1922,6 +2059,23 @@ function createApp(options = {}) {
     if (days !== null) runRetentionSweep(req.owner.id, days);
     publish('keys', null, originOf(req), req.owner.id);
     res.redirect('/settings?changed=retention');
+  });
+
+  app.post('/settings/message-retention', requireOwner, checkCsrf, (req, res) => {
+    const raw = String(req.body.message_retention_days || '');
+    const days = raw === '' ? null : Number(raw);
+    if (days !== null && !RETENTION_DAYS.includes(days)) return res.redirect('/settings?error=bad_retention');
+    if (days !== null && String(req.body.confirm_clear || '') !== '1') {
+      const oldCount = store.countMessagesOlderThanOwner(req.owner.id, retentionCutoff(days));
+      const current = RETENTION_DAYS.includes(req.owner.message_retention_days) ? req.owner.message_retention_days : null;
+      if (oldCount > 0 && (current === null || days < current)) {
+        return res.redirect(`/settings?message_retention=${days}`);
+      }
+    }
+    store.updateOwnerMessageRetention(req.owner.id, days);
+    const deleted = runMessageRetentionSweep(req.owner.id);
+    publish('keys', null, originOf(req), req.owner.id);
+    res.redirect(`/settings?changed=message_retention&deleted=${deleted}`);
   });
 
   app.post('/settings/starter-message', requireOwner, checkCsrf, (req, res) => {

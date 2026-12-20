@@ -1038,6 +1038,192 @@
     });
   }
 
+  function setupMessageRetention() {
+    var modal = document.querySelector('[data-message-retention-modal]');
+    var form = document.querySelector('[data-message-retention-form]');
+    if (modal) {
+      if (!modal.hidden) document.body.classList.add('modal-open');
+      var cancel = modal.querySelector('[data-message-retention-cancel]');
+      if (cancel) cancel.addEventListener('click', function () {
+        modal.hidden = true;
+        document.body.classList.remove('modal-open');
+      });
+    }
+    if (form && modal) {
+      form.addEventListener('submit', function (event) {
+        var select = form.querySelector('[data-message-retention-select]');
+        if (!select) return;
+        var option = select.options[select.selectedIndex];
+        var oldCount = option ? Number(option.getAttribute('data-old-count') || 0) : 0;
+        if (!select.value || oldCount < 1) return;
+        event.preventDefault();
+        var desc = modal.querySelector('[data-message-retention-desc]');
+        if (desc) desc.textContent = oldCount + (oldCount === 1 ? ' message' : ' messages') + ' older than ' + option.textContent + ' will be deleted from chats using the global setting. Chats with their own override are not affected.';
+        var days = modal.querySelector('[data-message-retention-confirm-days]');
+        if (days) days.value = select.value;
+        modal.hidden = false;
+        document.body.classList.add('modal-open');
+      });
+    }
+  }
+
+  var shortenBound = false;
+
+  function updateShortenCount(modal) {
+    var select = modal.querySelector('[data-shorten-days]');
+    var countNode = modal.querySelector('[data-shorten-count]');
+    var submit = modal.querySelector('[data-shorten-submit]');
+    if (!select || !countNode) return;
+    var days = select.value;
+    var option = select.options[select.selectedIndex];
+    var label = option ? option.textContent : days;
+    if (modal._relayCountError) {
+      countNode.textContent = 'Could not count messages right now. Deleting will remove every message older than ' + label + ' in this chat.';
+      if (submit) submit.disabled = false;
+      return;
+    }
+    if (!modal._relayCounts) {
+      countNode.textContent = 'Counting messages older than ' + label + '…';
+      if (submit) submit.disabled = false;
+      return;
+    }
+    var count = Number(modal._relayCounts[days] || 0);
+    if (count > 0) {
+      countNode.textContent = count + (count === 1 ? ' message' : ' messages') + ' older than ' + label + ' will be deleted from this chat, including their attachments.';
+      if (submit) submit.disabled = false;
+    } else {
+      countNode.textContent = 'No messages older than ' + label + ' in this chat.';
+      if (submit) submit.disabled = true;
+    }
+  }
+
+  function updateShortenAutoHint(modal) {
+    var select = modal.querySelector('[data-shorten-auto-select]');
+    var hint = modal.querySelector('[data-shorten-auto-hint]');
+    if (!select || !hint) return;
+    var globalLabel = modal.getAttribute('data-global-label') || 'Off';
+    var value = select.value;
+    var text;
+    if (value === 'inherit') {
+      text = 'Using Settings default (' + globalLabel + ').';
+    } else if (value === '0') {
+      text = 'Overridden for this chat: Off. The Settings default (' + globalLabel + ') does not apply here.';
+    } else {
+      var option = select.options[select.selectedIndex];
+      text = 'Overridden for this chat: ' + (option ? option.textContent : value) + '. The Settings default (' + globalLabel + ') does not apply here.';
+    }
+    hint.textContent = text + ' Saving a period also deletes older messages now.';
+  }
+
+  function closeShortenModal(modal, restoreFocus) {
+    if (!modal || modal.hidden) return;
+    var trigger = modal._relayTrigger;
+    modal.hidden = true;
+    modal._relayChatId = '';
+    modal._relayTrigger = null;
+    document.body.classList.remove('modal-open');
+    if (restoreFocus && trigger && typeof trigger.focus === 'function') {
+      trigger.focus({ preventScroll: true });
+    }
+  }
+
+  function openShortenModal(modal, trigger) {
+    var chatId = trigger.getAttribute('data-shorten-chat') || '';
+    if (!chatId) return;
+    var title = trigger.getAttribute('data-chat-title') || '';
+    var menu = trigger.closest('details.chat-row-menu');
+    if (menu) menu.removeAttribute('open');
+    modal._relayChatId = chatId;
+    modal._relayTrigger = trigger;
+    modal._relayCounts = null;
+    modal._relayCountError = false;
+    modal._relayAutoTouched = false;
+    var titleNode = modal.querySelector('[data-shorten-chat-title]');
+    if (titleNode) titleNode.textContent = title;
+    var form = modal.querySelector('[data-shorten-form]');
+    if (form) form.setAttribute('action', '/chats/' + chatId + '/shorten');
+    var autoForm = modal.querySelector('[data-shorten-auto-form]');
+    if (autoForm) autoForm.setAttribute('action', '/chats/' + chatId + '/message-retention');
+    var daysSelect = modal.querySelector('[data-shorten-days]');
+    if (daysSelect) daysSelect.selectedIndex = 0;
+    var autoSelect = modal.querySelector('[data-shorten-auto-select]');
+    if (autoSelect) autoSelect.value = 'inherit';
+    updateShortenAutoHint(modal);
+    updateShortenCount(modal);
+    modal.hidden = false;
+    document.body.classList.add('modal-open');
+    var closeBtn = modal.querySelector('[data-shorten-close]');
+    if (closeBtn) closeBtn.focus({ preventScroll: true });
+    fetch('/chats/' + encodeURIComponent(chatId) + '/shorten', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
+      .then(function (response) {
+        if (!response.ok) throw new Error('bad status');
+        return response.json();
+      })
+      .then(function (data) {
+        if (modal._relayChatId !== chatId) return;
+        modal._relayCounts = data.counts || {};
+        modal._relayCountError = false;
+        if (data.title && titleNode) titleNode.textContent = data.title;
+        if (autoSelect && !modal._relayAutoTouched) {
+          var value = data.message_retention_days === null || data.message_retention_days === undefined ? 'inherit' : String(data.message_retention_days);
+          autoSelect.value = value;
+          if (autoSelect.value !== value) autoSelect.value = 'inherit';
+        }
+        updateShortenAutoHint(modal);
+        updateShortenCount(modal);
+      })
+      .catch(function () {
+        if (modal._relayChatId !== chatId) return;
+        modal._relayCountError = true;
+        updateShortenCount(modal);
+      });
+  }
+
+  function setupShortenChat() {
+    var modal = document.querySelector('[data-shorten-modal]');
+    if (modal) {
+      var closeBtn = modal.querySelector('[data-shorten-close]');
+      if (closeBtn) closeBtn.addEventListener('click', function () { closeShortenModal(modal, true); });
+      var cancel = modal.querySelector('[data-shorten-cancel]');
+      if (cancel) cancel.addEventListener('click', function () { closeShortenModal(modal, true); });
+      var daysSelect = modal.querySelector('[data-shorten-days]');
+      if (daysSelect) daysSelect.addEventListener('change', function () { updateShortenCount(modal); });
+      var autoSelect = modal.querySelector('[data-shorten-auto-select]');
+      if (autoSelect) autoSelect.addEventListener('change', function () {
+        modal._relayAutoTouched = true;
+        updateShortenAutoHint(modal);
+      });
+    }
+    if (shortenBound) return;
+    shortenBound = true;
+    document.addEventListener('click', function (event) {
+      var trigger = event.target && event.target.closest ? event.target.closest('[data-shorten-chat]') : null;
+      if (!trigger) return;
+      event.preventDefault();
+      var currentModal = document.querySelector('[data-shorten-modal]');
+      if (!currentModal) return;
+      openShortenModal(currentModal, trigger);
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape') return;
+      var currentModal = document.querySelector('[data-shorten-modal]');
+      if (currentModal && !currentModal.hidden) {
+        event.preventDefault();
+        closeShortenModal(currentModal, true);
+        return;
+      }
+      var globalModal = document.querySelector('[data-message-retention-modal]');
+      if (globalModal && !globalModal.hidden) {
+        event.preventDefault();
+        globalModal.hidden = true;
+        document.body.classList.remove('modal-open');
+      }
+    });
+  }
+
   function setupChatOptions() {
     var form = document.querySelector('form[action="/chats"]');
     if (!form) return;
@@ -2567,6 +2753,8 @@
     setupChatGroups();
     setupChatSelection();
     setupRetention();
+    setupMessageRetention();
+    setupShortenChat();
     setupMessageCollapse();
     setupFocus();
     setupSearch();

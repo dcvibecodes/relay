@@ -10,7 +10,7 @@ const { nowIso } = require('./auth');
  */
 function createStore(db) {
   const chatSelect = `
-    SELECT c.id, c.owner_id, c.title, c.status, c.current_turn_key_id, c.mode, c.pinned, c.group_id, c.updated_at,
+    SELECT c.id, c.owner_id, c.title, c.status, c.current_turn_key_id, c.mode, c.pinned, c.group_id, c.message_retention_days, c.updated_at,
            CASE WHEN m.author_kind = 'owner'
              THEN (SELECT display_name FROM owner WHERE owner.id = c.owner_id)
              ELSE m.author_name
@@ -40,12 +40,35 @@ function createStore(db) {
     ),
     updateOwnerShareMessage: db.prepare('UPDATE owner SET share_message = ? WHERE id = ?'),
     updateOwnerRetention: db.prepare('UPDATE owner SET chat_retention_days = ? WHERE id = ?'),
+    updateOwnerMessageRetention: db.prepare('UPDATE owner SET message_retention_days = ? WHERE id = ?'),
     retentionCandidates: db.prepare(`
       SELECT c.id FROM chats c
       WHERE c.owner_id = ? AND c.pinned = 0 AND c.updated_at < ?
         AND NOT EXISTS (SELECT 1 FROM chat_shares s WHERE s.chat_id = c.id)
       ORDER BY c.updated_at ASC`),
     ownersWithRetention: db.prepare('SELECT id, chat_retention_days FROM owner WHERE chat_retention_days IS NOT NULL'),
+    ownersWithMessageRetention: db.prepare(`
+      SELECT DISTINCT o.id, o.message_retention_days
+      FROM owner o
+      LEFT JOIN chats c ON c.owner_id = o.id AND c.message_retention_days IS NOT NULL
+      WHERE o.message_retention_days IS NOT NULL OR c.id IS NOT NULL`),
+    setChatMessageRetention: db.prepare('UPDATE chats SET message_retention_days = ? WHERE id = ? AND owner_id = ?'),
+    countMessagesOlderThan: db.prepare(
+      'SELECT COUNT(*) AS n FROM messages WHERE owner_id = ? AND chat_id = ? AND created_at < ?',
+    ),
+    countMessagesOlderThanOwner: db.prepare(`
+      SELECT COUNT(*) AS n
+      FROM messages m
+      JOIN chats c ON c.id = m.chat_id AND c.owner_id = m.owner_id
+      WHERE m.owner_id = ? AND c.message_retention_days IS NULL AND m.created_at < ?`),
+    listOldMessageAttachmentNames: db.prepare(`
+      SELECT a.stored_name
+      FROM attachments a
+      JOIN messages m ON m.id = a.message_id AND m.owner_id = a.owner_id
+      WHERE a.owner_id = ? AND a.chat_id = ? AND m.created_at < ?`),
+    deleteMessagesOlderThan: db.prepare(
+      'DELETE FROM messages WHERE owner_id = ? AND chat_id = ? AND created_at < ?',
+    ),
     setRecoveryHash: db.prepare('UPDATE owner SET recovery_hash = ? WHERE id = ?'),
 
     insertResetToken: db.prepare(
@@ -321,8 +344,20 @@ function createStore(db) {
     updateOwnerStarterMessages: (id, { quick, manual, slow, free }) => q.updateOwnerStarterMessages.run(quick, manual, slow, free ?? null, id),
     updateOwnerShareMessage: (id, message) => q.updateOwnerShareMessage.run(message, id),
     updateOwnerRetention: (id, days) => q.updateOwnerRetention.run(days, id),
+    updateOwnerMessageRetention: (id, days) => q.updateOwnerMessageRetention.run(days, id),
     retentionCandidates: (ownerId, cutoffIso) => q.retentionCandidates.all(ownerId, cutoffIso).map((row) => row.id),
     ownersWithRetention: () => q.ownersWithRetention.all(),
+    ownersWithMessageRetention: () => q.ownersWithMessageRetention.all(),
+    setChatMessageRetention: (ownerId, chatId, days) =>
+      q.setChatMessageRetention.run(days ?? null, chatId, ownerId).changes > 0,
+    countMessagesOlderThan: (ownerId, chatId, cutoffIso) =>
+      q.countMessagesOlderThan.get(ownerId, chatId, cutoffIso).n,
+    countMessagesOlderThanOwner: (ownerId, cutoffIso) =>
+      q.countMessagesOlderThanOwner.get(ownerId, cutoffIso).n,
+    listOldMessageAttachmentNames: (ownerId, chatId, cutoffIso) =>
+      q.listOldMessageAttachmentNames.all(ownerId, chatId, cutoffIso).map((row) => row.stored_name),
+    deleteMessagesOlderThan: (ownerId, chatId, cutoffIso) =>
+      q.deleteMessagesOlderThan.run(ownerId, chatId, cutoffIso).changes,
     createOwner: ({ username, displayName, passwordHash, isAdmin = false }) => {
       const info = q.insertOwner.run(username, displayName, passwordHash, isAdmin ? 1 : 0, nowIso());
       return Number(info.lastInsertRowid);
