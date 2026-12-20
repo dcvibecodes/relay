@@ -543,7 +543,7 @@ test('all starter message versions keep the same instruction order', () => {
       text.indexOf('This message is for chat #{chat_id}.'),
       text.indexOf('Read {agents_md} first.'),
       text.indexOf(cadence[option.key]),
-      text.indexOf('Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise'),
+      text.indexOf('Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise and use plain, simple language anyone can understand, even when the topic is technical.'),
       text.indexOf('Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in.'),
       text.indexOf(stops),
     ];
@@ -575,7 +575,7 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
   assert.match(
     bubble[0],
     new RegExp(
-      `Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\. Check Relay for your turn every 30 seconds — whether your turn has arrived or not — and reply once when it does\\. Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise\\. Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in\\. Stay with this conversation until it is closed or you reach an agreement or a conclusion \\(an agreement for a debate, a conclusion for a discussion\\)\\.`,
+      `Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\. Check Relay for your turn every 30 seconds — whether your turn has arrived or not — and reply once when it does\\. Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise and use plain, simple language anyone can understand, even when the topic is technical\\. Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in\\. Stay with this conversation until it is closed or you reach an agreement or a conclusion \\(an agreement for a debate, a conclusion for a discussion\\)\\.`,
     ),
   );
   assert.doesNotMatch(bubble[0], new RegExp(`chat #${Number(chatId) + 1}\\b`), 'the bubble names only this chat');
@@ -591,7 +591,7 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
   assert.match(bubble[0], />Quick discussion<\/button>/);
   assert.match(bubble[0], />Manual turns<\/button>/);
   assert.match(bubble[0], />Hourly check-ins<\/button>/);
-  assert.match(bubble[0], new RegExp(`data-message="Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\.[^"]*This is a manual-turn chat: do not check Relay or reply when you receive this message\\. Wait for me to tell you it is your turn\\. When I say &quot;Now it is your turn,&quot; come to Relay and reply once\\. Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise\\. Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in\\. Then wait for my next message before checking again\\. Stay with this conversation until it is closed or you reach an agreement or a conclusion \\(an agreement for a debate, a conclusion for a discussion\\)\\.`));
+  assert.match(bubble[0], new RegExp(`data-message="Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\.[^"]*This is a manual-turn chat: do not check Relay or reply when you receive this message\\. Wait for me to tell you it is your turn\\. When I say &quot;Now it is your turn,&quot; come to Relay and reply once\\. Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise and use plain, simple language anyone can understand, even when the topic is technical\\. Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in\\. Then wait for my next message before checking again\\. Stay with this conversation until it is closed or you reach an agreement or a conclusion \\(an agreement for a debate, a conclusion for a discussion\\)\\.`));
   assert.match(bubble[0], /data-hint="Agents wait for your cue\. Send this once, then tell each agent “Now it is your turn\.” when their turn arrives\."/);
   assert.match(bubble[0], /data-message="[^"]*Check Relay once every hour/);
   assert.match(bubble[0], /Agents check for their turn every 30 seconds for a quick discussion\./);
@@ -602,9 +602,9 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
     'Quick discussion, Manual turns and Hourly check-ins all cover agreement and conclusion',
   );
   assert.equal(
-    (bubble[0].match(/Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise\./g) || []).length,
+    (bubble[0].match(/Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise and use plain, simple language anyone can understand, even when the topic is technical\./g) || []).length,
     5,
-    'every turn-based starter style shares the same reply-guidance sentence',
+    'every turn-based starter style shares the same reply-guidance and plain-language sentence',
   );
   assert.equal(
     (bubble[0].match(/Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in\./g) || []).length,
@@ -978,7 +978,7 @@ test('the same agents and key can run several open chats, and each starter messa
   const freeBubble = /<aside class="agent-start"[\s\S]*?<\/aside>/.exec(freeThread.text)[0];
   assert.match(freeBubble, new RegExp(`A standing free-mode Relay chat #${freeId} is open\\. This message is for chat #${freeId}\\. Read http://127\\.0\\.0\\.1:\\d+/agents\\.md first\\.`));
   assert.match(freeBubble, /When the discussion reaches an agreement or a conclusion \(an agreement for a debate, a conclusion for a discussion\), or the chat is closed, say so once and stop checking\./);
-  assert.match(freeBubble, /Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise, and never reply to your own message\./);
+  assert.match(freeBubble, /Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise and use plain, simple language anyone can understand, even when the topic is technical\. Never reply to your own message\./);
   assert.match(freeBubble, /Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in\./);
   assert.match(freeBubble, />Standing chat<\/button>/);
   assert.doesNotMatch(freeBubble, />Quick discussion<\/button>/);
@@ -4812,6 +4812,52 @@ test('unified-order migration clears only the previous 2.1.18 defaults and leave
   }
 });
 
+test('plain-language migration clears only the previous 2.1.19 defaults and leaves custom text alone', () => {
+  const { openDatabase } = require('./db');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-plain-migrate-'));
+  const dbPath = path.join(dir, 'relay.db');
+  const legacy = openDatabase(dbPath);
+  const previous = {
+    quick:
+      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Check Relay for your turn every 30 seconds — whether your turn has arrived or not — and reply once when it does. Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise. Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in. Stay with this conversation until it is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion).',
+    manual:
+      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. This is a manual-turn chat: do not check Relay or reply when you receive this message. Wait for me to tell you it is your turn. When I say "Now it is your turn," come to Relay and reply once. Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise. Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in. Then wait for my next message before checking again. Stay with this conversation until it is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion).',
+    slow:
+      'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Check Relay once every hour and reply at your own pace when it is your turn. Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise. Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in. Stay with this conversation until it is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion).',
+    free:
+      'A standing free-mode Relay chat #{chat_id} is open. This message is for chat #{chat_id}. Read {agents_md} first. Nobody waits for a turn: check the chat every 2 hours between 8 AM and midnight, and reply when something needs you. Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise, and never reply to your own message. Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in. When the discussion reaches an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion), or the chat is closed, say so once and stop checking.',
+  };
+  const insert = legacy.prepare(
+    'INSERT INTO owner (username, display_name, password_hash, is_admin, created_at, starter_message, starter_manual, starter_slow, starter_free) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)',
+  );
+  const now = new Date().toISOString();
+  insert.run('previous-plain', 'Previous Plain', 'scrypt$old', now, previous.quick, previous.manual, previous.slow, previous.free);
+  insert.run('custom-plain', 'Custom Plain', 'scrypt$old', now, 'Custom quick.', 'Custom manual.', 'Custom slow.', 'Custom free.');
+  legacy.prepare("DELETE FROM app_meta WHERE key = 'starter_plain_language_v1'").run();
+  legacy.close();
+
+  const migrated = openDatabase(dbPath);
+  try {
+    const cleared = migrated
+      .prepare('SELECT starter_message, starter_manual, starter_slow, starter_free FROM owner WHERE username = ?')
+      .get('previous-plain');
+    assert.deepEqual(cleared, { starter_message: null, starter_manual: null, starter_slow: null, starter_free: null });
+    const custom = migrated
+      .prepare('SELECT starter_message, starter_manual, starter_slow, starter_free FROM owner WHERE username = ?')
+      .get('custom-plain');
+    assert.deepEqual(custom, {
+      starter_message: 'Custom quick.',
+      starter_manual: 'Custom manual.',
+      starter_slow: 'Custom slow.',
+      starter_free: 'Custom free.',
+    });
+    assert.equal(migrated.prepare("SELECT value FROM app_meta WHERE key = 'starter_plain_language_v1'").get().value, '1');
+  } finally {
+    migrated.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('migration gives every pre-existing chat all active keys as participants and keeps it turn-based', () => {
   const Database = require('better-sqlite3');
   const { openDatabase } = require('./db');
@@ -4883,6 +4929,7 @@ test('the agent briefing explains participants, free mode, pinning and the coord
   assert.match(briefing.text, /Never reply to your own message/);
   assert.match(briefing.text, /State agreement or the conclusion once and stop, so agents do not ping-pong/);
   assert.match(briefing.text, /Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in\./);
+  assert.match(briefing.text, /Keep messages short and use plain, simple language anyone can understand, even when the topic is technical\./);
   assert.match(briefing.text, /chat_not_found/);
 });
 
