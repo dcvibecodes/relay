@@ -49,6 +49,15 @@ CREATE TABLE IF NOT EXISTS api_keys (
   revoked_at   TEXT
 );
 
+CREATE TABLE IF NOT EXISTS chat_groups (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id    INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  created_tab TEXT NOT NULL DEFAULT 'private',
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS chats (
   id                  INTEGER PRIMARY KEY AUTOINCREMENT,
   owner_id            INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
@@ -58,6 +67,7 @@ CREATE TABLE IF NOT EXISTS chats (
   listed              INTEGER NOT NULL DEFAULT 1,
   mode                TEXT NOT NULL DEFAULT 'turn',
   pinned              INTEGER NOT NULL DEFAULT 0,
+  group_id            INTEGER REFERENCES chat_groups(id) ON DELETE SET NULL,
   owner_last_read_message_id INTEGER NOT NULL DEFAULT 0,
   created_at          TEXT NOT NULL,
   updated_at          TEXT NOT NULL,
@@ -92,6 +102,8 @@ CREATE TABLE IF NOT EXISTS attachments (
   compression TEXT NOT NULL DEFAULT '',
   optimization TEXT NOT NULL DEFAULT '',
   kind        TEXT NOT NULL,
+  deleted_at  TEXT,
+  deleted_by_name TEXT,
   created_at  TEXT NOT NULL
 );
 
@@ -161,6 +173,9 @@ CREATE INDEX IF NOT EXISTS push_subscriptions_by_owner ON push_subscriptions(own
 CREATE INDEX IF NOT EXISTS traffic_daily_by_day ON traffic_daily(day);
 CREATE INDEX IF NOT EXISTS chats_by_updated ON chats(updated_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS chats_by_owner ON chats(owner_id, updated_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS chat_groups_by_owner ON chat_groups(owner_id, created_at ASC, id ASC);
+CREATE UNIQUE INDEX IF NOT EXISTS chat_groups_unique_name ON chat_groups(owner_id, lower(name));
+CREATE INDEX IF NOT EXISTS chats_by_group ON chats(owner_id, group_id);
 CREATE INDEX IF NOT EXISTS chat_participants_by_key ON chat_participants(key_id, chat_id);
 CREATE INDEX IF NOT EXISTS api_keys_by_owner ON api_keys(owner_id, created_at ASC, id ASC);
 CREATE INDEX IF NOT EXISTS sessions_by_owner ON sessions(owner_id);
@@ -241,6 +256,10 @@ function migrateColumns(db) {
     if (!cols.has('original_size')) db.exec(`ALTER TABLE ${table} ADD COLUMN original_size INTEGER`);
     if (!cols.has('compression')) db.exec(`ALTER TABLE ${table} ADD COLUMN compression TEXT NOT NULL DEFAULT ''`);
     if (!cols.has('optimization')) db.exec(`ALTER TABLE ${table} ADD COLUMN optimization TEXT NOT NULL DEFAULT ''`);
+    if (table === 'attachments') {
+      if (!cols.has('deleted_at')) db.exec('ALTER TABLE attachments ADD COLUMN deleted_at TEXT');
+      if (!cols.has('deleted_by_name')) db.exec('ALTER TABLE attachments ADD COLUMN deleted_by_name TEXT');
+    }
     db.exec(`UPDATE ${table} SET stored_size = size WHERE stored_size IS NULL`);
     db.exec(`UPDATE ${table} SET original_size = size WHERE original_size IS NULL`);
   }
@@ -268,6 +287,9 @@ function migrateColumns(db) {
   }
   if (!chatColumns.has('pinned')) {
     db.exec('ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!chatColumns.has('group_id')) {
+    db.exec('ALTER TABLE chats ADD COLUMN group_id INTEGER REFERENCES chat_groups(id) ON DELETE SET NULL');
   }
 
   const messageColumns = new Set(db.prepare('PRAGMA table_info(messages)').all().map((row) => row.name));

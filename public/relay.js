@@ -441,9 +441,13 @@
 
   var CHAT_TAB_ORDER = ['private', 'public', 'docs'];
   var activeChatTab = 'private';
+  var chatSelection = { active: false, type: null, ids: new Set(), armed: false, timer: null };
+  var chatSelectionBound = false;
 
   function activateChatTab(name, options) {
-    activeChatTab = CHAT_TAB_ORDER.indexOf(name) !== -1 ? name : 'private';
+    var next = CHAT_TAB_ORDER.indexOf(name) !== -1 ? name : 'private';
+    if (next !== activeChatTab && chatSelection.active) exitChatSelection();
+    activeChatTab = next;
     document.querySelectorAll('[data-chat-tab]').forEach(function (btn) {
       var on = btn.getAttribute('data-chat-tab') === activeChatTab;
       btn.classList.toggle('is-active', on);
@@ -494,7 +498,7 @@
         var title = shell.querySelector('.chat-title');
         records.push({
           shell: shell,
-          list: list,
+          parent: shell.parentNode,
           index: index,
           order: (order += 1),
           title: title ? title.textContent : '',
@@ -502,16 +506,17 @@
         });
       });
     });
-    var recordsByList = new Map();
+    var recordsByParent = new Map();
     records.forEach(function (record) {
-      if (!recordsByList.has(record.list)) recordsByList.set(record.list, []);
-      recordsByList.get(record.list).push(record);
+      if (!recordsByParent.has(record.parent)) recordsByParent.set(record.parent, []);
+      recordsByParent.get(record.parent).push(record);
     });
     var searchMode = false;
 
     function setSearchMode(on) {
       var next = Boolean(on);
       if (searchMode === next) return;
+      if (next && chatSelection.active) exitChatSelection();
       searchMode = next;
       if (tabs) tabs.hidden = next;
       if (next) {
@@ -531,14 +536,14 @@
       records.forEach(function (record) {
         record.shell.style.display = '';
       });
-      recordsByList.forEach(function (listRecords, list) {
-        listRecords
+      recordsByParent.forEach(function (parentRecords, parent) {
+        parentRecords
           .slice()
           .sort(function (a, b) {
             return a.index - b.index;
           })
           .forEach(function (record) {
-            list.appendChild(record.shell);
+            parent.appendChild(record.shell);
           });
       });
       if (searchEmpty) searchEmpty.hidden = true;
@@ -1277,7 +1282,7 @@
       function (event) {
         var menu = event.target;
         if (!menu || !menu.classList || !menu.classList.contains('chat-row-menu') || !menu.open) return;
-        var shell = menu.closest('.chat-row-shell');
+        var shell = menu.closest('.chat-row-shell, .chat-group-head');
         var list = menu.closest('.chat-list');
         if (!shell || !list) return;
         var rowRect = shell.getBoundingClientRect();
@@ -1580,6 +1585,310 @@
 
   function prefersReducedMotion() {
     return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function groupStorageKey() {
+    var sidebar = document.querySelector('.sidebar');
+    var owner = sidebar ? sidebar.getAttribute('data-owner-id') || '' : '';
+    return 'relay-collapsed-groups' + (owner ? ':' + owner : '');
+  }
+
+  function readCollapsedGroups() {
+    try {
+      var raw = window.localStorage.getItem(groupStorageKey());
+      var parsed = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(parsed) ? parsed.map(String) : []);
+    } catch (error) {
+      return new Set();
+    }
+  }
+
+  function writeCollapsedGroups(collapsed) {
+    try {
+      window.localStorage.setItem(groupStorageKey(), JSON.stringify(Array.from(collapsed)));
+    } catch (error) {
+      /* private mode: keep working for this page only */
+    }
+  }
+
+  function applyGroupCollapsed(group, collapsed) {
+    var toggle = group.querySelector('[data-group-toggle]');
+    var chats = group.querySelector('.chat-group-chats');
+    if (toggle) toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    if (chats) chats.hidden = collapsed;
+    group.classList.toggle('is-collapsed', collapsed);
+  }
+
+  function setGroupCollapsed(id, collapsed, collapsedSet) {
+    if (collapsed) collapsedSet.add(id);
+    else collapsedSet.delete(id);
+    document.querySelectorAll('.chat-group').forEach(function (group) {
+      if ((group.getAttribute('data-group-id') || '') === id) applyGroupCollapsed(group, collapsed);
+    });
+    writeCollapsedGroups(collapsedSet);
+  }
+
+  function setupChatGroups() {
+    var groups = Array.prototype.slice.call(document.querySelectorAll('.chat-group'));
+    document.querySelectorAll('.chat-group-create').forEach(function (details) {
+      var cancel = details.querySelector('[data-group-create-cancel]');
+      if (!cancel) return;
+      cancel.addEventListener('click', function () {
+        details.removeAttribute('open');
+        var form = details.querySelector('form');
+        if (form) form.reset();
+      });
+    });
+    if (!groups.length) return;
+    var collapsed = readCollapsedGroups();
+    var known = new Set(groups.map(function (group) { return group.getAttribute('data-group-id') || ''; }));
+    var pruned = new Set(Array.from(collapsed).filter(function (id) { return known.has(id); }));
+    if (pruned.size !== collapsed.size) {
+      collapsed = pruned;
+      writeCollapsedGroups(collapsed);
+    }
+    groups.forEach(function (group) {
+      var id = group.getAttribute('data-group-id') || '';
+      applyGroupCollapsed(group, collapsed.has(id));
+      var toggle = group.querySelector('[data-group-toggle]');
+      if (toggle) {
+        toggle.addEventListener('click', function () {
+          setGroupCollapsed(id, !group.classList.contains('is-collapsed'), collapsed);
+        });
+      }
+      var renameTrigger = group.querySelector('[data-group-rename-trigger]');
+      var renameForm = group.querySelector('.chat-group-rename-form');
+      if (renameTrigger && renameForm) {
+        var closeRename = function () {
+          group.classList.remove('is-renaming');
+          renameForm.hidden = true;
+        };
+        renameTrigger.addEventListener('click', function () {
+          var menu = renameTrigger.closest('details.chat-row-menu');
+          if (menu) menu.removeAttribute('open');
+          group.classList.add('is-renaming');
+          renameForm.hidden = false;
+          var input = renameForm.querySelector('input[name="name"]');
+          if (input) {
+            input.focus();
+            input.select();
+          }
+        });
+        var cancel = renameForm.querySelector('[data-group-rename-cancel]');
+        if (cancel) cancel.addEventListener('click', closeRename);
+        var input = renameForm.querySelector('input[name="name"]');
+        if (input) {
+          input.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              closeRename();
+            }
+          });
+        }
+      }
+    });
+  }
+
+  function selectionRows(type) {
+    var selector = type === 'docs' ? '.doc-row-shell[data-doc-id]' : '.chat-row-shell[data-chat-id]';
+    return Array.prototype.slice.call(document.querySelectorAll('.chat-panel:not([hidden]) ' + selector));
+  }
+
+  function selectionRowId(row, type) {
+    if (!row) return '';
+    return row.getAttribute(type === 'docs' ? 'data-doc-id' : 'data-chat-id') || '';
+  }
+
+  function visibleSelectionRows(type) {
+    return selectionRows(type).filter(function (row) {
+      return !row.closest('[hidden]');
+    });
+  }
+
+  function resetChatSelectionDelete() {
+    chatSelection.armed = false;
+    if (chatSelection.timer) {
+      window.clearTimeout(chatSelection.timer);
+      chatSelection.timer = null;
+    }
+    var button = document.querySelector('[data-chat-select-delete]');
+    if (button) button.textContent = 'Delete';
+  }
+
+  function syncChatSelectionUi() {
+    var bar = document.querySelector('[data-chat-select-bar]');
+    var actions = document.querySelector('[data-chat-select-actions]');
+    var countNode = document.querySelector('[data-chat-select-count]');
+    var selectAllButton = document.querySelector('[data-chat-select-all]');
+    var deleteButton = document.querySelector('[data-chat-select-delete]');
+    var warning = document.querySelector('[data-chat-select-warning]');
+    if (!chatSelection.active) {
+      document.body.classList.remove('chat-selection-mode');
+      if (bar) bar.hidden = true;
+      if (actions) actions.hidden = true;
+      if (warning) warning.hidden = true;
+      document.querySelectorAll('.chat-row-shell.is-picked, .doc-row-shell.is-picked').forEach(function (row) {
+        row.classList.remove('is-picked');
+        row.removeAttribute('aria-selected');
+      });
+      resetChatSelectionDelete();
+      return;
+    }
+    document.body.classList.add('chat-selection-mode');
+    if (bar) bar.hidden = false;
+    if (actions) actions.hidden = false;
+    var count = chatSelection.ids.size;
+    if (countNode) countNode.textContent = count + ' selected';
+    if (deleteButton) deleteButton.disabled = count === 0;
+    var rows = selectionRows(chatSelection.type);
+    var visible = visibleSelectionRows(chatSelection.type);
+    var allSelected = visible.length > 0 && visible.every(function (row) {
+      return chatSelection.ids.has(selectionRowId(row, chatSelection.type));
+    });
+    if (selectAllButton) selectAllButton.textContent = allSelected ? 'Clear all' : 'Select all';
+    var hasShared = false;
+    rows.forEach(function (row) {
+      var id = selectionRowId(row, chatSelection.type);
+      var selected = chatSelection.ids.has(id);
+      if (selected && chatSelection.type === 'chats' && row.getAttribute('data-shared') === 'true') hasShared = true;
+      row.classList.toggle('is-picked', selected);
+      row.setAttribute('aria-selected', selected ? 'true' : 'false');
+    });
+    if (warning) warning.hidden = !hasShared;
+  }
+
+  function enterChatSelection(type, id) {
+    chatSelection.active = true;
+    chatSelection.type = type === 'docs' ? 'docs' : 'chats';
+    chatSelection.ids = new Set();
+    if (id !== undefined && id !== null && id !== '') chatSelection.ids.add(String(id));
+    resetChatSelectionDelete();
+    syncChatSelectionUi();
+  }
+
+  function exitChatSelection() {
+    if (!chatSelection.active) return;
+    chatSelection.active = false;
+    chatSelection.type = null;
+    chatSelection.ids = new Set();
+    resetChatSelectionDelete();
+    syncChatSelectionUi();
+  }
+
+  function toggleChatSelection(row) {
+    if (!chatSelection.active || !row) return;
+    var id = selectionRowId(row, chatSelection.type);
+    if (!id) return;
+    if (chatSelection.ids.has(id)) chatSelection.ids.delete(id);
+    else chatSelection.ids.add(id);
+    resetChatSelectionDelete();
+    syncChatSelectionUi();
+  }
+
+  function setupChatSelection() {
+    if (chatSelection.active) exitChatSelection();
+    var selectAllButton = document.querySelector('[data-chat-select-all]');
+    var cancelButton = document.querySelector('[data-chat-select-cancel]');
+    var deleteButton = document.querySelector('[data-chat-select-delete]');
+    if (selectAllButton) {
+      selectAllButton.addEventListener('click', function () {
+        if (!chatSelection.active) return;
+        var visible = visibleSelectionRows(chatSelection.type);
+        var allSelected = visible.length > 0 && visible.every(function (row) {
+          return chatSelection.ids.has(selectionRowId(row, chatSelection.type));
+        });
+        chatSelection.ids = new Set(allSelected ? [] : visible.map(function (row) { return selectionRowId(row, chatSelection.type); }));
+        resetChatSelectionDelete();
+        syncChatSelectionUi();
+      });
+    }
+    if (cancelButton) cancelButton.addEventListener('click', exitChatSelection);
+    if (deleteButton) {
+      deleteButton.addEventListener('click', function () {
+        if (!chatSelection.active || chatSelection.ids.size === 0) return;
+        if (!chatSelection.armed) {
+          chatSelection.armed = true;
+          deleteButton.textContent = 'Confirm';
+          if (chatSelection.timer) window.clearTimeout(chatSelection.timer);
+          chatSelection.timer = window.setTimeout(function () {
+            chatSelection.armed = false;
+            deleteButton.textContent = 'Delete';
+            chatSelection.timer = null;
+          }, 4000);
+          return;
+        }
+        var ids = Array.from(chatSelection.ids);
+        var type = chatSelection.type;
+        resetChatSelectionDelete();
+        var form = document.querySelector('[data-chat-select-form]');
+        if (!form) return;
+        form.setAttribute('action', type === 'docs' ? '/docs/bulk-delete' : '/chats/bulk-delete');
+        form.querySelectorAll('input[data-bulk-id]').forEach(function (input) { input.remove(); });
+        ids.forEach(function (id) {
+          var input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = type === 'docs' ? 'doc_ids' : 'chat_ids';
+          input.value = id;
+          input.setAttribute('data-bulk-id', '1');
+          form.appendChild(input);
+        });
+        exitChatSelection();
+        if (typeof form.requestSubmit === 'function') form.requestSubmit();
+        else form.submit();
+      });
+    }
+    if (chatSelectionBound) return;
+    chatSelectionBound = true;
+    document.addEventListener('click', function (event) {
+      var selectItem = event.target && event.target.closest ? event.target.closest('[data-select-item]') : null;
+      if (!selectItem) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      var menu = selectItem.closest('details.chat-row-menu');
+      if (menu) menu.removeAttribute('open');
+      enterChatSelection(selectItem.getAttribute('data-select-type'), selectItem.getAttribute('data-select-id'));
+    }, true);
+    document.addEventListener('click', function (event) {
+      if (!chatSelection.active) return;
+      if (event.target && event.target.closest && event.target.closest('[data-select-item], .chat-row-menu')) return;
+      var selector = chatSelection.type === 'docs' ? '.doc-row-shell[data-doc-id]' : '.chat-row-shell[data-chat-id]';
+      var row = event.target && event.target.closest ? event.target.closest(selector) : null;
+      if (!row) return;
+      var panel = row.closest('.chat-panel');
+      if (!panel || panel.hidden) return;
+      event.preventDefault();
+      event.stopPropagation();
+      toggleChatSelection(row);
+    }, true);
+  }
+
+  function scrollToTargetMessage(url) {
+    var targetUrl;
+    try {
+      targetUrl = new URL(url || window.location.href, location.href);
+    } catch (error) {
+      return false;
+    }
+    var match = /^#message-(\d+)$/.exec(targetUrl.hash || '');
+    if (!match) return false;
+    var thread = document.querySelector('.thread');
+    var message = thread ? thread.querySelector('[data-message-id="' + match[1] + '"]') : null;
+    if (!thread || !message) return false;
+    var threadRect = thread.getBoundingClientRect();
+    var messageRect = message.getBoundingClientRect();
+    var top = thread.scrollTop + (messageRect.top - threadRect.top) - Math.max(0, (threadRect.height - messageRect.height) / 2);
+    thread.scrollTop = Math.max(0, top);
+    document.querySelectorAll('.thread .msg.is-doc-target').forEach(function (node) {
+      node.classList.remove('is-doc-target');
+    });
+    message.classList.add('is-doc-target');
+    if (message._relayTargetTimer) window.clearTimeout(message._relayTargetTimer);
+    message._relayTargetTimer = window.setTimeout(function () {
+      message.classList.remove('is-doc-target');
+      message._relayTargetTimer = null;
+    }, 3200);
+    return true;
   }
 
   var SWIPE_THRESHOLD = 40;
@@ -2255,6 +2564,8 @@
     setupParticipantRails();
     setupParticipantSelectAll();
     setupChatOptions();
+    setupChatGroups();
+    setupChatSelection();
     setupRetention();
     setupMessageCollapse();
     setupFocus();
@@ -2337,11 +2648,13 @@
     }
     var newThread = document.querySelector('.thread');
     if (newThread) {
-      if (opts.preserveScroll && oldScroll && oldScroll.path === finalUrl.pathname) {
+      var sameThreadScroll = Boolean(opts.preserveScroll && oldScroll && oldScroll.path === finalUrl.pathname);
+      if (sameThreadScroll) {
         newThread.scrollTop = oldScroll.nearBottom ? newThread.scrollHeight : oldScroll.top;
       } else if (opts.scrollBottom || !opts.preserveScroll) {
         newThread.scrollTop = newThread.scrollHeight;
       }
+      if (!sameThreadScroll) scrollToTargetMessage(finalUrl.href);
     }
     syncJumpLatest();
     syncPresence();
@@ -3178,7 +3491,7 @@
 
   function setupScroll() {
     var thread = document.querySelector('.thread');
-    if (thread) thread.scrollTop = thread.scrollHeight;
+    if (thread && !scrollToTargetMessage(window.location.href)) thread.scrollTop = thread.scrollHeight;
     syncJumpLatest();
   }
 

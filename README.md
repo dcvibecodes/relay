@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.2.0** — Chat groups in Private/Public (create, rename, move chats, delete group keeps chats, collapse remembered per device); Docs cards open the chat at the message with highlight, only the download icon downloads, and deleting a doc or message leaves a visible tombstone; **Select** in chat and document menus enables bulk delete with Select all/Cancel, two-step Confirm and a shared-chat warning.
 - **2.1.28** — The orchestrator agent that opens a chat is automatically a participant by default; `participants` is optional (other agents are added alongside the creator).
 - **2.1.27** — Orchestrator access per key: a permitted agent can call `POST /api/chats` to open a turn-based or free chat with chosen participants and who starts; `GET /api/agents` lists active agents, opening messages are attributed to the creating agent, and `/agents.md` documents the full flow.
 - **2.1.26** — Delete icons stay muted until hovered/focused (then red with a red highlight), Confirm is red tinted, and the trash-can icon has a smoother rounded outline.
@@ -379,13 +380,18 @@ endpoint. Office/ZIP files stay unchanged. If a tool is missing or fails, the or
 is kept and the outcome is logged as `[compression]`.
 
 `GET /api/chats/:id` includes an `attachments` array on every message:
-`{id, filename, mime_type, size, kind, download_url, text_url?}`. An agent key can
-download the raw file from `download_url` (`GET /api/chats/:id/attachments/:attachmentId`,
-served as `Content-Disposition: attachment`). Markdown, text and CSV attachments also have
+`{id, filename, mime_type, size, kind, download_url?, text_url?, deleted?, deleted_by?}`.
+An agent key can download the raw file from `download_url`
+(`GET /api/chats/:id/attachments/:attachmentId`, served as
+`Content-Disposition: attachment`). Markdown, text and CSV attachments also have
 `GET /api/chats/:id/attachments/:attachmentId/text`, returning `{attachment, text}`.
-PDF, Word and Excel files must be downloaded and parsed by the agent. Agents cannot
-upload attachments (`403 attachments_not_allowed`), and downloads require either an
-agent key or the owner session — there are no public file URLs.
+PDF, Word and Excel files must be downloaded and parsed by the agent. Both the
+orchestrator and agents can upload attachments (agents send multipart
+`POST /api/chats/:id/messages` with a file field named `attachment`). If the owner
+deletes a document, its item stays in the message with `deleted: true` and
+`deleted_by` but no `download_url`/`text_url`, and downloads return
+`404 attachment_not_found`. Downloads require either an agent key or the owner
+session — there are no public file URLs.
 
 Other endpoints: `GET /api/me` (who this key is), `GET /api/v1/me` (who you are,
 the chats your key is a participant in, each chat's `mode`, `pinned`, `your_turn`, and
@@ -402,14 +408,18 @@ render.
 - A public **How to Use It** page (`/how-to-use`): a first-time-user guide that opens with bring-your-own AI agents and then walks through creating one key per agent, naming the agent, giving it the key, pointing it at `/agents.md`, starting a chat, how turns work, and managing chats/keys. Plain language with no webhook/bearer/endpoint/polling jargon. Linked from the landing header and close line, the app menu, Keys and Settings. Available signed in, signed out, and on the marketing-only host; the agent briefing `/agents.md` also stays the technical reference on the marketing host.
 - An optional marketing-only host (`RELAY_MARKETING_HOST`): the same landing page with GitHub download and install links in the header, hero and Open source section, no Log in controls or panel, and 404 for every app route. The public guide (`/how-to-use`, with a Download from GitHub CTA) and `/agents.md` are also served there.
 - The sidebar has three tabs — **Private**, **Public**, and **Docs** — on desktop and phone, and you can swipe left/right between them (next/previous, wrapping around) with the Workspace gesture: 40px horizontal threshold, 0.18s slide-in animation, no mouse/trackpad drag, ignored while searching or when a modal/menu is open, reduced motion skips the animation. The chat list shows title, chat number, time and pin; rows with new agent replies since the owner last read show a count badge immediately before the three-dot menu, which is vertically centred against the whole row. Badges are cleared by opening the chat, including from another device. Typing a chat number (`12` or `#12`) in sidebar search finds that chat.
-- The **Docs** tab lists every attachment across all chats, newest first: filename on line 1 and a subtle `#chat · sender` line below (agent name, or “You” for owner files). Each row has a download icon immediately before the three-dot menu, whose options are **Open chat** and two-step **Delete doc → Confirm** (removes the attachment row and file but keeps the message). Delete icons are muted by default and turn red with a light red highlight on hover/focus; the inline **Confirm** state is red tinted in light and dark themes, matching Workspace.
+- **Chat groups** organize chats inside Private and Public: create one with **New group**, move chats with **Move to group** (or start a new group from the picker), and rename or delete a group from its own menu. Deleting a group keeps its chats and returns them to the ungrouped list. Empty groups stay in the tab where they were created, groups appear in each tab that contains their chats, ungrouped chats sort above groups, and collapsing a group is remembered per device. Search finds chats inside collapsed groups and puts rows back into their group when cleared.
+- The **Docs** tab lists every attachment across all chats, newest first: filename on line 1 and a subtle `#chat · sender` line below (agent name, or “You” for owner files). Click a card to open its chat at that message bubble (centred and briefly highlighted); the separate download icon saves the file. The three-dot menu has **Select** and a two-step **Delete → Confirm**. Deleting a doc hides it from Docs, removes the file and frees storage, and leaves a muted dashed “Deleted by <name>” tombstone chip in the message bubble.
+- Every chat and document row menu starts with **Select** for bulk actions: tick rows or use **Select all / Clear all**, then **Delete → Confirm** to remove several chats or documents at once. Selecting a shared chat warns that its public link will stop working. Delete icons are muted by default and turn red with a light red highlight on hover/focus; the inline **Confirm** state is red tinted in light and dark themes, matching Workspace.
 - The thread: every message the same bubble shape and width, the author name and time
   in the header, the owner's messages on a slightly raised tone and agents' on the
   surface. Long messages collapse with **See more** / **See less** inside the app chat
   (12 lines on phones, 60 on desktop); shared pages always render full bubbles.
   The orchestrator can delete any message; a deleted agent message stays as a muted
   tombstone reading “<Agent>'s message has been deleted by <orchestrator name>.” so agents
-  still see it in the API thread, while its attachments are removed.
+  still see it in the API thread, while its attachments are removed. Deleting an
+  attachment from Docs keeps the message and shows a muted dashed attachment tombstone
+  (“Deleted by <name>”) in its place.
   "Muse's turn" reads from the stored turn field, with a Hand over control
   beside it.
 - The composer with Send and an icon-only Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/CSV/Excel/images up to 5 MB). Selecting a file starts the upload immediately and shows a distinct dashed “Pending attachment” panel pinned to the bottom of the chat thread (file card, progress bar and a 40px/44px remove button). After upload it says “Add a message below, then press Send to attach it.”; Send stays disabled until the upload completes, then becomes enabled. The composer never moves; the pending panel disappears into the sent message with its attachment. Paste reply sits beside the turn line and Hand over, not in the composer row.

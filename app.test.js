@@ -1480,6 +1480,13 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /Rename a chat/);
   assert.match(guide.text, /Remove a key/);
   assert.match(guide.text, /Close a chat[^<]*<\/strong> with the hand icon at the bottom-right of the chat, then confirm <strong>End chat<\/strong>/);
+  assert.match(guide.text, /how agents attach a document to a reply and how an agent with orchestrator access can open a chat for you/);
+  assert.match(guide.text, /Click a document to open its chat at that message, use the download icon to save it, or use its menu to <strong>Select<\/strong> or <strong>Delete<\/strong> it/);
+  assert.match(guide.text, /Deleting a document leaves a tombstone in the chat saying who deleted it/);
+  assert.match(guide.text, /Organize chats<\/strong> into groups inside Private or Public/);
+  assert.match(guide.text, /Deleting a group keeps its chats\. Collapse a group with its chevron; collapsed groups are remembered on this device\./);
+  assert.match(guide.text, /Select and delete in bulk<\/strong> from any chat or document menu/);
+  assert.match(guide.text, /Delete a message<\/strong> with the trash icon beside it, then <strong>Confirm<\/strong>\. Agent messages stay as a tombstone/);
   assert.match(guide.text, /href="https:\/\/x\.com\/dancanvell"[^>]*>@dancanvell/);
   assert.doesNotMatch(guide.text, /name="csrf"/);
 
@@ -3030,7 +3037,7 @@ test('agent keys can attach files to replies, download them, and failed posts le
   assert.doesNotMatch(briefing.text, /Agents cannot upload attachments/);
 });
 
-test('Docs tab lists all chat attachments with chat number, sender, download icon and delete doc action', async (t) => {
+test('Docs tab opens the chat at the message, downloads from the icon, deletes to a tombstone and has Select plus Delete', async (t) => {
   const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
@@ -3085,12 +3092,18 @@ test('Docs tab lists all chat attachments with chat number, sender, download ico
   assert.match(docsPanel, new RegExp(`<span class="doc-chat">#${firstId}<\\/span>[\\s\\S]*?<span class="doc-author">You<\\/span>`));
   assert.match(
     docsPanel,
-    new RegExp(`<div class="chat-row-shell doc-row-shell" data-doc-id="${agentRow.id}">[\\s\\S]*?<a class="doc-download" href="/chats/${secondId}/attachments/${agentRow.id}" download[\\s\\S]*?<details class="chat-row-menu doc-row-menu">`),
-    'download icon sits before the three-dot menu',
+    new RegExp(`<div class="chat-row-shell doc-row-shell" data-doc-id="${agentRow.id}">[\\s\\S]*?<a class="doc-row" href="/chats/${secondId}\\?doc=${agentRow.id}#message-${agentRow.message_id}" title="Open chat at this message">[\\s\\S]*?<a class="doc-download" href="/chats/${secondId}/attachments/${agentRow.id}" download[\\s\\S]*?<details class="chat-row-menu doc-row-menu">`),
+    'the doc card links to the message bubble and the download icon is separate before the three-dot menu',
   );
-  assert.match(docsPanel, new RegExp(`<a class="menu-item" href="/chats/${secondId}">[\\s\\S]*?<span>Open chat<\\/span>`));
+  assert.match(docsPanel, /<span class="doc-title">agent-report\.pdf<\/span>/);
+  assert.match(docsPanel, new RegExp(`data-select-item data-select-type="docs" data-select-id="${agentRow.id}"[\\s\\S]*?<span>Select<\\/span>`));
   assert.match(docsPanel, new RegExp(`action="/chats/${secondId}/attachments/${agentRow.id}/delete"`));
-  assert.match(docsPanel, /<span>Delete doc<\/span>/);
+  assert.match(docsPanel, /<span>Delete<\/span>/);
+  assert.match(docsPanel, /data-delete-confirm data-busy-label="Deleting…">[\s\S]*?<span>Confirm<\/span>/);
+  assert.doesNotMatch(docsPanel, /Open chat<\/span>|Delete doc<\/span>/);
+
+  const threadBefore = await browser.request(`/chats/${secondId}`);
+  assert.match(threadBefore.text, new RegExp(`<article class="msg[^"]*"[^>]*data-message-id="${agentRow.message_id}">`), 'messages always carry their message id for Docs deep links');
 
   const download = await browser.request(`/chats/${secondId}/attachments/${agentRow.id}`);
   assert.equal(download.status, 200);
@@ -3102,11 +3115,37 @@ test('Docs tab lists all chat attachments with chat number, sender, download ico
   });
   assert.equal(removed.status, 302);
   assert.equal(removed.location, '/start');
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE id = ?').get(agentRow.id).n, 0);
+  const deletedRow = db.prepare('SELECT * FROM attachments WHERE id = ?').get(agentRow.id);
+  assert.ok(deletedRow, 'deleting a doc keeps its row as a tombstone');
+  assert.ok(deletedRow.deleted_at);
+  assert.equal(deletedRow.deleted_by_name, 'Alex');
   assert.equal(fs.existsSync(path.join(uploadsDir, agentRow.stored_name)), false, 'deleting a doc removes its stored file');
+
+  const downloadAfter = await browser.request(`/chats/${secondId}/attachments/${agentRow.id}`);
+  assert.equal(downloadAfter.status, 404, 'a deleted doc can no longer be downloaded');
+
   const threadAfter = await browser.request(`/chats/${secondId}`);
   assert.match(threadAfter.text, /Agent doc ready\./);
-  assert.doesNotMatch(threadAfter.text, /agent-report\.pdf/);
+  assert.match(threadAfter.text, /class="msg-attachment is-readonly is-deleted"/);
+  assert.match(threadAfter.text, /<span class="msg-attachment-name">agent-report\.pdf<\/span>/);
+  assert.match(threadAfter.text, /<span class="msg-attachment-meta">Deleted by Alex<\/span>/);
+  assert.doesNotMatch(threadAfter.text, new RegExp(`href="/chats/${secondId}/attachments/${agentRow.id}"`), 'the deleted doc has no download link in the thread');
+
+  const apiChat = await (await fetch(`${base}/api/chats/${secondId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  const apiMessage = apiChat.messages.find((message) => message.id === agentRow.message_id);
+  assert.ok(apiMessage);
+  assert.equal(apiMessage.attachments.length, 1, 'agents still see the deleted attachment tombstone');
+  assert.equal(apiMessage.attachments[0].filename, 'agent-report.pdf');
+  assert.equal(apiMessage.attachments[0].deleted, true);
+  assert.equal(apiMessage.attachments[0].deleted_by, 'Alex');
+  assert.equal(apiMessage.attachments[0].download_url, undefined);
+  assert.equal(apiMessage.attachments[0].text_url, undefined);
+  const apiDownload = await fetch(`${base}/api/chats/${secondId}/attachments/${agentRow.id}`, {
+    headers: { authorization: `Bearer ${muse.key}` },
+  });
+  assert.equal(apiDownload.status, 404);
+  assert.equal((await apiDownload.json()).error, 'attachment_not_found');
+
   const after = await browser.request('/start');
   const tabsAfter = /<div class="chat-tabs"[\s\S]*?<\/div>/.exec(after.text)[0];
   const docsAfter = after.text.slice(after.text.indexOf('id="panel-docs"'), after.text.indexOf('id="panel-search"'));
@@ -3118,10 +3157,17 @@ test('Docs tab lists all chat attachments with chat number, sender, download ico
   assert.match(css, /\.chat-tabs\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/s, 'three sidebar tabs share the width');
   assert.match(css, /\.doc-download\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*36px;[^}]*transform:\s*translateY\(-50%\);/s);
   assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.doc-row-shell \.doc-row\s*\{\s*padding-right:\s*78px;[\s\S]*?\.doc-download\s*\{[^}]*right:\s*42px;/s);
+  assert.match(css, /\.msg-attachment\.is-deleted\s*\{[^}]*border-style:\s*dashed;[^}]*opacity:\s*0\.72;/s);
+  assert.match(css, /\.msg\.is-doc-target\s*\{\s*outline:\s*2px solid var\(--text\);\s*outline-offset:\s*2px;\s*\}/s);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /var CHAT_TAB_ORDER = \['private', 'public', 'docs'\];/);
   assert.match(js, /function activateChatTab\(name, options\)/);
   assert.match(js, /CHAT_TAB_ORDER\.indexOf\(panelName\) !== -1/);
+  assert.match(js, /function scrollToTargetMessage\(url\)/);
+  assert.match(js, /\^#message-\(\\d\+\)\$/);
+  assert.match(js, /thread\.scrollTop = Math\.max\(0, top\);/);
+  assert.match(js, /message\.classList\.add\('is-doc-target'\)/);
+  assert.match(js, /message\._relayTargetTimer = window\.setTimeout\(function \(\) \{\s*message\.classList\.remove\('is-doc-target'\);/);
 });
 
 test('sidebar tabs swipe left/right like Workspace with wrap and slide animation, and delete controls are red', () => {
@@ -3182,7 +3228,7 @@ test('sidebar search finds a chat when the query is just its chat number', async
 
   const { rank } = require('./public/fuzzy-search');
   const records = [];
-  const rowRe = /<div class="chat-row-shell[^"]*" data-search="([^"]*)"[\s\S]*?<span class="chat-title">([^<]*)<\/span>/g;
+  const rowRe = /<div class="chat-row-shell[^"]*"[^>]*data-search="([^"]*)"[\s\S]*?<span class="chat-title">([^<]*)<\/span>/g;
   let match;
   while ((match = rowRe.exec(start.text))) {
     records.push({ id: match[1].match(/^#(\d+)/)[1], title: match[2], notes: match[1] });
@@ -5252,6 +5298,11 @@ test('the agent briefing explains participants, free mode, pinning and the coord
   assert.match(briefing.text, /POST https?:\/\/[^\s]+\/api\/chats - open a new chat/);
   assert.match(briefing.text, /not_orchestrator/);
   assert.match(briefing.text, /via: "orchestrator"/);
+  assert.match(briefing.text, /A `via: "orchestrator"` message is not counted as the first agent reply and does not name the chat/);
+  assert.match(briefing.text, /deleted: true/);
+  assert.match(briefing.text, /deleted_by/);
+  assert.match(briefing.text, /tombstone chip/);
+  assert.match(briefing.text, /Downloading a deleted attachment returns `404 attachment_not_found`/);
 });
 
 test('owner can enable orchestrator access per key and agents can list active participants', async (t) => {
@@ -6365,4 +6416,307 @@ test('long messages collapse with See more / See less inside chats, while shared
   assert.match(css, /\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{\s*max-height:\s*60em;\s*overflow:\s*hidden;\s*\}/s, 'desktop limit is much higher');
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{\s*max-height:\s*12em;\s*\}\s*\}/s, 'phone limit collapses much earlier');
   assert.ok(css.indexOf('.msg.is-collapsible.is-collapsed .msg-body {') < css.lastIndexOf('.msg.is-collapsible.is-collapsed .msg-body {'), 'phone override comes after the desktop limit');
+});
+
+test('chat groups live in Private and Public, rename/move/delete without deleting chats, and collapse state is stored locally', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const alpha = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Alpha ungrouped', who_starts: String(muse.id) },
+  });
+  const beta = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Beta grouped', who_starts: String(muse.id) },
+  });
+  const alphaId = Number(alpha.location.split('/').pop());
+  const betaId = Number(beta.location.split('/').pop());
+
+  const created = await browser.request('/groups', {
+    method: 'POST',
+    form: { csrf, name: '  Research  ', created_tab: 'private', return_to: '/start' },
+  });
+  assert.equal(created.status, 302);
+  assert.equal(created.location, '/start');
+  const group = db.prepare("SELECT * FROM chat_groups WHERE name = 'Research'").get();
+  assert.ok(group);
+  assert.equal(group.created_tab, 'private');
+
+  const blank = await browser.request('/groups', {
+    method: 'POST',
+    form: { csrf, name: '   ', created_tab: 'private', return_to: '/start' },
+  });
+  assert.equal(blank.location, '/start?error=group_name');
+  const dup = await browser.request('/groups', {
+    method: 'POST',
+    form: { csrf, name: 'research', created_tab: 'private', return_to: '/start' },
+  });
+  assert.equal(dup.location, '/start?error=group_exists');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_groups').get().n, 1);
+
+  const pubGroupRes = await browser.request('/groups', {
+    method: 'POST',
+    form: { csrf, name: 'Public ideas', created_tab: 'public', return_to: '/start' },
+  });
+  assert.equal(pubGroupRes.status, 302);
+  const pubGroup = db.prepare("SELECT * FROM chat_groups WHERE name = 'Public ideas'").get();
+  assert.equal(pubGroup.created_tab, 'public');
+
+  let page = await browser.request('/start');
+  let priv = page.text.slice(page.text.indexOf('id="panel-private"'), page.text.indexOf('id="panel-public"'));
+  let pub = page.text.slice(page.text.indexOf('id="panel-public"'), page.text.indexOf('id="panel-docs"'));
+  assert.match(priv, new RegExp(`<section class="chat-group" data-group-id="${group.id}"`));
+  assert.match(priv, /<span class="chat-group-name">Research<\/span>/);
+  assert.match(priv, /<span class="chat-group-count">0<\/span>/);
+  assert.doesNotMatch(pub, /chat-group-name">Research</);
+  assert.match(pub, new RegExp(`data-group-id="${pubGroup.id}"`));
+  assert.match(pub, /<span class="chat-group-name">Public ideas<\/span>/);
+  assert.doesNotMatch(priv, new RegExp(`data-group-id="${pubGroup.id}"`));
+  assert.doesNotMatch(priv, /chat-group-name">Public ideas</);
+  assert.match(priv, /class="chat-group-create"[\s\S]*?action="\/groups"/);
+
+  const moved = await browser.request(`/chats/${betaId}/group`, {
+    method: 'POST',
+    form: { csrf, group_id: String(group.id), return_to: '/start' },
+  });
+  assert.equal(moved.status, 302);
+  assert.equal(moved.location, '/start');
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(betaId).group_id, group.id);
+  page = await browser.request('/start');
+  priv = page.text.slice(page.text.indexOf('id="panel-private"'), page.text.indexOf('id="panel-public"'));
+  const groupSection = new RegExp(`<section class="chat-group" data-group-id="${group.id}"[\\s\\S]*?</section>`).exec(priv)[0];
+  assert.match(groupSection, /<span class="chat-group-count">1<\/span>/);
+  assert.match(groupSection, /<span class="chat-title">Beta grouped<\/span>/);
+  assert.doesNotMatch(groupSection, /Alpha ungrouped/);
+  assert.ok(priv.indexOf('Alpha ungrouped') < priv.indexOf(`data-group-id="${group.id}"`), 'ungrouped chats come before groups');
+
+  const renamed = await browser.request(`/groups/${group.id}/rename`, {
+    method: 'POST',
+    form: { csrf, name: 'Planning', return_to: '/start' },
+  });
+  assert.equal(renamed.location, '/start');
+  assert.equal(db.prepare('SELECT name FROM chat_groups WHERE id = ?').get(group.id).name, 'Planning');
+  const clash = await browser.request(`/groups/${group.id}/rename`, {
+    method: 'POST',
+    form: { csrf, name: 'public ideas', return_to: '/start' },
+  });
+  assert.equal(clash.location, '/start?error=group_exists');
+  assert.equal(db.prepare('SELECT name FROM chat_groups WHERE id = ?').get(group.id).name, 'Planning');
+
+  const newGroup = await browser.request(`/chats/${alphaId}/group`, {
+    method: 'POST',
+    form: { csrf, new_group: 'Ideas', return_to: '/start' },
+  });
+  assert.equal(newGroup.location, '/start');
+  const ideas = db.prepare("SELECT * FROM chat_groups WHERE name = 'Ideas'").get();
+  assert.ok(ideas);
+  assert.equal(ideas.created_tab, 'private');
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(alphaId).group_id, ideas.id);
+
+  const blankNew = await browser.request(`/chats/${alphaId}/group`, {
+    method: 'POST',
+    form: { csrf, new_group: '   ', return_to: '/start' },
+  });
+  assert.equal(blankNew.location, '/start?error=group_name');
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(alphaId).group_id, ideas.id, 'blank new group does not ungroup the chat');
+
+  const missing = await browser.request(`/chats/${alphaId}/group`, {
+    method: 'POST',
+    form: { csrf, group_id: '999999', return_to: '/start' },
+  });
+  assert.equal(missing.location, '/start?error=group_missing');
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(alphaId).group_id, ideas.id);
+
+  await browser.request(`/chats/${alphaId}/group`, {
+    method: 'POST',
+    form: { csrf, group_id: '', return_to: '/start' },
+  });
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(alphaId).group_id, null);
+  page = await browser.request('/start');
+  priv = page.text.slice(page.text.indexOf('id="panel-private"'), page.text.indexOf('id="panel-public"'));
+  assert.match(priv, /<span class="chat-group-name">Ideas<\/span>/);
+  assert.match(priv, /<span class="chat-group-count">0<\/span>/);
+
+  const removed = await browser.request(`/groups/${group.id}/delete`, {
+    method: 'POST',
+    form: { csrf, return_to: '/start' },
+  });
+  assert.equal(removed.location, '/start');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_groups WHERE id = ?').get(group.id).n, 0);
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(betaId).group_id, null);
+  page = await browser.request('/start');
+  assert.match(page.text, /Beta grouped/);
+  assert.doesNotMatch(page.text, /chat-group-name">Planning</);
+
+  const other = await registerUser(base, 'other');
+  const hijack = await other.browser.request(`/groups/${ideas.id}/rename`, {
+    method: 'POST',
+    form: { csrf: other.csrf, name: 'Hijacked', return_to: '/start' },
+  });
+  assert.equal(hijack.status, 302);
+  assert.match(hijack.location, /error=group_missing/);
+  assert.equal(db.prepare('SELECT name FROM chat_groups WHERE id = ?').get(ideas.id).name, 'Ideas');
+  const hijackDelete = await other.browser.request(`/groups/${ideas.id}/delete`, {
+    method: 'POST',
+    form: { csrf: other.csrf, return_to: '/start' },
+  });
+  assert.equal(hijackDelete.status, 302);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_groups WHERE id = ?').get(ideas.id).n, 1);
+  const noCsrf = await browser.request('/groups', { method: 'POST', form: { name: 'No token' } });
+  assert.equal(noCsrf.status, 403);
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /return 'relay-collapsed-groups' \+ \(owner \? ':' \+ owner : ''\);/);
+  assert.match(js, /window\.localStorage\.setItem\(groupStorageKey\(\), JSON\.stringify\(Array\.from\(collapsed\)\)\)/);
+  assert.match(js, /function setupChatGroups\(\)/);
+  assert.match(js, /function setGroupCollapsed\(id, collapsed, collapsedSet\)/);
+  assert.match(js, /toggle\.setAttribute\('aria-expanded', collapsed \? 'false' : 'true'\);/);
+  assert.match(js, /chats\.hidden = collapsed;/);
+  assert.match(js, /recordsByParent\.forEach\(function \(parentRecords, parent\)/);
+  const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.match(appJs, /createdTab: store\.getShare\(req\.owner\.id, chatId\) \? 'public' : 'private',/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.chat-group-toggle\[aria-expanded="false"\] \.chat-group-chevron\s*\{\s*transform:\s*rotate\(-90deg\);\s*\}/);
+  assert.match(css, /\.chat-group-chats \.chat-row-shell \.chat-row\s*\{\s*padding-left:\s*18px;\s*\}/);
+  assert.match(css, /\.chat-move-menu\[open\] > summary svg:last-child\s*\{\s*transform:\s*rotate\(0deg\);\s*\}/);
+});
+
+test('Select and bulk delete remove multiple docs and chats, warn about shared chats and leave tombstones', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+
+  const newChat = async (topic) => {
+    const res = await browser.request('/chats', {
+      method: 'POST',
+      form: { csrf, topic, who_starts: String(muse.id) },
+    });
+    return Number(res.location.split('/').pop());
+  };
+  const c1 = await newChat('Bulk doc chat one');
+  const c2 = await newChat('Bulk doc chat two');
+  const c3 = await newChat('Bulk shared chat three');
+  const c4 = await newChat('Bulk keep chat four');
+
+  await browser.request(`/chats/${c1}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, body: 'Doc one attached.', client_token: 'bulk-1' },
+      { filename: 'one.txt', mime: 'text/plain', buffer: TXT_BYTES },
+    ),
+  });
+  await browser.request(`/chats/${c2}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, body: 'Doc two attached.', client_token: 'bulk-2' },
+      { filename: 'two.txt', mime: 'text/plain', buffer: TXT_BYTES },
+    ),
+  });
+  const doc1 = db.prepare("SELECT * FROM attachments WHERE filename = 'one.txt'").get();
+  const doc2 = db.prepare("SELECT * FROM attachments WHERE filename = 'two.txt'").get();
+  assert.ok(doc1 && doc2);
+
+  await browser.request(`/chats/${c3}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${c3}/share`, { method: 'POST', form: { csrf } });
+  const c3Thread = await browser.request(`/chats/${c3}`);
+  assert.match(c3Thread.text, /\/shared\//);
+
+  const page = await browser.request('/start');
+  assert.match(page.text, /data-chat-select-bar hidden/);
+  assert.match(page.text, /data-chat-select-all>Select all<\/button>/);
+  assert.match(page.text, /data-chat-select-cancel>Cancel<\/button>/);
+  assert.match(page.text, /data-chat-select-actions hidden/);
+  assert.match(page.text, /Includes a shared chat — its public link will stop working\./);
+  assert.match(page.text, /data-chat-select-form method="post" hidden/);
+  assert.match(page.text, /data-select-item data-select-type="chats" data-select-id="\d+"/);
+  assert.match(page.text, /data-select-item data-select-type="docs" data-select-id="\d+"/);
+  assert.match(page.text, new RegExp(`data-chat-id="${c3}" data-shared="true"`));
+  assert.match(page.text, new RegExp(`data-chat-id="${c1}" data-shared="false"`));
+
+  const docsGone = await browser.request('/docs/bulk-delete', {
+    method: 'POST',
+    form: { csrf, doc_ids: [String(doc1.id), String(doc2.id)], return_to: '/start' },
+  });
+  assert.equal(docsGone.status, 302);
+  assert.equal(docsGone.location, '/start');
+  for (const doc of [doc1, doc2]) {
+    const row = db.prepare('SELECT * FROM attachments WHERE id = ?').get(doc.id);
+    assert.ok(row && row.deleted_at && row.deleted_by_name === 'Alex');
+    assert.equal(fs.existsSync(path.join(uploadsDir, doc.stored_name)), false);
+  }
+  const docsPage = await browser.request('/start');
+  const docsPanel = docsPage.text.slice(docsPage.text.indexOf('id="panel-docs"'), docsPage.text.indexOf('id="panel-search"'));
+  assert.doesNotMatch(docsPanel, /one\.txt|two\.txt/);
+  assert.match(docsPage.text, /Docs<\/span><span class="tab-count">0<\/span>/);
+  for (const [chatId, filename] of [[c1, 'one.txt'], [c2, 'two.txt']]) {
+    const thread = await browser.request(`/chats/${chatId}`);
+    assert.match(thread.text, /class="msg-attachment is-readonly is-deleted"/);
+    assert.match(thread.text, new RegExp(`<span class="msg-attachment-name">${filename.replace('.', '\\.')}</span>`));
+    assert.match(thread.text, /Deleted by Alex/);
+  }
+
+  const chatsGone = await browser.request('/chats/bulk-delete', {
+    method: 'POST',
+    form: { csrf, chat_ids: [String(c1), String(c2), String(c3)], return_to: '/start' },
+  });
+  assert.equal(chatsGone.status, 302);
+  assert.equal(chatsGone.location, '/start');
+  for (const id of [c1, c2, c3]) {
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(id).n, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE chat_id = ?').get(id).n, 0);
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(c4).n, 1);
+  const after = await browser.request('/start');
+  assert.match(after.text, /Bulk keep chat four/);
+  assert.doesNotMatch(after.text, /Bulk doc chat one|Bulk doc chat two|Bulk shared chat three/);
+
+  const other = await registerUser(base, 'other');
+  const c5 = await newChat('Bulk protected chat');
+  await browser.request(`/chats/${c5}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, body: 'Protected doc attached.', client_token: 'bulk-5' },
+      { filename: 'protected.txt', mime: 'text/plain', buffer: TXT_BYTES },
+    ),
+  });
+  const doc5 = db.prepare("SELECT * FROM attachments WHERE filename = 'protected.txt'").get();
+  assert.ok(doc5);
+  const otherDeleteChats = await other.browser.request('/chats/bulk-delete', {
+    method: 'POST',
+    form: { csrf: other.csrf, chat_ids: [String(c5)] },
+  });
+  assert.equal(otherDeleteChats.status, 302);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(c5).n, 1);
+  const otherDeleteDocs = await other.browser.request('/docs/bulk-delete', {
+    method: 'POST',
+    form: { csrf: other.csrf, doc_ids: [String(doc5.id)] },
+  });
+  assert.equal(otherDeleteDocs.status, 302);
+  assert.equal(db.prepare('SELECT deleted_at FROM attachments WHERE id = ?').get(doc5.id).deleted_at, null);
+  const noCsrf = await browser.request('/chats/bulk-delete', { method: 'POST', form: { chat_ids: [String(c5)] } });
+  assert.equal(noCsrf.status, 403);
+  const noCsrfDocs = await browser.request('/docs/bulk-delete', { method: 'POST', form: { doc_ids: ['1'] } });
+  assert.equal(noCsrfDocs.status, 403);
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /var chatSelection = \{ active: false, type: null, ids: new Set\(\), armed: false, timer: null \};/);
+  assert.match(js, /function enterChatSelection\(type, id\)/);
+  assert.match(js, /function syncChatSelectionUi\(\)/);
+  assert.match(js, /document\.body\.classList\.add\('chat-selection-mode'\)/);
+  assert.match(js, /selectAllButton\.textContent = allSelected \? 'Clear all' : 'Select all'/);
+  assert.match(js, /deleteButton\.textContent = 'Confirm';/);
+  assert.match(js, /form\.setAttribute\('action', type === 'docs' \? '\/docs\/bulk-delete' : '\/chats\/bulk-delete'\);/);
+  assert.match(js, /input\.name = type === 'docs' \? 'doc_ids' : 'chat_ids';/);
+  assert.match(js, /hasShared = true/);
+  assert.match(js, /warning\.hidden = !hasShared;/);
+  assert.match(js, /event\.stopImmediatePropagation\(\);/);
+  assert.match(js, /event\.target\.closest\('\[data-select-item\], \.chat-row-menu'\)/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /body\.chat-selection-mode \.chat-row-shell \.selection-check,\s*body\.chat-selection-mode \.doc-row-shell \.selection-check\s*\{\s*display:\s*grid;\s*\}/s);
+  assert.match(css, /body\.chat-selection-mode \.chat-row-shell\.is-picked \.selection-check,\s*body\.chat-selection-mode \.doc-row-shell\.is-picked \.selection-check\s*\{[^}]*background:\s*var\(--text\);/s);
+  assert.match(css, /\.chat-select-delete\s*\{[^}]*background:\s*var\(--red\);[^}]*color:\s*#fff;/s);
+  assert.match(css, /\.chat-select-warning\s*\{[^}]*color:\s*var\(--red\);/s);
 });

@@ -145,11 +145,26 @@ function resolveAgentReference(value, activeKeys) {
   return null;
 }
 
+const GROUP_NAME_MAX = 60;
+
+function cleanGroupName(value) {
+  if (typeof value !== 'string') return null;
+  const name = value.replace(/\s+/g, ' ').trim();
+  if (!name || name.length > GROUP_NAME_MAX) return null;
+  return name;
+}
+
 function safeReturnPath(value, fallback) {
   if (typeof value !== 'string') return fallback;
   const path = value.trim();
   if (!path.startsWith('/') || path.startsWith('//') || /[\r\n]/.test(path)) return fallback;
   return path;
+}
+
+function redirectWithQuery(res, returnTo, key, value, fallback = '/start') {
+  const base = safeReturnPath(returnTo, fallback);
+  const sep = base.includes('?') ? '&' : '?';
+  res.redirect(`${base}${sep}${key}=${encodeURIComponent(value)}`);
 }
 
 function createApp(options = {}) {
@@ -314,14 +329,20 @@ function createApp(options = {}) {
   }
 
   function apiAttachment(attachment, chatId, base) {
+    const deleted = Boolean(attachment.deleted_at);
     const item = {
       id: attachment.id,
       filename: attachment.filename,
       mime_type: attachment.mime_type,
       size: attachment.size,
       kind: attachment.kind,
-      download_url: `${base}/api/chats/${chatId}/attachments/${attachment.id}`,
+      deleted,
     };
+    if (deleted) {
+      item.deleted_by = attachment.deleted_by_name || '';
+      return item;
+    }
+    item.download_url = `${base}/api/chats/${chatId}/attachments/${attachment.id}`;
     if (attachment.kind === 'md' || attachment.kind === 'txt' || attachment.kind === 'csv') {
       item.text_url = `${base}/api/chats/${chatId}/attachments/${attachment.id}/text`;
     }
@@ -1090,6 +1111,7 @@ function createApp(options = {}) {
         owner: req.owner,
         chats,
         docs: store.listDocsForOwner(req.owner.id),
+        groups: store.listChatGroups(req.owner.id),
         activeId: -1,
         view,
         storage,
@@ -1222,6 +1244,7 @@ function createApp(options = {}) {
         owner: req.owner,
         chats: store.listChats(req.owner.id),
         docs: store.listDocsForOwner(req.owner.id),
+        groups: store.listChatGroups(req.owner.id),
         activeId: chat.id,
         chatStatus: chat.status,
         csrf: req.csrf,
@@ -1347,11 +1370,29 @@ function createApp(options = {}) {
     const chatId = Number(req.params.id);
     const attachmentId = Number(req.params.attachmentId);
     const attachment = store.getAttachment(req.owner.id, chatId, attachmentId);
-    if (attachment && store.deleteAttachment(req.owner.id, chatId, attachmentId)) {
+    if (attachment && store.softDeleteAttachment(req.owner.id, chatId, attachmentId, req.owner.display_name)) {
       removeAttachmentFile(attachment.stored_name);
       publish('chat', chatId, originOf(req), req.owner.id);
     }
     res.redirect(safeReturnPath(req.body && req.body.return_to, `/chats/${chatId}`));
+  });
+
+  app.post('/docs/bulk-delete', requireOwner, checkCsrf, (req, res) => {
+    const raw = req.body && req.body.doc_ids;
+    const ids = (Array.isArray(raw) ? raw : raw !== undefined ? [raw] : [])
+      .map(Number)
+      .filter((id) => Number.isInteger(id) && id > 0);
+    const chatIds = new Set();
+    for (const id of [...new Set(ids)]) {
+      const attachment = store.getAttachmentById(req.owner.id, id);
+      if (!attachment) continue;
+      if (store.softDeleteAttachment(req.owner.id, attachment.chat_id, attachment.id, req.owner.display_name)) {
+        removeAttachmentFile(attachment.stored_name);
+        chatIds.add(attachment.chat_id);
+      }
+    }
+    for (const chatId of chatIds) publish('chat', chatId, originOf(req), req.owner.id);
+    res.redirect(safeReturnPath(req.body && req.body.return_to, '/start'));
   });
 
   app.post('/chats/:id/messages/:messageId/delete', requireOwner, checkCsrf, (req, res) => {
@@ -1501,6 +1542,7 @@ function createApp(options = {}) {
         owner: req.owner,
         chats: store.listChats(req.owner.id),
         docs: store.listDocsForOwner(req.owner.id),
+        groups: store.listChatGroups(req.owner.id),
         activeId: chat.id,
         chatStatus: chat.status,
         csrf: req.csrf,
@@ -1607,19 +1649,82 @@ function createApp(options = {}) {
   app.post('/chats/:id/delete', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
     const existed = Boolean(store.getChat(req.owner.id, chatId));
-    const files = existed
-      ? store.listChatAttachmentNames(req.owner.id, chatId).concat(store.listStagedAttachmentNames(req.owner.id, chatId))
-      : [];
-    if (existed) {
-      store.tx(() => {
-        store.deleteChat(req.owner.id, chatId);
-      })();
-    }
-    if (existed) {
-      removeAttachmentFiles(files);
-      publish('chat', chatId, originOf(req), req.owner.id);
+    if (existed) deleteChatFully(req.owner.id, chatId);
+    res.redirect('/start');
+  });
+
+  app.post('/chats/bulk-delete', requireOwner, checkCsrf, (req, res) => {
+    const raw = req.body && req.body.chat_ids;
+    const ids = (Array.isArray(raw) ? raw : raw !== undefined ? [raw] : [])
+      .map(Number)
+      .filter((id) => Number.isInteger(id) && id > 0);
+    for (const id of [...new Set(ids)]) {
+      if (store.getChat(req.owner.id, id)) deleteChatFully(req.owner.id, id);
     }
     res.redirect('/start');
+  });
+
+  app.post('/groups', requireOwner, checkCsrf, (req, res) => {
+    const returnTo = req.body && req.body.return_to;
+    const name = cleanGroupName(req.body && req.body.name);
+    if (!name) return redirectWithQuery(res, returnTo, 'error', 'group_name');
+    if (store.findChatGroupByName(req.owner.id, name)) return redirectWithQuery(res, returnTo, 'error', 'group_exists');
+    const createdTab = req.body && req.body.created_tab === 'public' ? 'public' : 'private';
+    store.createChatGroup({ ownerId: req.owner.id, name, createdTab });
+    publish('chat', null, originOf(req), req.owner.id);
+    res.redirect(safeReturnPath(returnTo, '/start'));
+  });
+
+  app.post('/groups/:id/rename', requireOwner, checkCsrf, (req, res) => {
+    const groupId = Number(req.params.id);
+    const returnTo = req.body && req.body.return_to;
+    const group = store.getChatGroup(req.owner.id, groupId);
+    if (!group) return redirectWithQuery(res, returnTo, 'error', 'group_missing');
+    const name = cleanGroupName(req.body && req.body.name);
+    if (!name) return redirectWithQuery(res, returnTo, 'error', 'group_name');
+    const duplicate = store.findChatGroupByName(req.owner.id, name);
+    if (duplicate && duplicate.id !== groupId) return redirectWithQuery(res, returnTo, 'error', 'group_exists');
+    store.renameChatGroup(req.owner.id, groupId, name);
+    publish('chat', null, originOf(req), req.owner.id);
+    res.redirect(safeReturnPath(returnTo, '/start'));
+  });
+
+  app.post('/groups/:id/delete', requireOwner, checkCsrf, (req, res) => {
+    const groupId = Number(req.params.id);
+    const returnTo = req.body && req.body.return_to;
+    if (store.deleteChatGroup(req.owner.id, groupId)) publish('chat', null, originOf(req), req.owner.id);
+    res.redirect(safeReturnPath(returnTo, '/start'));
+  });
+
+  app.post('/chats/:id/group', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const returnTo = req.body && req.body.return_to;
+    const chat = store.getChat(req.owner.id, chatId);
+    if (!chat) return res.redirect('/start');
+    let groupId = null;
+    const hasNewGroupField = Boolean(req.body && Object.prototype.hasOwnProperty.call(req.body, 'new_group'));
+    if (hasNewGroupField) {
+      const newGroupName = cleanGroupName(req.body.new_group);
+      if (!newGroupName) return redirectWithQuery(res, returnTo, 'error', 'group_name', `/chats/${chatId}`);
+      const duplicate = store.findChatGroupByName(req.owner.id, newGroupName);
+      if (duplicate) {
+        groupId = duplicate.id;
+      } else {
+        const created = store.createChatGroup({
+          ownerId: req.owner.id,
+          name: newGroupName,
+          createdTab: store.getShare(req.owner.id, chatId) ? 'public' : 'private',
+        });
+        groupId = created.id;
+      }
+    } else if (req.body && String(req.body.group_id || '').trim() !== '') {
+      const requested = Number(req.body.group_id);
+      const group = Number.isInteger(requested) ? store.getChatGroup(req.owner.id, requested) : null;
+      if (!group) return redirectWithQuery(res, returnTo, 'error', 'group_missing', `/chats/${chatId}`);
+      groupId = group.id;
+    }
+    if (store.setChatGroup(req.owner.id, chatId, groupId)) publish('chat', chatId, originOf(req), req.owner.id);
+    res.redirect(safeReturnPath(returnTo, `/chats/${chatId}`));
   });
 
   app.get('/keys', requireOwner, (req, res) => {
@@ -1643,6 +1748,7 @@ function createApp(options = {}) {
         owner: req.owner,
         chats: store.listChats(req.owner.id),
         docs: store.listDocsForOwner(req.owner.id),
+        groups: store.listChatGroups(req.owner.id),
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
@@ -1671,6 +1777,7 @@ function createApp(options = {}) {
           owner: req.owner,
           chats: store.listChats(req.owner.id),
           docs: store.listDocsForOwner(req.owner.id),
+          groups: store.listChatGroups(req.owner.id),
           activeId: -1,
           view: 'thread',
           csrf: req.csrf,
@@ -1693,6 +1800,7 @@ function createApp(options = {}) {
           owner: req.owner,
           chats: store.listChats(req.owner.id),
           docs: store.listDocsForOwner(req.owner.id),
+          groups: store.listChatGroups(req.owner.id),
           activeId: -1,
           view: 'thread',
           csrf: req.csrf,
@@ -1716,6 +1824,7 @@ function createApp(options = {}) {
         owner: req.owner,
         chats: store.listChats(req.owner.id),
         docs: store.listDocsForOwner(req.owner.id),
+        groups: store.listChatGroups(req.owner.id),
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
@@ -1776,6 +1885,7 @@ function createApp(options = {}) {
         owner,
         chats: store.listChats(req.owner.id),
         docs: store.listDocsForOwner(req.owner.id),
+        groups: store.listChatGroups(req.owner.id),
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
@@ -1894,6 +2004,7 @@ function createApp(options = {}) {
         owner,
         chats: store.listChats(owner.id),
         docs: store.listDocsForOwner(owner.id),
+        groups: store.listChatGroups(owner.id),
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
@@ -1968,6 +2079,7 @@ function createApp(options = {}) {
         owner: req.owner,
         chats: store.listChats(req.owner.id),
         docs: store.listDocsForOwner(req.owner.id),
+        groups: store.listChatGroups(req.owner.id),
         activeId: -1,
         view: 'thread',
         csrf: req.csrf,
@@ -2677,6 +2789,12 @@ function noticeFor(code) {
       return 'A name needs 1 to 40 characters.';
     case 'bad_title':
       return 'A chat title needs 1 to 80 characters.';
+    case 'group_name':
+      return `A group name needs 1 to ${GROUP_NAME_MAX} characters.`;
+    case 'group_exists':
+      return 'A group with that name already exists.';
+    case 'group_missing':
+      return 'That group does not exist.';
     case 'starter_long':
       return `The starter message must be ${STARTER_MESSAGE_MAX} characters or fewer.`;
     case 'share_message_long':

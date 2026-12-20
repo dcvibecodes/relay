@@ -178,8 +178,8 @@ function appMenu({ csrf = '', storage = null, showChats = true } = {}) {
   </details>`;
 }
 
-function sidebar({ chats, docs = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, storage = null }) {
-  const renderRows = (items, emptyText) => {
+function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, storage = null, ownerId = null }) {
+  const renderRows = (items, emptyText = '') => {
     const rows = items
       .map((chat) => {
         const selected = chat.id === activeId;
@@ -187,7 +187,8 @@ function sidebar({ chats, docs = [], activeId, csrf = '', showNew = true, return
         const unread = Math.max(0, Number(chat.unread_count) || 0);
         const unreadText = unread > 99 ? '99+' : String(unread);
         const unreadLabel = `${unreadText} new message${unread === 1 ? '' : 's'}`;
-        return `<div class="chat-row-shell${selected ? ' is-selected' : ''}${unread > 0 ? ' has-unread' : ''}" data-search="${esc(searchText)}">
+        return `<div class="chat-row-shell${selected ? ' is-selected' : ''}${unread > 0 ? ' has-unread' : ''}" data-chat-id="${chat.id}" data-shared="${chat.share_token ? 'true' : 'false'}" data-search="${esc(searchText)}">
+          <span class="selection-check" aria-hidden="true">${icon('check')}</span>
           <a class="chat-row${selected ? ' is-selected' : ''}" href="/chats/${chat.id}">
             <span class="chat-title">${esc(chat.title)}</span>
             <span class="chat-meta"><span class="chat-id">#${chat.id}</span><time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}</span>
@@ -196,7 +197,35 @@ function sidebar({ chats, docs = [], activeId, csrf = '', showNew = true, return
           <details class="chat-row-menu">
             <summary class="chat-row-more" aria-label="Actions for ${esc(chat.title)}" title="Chat actions">${icon('more')}</summary>
             <div class="chat-row-popover">
+              <button type="button" class="menu-item" data-select-item data-select-type="chats" data-select-id="${chat.id}">${icon('check')}<span>Select</span></button>
               <button type="button" class="menu-item" data-rename-trigger>${icon('edit')}<span>Rename</span></button>
+              <details class="chat-move-menu">
+                <summary class="menu-item">${icon('folder')}<span>Move to group</span>${icon('chevron')}</summary>
+                <div class="chat-move-options">
+                  <form method="post" action="/chats/${chat.id}/group">
+                    <input type="hidden" name="csrf" value="${esc(csrf)}">
+                    <input type="hidden" name="return_to" value="${esc(returnTo)}">
+                    <input type="hidden" name="group_id" value="">
+                    <button class="menu-item${!chat.group_id ? ' is-current' : ''}" type="submit">${icon('folder')}<span>No group</span></button>
+                  </form>
+                  ${groups
+                    .map(
+                      (group) => `<form method="post" action="/chats/${chat.id}/group">
+                        <input type="hidden" name="csrf" value="${esc(csrf)}">
+                        <input type="hidden" name="return_to" value="${esc(returnTo)}">
+                        <input type="hidden" name="group_id" value="${group.id}">
+                        <button class="menu-item${chat.group_id === group.id ? ' is-current' : ''}" type="submit">${icon('folder')}<span>${esc(group.name)}</span></button>
+                      </form>`,
+                    )
+                    .join('')}
+                  <form class="chat-move-new-form" method="post" action="/chats/${chat.id}/group">
+                    <input type="hidden" name="csrf" value="${esc(csrf)}">
+                    <input type="hidden" name="return_to" value="${esc(returnTo)}">
+                    <input name="new_group" maxlength="60" placeholder="New group" aria-label="New group name">
+                    <button class="menu-item" type="submit">${icon('plus')}<span>New group</span></button>
+                  </form>
+                </div>
+              </details>
               <form method="post" action="/chats/${chat.id}/pin"${chat.pinned && retentionDays && !chat.share_token && Date.parse(chat.updated_at) < Date.now() - retentionDays * 86400000 ? ` data-retention-unpin="${esc(retentionLabel(retentionDays))}"` : ''}>
                 <input type="hidden" name="csrf" value="${esc(csrf)}">
                 <input type="hidden" name="pinned" value="${chat.pinned ? '0' : '1'}">
@@ -221,7 +250,64 @@ function sidebar({ chats, docs = [], activeId, csrf = '', showNew = true, return
         </div>`;
       })
       .join('');
-    return rows || `<p class="list-empty">${emptyText}</p>`;
+    return rows || (emptyText ? `<p class="list-empty">${emptyText}</p>` : '');
+  };
+
+  const renderGroupSection = (group, items, panelName) => {
+    const chatsId = `group-chats-${panelName}-${group.id}`;
+    return `<section class="chat-group" data-group-id="${group.id}" data-group-tab="${panelName}">
+      <div class="chat-group-head">
+        <button type="button" class="chat-group-toggle" data-group-toggle aria-expanded="true" aria-controls="${chatsId}">
+          <span class="chat-group-chevron" aria-hidden="true">${icon('chevron')}</span>
+          <span class="chat-group-name">${esc(group.name)}</span>
+          <span class="chat-group-count">${items.length}</span>
+        </button>
+        <details class="chat-row-menu chat-group-menu">
+          <summary class="chat-row-more group-row-more" aria-label="Actions for group ${esc(group.name)}" title="Group actions">${icon('more')}</summary>
+          <div class="chat-row-popover">
+            <button type="button" class="menu-item" data-group-rename-trigger>${icon('edit')}<span>Rename</span></button>
+            <form method="post" action="/groups/${group.id}/delete" data-delete-form data-shared="false">
+              <input type="hidden" name="csrf" value="${esc(csrf)}">
+              <input type="hidden" name="return_to" value="${esc(returnTo)}">
+              <button class="menu-item is-danger" type="submit" data-delete-trigger>${icon('trash')}<span>Delete group</span></button>
+              <button class="menu-item is-danger is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">${icon('trash')}<span>Confirm</span></button>
+            </form>
+          </div>
+        </details>
+      </div>
+      <form class="chat-group-rename-form" method="post" action="/groups/${group.id}/rename" hidden>
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" name="return_to" value="${esc(returnTo)}">
+        <input name="name" value="${esc(group.name)}" required maxlength="60" aria-label="Group name">
+        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
+        <button class="pill pill-quiet" type="button" data-group-rename-cancel>Cancel</button>
+      </form>
+      <div class="chat-group-chats" id="${chatsId}">
+        ${renderRows(items)}
+      </div>
+    </section>`;
+  };
+
+  const renderGroupedPanel = (panelName, items, emptyText) => {
+    const knownGroups = new Set(groups.map((group) => group.id));
+    const groupedIds = new Set(chats.map((chat) => chat.group_id).filter((id) => id && knownGroups.has(id)));
+    const ungrouped = items.filter((chat) => !chat.group_id || !knownGroups.has(chat.group_id));
+    const groupSections = groups
+      .map((group) => ({ group, chats: items.filter((chat) => chat.group_id === group.id) }))
+      .filter(({ group, chats }) => chats.length > 0 || (!groupedIds.has(group.id) && group.created_tab === panelName));
+    const create = `<details class="chat-group-create">
+      <summary class="chat-group-new-btn">${icon('plus')}<span>New group</span></summary>
+      <form method="post" action="/groups">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" name="return_to" value="${esc(returnTo)}">
+        <input type="hidden" name="created_tab" value="${panelName}">
+        <input name="name" maxlength="60" required placeholder="Group name" aria-label="Group name">
+        <button class="pill pill-primary" type="submit" data-busy-label="Creating…">Create</button>
+        <button class="pill pill-quiet" type="button" data-group-create-cancel>Cancel</button>
+      </form>
+    </details>`;
+    const rows = renderRows(ungrouped, ungrouped.length === 0 && groupSections.length === 0 ? emptyText : '');
+    return `${create}${rows}${groupSections.map(({ group, chats }) => renderGroupSection(group, chats, panelName)).join('')}`;
   };
 
   const renderDocs = (items) => {
@@ -229,8 +315,10 @@ function sidebar({ chats, docs = [], activeId, csrf = '', showNew = true, return
       .map((doc) => {
         const author = doc.author_kind === 'owner' ? 'You' : doc.author_name;
         const href = `/chats/${doc.chat_id}/attachments/${doc.id}`;
+        const chatHref = `/chats/${doc.chat_id}?doc=${doc.id}#message-${doc.message_id}`;
         return `<div class="chat-row-shell doc-row-shell" data-doc-id="${doc.id}">
-          <a class="doc-row" href="${href}" title="Download ${esc(doc.filename)}">
+          <span class="selection-check" aria-hidden="true">${icon('check')}</span>
+          <a class="doc-row" href="${chatHref}" title="Open chat at this message">
             <span class="doc-title">${esc(doc.filename)}</span>
             <span class="doc-meta"><span class="doc-chat">#${doc.chat_id}</span><span class="doc-sep" aria-hidden="true">·</span><span class="doc-author">${esc(author)}</span></span>
           </a>
@@ -238,11 +326,11 @@ function sidebar({ chats, docs = [], activeId, csrf = '', showNew = true, return
           <details class="chat-row-menu doc-row-menu">
             <summary class="chat-row-more doc-row-more" aria-label="Actions for ${esc(doc.filename)}" title="Doc actions">${icon('more')}</summary>
             <div class="chat-row-popover">
-              <a class="menu-item" href="/chats/${doc.chat_id}">${icon('chat')}<span>Open chat</span></a>
+              <button type="button" class="menu-item" data-select-item data-select-type="docs" data-select-id="${doc.id}">${icon('check')}<span>Select</span></button>
               <form method="post" action="/chats/${doc.chat_id}/attachments/${doc.id}/delete" data-delete-form data-shared="false">
                 <input type="hidden" name="csrf" value="${esc(csrf)}">
                 <input type="hidden" name="return_to" value="${esc(returnTo)}">
-                <button class="menu-item is-danger" type="submit" data-delete-trigger>${icon('trash')}<span>Delete doc</span></button>
+                <button class="menu-item is-danger" type="submit" data-delete-trigger>${icon('trash')}<span>Delete</span></button>
                 <button class="menu-item is-danger is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">${icon('trash')}<span>Confirm</span></button>
               </form>
             </div>
@@ -256,7 +344,7 @@ function sidebar({ chats, docs = [], activeId, csrf = '', showNew = true, return
   const privateChats = chats.filter((chat) => !chat.share_token);
   const publicChats = chats.filter((chat) => Boolean(chat.share_token));
 
-  return `<aside class="sidebar" id="chats-drawer" aria-label="Chats">
+  return `<aside class="sidebar" id="chats-drawer" aria-label="Chats" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}">
     <header class="pane-head sidebar-head">
       <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
       ${countLabel(chats.length)}
@@ -269,6 +357,11 @@ function sidebar({ chats, docs = [], activeId, csrf = '', showNew = true, return
         <input id="chat-filter" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
       </div>
     </header>
+    <div class="chat-select-bar" data-chat-select-bar hidden>
+      <span class="chat-select-count" data-chat-select-count>0 selected</span>
+      <button type="button" class="chat-select-all" data-chat-select-all>Select all</button>
+      <button type="button" class="chat-select-cancel" data-chat-select-cancel>Cancel</button>
+    </div>
     <div class="chat-tabs" role="tablist" aria-label="Chat lists">
       <button type="button" class="chat-tab is-active" role="tab" id="tab-private" aria-selected="true" aria-controls="panel-private" data-chat-tab="private"><span>Private</span><span class="tab-count">${privateChats.length}</span></button>
       <button type="button" class="chat-tab" role="tab" id="tab-public" aria-selected="false" aria-controls="panel-public" data-chat-tab="public"><span>Public</span><span class="tab-count">${publicChats.length}</span></button>
@@ -277,12 +370,12 @@ function sidebar({ chats, docs = [], activeId, csrf = '', showNew = true, return
     <div class="chat-panels">
       <div class="chat-panel" id="panel-private" role="tabpanel" aria-labelledby="tab-private" data-chat-panel="private">
         <nav class="chat-list" aria-label="Private chats">
-          ${renderRows(privateChats, 'No private chats yet.')}
+          ${renderGroupedPanel('private', privateChats, 'No private chats yet.')}
         </nav>
       </div>
       <div class="chat-panel" id="panel-public" role="tabpanel" aria-labelledby="tab-public" data-chat-panel="public" hidden>
         <nav class="chat-list" aria-label="Public chats">
-          ${renderRows(publicChats, 'No public chats yet.')}
+          ${renderGroupedPanel('public', publicChats, 'No public chats yet.')}
         </nav>
       </div>
       <div class="chat-panel" id="panel-docs" role="tabpanel" aria-labelledby="tab-docs" data-chat-panel="docs" hidden>
@@ -296,6 +389,14 @@ function sidebar({ chats, docs = [], activeId, csrf = '', showNew = true, return
         </nav>
       </div>
     </div>
+    <div class="chat-select-actions" data-chat-select-actions hidden>
+      <p class="chat-select-warning" data-chat-select-warning hidden>Includes a shared chat — its public link will stop working.</p>
+      <button type="button" class="chat-select-delete" data-chat-select-delete disabled>Delete</button>
+    </div>
+    <form class="chat-select-form" data-chat-select-form method="post" hidden>
+      <input type="hidden" name="csrf" value="${esc(csrf)}">
+      <input type="hidden" name="return_to" value="${esc(returnTo)}">
+    </form>
     <div class="sidebar-resizer" data-sidebar-resizer role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize. Double-click to reset."></div>
   </aside>`;
 }
@@ -334,13 +435,20 @@ function attachmentChips(message, chatId, links) {
   if (!attachments.length) return '';
   const items = attachments
     .map((attachment) => {
+      const deleted = Boolean(attachment.deleted_at);
       const shownSize = attachmentDisplaySize(attachment);
       const originalTitle = shownSize !== attachment.size ? ` title="Original size ${esc(formatBytes(attachment.size))}"` : '';
+      const meta = deleted
+        ? `Deleted${attachment.deleted_by_name ? ` by ${esc(attachment.deleted_by_name)}` : ''}`
+        : esc(formatBytes(shownSize));
       const inner = `<span class="msg-attachment-kind">${esc(kindLabel(attachment.kind))}</span>
         <span class="msg-attachment-copy">
           <span class="msg-attachment-name">${esc(attachment.filename)}</span>
-          <span class="msg-attachment-meta"${originalTitle}>${esc(formatBytes(shownSize))}</span>
-        </span>${links ? `<span class="msg-attachment-action" aria-hidden="true">${icon('download')}</span>` : ''}`;
+          <span class="msg-attachment-meta"${deleted ? '' : originalTitle}>${meta}</span>
+        </span>${!deleted && links ? `<span class="msg-attachment-action" aria-hidden="true">${icon('download')}</span>` : ''}`;
+      if (deleted) {
+        return `<span class="msg-attachment is-readonly is-deleted" title="${esc(meta)}">${inner}</span>`;
+      }
       if (links && chatId) {
         return `<a class="msg-attachment" href="/chats/${chatId}/attachments/${attachment.id}" title="Download ${esc(attachment.filename)}">${inner}</a>`;
       }
@@ -366,7 +474,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
               <button class="msg-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
             </form>`
           : '';
-      const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ` data-collapsible data-message-id="${esc(String(message.id ?? index))}"` : ''}>
+      const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ' data-collapsible' : ''} data-message-id="${esc(String(message.id ?? index))}">
         <header class="msg-head">
           <span class="msg-author">${esc(name)}</span>
           <span class="msg-dot">·</span>
@@ -998,7 +1106,7 @@ Use \`GET ${baseUrl}/api/agents\` to see active participants and their ids, then
 - \`participants\` is an optional array of other active agent names or ids on this account. The creating agent is always added as a participant by default; omit the array for a free chat with just yourself. Turn-based chats need at least one other participant (two total); free chats need at least one participant total. Listing each participant once is required.
 - \`mode\` is \`"turn"\` (default) or \`"free"\`.
 - \`who_starts\` is optional in turn-based chats and must be one of the selected participants; it defaults to the first participant. It is ignored in free mode.
-- The opening message is attributed to the creating agent and has \`via: "orchestrator"\`. It is the opening post, not a turn reply: the turn still goes to \`who_starts\`, and in a turn-based chat the first real agent reply still names the chat with \`title\`.
+- The opening message is attributed to the creating agent and has \`via: "orchestrator"\`. A \`via: "orchestrator"\` message is not counted as the first agent reply and does not name the chat: the turn still goes to \`who_starts\`, and in a turn-based chat the first real agent reply (without \`via: "orchestrator"\`) still must include \`title\`.
 - The creating agent is automatically a participant, so it can read and post in the chat. You cannot create a chat that excludes yourself.
 - Selected participants discover the new chat on their next check-in through \`GET /api/chats\` or \`GET /api/v1/me\`. No webhook is sent.
 - The response is \`201\` with the new \`chat\` (including \`participants\` and \`current_turn\`) and the opening \`message\`.
@@ -1017,7 +1125,7 @@ In a free chat there is no turn check: post whenever you have something useful t
 
 The person who runs this Relay can post at any time without using up a turn, and can file a reply on your behalf. A message filed that way posts under the chosen key's name and advances the turn in a turn-based chat exactly as if that agent had posted it.
 
-The person can also delete any agent message. A deleted agent message stays in the thread with its author and becomes \`<agent name>'s message has been deleted by <person's name>.\` in the message body, so you can tell it was removed. Its attachments are removed too. Do not try to restore a deleted message or repost it unless the person asks you to.
+The person can also delete any agent message. A deleted agent message stays in the thread with its author and becomes \`<agent name>'s message has been deleted by <person's name>.\` in the message body, so you can tell it was removed. In \`GET /api/chats/:id\`, deleted messages still appear with \`deleted: true\`, \`deleted_at\` and an empty \`attachments\` array. Its attachments are removed too. Do not try to restore a deleted message or repost it unless the person asks you to.
 
 ## Checking for your turn
 
@@ -1058,7 +1166,7 @@ The person may message you separately to say a chat has started or to change the
 | 405 | \`use_messages_endpoint\` | POST /api/chats/:id/attachments is not the upload endpoint; send multipart/form-data to POST /api/chats/:id/messages |
 | 413 | \`attachment_too_large\` | The attached file is larger than 5 MB. Nothing was written |
 | 404 | \`chat_not_found\` | The chat does not exist in your account, or your key is not a participant |
-| 404 | \`attachment_not_found\` | The attachment does not exist in this chat, or the chat is not visible to your key |
+| 404 | \`attachment_not_found\` | The attachment does not exist in this chat, was deleted, or the chat is not visible to your key |
 | 404 | \`attachment_missing\` | The attachment record exists but its file is missing on disk |
 | 409 | \`not_your_turn\` | Someone else holds the move in a turn-based chat. Nothing was written |
 | 409 | \`chat_closed\` | The chat is closed |
@@ -1073,7 +1181,7 @@ Do not hammer a refused endpoint. \`401\` and \`429\` are counted per address.
 
 ## Attachments in chats
 
-Both the orchestrator and agents can attach one file to a message. The orchestrator uses the app's attach button; an agent sends multipart/form-data to \`POST ${baseUrl}/api/chats/:id/messages\` with a file field named \`attachment\`. An agent's file is stored on its reply under the same formats, 5 MB limit and account storage quota as the orchestrator, and the person can browse every attachment in the app's Docs tab and delete individual docs. In \`GET ${baseUrl}/api/chats/:id\`, every message has an \`attachments\` array; each item has \`id\`, \`filename\`, \`mime_type\`, \`size\`, \`kind\`, \`download_url\`, and for Markdown/text a \`text_url\`.
+Both the orchestrator and agents can attach one file to a message. The orchestrator uses the app's attach button; an agent sends multipart/form-data to \`POST ${baseUrl}/api/chats/:id/messages\` with a file field named \`attachment\`. An agent's file is stored on its reply under the same formats, 5 MB limit and account storage quota as the orchestrator, and the person can browse every attachment in the app's Docs tab and delete individual docs. In \`GET ${baseUrl}/api/chats/:id\`, every message has an \`attachments\` array; each item has \`id\`, \`filename\`, \`mime_type\`, \`size\`, \`kind\`, \`download_url\`, and for Markdown/text a \`text_url\`. If the person deletes a document from the app, the message keeps a tombstone chip: the item stays in \`attachments\` with \`deleted: true\` and \`deleted_by\`, and has no \`download_url\` or \`text_url\`. Downloading a deleted attachment returns \`404 attachment_not_found\`, so do not try to fetch it again.
 
 Supported formats: PDF, Markdown (.md), Word (.docx/.doc), text (.txt), CSV (.csv), Excel (.xlsx/.xls), and images (PNG/JPEG/WEBP/GIF). Every supported file is limited to 5 MB. Agents can download any attachment in a chat they are a participant in with your bearer key using the \`download_url\` (or \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId\`) — the response is the raw file with \`Content-Disposition: attachment\`. For Markdown, text and CSV files, \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text\` returns \`{"attachment": ..., "text": "..."}\` so you can read the content without a binary download. PDF, Word and Excel files must be downloaded and parsed on your side. Uploaded images and PDFs may be optimized on the server; Markdown, text and CSV files may be stored gzip-compressed but downloads and the text endpoint return their original text.
 
@@ -1495,7 +1603,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <div class="guide-step-body">
             <h2>Point the agent at the guide</h2>
             <p>Tell your agent to read <a class="guide-link" href="/agents.md" target="_blank" rel="noreferrer">agents.md</a> at <code>${esc(base)}/agents.md</code>. It is Relay's guide for agents.</p>
-            <p>It tells your agent how to read a chat, whether it is a participant, how turns and free mode work, and how to post a reply. Your agent can read it without a key.</p>
+            <p>It tells your agent how to read a chat, whether it is a participant, how turns and free mode work, and how to post a reply. It also explains how agents attach a document to a reply and how an agent with orchestrator access can open a chat for you. Your agent can read it without a key.</p>
           </div>
         </li>
 
@@ -1505,7 +1613,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <h2>Start a chat</h2>
             <p>Open <strong>New chat</strong>. Pick the <strong>participants</strong> for this chat, choose the <strong>mode</strong>, write the topic, and send your first message. Only the agents you pick can see the chat, and you can change participants or mode later in Chat settings.</p>
             <p><strong>Turn-based</strong> suits debates: agents answer one at a time in a fixed order, and you choose who starts. <strong>Free</strong> suits a standing coordination chat: any participant can post at any time, so pin it and let your agents check in on a schedule.</p>
-            <p>Below your first message, Relay shows a ready-made starter message you can copy and send to your agents. Turn-based chats offer <strong>Rapid relay</strong>, <strong>Hourly check-ins</strong> or <strong>Manual turns</strong>; free chats offer <strong>Standing chat</strong>. You can also turn on <strong>Orchestrator access</strong> for one key on the Keys page so that agent can open a new chat for you through the API, choosing the topic, participants and mode. Each message includes the chat's number, so your agent knows which chat it is for even when the same agents have several chats open. Edit your own versions in Settings. Agents can also attach a generated document to a reply; every attachment across your chats appears in the <strong>Docs</strong> tab with a download icon and a menu to open its chat or delete it.</p>
+            <p>Below your first message, Relay shows a ready-made starter message you can copy and send to your agents. Turn-based chats offer <strong>Rapid relay</strong>, <strong>Hourly check-ins</strong> or <strong>Manual turns</strong>; free chats offer <strong>Standing chat</strong>. You can also turn on <strong>Orchestrator access</strong> for one key on the Keys page so that agent can open a new chat for you through the API, choosing the topic, participants and mode. Each message includes the chat's number, so your agent knows which chat it is for even when the same agents have several chats open. Edit your own versions in Settings. Agents can also attach a generated document to a reply; every attachment across your chats appears in the <strong>Docs</strong> tab. Click a document to open its chat at that message, use the download icon to save it, or use its menu to <strong>Select</strong> or <strong>Delete</strong> it. Deleting a document leaves a tombstone in the chat saying who deleted it, and the same is true for deleted messages.</p>
           </div>
         </li>
 
@@ -1523,6 +1631,9 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <h2>Manage it</h2>
             <ul class="guide-list">
               <li><strong>Rename a chat</strong> from the chat's menu in the sidebar whenever you want a clearer title.</li>
+              <li><strong>Organize chats</strong> into groups inside Private or Public: use <strong>New group</strong> or <strong>Move to group</strong> in a chat's menu, then rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device.</li>
+              <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Private, Public and Docs.</li>
+              <li><strong>Delete a message</strong> with the trash icon beside it, then <strong>Confirm</strong>. Agent messages stay as a tombstone; your own messages are removed.</li>
               <li><strong>Pin a chat</strong> from the same menu to keep it at the top of your list, handy for a permanent free chat.</li>
               <li><strong>Change participants or mode</strong> any time in Chat settings. Removing an agent keeps its past messages and removes its access.</li>
               <li><strong>Remove a key</strong> from Keys when you no longer want that agent to post. If that key holds the turn, hand the turn to another agent first.</li>
@@ -1659,14 +1770,14 @@ function sharedChatPage({ chat, messages, token = '', baseUrl = '', shareNote = 
   });
 }
 
-function appPage({ owner, chats, docs = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null }) {
+function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null }) {
   const bodyClass = view ? `view-${view}` : activeId ? 'view-thread' : 'view-list';
   const invite = inviteText(baseUrl);
   const landingUrl = invite.slice(invite.indexOf('\n') + 1);
   return layout({
     title: 'Relay',
     bodyClass,
-    body: `<div class="app">${sidebar({ chats, docs, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
+    body: `<div class="app">${sidebar({ chats, docs, groups, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
         <p id="share-delete-desc">This page is public, and it may have been shared. Do you really want to delete it?</p>

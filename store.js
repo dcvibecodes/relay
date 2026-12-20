@@ -10,7 +10,7 @@ const { nowIso } = require('./auth');
  */
 function createStore(db) {
   const chatSelect = `
-    SELECT c.id, c.owner_id, c.title, c.status, c.current_turn_key_id, c.mode, c.pinned, c.updated_at,
+    SELECT c.id, c.owner_id, c.title, c.status, c.current_turn_key_id, c.mode, c.pinned, c.group_id, c.updated_at,
            CASE WHEN m.author_kind = 'owner'
              THEN (SELECT display_name FROM owner WHERE owner.id = c.owner_id)
              ELSE m.author_name
@@ -90,6 +90,20 @@ function createStore(db) {
       'DELETE FROM api_keys WHERE id = ? AND owner_id = ? AND revoked_at IS NOT NULL',
     ),
 
+    listChatGroups: db.prepare(
+      'SELECT * FROM chat_groups WHERE owner_id = ? ORDER BY created_at ASC, id ASC',
+    ),
+    getChatGroup: db.prepare('SELECT * FROM chat_groups WHERE id = ? AND owner_id = ?'),
+    findChatGroupByName: db.prepare('SELECT * FROM chat_groups WHERE owner_id = ? AND lower(name) = lower(?) LIMIT 1'),
+    insertChatGroup: db.prepare(
+      'INSERT INTO chat_groups (owner_id, name, created_tab, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    ),
+    renameChatGroup: db.prepare(
+      'UPDATE chat_groups SET name = ?, updated_at = ? WHERE id = ? AND owner_id = ?',
+    ),
+    deleteChatGroup: db.prepare('DELETE FROM chat_groups WHERE id = ? AND owner_id = ?'),
+    clearChatGroupRefs: db.prepare('UPDATE chats SET group_id = NULL WHERE group_id = ? AND owner_id = ?'),
+    setChatGroup: db.prepare('UPDATE chats SET group_id = ? WHERE id = ? AND owner_id = ?'),
     listChats: db.prepare(`${chatSelect}
       WHERE c.owner_id = ?
       ORDER BY c.pinned DESC, c.updated_at DESC, c.id DESC`),
@@ -194,20 +208,26 @@ function createStore(db) {
       "UPDATE messages SET body = ?, deleted_at = ? WHERE id = ? AND chat_id = ? AND owner_id = ? AND author_kind = 'agent' AND deleted_at IS NULL",
     ),
     listAttachmentsByChat: db.prepare(
-      'SELECT id, owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at FROM attachments WHERE owner_id = ? AND chat_id = ? ORDER BY id ASC',
+      'SELECT id, owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, deleted_at, deleted_by_name, created_at FROM attachments WHERE owner_id = ? AND chat_id = ? ORDER BY id ASC',
     ),
     getAttachment: db.prepare(
-      'SELECT id, owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at FROM attachments WHERE id = ? AND chat_id = ? AND owner_id = ?',
+      'SELECT id, owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, deleted_at, deleted_by_name, created_at FROM attachments WHERE id = ? AND chat_id = ? AND owner_id = ? AND deleted_at IS NULL',
+    ),
+    getAttachmentById: db.prepare(
+      'SELECT id, owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, deleted_at, deleted_by_name, created_at FROM attachments WHERE id = ? AND owner_id = ? AND deleted_at IS NULL',
     ),
     insertAttachment: db.prepare(
       'INSERT INTO attachments (owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     ),
     getAttachmentRow: db.prepare('SELECT * FROM attachments WHERE id = ?'),
     listMessageAttachments: db.prepare(
-      'SELECT id, owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at FROM attachments WHERE owner_id = ? AND chat_id = ? AND message_id = ? ORDER BY id ASC',
+      'SELECT id, owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, deleted_at, deleted_by_name, created_at FROM attachments WHERE owner_id = ? AND chat_id = ? AND message_id = ? ORDER BY id ASC',
     ),
     listChatAttachmentNames: db.prepare('SELECT stored_name FROM attachments WHERE owner_id = ? AND chat_id = ?'),
     deleteAttachment: db.prepare('DELETE FROM attachments WHERE id = ? AND chat_id = ? AND owner_id = ?'),
+    softDeleteAttachment: db.prepare(
+      'UPDATE attachments SET deleted_at = ?, deleted_by_name = ? WHERE id = ? AND chat_id = ? AND owner_id = ? AND deleted_at IS NULL',
+    ),
     listDocsForOwner: db.prepare(`
       SELECT a.id, a.owner_id, a.chat_id, a.message_id, a.filename, a.stored_name, a.mime_type,
              a.size, a.stored_size, a.original_size, a.compression, a.optimization, a.kind, a.created_at,
@@ -218,7 +238,7 @@ function createStore(db) {
       JOIN chats c ON c.id = a.chat_id AND c.owner_id = a.owner_id
       JOIN messages m ON m.id = a.message_id AND m.owner_id = a.owner_id
       JOIN owner o ON o.id = a.owner_id
-      WHERE a.owner_id = ?
+      WHERE a.owner_id = ? AND a.deleted_at IS NULL
       ORDER BY a.created_at DESC, a.id DESC`),
     insertStagedAttachment: db.prepare(
       'INSERT INTO staged_attachments (token, owner_id, chat_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -236,7 +256,7 @@ function createStore(db) {
     storageBytesForOwner: db.prepare(`
       SELECT
         (SELECT COALESCE(SUM(LENGTH(CAST(body AS BLOB))), 0) FROM messages WHERE owner_id = ?) +
-        (SELECT COALESCE(SUM(COALESCE(stored_size, size)), 0) FROM attachments WHERE owner_id = ?) +
+        (SELECT COALESCE(SUM(COALESCE(stored_size, size)), 0) FROM attachments WHERE owner_id = ? AND deleted_at IS NULL) +
         (SELECT COALESCE(SUM(COALESCE(stored_size, size)), 0) FROM staged_attachments WHERE owner_id = ?)
         AS bytes`),
     listAdminUsers: db.prepare(`
@@ -244,7 +264,7 @@ function createStore(db) {
              (SELECT COUNT(*) FROM chats c WHERE c.owner_id = o.id) AS chat_count,
              (SELECT COUNT(*) FROM messages m WHERE m.owner_id = o.id) AS message_count,
              ((SELECT COALESCE(SUM(LENGTH(CAST(m.body AS BLOB))), 0) FROM messages m WHERE m.owner_id = o.id) +
-              (SELECT COALESCE(SUM(COALESCE(a.stored_size, a.size)), 0) FROM attachments a WHERE a.owner_id = o.id) +
+              (SELECT COALESCE(SUM(COALESCE(a.stored_size, a.size)), 0) FROM attachments a WHERE a.owner_id = o.id AND a.deleted_at IS NULL) +
               (SELECT COALESCE(SUM(COALESCE(s.stored_size, s.size)), 0) FROM staged_attachments s WHERE s.owner_id = o.id)) AS used_bytes
       FROM owner o
       ORDER BY o.created_at ASC, o.id ASC`),
@@ -346,6 +366,23 @@ function createStore(db) {
 
     listChats: (ownerId) => q.listChats.all(ownerId),
     listChatsForKey: (ownerId, keyId) => q.listChatsForKey.all(ownerId, keyId),
+    listChatGroups: (ownerId) => q.listChatGroups.all(ownerId),
+    getChatGroup: (ownerId, id) => q.getChatGroup.get(id, ownerId) || null,
+    findChatGroupByName: (ownerId, name) => q.findChatGroupByName.get(ownerId, name) || null,
+    createChatGroup: ({ ownerId, name, createdTab = 'private' }) => {
+      const now = nowIso();
+      const info = q.insertChatGroup.run(ownerId, name, createdTab === 'public' ? 'public' : 'private', now, now);
+      return q.getChatGroup.get(Number(info.lastInsertRowid), ownerId);
+    },
+    renameChatGroup: (ownerId, id, name) => q.renameChatGroup.run(name, nowIso(), id, ownerId).changes > 0,
+    deleteChatGroup: (ownerId, id) =>
+      db.transaction(() => {
+        const group = q.getChatGroup.get(id, ownerId);
+        if (!group) return false;
+        q.clearChatGroupRefs.run(id, ownerId);
+        return q.deleteChatGroup.run(id, ownerId).changes > 0;
+      })(),
+    setChatGroup: (ownerId, chatId, groupId) => q.setChatGroup.run(groupId ?? null, chatId, ownerId).changes > 0,
     getChat: (ownerId, id) => q.getChat.get(id, ownerId) || null,
     markChatRead: (ownerId, chatId) => q.markChatRead.run(chatId, ownerId).changes > 0,
     getChatForParticipant: (ownerId, id, keyId) => q.getChatForParticipant.get(id, ownerId, keyId) || null,
@@ -410,6 +447,7 @@ function createStore(db) {
       q.softDeleteAgentMessage.run(tombstone, nowIso(), messageId, chatId, ownerId).changes > 0,
     listAttachmentsByChat: (ownerId, chatId) => q.listAttachmentsByChat.all(ownerId, chatId),
     getAttachment: (ownerId, chatId, attachmentId) => q.getAttachment.get(attachmentId, chatId, ownerId) || null,
+    getAttachmentById: (ownerId, attachmentId) => q.getAttachmentById.get(attachmentId, ownerId) || null,
     insertAttachment: (attachment) => {
       const info = q.insertAttachment.run(
         attachment.ownerId,
@@ -434,6 +472,8 @@ function createStore(db) {
       q.listChatAttachmentNames.all(ownerId, chatId).map((row) => row.stored_name),
     deleteAttachment: (ownerId, chatId, attachmentId) =>
       q.deleteAttachment.run(attachmentId, chatId, ownerId).changes > 0,
+    softDeleteAttachment: (ownerId, chatId, attachmentId, deletedByName) =>
+      q.softDeleteAttachment.run(nowIso(), deletedByName || '', attachmentId, chatId, ownerId).changes > 0,
     listDocsForOwner: (ownerId) => q.listDocsForOwner.all(ownerId),
     createStagedAttachment: (item) => {
       q.insertStagedAttachment.run(
