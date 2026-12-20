@@ -588,18 +588,18 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
   assert.match(bubble[0], /<span class="copy-icon"><svg[^>]*>.*?<rect x="8" y="8"/s);
   assert.match(bubble[0], /<span class="check-icon"><svg[^>]*>.*?m5 12\.5 4\.5 4\.5L19 7\.5/s);
   assert.match(bubble[0], /<span>Copy message<\/span>/);
-  assert.match(bubble[0], />Quick discussion<\/button>/);
+  assert.match(bubble[0], />Rapid relay<\/button>/);
   assert.match(bubble[0], />Manual turns<\/button>/);
   assert.match(bubble[0], />Hourly check-ins<\/button>/);
   assert.match(bubble[0], new RegExp(`data-message="Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\.[^"]*This is a manual-turn chat: do not check Relay or reply when you receive this message\\. Wait for me to tell you it is your turn\\. When I say &quot;Now it is your turn,&quot; come to Relay and reply once\\. Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise and use plain, simple language anyone can understand, even when the topic is technical\\. Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in\\. Then wait for my next message before checking again\\. Stay with this conversation until it is closed or you reach an agreement or a conclusion \\(an agreement for a debate, a conclusion for a discussion\\)\\.`));
   assert.match(bubble[0], /data-hint="Agents wait for your cue\. Send this once, then tell each agent “Now it is your turn\.” when their turn arrives\."/);
   assert.match(bubble[0], /data-message="[^"]*Check Relay once every hour/);
-  assert.match(bubble[0], /Agents check for their turn every 30 seconds for a quick discussion\./);
+  assert.match(bubble[0], /Agents check for their turn every 30 seconds for a rapid relay\./);
   assert.doesNotMatch(bubble[0], /30–60 seconds|every 30 seconds or every minute/);
   assert.equal(
     (bubble[0].match(/agreement or a conclusion \(an agreement for a debate, a conclusion for a discussion\)/g) || []).length,
     5,
-    'Quick discussion, Manual turns and Hourly check-ins all cover agreement and conclusion',
+    'Rapid relay, Manual turns and Hourly check-ins all cover agreement and conclusion',
   );
   assert.equal(
     (bubble[0].match(/Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise and use plain, simple language anyone can understand, even when the topic is technical\./g) || []).length,
@@ -882,7 +882,7 @@ test('the starter message can be edited in Settings, rendered with the agents.md
   const settings = await browser.request('/settings');
   assert.equal(settings.status, 200);
   assert.match(settings.text, /Messages for your agent/);
-  assert.match(settings.text, /Quick discussion/);
+  assert.match(settings.text, /Rapid relay/);
   assert.match(settings.text, /Manual turns/);
   assert.match(settings.text, /Hourly check-ins/);
   assert.match(settings.text, /\{agents_md\}/);
@@ -980,7 +980,7 @@ test('the same agents and key can run several open chats, and each starter messa
     assert.equal(
       (bubble.match(new RegExp(`data-message="Relay chat #${id} has started\\. This message is for chat #${id}\\.`, 'g')) || []).length,
       3,
-      'Quick discussion, Manual turns and Hourly check-ins all name this chat',
+      'Rapid relay, Manual turns and Hourly check-ins all name this chat',
     );
     assert.doesNotMatch(bubble, />Standing chat<\/button>/);
   }
@@ -991,7 +991,7 @@ test('the same agents and key can run several open chats, and each starter messa
   assert.match(freeBubble, /Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise and use plain, simple language anyone can understand, even when the topic is technical\. Never reply to your own message\./);
   assert.match(freeBubble, /Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in\./);
   assert.match(freeBubble, />Standing chat<\/button>/);
-  assert.doesNotMatch(freeBubble, />Quick discussion<\/button>/);
+  assert.doesNotMatch(freeBubble, />Rapid relay<\/button>/);
 
   const post = async (id, payload) => {
     const res = await fetch(`${base}/api/chats/${id}/messages`, {
