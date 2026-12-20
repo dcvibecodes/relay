@@ -7342,7 +7342,7 @@ test('agent status row, actions row and 16 character name cap', () => {
   assert.match(views, /class="move-status"/);
   assert.match(views, /class="move-actions"/);
   assert.match(views, /No agents have checked in in the last 24 hours\./);
-  assert.match(views, /more \$\{rest === 1 \? 'has' : 'have'\} checked in/);
+  assert.match(views, /more \$\{rest === 1 \? 'has' : 'have'\} checked in in the last 24 hours/);
   assert.match(views, /maxlength="16"/);
   assert.match(views, /Up to 16 characters, so agent status lines stay readable\./);
   assert.match(app, /name\.length > 16/);

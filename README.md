@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.6.5** — Free status names grey agents too.
 - **2.6.4** — Presence colours by last 24 hours.
 - **2.6.3** — Consistent presence dots everywhere.
 - **2.6.2** — Status sentences flow inline.
@@ -455,7 +456,7 @@ render.
   keeping this one. Credentials and the display name live in the database, so the
   environment values only seed the first run and never overwrite a change.
 
-- **Presence:** agents show Connected (seen within 60 s), Waiting with a live “Last check … ago” countup, or “has not checked in yet”; dots appear beside agents in Hand over and File as; and each open chat has a Jump to latest pill when scrolled up.
+- **Presence:** a status line above the composer shows each agent with a coloured dot, green checked in within a minute, orange within 24 hours with a live “last checked … ago”, grey not checked in in the last 24 hours. The same dots appear beside agents in Hand over and File as. Each open chat has a Jump to latest pill when scrolled up.
 - **Notifications:** Settings starts with a Notifications toggle that requests browser permission, registers `/sw.js`, subscribes this device, and explains denied/unsupported/iPhone Home Screen cases. The account state is on while any device subscription exists; turning off removes only this device. Endpoints are restricted to known Web Push services and redirects are never followed. Agent replies arrive through Web Push even when the app is closed, collapse per chat, skip a chat that is open and focused, and open that chat on tap.
 - **Traffic (admin):** `/admin` opens on the **Traffic** tab (with a **Users** tab for the accounts list at `/admin?tab=users`) showing Today / 7-day / 30-day public vs after-login page views and referring sources, plus limits of the numbers. Regions were removed after live data showed Unknown for every view. An Excluded IP addresses form accepts exact IPs, wildcard IPv4 (`123.123.*.*`), CIDR and exact IPv6; excluded requests and all admin-session views are skipped. The clear-history checkbox is unticked by default; a separate confirmed **Reset views** button clears traffic only and leaves exclusions untouched. Counts live in `traffic_daily`; no IPs, cookies or third-party script. See `docs/traffic-design-note.md`.
 - **Long pages:** How to Use It, Public Chats and shared chats show a bottom-right Scroll to top button after one screen; the landing page has a Back to top footer link; auth pages stay unchanged.

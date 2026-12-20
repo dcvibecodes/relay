@@ -2605,10 +2605,10 @@
       } else {
         if (age < 60000) {
           state = 'connected';
-          text = kind === 'turn' ? name + "'s turn, connected." : kind === 'menu' ? name + ', connected' : name + ' is connected.';
+          text = kind === 'turn' ? name + "'s turn, connected." : name + ' is connected.';
         } else {
           state = 'quiet';
-          text = kind === 'turn' ? name + "'s turn, last checked " + formatAgo(age) + '.' : kind === 'menu' ? name + ', last checked ' + formatAgo(age) : name + ' last checked ' + formatAgo(age) + '.';
+          text = kind === 'turn' ? name + "'s turn, last checked " + formatAgo(age) + '.' : name + ' last checked ' + formatAgo(age) + '.';
         }
       }
       var textNode = line.querySelector('[data-status-text]');
