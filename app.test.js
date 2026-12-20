@@ -6079,6 +6079,83 @@ test('phone chat list header carries the app menu for Settings', async (t) => {
   assert.match(css, /body\.view-list \.list-menu \{ display: inline-flex; \}/);
 });
 
+test('initial navigation embeds cached chat panes for instant local opening; client fetches stay light', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const first = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Cached first topic', who_starts: String(muse.id) },
+  });
+  const firstId = Number(first.location.split('/').pop());
+  const second = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Cached second topic', who_starts: String(muse.id) },
+  });
+  const secondId = Number(second.location.split('/').pop());
+
+  const navStart = await browser.request('/start', { headers: { 'sec-fetch-dest': 'document' } });
+  assert.equal(navStart.status, 200);
+  assert.match(navStart.text, /<div class="pane-cache" hidden aria-hidden="true">/);
+  assert.match(navStart.text, new RegExp(`<template data-relay-pane="chat-${firstId}" data-view="view-thread"><main class="main[^"]*" data-chat-id="${firstId}">`));
+  assert.match(navStart.text, new RegExp(`<template data-relay-pane="chat-${secondId}" data-view="view-thread">`));
+  assert.match(navStart.text, /Cached first topic/);
+  assert.match(navStart.text, /Cached second topic/);
+
+  const navThread = await browser.request(`/chats/${firstId}`, { headers: { 'sec-fetch-dest': 'document' } });
+  assert.equal(navThread.status, 200);
+  assert.match(navThread.text, /<div class="pane-cache" hidden aria-hidden="true">/);
+  assert.match(navThread.text, new RegExp(`<template data-relay-pane="chat-${secondId}" data-view="view-thread">`));
+
+  const ajaxStart = await browser.request('/start', { headers: { 'sec-fetch-dest': 'document', 'x-relay-client': 'test-client' } });
+  assert.doesNotMatch(ajaxStart.text, /pane-cache|data-relay-pane/, 'AJAX/live refresh fetches do not resend every chat pane');
+  const plainStart = await browser.request('/start');
+  assert.doesNotMatch(plainStart.text, /pane-cache|data-relay-pane/, 'non-navigation requests do not pay for the cache');
+});
+
+test('chat opening renders from the embedded local pane before refreshing, and sending keeps the composer node', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Local render room', who_starts: String(muse.id) },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const thread = await browser.request(`/chats/${chatId}`, { headers: { 'sec-fetch-dest': 'document' } });
+  assert.match(thread.text, new RegExp(`<main class="main[^"]*" data-chat-id="${chatId}">`), 'thread main carries its chat id so live patches stay on the same chat');
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function loadPaneCache\(\)/);
+  assert.match(js, /template\[data-relay-pane\]/);
+  assert.match(js, /paneCache\['chat-' \+ match\[1\]\]/);
+  assert.match(js, /function openCachedChat\(url, opts\)/);
+  assert.match(js, /function updateSidebarSelection\(chatId, path\)/);
+  assert.match(js, /if \(openCachedChat\(url, \{ history: 'push', animateScreen: true \}\)\) \{/);
+  assert.match(js, /if \(openCachedChat\(popUrl, \{ history: 'none', animateScreen: true \}\)\) return;/);
+  assert.match(js, /initMainDom\(\)/);
+  assert.match(js, /scheduleLiveRefresh\(0\)/);
+  assert.match(js, /function rememberPaneFromDoc\(doc, finalUrl\)/);
+  assert.match(js, /rememberPaneFromDoc\(doc, finalUrl\);/);
+
+  assert.match(js, /function patchThreadMain\(oldMain, newMain, finalUrl, opts\)/);
+  assert.match(js, /function syncComposerForm\(oldForm, newForm\)/);
+  assert.match(js, /var keepComposer = Boolean\(oldComposer && newComposer\);/);
+  assert.match(js, /var keepPaste = Boolean\(oldPaste && newPaste && \(opts\.keepPaste \|\| !oldPaste\.hidden\)\);/);
+  assert.match(js, /oldInput\.value = newInput\.value;/);
+  assert.match(js, /function releaseFormAfterSend\(form\)/);
+  assert.match(js, /function resetComposerAttachmentUi\(form\)/);
+  assert.match(js, /var keepsKeyboard = isComposerForm \|\| isPasteForm \|\| isNewChatForm;/);
+  assert.match(js, /lockFormForSubmit\(form, keepsKeyboard\)/);
+  assert.match(js, /if \(keepFocus\) grow\(field\);\s*else field\.readOnly = true;/);
+  assert.match(js, /swapOpts\.transferFocus = \{ selector: '\.composer-row \.composer-input', value: nextValue \};/);
+  assert.match(js, /transferredField\.focus\(\{ preventScroll: true \}\);/);
+  assert.match(js, /\.composer-row \.send-btn, \.paste-form button\[type="submit"\]/);
+  assert.match(js, /if \(seq !== requestSeq\) return;/);
+});
+
 test('phone list-to-chat push keeps the list snapshot underneath while the chat slides in', async (t) => {
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);

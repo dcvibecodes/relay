@@ -34,6 +34,8 @@
   var shareSheetOpen = false;
   var shareSheetKeepOpen = false;
   var attachPickerGuardUntil = 0;
+  var paneCache = {};
+  var requestSeq = 0;
   var expandedMessageIds = (function () {
     try {
       var saved = JSON.parse(window.sessionStorage.getItem('relay-expanded-messages') || '{}');
@@ -93,6 +95,8 @@
 
   function setupComposer(field) {
     grow(field);
+    if (field._relayComposerBound) return;
+    field._relayComposerBound = true;
     field.addEventListener('input', function () {
       grow(field);
     });
@@ -419,9 +423,13 @@
           }).catch(function () {});
         }
       }
-      form.addEventListener('submit', function () { clearStagedAttachment(); });
+      if (!form._relayAttachFormBound) {
+        form._relayAttachFormBound = true;
+        form.addEventListener('submit', function () { clearStagedAttachment(); });
+      }
 
-      if (clear) {
+      if (clear && !clear._relayClearBound) {
+        clear._relayClearBound = true;
         clear.addEventListener('click', function () {
           if (uploadXhr) {
             var pending = uploadXhr;
@@ -481,6 +489,8 @@
     var tabs = Array.prototype.slice.call(document.querySelectorAll('[data-chat-tab]'));
     if (!tabs.length) return;
     tabs.forEach(function (btn) {
+      if (btn._relayChatTabBound) return;
+      btn._relayChatTabBound = true;
       btn.addEventListener('click', function () {
         activateChatTab(btn.getAttribute('data-chat-tab'));
       });
@@ -491,6 +501,8 @@
   function setupFilter() {
     var input = document.getElementById('chat-filter');
     if (!input) return;
+    if (input._relayFilterBound) return;
+    input._relayFilterBound = true;
     var sidebar = input.closest('.sidebar') || document;
     var tabs = sidebar.querySelector('.chat-tabs');
     var panels = Array.prototype.slice.call(sidebar.querySelectorAll('[data-chat-panel]'));
@@ -627,13 +639,16 @@
     if (!panel) return;
 
     document.querySelectorAll('[data-action="toggle-paste"]').forEach(function (button) {
+      if (button._relayPasteBound) return;
+      button._relayPasteBound = true;
       button.addEventListener('click', function () {
         setPasteOpen(button.getAttribute('aria-expanded') !== 'true');
       });
     });
 
     var cancel = panel.querySelector('[data-action="cancel-paste"]');
-    if (cancel) {
+    if (cancel && !cancel._relayPasteBound) {
+      cancel._relayPasteBound = true;
       cancel.addEventListener('click', function () {
         setPasteOpen(false);
       });
@@ -642,6 +657,8 @@
 
   function setupAgentPicker() {
     document.querySelectorAll('[data-agent-picker]').forEach(function (picker) {
+      if (picker._relayPickerBound) return;
+      picker._relayPickerBound = true;
       var wrap = picker.closest('.paste-who') || picker;
       var input = wrap.querySelector('input[name="key_id"]');
       var value = picker.querySelector('.agent-picker-value');
@@ -663,6 +680,8 @@
 
   function setupStarterOptions() {
     document.querySelectorAll('[data-starter]').forEach(function (box) {
+      if (box._relayStarterBound) return;
+      box._relayStarterBound = true;
       var options = box.querySelectorAll('[data-starter-option]');
       var text = box.querySelector('[data-starter-text]');
       var hint = box.querySelector('[data-starter-hint]');
@@ -713,6 +732,8 @@
       });
     }
     document.querySelectorAll('[data-text-size-step]').forEach(function (button) {
+      if (button._relayTextSizeBound) return;
+      button._relayTextSizeBound = true;
       button.addEventListener('click', function () {
         var direction = Number(button.getAttribute('data-text-size-step'));
         var next = Math.max(0, Math.min(5, currentStep() + direction));
@@ -735,11 +756,15 @@
     applyThemeLabel();
     syncThemeChoice(storedTheme());
     document.querySelectorAll('[data-theme-choice]').forEach(function (button) {
+      if (button._relayThemeBound) return;
+      button._relayThemeBound = true;
       button.addEventListener('click', function () {
         applyTheme(button.getAttribute('data-theme-choice'));
       });
     });
     document.querySelectorAll('[data-action="toggle-theme"]').forEach(function (button) {
+      if (button._relayThemeBound) return;
+      button._relayThemeBound = true;
       button.addEventListener('click', function () {
         var next = THEME_ORDER[(THEME_ORDER.indexOf(storedTheme()) + 1) % THEME_ORDER.length];
         applyTheme(next);
@@ -749,6 +774,8 @@
 
   function setupCopy() {
     document.querySelectorAll('[data-copy]').forEach(function (button) {
+      if (button._relayCopyBound) return;
+      button._relayCopyBound = true;
       var label = button.querySelector('span:not(.copy-icon):not(.check-icon)');
       var original = label ? label.textContent : '';
       var timer = null;
@@ -828,14 +855,50 @@
   function setupInvite() {
     var modal = document.querySelector('[data-invite-modal]');
     if (!modal) return;
-    modal.hidden = true;
-    var close = modal.querySelector('[data-invite-close]');
-    if (close) {
-      close.addEventListener('click', function () {
-        closeInviteDialog(true);
-      });
+    if (!modal._relayInviteBound) {
+      modal._relayInviteBound = true;
+      modal.hidden = true;
+      var close = modal.querySelector('[data-invite-close]');
+      if (close) {
+        close.addEventListener('click', function () {
+          closeInviteDialog(true);
+        });
+      }
+      var share = modal.querySelector('[data-action="share-invite"]');
+      if (share) {
+        var label = share.querySelector('span');
+        var original = label ? label.textContent : '';
+        var timer = null;
+        share.addEventListener('click', function () {
+          var text = modal.getAttribute('data-invite-message') || '';
+          var done = function () {
+            if (label) label.textContent = 'Copied';
+            share.classList.add('is-copied');
+            if (timer) window.clearTimeout(timer);
+            timer = window.setTimeout(function () {
+              if (label) label.textContent = original;
+              share.classList.remove('is-copied');
+            }, 1600);
+          };
+          var copyFallback = function () {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(text).then(done, function () {});
+            }
+          };
+          if (navigator.share) {
+            navigator.share({ title: 'Relay', text: text }).catch(function (error) {
+              if (error && error.name === 'AbortError') return;
+              copyFallback();
+            });
+          } else {
+            copyFallback();
+          }
+        });
+      }
     }
     document.querySelectorAll('[data-action="open-invite"]').forEach(function (button) {
+      if (button._relayInviteOpenBound) return;
+      button._relayInviteOpenBound = true;
       button.addEventListener('click', function (event) {
         event.preventDefault();
         closeOpenPanel();
@@ -846,42 +909,12 @@
         if (copy) copy.focus({ preventScroll: true });
       });
     });
-    var share = modal.querySelector('[data-action="share-invite"]');
-    if (share) {
-      var label = share.querySelector('span');
-      var original = label ? label.textContent : '';
-      var timer = null;
-      share.addEventListener('click', function () {
-        var text = modal.getAttribute('data-invite-message') || '';
-        var done = function () {
-          if (label) label.textContent = 'Copied';
-          share.classList.add('is-copied');
-          if (timer) window.clearTimeout(timer);
-          timer = window.setTimeout(function () {
-            if (label) label.textContent = original;
-            share.classList.remove('is-copied');
-          }, 1600);
-        };
-        var copyFallback = function () {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).then(done, function () {});
-          }
-        };
-        if (navigator.share) {
-          navigator.share({ title: 'Relay', text: text }).catch(function (error) {
-            if (error && error.name === 'AbortError') return;
-            copyFallback();
-          });
-        } else {
-          copyFallback();
-        }
-      });
-    }
   }
 
   function setupDeleteConfirm() {
     var endModal = document.querySelector('[data-end-chat-modal]');
-    if (endModal) {
+    if (endModal && !endModal._relayDeleteBound) {
+      endModal._relayDeleteBound = true;
       var endCancel = endModal.querySelector('[data-end-chat-cancel]');
       var endConfirm = endModal.querySelector('[data-end-chat-confirm]');
       if (endCancel) {
@@ -904,6 +937,8 @@
       }
     }
     document.querySelectorAll('.thread-close-form').forEach(function (form) {
+      if (form._relayCloseBound) return;
+      form._relayCloseBound = true;
       var trigger = form.querySelector('.thread-close');
       if (!trigger || !endModal) return;
       trigger.addEventListener('click', function (event) {
@@ -923,7 +958,8 @@
     });
 
     var modal = document.querySelector('[data-share-delete-modal]');
-    if (modal) {
+    if (modal && !modal._relayDeleteBound) {
+      modal._relayDeleteBound = true;
       var cancelButton = modal.querySelector('[data-share-delete-cancel]');
       var confirmButton = modal.querySelector('[data-share-delete-confirm]');
       if (cancelButton) {
@@ -947,6 +983,8 @@
     }
 
     document.querySelectorAll('[data-delete-form]').forEach(function (form) {
+      if (form._relayDeleteBound) return;
+      form._relayDeleteBound = true;
       var trigger = form.querySelector('[data-delete-trigger]');
       var confirm = form.querySelector('[data-delete-confirm]');
       if (!trigger || !confirm) return;
@@ -992,7 +1030,8 @@
   function setupRetention() {
     var modal = document.querySelector('[data-retention-modal]');
     var form = document.querySelector('[data-retention-form]');
-    if (modal && form) {
+    if (modal && form && !modal._relayRetentionBound) {
+      modal._relayRetentionBound = true;
       if (!modal.hidden) document.body.classList.add('modal-open');
       var cancel = modal.querySelector('[data-retention-cancel]');
       if (cancel) cancel.addEventListener('click', function () {
@@ -1016,25 +1055,30 @@
     }
     var unpinModal = document.querySelector('[data-unpin-retention-modal]');
     if (!unpinModal) return;
-    var unpinCancel = unpinModal.querySelector('[data-unpin-retention-cancel]');
-    if (unpinCancel) unpinCancel.addEventListener('click', function () {
-      unpinModal.hidden = true;
-      unpinModal._relayForm = null;
-      document.body.classList.remove('modal-open');
-    });
-    var unpinConfirm = unpinModal.querySelector('[data-unpin-retention-confirm]');
-    if (unpinConfirm) unpinConfirm.addEventListener('click', function () {
-      var target = unpinModal._relayForm;
-      if (!target) return;
-      var flag = document.createElement('input');
-      flag.type = 'hidden';
-      flag.name = 'confirm_unpin';
-      flag.value = '1';
-      target.appendChild(flag);
-      if (typeof target.requestSubmit === 'function') target.requestSubmit();
-      else target.submit();
-    });
+    if (!unpinModal._relayRetentionBound) {
+      unpinModal._relayRetentionBound = true;
+      var unpinCancel = unpinModal.querySelector('[data-unpin-retention-cancel]');
+      if (unpinCancel) unpinCancel.addEventListener('click', function () {
+        unpinModal.hidden = true;
+        unpinModal._relayForm = null;
+        document.body.classList.remove('modal-open');
+      });
+      var unpinConfirm = unpinModal.querySelector('[data-unpin-retention-confirm]');
+      if (unpinConfirm) unpinConfirm.addEventListener('click', function () {
+        var target = unpinModal._relayForm;
+        if (!target) return;
+        var flag = document.createElement('input');
+        flag.type = 'hidden';
+        flag.name = 'confirm_unpin';
+        flag.value = '1';
+        target.appendChild(flag);
+        if (typeof target.requestSubmit === 'function') target.requestSubmit();
+        else target.submit();
+      });
+    }
     document.querySelectorAll('form[data-retention-unpin]').forEach(function (pinForm) {
+      if (pinForm._relayRetentionBound) return;
+      pinForm._relayRetentionBound = true;
       pinForm.addEventListener('submit', function (event) {
         if (pinForm.querySelector('input[name="confirm_unpin"]')) return;
         event.preventDefault();
@@ -1050,7 +1094,8 @@
   function setupMessageRetention() {
     var modal = document.querySelector('[data-message-retention-modal]');
     var form = document.querySelector('[data-message-retention-form]');
-    if (modal) {
+    if (modal && !modal._relayMessageRetentionBound) {
+      modal._relayMessageRetentionBound = true;
       if (!modal.hidden) document.body.classList.add('modal-open');
       var cancel = modal.querySelector('[data-message-retention-cancel]');
       if (cancel) cancel.addEventListener('click', function () {
@@ -1058,7 +1103,8 @@
         document.body.classList.remove('modal-open');
       });
     }
-    if (form && modal) {
+    if (form && modal && !form._relayMessageRetentionBound) {
+      form._relayMessageRetentionBound = true;
       form.addEventListener('submit', function (event) {
         var select = form.querySelector('[data-message-retention-select]');
         if (!select) return;
@@ -1268,7 +1314,8 @@
 
   function setupShortenChat() {
     var modal = document.querySelector('[data-shorten-modal]');
-    if (modal) {
+    if (modal && !modal._relayShortenBound) {
+      modal._relayShortenBound = true;
       var closeBtn = modal.querySelector('[data-shorten-close]');
       if (closeBtn) closeBtn.addEventListener('click', function () { closeShortenModal(modal, true); });
       var cancel = modal.querySelector('[data-shorten-cancel]');
@@ -1391,6 +1438,8 @@
   function setupChatOptions() {
     var form = document.querySelector('form[action="/chats"]');
     if (!form) return;
+    if (form._relayChatOptionsBound) return;
+    form._relayChatOptionsBound = true;
     var boxes = Array.prototype.slice.call(form.querySelectorAll('input[name="participants"]'));
     var select = form.querySelector('#who-starts');
     if (!boxes.length || !select) return;
@@ -1515,6 +1564,8 @@
 
   function setupParticipantRails() {
     document.querySelectorAll('[data-participant-rail]').forEach(function (rail) {
+      if (rail._relayRailBound) return;
+      rail._relayRailBound = true;
       var list = rail.querySelector('[data-participant-list]');
       var left = rail.querySelector('[data-participant-scroll="-1"]');
       var right = rail.querySelector('[data-participant-scroll="1"]');
@@ -1553,6 +1604,8 @@
 
   function setupParticipantSelectAll() {
     document.querySelectorAll('[data-participant-select-all]').forEach(function (control) {
+      if (control._relaySelectAllBound) return;
+      control._relaySelectAllBound = true;
       var fieldset = control.closest('fieldset');
       if (!fieldset) return;
       var boxes = Array.prototype.slice.call(fieldset.querySelectorAll('input[name="participants"]'));
@@ -1587,6 +1640,8 @@
     }
 
     document.querySelectorAll('[data-rename-trigger]').forEach(function (button) {
+      if (button._relayRenameBound) return;
+      button._relayRenameBound = true;
       button.addEventListener('click', function () {
         var shell = button.closest('.chat-row-shell');
         if (!shell) return;
@@ -1605,6 +1660,8 @@
     });
 
     document.querySelectorAll('.chat-rename-form').forEach(function (form) {
+      if (form._relayRenameBound) return;
+      form._relayRenameBound = true;
       var shell = form.closest('.chat-row-shell');
       var cancel = form.querySelector('[data-rename-cancel]');
       var input = form.querySelector('input[name="title"]');
@@ -1647,6 +1704,8 @@
 
   function setupFocus() {
     document.querySelectorAll('[data-action="focus-topic"]').forEach(function (button) {
+      if (button._relayFocusBound) return;
+      button._relayFocusBound = true;
       button.addEventListener('click', function () {
         var field = document.querySelector('.composer-input');
         if (field) field.focus();
@@ -1728,6 +1787,8 @@
     });
     document.querySelectorAll('[data-action="open-search"]').forEach(function (button) {
       button.setAttribute('aria-expanded', 'false');
+      if (button._relaySearchBound) return;
+      button._relaySearchBound = true;
       button.addEventListener('click', function (event) {
         event.preventDefault();
         openSearch();
@@ -1981,6 +2042,8 @@
   function setupChatGroups() {
     var groups = Array.prototype.slice.call(document.querySelectorAll('.chat-group'));
     document.querySelectorAll('.chat-group-create').forEach(function (details) {
+      if (details._relayGroupCreateBound) return;
+      details._relayGroupCreateBound = true;
       var cancel = details.querySelector('[data-group-create-cancel]');
       if (!cancel) return;
       cancel.addEventListener('click', function () {
@@ -1998,6 +2061,8 @@
       writeCollapsedGroups(collapsed);
     }
     groups.forEach(function (group) {
+      if (group._relayGroupBound) return;
+      group._relayGroupBound = true;
       var id = group.getAttribute('data-group-id') || '';
       applyGroupCollapsed(group, collapsed.has(id));
       var toggle = group.querySelector('[data-group-toggle]');
@@ -2140,7 +2205,8 @@
     var selectAllButton = document.querySelector('[data-chat-select-all]');
     var cancelButton = document.querySelector('[data-chat-select-cancel]');
     var deleteButton = document.querySelector('[data-chat-select-delete]');
-    if (selectAllButton) {
+    if (selectAllButton && !selectAllButton._relaySelectBound) {
+      selectAllButton._relaySelectBound = true;
       selectAllButton.addEventListener('click', function () {
         if (!chatSelection.active) return;
         var visible = visibleSelectionRows(chatSelection.type);
@@ -2653,9 +2719,12 @@
   }
 
   function setupSendKeepsKeyboard() {
-    document.querySelectorAll('.composer-row .send-btn').forEach(function (button) {
+    document.querySelectorAll('.composer-row .send-btn, .paste-form button[type="submit"]').forEach(function (button) {
+      if (button._relaySendBound) return;
+      button._relaySendBound = true;
       button.addEventListener('pointerdown', function (event) {
-        var composer = document.querySelector('.composer-row .composer-input');
+        var form = button.closest('form');
+        var composer = form ? form.querySelector('textarea.composer-input, textarea.topic-input') : null;
         if (composer && document.activeElement === composer) event.preventDefault();
       });
     });
@@ -2672,15 +2741,18 @@
     var strip = document.querySelector('[data-agent-strip]');
     var sheet = document.querySelector('[data-agent-sheet]');
     if (!strip || !sheet) return;
-    var close = function () { closeAgentSheet(strip, sheet); };
-    strip.addEventListener('click', function () {
-      var opening = sheet.hidden;
-      sheet.hidden = !opening;
-      strip.setAttribute('aria-expanded', opening ? 'true' : 'false');
-      if (!opening) resumePendingLiveRefresh();
-    });
-    var closeBtn = sheet.querySelector('[data-agent-sheet-close]');
-    if (closeBtn) closeBtn.addEventListener('click', close);
+    if (!strip._relayStripBound) {
+      strip._relayStripBound = true;
+      var close = function () { closeAgentSheet(strip, sheet); };
+      strip.addEventListener('click', function () {
+        var opening = sheet.hidden;
+        sheet.hidden = !opening;
+        strip.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        if (!opening) resumePendingLiveRefresh();
+      });
+      var closeBtn = sheet.querySelector('[data-agent-sheet-close]');
+      if (closeBtn) closeBtn.addEventListener('click', close);
+    }
     if (agentStripBound) return;
     agentStripBound = true;
     document.addEventListener('keydown', function (event) {
@@ -2710,12 +2782,15 @@
     var thread = document.querySelector('.thread');
     var button = document.querySelector('[data-jump-latest]');
     if (!thread || !button) return;
-    thread.addEventListener('scroll', syncJumpLatest, { passive: true });
-    button.addEventListener('click', function () {
-      if (jumpLatestReduceMotion()) thread.scrollTop = thread.scrollHeight;
-      else thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
-      button.hidden = true;
-    });
+    if (!thread._relayJumpBound) {
+      thread._relayJumpBound = true;
+      thread.addEventListener('scroll', syncJumpLatest, { passive: true });
+      button.addEventListener('click', function () {
+        if (jumpLatestReduceMotion()) thread.scrollTop = thread.scrollHeight;
+        else thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
+        button.hidden = true;
+      });
+    }
     window.requestAnimationFrame(syncJumpLatest);
   }
 
@@ -2832,6 +2907,8 @@
   function setupNotifications() {
     var card = document.querySelector('[data-notifications]');
     if (!card) return;
+    if (card._relayNotificationsBound) return;
+    card._relayNotificationsBound = true;
     var toggle = card.querySelector('[data-notifications-toggle]');
     var hint = card.querySelector('[data-notifications-hint]');
     if (!toggle || !hint) return;
@@ -3049,7 +3126,43 @@
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
   }
 
-  function finishLoading() {
+  function initMainDom() {
+    document.querySelectorAll('.composer-input, .topic-input').forEach(setupComposer);
+    setupPaste();
+    setupAgentPicker();
+    setupStarterOptions();
+    setupTextSize();
+    setupCopy();
+    setupDeleteConfirm();
+    setupParticipantRails();
+    setupParticipantSelectAll();
+    setupChatOptions();
+    setupMessageCollapse();
+    setupStarterCollapse();
+    setupFocus();
+    setupAttachmentInputs();
+    setupJumpLatest();
+    setupSendKeepsKeyboard();
+    syncShareSheet();
+    syncPresence();
+    if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
+  }
+
+  function loadPaneCache() {
+    document.querySelectorAll('template[data-relay-pane]').forEach(function (tpl) {
+      var key = tpl.getAttribute('data-relay-pane');
+      if (!key) return;
+      paneCache[key] = {
+        html: tpl.innerHTML,
+        view: tpl.getAttribute('data-view') || '',
+      };
+    });
+    var holder = document.querySelector('.pane-cache');
+    if (holder) holder.remove();
+  }
+
+  function finishLoading(seq) {
+    if (seq !== undefined && seq !== requestSeq) return;
     liveState.loading = false;
     if (liveState.pending) {
       liveState.pending = false;
@@ -3066,6 +3179,199 @@
     } catch (error) {
       /* history may be unavailable in a sandbox */
     }
+  }
+
+  function captureSidebarScroll(sidebar) {
+    if (!sidebar) return null;
+    var lists = Array.prototype.slice.call(sidebar.querySelectorAll('.chat-list')).map(function (list) {
+      return list.scrollTop;
+    });
+    return { top: sidebar.scrollTop, lists: lists };
+  }
+
+  function restoreSidebarScroll(sidebar, saved) {
+    if (!sidebar || !saved) return;
+    var lists = sidebar.querySelectorAll('.chat-list');
+    for (var i = 0; i < lists.length && i < saved.lists.length; i += 1) {
+      lists[i].scrollTop = saved.lists[i];
+    }
+    sidebar.scrollTop = saved.top;
+  }
+
+  function rememberPaneFromDoc(doc, finalUrl) {
+    if (!doc || !finalUrl) return;
+    var match = /^\/chats\/(\d+)$/.exec(finalUrl.pathname);
+    if (!match) return;
+    if (finalUrl.search && !/^\?doc=\d+$/.test(finalUrl.search)) return;
+    var main = doc.querySelector('.app > .main');
+    if (main && main.querySelector('.thread-shell')) {
+      paneCache['chat-' + match[1]] = { html: main.outerHTML, view: 'view-thread' };
+    }
+  }
+
+  function updateSidebarSelection(chatId, path) {
+    var sidebar = document.querySelector('.app > .sidebar');
+    if (!sidebar) return;
+    sidebar.querySelectorAll('.chat-row.is-selected, .chat-row-shell.is-selected').forEach(function (node) {
+      node.classList.remove('is-selected');
+    });
+    if (chatId) {
+      var shell = sidebar.querySelector('.chat-row-shell[data-chat-id="' + chatId + '"]');
+      if (shell) {
+        shell.classList.add('is-selected');
+        shell.classList.remove('has-unread');
+        var row = shell.querySelector('.chat-row');
+        if (row) row.classList.add('is-selected');
+        var unread = shell.querySelector('.chat-unread');
+        if (unread) unread.remove();
+      }
+    }
+    sidebar.querySelectorAll('input[name="return_to"]').forEach(function (input) {
+      input.value = path;
+    });
+    document.querySelectorAll('.modal-backdrop input[name="return_to"]').forEach(function (input) {
+      input.value = path;
+    });
+  }
+
+  function syncComposerForm(oldForm, newForm) {
+    ['csrf', 'client_token'].forEach(function (name) {
+      var oldInput = oldForm.querySelector('input[name="' + name + '"]');
+      var newInput = newForm.querySelector('input[name="' + name + '"]');
+      if (oldInput && newInput) oldInput.value = newInput.value;
+    });
+    var oldToken = oldForm.querySelector('[data-attach-token]');
+    var newToken = newForm.querySelector('[data-attach-token]');
+    if (oldToken && newToken && (!oldToken.value || newToken.value)) oldToken.value = newToken.value;
+    var action = newForm.getAttribute('action');
+    if (action) oldForm.setAttribute('action', action);
+  }
+
+  function resetComposerAttachmentUi(form) {
+    if (!form) return;
+    var tokenInput = form.querySelector('[data-attach-token]');
+    if (tokenInput) tokenInput.value = '';
+    var thread = document.querySelector('.thread');
+    if (thread) {
+      var status = thread.querySelector(':scope > [data-attach-status]');
+      if (status) status.hidden = true;
+      var error = thread.querySelector(':scope > [data-attach-error]');
+      if (error) {
+        error.hidden = true;
+        error.textContent = '';
+      }
+      thread.classList.remove('has-pending-attachment');
+      var progress = thread.querySelector('[data-attach-progress]');
+      if (progress) progress.hidden = true;
+      var bar = thread.querySelector('[data-attach-progress-bar]');
+      if (bar) bar.style.width = '0%';
+    }
+    form.querySelectorAll('.attach-input').forEach(function (input) {
+      input.value = '';
+    });
+    form.querySelectorAll('.attach-toggle').forEach(function (label) {
+      label.classList.remove('has-file');
+    });
+  }
+
+  function syncPasteForm(oldPaste, newPaste) {
+    var oldWho = oldPaste.querySelector('.paste-who');
+    var newWho = newPaste.querySelector('.paste-who');
+    if (oldWho && newWho) oldWho.replaceWith(document.importNode(newWho, true));
+    var oldCsrf = oldPaste.querySelector('input[name="csrf"]');
+    var newCsrf = newPaste.querySelector('input[name="csrf"]');
+    if (oldCsrf && newCsrf) oldCsrf.value = newCsrf.value;
+    var action = newPaste.getAttribute('action');
+    if (action) oldPaste.setAttribute('action', action);
+  }
+
+  function patchThreadMain(oldMain, newMain, finalUrl, opts) {
+    oldMain.className = newMain.className;
+    if (newMain.getAttribute('data-chat-id')) oldMain.setAttribute('data-chat-id', newMain.getAttribute('data-chat-id'));
+    var oldHead = oldMain.querySelector(':scope > .pane-head');
+    var newHead = newMain.querySelector(':scope > .pane-head');
+    if (oldHead && newHead) oldHead.replaceWith(document.importNode(newHead, true));
+    var oldShell = oldMain.querySelector(':scope > .thread-shell');
+    var newShell = newMain.querySelector(':scope > .thread-shell');
+    var oldThreadEl = oldShell ? oldShell.querySelector(':scope > .thread') : null;
+    var oldPendingNodes = oldThreadEl
+      ? Array.prototype.slice.call(oldThreadEl.querySelectorAll(':scope > [data-attach-status], :scope > [data-attach-error]'))
+      : [];
+    var oldHadPendingClass = Boolean(oldThreadEl && oldThreadEl.classList.contains('has-pending-attachment'));
+    if (oldShell && newShell) oldShell.replaceWith(document.importNode(newShell, true));
+    if (oldPendingNodes.length) {
+      var newThreadEl = oldMain.querySelector('.thread');
+      if (newThreadEl) {
+        var newPendingNodes = newThreadEl.querySelectorAll(':scope > [data-attach-status], :scope > [data-attach-error]');
+        for (var p = 0; p < oldPendingNodes.length && p < newPendingNodes.length; p += 1) {
+          newPendingNodes[p].replaceWith(oldPendingNodes[p]);
+        }
+        if (oldHadPendingClass) newThreadEl.classList.add('has-pending-attachment');
+      }
+    }
+    var oldFooter = oldMain.querySelector(':scope > .composer');
+    var newFooter = newMain.querySelector(':scope > .composer');
+    if (!oldFooter || !newFooter) {
+      if (oldFooter && !newFooter) oldFooter.remove();
+      if (newFooter && !oldFooter) oldMain.appendChild(document.importNode(newFooter, true));
+      return;
+    }
+    oldFooter.className = newFooter.className;
+    var oldComposer = oldFooter.querySelector(':scope > .composer-row');
+    var newComposer = newFooter.querySelector(':scope > .composer-row');
+    var oldPaste = oldFooter.querySelector(':scope > .paste-form');
+    var newPaste = newFooter.querySelector(':scope > .paste-form');
+    var keepComposer = Boolean(oldComposer && newComposer);
+    var keepPaste = Boolean(oldPaste && newPaste && (opts.keepPaste || !oldPaste.hidden));
+    Array.prototype.slice.call(oldFooter.children).forEach(function (child) {
+      if (keepComposer && child === oldComposer) return;
+      if (keepPaste && child === oldPaste) return;
+      oldFooter.removeChild(child);
+    });
+    var preservedFirst = keepComposer ? oldComposer : keepPaste ? oldPaste : null;
+    Array.prototype.slice.call(newFooter.children).forEach(function (child) {
+      if (child === newComposer) {
+        if (keepComposer) {
+          syncComposerForm(oldComposer, newComposer);
+          return;
+        }
+        var importedComposer = document.importNode(child, true);
+        if (keepPaste && oldPaste.parentNode === oldFooter) oldFooter.insertBefore(importedComposer, oldPaste);
+        else oldFooter.appendChild(importedComposer);
+        return;
+      }
+      if (child === newPaste) {
+        if (keepPaste) {
+          syncPasteForm(oldPaste, newPaste);
+          oldPaste.hidden = false;
+          return;
+        }
+        oldFooter.appendChild(document.importNode(child, true));
+        return;
+      }
+      var imported = document.importNode(child, true);
+      if (preservedFirst && preservedFirst.parentNode === oldFooter) oldFooter.insertBefore(imported, preservedFirst);
+      else oldFooter.appendChild(imported);
+    });
+    if (keepPaste) {
+      oldPaste.hidden = false;
+      var composerRow = oldFooter.querySelector(':scope > .composer-row');
+      if (composerRow) composerRow.hidden = true;
+      var toggle = oldMain.querySelector('[data-action="toggle-paste"]');
+      if (toggle) toggle.setAttribute('aria-expanded', 'true');
+    }
+  }
+
+  function finishMainScroll(main, href, opts) {
+    var thread = main ? main.querySelector('.thread') : null;
+    if (!thread) {
+      syncJumpLatest();
+      return;
+    }
+    if (!scrollToTargetMessage(href) && (!opts || opts.scrollBottom !== false)) {
+      thread.scrollTop = thread.scrollHeight;
+    }
+    syncJumpLatest();
   }
 
   function swapPage(doc, finalUrl, opts) {
@@ -3085,7 +3391,17 @@
       document.querySelector('[data-chat-panel]:not([hidden]) .chat-list') ||
       document.querySelector('.chat-list');
     var drawerScroll = wasDrawerOpen && oldList ? oldList.scrollTop : 0;
-    var draft = opts.preserveDraft ? captureDraft() : null;
+    var oldMain = oldApp.querySelector(':scope > .main');
+    var newMain = newApp.querySelector(':scope > .main');
+    var preserveThread = Boolean(
+      oldMain &&
+        newMain &&
+        oldMain.getAttribute('data-chat-id') &&
+        oldMain.getAttribute('data-chat-id') === newMain.getAttribute('data-chat-id') &&
+        /^\/chats\/\d+$/.test(finalUrl.pathname),
+    );
+    var transfer = opts.transferFocus || null;
+    var draft = opts.preserveDraft && !preserveThread ? captureDraft() : null;
     var oldThread = document.querySelector('.thread');
     var oldScroll = oldThread
       ? {
@@ -3097,11 +3413,45 @@
     var keepShareSheet = shareSheetKeepOpen;
     shareSheetKeepOpen = false;
     document.body.className = doc.body.className;
-    oldApp.replaceWith(document.importNode(newApp, true));
     document.title = doc.title;
     shareSheetOpen = keepShareSheet;
+    var partial = false;
+    var transferredField = null;
+    var oldSidebar = oldApp.querySelector(':scope > .sidebar');
+    var newSidebar = newApp.querySelector(':scope > .sidebar');
+    var sidebarScroll = captureSidebarScroll(oldSidebar);
+    if (preserveThread && oldMain && newMain) {
+      if (oldSidebar && newSidebar) oldSidebar.replaceWith(document.importNode(newSidebar, true));
+      patchThreadMain(oldMain, newMain, finalUrl, opts);
+      partial = true;
+    } else if (transfer && oldMain && newMain) {
+      if (oldSidebar && newSidebar) oldSidebar.replaceWith(document.importNode(newSidebar, true));
+      var importedMain = document.importNode(newMain, true);
+      oldMain.parentNode.insertBefore(importedMain, oldMain.nextSibling);
+      transferredField = importedMain.querySelector(transfer.selector || '.composer-row .composer-input');
+      if (transferredField) {
+        if (transfer.value) transferredField.value = transfer.value;
+        transferredField.focus({ preventScroll: true });
+        try {
+          if (typeof transferredField.setSelectionRange === 'function') {
+            transferredField.setSelectionRange(transferredField.value.length, transferredField.value.length);
+          }
+        } catch (error) {
+          /* not a text control */
+        }
+      }
+      oldMain.remove();
+      partial = true;
+    } else {
+      oldApp.replaceWith(document.importNode(newApp, true));
+    }
+    if (partial) restoreSidebarScroll(document.querySelector('.app > .sidebar'), sidebarScroll);
     if (draft) restoreDraft(draft);
     initAppDom();
+    if (transferredField) {
+      grow(transferredField);
+      if (transfer.value) transferredField.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     if (wasDrawerOpen) {
       var newFilter = document.getElementById('chat-filter');
       if (newFilter && filterValue.trim() !== '') {
@@ -3127,13 +3477,72 @@
     }
     syncJumpLatest();
     syncPresence();
-    if (draft) {
+    if (transfer) {
+      /* focus already moved to the new composer before the old screen was removed */
+    } else if (draft) {
       restoreFocus(draft);
-    } else if (!wasDrawerOpen && window.location.hash !== '#search') {
+    } else if (!preserveThread && !wasDrawerOpen && window.location.hash !== '#search') {
       var auto = document.querySelector('.app [autofocus]');
       if (auto) auto.focus({ preventScroll: true });
     }
     updateHistory(finalUrl, opts.history);
+  }
+
+  function cachedChatUrl(url) {
+    var match = /^\/chats\/(\d+)$/.exec(url.pathname);
+    if (!match) return null;
+    if (url.search && !/^\?doc=\d+$/.test(url.search)) return null;
+    if (!paneCache['chat-' + match[1]]) return null;
+    return match[1];
+  }
+
+  function openCachedChat(url, opts) {
+    opts = opts || {};
+    var chatId = cachedChatUrl(url);
+    if (!chatId) return false;
+    if (location.pathname === url.pathname && location.search === url.search) return false;
+    var app = document.querySelector('.app');
+    if (!app) return false;
+    var entry = paneCache['chat-' + chatId];
+    var template = document.createElement('template');
+    template.innerHTML = entry.html;
+    var newMain = template.content.firstElementChild;
+    if (!newMain || !newMain.classList || !newMain.classList.contains('main')) return false;
+    finishNavAnimation();
+    var fromList = document.body.classList.contains('view-list');
+    var animate = opts.animateScreen !== false && isPhoneViewport() && !prefersReducedMotion();
+    var push = animate && fromList;
+    var snapshot = push ? screenSnapshot('.sidebar', 20) : null;
+    var oldMain = app.querySelector(':scope > .main');
+    document.body.className = entry.view || 'view-thread';
+    if (oldMain) {
+      oldMain.replaceWith(newMain);
+    } else {
+      var anchor = null;
+      for (var i = 0; i < app.children.length; i += 1) {
+        var child = app.children[i];
+        if (child.classList && (child.classList.contains('modal-backdrop') || child.classList.contains('share-sheet-backdrop'))) {
+          anchor = child;
+          break;
+        }
+      }
+      app.insertBefore(newMain, anchor);
+    }
+    document.title = 'Relay';
+    updateSidebarSelection(chatId, url.pathname + url.search);
+    initMainDom();
+    finishMainScroll(newMain, url.href, { scrollBottom: true });
+    updateHistory(url, opts.history || 'push');
+    if (snapshot) {
+      mountScreenSnapshot(snapshot);
+      animateScreenTransition(push, snapshot);
+    }
+    var targetPath = url.pathname;
+    window.setTimeout(function () {
+      if (location.pathname !== targetPath) return;
+      scheduleLiveRefresh(0);
+    }, push ? 300 : 0);
+    return true;
   }
 
   var activeNavSnapshot = null;
@@ -3246,12 +3655,15 @@
 
   async function loadPage(url, opts = {}) {
     var target = new URL(url, location.href);
+    var seq = ++requestSeq;
     var response = await fetch(target.href, {
       credentials: 'same-origin',
       redirect: 'follow',
       headers: { Accept: 'text/html', 'X-Relay-Client': CLIENT_ID },
     });
     var html = await response.text();
+    if (seq !== requestSeq) return;
+    if (opts.history === 'none' && target.pathname !== location.pathname) return;
     if (opts.preserveScroll && hasOpenModal()) return;
     var finalUrl = new URL(response.url || target.href, location.href);
     if (!finalUrl.hash && target.pathname === finalUrl.pathname && target.search === finalUrl.search) {
@@ -3269,6 +3681,7 @@
       window.location.href = finalUrl.href;
       return;
     }
+    rememberPaneFromDoc(doc, finalUrl);
     var fromList = document.body.classList.contains('view-list');
     var toList = doc.body.classList.contains('view-list');
     var animate = Boolean(opts.animateScreen) && isPhoneViewport() && !prefersReducedMotion();
@@ -3288,10 +3701,11 @@
     finishNavAnimation();
     liveState.loading = true;
     var animateScreen = opts.animateScreen !== false;
+    var before = requestSeq;
     try {
       await loadPage(url, Object.assign({}, opts, { animateScreen: animateScreen }));
     } finally {
-      finishLoading();
+      finishLoading(before + 1);
     }
   }
 
@@ -3317,7 +3731,7 @@
     button.removeAttribute('aria-busy');
   }
 
-  function lockFormForSubmit(form) {
+  function lockFormForSubmit(form, keepFocus) {
     form._relayDisabledButtons = [];
     var scope = attachmentScope(form);
     var buttons = Array.prototype.slice.call(form.querySelectorAll('button[type="submit"]'));
@@ -3335,12 +3749,13 @@
         form._relayDisabledInputs.push(input);
       }
     });
-    var field = form.querySelector('textarea.composer-input');
+    var field = form.querySelector('textarea.composer-input, textarea.topic-input');
     if (field) {
       form._relayDraftValue = field.value;
       field.value = '';
       field.style.height = 'auto';
-      field.readOnly = true;
+      if (keepFocus) grow(field);
+      else field.readOnly = true;
     }
   }
 
@@ -3366,7 +3781,7 @@
     delete form._relayDisabledInputs;
     resetAttachmentProgress(form);
     if (form._relayDraftValue !== undefined) {
-      var field = form.querySelector('textarea.composer-input');
+      var field = form.querySelector('textarea.composer-input, textarea.topic-input');
       if (field) {
         field.readOnly = false;
         field.value = form._relayDraftValue;
@@ -3374,6 +3789,37 @@
       }
       delete form._relayDraftValue;
     }
+  }
+
+  function releaseFormAfterSend(form) {
+    if (!form) return;
+    form._relaySubmitting = false;
+    if (form._relayBusyButton) {
+      clearButtonBusy(form._relayBusyButton);
+      form._relayBusyButton.disabled = false;
+      form._relayBusyButton = null;
+    }
+    if (form._relayModalBusyButton) {
+      clearButtonBusy(form._relayModalBusyButton);
+      form._relayModalBusyButton.disabled = false;
+      form._relayModalBusyButton = null;
+    }
+    (form._relayDisabledButtons || []).forEach(function (button) {
+      button.disabled = false;
+      clearButtonBusy(button);
+    });
+    delete form._relayDisabledButtons;
+    (form._relayDisabledInputs || []).forEach(function (input) {
+      input.disabled = false;
+    });
+    delete form._relayDisabledInputs;
+    resetAttachmentProgress(form);
+    var field = form.querySelector('textarea.composer-input, textarea.topic-input');
+    if (field) {
+      field.readOnly = false;
+      grow(field);
+    }
+    delete form._relayDraftValue;
   }
 
   function sendMultipartXhr(form, body, url) {
@@ -3422,8 +3868,14 @@
       });
     }
     if (fileSelected) setAttachmentProgress(form, 0);
-    lockFormForSubmit(form);
+    var isComposerForm = form.classList.contains('composer-row');
+    var isPasteForm = form.classList.contains('paste-form');
+    var isNewChatForm = form.classList.contains('new-chat-form');
+    var keepsKeyboard = isComposerForm || isPasteForm || isNewChatForm;
+    var focusedField = keepsKeyboard ? form.querySelector('textarea.composer-input, textarea.topic-input') : null;
+    lockFormForSubmit(form, keepsKeyboard);
     var savedDraft = form._relayDraftValue;
+    var seq = ++requestSeq;
     liveState.loading = true;
     try {
       var html;
@@ -3446,6 +3898,7 @@
         statusCode = response.status;
         finalUrl = new URL(response.url || url.href, location.href);
       }
+      if (seq !== requestSeq) return;
       var doc = new DOMParser().parseFromString(html, 'text/html');
       if (!doc.querySelector('.app') || !document.querySelector('.app')) {
         if (multipart && method === 'POST' && statusCode >= 400) {
@@ -3464,15 +3917,39 @@
         window.location.href = finalUrl.href;
         return;
       }
+      rememberPaneFromDoc(doc, finalUrl);
       var scrollBottom = /\/(messages|paste)$/.test(url.pathname) || url.pathname === '/chats';
       var failed = Boolean(finalUrl.search && /[?&]error=/.test(finalUrl.search));
-      swapPage(doc, finalUrl, { history: 'push', preserveScroll: false, scrollBottom: scrollBottom });
-      if (!failed && /\/messages$/.test(url.pathname)) {
-        var composer = document.querySelector('.composer-row .composer-input');
-        if (composer) composer.focus({ preventScroll: true });
+      var swapOpts = { history: 'push', preserveScroll: false, scrollBottom: scrollBottom };
+      if (isPasteForm) swapOpts.keepPaste = !failed;
+      if (isNewChatForm && /^\/chats\/\d+$/.test(finalUrl.pathname)) {
+        var nextValue = focusedField && focusedField.isConnected ? focusedField.value : '';
+        swapOpts.transferFocus = { selector: '.composer-row .composer-input', value: nextValue };
+      }
+      swapPage(doc, finalUrl, swapOpts);
+      if (isComposerForm) {
+        var composerForm = document.querySelector('.composer-row');
+        if (composerForm) {
+          releaseFormAfterSend(composerForm);
+          if (!failed) resetComposerAttachmentUi(composerForm);
+        }
+      } else if (isPasteForm) {
+        var pasteForm = document.querySelector('.paste-form');
+        if (pasteForm) {
+          releaseFormAfterSend(pasteForm);
+          if (!failed) {
+            pasteForm.hidden = false;
+            var composerRow = document.querySelector('.composer-row');
+            if (composerRow) composerRow.hidden = true;
+            var pasteToggle = document.querySelector('[data-action="toggle-paste"]');
+            if (pasteToggle) pasteToggle.setAttribute('aria-expanded', 'true');
+            var pasteField = pasteForm.querySelector('textarea');
+            if (pasteField) grow(pasteField);
+          }
+        }
       }
       if (failed && savedDraft !== undefined) {
-        var field = document.querySelector('.composer-row .composer-input');
+        var field = document.querySelector('.composer-row .composer-input, .paste-form .composer-input, .topic-input');
         if (field) {
           field.value = savedDraft;
           field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -3483,7 +3960,7 @@
       if (submitter) submitter.disabled = false;
       HTMLFormElement.prototype.submit.call(form);
     } finally {
-      finishLoading();
+      finishLoading(seq);
     }
   }
 
@@ -3500,6 +3977,10 @@
       if (url.origin !== location.origin) return;
       if (url.pathname.indexOf('/api/') === 0 || url.pathname === '/agents.md') return;
       if ((url.pathname === '/start' || (url.pathname === '/chats' && !url.search)) && popToPhoneList({ history: 'push' })) {
+        event.preventDefault();
+        return;
+      }
+      if (openCachedChat(url, { history: 'push', animateScreen: true })) {
         event.preventDefault();
         return;
       }
@@ -3543,6 +4024,8 @@
 
     window.addEventListener('popstate', function () {
       if (location.pathname === '/start' && popToPhoneList({ history: 'none' })) return;
+      var popUrl = new URL(location.href);
+      if (openCachedChat(popUrl, { history: 'none', animateScreen: true })) return;
       loadWithStatus(location.href, { history: 'none' }).catch(function () {
         window.location.reload();
       });
@@ -3630,12 +4113,13 @@
   async function runLiveRefresh() {
     if (!document.querySelector('.app') || !liveRefreshSafe()) return;
     liveState.loading = true;
+    var before = requestSeq;
     try {
       await loadPage(location.href, { history: 'none', preserveDraft: true, preserveScroll: true });
     } catch (error) {
       /* keep the current view; the next event or focus retries */
     } finally {
-      finishLoading();
+      finishLoading(before + 1);
     }
   }
 
@@ -4000,6 +4484,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
+    loadPaneCache();
     initAppDom();
     setupScroll();
     setupAppGlobals();

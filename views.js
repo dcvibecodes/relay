@@ -742,7 +742,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
         </form>`
       : '';
 
-  return `<main class="main${closeForm ? ' has-thread-close' : ''}">
+  return `<main class="main${closeForm ? ' has-thread-close' : ''}" data-chat-id="${esc(String(chat.id))}">
     ${threadHead({ title: chat.title, count: messages.length, chat, csrf, storage })}
     <div class="thread-shell">
       <div class="thread">${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true, collapsible: true })}${pendingAttachmentArea()}</div>
@@ -1965,10 +1965,19 @@ function shortenModal({ csrf = '', returnTo = '', globalDays = null } = {}) {
   </div>`;
 }
 
-function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null, agentKeys = [] }) {
+function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null, agentKeys = [], paneCache = [] }) {
   const bodyClass = view ? `view-${view}` : activeId ? 'view-thread' : 'view-list';
   const invite = inviteText(baseUrl);
   const landingUrl = invite.slice(invite.indexOf('\n') + 1);
+  const paneCacheMarkup =
+    paneCache && paneCache.length
+      ? `<div class="pane-cache" hidden aria-hidden="true">${paneCache
+          .map(
+            (entry) =>
+              `<template data-relay-pane="${esc(entry.key)}" data-view="${esc(entry.view || '')}">${entry.html}</template>`,
+          )
+          .join('')}</div>`
+      : '';
   return layout({
     title: 'Relay',
     bodyClass,
@@ -2018,7 +2027,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
           <button type="button" class="pill pill-primary" data-unpin-retention-confirm data-busy-label="Unpinning…">Unpin and clear</button>
         </div>
       </div>
-    </div>${shortenModal({ csrf, returnTo, globalDays: owner ? owner.message_retention_days || null : null })}<div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>`,
+    </div>${shortenModal({ csrf, returnTo, globalDays: owner ? owner.message_retention_days || null : null })}<div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>${paneCacheMarkup}`,
   });
 }
 

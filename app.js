@@ -37,6 +37,7 @@ const { parseTrafficExclusions, isExcludedIp } = require('./traffic-filter');
 const SESSION_COOKIE = 'relay_session';
 const TITLE_MAX = 80;
 const STORAGE_LIMIT_BYTES = 25 * 1024 * 1024;
+const PANE_CACHE_BUDGET = 640000;
 const STORAGE_LIMIT_MESSAGE =
   'This is a free app built for testing, and the free tier stops at 25 MB. Delete some chats to free space, or message Dan Canvell on X about a paid plan. No paid plan exists yet.';
 
@@ -328,6 +329,45 @@ function createApp(options = {}) {
 
   function chatTurn(chat, keys) {
     return chat && chat.mode !== 'free' ? resolveTurn(chat, keys) : null;
+  }
+
+  function threadPaneFor(req, chat, { notice = '', clientToken = null } = {}) {
+    const keys = store.listChatParticipantKeys(req.owner.id, chat.id);
+    const share = store.getShare(req.owner.id, chat.id);
+    const baseUrl = baseUrlOf(req);
+    return threadPane({
+      chat,
+      messages: messagesWithAttachments(req.owner.id, chat.id),
+      keys,
+      turn: chatTurn(chat, keys),
+      ownerName: req.owner.display_name,
+      baseUrl,
+      starterOptions: starterOptionsFor(req.owner, baseUrl, chat.mode, chat.id),
+      clientToken: clientToken || generateToken(),
+      shareToken: share ? share.token : '',
+      shareNote: shareMessageText(req.owner),
+      csrf: req.csrf,
+      notice,
+      storage: storageInfo(req.owner),
+    });
+  }
+
+  function wantsPaneCache(req) {
+    if (req.get('x-relay-client')) return false;
+    return req.get('sec-fetch-mode') === 'navigate' || req.get('sec-fetch-dest') === 'document';
+  }
+
+  function buildPaneCache(req, chats) {
+    if (!wantsPaneCache(req)) return [];
+    const entries = [];
+    let used = 0;
+    for (const chat of chats) {
+      const html = threadPaneFor(req, chat);
+      if (entries.length > 0 && used + html.length > PANE_CACHE_BUDGET) break;
+      entries.push({ key: `chat-${chat.id}`, view: 'view-thread', html });
+      used += html.length;
+    }
+    return entries;
   }
 
   function apiChatShape(chat, keys, keyId) {
@@ -1201,6 +1241,7 @@ function createApp(options = {}) {
           storage,
           ownerId: req.owner.id,
         }),
+        paneCache: buildPaneCache(req, chats),
       }),
     );
   };
@@ -1311,36 +1352,22 @@ function createApp(options = {}) {
     }
     const markedRead = store.markChatRead(req.owner.id, chat.id);
     if (markedRead) publish('chat', chat.id, originOf(req), req.owner.id);
-    const keys = store.listChatParticipantKeys(req.owner.id, chat.id);
-    const share = store.getShare(req.owner.id, chat.id);
+    const chats = store.listChats(req.owner.id);
     res.send(
       appPage({
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner: req.owner,
         agentKeys: store.listActiveKeys(req.owner.id),
-        chats: store.listChats(req.owner.id),
+        chats,
         docs: store.listDocsForOwner(req.owner.id),
         groups: store.listChatGroups(req.owner.id),
         activeId: chat.id,
         chatStatus: chat.status,
         csrf: req.csrf,
         storage: storageInfo(req.owner),
-        main: threadPane({
-          chat,
-          messages: messagesWithAttachments(req.owner.id, chat.id),
-          keys,
-          turn: chatTurn(chat, keys),
-          ownerName: req.owner.display_name,
-          baseUrl: baseUrlOf(req),
-          starterOptions: starterOptionsFor(req.owner, baseUrlOf(req), chat.mode, chat.id),
-          clientToken: generateToken(),
-          shareToken: share ? share.token : '',
-          shareNote: shareMessageText(req.owner),
-          csrf: req.csrf,
-          notice: pageNotice(req.query),
-          storage: storageInfo(req.owner),
-        }),
+        main: threadPaneFor(req, chat, { notice: pageNotice(req.query) }),
+        paneCache: buildPaneCache(req, chats),
       }),
     );
   });

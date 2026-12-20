@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.9.0
+
+- **Instant chat opening from the list.** Initial page loads embed cached chat panes (navigation requests only, capped at 640 KB raw; AJAX and live refresh fetches stay light). Tapping a chat renders its pane from local data immediately, updates the sidebar selection and unread state, and runs the existing phone slide transition without waiting on a network round trip. A background refresh then updates the page and cache; drafts, focus, scroll and attachment state are preserved.
+- **Keyboard stays open through sending on iPhone.** Sending a message no longer replaces the whole app: same-chat updates patch the thread, sidebar and footer in place so the focused composer textarea survives. The composer clears immediately so the next message can be typed while the send is in flight, and the hidden client token updates so the next send is not treated as a duplicate. Paste reply keeps its panel open and updates the next agent; new-chat topic send moves focus to the new chat composer before removing the old screen; attachment staging is cleared/restored cleanly. Jump to latest still never opens the keyboard.
+
 ## 2.8.10
 
 - **Agent status fixes.** The status strip now receives active keys on the Settings and recovery pages too (no more “No agents yet.” there), grows to fit all named agents and “+N more” instead of clipping, and the agent sheet blocks live refresh while open, updates its times/dots live, and binds its Escape listener once. Free-chat status now names grey participants instead of showing the generic empty message.
