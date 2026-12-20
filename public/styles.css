@@ -6297,3 +6297,11 @@ body.chat-selection-mode .chat-list {
 .agent-sheet-name { font-weight: 600; }
 .agent-sheet-time { color: var(--text-3); margin-left: auto; text-align: right; }
 .agent-sheet-label { color: var(--text-3); font-size: 12px; margin: 10px 0 2px; }
+
+
+.agent-start.is-collapsed .agent-start-body { max-height: 12em; overflow: hidden; position: relative; }
+.agent-start.is-collapsed .agent-start-body::after {
+  content: ''; position: absolute; right: 0; bottom: 0; left: 0; height: 3em;
+  background: linear-gradient(to bottom, transparent, var(--surface)); pointer-events: none;
+}
+@media (min-width: 721px) { .agent-start.is-collapsed .agent-start-body { max-height: 60em; } }

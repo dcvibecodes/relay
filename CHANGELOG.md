@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.8.8
+
+- Starter message card collapses behind See more, same as long message bubbles.
+
 ## 2.8.7
 
 - Send button no longer steals focus from the composer on tap, so the iOS keyboard stays open through sending.

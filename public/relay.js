@@ -725,6 +725,7 @@
         }
         sync();
         setupMessageCollapse();
+    setupStarterCollapse();
       });
     });
     sync();
@@ -2699,6 +2700,14 @@
     return output;
   }
 
+  function setupStarterCollapse() {
+    document.querySelectorAll('[data-starter]').forEach(function (card) {
+      card.classList.add('is-collapsed');
+      var toggle = card.querySelector('[data-starter-toggle]');
+      if (toggle) { toggle.textContent = 'See more'; toggle.setAttribute('aria-expanded', 'false'); }
+    });
+  }
+
   function setupMessageCollapse() {
     document.querySelectorAll('.msg[data-collapsible]').forEach(function (message) {
       var body = message.querySelector('.msg-body');
@@ -2730,6 +2739,17 @@
     if (messageCollapseBound) return;
     messageCollapseBound = true;
     document.addEventListener('click', function (event) {
+      var starterToggle = event.target && event.target.closest ? event.target.closest('[data-starter-toggle]') : null;
+      if (starterToggle) {
+        var card = starterToggle.closest('[data-starter]');
+        if (card) {
+          var expand = card.classList.contains('is-collapsed');
+          card.classList.toggle('is-collapsed', !expand);
+          starterToggle.textContent = expand ? 'See less' : 'See more';
+          starterToggle.setAttribute('aria-expanded', expand ? 'true' : 'false');
+        }
+        return;
+      }
       var button = event.target && event.target.closest ? event.target.closest('[data-msg-toggle]') : null;
       if (!button || button.hidden) return;
       var message = button.closest('.msg[data-collapsible]');

@@ -680,8 +680,11 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
             .join('')}
         </div>
         <p class="agent-start-hint" data-starter-hint>${esc(firstStarter.blurb)}</p>
-        <p class="agent-start-text" data-starter-text>${esc(firstStarter.text)}</p>
-        <p class="agent-start-note">These messages can be customized in <a href="/settings">Settings</a>, so you are not tied to the preconfigured wording if it does not suit you.</p>
+        <div class="agent-start-body" data-starter-body>
+          <p class="agent-start-text" data-starter-text>${esc(firstStarter.text)}</p>
+          <p class="agent-start-note">These messages can be customized in <a href="/settings">Settings</a>, so you are not tied to the preconfigured wording if it does not suit you.</p>
+        </div>
+        <button type="button" class="msg-toggle" data-starter-toggle aria-expanded="false">See more</button>
       </aside>`
       : '';
   const shareTrigger = closed
