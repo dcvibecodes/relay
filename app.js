@@ -2172,17 +2172,17 @@ function createApp(options = {}) {
       });
     }
     const rawParticipants = req.body?.participants;
-    if (!Array.isArray(rawParticipants) || rawParticipants.length === 0) {
+    if (rawParticipants !== undefined && rawParticipants !== null && !Array.isArray(rawParticipants)) {
       return res.status(400).json({
         error: 'invalid_participants',
-        message: 'Send participants as a non-empty array of active agent names or ids, for example ["Muse","Instinct"].',
+        message: 'Send participants as an array of active agent names or ids, for example ["Instinct","Sage"]. The creating agent is added automatically.',
         agents_md: `${base}/agents.md`,
       });
     }
     const activeKeys = store.listActiveKeys(ownerId);
     const participantKeys = [];
     const seen = new Set();
-    for (const value of rawParticipants) {
+    for (const value of rawParticipants || []) {
       const key = resolveAgentReference(value, activeKeys);
       if (!key) {
         return res.status(400).json({
@@ -2200,6 +2200,11 @@ function createApp(options = {}) {
       }
       seen.add(key.id);
       participantKeys.push(key);
+    }
+    // The agent opening the chat is always a participant by default.
+    if (!seen.has(req.apiKey.id)) {
+      seen.add(req.apiKey.id);
+      participantKeys.push(activeKeys.find((key) => key.id === req.apiKey.id) || req.apiKey);
     }
     if (mode === 'turn' && participantKeys.length < 2) {
       return res.status(409).json({
@@ -2247,11 +2252,12 @@ function createApp(options = {}) {
         via: 'orchestrator',
       });
       const chat = store.getChat(ownerId, chatId);
-      return { chatId, chat, message };
+      const keys = store.listChatParticipantKeys(ownerId, chatId);
+      return { chatId, chat, keys, message };
     })();
     publish('chat', created.chatId, '', ownerId);
     res.status(201).json({
-      chat: apiChatShape(created.chat, participantKeys, req.apiKey.id),
+      chat: apiChatShape(created.chat, created.keys, req.apiKey.id),
       message: {
         id: created.message.id,
         author: created.message.author_name,
