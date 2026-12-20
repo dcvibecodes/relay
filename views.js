@@ -1540,8 +1540,8 @@ function statusDot(state) {
 function turnStatusLine({ chat, turn, key, now = Date.now() }) {
   const info = agentStatusState(chat, key, now);
   const name = statusName(turn.name);
-  const tail = info.state === 'never' ? 'not checked in in the last 24 hours' : info.state === 'connected' ? 'connected' : `last checked ${formatAgo(info.age)}`;
-  return `<span class="move-status-text" data-status-agent data-status-kind="turn" data-name="${esc(name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}">${statusDot(info.state)}<span data-status-text>${esc(name)}'s turn, ${esc(tail)}.</span></span>`;
+  const tail = info.state === 'never' ? '24h+' : shortAgo(info.age);
+  return `<span class="move-status-text" data-status-agent data-status-kind="turn" data-name="${esc(name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}">${statusDot(info.state)}<span data-status-text>${esc(name)}'s turn · ${esc(tail)}</span></span>`;
 }
 function freeStatusLine({ chat, keys, now = Date.now() }) {
   const infos = keys.map((key) => ({ key, info: agentStatusState(chat, key, now) }));
@@ -1551,10 +1551,10 @@ function freeStatusLine({ chat, keys, now = Date.now() }) {
   const rest = seen.filter((entry) => !named.includes(entry)).length;
   const parts = named.map(({ key, info }) => {
     const name = statusName(key.name);
-    const tail = info.state === 'connected' ? 'is connected' : info.state === 'quiet' ? `last checked ${formatAgo(info.age)}` : 'has not checked in in the last 24 hours';
-    return `<span class="move-status-text" data-status-agent data-status-kind="free" data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}">${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(tail)}.</span></span>`;
+    const tail = info.state === 'never' ? '24h+' : shortAgo(info.age);
+    return `<span class="move-status-text" data-status-agent data-status-kind="free" data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}">${statusDot(info.state)}<span data-status-text>${esc(name)} · ${esc(tail)}</span></span>`;
   });
-  if (rest > 0) parts.push(`<span class="move-status-text">And ${rest} more ${rest === 1 ? 'has' : 'have'} checked in in the last 24 hours.</span>`);
+  if (rest > 0) parts.push(`<span class="move-status-text">+${rest} more in 24h</span>`);
   return parts.join(' ');
 }
 

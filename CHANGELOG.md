@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.8.2
+
+- Chat status line uses the strip format: dot, name and short time ("Instinct\'s turn · 12m", "Muse · now", grey "24h+"), collapsed count "+N more in 24h".
+
 ## 2.8.1
 
 - Agent strip says "No agents yet." when the account has no keys, instead of implying agents exist but have not checked in.

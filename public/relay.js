@@ -2599,18 +2599,10 @@
       var state;
       var text;
       var age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
-      if (age >= 86400000) {
-        state = 'never';
-        text = kind === 'turn' ? name + "'s turn, not checked in in the last 24 hours." : name + ' has not checked in in the last 24 hours.';
-      } else {
-        if (age < 60000) {
-          state = 'connected';
-          text = kind === 'turn' ? name + "'s turn, connected." : name + ' is connected.';
-        } else {
-          state = 'quiet';
-          text = kind === 'turn' ? name + "'s turn, last checked " + formatAgo(age) + '.' : name + ' last checked ' + formatAgo(age) + '.';
-        }
-      }
+      var minutes = Math.floor(age / 60000);
+      var ago = age >= 86400000 ? '24h+' : minutes < 1 ? 'now' : minutes < 60 ? minutes + 'm' : Math.floor(minutes / 60) + 'h';
+      state = age < 60000 ? 'connected' : age < 86400000 ? 'quiet' : 'never';
+      text = kind === 'turn' ? name + "'s turn · " + ago : name + ' · ' + ago;
       var textNode = line.querySelector('[data-status-text]');
       if (textNode && textNode.textContent !== text) textNode.textContent = text;
       var dot = line.querySelector('[data-status-dot]');
