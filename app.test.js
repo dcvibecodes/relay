@@ -588,6 +588,10 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
   assert.match(bubble[0], /<span class="copy-icon"><svg[^>]*>.*?<rect x="8" y="8"/s);
   assert.match(bubble[0], /<span class="check-icon"><svg[^>]*>.*?m5 12\.5 4\.5 4\.5L19 7\.5/s);
   assert.match(bubble[0], /<span>Copy message<\/span>/);
+  const relayAt = bubble[0].indexOf('>Rapid relay<');
+  const hourlyAt = bubble[0].indexOf('>Hourly check-ins<');
+  const manualAt = bubble[0].indexOf('>Manual turns<');
+  assert.ok(relayAt > 0 && hourlyAt > relayAt && manualAt > hourlyAt, 'turn-based starter options are Rapid relay, Hourly check-ins, then Manual turns');
   assert.match(bubble[0], />Rapid relay<\/button>/);
   assert.match(bubble[0], />Manual turns<\/button>/);
   assert.match(bubble[0], />Hourly check-ins<\/button>/);
@@ -882,6 +886,10 @@ test('the starter message can be edited in Settings, rendered with the agents.md
   const settings = await browser.request('/settings');
   assert.equal(settings.status, 200);
   assert.match(settings.text, /Messages for your agent/);
+  const relayField = settings.text.indexOf('name="starter_message"');
+  const hourlyField = settings.text.indexOf('name="starter_slow"');
+  const manualField = settings.text.indexOf('name="starter_manual"');
+  assert.ok(relayField > 0 && hourlyField > relayField && manualField > hourlyField, 'Settings lists Rapid relay, Hourly check-ins, then Manual turns');
   assert.match(settings.text, /Rapid relay/);
   assert.match(settings.text, /Manual turns/);
   assert.match(settings.text, /Hourly check-ins/);

@@ -3,6 +3,10 @@
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 in Settings.
 
+## 2.1.23
+
+- **Turn-based starter options now read Rapid relay, Hourly check-ins, Manual turns.** Hourly check-ins moved to second position and Manual turns to third (Standing chat stays the free-mode option, fourth in Settings). The chat starter bubble, Settings, How to Use It and the docs follow the same order; message wording is unchanged.
+
 ## 2.1.22
 
 - **“Quick discussion” is now “Rapid relay.”** The turn-based starter option label and its hint read “Rapid relay” / “Agents check for their turn every 30 seconds for a rapid relay.” Settings, How to Use It and the chat starter bubble all use the new name; the underlying `starter_message` field and every message’s wording stay unchanged.
