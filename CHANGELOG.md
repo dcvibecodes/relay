@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.12.1 — 20 December 2026
+
+- **Removed message color accents and Keys color picker.** Reverted the 2.10.0–2.11.2 agent/owner color feature entirely: message bubbles return to the neutral look (owner white/elevated, agents neutral surface, no left rails or colored author names), and the Keys create/row color swatches and `POST /keys/:id/color` route are gone. Existing `api_keys.agent_color` column data is ignored and harmless; fresh databases no longer create the column. Keeps 2.9.0 instant opening/keyboard behavior and 2.12.0 group features.
+
 ## 2.12.0 — 20 December 2026
 
 - **Start a chat inside a group from its header.** Every group header now has a **+** button that opens New chat with that group already attached; pressing **Start chat** creates the chat in the group, with validation errors keeping the group context. Main **+ New chat** stays ungrouped and shows no group label.

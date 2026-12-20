@@ -21,7 +21,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, nextKeyIdAfterRemoval, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, chatSettingsPane, keysPane, threadPane, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, AGENT_COLOR_KEYS, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, chatSettingsPane, keysPane, threadPane, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
 const { esc } = require('./render');
 const {
   MAX_UPLOAD_BYTES,
@@ -1947,7 +1947,6 @@ function createApp(options = {}) {
       key_deleted: 'Revoked key deleted permanently.',
       orchestrator_on: 'Orchestrator access enabled.',
       orchestrator_off: 'Orchestrator access disabled.',
-      color_saved: 'Message color saved.',
     };
     const keyError =
       req.query.error === 'key_active'
@@ -1956,9 +1955,7 @@ function createApp(options = {}) {
           ? 'This key still holds the move in an open chat. Hand the move over there first, then delete it.'
           : req.query.error === 'key_missing'
             ? 'That key does not exist.'
-            : req.query.error === 'bad_color'
-              ? 'Choose one of the available message colors.'
-              : '';
+            : '';
     res.send(
       appPage({
         returnTo: req.originalUrl,
@@ -1988,8 +1985,6 @@ function createApp(options = {}) {
   app.post('/keys', requireOwner, checkCsrf, (req, res) => {
     const name = String(req.body.name || '').trim().replace(/\s+/g, ' ');
     const canCreateChats = req.body && (req.body.can_create_chats === '1' || req.body.can_create_chats === 'on');
-    const requestedColor = String((req.body && req.body.agent_color) || '').trim();
-    const agentColor = AGENT_COLOR_KEYS.has(requestedColor) ? requestedColor : null;
     if (!name || name.length > AGENT_NAME_MAX) {
       return res.send(
         appPage({
@@ -2012,7 +2007,7 @@ function createApp(options = {}) {
     const id = store.tx(() => {
       const clash = store.listActiveKeys(req.owner.id).some((key) => key.name.trim().toLowerCase() === name.toLowerCase());
       if (clash) return null;
-      return store.createKey({ ownerId: req.owner.id, name, hash: generated.hash, prefix: generated.prefix, canCreateChats, agentColor });
+      return store.createKey({ ownerId: req.owner.id, name, hash: generated.hash, prefix: generated.prefix, canCreateChats });
     })();
     if (!id) {
       return res.send(
@@ -2074,19 +2069,6 @@ function createApp(options = {}) {
       publish('keys', null, originOf(req), req.owner.id);
     }
     res.redirect(`/keys?notice=${enabled ? 'orchestrator_on' : 'orchestrator_off'}`);
-  });
-
-  app.post('/keys/:id/color', requireOwner, checkCsrf, (req, res) => {
-    const keyId = Number(req.params.id);
-    const key = store.getKey(req.owner.id, keyId);
-    if (!key) return res.redirect('/keys?error=key_missing');
-    if (key.revoked_at) return res.redirect('/keys?error=key_active');
-    const color = String((req.body && req.body.agent_color) || '').trim();
-    if (!AGENT_COLOR_KEYS.has(color)) return res.redirect('/keys?error=bad_color');
-    if (store.setKeyAgentColor(req.owner.id, keyId, color)) {
-      publish('keys', null, originOf(req), req.owner.id);
-    }
-    res.redirect('/keys?notice=color_saved');
   });
 
   app.post('/keys/:id/revoke', requireOwner, checkCsrf, (req, res) => {

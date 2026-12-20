@@ -6,11 +6,8 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.12.1** — Removed the message color accents and Keys color picker; chats return to the neutral look from 2.9.0 while keeping instant opening, keyboard-preserving send, and group features.
 - **2.12.0** — Each group header gets a **+** button that opens New chat already in that group; orchestrator API keys can create chats in a group by name or id, list groups with `GET /api/groups`, and see each chat's group in API responses.
-- **2.11.2** — Agent color palette refreshed with clearly contrasting muted hues: Denim blue, Deep teal, Fern green, Olive, Golden ochre, Terracotta, Berry rose, Plum, Indigo violet, Slate graphite.
-- **2.11.1** — Your own messages get the permanent black accent (white in dark mode); all AI agents use the rotating muted palette colors, including agents with Orchestrator access.
-- **2.11.0** — Muted agent message colors chosen in Keys; the redundant Save color button hides when swatch auto-save is active.
-- **2.10.0** — Agent replies get muted message colors chosen in Keys: a slim left rail and matching author name, with your own messages staying neutral.
 - **2.9.0** — Chats open instantly from local data before a background refresh, and sending keeps the iPhone keyboard open for messages, paste replies and new-chat topics.
 - **2.8.10** — Agent status strip shows keys on Settings/recovery, grows instead of clipping, and the agent sheet guards live refresh; starter card hides See more when it fits and stays readable without JavaScript; title ownership is documented and exposed in the API.
 - **2.8.9** — Starter card collapsed by default.

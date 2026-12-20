@@ -44,7 +44,6 @@ CREATE TABLE IF NOT EXISTS api_keys (
   key_hash     TEXT NOT NULL UNIQUE,
   key_prefix   TEXT NOT NULL,
   can_create_chats INTEGER NOT NULL DEFAULT 0,
-  agent_color  TEXT,
   created_at   TEXT NOT NULL,
   last_used_at TEXT,
   last_seen_at TEXT,
@@ -274,9 +273,6 @@ function migrateColumns(db) {
   }
   if (!keyColumns.has('can_create_chats')) {
     db.exec('ALTER TABLE api_keys ADD COLUMN can_create_chats INTEGER NOT NULL DEFAULT 0');
-  }
-  if (!keyColumns.has('agent_color')) {
-    db.exec('ALTER TABLE api_keys ADD COLUMN agent_color TEXT');
   }
   db.exec('UPDATE api_keys SET last_seen_at = last_used_at WHERE last_seen_at IS NULL AND last_used_at IS NOT NULL');
 

@@ -395,48 +395,11 @@ svg {
   flex: none;
 }
 
-/* ---------- agent message colors (muted palette, shared with Keys) ---------- */
-
-.agent-color-blue { --agent-color: #3f6fa8; }
-.agent-color-teal { --agent-color: #2f8f8a; }
-.agent-color-sage { --agent-color: #4f8f5f; }
-.agent-color-olive { --agent-color: #7f943f; }
-.agent-color-ochre { --agent-color: #b58a2e; }
-.agent-color-clay { --agent-color: #c26a3d; }
-.agent-color-rose { --agent-color: #b34f8f; }
-.agent-color-plum { --agent-color: #8250a8; }
-.agent-color-violet { --agent-color: #5b5fb0; }
-.agent-color-graphite { --agent-color: #5c6470; }
-.agent-color-owner { --agent-color: #111111; }
-:root[data-theme="dark"] .agent-color-owner { --agent-color: #f5f5f5; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .agent-color-owner { --agent-color: #f5f5f5; }
-}
-
 .msg {
   background: var(--surface);
   border-radius: var(--radius);
   padding: 16px 20px;
   margin-bottom: 10px;
-}
-
-.msg.agent-colored {
-  position: relative;
-}
-
-.msg.agent-colored::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 14px;
-  bottom: 14px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--agent-color);
-}
-
-.msg.agent-colored .msg-author {
-  color: color-mix(in srgb, var(--agent-color) 72%, var(--text));
 }
 
 .msg.is-mine {
@@ -962,99 +925,6 @@ svg {
   height: 40px;
 }
 
-.key-color-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 1 1 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.key-color-field legend {
-  padding: 0;
-  margin-bottom: 6px;
-  font-size: 13px;
-  color: var(--text-3);
-}
-
-.key-color-field .field-hint {
-  font-size: 12px;
-  color: var(--text-3);
-}
-
-.key-color-form {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.key-color-picker {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-
-.key-color-save {
-  height: 30px;
-  padding: 0 12px;
-  font-size: 12px;
-}
-
-.agent-swatch {
-  position: relative;
-  display: inline-flex;
-  width: 22px;
-  height: 22px;
-  cursor: pointer;
-}
-
-.agent-swatch input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.agent-swatch-dot {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--agent-color);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
-  transition: transform 0.12s ease;
-}
-
-.agent-swatch:hover .agent-swatch-dot {
-  transform: scale(1.08);
-}
-
-.agent-swatch input:checked + .agent-swatch-dot {
-  outline: 2px solid var(--text);
-  outline-offset: 2px;
-}
-
-.agent-swatch input:focus-visible + .agent-swatch-dot {
-  outline: 2px solid var(--text-3);
-  outline-offset: 2px;
-}
-
-.key-color-bar {
-  display: inline-block;
-  flex: none;
-  width: 3px;
-  height: 16px;
-  border-radius: 999px;
-  background: var(--agent-color);
-  align-self: center;
-}
-
 .key-orchestrator-choice {
   display: flex;
   align-items: center;
@@ -1152,10 +1022,6 @@ svg {
 
 .key-actions form {
   margin: 0;
-}
-
-.key-actions .key-color-form {
-  flex: 1 1 100%;
 }
 
 .field {
@@ -1256,7 +1122,7 @@ svg {
 
 .key-main {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
   min-width: 160px;
 }
