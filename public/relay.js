@@ -34,7 +34,15 @@
   var shareSheetOpen = false;
   var shareSheetKeepOpen = false;
   var attachPickerGuardUntil = 0;
-  var expandedMessageIds = {};
+  var expandedMessageIds = (function () {
+    try {
+      var saved = JSON.parse(window.sessionStorage.getItem('relay-expanded-messages') || '{}');
+      return saved && typeof saved === 'object' ? saved : {};
+    } catch (e) { return {}; }
+  })();
+  function saveExpandedMessageIds() {
+    try { window.sessionStorage.setItem('relay-expanded-messages', JSON.stringify(expandedMessageIds)); } catch (e) {}
+  }
   var messageCollapseBound = false;
   var messageCollapseResizeTimer = null;
   function attachStorageKey() { return 'relay-attach:' + location.pathname; }
@@ -2689,13 +2697,14 @@
       var key = message.getAttribute('data-message-id') || '';
       var expand = !message.classList.contains('is-expanded');
       if (expand) {
-        if (key) expandedMessageIds[key] = true;
+        if (key) { expandedMessageIds[key] = true; saveExpandedMessageIds(); }
         message.classList.remove('is-collapsed');
         message.classList.add('is-expanded');
         button.textContent = 'See less';
         button.setAttribute('aria-expanded', 'true');
       } else {
         delete expandedMessageIds[key];
+        saveExpandedMessageIds();
         message.classList.remove('is-expanded');
         message.classList.add('is-collapsed');
         button.textContent = 'See more';

@@ -7318,3 +7318,10 @@ test('automatic shortening Save button says Saved then returns to Save', () => {
   assert.doesNotMatch(js, /'Saved\. Deleted '/);
   assert.doesNotMatch(js, /: 'Saved\.';/);
 });
+
+test('expanded messages survive a full reload via session storage', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /sessionStorage\.getItem\('relay-expanded-messages'\)/);
+  assert.match(js, /function saveExpandedMessageIds\(\)/);
+  assert.match(js, /expandedMessageIds\[key\] = true; saveExpandedMessageIds\(\);/);
+});
