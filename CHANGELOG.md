@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.8.5
+
+- Restored 2.8.1 status behaviour exactly: full sentences flowing inline in the chat window, short format only on the strip, original strip spacing.
+
 ## 2.8.4
 
 - Chat status line back to full sentences; the short format read as disorganised. Strip keeps the short format.
