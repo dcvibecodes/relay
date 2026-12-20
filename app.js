@@ -21,7 +21,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, nextKeyIdAfterRemoval, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, chatSettingsPane, keysPane, threadPane, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, chatSettingsPane, keysPane, threadPane, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
 const { esc } = require('./render');
 const {
   MAX_UPLOAD_BYTES,
@@ -342,6 +342,7 @@ function createApp(options = {}) {
       updated_at: chat.updated_at,
       mode: chat.mode === 'free' ? 'free' : 'turn',
       pinned: Boolean(chat.pinned),
+      title_owner_set: Boolean(chat.title_owner_set),
       participants: keys.map((key) => ({ id: key.id, name: key.name })),
       current_turn: !free && turn ? { key_id: turn.key_id, name: turn.name } : null,
       holder_revoked: !free && Boolean(turn && turn.holder_revoked),
@@ -1909,13 +1910,13 @@ function createApp(options = {}) {
   app.post('/keys', requireOwner, checkCsrf, (req, res) => {
     const name = String(req.body.name || '').trim().replace(/\s+/g, ' ');
     const canCreateChats = req.body && (req.body.can_create_chats === '1' || req.body.can_create_chats === 'on');
-    if (!name || name.length > 16) {
+    if (!name || name.length > AGENT_NAME_MAX) {
       return res.send(
         appPage({
           returnTo: req.originalUrl,
           baseUrl: baseUrlOf(req),
           owner: req.owner,
-        agentKeys: store.listActiveKeys(req.owner.id),
+          agentKeys: store.listActiveKeys(req.owner.id),
           chats: store.listChats(req.owner.id),
           docs: store.listDocsForOwner(req.owner.id),
           groups: store.listChatGroups(req.owner.id),
@@ -1923,7 +1924,7 @@ function createApp(options = {}) {
           view: 'thread',
           csrf: req.csrf,
           storage: storageInfo(req.owner),
-          main: keysPane({ keys: store.listKeys(req.owner.id), csrf: req.csrf, error: name ? 'A display name can be at most 16 characters.' : 'A key needs a display name.', baseUrl: baseUrlOf(req), storage: storageInfo(req.owner) }),
+          main: keysPane({ keys: store.listKeys(req.owner.id), csrf: req.csrf, error: name ? `A display name can be at most ${AGENT_NAME_MAX} characters.` : 'A key needs a display name.', baseUrl: baseUrlOf(req), storage: storageInfo(req.owner) }),
         }),
       );
     }
@@ -1939,7 +1940,7 @@ function createApp(options = {}) {
           returnTo: req.originalUrl,
           baseUrl: baseUrlOf(req),
           owner: req.owner,
-        agentKeys: store.listActiveKeys(req.owner.id),
+          agentKeys: store.listActiveKeys(req.owner.id),
           chats: store.listChats(req.owner.id),
           docs: store.listDocsForOwner(req.owner.id),
           groups: store.listChatGroups(req.owner.id),
@@ -2026,6 +2027,7 @@ function createApp(options = {}) {
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner,
+        agentKeys: store.listActiveKeys(req.owner.id),
         chats: store.listChats(req.owner.id),
         docs: store.listDocsForOwner(req.owner.id),
         groups: store.listChatGroups(req.owner.id),
@@ -2169,6 +2171,7 @@ function createApp(options = {}) {
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner,
+        agentKeys: store.listActiveKeys(owner.id),
         chats: store.listChats(owner.id),
         docs: store.listDocsForOwner(owner.id),
         groups: store.listChatGroups(owner.id),

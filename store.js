@@ -10,7 +10,7 @@ const { nowIso } = require('./auth');
  */
 function createStore(db) {
   const chatSelect = `
-    SELECT c.id, c.owner_id, c.title, c.status, c.current_turn_key_id, c.mode, c.pinned, c.group_id, c.message_retention_days, c.updated_at,
+    SELECT c.id, c.owner_id, c.title, c.status, c.current_turn_key_id, c.mode, c.pinned, c.title_owner_set, c.group_id, c.message_retention_days, c.updated_at,
            CASE WHEN m.author_kind = 'owner'
              THEN (SELECT display_name FROM owner WHERE owner.id = c.owner_id)
              ELSE m.author_name

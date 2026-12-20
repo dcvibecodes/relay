@@ -2308,6 +2308,8 @@ test('the first agent reply names the chat; the owner can rename; later agents c
   });
   assert.equal(apiRenamed.status, 403);
   assert.equal((await apiRenamed.json()).error, 'title_owner_set');
+  const lockedDetail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(lockedDetail.chat.title_owner_set, true);
 
   // Second agent reply does not need or change the title.
   const second = await fetch(`${base}/api/chats/${chatId}/messages`, {
@@ -4593,7 +4595,8 @@ test('free mode accepts posts from any participant in any order, including twice
   });
   const chatId = Number(created.location.split('/').pop());
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /No agents have checked in in the last 24 hours\.|is connected\.|last checked/);
+  assert.match(thread.text, /Muse has not checked in in the last 24 hours\./);
+  assert.match(thread.text, /Instinct has not checked in in the last 24 hours\./);
   assert.doesNotMatch(thread.text, /class="menu handover"/, 'no hand-over control in free mode');
 
   const post = (key, body, extra = {}) =>
@@ -5296,6 +5299,8 @@ test('the agent briefing explains participants, free mode, pinning and the coord
   assert.match(briefing.text, /POST https?:\/\/[^\s]+\/api\/chats - open a new chat/);
   assert.match(briefing.text, /not_orchestrator/);
   assert.match(briefing.text, /via: "orchestrator"/);
+  assert.match(briefing.text, /\| 403 \| `title_owner_set` \|/);
+  assert.match(briefing.text, /`GET \/api\/chats\/:id` reports `title_owner_set: true`/);
   assert.match(briefing.text, /A `via: "orchestrator"` message is not counted as the first agent reply and does not name the chat/);
   assert.match(briefing.text, /deleted: true/);
   assert.match(briefing.text, /deleted_by/);
@@ -7337,11 +7342,61 @@ test('agent status row, actions row and 16 character name cap', () => {
   assert.match(views, /class="move-actions"/);
   assert.match(views, /No agents have checked in in the last 24 hours\./);
   assert.match(views, /more \$\{rest === 1 \? 'has' : 'have'\} checked in in the last 24 hours/);
-  assert.match(views, /maxlength="16"/);
-  assert.match(views, /Up to 16 characters, so agent status lines stay readable\./);
-  assert.match(app, /name\.length > 16/);
+  assert.match(views, /const AGENT_NAME_MAX = 16;/);
+  assert.match(views, /maxlength="\$\{AGENT_NAME_MAX\}"/);
+  assert.match(views, /Up to \$\{AGENT_NAME_MAX\} characters, so agent status lines stay readable\./);
+  assert.match(app, /name\.length > AGENT_NAME_MAX/);
+  assert.match(app, /title_owner_set: Boolean\(chat\.title_owner_set\)/);
   assert.match(css, /\.status-dot\.is-connected/);
   assert.match(css, /\.status-dot\.is-quiet/);
   assert.match(css, /\.composer-closed \.move-line \{ flex-direction: row/);
 });
 
+
+
+test('agent status strip shows active keys on Settings and recovery pages and the sheet guards live refresh', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  await makeKey(browser, csrf, 'Muse');
+  db.prepare('UPDATE api_keys SET last_seen_at = ?').run(new Date().toISOString());
+  const settings = await browser.request('/settings');
+  const strip = /<button type="button" class="agent-strip"[\s\S]*?<\/button>/.exec(settings.text)[0];
+  assert.match(strip, /Muse/);
+  assert.doesNotMatch(strip, /No agents yet\./);
+  const recovery = await browser.request('/settings/recovery', {
+    method: 'POST',
+    form: { csrf, current_password: 'correct-horse-battery' },
+  });
+  assert.equal(recovery.status, 200);
+  const recoveryStrip = /<button type="button" class="agent-strip"[\s\S]*?<\/button>/.exec(recovery.text)[0];
+  assert.match(recoveryStrip, /Muse/);
+  assert.doesNotMatch(recoveryStrip, /No agents yet\./);
+  const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.equal((appJs.match(/appPage\(\{/g) || []).length, (appJs.match(/agentKeys:/g) || []).length, 'every appPage call passes agentKeys');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /if \(document\.querySelector\('\[data-agent-sheet\]:not\(\[hidden\]\)'\)\) return false;/);
+  assert.match(js, /var agentStripBound = false;/);
+  assert.match(js, /if \(agentStripBound\) return;/);
+  assert.match(js, /document\.querySelectorAll\('\[data-sheet-agent\]'\)/);
+  assert.match(js, /data-sheet-time/);
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(views, /class="agent-sheet-row" data-sheet-agent data-name=/);
+  assert.match(views, /data-sheet-time/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.agent-strip\s*\{[^}]*min-height:\s*52px;/s);
+  assert.doesNotMatch(css, /\.agent-strip\s*\{[^}]*max-height:/s, 'strip grows instead of clipping extra agents');
+  assert.doesNotMatch(css, /\.agent-strip\s*\{[^}]*overflow:\s*hidden;/s);
+});
+
+test('starter card collapse is overflow-aware and works without JavaScript', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function setupStarterCollapse\(\)[\s\S]*?var overflows = body\.scrollHeight > body\.clientHeight \+ 1;/);
+  assert.match(js, /toggle\.hidden = true;/);
+  assert.match(js, /setupMessageCollapse\(\);\s*setupStarterCollapse\(\);/);
+  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+  assert.match(render, /<noscript><link rel="stylesheet" href="\/starter-noscript\.css\?v=\$\{v\}"><\/noscript>/);
+  const noscript = fs.readFileSync(path.join(__dirname, 'public', 'starter-noscript.css'), 'utf8');
+  assert.match(noscript, /\.agent-start\.is-collapsed \.agent-start-body\s*\{[^}]*max-height:\s*none;[^}]*overflow:\s*visible;/s);
+  assert.match(noscript, /\.agent-start\.is-collapsed \.agent-start-body::after\s*\{\s*display:\s*none;\s*\}/s);
+  assert.match(noscript, /\[data-starter-toggle\]\s*\{\s*display:\s*none;\s*\}/s);
+});

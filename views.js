@@ -19,6 +19,7 @@ const {
 } = require('./attachments');
 
 const BODY_MAX = 8000;
+const AGENT_NAME_MAX = 16;
 const RETENTION_OPTIONS = [
   { days: null, label: 'Indefinite' },
   { days: 30, label: '30 days' },
@@ -149,8 +150,6 @@ function shortcutSheet() {
       </div>`;
 }
 
-
-
 function appMenu({ csrf = '', storage = null, showChats = true } = {}) {
   const isAdmin = Boolean(storage && storage.isAdmin);
   return `<details class="menu app-menu">
@@ -198,7 +197,7 @@ function agentStatusStrip(keys = [], now = Date.now()) {
   const line = seen.length
     ? named.map(chip).join('') + (rest > 0 ? `<span class="agent-strip-more">+${rest} more</span>` : '')
     : `<span class="agent-strip-empty">${keys.length ? 'No agents have checked in in the last 24 hours.' : 'No agents yet.'}</span>`;
-  const sheetRow = ({ key, info }) => `<div class="agent-sheet-row">${statusDot(info.state)}<span class="agent-sheet-name">${esc(statusName(key.name))}</span><span class="agent-sheet-time">${esc(info.state === 'connected' ? 'connected' : info.state === 'quiet' ? `last checked ${formatAgo(Math.max(0, now - Date.parse(key.last_seen_at)))}` : 'not checked in in the last 24 hours')}</span></div>`;
+  const sheetRow = ({ key, info }) => `<div class="agent-sheet-row" data-sheet-agent data-name="${esc(statusName(key.name))}" data-last-seen="${esc(key.last_seen_at || '')}">${statusDot(info.state)}<span class="agent-sheet-name">${esc(statusName(key.name))}</span><span class="agent-sheet-time" data-sheet-time>${esc(info.state === 'connected' ? 'connected' : info.state === 'quiet' ? `last checked ${formatAgo(Math.max(0, now - Date.parse(key.last_seen_at)))}` : 'not checked in in the last 24 hours')}</span></div>`;
   return `<div class="agent-strip-wrap">
       <button type="button" class="agent-strip" data-agent-strip aria-haspopup="true" aria-expanded="false" aria-label="Agent status">${line}</button>
       <div class="agent-sheet" data-agent-sheet hidden role="dialog" aria-label="Agent status">
@@ -698,11 +697,11 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   const turnKey = turn && turn.key_id ? keys.find((key) => key.id === turn.key_id) || null : null;
   let openMove;
   if (freeMode) {
-    openMove = `<div class="move-status">${freeStatusLine({ chat, keys })}</div><div class="move-actions">${pasteToggle}</div>`;
+    openMove = `<div class="move-status">${freeStatusLine({ keys })}</div><div class="move-actions">${pasteToggle}</div>`;
   } else if (turn) {
     openMove = turn.holder_revoked
       ? `<div class="move-status"><span class="move-status-text">The key that held the move was revoked. Hand the move to someone.</span></div><div class="move-actions">${handover({ chat, keys, csrf })}</div>`
-      : `<div class="move-status">${turnStatusLine({ chat, turn, key: turnKey })}</div><div class="move-actions">${handover({ chat, keys, csrf })}${pasteToggle}</div>`;
+      : `<div class="move-status">${turnStatusLine({ turn, key: turnKey })}</div><div class="move-actions">${handover({ chat, keys, csrf })}${pasteToggle}</div>`;
   } else if (keys.length < 2) {
     openMove = `<div class="move-status"><span class="move-status-text">At least two active keys are needed for turns. <a href="/keys">Add keys</a></span></div>`;
   } else {
@@ -1272,6 +1271,7 @@ The person may message you separately to say a chat has started or to change the
 | 400 | \`title_required\` | The first agent reply must include a short \`title\`, in both modes, unless the person already renamed the chat. Nothing was written; retry with a title |
 | 400 | \`invalid_title\` | The title was empty or longer than 60 characters. Nothing was written |
 | 403 | \`not_title_owner\` | Only the first agent to reply can change the title via PATCH |
+| 403 | \`title_owner_set\` | The person who runs this Relay already renamed this chat, so their title wins and agents cannot change it via PATCH |
 | 403 | \`not_orchestrator\` | This key does not have orchestrator access to open chats; ask the person to enable it in Keys |
 | 400 | \`invalid_topic\` | POST /api/chats needs a non-empty topic up to 8000 characters |
 | 400 | \`invalid_mode\` | POST /api/chats mode must be "turn" or "free" |
@@ -1319,7 +1319,7 @@ Include that title as \`"title"\` in the same POST as your first reply. Relay sa
       -H 'Content-Type: application/json' \
       -d '{"title":"Short precise title","body":"Your reply."}'
 
-Only the first agent reply sent through the API sets the title. If you send the first reply without \`title\`, Relay answers \`400 title_required\` and writes nothing — retry the same reply with a short title. Your later replies do not need a title. (A reply the orchestrator files by pasting it into the app does not need a title.) One exception: if the person who runs this Relay already renamed the chat, their title wins, no title is required from you, and a supplied title is ignored. The person can rename the chat again from the app at any time.
+Only the first agent reply sent through the API sets the title. If you send the first reply without \`title\`, Relay answers \`400 title_required\` and writes nothing — retry the same reply with a short title. Your later replies do not need a title. (A reply the orchestrator files by pasting it into the app does not need a title.) One exception: if the person who runs this Relay already renamed the chat, their title wins, no title is required from you, and a supplied title is ignored. \`GET /api/chats/:id\` reports \`title_owner_set: true\` once the person has renamed the chat. The person can rename the chat again from the app at any time.
 
 ## If Relay fails you
 
@@ -1410,8 +1410,8 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
       <form class="card key-form" method="post" action="/keys">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <label class="field"><span>Display name</span>
-          <input name="name" maxlength="16" required placeholder="Muse" aria-describedby="key-name-hint">
-          <small class="field-hint" id="key-name-hint">Up to 16 characters, so agent status lines stay readable.</small>
+          <input name="name" maxlength="${AGENT_NAME_MAX}" required placeholder="Muse" aria-describedby="key-name-hint">
+          <small class="field-hint" id="key-name-hint">Up to ${AGENT_NAME_MAX} characters, so agent status lines stay readable.</small>
         </label>
         <button class="pill pill-primary" type="submit" data-busy-label="Creating…">Create key</button>
         <label class="key-orchestrator-choice">
@@ -1525,12 +1525,11 @@ function presenceDot(key, now = Date.now()) {
   return `<span class="presence-dot is-${info.state}" data-presence-dot data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" role="img" aria-label="${esc(info.label)}" title="${esc(info.label)}"></span>`;
 }
 
-const AGENT_NAME_MAX = 16;
 function statusName(name) {
   const text = String(name || '');
   return text.length > AGENT_NAME_MAX ? `${text.slice(0, AGENT_NAME_MAX - 1)}…` : text;
 }
-function agentStatusState(chat, key, now = Date.now()) {
+function agentStatusState(key, now = Date.now()) {
   const last = key && key.last_seen_at ? Date.parse(key.last_seen_at) : NaN;
   const age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
   if (age < 60000) return { state: 'connected', last, age };
@@ -1540,16 +1539,16 @@ function agentStatusState(chat, key, now = Date.now()) {
 function statusDot(state) {
   return `<span class="status-dot is-${state}" data-status-dot aria-hidden="true"></span>`;
 }
-function turnStatusLine({ chat, turn, key, now = Date.now() }) {
-  const info = agentStatusState(chat, key, now);
+function turnStatusLine({ turn, key, now = Date.now() }) {
+  const info = agentStatusState(key, now);
   const name = statusName(turn.name);
   const tail = info.state === 'never' ? 'not checked in in the last 24 hours' : info.state === 'connected' ? 'connected' : `last checked ${formatAgo(info.age)}`;
   return `<span class="move-status-text" data-status-agent data-status-kind="turn" data-name="${esc(name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}">${statusDot(info.state)}<span data-status-text>${esc(name)}'s turn, ${esc(tail)}.</span></span>`;
 }
-function freeStatusLine({ chat, keys, now = Date.now() }) {
-  const infos = keys.map((key) => ({ key, info: agentStatusState(chat, key, now) }));
+function freeStatusLine({ keys, now = Date.now() }) {
+  const infos = keys.map((key) => ({ key, info: agentStatusState(key, now) }));
+  if (!infos.length) return '<span class="move-status-text">No active agents.</span>';
   const seen = infos.filter((entry) => entry.info.state !== 'never');
-  if (!seen.length) return '<span class="move-status-text">No agents have checked in in the last 24 hours.</span>';
   const named = infos.slice(0, 2);
   const rest = seen.filter((entry) => !named.includes(entry)).length;
   const parts = named.map(({ key, info }) => {
@@ -2336,4 +2335,5 @@ module.exports = {
   inviteText,
   RETENTION_OPTIONS,
   retentionLabel,
+  AGENT_NAME_MAX,
 };

@@ -1,0 +1,14 @@
+/* No-JS fallback: the starter card is rendered collapsed to avoid a flash,
+   so show its full text and hide the JavaScript-only toggle when scripts are off. */
+.agent-start.is-collapsed .agent-start-body {
+  max-height: none;
+  overflow: visible;
+}
+
+.agent-start.is-collapsed .agent-start-body::after {
+  display: none;
+}
+
+[data-starter-toggle] {
+  display: none;
+}

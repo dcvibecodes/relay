@@ -45,6 +45,7 @@
   }
   var messageCollapseBound = false;
   var messageCollapseResizeTimer = null;
+  var agentStripBound = false;
   function attachStorageKey() { return 'relay-attach:' + location.pathname; }
   function saveStagedAttachment(data) {
     try { window.sessionStorage.setItem(attachStorageKey(), JSON.stringify(data)); } catch (e) {}
@@ -2628,10 +2629,20 @@
       var dot = chip.querySelector('[data-status-dot]');
       if (dot) dot.className = 'status-dot is-' + state;
     });
+    document.querySelectorAll('[data-sheet-agent]').forEach(function (row) {
+      var lastText = row.getAttribute('data-last-seen') || '';
+      var last = lastText ? Date.parse(lastText) : NaN;
+      var age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
+      var state = age < 60000 ? 'connected' : age < 86400000 ? 'quiet' : 'never';
+      var text = state === 'connected' ? 'connected' : state === 'quiet' ? 'last checked ' + formatAgo(age) : 'not checked in in the last 24 hours';
+      var timeNode = row.querySelector('[data-sheet-time]');
+      if (timeNode && timeNode.textContent !== text) timeNode.textContent = text;
+      var rowDot = row.querySelector('[data-status-dot]');
+      if (rowDot) rowDot.className = 'status-dot is-' + state;
+    });
     document.querySelectorAll('[data-presence-dot]').forEach(function (dot) {
       var lastText = dot.getAttribute('data-last-seen') || '';
       var last = lastText ? Date.parse(lastText) : NaN;
-      var label;
       var age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
       var label = age < 60000 ? 'Connected' : age < 86400000 ? 'Last check ' + formatAgo(age) : 'Not checked in in the last 24 hours';
       var state = age < 60000 ? 'connected' : age < 86400000 ? 'quiet' : 'never';
@@ -2650,18 +2661,36 @@
     });
   }
 
+  function closeAgentSheet(strip, sheet) {
+    if (!sheet || sheet.hidden) return;
+    sheet.hidden = true;
+    if (strip) strip.setAttribute('aria-expanded', 'false');
+    resumePendingLiveRefresh();
+  }
+
   function setupAgentStrip() {
     var strip = document.querySelector('[data-agent-strip]');
     var sheet = document.querySelector('[data-agent-sheet]');
     if (!strip || !sheet) return;
-    var close = function () { sheet.hidden = true; strip.setAttribute('aria-expanded', 'false'); };
+    var close = function () { closeAgentSheet(strip, sheet); };
     strip.addEventListener('click', function () {
-      sheet.hidden = !sheet.hidden;
-      strip.setAttribute('aria-expanded', sheet.hidden ? 'false' : 'true');
+      var opening = sheet.hidden;
+      sheet.hidden = !opening;
+      strip.setAttribute('aria-expanded', opening ? 'true' : 'false');
+      if (!opening) resumePendingLiveRefresh();
     });
     var closeBtn = sheet.querySelector('[data-agent-sheet-close]');
     if (closeBtn) closeBtn.addEventListener('click', close);
-    document.addEventListener('keydown', function (event) { if (event.key === 'Escape') close(); });
+    if (agentStripBound) return;
+    agentStripBound = true;
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape') return;
+      var currentStrip = document.querySelector('[data-agent-strip]');
+      var currentSheet = document.querySelector('[data-agent-sheet]');
+      if (!currentStrip || !currentSheet || currentSheet.hidden) return;
+      event.preventDefault();
+      closeAgentSheet(currentStrip, currentSheet);
+    });
   }
 
   function jumpLatestReduceMotion() {
@@ -2701,9 +2730,28 @@
 
   function setupStarterCollapse() {
     document.querySelectorAll('[data-starter]').forEach(function (card) {
-      card.classList.add('is-collapsed');
+      var body = card.querySelector('[data-starter-body]');
       var toggle = card.querySelector('[data-starter-toggle]');
-      if (toggle) { toggle.textContent = 'See more'; toggle.setAttribute('aria-expanded', 'false'); }
+      if (!body || !toggle) return;
+      var wasCollapsed = card.classList.contains('is-collapsed');
+      card.classList.add('is-collapsed');
+      var overflows = body.scrollHeight > body.clientHeight + 1;
+      if (!overflows) {
+        card.classList.remove('is-collapsed');
+        toggle.hidden = true;
+        toggle.textContent = 'See more';
+        toggle.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      toggle.hidden = false;
+      if (wasCollapsed) {
+        toggle.textContent = 'See more';
+        toggle.setAttribute('aria-expanded', 'false');
+      } else {
+        card.classList.remove('is-collapsed');
+        toggle.textContent = 'See less';
+        toggle.setAttribute('aria-expanded', 'true');
+      }
     });
   }
 
@@ -2776,6 +2824,7 @@
       messageCollapseResizeTimer = window.setTimeout(function () {
         messageCollapseResizeTimer = null;
         setupMessageCollapse();
+        setupStarterCollapse();
       }, 120);
     });
   }
@@ -3530,6 +3579,7 @@
     if (shareSheetOpen || document.body.classList.contains('share-sheet-open')) return false;
     if (document.querySelector('.chat-row-shell.is-renaming, .chat-group.is-renaming, .chat-rename-form:not([hidden]), .chat-group-rename-form:not([hidden])')) return false;
     if (document.querySelector('[data-delete-confirm]:not([hidden])')) return false;
+    if (document.querySelector('[data-agent-sheet]:not([hidden])')) return false;
     if (document.querySelector('.paste-form:not([hidden])')) return false;
     var active = document.activeElement;
     if (active && active.closest && active.closest('.app')) {

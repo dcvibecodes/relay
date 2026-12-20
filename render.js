@@ -179,6 +179,7 @@ function layout({ title, body, bodyClass = '', appScript = true, landingScript =
 <link rel="icon" href="/icon-dark-16.png?v=${v}" sizes="16x16" type="image/png">
 <link rel="apple-touch-icon" href="/icon-dark-180.png?v=${v}" sizes="180x180">
 <link rel="stylesheet" href="/styles.css?v=${v}">
+<noscript><link rel="stylesheet" href="/starter-noscript.css?v=${v}"></noscript>
 <script src="/theme.js?v=${v}"></script>
 <script src="/time.js?v=${v}" defer></script>
 </head>
