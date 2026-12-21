@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.10 — 22 December 2026
+
+- **Cleaner End-chat hand icon.** Replaced the filled custom `ICONS.hand` path (whose thumb read as a slanted spur at small sizes) with a clean outlined raised-hand icon matching Relay’s 1.7-stroke icon style: four vertical rounded fingers and a naturally attached thumb on the left, no diagonal thumb spike. Button markup, aria-label, 54/56px sizing, idle opacity and hover/focus color are unchanged.
+
 ## 3.0.9 — 22 December 2026
 
 - **More breathing room below the floating mobile composer.** Increased the mobile chat `.composer` bottom padding from `calc(10px + env(safe-area-inset-bottom))` to `calc(20px + env(safe-area-inset-bottom))` (and fallback `--composer-space` from `calc(96px + env(...))` to `calc(106px + env(...))`), giving the glass input pill/control row more clearance from the bottom edge and home indicator like ChatGPT. Thread reserve updates automatically via `ResizeObserver`; End-chat hand and Jump-to-latest continue to sit above the measured composer space.

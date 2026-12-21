@@ -1216,7 +1216,7 @@ test('a closed chat accepts no more posts', async (t) => {
   const openPage = await browser.request(`/chats/${chatId}`);
   assert.match(openPage.text, /class="thread-close-form" method="post" action="\/chats\/\d+\/close"/);
   assert.match(openPage.text, /class="thread-close" type="submit" aria-label="End chat" title="End chat"/);
-  assert.match(openPage.text, /<path fill="currentColor" stroke="none" d="M11\.6 21\.9/, 'End chat uses the filled polished palm icon');
+  assert.match(openPage.text, /<path d="M18 11V6a2 2 0 0 0-4 0v5"\/><path d="M14 10V4a2 2 0 0 0-4 0v2"\/>/, 'End chat uses the clean outlined hand icon');
   assert.match(
     openPage.text,
     /class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Send<\/span><svg class="send-icon"/,
@@ -4256,6 +4256,14 @@ test('live refresh preserves DOM during scrolling and skips no-op updates', () =
   const starterCollapse = /function setupStarterCollapse\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(starterCollapse, /card\._relayStarterCollapse/);
   assert.match(starterCollapse, /thread\.scrollTop = thread\.scrollHeight;/);
+});
+
+test('End chat hand icon is a clean outlined raised hand with a connected thumb', () => {
+  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+  assert.match(render, /hand: '<path d="M18 11V6a2 2 0 0 0-4 0v5"\/><path d="M14 10V4a2 2 0 0 0-4 0v2"\/><path d="M10 10\.5V6a2 2 0 0 0-4 0v8"\/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2\.8 0-4\.5-\.86-5\.99-2\.34l-3\.6-3\.6a2 2 0 0 1 2\.83-2\.82L7 15"\/>'/);
+  assert.doesNotMatch(render, /hand: '<path fill="currentColor"/, 'no longer uses the old filled diagonal-thumb spur');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(views, /class="thread-close" type="submit" aria-label="End chat" title="End chat">\$\{icon\('hand'\)\}<\/button>/);
 });
 
 test('mobile chat composer floats as translucent glass with measured thread space', () => {
