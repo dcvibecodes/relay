@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.5 — 21 December 2026
+
+- **End-chat hand icon reduced by 10%.** `.thread-close` shrinks from 62px to 56px on desktop and 60px to 54px on phones, and its hand SVG shrinks from 38px to 34px. Positioning, opacity/hover color, pending-upload/End-chat spacing and the 96px thread bottom reserve stay unchanged.
+
 ## 3.0.4 — 21 December 2026
 
 - **Keyboard opening now keeps the latest message visible above the composer.** `syncVisualViewport()` shrank `.app` to the visual-viewport height when the phone keyboard opened, but never adjusted `.thread` scrollTop; the smaller viewport meant the old scrollTop was no longer at the bottom, so the newest message disappeared below the composer while older messages stayed in view.

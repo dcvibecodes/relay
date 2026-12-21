@@ -5781,7 +5781,9 @@ test('layout guards: hidden fields stay hidden, the phone drawer is not display-
   assert.match(css, /\.mark\.empty-mark\s*\{[^}]*font-size:\s*64px/s);
   assert.match(css, /html\[data-text-size="5"\]\s*\{[^}]*--text-add:\s*5px/s);
   assert.match(css, /\.app\s*\.msg-body\s*\{[^}]*font-size:\s*calc\(14px \+ var\(--text-add\)\)/s);
-  assert.match(css, /\.thread-close svg\s*\{[^}]*width:\s*38px;[^}]*height:\s*38px/s);
+  assert.match(css, /\.thread-close\s*\{[^}]*width:\s*56px;[^}]*height:\s*56px/s, 'desktop End chat hand is 10% smaller (62→56px)');
+  assert.match(css, /\.thread-close svg\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px/s, 'hand SVG is 10% smaller (38→34px)');
+  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.thread-close\s*\{\s*width:\s*54px;\s*height:\s*54px;\s*\}/s, 'phone End chat hand is 10% smaller (60→54px)');
   assert.match(css, /\.thread-close-form\s*\{[^}]*right:\s*18px;[^}]*bottom:\s*16px/s);
   assert.match(css, /\.thread-close\s*\{[^}]*opacity:\s*0\.5/s);
   assert.match(css, /\.thread-close:hover,[^{]*\{[^}]*opacity:\s*1[^}]*\}/s);
