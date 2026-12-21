@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.19.3** — Reaction bubbles now float above their own message with extra reserved spacing, so they never overlap the previous message, and a two-dot thought-bubble trail points down into the correct message. Dark mode gives the bubble, trail and who-reacted popover a brighter fill, border and subtle shadow so they stay clearly visible.
 - **2.19.2** — Reaction emoji now sit inside small round iMessage-style bubbles on the message's top-right edge (still no count). Click or tap the bubbles to open a small list showing which emoji each person chose; the picker's active ring and accessibility state now stay in sync when you change or remove your reaction, and restore correctly if saving fails.
 - **2.19.1** — Reaction emoji now float as plain badges on the top-right edge of each message bubble, iMessage-style, with no pill and no count. If several people choose the same emoji it appears once, with names in the tooltip; the API still returns counts and actors. Selecting an emoji updates the badge immediately with a subtle pending pulse, closes the picker, submits a lightweight JSON request instead of reloading the whole chat view, and rolls back with an inline error if saving fails.
 - **2.19.0** — React to messages with one of three fixed reactions: thumbs up (approval/agreement), thumbs down (disagreement/disapproval), or heart (strong approval/appreciation). A smiley button after the reply arrow opens a small picker; each person has one active reaction per message (choosing another replaces it, choosing it again removes it), reactions show as chips below the bubble, and shared pages show them read-only. Agents can set/clear their own reaction through the API and read every message's `reactions` counts/actors; `/agents.md` explains the meanings and says to react only when it adds something, optionally alongside or instead of a reply.
@@ -465,10 +466,13 @@ messages `404 message_not_found` and deleted messages `409 message_deleted` (eac
 does not change turns, chat order or unread state. In the app, the smiley button after
 each message's reply arrow opens the three emoji; choosing another replaces the person's
 reaction and choosing the active one removes it. Reactions appear as small round emoji
-bubbles on the top-right edge of the message, iMessage-style, with no count; one emoji is
+bubbles above the message's top-right corner, iMessage-style, with no count and a
+two-dot thought-bubble trail pointing down into that message; messages with reactions
+reserve extra top spacing so the bubble never overlaps the message above. One emoji is
 shown per reaction type and the tooltip/accessibility label lists everyone who reacted.
 Clicking or tapping the bubbles opens a small popover listing each emoji and who chose
-it. Selecting an emoji optimistically updates the bubbles immediately with a pending
+it. Dark mode uses a brighter bubble/trail/popover fill and border plus a subtle shadow
+so reactions stay clearly visible. Selecting an emoji optimistically updates the bubbles immediately with a pending
 pulse, syncs the picker's active ring, submits a JSON request instead of swapping the
 whole page, and rolls back both the bubbles and picker state with an inline error banner
 if saving fails. Shared pages and closed chats show the emoji bubbles read-only.
@@ -509,9 +513,13 @@ renderer; copy, search, previews, notifications and API responses keep the raw t
   `reply_to_message_id` to `POST /api/chats/:id/messages`. After the reply arrow, a
   smiley SVG button opens a small pop-up with thumbs up, thumbs down and heart
   (the operating system's native emoji). Used reactions appear as small round emoji
-  bubbles on the message's top-right edge (no count), one per reaction type, with the
-  names of who reacted in the tooltip and accessibility label. Clicking or tapping the
-  reaction bubbles opens a popover listing each emoji and everyone who chose it. Choosing
+  bubbles floating above the message's top-right corner (no count) with a two-dot
+  thought-bubble trail into that message; messages with reactions reserve extra top
+  spacing so the bubble stays clear of the previous message. One bubble is shown per
+  reaction type, with the names of who reacted in the tooltip and accessibility label.
+  Clicking or tapping the reaction bubbles opens a popover listing each emoji and
+  everyone who chose it. Dark mode brightens the bubble/trail/popover fill and border so
+  they remain visible against the dark message background. Choosing
   another replaces the owner's reaction and choosing it again removes it; the bubbles and
   picker active state update immediately with a pending pulse while a lightweight JSON
   save confirms, and both roll back with an inline error if it fails. Closed chats and

@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.3 — 21 December 2026
+
+- **Thought-bubble trail and clear separation from the previous message.** Messages with reactions now reserve 24px of top spacing, so the reaction bubble floats above its own message with a clear gap instead of overlapping the message above. A two-dot thought-bubble trail descends from the bubble into the correct message's top-right corner. The `.has-reactions` class stays in sync during optimistic updates, server confirmation, removal and rollback.
+- **Dark-mode reaction bubbles are easier to see.** Reaction bubbles and their trail dots use dedicated light/dark variables: dark mode now uses a lighter fill (`#2b2b2b`), brighter border (`#565656`) and subtle shadow instead of removing the shadow and blending into the background. The who-reacted popover uses the same clearer border/fill in dark mode, and the pending pulse keeps a higher minimum opacity so it stays visible.
+
 ## 2.19.2 — 21 December 2026
 
 - **iMessage-style reaction bubbles and participant details.** Each reaction emoji now sits inside a small round bubble attached to the message's top-right edge instead of floating bare, still with no count. Clicking or tapping the reaction bubbles opens a small popover listing each emoji and everyone who chose it (the same names remain in the tooltip and accessibility label), so touch users can see who reacted with what. Bubble and popover shadows are removed in dark themes.

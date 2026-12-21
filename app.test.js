@@ -2671,6 +2671,8 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.equal(thread.status, 200);
   const openingHtml = messageHtml(thread.text, opening.id);
   const museHtml = messageHtml(thread.text, museMessageId);
+  assert.match(openingHtml, /^<article class="msg is-mine has-reactions"/);
+  assert.match(museHtml, /^<article class="msg has-reactions"/);
   assert.ok(openingHtml.includes('data-reply-trigger') && openingHtml.includes('data-react-toggle') && openingHtml.includes('msg-delete-form'));
   assert.ok(openingHtml.indexOf('data-reply-trigger') < openingHtml.indexOf('data-react-toggle'), 'smiley sits after the reply arrow');
   assert.ok(openingHtml.indexOf('data-react-toggle') < openingHtml.indexOf('msg-delete-form'), 'smiley sits before delete');
@@ -2714,7 +2716,7 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.deepEqual(openingAfterUp.reactions, emptyReactions());
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM message_reactions WHERE message_id = ?').get(opening.id).n, 0);
   thread = await browser.request(`/chats/${chatId}`);
-  assert.doesNotMatch(messageHtml(thread.text, opening.id), /class="msg-reactions"|msg-reaction-chip/);
+  assert.doesNotMatch(messageHtml(thread.text, opening.id), /class="msg-reactions"|msg-reaction-chip|has-reactions/);
 
   // Accelerated owner reactions request JSON and receive plain emoji chip HTML for the optimistic client.
   const jsonReaction = await fetch(`${base}/chats/${chatId}/messages/${opening.id}/reactions`, {
@@ -2861,7 +2863,7 @@ test('people and agents react with one of three reactions, replace their own cho
   // Closing freezes reactions: chips stay in the app and on shared pages, with no picker, and new reactions are refused.
   await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
   const closedThread = await browser.request(`/chats/${chatId}`);
-  assert.match(messageHtml(closedThread.text, museMessageId), /title="Heart: Muse"/);
+  assert.match(messageHtml(closedThread.text, museMessageId), /<article class="msg has-reactions"[\s\S]*title="Heart: Muse"/);
   assert.doesNotMatch(closedThread.text, /data-react-toggle|data-reaction-form|msg-react-menu/);
   const closedApi = await react(instinct, museMessageId, 'thumbs_up');
   assert.equal(closedApi.status, 409);
@@ -2911,21 +2913,31 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.match(howTo.text, /<strong>React to a message<\/strong> with the smiley icon beside it/);
   assert.match(howTo.text, /Choose another to replace your reaction, or choose the same one again to remove it/);
   assert.match(howTo.text, /click or tap the bubbles to see who reacted with which emoji/);
+  assert.match(howTo.text, /with a trail pointing down to it/);
 
-  // Emoji sit in round iMessage-style bubbles at the top-right edge; clicking them lists who reacted with what.
+  // Emoji sit in round iMessage-style bubbles above the message with a trail into it; clicking them lists who reacted with what.
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  assert.match(css, /\.msg > \.msg-reactions\s*\{[^}]*position:\s*absolute;[^}]*top:\s*-15px;[^}]*right:\s*14px;/s);
-  assert.match(css, /\.msg-reaction-chip\s*\{[^}]*width:\s*30px;[^}]*height:\s*30px;[^}]*border:\s*1px solid var\(--line\);[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--elev\);/s);
-  assert.match(css, /\.msg-reaction-people\s*\{[^}]*position:\s*absolute;[^}]*flex-direction:\s*column;/s);
+  assert.match(css, /\.msg\.has-reactions\s*\{\s*margin-top:\s*24px;\s*\}/s);
+  assert.match(css, /\.msg > \.msg-reactions\s*\{[^}]*position:\s*absolute;[^}]*top:\s*-30px;[^}]*right:\s*14px;/s);
+  assert.match(css, /\.msg > \.msg-reactions::before,\s*\.msg > \.msg-reactions::after\s*\{[^}]*border-radius:\s*50%;[^}]*background:\s*var\(--reaction-bubble-bg\);[^}]*border:\s*1px solid var\(--reaction-bubble-border\);[^}]*box-shadow:\s*var\(--reaction-bubble-shadow\);[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /\.msg > \.msg-reactions::before\s*\{[^}]*width:\s*7px;[^}]*height:\s*7px;[^}]*\}/s);
+  assert.match(css, /\.msg > \.msg-reactions::after\s*\{[^}]*width:\s*4px;[^}]*height:\s*4px;[^}]*\}/s);
+  assert.match(css, /\.msg-reaction-chip\s*\{[^}]*width:\s*30px;[^}]*height:\s*30px;[^}]*border:\s*1px solid var\(--reaction-bubble-border\);[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--reaction-bubble-bg\);[^}]*box-shadow:\s*var\(--reaction-bubble-shadow\);/s);
+  assert.match(css, /\.msg-reaction-people\s*\{[^}]*border:\s*1px solid var\(--reaction-bubble-border\);[^}]*background:\s*var\(--reaction-bubble-bg\);/s);
+  assert.equal((css.match(/--reaction-bubble-bg:\s*#2b2b2b;/g) || []).length, 2, 'both dark-theme blocks brighten the reaction bubble fill');
+  assert.equal((css.match(/--reaction-bubble-border:\s*#565656;/g) || []).length, 2, 'both dark-theme blocks brighten the reaction bubble border');
+  assert.match(css, /@keyframes reaction-pending-pulse\s*\{\s*0%,\s*100%\s*\{\s*opacity:\s*0\.6;\s*\}/s);
   assert.doesNotMatch(css, /\.msg-reaction-count\s*\{/);
   assert.match(css, /\.msg-reactions\.is-pending \.msg-reaction-chip\.is-pending\s*\{[^}]*animation:\s*reaction-pending-pulse/s);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.msg-reactions\.is-pending \.msg-reaction-chip\.is-pending\s*\{\s*animation:\s*none;/s);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.msg-reactions\.is-pending \.msg-reaction-chip\.is-pending\s*\{\s*animation:\s*none;\s*opacity:\s*0\.72;/s);
   assert.match(js, /function submitReactionForm\(form, submitter\)/);
   assert.match(js, /function applyOptimisticReaction\(message, key, label, emoji, ownerName\)/);
   assert.match(js, /function restoreReactions\(message, snapshot\)/);
   assert.match(js, /function syncReactionPicker\(message, activeKey\)/);
   assert.match(js, /function currentOwnerReaction\(message\)/);
+  assert.match(js, /function syncReactionMessageClass\(message\)/);
+  assert.match(js, /message\.classList\.toggle\('has-reactions', Boolean\(message\.querySelector\(':scope > \.msg-reactions'\)\)\)/);
   assert.match(js, /button\.classList\.toggle\('is-active', on\);/);
   assert.match(js, /button\.setAttribute\('aria-pressed', on \? 'true' : 'false'\);/);
   assert.match(js, /details\.className = 'menu msg-reactions';/);

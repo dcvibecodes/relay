@@ -17,6 +17,9 @@
   --ok: #1f8a4c;
   --red: #c53030;
   --highlight-wash: rgba(207, 146, 58, 0.26);
+  --reaction-bubble-bg: #fcfcfc;
+  --reaction-bubble-border: #e8ddd0;
+  --reaction-bubble-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
   --radius: 14px;
   --radius-sm: 10px;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "DejaVu Serif", serif;
@@ -40,6 +43,9 @@
   --ok: #57c98a;
   --red: #f87171;
   --highlight-wash: rgba(255, 214, 153, 0.11);
+  --reaction-bubble-bg: #2b2b2b;
+  --reaction-bubble-border: #565656;
+  --reaction-bubble-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -60,6 +66,9 @@
     --ok: #57c98a;
     --red: #f87171;
     --highlight-wash: rgba(255, 214, 153, 0.11);
+    --reaction-bubble-bg: #2b2b2b;
+    --reaction-bubble-border: #565656;
+    --reaction-bubble-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
   }
 }
 
@@ -4219,13 +4228,42 @@ body.share-sheet-open {
   line-height: 1;
 }
 
+.msg.has-reactions {
+  margin-top: 24px;
+}
+
 .msg > .msg-reactions {
   position: absolute;
-  top: -15px;
+  top: -30px;
   right: 14px;
   z-index: 4;
   margin: 0;
   line-height: 1;
+}
+
+.msg > .msg-reactions::before,
+.msg > .msg-reactions::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  background: var(--reaction-bubble-bg);
+  border: 1px solid var(--reaction-bubble-border);
+  box-shadow: var(--reaction-bubble-shadow);
+  pointer-events: none;
+}
+
+.msg > .msg-reactions::before {
+  right: 7px;
+  bottom: -5px;
+  width: 7px;
+  height: 7px;
+}
+
+.msg > .msg-reactions::after {
+  right: 4px;
+  bottom: -12px;
+  width: 4px;
+  height: 4px;
 }
 
 .msg-reactions > .msg-reactions-summary {
@@ -4255,10 +4293,10 @@ body.share-sheet-open {
   height: 30px;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--reaction-bubble-border);
   border-radius: 999px;
-  background: var(--elev);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+  background: var(--reaction-bubble-bg);
+  box-shadow: var(--reaction-bubble-shadow);
   line-height: 1;
 }
 
@@ -4274,7 +4312,7 @@ body.share-sheet-open {
 @keyframes reaction-pending-pulse {
   0%,
   100% {
-    opacity: 0.45;
+    opacity: 0.6;
   }
 
   50% {
@@ -4285,7 +4323,7 @@ body.share-sheet-open {
 @media (prefers-reduced-motion: reduce) {
   .msg-reactions.is-pending .msg-reaction-chip.is-pending {
     animation: none;
-    opacity: 0.65;
+    opacity: 0.72;
   }
 }
 
@@ -4300,9 +4338,9 @@ body.share-sheet-open {
   min-width: 140px;
   max-width: min(260px, 70vw);
   padding: 8px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--reaction-bubble-border);
   border-radius: 10px;
-  background: var(--elev);
+  background: var(--reaction-bubble-bg);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
   color: var(--text-2);
   font-size: 12.5px;
@@ -4326,14 +4364,12 @@ body.share-sheet-open {
 }
 
 :root[data-theme="dark"] .msg-react-panel,
-:root[data-theme="dark"] .msg-reaction-chip,
 :root[data-theme="dark"] .msg-reaction-people {
   box-shadow: none;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .msg-react-panel,
-  :root:not([data-theme="light"]) .msg-reaction-chip,
   :root:not([data-theme="light"]) .msg-reaction-people {
     box-shadow: none;
   }
@@ -4351,7 +4387,7 @@ body.share-sheet-open {
   }
 
   .msg > .msg-reactions {
-    top: -15px;
+    top: -30px;
     right: 12px;
   }
 
