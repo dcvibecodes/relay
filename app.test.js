@@ -3981,8 +3981,8 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.chat-tabs\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/s, 'three sidebar tabs share the width');
-  assert.match(css, /\.doc-download\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*36px;[^}]*transform:\s*translateY\(-50%\);/s);
-  assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.doc-row-shell \.doc-row\s*\{\s*padding-right:\s*78px;[\s\S]*?\.doc-download\s*\{[^}]*right:\s*42px;/s);
+  assert.match(css, /\.doc-download\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*42px;[^}]*transform:\s*translateY\(-50%\);/s);
+  assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.doc-row-shell \.doc-row\s*\{\s*padding-right:\s*90px;[\s\S]*?\.doc-download\s*\{[^}]*right:\s*48px;/s);
   assert.match(css, /\.msg-attachment\.is-deleted\s*\{[^}]*border-style:\s*dashed;[^}]*opacity:\s*0\.72;/s);
   assert.doesNotMatch(css, /\.msg\.is-doc-target\s*\{[^}]*outline/s, 'document target highlight has no hard outline');
   assert.match(css, /\.msg\.is-doc-target::before,\s*\.msg\.is-unread-highlight::before\s*\{\s*animation:\s*msg-highlight-fade 3\.2s ease-out var\(--highlight-delay, 0ms\) both;\s*\}/s);
@@ -4152,6 +4152,36 @@ test('shortcut sheet is built from the keybinding map in the hamburger menu and 
   }
   const relayJs = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /function openShortcuts\([\s\S]*?data-shortcuts-modal/);
+});
+
+test('touch targets are enlarged across header, row and popover icon controls', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.icon-btn\s*\{[^}]*width:\s*41px;[^}]*height:\s*41px;/s, 'desktop icon buttons grow ~20% from 34px to 41px');
+  assert.match(css, /@media \(hover: none\) and \(pointer: coarse\)\s*\{\s*\.icon-btn\s*\{\s*width:\s*44px;\s*height:\s*44px;\s*\}\s*\}/s, 'touch pointers get 44px icon buttons');
+  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.icon-btn\s*\{\s*width:\s*44px;\s*height:\s*44px;\s*\}/s, 'phone header icons use 44px targets');
+  assert.doesNotMatch(css, /\.icon-btn\s*\{\s*width:\s*(?:30|32|34)px;/, 'old small icon button sizes are gone');
+  assert.match(css, /@media \(max-width: 380px\)\s*\{\s*\.sidebar-head\s*\{[^}]*\}/s, 'narrow header still keeps spacing tweaks');
+  assert.doesNotMatch(css, /@media \(max-width: 380px\)\s*\{[^}]*\.icon-btn\s*\{/s, 'narrow width no longer shrinks icon buttons to 30px');
+
+  const checks = [
+    [/\.chat-row-more\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.chat-row-more desktop 34px'],
+    [/@media \(max-width: 720px\)\s*\{[\s\S]*?\.chat-row-more\s*\{\s*width:\s*38px;\s*height:\s*38px;/s, '.chat-row-more mobile 38px'],
+    [/\.doc-download\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.doc-download desktop 34px'],
+    [/@media \(max-width: 720px\)\s*\{[\s\S]*?\.doc-download\s*\{[^}]*width:\s*38px;[^}]*height:\s*38px;/s, '.doc-download mobile 38px'],
+    [/\.chat-group-add\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.chat-group-add desktop 34px'],
+    [/\.new-group-close\s*\{\s*width:\s*32px;\s*height:\s*32px;/s, '.new-group-close desktop 32px'],
+    [/@media \(max-width: 720px\)\s*\{[\s\S]*?\.new-group-close\s*\{\s*width:\s*38px;\s*height:\s*38px;/s, '.new-group-close mobile 38px'],
+    [/\.text-size-btn\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.text-size-btn desktop 34px'],
+    [/@media \(max-width: 720px\)\s*\{[\s\S]*?\.text-size-btn\s*\{\s*width:\s*38px;\s*height:\s*38px;/s, '.text-size-btn mobile 38px'],
+    [/\.composer-reply-cancel\s*\{[^}]*width:\s*32px;[^}]*height:\s*32px;/s, '.composer-reply-cancel desktop 32px'],
+    [/\.composer-reply-cancel\s*\{\s*width:\s*38px;\s*height:\s*38px;/s, '.composer-reply-cancel mobile 38px'],
+    [/\.participant-arrow\s*\{[^}]*width:\s*32px;[^}]*height:\s*32px;/s, '.participant-arrow desktop 32px'],
+    [/\.participant-arrow\s*\{\s*width:\s*36px;\s*height:\s*36px;\s*\}/s, '.participant-arrow mobile 36px'],
+    [/\.chat-actions-toggle\s*\{[^}]*width:\s*36px;[^}]*height:\s*36px;/s, '.chat-actions-toggle desktop 36px'],
+    [/\.chat-actions-toggle\s*\{\s*width:\s*40px;\s*height:\s*40px;\s*\}/s, '.chat-actions-toggle mobile 40px'],
+    [/\.share-trigger\s*\{[^}]*height:\s*40px;/s, '.share-trigger height 40px'],
+  ];
+  for (const [re, label] of checks) assert.match(css, re, label);
 });
 
 test('New group icon sits in the sidebar header with a compact keyboard popover and hides on Docs', async (t) => {
@@ -7948,9 +7978,9 @@ test('warm message highlight, send glide, smooth scroll and delete FLIP hooks ar
 test('unread badge sits before a vertically centred three-dot control on the whole chat row', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.chat-row-more\s*\{[^}]*top:\s*50%;[^}]*transform:\s*translateY\(-50%\);[^}]*\}/s, 'three-dot menu is centred against the whole two-line row');
-  assert.match(css, /\.chat-unread\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*38px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--send\);[^}]*transform:\s*translateY\(-50%\);/s);
-  assert.match(css, /\.chat-row-shell\.has-unread \.chat-row\s*\{[^}]*padding-right:\s*74px;/s);
-  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.chat-row-shell\.has-unread \.chat-row\s*\{\s*padding-right:\s*78px;[^}]*\}[\s\S]*?\.chat-unread\s*\{\s*right:\s*42px;/s);
+  assert.match(css, /\.chat-unread\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*44px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--send\);[^}]*transform:\s*translateY\(-50%\);/s);
+  assert.match(css, /\.chat-row-shell\.has-unread \.chat-row\s*\{[^}]*padding-right:\s*80px;/s);
+  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.chat-row-shell\.has-unread \.chat-row\s*\{\s*padding-right:\s*84px;[^}]*\}[\s\S]*?\.chat-unread\s*\{\s*right:\s*48px;/s);
 });
 
 test('long messages collapse with See more / See less inside chats, while shared pages stay full size', async (t) => {
@@ -8330,7 +8360,7 @@ test('deep sweep: group button mobile hit area, attachment download links and pa
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(
     css,
-    /\.chat-group-add svg\s*\{[^}]*\}\s*@media \(hover: none\), \(max-width: 720px\)\s*\{\s*\.chat-group-add\s*\{\s*width:\s*32px;\s*height:\s*32px;\s*\}\s*\.chat-group-head \.chat-row-more\s*\{\s*right:\s*40px;\s*opacity:\s*1;\s*\}\s*\}/s,
+    /\.chat-group-add svg\s*\{[^}]*\}\s*@media \(hover: none\), \(max-width: 720px\)\s*\{\s*\.chat-group-add\s*\{\s*width:\s*38px;\s*height:\s*38px;\s*\}\s*\.chat-group-head \.chat-row-more\s*\{\s*right:\s*46px;\s*opacity:\s*1;\s*\}\s*\}/s,
     'mobile group + hit area rule comes after the base rule so it wins',
   );
 });
@@ -9019,7 +9049,7 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.match(css, /\.new-group-menu\[hidden\]\s*\{\s*display:\s*none;\s*\}/s);
   assert.match(css, /\.chat-group\s*\{\s*margin-top:\s*14px;\s*\}/s);
   assert.doesNotMatch(css, /\.chat-group\s*\{[^}]*border-top/s, 'group cards do not add an extra divider line');
-  assert.match(css, /\.chat-group-head\s*\{[^}]*min-height:\s*36px;[^}]*border:\s*1px solid var\(--line\);[^}]*border-radius:\s*10px;[^}]*background:\s*var\(--elev\);/s);
+  assert.match(css, /\.chat-group-head\s*\{[^}]*min-height:\s*40px;[^}]*border:\s*1px solid var\(--line\);[^}]*border-radius:\s*10px;[^}]*background:\s*var\(--elev\);/s);
   assert.match(css, /\.chat-group-toggle\s*\{[^}]*color:\s*var\(--text-2\);[^}]*font-size:\s*12\.5px;[^}]*font-weight:\s*600;[^}]*letter-spacing:\s*0;[^}]*text-transform:\s*none;/s);
   assert.doesNotMatch(css, /\.chat-group-count\s*\{/);
   assert.doesNotMatch(views, /chat-group-count/, 'neither group nor Pinned headers render a chat-count pill');

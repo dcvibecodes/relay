@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.16 — 21 December 2026
+
+- **Larger touch targets across Relay.** Standard icon buttons (`.icon-btn` — Search, New chat, New group, Menu, modal close X, sidebar toggle, share close, etc.) grow from `34px` to `41px` on desktop and to `44px` on phones, narrow screens and coarse pointers (the old 30px narrow override is gone). Smaller icon controls were scaled ~20% to match: chat/document row three-dot and download `28→34px` desktop / `32→38px` touch, group **+** `28→34px` / `32→38px`, New group popover X `26→32px` / `30→38px`, text-size `−/+` `28→34px` / `32→38px`, reply cancel `26→32px` / `30→38px`, participant arrows `26→32px` / `30→36px`, chat actions `⋯` `30→36px` / `40px` touch, and Share trigger height `34→40px`.
+- **Spacing adjusted to prevent overlap:** chat row right padding, unread-badge offset, documentation row padding, group header min-height (`40px` desktop, grows to `44px` with larger touch controls) and hidden group menu offsets were recalculated so larger controls never collide. Header height stays `61px` desktop / `56px` phone; four 44px header icons still fit at `320px` with no overflow.
+
 ## 2.19.15 — 21 December 2026
 
 - **One consistent sidebar header on desktop and phone.** The hamburger menu now lives in the sidebar header on web too, after Search, **+ New chat** and the folder-plus **New group** icon, so both layouts share the same four icons. The thread/new-chat header no longer carries a hamburger on desktop; on phones an open chat keeps just the back arrow (and desktop keeps the sidebar hide/show button).

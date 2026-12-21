@@ -91,6 +91,24 @@ unless explicitly asked.
   refresh waits while `body.sidebar-menu-open` and resumes when the menu closes.
 - **Icons are inline SVG** from `ICONS` in `render.js` (`icon(name)`); never use emoji
   icons. Keep the existing stroke style.
+- **Touch targets (2.19.16).** Standard `.icon-btn` controls (sidebar header Search / New
+  chat / New group / Menu, modal X buttons, sidebar toggle, share close, chat actions
+  toggle, etc.) are `41px × 41px` on desktop, rising to `44px × 44px` inside
+  `@media (max-width: 720px)` and `@media (hover: none) and (pointer: coarse)`; never
+  shrink them below 44px at narrow widths. Secondary icon targets are ~20% larger:
+  `.chat-row-more` and `.doc-download` 34px desktop / 38px mobile; `.chat-group-add`
+  34px / 38px; `.new-group-close` 32px / 38px; `.text-size-btn` 34px / 38px;
+  `.composer-reply-cancel` 32px / 38px; `.participant-arrow` 32px / 36px;
+  `.chat-actions-toggle` 36px desktop / 40px mobile; `.share-trigger` height 40px.
+  Keep offsets in sync with sizes: chat row right padding `44px` (`48px` mobile) and
+  unread badge `right: 44px` (`48px` mobile), has-unread padding `80px` / `84px`, doc row
+  padding-right `80px` / `90px`, `.doc-download right: 42px` / `48px`,
+  `.chat-group-head min-height: 40px` (grows to 44px on touch with 38px buttons),
+  `.chat-group-head .chat-row-more right: 42px` / `46px`, participant rail padding
+  `0 38px` / `0 42px`. Header stays `61px` desktop / `56px` phone; four 44px icons fit
+  at 320px. This design-language touch-target standard is intended to roll out to the
+  other sibling apps (Workspace, Scrawl, etc.) in a later pass together with their
+  agent MDs.
 - **Sidebar Menu view order:** opened by the hamburger button in the sidebar header
   (same location on desktop and phone): Text size, divider, Keys, Settings, Admin (admin
   only), Sign out, divider, Invite someone, How to Use It, Keyboard shortcuts, divider,
