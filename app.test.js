@@ -6792,7 +6792,10 @@ test('warm message highlight, send glide, smooth scroll and delete FLIP hooks ar
   assert.match(js, /function animateEnteringMessage\(message\)/);
   assert.match(js, /function captureLayoutSnapshot\(\)/);
   assert.match(js, /function animateLayoutSnapshot\(snapshot\)/);
-  assert.match(js, /scrollTo\(\{ top: newThread\.scrollHeight, behavior: 'smooth' \}\)/);
+  assert.doesNotMatch(js, /scrollTo\(\{\s*top: newThread\.scrollHeight,\s*behavior:\s*'smooth'\s*\}\)/, 'sending never smooth-scrolls the whole thread');
+  assert.doesNotMatch(js, /smoothNewMessages/);
+  assert.match(js, /if \(sameThreadScroll\) \{\s*newThread\.scrollTop = oldScroll\.nearBottom \? newThread\.scrollHeight : oldScroll\.top;/);
+  assert.match(js, /if \(hasNewMessages\) enteredMessages\.forEach\(animateEnteringMessage\);/);
   assert.match(js, /if \(isMessageDelete\) swapOpts\.preserveScroll = true;/);
   assert.match(js, /if \(layoutBefore\) swapOpts\.layoutBefore = layoutBefore;/);
   assert.match(js, /if \(opts\.layoutBefore\) animateLayoutSnapshot\(opts\.layoutBefore\);/);

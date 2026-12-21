@@ -3734,23 +3734,13 @@
       }
       var sameThreadScroll = Boolean(opts.preserveScroll && oldScroll && oldScroll.path === finalUrl.pathname);
       var hasNewMessages = enteredMessages.length > 0;
-      var smoothNewMessages =
-        hasNewMessages && !prefersReducedMotion() && oldScroll && oldScroll.path === finalUrl.pathname;
-      var targetFound = false;
       if (sameThreadScroll) {
-        if (smoothNewMessages && oldScroll.nearBottom) newThread.scrollTop = oldScroll.top;
-        else newThread.scrollTop = oldScroll.nearBottom ? newThread.scrollHeight : oldScroll.top;
+        newThread.scrollTop = oldScroll.nearBottom ? newThread.scrollHeight : oldScroll.top;
       } else if (opts.scrollBottom || !opts.preserveScroll) {
-        if (smoothNewMessages) newThread.scrollTop = oldScroll.top;
-        else newThread.scrollTop = newThread.scrollHeight;
+        newThread.scrollTop = newThread.scrollHeight;
       }
-      if (!sameThreadScroll) targetFound = scrollToTargetMessage(finalUrl.href);
+      if (!sameThreadScroll) scrollToTargetMessage(finalUrl.href);
       if (hasNewMessages) enteredMessages.forEach(animateEnteringMessage);
-      if (smoothNewMessages && !targetFound && (sameThreadScroll ? oldScroll.nearBottom : true)) {
-        window.requestAnimationFrame(function () {
-          if (newThread.isConnected) newThread.scrollTo({ top: newThread.scrollHeight, behavior: 'smooth' });
-        });
-      }
     }
     syncJumpLatest();
     syncPresence();

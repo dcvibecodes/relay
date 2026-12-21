@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.15.1 — 21 December 2026
+
+- **Send animation moves only the new bubble.** Removed the smooth thread scroll that shifted every existing chat bubble upward when sending or pasting a message. Relay snaps the thread to the latest position instantly and only the newly added bubble glides up and fades in; incoming replies follow the same rule.
+
 ## 2.15.0 — 21 December 2026
 
 - **Warm paper-wash highlight instead of a black border.** Document jumps and unread replies now share a soft amber/ochre background wash that holds briefly and fades back to the bubble's normal colour over about three seconds; the hard outline is gone. Light and dark themes each have a tuned wash, and reduced motion shows it statically.
