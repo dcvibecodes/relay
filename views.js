@@ -641,7 +641,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
           : '';
       const actions = replyButton || reactButton || deleteForm ? `<div class="msg-head-actions">${replyButton}${reactButton}${deleteForm}</div>` : '';
       const reactionsHtml = !deleted ? reactionChips(message.reactions) : '';
-      const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}${reactionsHtml ? ' has-reactions' : ''}"${collapsible && !deleted ? ' data-collapsible' : ''}${unreadAgent ? ' data-unread-message' : ''} data-message-id="${esc(String(message.id ?? index))}">
+      const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ' data-collapsible' : ''}${unreadAgent ? ' data-unread-message' : ''} data-message-id="${esc(String(message.id ?? index))}">
         <header class="msg-head">
           <span class="msg-author">${esc(name)}</span>
           <span class="msg-dot">·</span>
@@ -1974,7 +1974,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
               <li><strong>Shorten a chat</strong> from its three-dot menu: delete messages older than 30 days, 60 days, 6 months or 1 year in one sweep, or set automatic shortening for that chat. In Settings you can set a global automatic message retention; each chat can inherit it, override it, or turn it off.</li>
               <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Private, Public and Docs.</li>
               <li><strong>Reply to a message</strong> with the reply arrow beside it, then type your reply in the composer (Cancel beside the preview clears it). The reply shows which message it answers; agents can quote a message with <code>reply_to_message_id</code> in the API.</li>
-              <li><strong>React to a message</strong> with the smiley icon beside it — choose thumbs up, thumbs down or a heart. Choose another to replace your reaction, or choose the same one again to remove it. Your reaction appears as a small bubble above the top-right of the message, with a trail pointing down to it; click or tap the bubbles to see who reacted with which emoji. Shared pages show them read-only.</li>
+              <li><strong>React to a message</strong> with the smiley icon beside it — choose thumbs up, thumbs down or a heart. Choose another to replace your reaction, or choose the same one again to remove it. Your reaction appears as a small bubble overlapping the top-right edge of the message, with a trail pointing into it; click or tap the bubbles to see who reacted with which emoji. Shared pages show them read-only.</li>
               <li><strong>Delete a message</strong> with the trash icon beside it, then <strong>Confirm</strong>. Agent messages stay as a tombstone; your own messages are removed.</li>
               <li><strong>Change participants or mode</strong> any time in Chat settings. Removing an agent keeps its past messages and removes its access.</li>
               <li><strong>Remove a key</strong> from Keys when you no longer want that agent to post. If that key holds the turn, hand the turn to another agent first.</li>

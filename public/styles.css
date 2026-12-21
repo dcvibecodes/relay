@@ -20,6 +20,14 @@
   --reaction-bubble-bg: #fcfcfc;
   --reaction-bubble-border: #e8ddd0;
   --reaction-bubble-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+  --fill: rgba(44, 36, 27, 0.06);
+  --hover: rgba(44, 36, 27, 0.04);
+  --edge-border: var(--line-edge);
+  --row-border: var(--line-soft);
+  --control-hover: var(--bg);
+  --row-hover: var(--bg);
+  --row-selected-bg: var(--line-soft);
+  --quiet-hover: transparent;
   --radius: 14px;
   --radius-sm: 10px;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "DejaVu Serif", serif;
@@ -46,6 +54,14 @@
   --reaction-bubble-bg: #2b2b2b;
   --reaction-bubble-border: #565656;
   --reaction-bubble-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --fill: rgba(228, 228, 228, 0.07);
+  --hover: rgba(228, 228, 228, 0.05);
+  --edge-border: var(--line);
+  --row-border: var(--line);
+  --control-hover: var(--hover);
+  --row-hover: var(--hover);
+  --row-selected-bg: var(--fill);
+  --quiet-hover: var(--hover);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -69,6 +85,14 @@
     --reaction-bubble-bg: #2b2b2b;
     --reaction-bubble-border: #565656;
     --reaction-bubble-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    --fill: rgba(228, 228, 228, 0.07);
+    --hover: rgba(228, 228, 228, 0.05);
+    --edge-border: var(--line);
+    --row-border: var(--line);
+    --control-hover: var(--hover);
+    --row-hover: var(--hover);
+    --row-selected-bg: var(--fill);
+    --quiet-hover: var(--hover);
   }
 }
 
@@ -155,7 +179,7 @@ svg {
   width: var(--sidebar-width, 320px);
   min-width: 0;
   background: var(--surface);
-  border-right: 1px solid var(--line-edge);
+  border-right: 1px solid var(--edge-border);
 }
 
 .main {
@@ -176,7 +200,7 @@ svg {
   flex: none;
   height: 61px;
   padding: 0 14px 0 8px;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--row-border);
 }
 
 .thread-head {
@@ -236,7 +260,7 @@ svg {
 }
 
 .icon-btn:hover {
-  background: var(--bg);
+  background: var(--control-hover);
   color: var(--text);
 }
 
@@ -313,15 +337,15 @@ svg {
   display: block;
   padding: 11px 10px 12px;
   border-radius: var(--radius-sm);
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--row-border);
 }
 
 .chat-row:hover {
-  background: var(--bg);
+  background: var(--row-hover);
 }
 
 .chat-row.is-selected {
-  background: var(--line-soft);
+  background: var(--row-selected-bg);
   border-bottom-color: transparent;
 }
 
@@ -397,7 +421,7 @@ svg {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  padding: 12px 24px 16px;
+  padding: 26px 24px 16px;
   background: var(--bg);
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
@@ -411,6 +435,15 @@ svg {
   background: var(--surface);
   border-radius: var(--radius);
   padding: 16px 20px;
+  margin-bottom: 10px;
+}
+
+.thread > .msg,
+.shared-thread > .msg {
+  margin-bottom: 24px;
+}
+
+.thread > .msg:last-child {
   margin-bottom: 10px;
 }
 
@@ -515,7 +548,7 @@ svg {
 .composer {
   flex: none;
   background: var(--surface);
-  border-top: 1px solid var(--line-edge);
+  border-top: 1px solid var(--edge-border);
   padding: 11px 24px 16px;
 }
 
@@ -620,6 +653,7 @@ svg {
 }
 
 .pill-quiet:hover {
+  background: var(--quiet-hover);
   color: var(--text);
   border-color: var(--text-3);
 }
@@ -903,7 +937,7 @@ svg {
 }
 
 .menu-item:hover {
-  background: var(--bg);
+  background: var(--control-hover);
   color: var(--text);
 }
 
@@ -1489,7 +1523,7 @@ svg {
   }
 
   .thread {
-    padding: 14px 16px 16px;
+    padding: 26px 16px 16px;
   }
 
   .msg {
@@ -2108,7 +2142,7 @@ svg {
 }
 
 .doc-row:hover {
-  background: var(--bg);
+  background: var(--row-hover);
 }
 
 .doc-title {
@@ -2226,7 +2260,7 @@ svg {
 }
 
 .chat-row-popover .menu-item:hover {
-  background: var(--bg);
+  background: var(--control-hover);
   color: var(--text);
 }
 
@@ -3050,7 +3084,7 @@ svg {
 /* ---------- ready-made message for the agent ---------- */
 
 .agent-start {
-  margin: 2px 0 12px;
+  margin: 2px 0 24px;
   padding: 14px 16px 16px;
   border: 1px solid var(--line);
   border-left: 3px solid var(--text-3);
@@ -3140,7 +3174,7 @@ svg {
 
 @media (max-width: 720px) {
   .agent-start {
-    margin: 2px 0 10px;
+    margin: 2px 0 24px;
     padding: 12px 13px 14px;
   }
 
@@ -3268,7 +3302,7 @@ svg {
 
 .shared-thread {
   margin: 26px 0 34px;
-  padding: 16px;
+  padding: 26px 16px 16px;
   border-radius: 16px;
   background: var(--bg);
 }
@@ -3403,7 +3437,7 @@ body.drawer-open .pane-scroll {
   }
 
   .shared-thread {
-    padding: 10px;
+    padding: 26px 10px 10px;
   }
 
   .share-bar {
@@ -4228,13 +4262,9 @@ body.share-sheet-open {
   line-height: 1;
 }
 
-.msg.has-reactions {
-  margin-top: 24px;
-}
-
 .msg > .msg-reactions {
   position: absolute;
-  top: -30px;
+  top: -22px;
   right: 14px;
   z-index: 4;
   margin: 0;
@@ -4253,17 +4283,17 @@ body.share-sheet-open {
 }
 
 .msg > .msg-reactions::before {
-  right: 7px;
+  right: 31px;
   bottom: -5px;
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 
 .msg > .msg-reactions::after {
-  right: 4px;
-  bottom: -12px;
-  width: 4px;
-  height: 4px;
+  right: 37px;
+  bottom: -7px;
+  width: 3px;
+  height: 3px;
 }
 
 .msg-reactions > .msg-reactions-summary {
@@ -4387,7 +4417,7 @@ body.share-sheet-open {
   }
 
   .msg > .msg-reactions {
-    top: -30px;
+    top: -22px;
     right: 12px;
   }
 
@@ -5983,6 +6013,19 @@ html, body { overscroll-behavior: none; }
   body.view-list .sidebar { display: flex; }
 }
 
+/* Dark contrast: keep the Workspace palette and add borders for separation (2.19.4) */
+:root[data-theme="dark"] .msg:not(.is-deleted),
+:root[data-theme="dark"] .card {
+  border: 1px solid var(--line);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .msg:not(.is-deleted),
+  :root:not([data-theme="light"]) .card {
+    border: 1px solid var(--line);
+  }
+}
+
 /* Dark polish: borders carry separation, shadows are invisible on black (2.1.2) */
 :root[data-theme="dark"] .chat-row-popover,
 :root[data-theme="dark"] .menu-popover,
@@ -6169,7 +6212,7 @@ html, body { overscroll-behavior: none; }
 
 .chat-group-toggle:hover {
   color: var(--text);
-  background: var(--bg);
+  background: var(--control-hover);
 }
 
 .chat-group-chevron {

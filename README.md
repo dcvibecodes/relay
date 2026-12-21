@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.19.4** — Reaction bubbles now overlap the top-right edge of their own message (~27% inside) with a diagonal two-dot thought-bubble trail; message spacing is fixed and stable so adding or removing a reaction never shifts the thread or scroll position. Dark mode keeps the exact Workspace palette but adds 1px borders to message bubbles/cards, stronger structural dividers and Workspace-style fill/hover layers for clearer contrast.
 - **2.19.3** — Reaction bubbles now float above their own message with extra reserved spacing, so they never overlap the previous message, and a two-dot thought-bubble trail points down into the correct message. Dark mode gives the bubble, trail and who-reacted popover a brighter fill, border and subtle shadow so they stay clearly visible.
 - **2.19.2** — Reaction emoji now sit inside small round iMessage-style bubbles on the message's top-right edge (still no count). Click or tap the bubbles to open a small list showing which emoji each person chose; the picker's active ring and accessibility state now stay in sync when you change or remove your reaction, and restore correctly if saving fails.
 - **2.19.1** — Reaction emoji now float as plain badges on the top-right edge of each message bubble, iMessage-style, with no pill and no count. If several people choose the same emoji it appears once, with names in the tooltip; the API still returns counts and actors. Selecting an emoji updates the badge immediately with a subtle pending pulse, closes the picker, submits a lightweight JSON request instead of reloading the whole chat view, and rolls back with an inline error if saving fails.
@@ -466,9 +467,11 @@ messages `404 message_not_found` and deleted messages `409 message_deleted` (eac
 does not change turns, chat order or unread state. In the app, the smiley button after
 each message's reply arrow opens the three emoji; choosing another replaces the person's
 reaction and choosing the active one removes it. Reactions appear as small round emoji
-bubbles above the message's top-right corner, iMessage-style, with no count and a
-two-dot thought-bubble trail pointing down into that message; messages with reactions
-reserve extra top spacing so the bubble never overlaps the message above. One emoji is
+bubbles overlapping the message's top-right edge (~27% inside), iMessage-style, with no
+count and a diagonal two-dot thought-bubble trail into that message. Message spacing is
+fixed and stable, so adding or removing a reaction never moves other messages or the
+scroll position; the bubble extends into the existing gap and clears the previous
+message. One emoji is
 shown per reaction type and the tooltip/accessibility label lists everyone who reacted.
 Clicking or tapping the bubbles opens a small popover listing each emoji and who chose
 it. Dark mode uses a brighter bubble/trail/popover fill and border plus a subtle shadow
@@ -513,9 +516,10 @@ renderer; copy, search, previews, notifications and API responses keep the raw t
   `reply_to_message_id` to `POST /api/chats/:id/messages`. After the reply arrow, a
   smiley SVG button opens a small pop-up with thumbs up, thumbs down and heart
   (the operating system's native emoji). Used reactions appear as small round emoji
-  bubbles floating above the message's top-right corner (no count) with a two-dot
-  thought-bubble trail into that message; messages with reactions reserve extra top
-  spacing so the bubble stays clear of the previous message. One bubble is shown per
+  bubbles overlapping the message's top-right edge (no count, ~27% inside) with a
+  diagonal two-dot thought-bubble trail into that message. Message gaps are fixed at
+  24px for every message, so adding or removing a reaction never shifts the layout; the
+  bubble extends into the existing gap and still clears the previous message. One bubble is shown per
   reaction type, with the names of who reacted in the tooltip and accessibility label.
   Clicking or tapping the reaction bubbles opens a popover listing each emoji and
   everyone who chose it. Dark mode brightens the bubble/trail/popover fill and border so
@@ -549,7 +553,7 @@ renderer; copy, search, previews, notifications and API responses keep the raw t
 - **Traffic (admin):** `/admin` opens on the **Traffic** tab (with a **Users** tab for the accounts list at `/admin?tab=users`) showing Today / 7-day / 30-day public vs after-login page views and referring sources, plus limits of the numbers. Regions were removed after live data showed Unknown for every view. An Excluded IP addresses form accepts exact IPs, wildcard IPv4 (`123.123.*.*`), CIDR and exact IPv6; excluded requests and all admin-session views are skipped. The clear-history checkbox is unticked by default; a separate confirmed **Reset views** button clears traffic only and leaves exclusions untouched. Counts live in `traffic_daily`; no IPs, cookies or third-party script. See `docs/traffic-design-note.md`.
 - **Long pages:** How to Use It, Public Chats and shared chats show a bottom-right Scroll to top button after one screen; the landing page has a Back to top footer link; auth pages stay unchanged.
 
-Both themes follow the system setting and can be switched in Settings (saved per device).
+Both themes follow the system setting and can be switched in Settings (saved per device). Dark mode uses the same palette as Workspace (`#000` background, `#101010` surface, `#1c1c1c` raised, `#2a2a2a` lines, `#e4e4e4` text), with 1px borders on message bubbles/cards, stronger structural dividers and Workspace-style fill/hover layers so surfaces and controls stay clearly separated.
 
 ### Live updates and navigation
 

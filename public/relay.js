@@ -947,11 +947,6 @@
     } else if (current) {
       current.remove();
     }
-    syncReactionMessageClass(message);
-  }
-
-  function syncReactionMessageClass(message) {
-    message.classList.toggle('has-reactions', Boolean(message.querySelector(':scope > .msg-reactions')));
   }
 
   function applyOptimisticReaction(message, key, label, emoji, ownerName) {
@@ -987,7 +982,6 @@
       if (existing) existing.replaceWith(container);
       else insertReactionContainer(message, container);
     }
-    syncReactionMessageClass(message);
     return removing ? null : key;
   }
 
@@ -1059,7 +1053,6 @@
         } else if (existing) {
           existing.remove();
         }
-        syncReactionMessageClass(message);
         syncReactionPicker(message, result.data.owner_reaction || null);
         clearReactionError();
       })

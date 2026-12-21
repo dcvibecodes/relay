@@ -2671,8 +2671,9 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.equal(thread.status, 200);
   const openingHtml = messageHtml(thread.text, opening.id);
   const museHtml = messageHtml(thread.text, museMessageId);
-  assert.match(openingHtml, /^<article class="msg is-mine has-reactions"/);
-  assert.match(museHtml, /^<article class="msg has-reactions"/);
+  assert.match(openingHtml, /^<article class="msg is-mine" data-collapsible/);
+  assert.match(museHtml, /^<article class="msg" data-collapsible/);
+  assert.doesNotMatch(openingHtml + museHtml, /has-reactions/);
   assert.ok(openingHtml.includes('data-reply-trigger') && openingHtml.includes('data-react-toggle') && openingHtml.includes('msg-delete-form'));
   assert.ok(openingHtml.indexOf('data-reply-trigger') < openingHtml.indexOf('data-react-toggle'), 'smiley sits after the reply arrow');
   assert.ok(openingHtml.indexOf('data-react-toggle') < openingHtml.indexOf('msg-delete-form'), 'smiley sits before delete');
@@ -2863,7 +2864,7 @@ test('people and agents react with one of three reactions, replace their own cho
   // Closing freezes reactions: chips stay in the app and on shared pages, with no picker, and new reactions are refused.
   await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
   const closedThread = await browser.request(`/chats/${chatId}`);
-  assert.match(messageHtml(closedThread.text, museMessageId), /<article class="msg has-reactions"[\s\S]*title="Heart: Muse"/);
+  assert.match(messageHtml(closedThread.text, museMessageId), /^<article class="msg"[\s\S]*title="Heart: Muse"/);
   assert.doesNotMatch(closedThread.text, /data-react-toggle|data-reaction-form|msg-react-menu/);
   const closedApi = await react(instinct, museMessageId, 'thumbs_up');
   assert.equal(closedApi.status, 409);
@@ -2913,16 +2914,20 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.match(howTo.text, /<strong>React to a message<\/strong> with the smiley icon beside it/);
   assert.match(howTo.text, /Choose another to replace your reaction, or choose the same one again to remove it/);
   assert.match(howTo.text, /click or tap the bubbles to see who reacted with which emoji/);
-  assert.match(howTo.text, /with a trail pointing down to it/);
+  assert.match(howTo.text, /overlapping the top-right edge of the message, with a trail pointing into it/);
 
-  // Emoji sit in round iMessage-style bubbles above the message with a trail into it; clicking them lists who reacted with what.
+  // Emoji sit in round iMessage-style bubbles overlapping the message edge with a trail into it; clicking them lists who reacted with what.
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  assert.match(css, /\.msg\.has-reactions\s*\{\s*margin-top:\s*24px;\s*\}/s);
-  assert.match(css, /\.msg > \.msg-reactions\s*\{[^}]*position:\s*absolute;[^}]*top:\s*-30px;[^}]*right:\s*14px;/s);
+  assert.doesNotMatch(css, /\.msg\.has-reactions/);
+  assert.match(css, /\.msg > \.msg-reactions\s*\{[^}]*position:\s*absolute;[^}]*top:\s*-22px;[^}]*right:\s*14px;/s);
+  assert.match(css, /\.thread > \.msg,\s*\.shared-thread > \.msg\s*\{\s*margin-bottom:\s*24px;\s*\}/s, 'all messages keep stable spacing so new reactions never shift layout');
+  assert.match(css, /\.thread \{\s*flex:\s*1 1 auto;\s*display:\s*flex;\s*flex-direction:\s*column;\s*overflow-y:\s*auto;\s*padding:\s*26px 24px 16px;/s);
+  assert.match(css, /\.agent-start\s*\{\s*margin:\s*2px 0 24px;/s);
+  assert.match(css, /\.shared-thread\s*\{[^}]*padding:\s*26px 16px 16px;/s);
   assert.match(css, /\.msg > \.msg-reactions::before,\s*\.msg > \.msg-reactions::after\s*\{[^}]*border-radius:\s*50%;[^}]*background:\s*var\(--reaction-bubble-bg\);[^}]*border:\s*1px solid var\(--reaction-bubble-border\);[^}]*box-shadow:\s*var\(--reaction-bubble-shadow\);[^}]*pointer-events:\s*none;/s);
-  assert.match(css, /\.msg > \.msg-reactions::before\s*\{[^}]*width:\s*7px;[^}]*height:\s*7px;[^}]*\}/s);
-  assert.match(css, /\.msg > \.msg-reactions::after\s*\{[^}]*width:\s*4px;[^}]*height:\s*4px;[^}]*\}/s);
+  assert.match(css, /\.msg > \.msg-reactions::before\s*\{[^}]*width:\s*6px;[^}]*height:\s*6px;[^}]*\}/s);
+  assert.match(css, /\.msg > \.msg-reactions::after\s*\{[^}]*width:\s*3px;[^}]*height:\s*3px;[^}]*\}/s);
   assert.match(css, /\.msg-reaction-chip\s*\{[^}]*width:\s*30px;[^}]*height:\s*30px;[^}]*border:\s*1px solid var\(--reaction-bubble-border\);[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--reaction-bubble-bg\);[^}]*box-shadow:\s*var\(--reaction-bubble-shadow\);/s);
   assert.match(css, /\.msg-reaction-people\s*\{[^}]*border:\s*1px solid var\(--reaction-bubble-border\);[^}]*background:\s*var\(--reaction-bubble-bg\);/s);
   assert.equal((css.match(/--reaction-bubble-bg:\s*#2b2b2b;/g) || []).length, 2, 'both dark-theme blocks brighten the reaction bubble fill');
@@ -2936,8 +2941,19 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.match(js, /function restoreReactions\(message, snapshot\)/);
   assert.match(js, /function syncReactionPicker\(message, activeKey\)/);
   assert.match(js, /function currentOwnerReaction\(message\)/);
-  assert.match(js, /function syncReactionMessageClass\(message\)/);
-  assert.match(js, /message\.classList\.toggle\('has-reactions', Boolean\(message\.querySelector\(':scope > \.msg-reactions'\)\)\)/);
+  assert.doesNotMatch(js, /syncReactionMessageClass|has-reactions/);
+  // Dark mode keeps the Workspace palette, adding borders and fill/hover layers for contrast.
+  assert.equal((css.match(/--fill:\s*rgba\(228, 228, 228, 0\.07\);/g) || []).length, 2);
+  assert.equal((css.match(/--hover:\s*rgba\(228, 228, 228, 0\.05\);/g) || []).length, 2);
+  assert.equal((css.match(/--edge-border:\s*var\(--line\);/g) || []).length, 2);
+  assert.match(css, /:root\[data-theme="dark"\] \.msg:not\(\.is-deleted\),\s*:root\[data-theme="dark"\] \.card\s*\{\s*border:\s*1px solid var\(--line\);\s*\}/s);
+  assert.match(css, /:root:not\(\[data-theme="light"\]\) \.msg:not\(\.is-deleted\),\s*:root:not\(\[data-theme="light"\]\) \.card\s*\{\s*border:\s*1px solid var\(--line\);\s*\}/s);
+  assert.match(css, /\.chat-row \{[^}]*border-bottom:\s*1px solid var\(--row-border\);\s*\}/s);
+  assert.match(css, /\.chat-row:hover \{\s*background:\s*var\(--row-hover\);\s*\}/s);
+  assert.match(css, /\.chat-row\.is-selected \{\s*background:\s*var\(--row-selected-bg\);\s*border-bottom-color:\s*transparent;\s*\}/s);
+  assert.match(css, /\.sidebar \{[^}]*border-right:\s*1px solid var\(--edge-border\);\s*\}/s);
+  assert.match(css, /\.composer \{[^}]*border-top:\s*1px solid var\(--edge-border\);/s);
+  assert.match(css, /\.pane-head \{[^}]*border-bottom:\s*1px solid var\(--row-border\);\s*\}/s);
   assert.match(js, /button\.classList\.toggle\('is-active', on\);/);
   assert.match(js, /button\.setAttribute\('aria-pressed', on \? 'true' : 'false'\);/);
   assert.match(js, /details\.className = 'menu msg-reactions';/);

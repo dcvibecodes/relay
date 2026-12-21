@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.4 — 21 December 2026
+
+- **Reaction bubble overlaps its own message without shifting the thread.** Removed the dynamic `has-reactions` spacing class; every message gap is now a stable `24px` (with stable starter spacing and `26px` thread/shared-thread top padding), so adding, changing or removing a reaction never moves messages or scroll position. The 30px reaction bubble moved from `top:-30px` to `top:-22px`, so ~27% sits inside its own message while still clearing the previous message by ~2px. The two thought-bubble trail dots (6px and 3px) now descend diagonally from the bubble's lower-left into the message's top strip, above the action icons.
+- **Clearer dark mode using the exact Workspace palette.** Dark tokens stay identical to Workspace (`#000`/`#101010`/`#1c1c1c`/`#2a2a2a`/`#e4e4e4` etc.); Relay now uses them like Workspace does: `1px solid var(--line)` borders on dark message bubbles and cards, `--line` for major dark dividers (sidebar, composer, pane header, chat rows), and Workspace-style `--fill` (`rgba(228,228,228,.07)`) / `--hover` (`rgba(228,228,228,.05)`) layers for chat-row hover/selected and icon/menu/pill/doc hover controls. Deleted-message tombstones stay dashed and light mode is unchanged.
+
 ## 2.19.3 — 21 December 2026
 
 - **Thought-bubble trail and clear separation from the previous message.** Messages with reactions now reserve 24px of top spacing, so the reaction bubble floats above its own message with a clear gap instead of overlapping the message above. A two-dot thought-bubble trail descends from the bubble into the correct message's top-right corner. The `.has-reactions` class stays in sync during optimistic updates, server confirmation, removal and rollback.
