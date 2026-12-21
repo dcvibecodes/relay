@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.17 — 22 December 2026
+
+- **End-chat hand icon is now flat.** Filled the transparent palm-crease cutout in the `public/hand.png` alpha mask and normalized the fill alpha so the thumb and palm read as one solid silhouette. Outer hand shape, finger gaps, 50% idle opacity, `--send` full-opacity hover/focus, sizing, and End-chat behavior are unchanged.
+
 ## 3.0.16 — 22 December 2026
 
 - **Jump to latest is now a bare down-arrow glyph with no circular pill.** Removed the solid `--elev` background, border, border-radius, drop shadow and hover/focus surface from `.jump-latest` so the arrow never covers or boxes in chat text. The 40px desktop / 44px phone transparent hit target, centring above the composer, `aria-label`/`title="Jump to latest"`, and smooth-scroll/hide behavior are unchanged.
