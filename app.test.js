@@ -4209,6 +4209,36 @@ test('app pages gate the shell behind a CSP-safe skeleton until Relay is ready',
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.skel\s*\{\s*animation:\s*none;/s);
 });
 
+test('live refresh preserves DOM during scrolling and skips no-op updates', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /var scrollActivity = \{ threadAt: 0, sidebarAt: 0 \};/);
+  assert.match(js, /var LIVE_SCROLL_IDLE_MS = 180;/);
+  assert.match(js, /function setupScrollActivity\(\)/);
+  assert.match(js, /\['touchstart', 'touchmove', 'wheel', 'pointerdown', 'scroll'\]/);
+  assert.match(js, /function waitForScrollIdle\(check, maxMs\)/);
+  assert.match(js, /setupScrollActivity\(\);/);
+  assert.match(js, /function normalizeMainHtml\(html\)/);
+  assert.match(js, /function canonicalSidebarHtml\(sidebar\)/);
+  assert.match(js, /function canonicalMessageHtml\(message\)/);
+  assert.match(js, /function canonicalFooterHtml\(footer\)/);
+  assert.match(js, /function planThreadPatch\(oldMain, newMain\)/);
+  assert.match(js, /function applyThreadPlan\(oldMain, newMain, plan, opts\)/);
+  assert.match(js, /if \(!mainUnchanged\) \{/);
+  assert.match(js, /if \(!sidebarNeeds && !threadNeeds\) \{/);
+  assert.match(js, /await waitForScrollIdle\(function \(\) \{/);
+  const planThread = /function planThreadPatch\(oldMain, newMain\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(planThread, /plan\.updates\.push/);
+  assert.match(planThread, /plan\.additions\.push/);
+  assert.match(planThread, /plan\.removals\.push/);
+  const applyLive = /async function applyLiveChatFragments\(finalUrl, data, chatId, seq\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.doesNotMatch(applyLive, /patchThreadMain\(/, 'live fragments never replace the whole thread DOM');
+  const applyThread = /function applyThreadPlan\(oldMain, newMain, plan, opts\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(applyThread, /item\.oldNode\.replaceWith\(imported\)/);
+  assert.match(applyThread, /oldThread\.insertBefore\(imported, next \|\| null\)/);
+  assert.match(applyThread, /if \(plan\.additions\.length && oldScroll\.nearBottom && !isThreadScrollActive\(\)\)/);
+  assert.match(js, /window\.__relayScriptLoaded = true;/);
+});
+
 test('reply composer reveal and phone keyboard viewport are wired', async (t) => {
   const base = await startApp(t);
   const { browser } = await signedIn(base, t);
@@ -4323,7 +4353,7 @@ test('chat pane prefetch is lightweight, idle and non-blocking; catch-up spinner
   assert.match(js, /setupLiveUpdates\(\);\s*markRelayReady\(\);/s);
   assert.match(js, /function openChatByFetch\(url, opts\)/);
   assert.match(js, /function loadEarlierMessages\(link\)/);
-  assert.match(js, /function applyLiveChatFragments\(finalUrl, data, chatId\)/);
+  assert.match(js, /async function applyLiveChatFragments\(finalUrl, data, chatId, seq\)/);
   assert.match(js, /function replaceSidebarHtml\(html\)/);
   assert.match(js, /function registerRelayServiceWorker\(\)/);
   assert.match(js, /navigator\.serviceWorker\.register\(url, \{ scope: '\/' \}\)/);

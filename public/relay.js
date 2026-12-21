@@ -42,6 +42,10 @@
   var chatSyncState = { pendingChatId: null, attempt: null, timer: null, token: 0 };
   var relayAppReady = false;
   var chatRouteSeq = 0;
+  var scrollActivity = { threadAt: 0, sidebarAt: 0 };
+  var scrollActivityBound = false;
+  var lastSidebarRawHtml = null;
+  var LIVE_SCROLL_IDLE_MS = 180;
   var requestSeq = 0;
   var HIGHLIGHT_MS = 3200;
   var unreadHighlight = null;
@@ -3899,6 +3903,7 @@
   }
 
   function loadPaneCache() {
+    lastSidebarRawHtml = null;
     document.querySelectorAll('template[data-relay-pane]').forEach(function (tpl) {
       var key = tpl.getAttribute('data-relay-pane');
       if (!key) return;
@@ -4224,8 +4229,11 @@
         if (oldHadPendingClass) newThreadEl.classList.add('has-pending-attachment');
       }
     }
-    var oldFooter = oldMain.querySelector(':scope > .composer');
-    var newFooter = newMain.querySelector(':scope > .composer');
+    patchThreadFooter(oldMain, oldMain.querySelector(':scope > .composer'), newMain.querySelector(':scope > .composer'), opts);
+  }
+
+  function patchThreadFooter(oldMain, oldFooter, newFooter, opts) {
+    opts = opts || {};
     if (!oldFooter || !newFooter) {
       if (oldFooter && !newFooter) oldFooter.remove();
       if (newFooter && !oldFooter) oldMain.appendChild(document.importNode(newFooter, true));
@@ -4413,6 +4421,7 @@
     } else {
       oldApp.replaceWith(document.importNode(newApp, true));
     }
+    lastSidebarRawHtml = null;
     if (partial) {
       syncAppChrome(oldApp, newApp);
       oldApp.classList.remove('drawer-open');
@@ -5307,119 +5316,560 @@
     }, delay || 0);
   }
 
+  function noteScrollActivity(event) {
+    var target = event && event.target;
+    if (!target || !target.closest) return;
+    var now = Date.now();
+    if (target.closest('.thread')) scrollActivity.threadAt = now;
+    if (target.closest('.sidebar')) scrollActivity.sidebarAt = now;
+  }
+
+  function setupScrollActivity() {
+    if (scrollActivityBound) return;
+    scrollActivityBound = true;
+    ['touchstart', 'touchmove', 'wheel', 'pointerdown', 'scroll'].forEach(function (type) {
+      document.addEventListener(type, noteScrollActivity, { capture: true, passive: true });
+    });
+  }
+
+  function isThreadScrollActive() {
+    return Date.now() - scrollActivity.threadAt < LIVE_SCROLL_IDLE_MS;
+  }
+
+  function isSidebarScrollActive() {
+    return Date.now() - scrollActivity.sidebarAt < LIVE_SCROLL_IDLE_MS;
+  }
+
+  function waitForScrollIdle(check, maxMs) {
+    return new Promise(function (resolve) {
+      var started = Date.now();
+      var poll = function () {
+        if (check() || Date.now() - started >= (maxMs || 5000)) return resolve();
+        window.setTimeout(poll, 60);
+      };
+      poll();
+    });
+  }
+
   function parseElementFromHtml(html) {
     var template = document.createElement('template');
     template.innerHTML = String(html || '');
     return template.content.firstElementChild;
   }
 
-  function replaceSidebarHtml(html) {
-    var oldApp = document.querySelector('.app');
-    if (!oldApp) return false;
-    var newSidebar = parseElementFromHtml(html);
+  function normalizeMainHtml(html) {
+    return String(html || '')
+      .trim()
+      .replace(/(name="client_token" value=")[^"]*(")/g, '$1__token__$2');
+  }
+
+  function canonicalSidebarHtml(sidebar) {
+    var clone = sidebar.cloneNode(true);
+    clone.querySelectorAll('[data-chat-tab]').forEach(function (btn) {
+      var tab = btn.getAttribute('data-chat-tab');
+      btn.classList.remove('is-active');
+      if (tab === 'private') {
+        btn.classList.add('is-active');
+        btn.setAttribute('aria-selected', 'true');
+      } else {
+        btn.setAttribute('aria-selected', 'false');
+      }
+    });
+    clone.querySelectorAll('[data-chat-panel]').forEach(function (panel) {
+      var name = panel.getAttribute('data-chat-panel');
+      panel.classList.remove('tab-swipe-left', 'tab-swipe-right');
+      if (name === 'private') panel.removeAttribute('hidden');
+      else panel.setAttribute('hidden', '');
+    });
+    var panels = clone.querySelector('.chat-panels');
+    if (panels) panels.classList.remove('tab-swipe-left', 'tab-swipe-right');
+    clone.querySelectorAll('.chat-group').forEach(function (group) {
+      group.classList.remove('is-collapsed', 'is-renaming');
+      var chats = group.querySelector('.chat-group-chats');
+      if (chats) chats.removeAttribute('hidden');
+      var toggle = group.querySelector('[data-group-toggle]');
+      if (toggle) toggle.setAttribute('aria-expanded', 'true');
+      var unread = group.querySelector('[data-group-unread]');
+      if (unread) unread.setAttribute('hidden', '');
+      var form = group.querySelector('.chat-group-rename-form');
+      if (form) form.setAttribute('hidden', '');
+    });
+    clone.querySelectorAll('[data-chat-select-bar], [data-chat-select-actions], [data-chat-select-form]').forEach(function (el) {
+      el.setAttribute('hidden', '');
+    });
+    var menu = clone.querySelector('[data-sidebar-menu]');
+    if (menu) {
+      menu.classList.remove('open');
+      menu.setAttribute('aria-hidden', 'true');
+      menu.setAttribute('inert', '');
+    }
+    var menuToggle = clone.querySelector('[data-action="open-sidebar-menu"]');
+    if (menuToggle) menuToggle.setAttribute('aria-expanded', 'false');
+    var newGroup = clone.querySelector('[data-new-group-menu]');
+    if (newGroup) {
+      newGroup.removeAttribute('hidden');
+      newGroup.removeAttribute('open');
+    }
+    var search = clone.querySelector('[data-sidebar-search]');
+    if (search) {
+      search.classList.remove('open');
+      search.setAttribute('aria-hidden', 'true');
+      search.setAttribute('inert', '');
+    }
+    var searchOpenBtn = clone.querySelector('[data-action="open-search"]');
+    if (searchOpenBtn) searchOpenBtn.setAttribute('aria-expanded', 'false');
+    clone.querySelectorAll('[style]').forEach(function (el) {
+      el.removeAttribute('style');
+    });
+    clone.querySelectorAll('details[open]').forEach(function (el) {
+      el.removeAttribute('open');
+    });
+    clone.querySelectorAll('time[data-local-time]').forEach(function (time) {
+      time.textContent = time.getAttribute('datetime') || '';
+      time.removeAttribute('title');
+    });
+    clone.querySelectorAll('[data-text-size-step]').forEach(function (button) {
+      button.removeAttribute('disabled');
+    });
+    clone.querySelectorAll('[data-agent-strip], [data-agent-sheet]').forEach(function (root) {
+      root.querySelectorAll('[data-last-seen]').forEach(function (el) {
+        el.removeAttribute('data-last-seen');
+      });
+      root.querySelectorAll('[data-strip-text], [data-sheet-time]').forEach(function (el) {
+        el.textContent = '';
+      });
+      root.querySelectorAll('[data-status-dot]').forEach(function (el) {
+        el.className = 'status-dot';
+      });
+      var strip = root.matches('[data-agent-strip]') ? root : root.querySelector('[data-agent-strip]');
+      if (strip) strip.setAttribute('aria-expanded', 'false');
+      var sheet = root.matches('[data-agent-sheet]') ? root : root.querySelector('[data-agent-sheet]');
+      if (sheet) sheet.setAttribute('hidden', '');
+    });
+    clone.querySelectorAll('[data-presence-dot]').forEach(function (dot) {
+      dot.classList.remove('is-connected', 'is-quiet', 'is-never');
+      dot.removeAttribute('title');
+      dot.removeAttribute('aria-label');
+      dot.removeAttribute('data-last-seen');
+    });
+    clone.querySelectorAll('input').forEach(function (input) {
+      if (input.type !== 'checkbox' && input.type !== 'radio' && input.type !== 'file') {
+        input.setAttribute('value', input.value);
+      }
+    });
+    return clone.outerHTML;
+  }
+
+  function swapSidebarIntoApp(oldApp, newSidebar) {
     var oldSidebar = oldApp.querySelector(':scope > .sidebar');
-    if (!oldSidebar || !newSidebar || !newSidebar.classList || !newSidebar.classList.contains('sidebar')) return false;
+    if (!oldSidebar || !newSidebar) return false;
     var halo = captureSidebarScroll(oldSidebar);
     oldSidebar.replaceWith(document.importNode(newSidebar, true));
     restoreSidebarScroll(oldApp.querySelector(':scope > .sidebar'), halo);
+    return true;
+  }
+
+  async function replaceSidebarHtml(html) {
+    var oldApp = document.querySelector('.app');
+    if (!oldApp) return false;
+    var raw = String(html || '').trim();
+    if (lastSidebarRawHtml && lastSidebarRawHtml === raw) return false;
+    var newSidebar = parseElementFromHtml(html);
+    var oldSidebar = oldApp.querySelector(':scope > .sidebar');
+    if (!oldSidebar || !newSidebar || !newSidebar.classList || !newSidebar.classList.contains('sidebar')) return false;
+    if (canonicalSidebarHtml(oldSidebar) === canonicalSidebarHtml(newSidebar)) {
+      lastSidebarRawHtml = raw;
+      return false;
+    }
+    if (isSidebarScrollActive()) {
+      await waitForScrollIdle(function () {
+        return !isSidebarScrollActive() || !document.body.contains(oldApp);
+      }, 5000);
+    }
+    if (!document.body.contains(oldApp) || !document.body.contains(oldSidebar)) return false;
+    swapSidebarIntoApp(oldApp, newSidebar);
+    lastSidebarRawHtml = raw;
     initAppDom();
     return true;
   }
 
-  function collectOlderThreadContent(oldThread, newBoundary) {
-    var preserved = [];
-    var oldButton = oldThread.querySelector(':scope > [data-load-earlier]');
-    var oldButtonBefore = oldButton ? oldButton.getAttribute('data-before') : null;
-    if (!newBoundary) return { nodes: preserved, oldButtonBefore: oldButtonBefore };
-    Array.prototype.forEach.call(oldThread.children, function (child) {
-      if (child.matches && child.matches('.load-earlier')) return;
-      if (child.matches && child.matches('.msg[data-message-id]')) {
-        var id = Number(child.getAttribute('data-message-id'));
-        if (Number.isFinite(id) && id < newBoundary) preserved.push(child.cloneNode(true));
-        return;
-      }
-      if (child.matches && (child.matches('.agent-start') || child.matches('.thread-empty-note'))) {
-        if (child.matches('.thread-empty-note')) return;
-        preserved.push(child.cloneNode(true));
+  function canonicalMessageHtml(message) {
+    var clone = message.cloneNode(true);
+    clone.querySelectorAll('[data-msg-toggle], [data-starter-toggle]').forEach(function (node) {
+      node.remove();
+    });
+    var nodes = [clone].concat(Array.prototype.slice.call(clone.querySelectorAll('*')));
+    nodes.forEach(function (el) {
+      if (!el.classList) return;
+      ['is-expanded', 'is-collapsed', 'is-collapsible', 'is-doc-target', 'is-unread-highlight', 'is-entering', 'is-reacting'].forEach(function (cls) {
+        el.classList.remove(cls);
+      });
+      if (el.hasAttribute && el.hasAttribute('style')) el.removeAttribute('style');
+      if (el.hasAttribute && el.hasAttribute('data-unread-message')) el.removeAttribute('data-unread-message');
+      if (el.matches && el.matches('details')) el.removeAttribute('open');
+      if (el.matches && el.matches('time[data-local-time]')) {
+        el.textContent = el.getAttribute('datetime') || '';
+        el.removeAttribute('title');
       }
     });
-    return { nodes: preserved, oldButtonBefore: oldButtonBefore };
+    return clone.outerHTML;
   }
 
-  function applyLiveChatFragments(finalUrl, data, chatId) {
+  function canonicalFooterHtml(footer) {
+    if (!footer) return '';
+    var clone = footer.cloneNode(true);
+    clone.querySelectorAll('[data-reply-preview]').forEach(function (el) {
+      el.remove();
+    });
+    clone.querySelectorAll('input[name="client_token"]').forEach(function (input) {
+      input.setAttribute('value', '__token__');
+    });
+    clone.querySelectorAll('[style]').forEach(function (el) {
+      el.removeAttribute('style');
+    });
+    clone.querySelectorAll('details[open]').forEach(function (el) {
+      el.removeAttribute('open');
+    });
+    clone.querySelectorAll('time[data-local-time]').forEach(function (time) {
+      time.textContent = time.getAttribute('datetime') || '';
+      time.removeAttribute('title');
+    });
+    clone.querySelectorAll('[data-status-agent]').forEach(function (line) {
+      line.removeAttribute('data-last-seen');
+      line.removeAttribute('title');
+      line.removeAttribute('aria-label');
+      line.querySelectorAll('[data-status-text]').forEach(function (el) {
+        el.textContent = '';
+      });
+      line.querySelectorAll('[data-status-dot]').forEach(function (el) {
+        el.className = 'status-dot';
+      });
+    });
+    clone.querySelectorAll('[data-presence-dot]').forEach(function (dot) {
+      dot.classList.remove('is-connected', 'is-quiet', 'is-never');
+      dot.removeAttribute('title');
+      dot.removeAttribute('aria-label');
+      dot.removeAttribute('data-last-seen');
+    });
+    return clone.outerHTML;
+  }
+
+  function planThreadPatch(oldMain, newMain) {
+    var oldThread = oldMain.querySelector('.thread-shell > .thread');
+    var newThread = newMain.querySelector('.thread-shell > .thread');
+    var plan = {
+      changed: false,
+      replaceMain: false,
+      updates: [],
+      removals: [],
+      additions: [],
+      loader: null,
+      starter: null,
+      empty: null,
+      title: null,
+      count: null,
+      footerChanged: false,
+      close: null,
+      mainClassChanged: false,
+    };
+    if (!oldThread || !newThread) {
+      plan.replaceMain = true;
+      plan.changed = true;
+      return plan;
+    }
+    var oldMap = new Map();
+    var newMap = new Map();
+    oldThread.querySelectorAll(':scope > .msg[data-message-id]').forEach(function (node) {
+      oldMap.set(node.getAttribute('data-message-id'), node);
+    });
+    newThread.querySelectorAll(':scope > .msg[data-message-id]').forEach(function (node) {
+      newMap.set(node.getAttribute('data-message-id'), node);
+    });
+    var newLoader = newThread.querySelector(':scope > [data-load-earlier]');
+    var newBoundary = newLoader ? Number(newLoader.getAttribute('data-before')) : 0;
+    var oldLoader = oldThread.querySelector(':scope > [data-load-earlier]');
+    var oldHasOlderLoaded = false;
+    oldMap.forEach(function (_node, id) {
+      if (newBoundary && Number(id) < newBoundary) oldHasOlderLoaded = true;
+    });
+    newMap.forEach(function (newNode, id) {
+      var oldNode = oldMap.get(id);
+      if (!oldNode) {
+        plan.additions.push(newNode);
+        plan.changed = true;
+      } else if (canonicalMessageHtml(oldNode) !== canonicalMessageHtml(newNode)) {
+        plan.updates.push({ oldNode: oldNode, newNode: newNode });
+        plan.changed = true;
+      }
+    });
+    oldMap.forEach(function (oldNode, id) {
+      if (newMap.has(id)) return;
+      if (newBoundary && Number(id) < newBoundary) return;
+      plan.removals.push(oldNode);
+      plan.changed = true;
+    });
+    if (newLoader) {
+      if (oldLoader) {
+        if (!oldHasOlderLoaded) {
+          var newHref = newLoader.getAttribute('href') || '';
+          var newBefore = newLoader.getAttribute('data-before') || '';
+          if ((oldLoader.getAttribute('href') || '') !== newHref || (oldLoader.getAttribute('data-before') || '') !== newBefore) {
+            plan.loader = { mode: 'update', node: newLoader };
+            plan.changed = true;
+          }
+        }
+      } else if (!oldHasOlderLoaded) {
+        plan.loader = { mode: 'add', node: newLoader };
+        plan.changed = true;
+      }
+    } else if (oldLoader) {
+      plan.loader = { mode: 'remove' };
+      plan.changed = true;
+    }
+    var oldStarter = oldThread.querySelector(':scope > .agent-start');
+    var newStarter = newThread.querySelector(':scope > .agent-start');
+    if (newStarter && !oldStarter) {
+      plan.starter = { mode: 'add', node: newStarter };
+      plan.changed = true;
+    }
+    var oldEmpty = oldThread.querySelector(':scope > .thread-empty-note');
+    var newEmpty = newThread.querySelector(':scope > .thread-empty-note');
+    if (newEmpty && !oldEmpty) {
+      plan.empty = { mode: 'add', node: newEmpty };
+      plan.changed = true;
+    } else if (!newEmpty && oldEmpty) {
+      plan.empty = { mode: 'remove' };
+      plan.changed = true;
+    } else if (newEmpty && oldEmpty && newEmpty.textContent !== oldEmpty.textContent) {
+      plan.empty = { mode: 'update', node: newEmpty };
+      plan.changed = true;
+    }
+    var oldTitle = oldMain.querySelector(':scope > .thread-head .pane-title');
+    var newTitle = newMain.querySelector(':scope > .thread-head .pane-title');
+    if (oldTitle && newTitle && oldTitle.textContent !== newTitle.textContent) {
+      plan.title = newTitle.textContent;
+      plan.changed = true;
+    }
+    var oldCount = oldMain.querySelector(':scope > .thread-head .count');
+    var newCount = newMain.querySelector(':scope > .thread-head .count');
+    if (oldCount && newCount && oldCount.textContent !== newCount.textContent) {
+      plan.count = newCount.textContent;
+      plan.changed = true;
+    }
+    var oldClose = oldMain.querySelector(':scope > .thread-shell > .thread-close-form');
+    var newClose = newMain.querySelector(':scope > .thread-shell > .thread-close-form');
+    if (Boolean(oldClose) !== Boolean(newClose)) {
+      plan.close = newClose ? { mode: 'add', node: newClose } : { mode: 'remove' };
+      plan.changed = true;
+    }
+    var oldFooter = oldMain.querySelector(':scope > .composer');
+    var newFooter = newMain.querySelector(':scope > .composer');
+    if (canonicalFooterHtml(oldFooter) !== canonicalFooterHtml(newFooter)) {
+      plan.footerChanged = true;
+      plan.changed = true;
+    }
+    if (oldMain.className !== newMain.className) {
+      plan.mainClassChanged = true;
+      plan.changed = true;
+    }
+    return plan;
+  }
+
+  function applyThreadPlan(oldMain, newMain, plan, opts) {
+    if (plan.replaceMain) {
+      oldMain.replaceWith(document.importNode(newMain, true));
+      return;
+    }
+    var oldThread = oldMain.querySelector('.thread-shell > .thread');
+    if (!oldThread) return;
+    var oldScroll = {
+      top: oldThread.scrollTop,
+      nearBottom: oldThread.scrollHeight - oldThread.scrollTop - oldThread.clientHeight < 80,
+    };
+    var anchorInfo = null;
+    if (!oldScroll.nearBottom) {
+      var threadTop = oldThread.getBoundingClientRect().top;
+      var scan = oldThread.querySelectorAll(':scope > .msg[data-message-id]');
+      for (var si = 0; si < scan.length; si += 1) {
+        var rect = scan[si].getBoundingClientRect();
+        if (rect.bottom > threadTop + 1) {
+          anchorInfo = { id: scan[si].getAttribute('data-message-id'), offset: rect.top - threadTop };
+          break;
+        }
+      }
+    }
+    var addedNodes = [];
+    plan.removals.forEach(function (node) {
+      if (node.parentNode === oldThread) oldThread.removeChild(node);
+    });
+    plan.updates.forEach(function (item) {
+      var imported = document.importNode(item.newNode, true);
+      ['is-expanded', 'is-collapsed', 'is-doc-target', 'is-unread-highlight', 'is-reacting'].forEach(function (cls) {
+        if (item.oldNode.classList.contains(cls)) imported.classList.add(cls);
+      });
+      if (item.oldNode.parentNode) item.oldNode.replaceWith(imported);
+    });
+    if (plan.loader) {
+      var loader = oldThread.querySelector(':scope > [data-load-earlier]');
+      if (plan.loader.mode === 'remove') {
+        if (loader) loader.remove();
+      } else if (plan.loader.mode === 'update' && loader) {
+        loader.setAttribute('href', plan.loader.node.getAttribute('href') || '');
+        loader.setAttribute('data-before', plan.loader.node.getAttribute('data-before') || '');
+        loader.textContent = plan.loader.node.textContent;
+      } else if (plan.loader.mode === 'add') {
+        oldThread.insertBefore(document.importNode(plan.loader.node, true), oldThread.firstElementChild || null);
+      }
+    }
+    if (plan.starter && plan.starter.mode === 'add') {
+      var importedStarter = document.importNode(plan.starter.node, true);
+      var firstMsg = oldThread.querySelector(':scope > .msg');
+      if (firstMsg && firstMsg.nextSibling) oldThread.insertBefore(importedStarter, firstMsg.nextSibling);
+      else if (firstMsg) oldThread.appendChild(importedStarter);
+      else oldThread.insertBefore(importedStarter, oldThread.firstElementChild || null);
+    }
+    if (plan.empty) {
+      var oldEmpty = oldThread.querySelector(':scope > .thread-empty-note');
+      if (plan.empty.mode === 'remove' && oldEmpty) oldEmpty.remove();
+      else if (plan.empty.mode === 'update' && oldEmpty) oldEmpty.textContent = plan.empty.node.textContent;
+      else if (plan.empty.mode === 'add') {
+        var pendingNode = oldThread.querySelector(':scope > [data-attach-status], :scope > [data-attach-error]');
+        oldThread.insertBefore(document.importNode(plan.empty.node, true), pendingNode || null);
+      }
+    }
+    plan.additions
+      .slice()
+      .sort(function (a, b) {
+        return Number(a.getAttribute('data-message-id')) - Number(b.getAttribute('data-message-id'));
+      })
+      .forEach(function (newNode) {
+        var imported = document.importNode(newNode, true);
+        var id = Number(newNode.getAttribute('data-message-id'));
+        var next = null;
+        var currentMsgs = oldThread.querySelectorAll(':scope > .msg[data-message-id]');
+        for (var mi = 0; mi < currentMsgs.length; mi += 1) {
+          if (Number(currentMsgs[mi].getAttribute('data-message-id')) > id) {
+            next = currentMsgs[mi];
+            break;
+          }
+        }
+        if (!next) next = oldThread.querySelector(':scope > [data-attach-status], :scope > [data-attach-error]');
+        oldThread.insertBefore(imported, next || null);
+        addedNodes.push(imported);
+      });
+    var titleEl = oldMain.querySelector(':scope > .thread-head .pane-title');
+    if (plan.title !== null && plan.title !== undefined && titleEl) titleEl.textContent = plan.title;
+    if (plan.count !== null && plan.count !== undefined) {
+      var countEl = oldMain.querySelector(':scope > .thread-head .count');
+      if (countEl) {
+        countEl.textContent = plan.count;
+      } else {
+        var head = oldMain.querySelector(':scope > .thread-head');
+        var newCountEl = newMain.querySelector(':scope > .thread-head .count');
+        if (head && newCountEl) head.insertBefore(document.importNode(newCountEl, true), head.querySelector('.head-actions'));
+      }
+    }
+    if (plan.mainClassChanged) oldMain.className = newMain.className;
+    if (plan.close) {
+      var shell = oldMain.querySelector(':scope > .thread-shell');
+      var oldClose = oldMain.querySelector(':scope > .thread-shell > .thread-close-form');
+      if (plan.close.mode === 'remove' && oldClose) oldClose.remove();
+      else if (plan.close.mode === 'add' && shell) {
+        var jump = shell.querySelector(':scope > [data-jump-latest]');
+        shell.insertBefore(document.importNode(plan.close.node, true), jump || null);
+      }
+    }
+    if (plan.footerChanged) {
+      patchThreadFooter(oldMain, oldMain.querySelector(':scope > .composer'), newMain.querySelector(':scope > .composer'), opts || {});
+    }
+    if (plan.additions.length && oldScroll.nearBottom && !isThreadScrollActive()) {
+      oldThread.scrollTop = oldThread.scrollHeight;
+    } else if (anchorInfo && !isThreadScrollActive()) {
+      var anchor = oldThread.querySelector('.msg[data-message-id="' + anchorInfo.id + '"]');
+      if (anchor) {
+        var nowTop = oldThread.getBoundingClientRect().top;
+        var nowOffset = anchor.getBoundingClientRect().top - nowTop;
+        oldThread.scrollTop += nowOffset - anchorInfo.offset;
+      }
+    } else if (!isThreadScrollActive()) {
+      oldThread.scrollTop = oldScroll.top;
+    }
+    if (addedNodes.length) addedNodes.forEach(animateEnteringMessage);
+  }
+
+  async function applyLiveChatFragments(finalUrl, data, chatId, seq) {
     var oldApp = document.querySelector('.app');
     if (!oldApp) return false;
-    var newSidebar = parseElementFromHtml(data.sidebarHtml);
+    if (seq !== undefined && seq !== requestSeq) return false;
+    var newMainHtml = String(data.mainHtml || '').trim();
+    if (!newMainHtml) return false;
+    var cached = paneCache['chat-' + String(chatId)];
+    var mainUnchanged = Boolean(cached && cached.html && normalizeMainHtml(cached.html) === normalizeMainHtml(newMainHtml));
+    var sideRaw = String(data.sidebarHtml || '').trim();
     var oldSidebar = oldApp.querySelector(':scope > .sidebar');
-    if (oldSidebar && newSidebar && newSidebar.classList && newSidebar.classList.contains('sidebar')) {
-      var halo = captureSidebarScroll(oldSidebar);
-      oldSidebar.replaceWith(document.importNode(newSidebar, true));
-      restoreSidebarScroll(oldApp.querySelector(':scope > .sidebar'), halo);
+    var newSidebar = null;
+    var sidebarNeeds = false;
+    if (sideRaw && lastSidebarRawHtml !== sideRaw) {
+      newSidebar = parseElementFromHtml(data.sidebarHtml);
+      if (oldSidebar && newSidebar && newSidebar.classList && newSidebar.classList.contains('sidebar')) {
+        sidebarNeeds = canonicalSidebarHtml(oldSidebar) !== canonicalSidebarHtml(newSidebar);
+      }
     }
     var oldMain = oldApp.querySelector(':scope > .main');
-    var newMain = parseElementFromHtml(data.mainHtml);
-    if (!oldMain || !newMain || !newMain.classList || !newMain.classList.contains('main')) return false;
-    var oldThread = oldMain.querySelector('.thread');
-    var oldScroll = oldThread
-      ? {
-          top: oldThread.scrollTop,
-          nearBottom: oldThread.scrollHeight - oldThread.scrollTop - oldThread.clientHeight < 80,
-        }
-      : null;
-    var oldMessageIds = {};
-    oldMain.querySelectorAll('.thread .msg[data-message-id]').forEach(function (node) {
-      var id = node.getAttribute('data-message-id');
-      if (id) oldMessageIds[id] = true;
-    });
+    if (!oldMain) return false;
     var preserveThread = Boolean(
       oldMain.getAttribute('data-chat-id') &&
         oldMain.getAttribute('data-chat-id') === String(chatId) &&
-        oldMain.getAttribute('data-chat-id') === newMain.getAttribute('data-chat-id'),
+        /^\/chats\/\d+$/.test(finalUrl.pathname),
     );
-    var preservedOlder = null;
+    var newMain = null;
+    var plan = null;
+    var threadNeeds = false;
     if (preserveThread) {
-      var newBoundaryNode = newMain.querySelector('.thread > [data-load-earlier]');
-      var newBoundary = newBoundaryNode ? Number(newBoundaryNode.getAttribute('data-before')) : null;
-      if (oldThread && newBoundary && oldThread.querySelector('.msg[data-message-id]')) {
-        preservedOlder = collectOlderThreadContent(oldThread, newBoundary);
+      if (!mainUnchanged) {
+        newMain = parseElementFromHtml(data.mainHtml);
+        if (!newMain || !newMain.classList || !newMain.classList.contains('main')) return false;
+        plan = planThreadPatch(oldMain, newMain);
+        threadNeeds = plan.changed;
       }
-      patchThreadMain(oldMain, newMain, finalUrl, { preserveScroll: true, preserveDraft: true });
     } else {
-      oldMain.replaceWith(document.importNode(newMain, true));
+      newMain = parseElementFromHtml(data.mainHtml);
+      if (!newMain || !newMain.classList || !newMain.classList.contains('main')) return false;
+      threadNeeds = true;
+    }
+    if (!sidebarNeeds && !threadNeeds) {
+      if (sideRaw) lastSidebarRawHtml = sideRaw;
+      return true;
+    }
+    if ((threadNeeds && isThreadScrollActive()) || (sidebarNeeds && isSidebarScrollActive())) {
+      await waitForScrollIdle(function () {
+        if (!document.body.contains(oldApp) || !document.body.contains(oldMain)) return true;
+        if (seq !== undefined && seq !== requestSeq) return true;
+        return (!threadNeeds || !isThreadScrollActive()) && (!sidebarNeeds || !isSidebarScrollActive());
+      }, 5000);
+    }
+    if (seq !== undefined && seq !== requestSeq) return false;
+    if (!document.body.contains(oldApp) || !document.body.contains(oldMain) || currentMainChatId() !== String(chatId)) return false;
+    if (sidebarNeeds && newSidebar) {
+      swapSidebarIntoApp(oldApp, newSidebar);
+      lastSidebarRawHtml = sideRaw;
+    } else if (sideRaw && lastSidebarRawHtml !== sideRaw) {
+      lastSidebarRawHtml = sideRaw;
+    }
+    if (threadNeeds) {
+      if (preserveThread && plan) applyThreadPlan(oldMain, newMain, plan, { preserveScroll: true, preserveDraft: true });
+      else {
+        oldMain.replaceWith(document.importNode(newMain, true));
+        var replacedThread = document.querySelector('.app > .main .thread');
+        if (replacedThread) replacedThread.scrollTop = replacedThread.scrollHeight;
+      }
     }
     initAppDom();
-    var newThread = document.querySelector('.app > .main .thread');
-    if (newThread) {
-      if (preserveThread && preservedOlder && preservedOlder.nodes.length) {
-        var firstCurrent = newThread.querySelector(':scope > .msg, :scope > .agent-start');
-        var loader = newThread.querySelector(':scope > [data-load-earlier]');
-        var fragment = document.createDocumentFragment();
-        preservedOlder.nodes.forEach(function (node) {
-          fragment.appendChild(document.importNode(node, true));
-        });
-        newThread.insertBefore(fragment, firstCurrent || newThread.querySelector(':scope > [data-attach-status], :scope > [data-attach-error]'));
-        if (loader) {
-          if (preservedOlder.oldButtonBefore) loader.setAttribute('data-before', preservedOlder.oldButtonBefore);
-          else loader.remove();
-        }
-      }
-      var entered = [];
-      if (preserveThread) {
-        newThread.querySelectorAll('.msg[data-message-id]').forEach(function (node) {
-          var id = node.getAttribute('data-message-id');
-          if (id && !oldMessageIds[id]) entered.push(node);
-        });
-      }
-      if (oldScroll && preserveThread) {
-        newThread.scrollTop = oldScroll.nearBottom ? newThread.scrollHeight : oldScroll.top;
-      } else {
-        newThread.scrollTop = newThread.scrollHeight;
-      }
-      if (entered.length) entered.forEach(animateEnteringMessage);
+    if (preserveThread) {
+      syncJumpLatest();
+      syncPresence();
+      if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
     }
-    syncJumpLatest();
-    syncPresence();
-    if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
     return true;
   }
 
@@ -5447,7 +5897,9 @@
         var data = await response.json();
         if (seq !== requestSeq || location.pathname !== '/chats/' + chatId) return;
         if (!data || !data.ok) return;
-        if (applyLiveChatFragments(new URL(location.href), data, chatId) && data.mainHtml) {
+        var applied = await applyLiveChatFragments(new URL(location.href), data, chatId, seq);
+        if (seq !== requestSeq || location.pathname !== '/chats/' + chatId) return;
+        if (applied && data.mainHtml) {
           paneCache['chat-' + chatId] = { html: String(data.mainHtml).trim(), view: 'view-thread' };
         }
       } else if (location.pathname === '/start') {
@@ -5460,7 +5912,8 @@
         if (!sideResponse.ok) return;
         var sideHtml = await sideResponse.text();
         if (seq !== requestSeq || location.pathname !== '/start') return;
-        replaceSidebarHtml(sideHtml);
+        await replaceSidebarHtml(sideHtml);
+        if (seq !== requestSeq || location.pathname !== '/start') return;
       }
     } catch (error) {
       /* keep the current view; the next event or focus retries */
@@ -5899,6 +6352,7 @@
     setupNavigation();
     setupReply();
     setupVisualViewport();
+    setupScrollActivity();
     window.setInterval(syncPresence, 15000);
     document.addEventListener('click', function (event) {
       var overlay = document.querySelector('[data-sidebar-search]');
