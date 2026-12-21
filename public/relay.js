@@ -3538,13 +3538,36 @@
   }
 
   function setupStarterCollapse() {
+    var thread = document.querySelector('.app > .main .thread');
+    var saved = null;
+    if (thread) {
+      saved = {
+        top: thread.scrollTop,
+        nearBottom: thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80,
+      };
+    }
     document.querySelectorAll('[data-starter]').forEach(function (card) {
       var body = card.querySelector('[data-starter-body]');
       var toggle = card.querySelector('[data-starter-toggle]');
       if (!body || !toggle) return;
+      var width = thread ? thread.clientWidth : card.clientWidth;
+      var lineHeight = window.getComputedStyle(body).lineHeight;
       var wasCollapsed = card.classList.contains('is-collapsed');
+      var cache = card._relayStarterCollapse;
+      if (cache && cache.width === width && cache.lineHeight === lineHeight && cache.wasCollapsed === wasCollapsed) {
+        var expectedCollapsed = cache.overflows ? wasCollapsed : false;
+        var expectedText = cache.overflows && !wasCollapsed ? 'See less' : 'See more';
+        var expectedAria = cache.overflows && !wasCollapsed ? 'true' : 'false';
+        var classOk = card.classList.contains('is-collapsed') === expectedCollapsed;
+        var toggleOk =
+          toggle.hidden === !cache.overflows &&
+          toggle.textContent === expectedText &&
+          toggle.getAttribute('aria-expanded') === expectedAria;
+        if (classOk && toggleOk) return;
+      }
       card.classList.add('is-collapsed');
       var overflows = body.scrollHeight > body.clientHeight + 1;
+      card._relayStarterCollapse = { width: width, lineHeight: lineHeight, wasCollapsed: wasCollapsed, overflows: overflows };
       if (!overflows) {
         card.classList.remove('is-collapsed');
         toggle.hidden = true;
@@ -3562,9 +3585,21 @@
         toggle.setAttribute('aria-expanded', 'true');
       }
     });
+    if (saved && thread && thread.isConnected) {
+      if (saved.nearBottom) thread.scrollTop = thread.scrollHeight;
+      else thread.scrollTop = saved.top;
+    }
   }
 
   function setupMessageCollapse() {
+    var collapseThread = document.querySelector('.app > .main .thread');
+    var saved = null;
+    if (collapseThread) {
+      saved = {
+        top: collapseThread.scrollTop,
+        nearBottom: collapseThread.scrollHeight - collapseThread.scrollTop - collapseThread.clientHeight < 80,
+      };
+    }
     document.querySelectorAll('.msg[data-collapsible]').forEach(function (message) {
       var body = message.querySelector('.msg-body');
       var toggle = message.querySelector('[data-msg-toggle]');
@@ -3576,9 +3611,33 @@
       var wasExpanded = Boolean(key && expandedMessageIds[key]);
       var wasCollapsed = Boolean(key && collapsedMessageIds[key]);
       var shouldExpand = wasExpanded || (isLatest && !wasCollapsed);
+      var width = thread ? thread.clientWidth : message.clientWidth;
+      var lineHeight = window.getComputedStyle(body).lineHeight;
+      var cache = message._relayCollapse;
+      if (cache && cache.width === width && cache.lineHeight === lineHeight && cache.isLatest === isLatest && cache.shouldExpand === shouldExpand) {
+        var expectedExpanded = cache.overflows && shouldExpand;
+        var expectedCollapsed = cache.overflows && !shouldExpand;
+        var classOk =
+          message.classList.contains('is-expanded') === expectedExpanded &&
+          message.classList.contains('is-collapsed') === expectedCollapsed &&
+          message.classList.contains('is-collapsible') === cache.overflows;
+        var toggleOk = cache.overflows
+          ? !toggle.hidden &&
+            toggle.textContent === (shouldExpand ? 'See less' : 'See more') &&
+            toggle.getAttribute('aria-expanded') === (shouldExpand ? 'true' : 'false')
+          : toggle.hidden && toggle.textContent === 'See more' && toggle.getAttribute('aria-expanded') === 'false';
+        if (classOk && toggleOk) return;
+      }
       message.classList.remove('is-expanded');
       message.classList.add('is-collapsible', 'is-collapsed');
       var overflows = body.scrollHeight > body.clientHeight + 1;
+      message._relayCollapse = {
+        width: width,
+        lineHeight: lineHeight,
+        isLatest: isLatest,
+        shouldExpand: shouldExpand,
+        overflows: overflows,
+      };
       if (!overflows) {
         message.classList.remove('is-collapsible', 'is-collapsed');
         toggle.hidden = true;
@@ -3597,6 +3656,10 @@
         toggle.setAttribute('aria-expanded', 'false');
       }
     });
+    if (saved && collapseThread && collapseThread.isConnected) {
+      if (saved.nearBottom) collapseThread.scrollTop = collapseThread.scrollHeight;
+      else collapseThread.scrollTop = saved.top;
+    }
     if (messageCollapseBound) return;
     messageCollapseBound = true;
     document.addEventListener('click', function (event) {
@@ -3875,6 +3938,27 @@
     syncPresence();
     syncUnreadHighlights();
     syncReplyBar();
+    if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
+  }
+
+  function initSidebarDom() {
+    setupChatTabs();
+    setupFilter();
+    setupTextSize();
+    setupCopy();
+    setupDeleteConfirm();
+    setupInvite();
+    setupNewGroupMenu();
+    setupChatRename();
+    setupChatGroups();
+    setupChatSelection();
+    setupRetention();
+    setupMessageRetention();
+    setupShortenChat();
+    setupSearch();
+    setupAgentStrip();
+    syncSidebarUi();
+    syncPresence();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
   }
 
@@ -5489,7 +5573,7 @@
     if (!document.body.contains(oldApp) || !document.body.contains(oldSidebar)) return false;
     swapSidebarIntoApp(oldApp, newSidebar);
     lastSidebarRawHtml = raw;
-    initAppDom();
+    initSidebarDom();
     return true;
   }
 
@@ -5797,6 +5881,54 @@
     if (addedNodes.length) addedNodes.forEach(animateEnteringMessage);
   }
 
+  function captureThreadScrollSnapshot() {
+    var thread = document.querySelector('.app > .main .thread');
+    if (!thread) return null;
+    var nearBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
+    var anchorId = null;
+    var anchorOffset = 0;
+    if (!nearBottom) {
+      var threadTop = thread.getBoundingClientRect().top;
+      var scan = thread.querySelectorAll(':scope > .msg[data-message-id]');
+      for (var i = 0; i < scan.length; i += 1) {
+        var rect = scan[i].getBoundingClientRect();
+        if (rect.bottom > threadTop + 1) {
+          anchorId = scan[i].getAttribute('data-message-id');
+          anchorOffset = rect.top - threadTop;
+          break;
+        }
+      }
+    }
+    return {
+      chatId: currentMainChatId(),
+      top: thread.scrollTop,
+      nearBottom: nearBottom,
+      anchorId: anchorId,
+      anchorOffset: anchorOffset,
+    };
+  }
+
+  function restoreThreadScrollSnapshot(snapshot) {
+    if (!snapshot || isThreadScrollActive()) return;
+    if (currentMainChatId() !== snapshot.chatId) return;
+    var thread = document.querySelector('.app > .main .thread');
+    if (!thread) return;
+    if (snapshot.nearBottom) {
+      thread.scrollTop = thread.scrollHeight;
+    } else if (snapshot.anchorId) {
+      var anchor = thread.querySelector('.msg[data-message-id="' + snapshot.anchorId + '"]');
+      if (anchor) {
+        var nowTop = thread.getBoundingClientRect().top;
+        var nowOffset = anchor.getBoundingClientRect().top - nowTop;
+        thread.scrollTop += nowOffset - snapshot.anchorOffset;
+      } else {
+        thread.scrollTop = snapshot.top;
+      }
+    } else {
+      thread.scrollTop = snapshot.top;
+    }
+  }
+
   async function applyLiveChatFragments(finalUrl, data, chatId, seq) {
     var oldApp = document.querySelector('.app');
     if (!oldApp) return false;
@@ -5850,6 +5982,7 @@
     }
     if (seq !== undefined && seq !== requestSeq) return false;
     if (!document.body.contains(oldApp) || !document.body.contains(oldMain) || currentMainChatId() !== String(chatId)) return false;
+    var scrollSnapshot = preserveThread ? captureThreadScrollSnapshot() : null;
     if (sidebarNeeds && newSidebar) {
       swapSidebarIntoApp(oldApp, newSidebar);
       lastSidebarRawHtml = sideRaw;
@@ -5864,8 +5997,10 @@
         if (replacedThread) replacedThread.scrollTop = replacedThread.scrollHeight;
       }
     }
-    initAppDom();
+    if (threadNeeds) initAppDom();
+    else initSidebarDom();
     if (preserveThread) {
+      restoreThreadScrollSnapshot(scrollSnapshot);
       syncJumpLatest();
       syncPresence();
       if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();

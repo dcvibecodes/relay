@@ -4237,6 +4237,18 @@ test('live refresh preserves DOM during scrolling and skips no-op updates', () =
   assert.match(applyThread, /oldThread\.insertBefore\(imported, next \|\| null\)/);
   assert.match(applyThread, /if \(plan\.additions\.length && oldScroll\.nearBottom && !isThreadScrollActive\(\)\)/);
   assert.match(js, /window\.__relayScriptLoaded = true;/);
+  assert.match(js, /function initSidebarDom\(\)/);
+  assert.match(js, /if \(threadNeeds\) initAppDom\(\);\s*else initSidebarDom\(\);/);
+  assert.match(js, /function captureThreadScrollSnapshot\(\)/);
+  assert.match(js, /function restoreThreadScrollSnapshot\(snapshot\)/);
+  const msgCollapse = /function setupMessageCollapse\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(msgCollapse, /message\._relayCollapse/);
+  assert.match(msgCollapse, /saved\.nearBottom/);
+  assert.match(msgCollapse, /collapseThread\.scrollTop = collapseThread\.scrollHeight;/);
+  assert.match(msgCollapse, /collapseThread\.scrollTop = saved\.top;/);
+  const starterCollapse = /function setupStarterCollapse\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(starterCollapse, /card\._relayStarterCollapse/);
+  assert.match(starterCollapse, /thread\.scrollTop = thread\.scrollHeight;/);
 });
 
 test('reply composer reveal and phone keyboard viewport are wired', async (t) => {
