@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.9 — 21 December 2026
+
+- **Collapsed group unread badge.** Group headers no longer show a chat-count pill; instead, when a group is collapsed and its chats have unread agent messages, the header shows one unread badge with the summed unread total for that group (99+ above 99, with an accessible label). The badge stays hidden while the group is expanded, follows the collapsed state across reloads/live refreshes, and is hidden again when expanded. The Pinned header keeps its count pill.
+- **Message numbers in bubbles.** Every real message bubble now shows its `#id` next to the time (for example `Muse · 5:16 pm · #3`), matching the chat number format and the message ids agents use in the API. Shown in app chats and shared pages; landing sample messages have no ids and do not show one.
+- **Latest message expands by default.** If the last message in a chat is long, it opens expanded with a **See less** control; older long messages remain collapsed with **See more**. Manually collapsing or expanding the latest message is remembered in session storage across reloads/live refreshes (a manually expanded previous message stays expanded when a newer message arrives; an untouched previous latest collapses back when it stops being the latest).
+
 ## 2.19.8 — 21 December 2026
 
 - **Cleaner group cards and ungrouped chats at the end.** Removed the extra divider line above group cards (the last chat row already has its bottom divider). The group **+** button now sits at the extreme right of the card; the three-dot menu stays hidden until hover/focus/open and appears just to the left of **+** without shifting it, remaining visible on touch/narrow screens. Removed the separate toggle hover background so hovering a group card no longer creates a third split color.

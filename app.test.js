@@ -7693,6 +7693,91 @@ test('group sections sort alphabetically with natural numbers while pinned chats
   assert.match(views, /const sortedGroups = groups\.slice\(\)\.sort/);
 });
 
+test('collapsed groups show aggregate unread badges on the header, and message bubbles show their number next to the time', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  await browser.request('/groups', {
+    method: 'POST',
+    form: { csrf, name: 'Ops', created_tab: 'private', return_to: '/start' },
+  });
+  const groupId = db.prepare("SELECT id FROM chat_groups WHERE name = 'Ops'").get().id;
+  const makeGroupChat = async (topic) => {
+    const res = await browser.request('/chats', {
+      method: 'POST',
+      form: {
+        csrf,
+        topic,
+        mode: 'free',
+        who_starts: String(muse.id),
+        participants_submitted: '1',
+        participants: [String(muse.id)],
+        group_id: String(groupId),
+      },
+    });
+    assert.match(res.location, /^\/chats\/\d+$/);
+    return Number(res.location.split('/').pop());
+  };
+  const chatOne = await makeGroupChat('Ops chat one');
+  const chatTwo = await makeGroupChat('Ops chat two');
+  const postAgent = (chatId, body, extra = {}) =>
+    fetch(`${base}/api/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...extra, body }),
+    });
+  const firstReply = await postAgent(chatOne, 'First unread update.', { title: 'Ops chat one' });
+  assert.equal(firstReply.status, 201);
+  const firstReplyBody = await firstReply.json();
+  const secondReply = await postAgent(chatOne, 'Second unread update.');
+  assert.equal(secondReply.status, 201);
+  const secondReplyBody = await secondReply.json();
+  const thirdReply = await postAgent(chatTwo, 'Third unread update.', { title: 'Ops chat two' });
+  assert.equal(thirdReply.status, 201);
+  const thirdReplyBody = await thirdReply.json();
+
+  const list = await browser.request('/start');
+  const priv = list.text.slice(list.text.indexOf('id="panel-private"'), list.text.indexOf('id="panel-public"'));
+  const groupSection = new RegExp(`<section class="chat-group" data-group-id="${groupId}"[\\s\\S]*?</section>`).exec(priv)[0];
+  assert.match(
+    groupSection,
+    /<span class="chat-group-unread" data-group-unread="3" aria-label="3 new messages in this group" title="3 new messages in this group" hidden>3<\/span>/,
+    'group header carries the aggregate unread total, hidden while expanded',
+  );
+  assert.doesNotMatch(groupSection, /chat-group-count/, 'group header no longer shows the chat-count pill');
+  assert.equal((groupSection.match(/class="chat-unread"/g) || []).length, 2, 'individual chats keep their own unread badges');
+
+  // The app bubble shows the message number next to the time, and shared pages do too.
+  const opened = await browser.request(`/chats/${chatOne}`);
+  const firstMessageHtml = new RegExp(`<article[^>]*data-message-id="${firstReplyBody.message.id}"[\\s\\S]*?</article>`).exec(opened.text)[0];
+  assert.match(
+    firstMessageHtml,
+    new RegExp(`<time[^>]*>[^<]+<\\/time>\\s*<span class="msg-dot">·<\\/span><span class="msg-number" title="Message #${firstReplyBody.message.id}">#${firstReplyBody.message.id}<\\/span>`),
+    'message #id appears next to the time',
+  );
+  assert.match(firstMessageHtml, new RegExp(`data-message-id="${firstReplyBody.message.id}"`));
+  assert.match(new RegExp(`<article[^>]*data-message-id="${secondReplyBody.message.id}"[\\s\\S]*?</article>`).exec(opened.text)[0], new RegExp(`class="msg-number" title="Message #${secondReplyBody.message.id}">#${secondReplyBody.message.id}<`));
+
+  await browser.request(`/chats/${chatOne}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${chatOne}/share`, { method: 'POST', form: { csrf } });
+  const closed = await browser.request(`/chats/${chatOne}`);
+  const token = /\/shared\/([A-Za-z0-9_-]+)/.exec(closed.text)[1];
+  const shared = await client(base).request(`/shared/${token}`);
+  assert.match(shared.text, new RegExp(`data-message-id="${firstReplyBody.message.id}"[\\s\\S]*?<span class="msg-number" title="Message #${firstReplyBody.message.id}">#${firstReplyBody.message.id}<\\/span>`), 'shared messages show the same message number');
+  const landing = await client(base).request('/');
+  assert.doesNotMatch(landing.text, /class="msg-number"/, 'landing sample messages have no message number');
+  assert.ok(thirdReplyBody.message.id > secondReplyBody.message.id);
+
+  // Collapsing a group shows the aggregate badge; expanding hides it again.
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(js, /var unread = group\.querySelector\('\[data-group-unread\]'\);/);
+  assert.match(js, /if \(unread\) unread\.hidden = !collapsed;/);
+  assert.match(css, /\.msg-number\s*\{[^}]*flex:\s*none;[^}]*font-variant-numeric:\s*tabular-nums;/s);
+  assert.match(css, /\.chat-group-unread\s*\{[^}]*min-width:\s*20px;[^}]*height:\s*20px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--send\);[^}]*color:\s*var\(--send-ink\);/s);
+});
+
 test('warm message highlight, send glide, smooth scroll and delete FLIP hooks are wired', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
@@ -7835,7 +7920,7 @@ test('chat groups live in Private and Public, rename/move/delete without deletin
   let pub = page.text.slice(page.text.indexOf('id="panel-public"'), page.text.indexOf('id="panel-docs"'));
   assert.match(priv, new RegExp(`<section class="chat-group" data-group-id="${group.id}"`));
   assert.match(priv, /<span class="chat-group-name">Research<\/span>/);
-  assert.match(priv, /<span class="chat-group-count">0<\/span>/);
+  assert.doesNotMatch(priv, /chat-group-count/);
   assert.doesNotMatch(pub, /chat-group-name">Research</);
   assert.match(pub, new RegExp(`data-group-id="${pubGroup.id}"`));
   assert.match(pub, /<span class="chat-group-name">Public ideas<\/span>/);
@@ -7853,7 +7938,7 @@ test('chat groups live in Private and Public, rename/move/delete without deletin
   page = await browser.request('/start');
   priv = page.text.slice(page.text.indexOf('id="panel-private"'), page.text.indexOf('id="panel-public"'));
   const groupSection = new RegExp(`<section class="chat-group" data-group-id="${group.id}"[\\s\\S]*?</section>`).exec(priv)[0];
-  assert.match(groupSection, /<span class="chat-group-count">1<\/span>/);
+  assert.doesNotMatch(groupSection, /chat-group-count/);
   assert.match(groupSection, /<span class="chat-title">Beta grouped<\/span>/);
   assert.doesNotMatch(groupSection, /Alpha ungrouped/);
   assert.ok(priv.indexOf(`data-group-id="${group.id}"`) < priv.indexOf('Alpha ungrouped'), 'ungrouped chats come after groups');
@@ -7913,7 +7998,7 @@ test('chat groups live in Private and Public, rename/move/delete without deletin
   page = await browser.request('/start');
   priv = page.text.slice(page.text.indexOf('id="panel-private"'), page.text.indexOf('id="panel-public"'));
   assert.match(priv, /<span class="chat-group-name">Ideas<\/span>/);
-  assert.match(priv, /<span class="chat-group-count">0<\/span>/);
+  assert.doesNotMatch(priv, /chat-group-count/);
   assert.doesNotMatch(page.text, /name="new_group"|chat-move-new-form/);
 
   const removed = await browser.request(`/groups/${group.id}/delete`, {
@@ -8017,7 +8102,7 @@ test('group header + starts a new chat in that group and main New chat stays ung
   const after = await browser.request('/start');
   const afterPriv = after.text.slice(after.text.indexOf('id="panel-private"'), after.text.indexOf('id="panel-public"'));
   const afterSection = new RegExp(`<section class="chat-group" data-group-id="${group.id}"[\\s\\S]*?</section>`).exec(afterPriv)[0];
-  assert.match(afterSection, /<span class="chat-group-count">1<\/span>/);
+  assert.doesNotMatch(afterSection, /chat-group-count/);
   assert.match(afterSection, /Grouped from plus/);
 
   const ungrouped = await browser.request('/chats', {
@@ -8705,7 +8790,7 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.match(pinnedSection, /<span class="chat-group-label" title="Solo">Solo<\/span>/, 'pinned chat in a pinned-only group shows its group label');
 
   const researchSection = new RegExp(`<section class="chat-group" data-group-id="${research.id}"[\\s\\S]*?</section>`).exec(priv)[0];
-  assert.match(researchSection, /<span class="chat-group-count">3<\/span>/, 'group count includes its pinned chat in this panel');
+  assert.doesNotMatch(researchSection, /chat-group-count/, 'group headers no longer show a chat count pill');
   assert.match(researchSection, /Group chat one/);
   assert.match(researchSection, /Group chat two/);
   assert.match(researchSection, new RegExp(`<div class="chat-pinned-ghost" data-pinned-ghost="${pGrouped}" aria-hidden="true">`), 'pinned chat appears as a faded ghost row in its group');
@@ -8714,7 +8799,6 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.equal(rowCount(researchSection, pGrouped), 0);
   const soloSection = new RegExp(`<section class="chat-group" data-group-id="${solo.id}"[\\s\\S]*?</section>`).exec(priv)[0];
   assert.match(soloSection, /<span class="chat-group-name">Solo<\/span>/);
-  assert.match(soloSection, /<span class="chat-group-count">1<\/span>/, 'pinned-only group header count stays truthful');
   assert.match(soloSection, new RegExp(`<div class="chat-pinned-ghost" data-pinned-ghost="${pSolo}" aria-hidden="true">`), 'pinned-only group shows a faded ghost row below its header');
   assert.match(soloSection, /Pinned solo plan[\s\S]*?Pinned above/);
   assert.doesNotMatch(soloSection, /data-chat-id=/, 'pinned chat is not repeated as an interactive row inside the group');
@@ -8728,7 +8812,7 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.equal(rowCount(pub, pubPinned), 1, 'public pinned chat appears once');
   assert.equal(rowCount(priv, pubPinned), 0, 'public pinned chat is not in the private panel');
   const crossSection = new RegExp(`<section class="chat-group" data-group-id="${cross.id}"[\\s\\S]*?</section>`).exec(pub)[0];
-  assert.match(crossSection, /<span class="chat-group-count">1<\/span>/);
+  assert.doesNotMatch(crossSection, /chat-group-count/);
   assert.match(crossSection, new RegExp(`<div class="chat-pinned-ghost" data-pinned-ghost="${pubPinned}" aria-hidden="true">`), 'public pinned-only group shows a faded ghost row below its header');
   assert.match(crossSection, /Public pinned plan[\s\S]*?Pinned above/);
   assert.doesNotMatch(crossSection, /data-chat-id=/, 'public pinned-only group has no interactive duplicate row');
@@ -8742,7 +8826,7 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   let afterPinned = /<section class="chat-pinned-section" data-pinned-section>[\s\S]*?<\/section>/.exec(afterPriv)[0];
   assert.deepEqual([...afterPinned.matchAll(/class="chat-title">([^<]+)</g)].map((m) => m[1]), ['Pinned ungrouped plan', 'Pinned solo plan']);
   const afterResearch = new RegExp(`<section class="chat-group" data-group-id="${research.id}"[\\s\\S]*?</section>`).exec(afterPriv)[0];
-  assert.match(afterResearch, /<span class="chat-group-count">3<\/span>/);
+  assert.doesNotMatch(afterResearch, /chat-group-count/);
   assert.match(afterResearch, /Pinned grouped plan/);
   assert.doesNotMatch(afterResearch, new RegExp(`data-pinned-ghost="${pGrouped}"`), 'ghost row disappears after unpinning');
   assert.equal(rowCount(afterPriv, pGrouped), 1);
@@ -8762,7 +8846,7 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.match(afterPriv, /Pinned solo plan/);
   const afterSolo = new RegExp(`<section class="chat-group" data-group-id="${solo.id}"[\\s\\S]*?</section>`).exec(afterPriv)[0];
   assert.match(afterSolo, /Pinned solo plan/);
-  assert.match(afterSolo, /<span class="chat-group-count">1<\/span>/);
+  assert.doesNotMatch(afterSolo, /chat-group-count/);
 
   // A group split across Private and Public keeps its own header, count and pinned label per panel.
   const splitPrivate = await make('Split private chat');
@@ -8771,16 +8855,17 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   const splitPriv = splitPage.text.slice(splitPage.text.indexOf('id="panel-private"'), splitPage.text.indexOf('id="panel-public"'));
   const splitPub = splitPage.text.slice(splitPage.text.indexOf('id="panel-public"'), splitPage.text.indexOf('id="panel-docs"'));
   const splitPrivCross = new RegExp(`<section class="chat-group" data-group-id="${cross.id}"[\\s\\S]*?</section>`).exec(splitPriv)[0];
-  assert.match(splitPrivCross, /<span class="chat-group-count">1<\/span>/);
+  assert.doesNotMatch(splitPrivCross, /chat-group-count/);
   assert.match(splitPrivCross, /Split private chat/);
   assert.equal(rowCount(splitPriv, splitPrivate), 1);
   const splitPubCross = new RegExp(`<section class="chat-group" data-group-id="${cross.id}"[\\s\\S]*?</section>`).exec(splitPub)[0];
-  assert.match(splitPubCross, /<span class="chat-group-count">1<\/span>/, 'public count stays per-panel');
+  assert.doesNotMatch(splitPubCross, /chat-group-count/);
   assert.match(splitPubCross, new RegExp(`<div class="chat-pinned-ghost" data-pinned-ghost="${pubPinned}" aria-hidden="true">`));
   assert.doesNotMatch(splitPubCross, /data-chat-id=/, 'public pinned chat has no interactive duplicate in public group rows');
   assert.match(splitPub, /<span class="chat-group-label" title="Cross">Cross<\/span>/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   assert.match(css, /\.chat-pinned-section\s*\{/);
   assert.match(css, /\.chat-pinned-title\s*\{[^}]*height:\s*30px;[^}]*color:\s*var\(--text-2\);[^}]*font-size:\s*12\.5px;[^}]*font-weight:\s*600;[^}]*letter-spacing:\s*0;[^}]*text-transform:\s*none;/s);
   assert.match(css, /\.chat-meta \.chat-group-label\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;[^}]*color:\s*var\(--text-3\);/s);
@@ -8793,6 +8878,7 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.match(css, /\.chat-group-head\s*\{[^}]*min-height:\s*36px;[^}]*border:\s*1px solid var\(--line\);[^}]*border-radius:\s*10px;[^}]*background:\s*var\(--elev\);/s);
   assert.match(css, /\.chat-group-toggle\s*\{[^}]*color:\s*var\(--text-2\);[^}]*font-size:\s*12\.5px;[^}]*font-weight:\s*600;[^}]*letter-spacing:\s*0;[^}]*text-transform:\s*none;/s);
   assert.match(css, /\.chat-group-count\s*\{[^}]*min-width:\s*20px;[^}]*height:\s*20px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--bg\);/s);
+  assert.match(views, /<span class="chat-pinned-title">.*Pinned.*chat-group-count/, 'Pinned header keeps its count while group headers omit it');
   assert.match(css, /\.chat-group-chats,\s*\.chat-pinned-chats\s*\{[^}]*border-left:\s*2px solid var\(--row-border\);/s);
   assert.match(css, /body\.chat-selection-mode \.chat-panel-toolbar,\s*body\.chat-selection-mode \.chat-group-create,/s);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
@@ -8842,7 +8928,11 @@ test('expanded messages survive a full reload via session storage', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /sessionStorage\.getItem\('relay-expanded-messages'\)/);
   assert.match(js, /function saveExpandedMessageIds\(\)/);
-  assert.match(js, /expandedMessageIds\[key\] = true; saveExpandedMessageIds\(\);/);
+  assert.match(js, /expandedMessageIds\[key\] = true;[\s\S]*?saveExpandedMessageIds\(\);/);
+  assert.match(js, /sessionStorage\.getItem\('relay-collapsed-messages'\)/);
+  assert.match(js, /var isLatest = Boolean\(threadMessages && threadMessages\.length && threadMessages\[threadMessages\.length - 1\] === message\);/);
+  assert.match(js, /var shouldExpand = wasExpanded \|\| \(isLatest && !wasCollapsed\);/);
+  assert.match(js, /collapsedMessageIds\[key\] = true;/);
 });
 
 test('closed chats carry a Closed label in the list meta row', () => {

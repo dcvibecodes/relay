@@ -51,6 +51,15 @@
   function saveExpandedMessageIds() {
     try { window.sessionStorage.setItem('relay-expanded-messages', JSON.stringify(expandedMessageIds)); } catch (e) {}
   }
+  var collapsedMessageIds = (function () {
+    try {
+      var saved = JSON.parse(window.sessionStorage.getItem('relay-collapsed-messages') || '{}');
+      return saved && typeof saved === 'object' ? saved : {};
+    } catch (e) { return {}; }
+  })();
+  function saveCollapsedMessageIds() {
+    try { window.sessionStorage.setItem('relay-collapsed-messages', JSON.stringify(collapsedMessageIds)); } catch (e) {}
+  }
   var messageCollapseBound = false;
   var messageCollapseResizeTimer = null;
   var agentStripBound = false;
@@ -2562,8 +2571,10 @@
   function applyGroupCollapsed(group, collapsed) {
     var toggle = group.querySelector('[data-group-toggle]');
     var chats = group.querySelector('.chat-group-chats');
+    var unread = group.querySelector('[data-group-unread]');
     if (toggle) toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
     if (chats) chats.hidden = collapsed;
+    if (unread) unread.hidden = !collapsed;
     group.classList.toggle('is-collapsed', collapsed);
   }
 
@@ -3382,7 +3393,12 @@
       var toggle = message.querySelector('[data-msg-toggle]');
       if (!body || !toggle) return;
       var key = message.getAttribute('data-message-id') || '';
+      var thread = message.closest('.thread');
+      var threadMessages = thread ? thread.querySelectorAll('.msg[data-message-id]') : null;
+      var isLatest = Boolean(threadMessages && threadMessages.length && threadMessages[threadMessages.length - 1] === message);
       var wasExpanded = Boolean(key && expandedMessageIds[key]);
+      var wasCollapsed = Boolean(key && collapsedMessageIds[key]);
+      var shouldExpand = wasExpanded || (isLatest && !wasCollapsed);
       message.classList.remove('is-expanded');
       message.classList.add('is-collapsible', 'is-collapsed');
       var overflows = body.scrollHeight > body.clientHeight + 1;
@@ -3394,7 +3410,7 @@
         return;
       }
       toggle.hidden = false;
-      if (wasExpanded) {
+      if (shouldExpand) {
         message.classList.remove('is-collapsed');
         message.classList.add('is-expanded');
         toggle.textContent = 'See less';
@@ -3426,14 +3442,23 @@
       var key = message.getAttribute('data-message-id') || '';
       var expand = !message.classList.contains('is-expanded');
       if (expand) {
-        if (key) { expandedMessageIds[key] = true; saveExpandedMessageIds(); }
+        if (key) {
+          expandedMessageIds[key] = true;
+          delete collapsedMessageIds[key];
+          saveExpandedMessageIds();
+          saveCollapsedMessageIds();
+        }
         message.classList.remove('is-collapsed');
         message.classList.add('is-expanded');
         button.textContent = 'See less';
         button.setAttribute('aria-expanded', 'true');
       } else {
-        delete expandedMessageIds[key];
-        saveExpandedMessageIds();
+        if (key) {
+          delete expandedMessageIds[key];
+          collapsedMessageIds[key] = true;
+          saveExpandedMessageIds();
+          saveCollapsedMessageIds();
+        }
         message.classList.remove('is-expanded');
         message.classList.add('is-collapsed');
         button.textContent = 'See more';

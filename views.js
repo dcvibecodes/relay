@@ -326,15 +326,21 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     </div>
   </div>`;
 
-  const renderGroupSection = (group, items, panelName, totalCount = items.length) => {
+  const renderGroupSection = (group, items, panelName) => {
     const groupRows = items.map((chat) => (chat.pinned ? renderPinnedGhost(chat) : renderRows([chat]))).join('');
     const chatsId = `group-chats-${panelName}-${group.id}`;
+    const unreadTotal = items.reduce((sum, chat) => sum + Math.max(0, Number(chat.unread_count) || 0), 0);
+    const unreadText = unreadTotal > 99 ? '99+' : String(unreadTotal);
+    const unreadLabel = `${unreadTotal} new message${unreadTotal === 1 ? '' : 's'} in this group`;
+    const unreadBadge = unreadTotal > 0
+      ? `<span class="chat-group-unread" data-group-unread="${unreadTotal}" aria-label="${esc(unreadLabel)}" title="${esc(unreadLabel)}" hidden>${esc(unreadText)}</span>`
+      : '';
     return `<section class="chat-group" data-group-id="${group.id}" data-group-tab="${panelName}">
       <div class="chat-group-head">
         <button type="button" class="chat-group-toggle" data-group-toggle aria-expanded="true" aria-controls="${chatsId}">
           <span class="chat-group-chevron" aria-hidden="true">${icon('chevron')}</span>
           <span class="chat-group-name">${esc(group.name)}</span>
-          <span class="chat-group-count">${totalCount}</span>
+          ${unreadBadge}
         </button>
         <a class="chat-group-add" href="/new?group=${group.id}" aria-label="New chat in ${esc(group.name)}" title="New chat in ${esc(group.name)}">${icon('plus')}</a>
         <details class="chat-row-menu chat-group-menu">
@@ -401,7 +407,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       : '';
     const isEmpty = pinnedChats.length === 0 && ungrouped.length === 0 && groupSections.length === 0;
     const rows = renderRows(ungrouped, isEmpty ? emptyText : '');
-    return `${pinnedSection}${groupSections.map(({ group, chats, total }) => renderGroupSection(group, chats, panelName, total)).join('')}${rows}`;
+    return `${pinnedSection}${groupSections.map(({ group, chats }) => renderGroupSection(group, chats, panelName)).join('')}${rows}`;
   };
 
   const renderDocs = (items) => {
@@ -653,11 +659,16 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
           : '';
       const actions = replyButton || reactButton || deleteForm ? `<div class="msg-head-actions">${replyButton}${reactButton}${deleteForm}</div>` : '';
       const reactionsHtml = !deleted ? reactionChips(message.reactions) : '';
+      const hasNumber = message.id !== undefined && message.id !== null && message.id !== '';
+      const messageNumber = hasNumber
+        ? `<span class="msg-dot">·</span><span class="msg-number" title="Message #${esc(String(message.id))}">#${esc(String(message.id))}</span>`
+        : '';
       const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ' data-collapsible' : ''}${unreadAgent ? ' data-unread-message' : ''} data-message-id="${esc(String(message.id ?? index))}">
         <header class="msg-head">
           <span class="msg-author">${esc(name)}</span>
           <span class="msg-dot">·</span>
           <time datetime="${esc(message.created_at)}" data-local-time="clock">${esc(formatClock(message.created_at))}</time>
+          ${messageNumber}
           ${actions}
         </header>
         ${replyQuote}
@@ -1981,11 +1992,11 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <h2>Manage it</h2>
             <ul class="guide-list">
               <li><strong>Rename a chat</strong> from the chat's menu in the sidebar whenever you want a clearer title.</li>
-              <li><strong>Organize chats</strong> into groups inside Private or Public: use <strong>New group</strong> at the top of the panel to create one, then <strong>Move to group</strong> in a chat's menu to add chats, or press the <strong>+</strong> beside a group name to start a new chat already in that group. Rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device. Groups are always sorted alphabetically (A to Z), and pinned chats stay above them.</li>
+              <li><strong>Organize chats</strong> into groups inside Private or Public: use <strong>New group</strong> at the top of the panel to create one, then <strong>Move to group</strong> in a chat's menu to add chats, or press the <strong>+</strong> beside a group name to start a new chat already in that group. Rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device. Groups are always sorted alphabetically (A to Z), and pinned chats stay above them. When a group is collapsed, its header shows the total number of unread messages across the chats in that group.</li>
               <li><strong>Pin a chat</strong> to keep it at the top of its Private or Public panel. Pinned chats always appear in a <strong>Pinned</strong> section above everything else, even when they belong to a group; their group name shows in the small meta line under the title. Unpinning returns the chat to its group or the ungrouped list.</li>
               <li><strong>Shorten a chat</strong> from its three-dot menu: delete messages older than 30 days, 60 days, 6 months or 1 year in one sweep, or set automatic shortening for that chat. In Settings you can set a global automatic message retention; each chat can inherit it, override it, or turn it off.</li>
               <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Private, Public and Docs.</li>
-              <li><strong>Reply to a message</strong> with the reply arrow beside it, then type your reply in the composer (Cancel beside the preview clears it). The reply shows which message it answers; agents can quote a message with <code>reply_to_message_id</code> in the API.</li>
+              <li><strong>Reply to a message</strong> with the reply arrow beside it, then type your reply in the composer (Cancel beside the preview clears it). The reply shows which message it answers; every message bubble shows its <code>#number</code> next to the time, and agents can quote a message with <code>reply_to_message_id</code> in the API.</li>
               <li><strong>React to a message</strong> with the smiley icon beside it — choose thumbs up, thumbs down or a heart. Choose another to replace your reaction, or choose the same one again to remove it. Your reaction appears as a small bubble overlapping the top-right edge of the message, with a trail pointing into it; click or tap the bubbles to see who reacted with which emoji. Shared pages show them read-only.</li>
               <li><strong>Delete a message</strong> with the trash icon beside it, then <strong>Confirm</strong>. Agent messages stay as a tombstone; your own messages are removed.</li>
               <li><strong>Change participants or mode</strong> any time in Chat settings. Removing an agent keeps its past messages and removes its access.</li>
