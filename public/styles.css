@@ -507,10 +507,6 @@ svg {
 }
 
 .msg-author {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: 12px;
   font-weight: 600;
   color: var(--text);
@@ -521,12 +517,6 @@ svg {
 .msg-number {
   font-size: 12px;
   color: var(--text-3);
-}
-
-.msg-head > .msg-dot,
-.msg-head > time {
-  flex: none;
-  white-space: nowrap;
 }
 
 .msg-number {
@@ -4380,8 +4370,8 @@ body.share-sheet-open {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border-radius: 6px;
   color: var(--text-3);
@@ -4397,8 +4387,8 @@ body.share-sheet-open {
 }
 
 .msg-reply-btn svg {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
 }
 
 /* ---------- message reactions ---------- */
@@ -4418,8 +4408,8 @@ body.share-sheet-open {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border-radius: 6px;
   color: var(--text-3);
@@ -4442,8 +4432,8 @@ body.share-sheet-open {
 }
 
 .msg-react-btn svg {
-  width: 15px;
-  height: 15px;
+  width: 18px;
+  height: 18px;
 }
 
 .msg.is-reacting .msg-react-menu {
@@ -4773,9 +4763,9 @@ body.share-sheet-open {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 34px;
-  height: 34px;
-  padding: 0 8px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 3px;
   border-radius: 6px;
   color: var(--text-3);
   font-size: 11.5px;
@@ -4792,8 +4782,8 @@ body.share-sheet-open {
 }
 
 .msg-delete-btn svg {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
 }
 
 .msg-delete-btn.is-confirm {
@@ -4811,19 +4801,6 @@ body.share-sheet-open {
   opacity: 1;
 }
 
-@media (max-width: 720px) {
-  .msg-reply-btn,
-  .msg-react-btn {
-    width: 38px;
-    height: 38px;
-  }
-
-  .msg-delete-btn {
-    min-width: 38px;
-    height: 38px;
-    padding: 0 10px;
-  }
-}
 
 /* ---------- orchestrator file attachments ---------- */
 

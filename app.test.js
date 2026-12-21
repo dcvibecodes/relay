@@ -4522,10 +4522,12 @@ test('touch targets are enlarged across header, row and popover icon controls', 
     [/\.chat-actions-toggle\s*\{[^}]*width:\s*36px;[^}]*height:\s*36px;/s, '.chat-actions-toggle desktop 36px'],
     [/\.chat-actions-toggle\s*\{\s*width:\s*40px;\s*height:\s*40px;\s*\}/s, '.chat-actions-toggle mobile 40px'],
     [/\.share-trigger\s*\{[^}]*height:\s*40px;/s, '.share-trigger height 40px'],
-    [/\.msg-reply-btn\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.msg-reply-btn desktop 34px'],
-    [/\.msg-react-btn\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.msg-react-btn desktop 34px'],
-    [/\.msg-delete-btn\s*\{[^}]*min-width:\s*34px;[^}]*height:\s*34px;[^}]*padding:\s*0 8px;/s, '.msg-delete-btn desktop 34px'],
-    [/@media \(max-width: 720px\)\s*\{\s*\.msg-reply-btn,\s*\.msg-react-btn\s*\{\s*width:\s*38px;\s*height:\s*38px;\s*\}\s*\.msg-delete-btn\s*\{\s*min-width:\s*38px;\s*height:\s*38px;\s*padding:\s*0 10px;\s*\}\s*\}/s, 'message header actions are 38px on phone'],
+    [/\.msg-reply-btn\s*\{[^}]*width:\s*24px;[^}]*height:\s*24px;/s, '.msg-reply-btn keeps the compact 24px box'],
+    [/\.msg-react-btn\s*\{[^}]*width:\s*24px;[^}]*height:\s*24px;/s, '.msg-react-btn keeps the compact 24px box'],
+    [/\.msg-delete-btn\s*\{[^}]*min-width:\s*24px;[^}]*height:\s*24px;[^}]*padding:\s*0 3px;/s, '.msg-delete-btn keeps the compact 24px box'],
+    [/\.msg-reply-btn svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/s, '.msg-reply-btn icon is 18px'],
+    [/\.msg-react-btn svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/s, '.msg-react-btn icon is 18px'],
+    [/\.msg-delete-btn svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/s, '.msg-delete-btn icon is 18px'],
   ];
   for (const [re, label] of checks) assert.match(css, re, label);
 });

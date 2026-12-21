@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.21 — 22 December 2026
+
+- **Corrected 3.0.20: bigger message icons, not bigger spacing.** Restored the compact 24px reply / react / delete controls, original 2px action gaps and original header spacing (no author truncation change); the delete button keeps `padding: 0 3px` so its 18px icon still fits a 24px box. The SVG glyphs themselves are now 18px (reply/delete were 14px, react was 15px), so the icons are clearly larger without spreading the actions apart.
+
 ## 3.0.20 — 22 December 2026
 
 - **Message header actions now match the enlarged touch targets.** The reply, react and delete controls on each message grew from 24px to 34px on desktop and 38px on phones (`padding: 0 8px` desktop / `0 10px` phone for the delete/confirm button). Icon glyph sizes and hover/focus colors are unchanged. To keep the larger action row on one line, long author names now ellipsize while the timestamp/dot stay unwrapped.
