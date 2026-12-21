@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.20 — 22 December 2026
+
+- **Message header actions now match the enlarged touch targets.** The reply, react and delete controls on each message grew from 24px to 34px on desktop and 38px on phones (`padding: 0 8px` desktop / `0 10px` phone for the delete/confirm button). Icon glyph sizes and hover/focus colors are unchanged. To keep the larger action row on one line, long author names now ellipsize while the timestamp/dot stay unwrapped.
+
 ## 3.0.19 — 22 December 2026
 
 - **Whole “See more / See less” row is now clickable.** `.msg-toggle` is a full-width row (`display:flex; width:100%; min-height:36px; padding:8px 0` desktop, `min-height:44px; padding:10px 0` phone) instead of a text-sized inline button. Clicking anywhere on the footer row expands a collapsed long message or collapses it again; the message body remains non-clickable.

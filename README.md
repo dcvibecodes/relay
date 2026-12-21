@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.0.20** — Reply, react and delete buttons on message headers now have proper touch targets: 34px desktop / 38px phone instead of 24px.
 - **3.0.19** — The full “See more / See less” footer row under long messages is now clickable, not just the exact text.
 - **3.0.18** — Fixed stale End-chat hand icon caching: the mask URL and service-worker pre-cache now use the app version query, so the flat 3.0.17 hand loads immediately.
 - **3.0.17** — End-chat hand icon is now flat: the palm crease line is removed while the silhouette, colors and 50%→100% hover fill stay the same.
