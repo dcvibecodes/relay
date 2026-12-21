@@ -563,12 +563,21 @@ function reactionGroups(rows) {
 function reactionChips(rows) {
   const groups = reactionGroups(rows);
   if (!groups.length) return '';
-  return `<div class="msg-reactions" aria-label="Reactions">${groups
-    .map((group) => {
-      const label = `${group.label}: ${group.actors.join(', ')}`;
-      return `<span class="msg-reaction-chip${group.ownerReacted ? ' is-owner' : ''}" data-reaction="${esc(group.key)}" data-label="${esc(group.label)}" data-actors="${esc(JSON.stringify(group.actors))}" title="${esc(label)}" aria-label="${esc(label)}"><span class="msg-reaction-emoji" aria-hidden="true">${group.emoji}</span></span>`;
-    })
-    .join('')}</div>`;
+  const summaryLabel = `${groups.map((group) => `${group.label}: ${group.actors.join(', ')}`).join('. ')}. Show who reacted.`;
+  return `<details class="menu msg-reactions" data-reaction-summary>
+    <summary class="msg-reactions-summary" aria-label="${esc(summaryLabel)}">${groups
+      .map((group) => {
+        const label = `${group.label}: ${group.actors.join(', ')}`;
+        return `<span class="msg-reaction-chip${group.ownerReacted ? ' is-owner' : ''}" data-reaction="${esc(group.key)}" data-label="${esc(group.label)}" data-actors="${esc(JSON.stringify(group.actors))}" title="${esc(label)}" aria-label="${esc(label)}"><span class="msg-reaction-emoji" aria-hidden="true">${group.emoji}</span></span>`;
+      })
+      .join('')}</summary>
+    <div class="msg-reaction-people" role="group" aria-label="Who reacted">${groups
+      .map(
+        (group) =>
+          `<span class="msg-reaction-person"><span class="msg-reaction-person-emoji" aria-hidden="true">${group.emoji}</span><span>${esc(group.actors.join(', '))}</span></span>`,
+      )
+      .join('')}</div>
+  </details>`;
 }
 
 function reactionPicker(message, chatId, csrf, ownerName = '') {
@@ -584,7 +593,7 @@ function reactionPicker(message, chatId, csrf, ownerName = '') {
     return `<form class="msg-react-form" method="post" action="/chats/${chatId}/messages/${message.id}/reactions" data-reaction-form>
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <input type="hidden" name="reaction" value="${esc(reaction.key)}">
-        <button type="submit" class="msg-react-option${on ? ' is-active' : ''}" data-reaction-key="${esc(reaction.key)}" data-reaction-label="${esc(reaction.label)}" aria-label="${esc(reaction.label)}: ${esc(reaction.meaning)}" aria-pressed="${on ? 'true' : 'false'}" title="${esc(title)}"><span class="msg-react-emoji" aria-hidden="true">${reaction.emoji}</span></button>
+        <button type="submit" class="msg-react-option${on ? ' is-active' : ''}" data-reaction-key="${esc(reaction.key)}" data-reaction-label="${esc(reaction.label)}" data-reaction-meaning="${esc(reaction.meaning)}" aria-label="${esc(reaction.label)}: ${esc(reaction.meaning)}" aria-pressed="${on ? 'true' : 'false'}" title="${esc(title)}"><span class="msg-react-emoji" aria-hidden="true">${reaction.emoji}</span></button>
       </form>`;
   }).join('');
   return `<details class="menu msg-react-menu" data-react-menu data-owner-name="${esc(ownerName)}">
@@ -1964,7 +1973,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
               <li><strong>Shorten a chat</strong> from its three-dot menu: delete messages older than 30 days, 60 days, 6 months or 1 year in one sweep, or set automatic shortening for that chat. In Settings you can set a global automatic message retention; each chat can inherit it, override it, or turn it off.</li>
               <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Private, Public and Docs.</li>
               <li><strong>Reply to a message</strong> with the reply arrow beside it, then type your reply in the composer (Cancel beside the preview clears it). The reply shows which message it answers; agents can quote a message with <code>reply_to_message_id</code> in the API.</li>
-              <li><strong>React to a message</strong> with the smiley icon beside it — choose thumbs up, thumbs down or a heart. Choose another to replace your reaction, or choose the same one again to remove it. Reactions show below the message with counts and who reacted; shared pages show them read-only.</li>
+              <li><strong>React to a message</strong> with the smiley icon beside it — choose thumbs up, thumbs down or a heart. Choose another to replace your reaction, or choose the same one again to remove it. Your reaction appears as a small bubble at the top-right of the message; click or tap the bubbles to see who reacted with which emoji. Shared pages show them read-only.</li>
               <li><strong>Delete a message</strong> with the trash icon beside it, then <strong>Confirm</strong>. Agent messages stay as a tombstone; your own messages are removed.</li>
               <li><strong>Change participants or mode</strong> any time in Chat settings. Removing an agent keeps its past messages and removes its access.</li>
               <li><strong>Remove a key</strong> from Keys when you no longer want that agent to post. If that key holds the turn, hand the turn to another agent first.</li>

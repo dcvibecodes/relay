@@ -836,7 +836,7 @@
 
   function readReactionGroups(message) {
     var groups = {};
-    message.querySelectorAll(':scope > .msg-reactions > .msg-reaction-chip').forEach(function (chip) {
+    message.querySelectorAll(':scope > .msg-reactions .msg-reaction-chip').forEach(function (chip) {
       var key = chip.getAttribute('data-reaction') || '';
       if (!key) return;
       var emojiNode = chip.querySelector('.msg-reaction-emoji');
@@ -862,20 +862,46 @@
     return groups;
   }
 
+  function currentOwnerReaction(message) {
+    var chip = message.querySelector(':scope > .msg-reactions .msg-reaction-chip.is-owner');
+    return chip ? chip.getAttribute('data-reaction') || null : null;
+  }
+
+  function syncReactionPicker(message, activeKey) {
+    message.querySelectorAll('.msg-react-option').forEach(function (button) {
+      var key = button.getAttribute('data-reaction-key') || '';
+      var on = Boolean(activeKey && key === activeKey);
+      button.classList.toggle('is-active', on);
+      button.setAttribute('aria-pressed', on ? 'true' : 'false');
+      var label = button.getAttribute('data-reaction-label') || '';
+      var meaning = button.getAttribute('data-reaction-meaning') || '';
+      if (label && meaning) {
+        button.setAttribute('title', label + ' — ' + meaning + (on ? ' Click again to remove.' : ''));
+      }
+    });
+  }
+
   function buildReactionChips(groups, pendingKey) {
-    var container = document.createElement('div');
-    container.className = 'msg-reactions';
-    container.setAttribute('aria-label', 'Reactions');
+    var details = document.createElement('details');
+    details.className = 'menu msg-reactions';
+    details.setAttribute('data-reaction-summary', '');
+    var summary = document.createElement('summary');
+    summary.className = 'msg-reactions-summary';
+    var people = document.createElement('div');
+    people.className = 'msg-reaction-people';
+    people.setAttribute('role', 'group');
+    people.setAttribute('aria-label', 'Who reacted');
+    var summaryLabels = [];
     var hasPending = false;
     REACTION_ORDER.forEach(function (key) {
       var group = groups[key];
       if (!group) return;
       var pending = Boolean(pendingKey && key === pendingKey && group.ownerReacted);
       if (pending) hasPending = true;
-      var chip = document.createElement('span');
-      chip.className = 'msg-reaction-chip' + (group.ownerReacted ? ' is-owner' : '') + (pending ? ' is-pending' : '');
       var names = group.actors.join(', ');
       var label = group.label + ': ' + names;
+      var chip = document.createElement('span');
+      chip.className = 'msg-reaction-chip' + (group.ownerReacted ? ' is-owner' : '') + (pending ? ' is-pending' : '');
       chip.setAttribute('data-reaction', key);
       chip.setAttribute('data-label', group.label);
       chip.setAttribute('data-actors', JSON.stringify(group.actors));
@@ -886,13 +912,28 @@
       emoji.setAttribute('aria-hidden', 'true');
       emoji.textContent = group.emoji;
       chip.appendChild(emoji);
-      container.appendChild(chip);
+      summary.appendChild(chip);
+      var row = document.createElement('span');
+      row.className = 'msg-reaction-person';
+      var rowEmoji = document.createElement('span');
+      rowEmoji.className = 'msg-reaction-person-emoji';
+      rowEmoji.setAttribute('aria-hidden', 'true');
+      rowEmoji.textContent = group.emoji;
+      row.appendChild(rowEmoji);
+      var rowNames = document.createElement('span');
+      rowNames.textContent = names;
+      row.appendChild(rowNames);
+      people.appendChild(row);
+      summaryLabels.push(label);
     });
+    summary.setAttribute('aria-label', summaryLabels.join('. ') + '. Show who reacted.');
+    details.appendChild(summary);
+    details.appendChild(people);
     if (hasPending) {
-      container.classList.add('is-pending');
-      container.setAttribute('aria-busy', 'true');
+      details.classList.add('is-pending');
+      details.setAttribute('aria-busy', 'true');
     }
-    return container;
+    return details;
   }
 
   function restoreReactions(message, snapshot) {
@@ -910,18 +951,17 @@
 
   function applyOptimisticReaction(message, key, label, emoji, ownerName) {
     var groups = readReactionGroups(message);
-    var currentKey = null;
-    Object.keys(groups).forEach(function (groupKey) {
-      if (groups[groupKey].ownerReacted) currentKey = groupKey;
-    });
+    var currentKey = currentOwnerReaction(message);
     var removing = currentKey === key;
     if (currentKey) {
       var previous = groups[currentKey];
-      previous.ownerReacted = false;
-      previous.actors = previous.actors.filter(function (name) {
-        return name !== ownerName;
-      });
-      if (!previous.actors.length) delete groups[currentKey];
+      if (previous) {
+        previous.ownerReacted = false;
+        previous.actors = previous.actors.filter(function (name) {
+          return name !== ownerName;
+        });
+        if (!previous.actors.length) delete groups[currentKey];
+      }
     }
     if (!removing) {
       var next = groups[key] || { key: key, label: label, emoji: emoji, actors: [], ownerReacted: false };
@@ -937,11 +977,12 @@
     });
     if (!hasAny) {
       if (existing) existing.remove();
-      return;
+    } else {
+      var container = buildReactionChips(groups, removing ? '' : key);
+      if (existing) existing.replaceWith(container);
+      else insertReactionContainer(message, container);
     }
-    var container = buildReactionChips(groups, removing ? '' : key);
-    if (existing) existing.replaceWith(container);
-    else insertReactionContainer(message, container);
+    return removing ? null : key;
   }
 
   function submitReactionForm(form, submitter) {
@@ -960,13 +1001,15 @@
     var ownerName = menu ? menu.getAttribute('data-owner-name') || '' : '';
     var current = message.querySelector(':scope > .msg-reactions');
     var snapshot = current ? { html: current.outerHTML } : null;
+    var previousOwnerKey = currentOwnerReaction(message);
     if (menu) menu.removeAttribute('open');
     var toggle = message.querySelector('[data-react-toggle]');
     if (toggle && typeof toggle.focus === 'function') toggle.focus({ preventScroll: true });
     pendingReactionMessages.add(messageId);
     message.classList.add('is-reacting');
     clearReactionError();
-    applyOptimisticReaction(message, key, label, emoji, ownerName);
+    var optimisticOwnerKey = applyOptimisticReaction(message, key, label, emoji, ownerName);
+    syncReactionPicker(message, optimisticOwnerKey);
 
     var body = new URLSearchParams();
     body.append('csrf', ((form.querySelector('input[name="csrf"]') || {}).value || ''));
@@ -992,6 +1035,7 @@
         if (!result.ok || !result.data || !result.data.ok) {
           if (message.isConnected) {
             restoreReactions(message, snapshot);
+            syncReactionPicker(message, previousOwnerKey);
             showReactionError((result.data && result.data.message) || 'Reaction was not saved. Try again.');
           }
           return;
@@ -1009,11 +1053,13 @@
         } else if (existing) {
           existing.remove();
         }
+        syncReactionPicker(message, result.data.owner_reaction || null);
         clearReactionError();
       })
       .catch(function () {
         if (message.isConnected) {
           restoreReactions(message, snapshot);
+          syncReactionPicker(message, previousOwnerKey);
           showReactionError('Reaction was not saved. Try again.');
         }
       })

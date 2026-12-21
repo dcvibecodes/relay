@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.2 — 21 December 2026
+
+- **iMessage-style reaction bubbles and participant details.** Each reaction emoji now sits inside a small round bubble attached to the message's top-right edge instead of floating bare, still with no count. Clicking or tapping the reaction bubbles opens a small popover listing each emoji and everyone who chose it (the same names remain in the tooltip and accessibility label), so touch users can see who reacted with what. Bubble and popover shadows are removed in dark themes.
+- **Picker highlight stays in sync.** Changing or removing the owner's reaction now immediately updates the picker's active ring, `aria-pressed` state and tooltip, and keeps it in sync after the server confirms; a failed save restores the previous active choice along with the previous bubbles. How to Use It explains how to open the who-reacted list.
+
 ## 2.19.1 — 21 December 2026
 
 - **Plain top-right reaction emoji with instant optimistic feedback.** Reaction badges now float on the top-right edge of each message bubble like iMessage tapbacks, with no pill, border, background, padding, or count — just the emoji. Several participants choosing the same reaction show one plain emoji, with everyone's names in the tooltip/accessibility label; the API still returns full `count`/`actors` data. Choosing an emoji now updates the badge immediately and closes the picker: the owner's reaction form submits a lightweight JSON request (instead of re-fetching and swapping the whole chat view), the new or moved emoji gets a subtle pending pulse until the server confirms, and a failed save rolls back to the previous badge and shows an inline error banner. Duplicate submits for the same message are ignored and live refresh pauses during the save; no-JS form submits still redirect normally.

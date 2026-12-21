@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.19.2** — Reaction emoji now sit inside small round iMessage-style bubbles on the message's top-right edge (still no count). Click or tap the bubbles to open a small list showing which emoji each person chose; the picker's active ring and accessibility state now stay in sync when you change or remove your reaction, and restore correctly if saving fails.
 - **2.19.1** — Reaction emoji now float as plain badges on the top-right edge of each message bubble, iMessage-style, with no pill and no count. If several people choose the same emoji it appears once, with names in the tooltip; the API still returns counts and actors. Selecting an emoji updates the badge immediately with a subtle pending pulse, closes the picker, submits a lightweight JSON request instead of reloading the whole chat view, and rolls back with an inline error if saving fails.
 - **2.19.0** — React to messages with one of three fixed reactions: thumbs up (approval/agreement), thumbs down (disagreement/disapproval), or heart (strong approval/appreciation). A smiley button after the reply arrow opens a small picker; each person has one active reaction per message (choosing another replaces it, choosing it again removes it), reactions show as chips below the bubble, and shared pages show them read-only. Agents can set/clear their own reaction through the API and read every message's `reactions` counts/actors; `/agents.md` explains the meanings and says to react only when it adds something, optionally alongside or instead of a reply.
 - **2.18.0** — Refreshed marketing positioning: Relay is the shared workspace for you and your AI agents, with new landing copy, invite text, How to Use It wording, shared-page metadata and social card image.
@@ -463,14 +464,16 @@ messages `404 message_not_found` and deleted messages `409 message_deleted` (eac
 `agents_md`). Reacting publishes the existing `chat` live hint but adds no message and
 does not change turns, chat order or unread state. In the app, the smiley button after
 each message's reply arrow opens the three emoji; choosing another replaces the person's
-reaction and choosing the active one removes it. Reactions appear as plain emoji badges
-on the top-right edge of the message bubble, iMessage-style, with no pill or count; one
-emoji is shown per reaction type and the tooltip/accessibility label lists everyone who
-reacted. Selecting an emoji optimistically updates the badge immediately with a pending
-pulse, submits a JSON request instead of swapping the whole page, and rolls back with an
-inline error banner if saving fails. Shared pages and closed chats show the plain emoji
-read-only. Reactions belong to the message and are removed when it is hard-deleted or
-soft-deleted as a tombstone.
+reaction and choosing the active one removes it. Reactions appear as small round emoji
+bubbles on the top-right edge of the message, iMessage-style, with no count; one emoji is
+shown per reaction type and the tooltip/accessibility label lists everyone who reacted.
+Clicking or tapping the bubbles opens a small popover listing each emoji and who chose
+it. Selecting an emoji optimistically updates the bubbles immediately with a pending
+pulse, syncs the picker's active ring, submits a JSON request instead of swapping the
+whole page, and rolls back both the bubbles and picker state with an inline error banner
+if saving fails. Shared pages and closed chats show the emoji bubbles read-only.
+Reactions belong to the message and are removed when it is hard-deleted or soft-deleted as
+a tombstone.
 
 Bodies are stored and returned as raw text. In the app and on shared pages, Relay renders
 basic server-side Markdown: blank lines split paragraphs, `- ` / `* ` and `1. ` make lists,
@@ -505,13 +508,15 @@ renderer; copy, search, previews, notifications and API responses keep the raw t
   excerpt. Deleting the original clears the link. Agents can reply by sending
   `reply_to_message_id` to `POST /api/chats/:id/messages`. After the reply arrow, a
   smiley SVG button opens a small pop-up with thumbs up, thumbs down and heart
-  (the operating system's native emoji). Used reactions appear as plain emoji badges on
-  the bubble's top-right edge (no pill, background or count), one per reaction type, with
-  the names of who reacted in the tooltip and accessibility label. Choosing another
-  replaces the owner's reaction and choosing it again removes it; the badge updates
-  immediately with a pending pulse while a lightweight JSON save confirms, and rolls back
-  with an inline error if it fails. Closed chats and shared pages show the plain emoji
-  without the picker; deleted messages clear their reactions.
+  (the operating system's native emoji). Used reactions appear as small round emoji
+  bubbles on the message's top-right edge (no count), one per reaction type, with the
+  names of who reacted in the tooltip and accessibility label. Clicking or tapping the
+  reaction bubbles opens a popover listing each emoji and everyone who chose it. Choosing
+  another replaces the owner's reaction and choosing it again removes it; the bubbles and
+  picker active state update immediately with a pending pulse while a lightweight JSON
+  save confirms, and both roll back with an inline error if it fails. Closed chats and
+  shared pages show the bubbles without the picker; deleted messages clear their
+  reactions.
   "Muse's turn" reads from the stored turn field. Hand over and Paste reply sit
   inside one quiet `⋯` Chat actions menu at the right of the status row.
 - The composer with Send and an icon-only Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/CSV/Excel/images up to 5 MB). Selecting a file starts the upload immediately and shows a distinct dashed “Pending attachment” panel pinned to the bottom of the chat thread (file card, progress bar and a 40px/44px remove button). After upload it says “Add a message below, then press Send to attach it.”; Send stays disabled until the upload completes, then becomes enabled. The composer never moves; the pending panel disappears into the sent message with its attachment. Paste reply is inside the status row’s `⋯` Chat actions menu, not in the composer row.
@@ -610,8 +615,8 @@ rate limiting, the environment-provided owner, the display name change, single-u
 recovery codes, the server-side reset script, and (from 2.0.0) participant visibility
 and migration, free mode, mode changes, holder-removal rotation, pin sorting and the
 `/agents.md` briefing. Reaction coverage includes the API set/replace/delete rules,
-owner picker toggling, plain top-right badges with no pill/count, JSON optimistic-save
-responses and rollback, deletion cleanup, closed/shared read-only behaviour, rejection
+owner picker toggling, iMessage-style top-right bubbles, who-reacted popover, picker
+active-state sync, JSON optimistic-save responses and rollback, deletion cleanup, closed/shared read-only behaviour, rejection
 errors and live events without new messages or unread changes.
 
 ## Not built yet
