@@ -4204,6 +4204,77 @@ test('app pages gate the shell behind a CSP-safe skeleton until Relay is ready',
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.skel\s*\{\s*animation:\s*none;/s);
 });
 
+test('chat pane prefetch returns only the thread fragment and does not mark the chat read', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Pane prefetch room', who_starts: String(muse.id) },
+  });
+  assert.equal(created.status, 302);
+  const chatId = Number(created.location.split('/').pop());
+  const posted = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Pane prefetch room', body: 'Latest agent update for the pane.' }),
+  });
+  assert.equal(posted.status, 201);
+  const unreadBefore = db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id;
+
+  const pane = await browser.request(`/chats/${chatId}/pane`);
+  assert.equal(pane.status, 200);
+  assert.match(pane.headers.get('content-type'), /^text\/html/);
+  assert.equal(pane.headers.get('cache-control'), 'no-store');
+  const trimmed = pane.text.trim();
+  assert.match(trimmed, /^<main class="main[^"]*" data-chat-id="\d+">[\s\S]*<\/main>$/);
+  assert.match(trimmed, /Latest agent update for the pane\./);
+  assert.match(trimmed, /data-sync-indicator/);
+  assert.doesNotMatch(trimmed, /class="app"|<aside class="sidebar"|data-app-skeleton|<script/, 'pane prefetch returns only the thread main fragment');
+  assert.equal(
+    db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id,
+    unreadBefore,
+    'prefetching a pane does not mark the chat read',
+  );
+  const list = await browser.request('/start');
+  assert.match(list.text, /<span class="chat-unread" title="1 new message" aria-label="1 new message">1<\/span>/);
+
+  const missing = await browser.request('/chats/999999/pane');
+  assert.equal(missing.status, 404);
+  const signedOut = client(base);
+  const unauth = await signedOut.request(`/chats/${chatId}/pane`);
+  assert.equal(unauth.status, 302);
+  assert.equal(unauth.location, '/login');
+
+  const opened = await browser.request(`/chats/${chatId}`);
+  assert.equal(opened.status, 200);
+  assert.match(
+    opened.text,
+    /class="head-actions">\s*<span class="sync-indicator" data-sync-indicator role="status" aria-live="polite" hidden><span class="sync-spinner" aria-hidden="true"><\/span><span class="sr-only">Updating chat…<\/span><\/span>\s*<button class="icon-btn sidebar-toggle"/,
+    'the catch-up spinner is rendered hidden right before the hide-sidebar control',
+  );
+  assert.match(opened.text, /Latest agent update for the pane\./);
+});
+
+test('chat pane prefetch and catch-up spinner are wired for background use only', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /var PANE_PREFETCH_CONCURRENCY = 3;/);
+  assert.match(js, /function schedulePanePrefetch\(delay\)/);
+  assert.match(js, /fetch\('\/chats\/' \+ encodeURIComponent\(id\) \+ '\/pane'/);
+  assert.match(js, /return activeChatTab === 'public' \? \['public', 'private'\] : \['private', 'public'\];/);
+  assert.match(js, /var SYNC_INDICATOR_DELAY_MS = 150;/);
+  assert.match(js, /function startChatSyncIndicator\(chatId\)/);
+  assert.match(js, /chatSyncState\.pendingChatId = chatId;/);
+  assert.match(js, /function cancelChatSyncIndicator\(\)/);
+  assert.match(js, /schedulePanePrefetch\(0\);/);
+  assert.match(js, /setupLiveUpdates\(\);\s*markRelayReady\(\);/s);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.thread-head \.sync-indicator\s*\{[^}]*display:\s*inline-flex;[^}]*height:\s*41px;/s);
+  assert.match(css, /\.sync-spinner\s*\{[^}]*animation:\s*sync-spin 0\.8s linear infinite;/s);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.sync-spinner \{ animation: none; \}\s*\}/s);
+});
+
 test('Jump to latest keeps its solid surface on hover and focus', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.jump-latest:hover,\s*\.jump-latest:focus-visible,\s*\.main\.has-thread-close \.jump-latest:hover,\s*\.main\.has-thread-close \.jump-latest:focus-visible\s*\{\s*background:\s*var\(--elev\);\s*border-color:\s*var\(--text-3\);\s*\}/s);
@@ -4422,6 +4493,7 @@ test('a second account registers and cannot reach the admin chats, keys or files
 
   // Direct ids belonging to the admin are unreachable and cannot be mutated.
   assert.equal((await other.browser.request(`/chats/${adminChatId}`)).status, 404);
+  assert.equal((await other.browser.request(`/chats/${adminChatId}/pane`)).status, 404);
   assert.equal((await other.browser.request(`/chats/${adminChatId}/attachments/${adminAttachment.id}`)).status, 404);
   for (const [route, form] of [
     [`/chats/${adminChatId}/rename`, { title: 'Stolen' }],

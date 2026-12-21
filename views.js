@@ -523,11 +523,16 @@ function threadHead({ title, count, chat, csrf, back = 'none', storage = null })
       : back === 'mobile'
         ? `<a class="icon-btn only-mobile" href="/chats" aria-label="Back to chats">${icon('back')}</a>`
         : '';
+  const syncIndicator =
+    chat && chat.id && typeof count === 'number'
+      ? `<span class="sync-indicator" data-sync-indicator role="status" aria-live="polite" hidden><span class="sync-spinner" aria-hidden="true"></span><span class="sr-only">Updating chat…</span></span>`
+      : '';
   return `<header class="pane-head thread-head">
     ${backLink || (chat && chat.id ? `<a class="icon-btn only-mobile" href="/start" aria-label="Back to chats">${icon('back')}</a>` : '')}
     <h2 class="pane-title">${esc(title)}</h2>
     ${typeof count === 'number' ? countLabel(count) : ''}
     <div class="head-actions">
+      ${syncIndicator}
       <button class="icon-btn sidebar-toggle" type="button" data-action="toggle-sidebar" aria-label="Hide sidebar" title="Hide sidebar" aria-controls="chats-drawer" aria-expanded="true">${icon('sidebar')}</button>
     </div>
   </header>`;

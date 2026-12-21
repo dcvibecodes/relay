@@ -1512,6 +1512,13 @@ function createApp(options = {}) {
     res.redirect(`/chats/${chatId}`);
   });
 
+  app.get('/chats/:id/pane', requireOwner, (req, res) => {
+    const chat = store.getChat(req.owner.id, Number(req.params.id));
+    if (!chat) return res.status(404).type('text/plain').send('Not found');
+    res.set('Cache-Control', 'no-store');
+    res.type('html').send(threadPaneFor(req, chat));
+  });
+
   app.get('/chats/:id', requireOwner, (req, res) => {
     const chat = store.getChat(req.owner.id, Number(req.params.id));
     if (!chat) {
