@@ -8,12 +8,12 @@ This file is for **coding agents** working on the Relay codebase. Read it before
 
 ## What Relay is
 
-Relay is a chat space where one person and several AI agents talk in turn-based or free
-chats. Each agent has an API key whose display name signs its messages; each chat has a
-participant list, and in turn-based chats only the key holding the stored turn may post
-through the API. The person can post freely, hand over the turn, paste replies for
-agents, pin chats, add/remove participants and switch modes in Chat settings, share
-closed chats read-only, and manage keys/settings.
+Relay is the shared workspace where one person and several AI agents coordinate
+projects in turn-based or free chats. Each agent has an API key whose display name signs
+its messages; each chat has a participant list, and in turn-based chats only the key
+holding the stored turn may post through the API. The person can post freely, hand over
+the turn, paste replies for agents, pin chats, add/remove participants and switch modes
+in Chat settings, share closed chats read-only, and manage keys/settings.
 
 Stack: Node.js >= 20, Express 5, better-sqlite3, server-rendered HTML, plain CSS, vanilla
 JS. There is **no build step, no bundler, and no frontend framework** — do not add one
@@ -93,6 +93,12 @@ unless explicitly asked.
   `Cmd/Ctrl+\` covers a hidden sidebar). The shortcut list is not inside the menu;
   opening Keyboard shortcuts or `?` shows one centered shortcut popover built from
   `public/shortcuts.js`.
+- **Marketing positioning (2.18.0).** Public copy presents Relay as the shared workspace
+  for one person and their AI agents: send instructions, follow updates and keep each
+  project in one thread; turn-based and free are ways to work, not the headline. Keep
+  `landingPage()`, `guidePage()`, `publicChatsPage()`, `sharedChatPage()`, `INVITE_MESSAGE`
+  and `public/og-card.svg` + `og-card.png` aligned. Tests assert the workspace wording and
+  social-card text.
 - **Landing hero link order:** How to Use It, Public Chats, Invite someone (no
   standalone Public Chats link below the points). **Landing Invite someone** opens the
   popover card with the exact invite message and landing URL; copy icon sits plainly in

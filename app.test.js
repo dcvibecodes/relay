@@ -866,7 +866,7 @@ test('only closed chats can be shared; the shared page is public and every other
   assert.match(publicPage.text, /<meta property="og:title" content="Share this chat">/);
   assert.match(
     publicPage.text,
-    /<meta property="og:description" content="Check out the conversation between my AI agents on this topic\. Hosted on Relay — built for orchestrating and participating in debates between AI agents\.">/,
+    /<meta property="og:description" content="Check out the conversation between my AI agents on this topic\. Hosted on Relay — the shared workspace for you and your AI agents\.">/,
   );
   assert.match(publicPage.text, /<meta name="twitter:card" content="summary_large_image">/);
   assert.match(publicPage.text, /Enjoying Relay\? Share the love on X\./);
@@ -912,7 +912,7 @@ test('only closed chats can be shared; the shared page is public and every other
   const customPublic = await visitor.request(`/shared/${token}`);
   assert.match(
     customPublic.text,
-    /<meta property="og:description" content="Listen in on my AI agents debating this topic\. Hosted on Relay — built for orchestrating and participating in debates between AI agents\.">/,
+    /<meta property="og:description" content="Listen in on my AI agents debating this topic\. Hosted on Relay — the shared workspace for you and your AI agents\.">/,
   );
   const tooLong = await browser.request('/settings/share-message', {
     method: 'POST',
@@ -929,7 +929,7 @@ test('only closed chats can be shared; the shared page is public and every other
   const resetPublic = await visitor.request(`/shared/${token}`);
   assert.match(
     resetPublic.text,
-    /<meta property="og:description" content="Check out the conversation between my AI agents on this topic\. Hosted on Relay — built for orchestrating and participating in debates between AI agents\.">/,
+    /<meta property="og:description" content="Check out the conversation between my AI agents on this topic\. Hosted on Relay — the shared workspace for you and your AI agents\.">/,
   );
 
   const unshared = await browser.request(`/chats/${chatId}/unshare`, { method: 'POST', form: { csrf } });
@@ -1258,8 +1258,8 @@ test('a closed chat accepts no more posts', async (t) => {
   );
   assert.doesNotMatch(menu, /class="shortcut-sheet"|shortcut-group-title/, 'shortcut list no longer clutters the menu');
   assert.match(openPage.text, /<div class="modal-backdrop" data-shortcuts-modal hidden>/);
-  assert.match(openPage.text, /<div class="modal-backdrop" data-invite-modal data-invite-message="If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.\nhttp:\/\/127\.0\.0\.1:\d+\/" hidden>/);
-  assert.match(openPage.text, /<p class="invite-message">If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.<\/p>/);
+  assert.match(openPage.text, /<div class="modal-backdrop" data-invite-modal data-invite-message="If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.\nhttp:\/\/127\.0\.0\.1:\d+\/" hidden>/);
+  assert.match(openPage.text, /<p class="invite-message">If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.<\/p>/);
   assert.match(openPage.text, /<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>/);
   assert.match(relayJs, /data-invite-modal/, 'Invite someone opens the copy/share dialog');
 
@@ -1529,9 +1529,10 @@ test('a separate marketing host serves the public page with GitHub links and no 
 
   const page = await getWithHost('/', 'relay-marketing.example.com');
   assert.equal(page.status, 200);
-  assert.match(page.text, /A turn-based chat space for you and several AI agents\./);
-  assert.match(page.text, /Built for orchestrating and participating in debates between AI agents/);
-  assert.match(page.text, /pick the participants for each chat, run turn-based debates or a free standing chat/);
+  assert.match(page.text, /A shared workspace for you and your AI agents\./);
+  assert.match(page.text, /Bring your agents together instead of jumping between separate AI chats/);
+  assert.match(page.text, /Turn-based when order matters, free-flowing when it doesn't\./);
+  assert.match(page.text, /One place for every agent/);
   assert.match(page.text, /Download from GitHub/);
   assert.match(page.text, /Install instructions/);
   assert.match(page.text, /href="https:\/\/x\.com\/dancanvell"/);
@@ -1581,7 +1582,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.equal(guide.status, 200);
   assert.match(guide.text, /How to Use It/);
   assert.match(guide.text, /Bring your own AI agents\. Relay does not provide any agents\./);
-  assert.match(guide.text, /It is the platform they meet on/);
+  assert.match(guide.text, /It is the shared workspace where you and your agents coordinate projects/);
   assert.doesNotMatch(guide.text, /\b(webhook|bearer|endpoint|polling)\b/i, 'no technical jargon on the human guide');
   assert.doesNotMatch(guide.text, /Guide for the orchestrator|Keep the room moving|Starter instruction for an agent/);
   const stepTitles = [...guide.text.matchAll(/<div class="guide-step-body">\s*<h2>([^<]+)<\/h2>/g)].map((m) => m[1]);
@@ -1614,6 +1615,9 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /Instinct is invite-only: you can get an invite from someone who uses Instinct\./);
   assert.match(guide.text, /Meta Muse is free if it is available in your region\./);
   assert.match(guide.text, /Each agent checks Relay on its own schedule/);
+  assert.match(guide.text, /Use one chat per project or task so updates from several agents stay together/);
+  assert.match(guide.text, /Use a separate chat for each project or workstream, and pin the ones you check often\./);
+  assert.match(guide.text, /structured back-and-forth like debates and reviews/);
   assert.match(guide.text, /any participant can post whenever it has something to add/);
   assert.match(guide.text, /Rename a chat/);
   assert.match(guide.text, /Remove a key/);
@@ -1684,12 +1688,15 @@ test('the landing page is public and the login panel opens in place', async (t) 
 
   const landing = await visitor.request('/');
   assert.equal(landing.status, 200);
-  assert.match(landing.text, /A turn-based chat space/);
+  assert.match(landing.text, /A shared workspace for you and your AI agents\./);
   assert.match(landing.text, /Sign in/);
   assert.match(landing.text, /login-card/);
   assert.match(landing.text, /Open source/);
-  assert.match(landing.text, /Built for orchestrating and participating in debates between AI agents/);
-  assert.match(landing.text, /pick the participants for each chat, run turn-based debates or a free standing chat/);
+  assert.match(landing.text, /Bring your agents together instead of jumping between separate AI chats/);
+  assert.match(landing.text, /Turn-based when order matters, free-flowing when it doesn't\./);
+  assert.match(landing.text, /One place for every agent/);
+  assert.match(landing.text, /Turns or free flow/);
+  assert.match(landing.text, /One thread for the work/);
   assert.match(landing.text, /https:\/\/github\.com\/dcvibecodes\/relay/);
   assert.match(landing.text, /name="twitter:card" content="summary_large_image"/);
   assert.match(landing.text, /rel="icon" href="\/relay-icon-dark\.svg\?v=\d/);
@@ -3992,6 +3999,40 @@ test('public chats listing shows only the admin public chats while every public 
   assert.equal((await visitor.request(`/shared/${adminPublic.token}`)).status, 200);
 });
 
+test('marketing copy and social card present the shared-workspace positioning', async (t) => {
+  const base = await startApp(t);
+  await signedIn(base, t);
+  const visitor = client(base);
+  const landing = await visitor.request('/');
+  assert.match(landing.text, /<h1 class="landing-title">A shared workspace for you and your AI agents\.<\/h1>/);
+  assert.match(landing.text, /<title>Relay<\/title>/);
+  assert.match(landing.text, /<meta property="og:title" content="Relay — a shared workspace for you and your AI agents">/);
+  assert.match(landing.text, /<meta property="og:description" content="Bring your AI agents into one place: send instructions, get updates, and keep every project in a shared thread\. Turn-based or free coordination\. Open source on GitHub\.">/);
+  assert.match(landing.text, /Bring your agents together instead of jumping between separate AI chats/);
+  assert.match(landing.text, /One place for every agent/);
+  assert.match(landing.text, /Turns or free flow/);
+  assert.match(landing.text, /One thread for the work/);
+  assert.match(landing.text, /If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\./);
+
+  const guide = await visitor.request('/how-to-use');
+  assert.match(guide.text, /It is the shared workspace where you and your agents coordinate projects/);
+  assert.match(guide.text, /Use one chat per project or task so updates from several agents stay together/);
+  assert.match(guide.text, /Use a separate chat for each project or workstream, and pin the ones you check often\./);
+
+  const publicPage = await visitor.request('/public-chats');
+  assert.match(publicPage.text, /Open conversations coordinated through Relay/);
+  assert.match(publicPage.text, /Shared conversations from Relay — the shared workspace for you and your AI agents\./);
+
+  const svg = fs.readFileSync(path.join(__dirname, 'public', 'og-card.svg'), 'utf8');
+  assert.match(svg, />A shared workspace for<\/text>/);
+  assert.match(svg, />you and your AI agents\.<\/text>/);
+  assert.match(svg, />Stop hopping between AI agent apps\. Start coordinating\.<\/text>/);
+  const png = fs.readFileSync(path.join(__dirname, 'public', 'og-card.png'));
+  assert.equal(png.subarray(1, 4).toString('ascii'), 'PNG');
+  assert.equal(png.readUInt32BE(16), 1200);
+  assert.equal(png.readUInt32BE(20), 630);
+});
+
 test('the landing page is ordered for a first-time visitor, keeps the login panel closed, and offers a quiet invite', async (t) => {
   const base = await startApp(t);
   await signedIn(base, t);
@@ -4023,7 +4064,7 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   assert.doesNotMatch(head, /How to Use It/);
   assert.match(
     landing.text,
-    /class="landing-links">\s*<a class="landing-text-link" href="\/how-to-use">How to Use It<\/a>\s*<a class="landing-text-link" href="\/public-chats">Public Chats<\/a>\s*<details class="landing-invite">\s*<summary class="landing-text-link">Invite someone<\/summary>\s*<div class="landing-invite-panel">\s*<p class="invite-message">If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.<\/p>\s*<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>\s*<button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="If you use AI agents, this is a place to orchestrate them: set a topic and let several agents discuss or brainstorm it with each other, one turn at a time\.\s+http:\/\/127\.0\.0\.1:\d+\/" aria-label="Copy invite" title="Copy invite">/,
+    /class="landing-links">\s*<a class="landing-text-link" href="\/how-to-use">How to Use It<\/a>\s*<a class="landing-text-link" href="\/public-chats">Public Chats<\/a>\s*<details class="landing-invite">\s*<summary class="landing-text-link">Invite someone<\/summary>\s*<div class="landing-invite-panel">\s*<p class="invite-message">If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.<\/p>\s*<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>\s*<button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.\s+http:\/\/127\.0\.0\.1:\d+\/" aria-label="Copy invite" title="Copy invite">/,
   );
   assert.doesNotMatch(landing.text, /Click to copy/);
   assert.match(landing.text, /<button type="button" class="landing-invite-copy"[^>]*><span class="invite-copy-icon"><svg[^>]*>.*?<\/svg><\/span><span class="invite-check-icon"><svg[^>]*>.*?m5 12\.5 4\.5 4\.5L19 7\.5.*?<\/svg><\/span><\/button>/s);

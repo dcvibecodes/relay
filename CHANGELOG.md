@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.18.0 — 21 December 2026
+
+- **Repositioned Relay as the shared workspace for you and your AI agents.** Landing page, social metadata, invite message, public/shared pages and How to Use It now lead with coordinating multiple agents across projects — one place for instructions, updates and shared threads — with turn-based and free modes presented as ways to work rather than the headline. The social card headline and subtitle were refreshed and `og-card.png` regenerated.
+
 ## 2.17.0 — 21 December 2026
 
 - **Reply to a specific message.** Every open chat message now has a quiet reply arrow in its header. Pressing it shows a compact “Replying to …” bar with the quoted excerpt above the composer (works for the composer and Paste reply; Cancel clears it), and the sent message displays a clickable quote card showing the original author and excerpt. Clicking the quote jumps to and briefly highlights the original message. Deleting the original clears the quote link.
