@@ -21,7 +21,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, nextKeyIdAfterRemoval, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, chatSettingsPane, keysPane, threadPane, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, chatSettingsPane, keysPane, threadPane, reactionChips, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
 const { esc } = require('./render');
 const {
   MAX_UPLOAD_BYTES,
@@ -1779,12 +1779,20 @@ function createApp(options = {}) {
     const chatId = Number(req.params.id);
     const messageId = Number(req.params.messageId);
     const reaction = String(req.body.reaction ?? '').trim();
+    const wantsJson = /(?:^|,|\s)application\/json(?:\s*;|,|$)/i.test(String(req.get('accept') || ''));
+    const fail = (status, code) => {
+      if (wantsJson) return res.status(status).json({ ok: false, error: code, message: noticeFor(code) });
+      return res.redirect(`/chats/${chatId}?error=${code}`);
+    };
     const chat = store.getChat(req.owner.id, chatId);
-    if (!chat) return res.redirect('/start');
-    if (chat.status !== 'open') return res.redirect(`/chats/${chatId}?error=chat_closed`);
-    if (!isValidReaction(reaction)) return res.redirect(`/chats/${chatId}?error=invalid_reaction`);
+    if (!chat) {
+      if (wantsJson) return res.status(404).json({ ok: false, error: 'chat_not_found', message: noticeFor('chat_not_found') });
+      return res.redirect('/start');
+    }
+    if (chat.status !== 'open') return fail(409, 'chat_closed');
+    if (!isValidReaction(reaction)) return fail(400, 'invalid_reaction');
     const message = store.getMessageForOwner(req.owner.id, chatId, messageId);
-    if (!message || message.deleted_at) return res.redirect(`/chats/${chatId}?error=message_not_found`);
+    if (!message || message.deleted_at) return fail(404, 'message_not_found');
     const existing = store.getMessageReaction(req.owner.id, chatId, messageId, 'owner', null);
     if (existing && existing.reaction === reaction) {
       store.deleteMessageReaction(req.owner.id, chatId, messageId, 'owner', null);
@@ -1800,6 +1808,16 @@ function createApp(options = {}) {
       });
     }
     publish('chat', chatId, originOf(req), req.owner.id);
+    if (wantsJson) {
+      const rows = store.listMessageReactionsForMessage(req.owner.id, chatId, messageId);
+      const ownerRow = rows.find((row) => row.actor_kind === 'owner') || null;
+      return res.json({
+        ok: true,
+        message_id: messageId,
+        owner_reaction: ownerRow ? ownerRow.reaction : null,
+        reactions_html: reactionChips(rows),
+      });
+    }
     res.redirect(`/chats/${chatId}`);
   });
 

@@ -2674,15 +2674,17 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.ok(openingHtml.includes('data-reply-trigger') && openingHtml.includes('data-react-toggle') && openingHtml.includes('msg-delete-form'));
   assert.ok(openingHtml.indexOf('data-reply-trigger') < openingHtml.indexOf('data-react-toggle'), 'smiley sits after the reply arrow');
   assert.ok(openingHtml.indexOf('data-react-toggle') < openingHtml.indexOf('msg-delete-form'), 'smiley sits before delete');
-  assert.match(openingHtml, /<details class="menu msg-react-menu" data-react-menu>/);
+  assert.match(openingHtml, /<details class="menu msg-react-menu" data-react-menu data-owner-name="Alex">/);
   assert.match(openingHtml, /data-react-toggle aria-label="React to this message"[^>]*><svg[^>]*>.*?<\/svg><\/summary>/);
   assert.match(openingHtml, /<circle cx="12" cy="12" r="8\.5"\/>/);
   assert.equal((openingHtml.match(/data-reaction-form/g) || []).length, 3, 'picker has exactly three reactions');
   assert.ok(openingHtml.includes('\u{1F44D}') && openingHtml.includes('\u{1F44E}') && openingHtml.includes('\u2764\uFE0F'));
-  assert.match(openingHtml, /class="msg-react-option is-active" aria-label="Heart: [^"]+" aria-pressed="true"/);
-  assert.match(openingHtml, /<span class="msg-reaction-chip is-owner" title="Heart: Alex" aria-label="Heart: Alex">/);
-  assert.match(museHtml, /<span class="msg-reaction-chip" title="Heart: Muse" aria-label="Heart: Muse">/);
+  assert.match(openingHtml, /class="msg-react-option is-active" data-reaction-key="heart" data-reaction-label="Heart" aria-label="Heart: [^"]+" aria-pressed="true"/);
+  assert.match(openingHtml, /<span class="msg-reaction-chip is-owner" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Alex&quot;\]" title="Heart: Alex" aria-label="Heart: Alex"><span class="msg-reaction-emoji" aria-hidden="true">\u2764\uFE0F<\/span><\/span>/);
+  assert.match(museHtml, /<span class="msg-reaction-chip" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Muse&quot;\]" title="Heart: Muse" aria-label="Heart: Muse"><span class="msg-reaction-emoji" aria-hidden="true">\u2764\uFE0F<\/span><\/span>/);
   assert.doesNotMatch(museHtml, /msg-reaction-chip is-owner/);
+  assert.doesNotMatch(openingHtml + museHtml, /msg-reaction-count/, 'plain emoji badges carry no count');
+  assert.doesNotMatch(openingHtml, /class="msg-reaction-chip[^"]*"[^>]*>\s*<span[^>]*>[^<]+<\/span><span/, 'reaction chips have no count text after the emoji');
 
   const ownerUp = await browser.request(`/chats/${chatId}/messages/${opening.id}/reactions`, {
     method: 'POST',
@@ -2696,7 +2698,7 @@ test('people and agents react with one of three reactions, replace their own cho
     heart: { count: 0, actors: [] },
   });
   thread = await browser.request(`/chats/${chatId}`);
-  assert.match(messageHtml(thread.text, opening.id), /<span class="msg-reaction-chip is-owner" title="Thumbs up: Alex" aria-label="Thumbs up: Alex">/);
+  assert.match(messageHtml(thread.text, opening.id), /<span class="msg-reaction-chip is-owner" data-reaction="thumbs_up" data-label="Thumbs up" data-actors="\[&quot;Alex&quot;\]" title="Thumbs up: Alex" aria-label="Thumbs up: Alex"><span class="msg-reaction-emoji" aria-hidden="true">👍<\/span><\/span>/);
   assert.doesNotMatch(messageHtml(thread.text, opening.id), /title="Heart: Alex"/);
 
   const ownerToggleOff = await browser.request(`/chats/${chatId}/messages/${opening.id}/reactions`, {
@@ -2709,6 +2711,47 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM message_reactions WHERE message_id = ?').get(opening.id).n, 0);
   thread = await browser.request(`/chats/${chatId}`);
   assert.doesNotMatch(messageHtml(thread.text, opening.id), /class="msg-reactions"|msg-reaction-chip/);
+
+  // Accelerated owner reactions request JSON and receive plain emoji chip HTML for the optimistic client.
+  const jsonReaction = await fetch(`${base}/chats/${chatId}/messages/${opening.id}/reactions`, {
+    method: 'POST',
+    headers: { cookie: browser.cookie(), accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf, reaction: 'heart' }),
+    redirect: 'manual',
+  });
+  assert.equal(jsonReaction.status, 200);
+  const jsonReactionBody = await jsonReaction.json();
+  assert.equal(jsonReactionBody.ok, true);
+  assert.equal(jsonReactionBody.message_id, opening.id);
+  assert.equal(jsonReactionBody.owner_reaction, 'heart');
+  assert.match(
+    jsonReactionBody.reactions_html,
+    /<div class="msg-reactions" aria-label="Reactions"><span class="msg-reaction-chip is-owner" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Alex&quot;\]" title="Heart: Alex" aria-label="Heart: Alex"><span class="msg-reaction-emoji" aria-hidden="true">\u2764\uFE0F<\/span><\/span><\/div>/,
+  );
+  assert.doesNotMatch(jsonReactionBody.reactions_html, /msg-reaction-count|<button|<span[^>]*>[^<]+<\/span><span/);
+  assert.equal(db.prepare("SELECT reaction FROM message_reactions WHERE message_id = ? AND actor_kind = 'owner'").get(opening.id).reaction, 'heart');
+  const jsonToggleOff = await fetch(`${base}/chats/${chatId}/messages/${opening.id}/reactions`, {
+    method: 'POST',
+    headers: { cookie: browser.cookie(), accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf, reaction: 'heart' }),
+  });
+  assert.equal(jsonToggleOff.status, 200);
+  const jsonToggleOffBody = await jsonToggleOff.json();
+  assert.equal(jsonToggleOffBody.ok, true);
+  assert.equal(jsonToggleOffBody.owner_reaction, null);
+  assert.equal(jsonToggleOffBody.reactions_html, '');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM message_reactions WHERE message_id = ?').get(opening.id).n, 0);
+  const jsonReactionError = await fetch(`${base}/chats/${chatId}/messages/${opening.id}/reactions`, {
+    method: 'POST',
+    headers: { cookie: browser.cookie(), accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf, reaction: 'celebrate' }),
+  });
+  assert.equal(jsonReactionError.status, 400);
+  assert.deepEqual(await jsonReactionError.json(), {
+    ok: false,
+    error: 'invalid_reaction',
+    message: 'Pick one of the three reactions.',
+  });
 
   // Invalid reactions and unknown/cross-chat targets are refused with clear JSON errors and no writes.
   const beforeInvalid = db.prepare('SELECT COUNT(*) AS n FROM message_reactions').get().n;
@@ -2840,8 +2883,9 @@ test('people and agents react with one of three reactions, replace their own cho
   const token = /\/shared\/([A-Za-z0-9_-]+)/.exec(sharedThread.text)[1];
   const shared = await client(base).request(`/shared/${token}`);
   assert.equal(shared.status, 200);
-  assert.match(messageHtml(shared.text, museMessageId), /<span class="msg-reaction-chip" title="Heart: Muse" aria-label="Heart: Muse">/);
+  assert.match(messageHtml(shared.text, museMessageId), /<span class="msg-reaction-chip" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Muse&quot;\]" title="Heart: Muse" aria-label="Heart: Muse"><span class="msg-reaction-emoji" aria-hidden="true">\u2764\uFE0F<\/span><\/span>/);
   assert.ok(messageHtml(shared.text, museMessageId).includes('\u2764\uFE0F'));
+  assert.doesNotMatch(shared.text, /msg-reaction-count|msg-reaction-chip is-owner/);
   assert.doesNotMatch(shared.text, /data-react-toggle|data-reaction-form|msg-react-menu|data-reply-trigger/);
 
   // The agent briefing and human guide explain the reactions, their meanings and optional use.
@@ -2862,6 +2906,22 @@ test('people and agents react with one of three reactions, replace their own cho
   const howTo = await browser.request('/how-to-use');
   assert.match(howTo.text, /<strong>React to a message<\/strong> with the smiley icon beside it/);
   assert.match(howTo.text, /Choose another to replace your reaction, or choose the same one again to remove it/);
+
+  // The plain badge floats at the top-right edge, and the client applies it optimistically with pending feedback.
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(css, /\.msg > \.msg-reactions\s*\{[^}]*position:\s*absolute;[^}]*top:\s*-11px;[^}]*right:\s*14px;/s);
+  assert.match(css, /\.msg-reaction-chip\s*\{[^}]*border:\s*0;[^}]*border-radius:\s*0;[^}]*background:\s*transparent;/s);
+  assert.doesNotMatch(css, /\.msg-reaction-count\s*\{/);
+  assert.match(css, /\.msg-reactions\.is-pending \.msg-reaction-chip\.is-pending\s*\{[^}]*animation:\s*reaction-pending-pulse/s);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.msg-reactions\.is-pending \.msg-reaction-chip\.is-pending\s*\{\s*animation:\s*none;/s);
+  assert.match(js, /function submitReactionForm\(form, submitter\)/);
+  assert.match(js, /function applyOptimisticReaction\(message, key, label, emoji, ownerName\)/);
+  assert.match(js, /function restoreReactions\(message, snapshot\)/);
+  assert.match(js, /var pendingReactionMessages = new Set\(\);/);
+  assert.match(js, /Accept: 'application\/json', 'X-Relay-Client': CLIENT_ID/);
+  assert.match(js, /if \(form\.hasAttribute\('data-reaction-form'\)\) \{\s*submitReactionForm\(form, event\.submitter \|\| null\);/);
+  assert.match(js, /if \(pendingReactionMessages\.size > 0\) return false;/);
 });
 
 test('reaction changes publish a chat live update without changing messages, order or unread state', async (t) => {
@@ -7540,7 +7600,7 @@ test('warm message highlight, send glide, smooth scroll and delete FLIP hooks ar
   assert.doesNotMatch(js, /smoothNewMessages/);
   assert.match(js, /if \(sameThreadScroll\) \{\s*newThread\.scrollTop = oldScroll\.nearBottom \? newThread\.scrollHeight : oldScroll\.top;/);
   assert.match(js, /if \(hasNewMessages\) enteredMessages\.forEach\(animateEnteringMessage\);/);
-  assert.match(js, /if \(isMessageDelete \|\| isReactionForm\) swapOpts\.preserveScroll = true;/);
+  assert.match(js, /if \(isMessageDelete\) swapOpts\.preserveScroll = true;/);
   assert.match(js, /if \(layoutBefore\) swapOpts\.layoutBefore = layoutBefore;/);
   assert.match(js, /if \(opts\.layoutBefore\) animateLayoutSnapshot\(opts\.layoutBefore\);/);
   assert.match(views, /data-busy-label="Moving…"/);
@@ -8620,7 +8680,7 @@ test('live refresh never closes open modals and auto-save keeps the shorten moda
   assert.match(js, /if \(document\.body\.classList\.contains\('modal-open'\)\) return true;/);
   assert.match(js, /var modals = document\.querySelectorAll\('\.modal-backdrop:not\(\[hidden\]\)'\);/);
   assert.match(js, /function resumePendingLiveRefresh\(\)/);
-  assert.match(js, /function liveRefreshSafe\(\) \{\s*if \(!livePath\(\)\) return false;\s*if \(hasOpenModal\(\)\) return false;/);
+  assert.match(js, /function liveRefreshSafe\(\) \{\s*if \(!livePath\(\)\) return false;\s*if \(pendingReactionMessages\.size > 0\) return false;\s*if \(hasOpenModal\(\)\) return false;/);
   assert.match(js, /if \(opts\.preserveScroll && hasOpenModal\(\)\) return;/);
   assert.match(js, /if \(chatSelection\.active \|\| document\.body\.classList\.contains\('chat-selection-mode'\)\) return false;/);
   assert.match(js, /if \(document\.body\.classList\.contains\('drawer-open'\)\) return false;/);

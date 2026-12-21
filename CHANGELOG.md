@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.1 — 21 December 2026
+
+- **Plain top-right reaction emoji with instant optimistic feedback.** Reaction badges now float on the top-right edge of each message bubble like iMessage tapbacks, with no pill, border, background, padding, or count — just the emoji. Several participants choosing the same reaction show one plain emoji, with everyone's names in the tooltip/accessibility label; the API still returns full `count`/`actors` data. Choosing an emoji now updates the badge immediately and closes the picker: the owner's reaction form submits a lightweight JSON request (instead of re-fetching and swapping the whole chat view), the new or moved emoji gets a subtle pending pulse until the server confirms, and a failed save rolls back to the previous badge and shows an inline error banner. Duplicate submits for the same message are ignored and live refresh pauses during the save; no-JS form submits still redirect normally.
+
 ## 2.19.0 — 21 December 2026
 
 - **Message reactions with three fixed choices.** Every open-chat message now has a smiley SVG button after the reply arrow. Pressing it opens a small pop-up with the operating system's thumbs up, thumbs down and heart; choosing another emoji replaces the person's earlier choice, and choosing the active emoji again removes it. Reactions sit below the message body as compact chips with the emoji, count and a tooltip naming everyone who reacted; the person's own chip is subtly highlighted. Shared pages and closed chats show the chips read-only, and deleted messages clear their reactions.

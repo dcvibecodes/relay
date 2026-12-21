@@ -40,6 +40,8 @@
   var unreadHighlight = null;
   var activeReply = null;
   var replyBound = false;
+  var pendingReactionMessages = new Set();
+  var REACTION_ORDER = ['thumbs_up', 'thumbs_down', 'heart'];
   var expandedMessageIds = (function () {
     try {
       var saved = JSON.parse(window.sessionStorage.getItem('relay-expanded-messages') || '{}');
@@ -805,6 +807,221 @@
         }
       });
     });
+  }
+
+  function clearReactionError() {
+    var box = document.querySelector('[data-reaction-error]');
+    if (box) box.remove();
+  }
+
+  function showReactionError(message) {
+    var composer = document.querySelector('.app > .main > .composer');
+    if (!composer) return;
+    var box = composer.querySelector('[data-reaction-error]');
+    if (!box) {
+      box = document.createElement('p');
+      box.className = 'banner';
+      box.setAttribute('role', 'alert');
+      box.setAttribute('data-reaction-error', '');
+      composer.insertBefore(box, composer.firstChild);
+    }
+    box.textContent = message || 'Reaction was not saved. Try again.';
+  }
+
+  function insertReactionContainer(message, node) {
+    var attachments = message.querySelector(':scope > .msg-attachments');
+    if (attachments) message.insertBefore(node, attachments);
+    else message.appendChild(node);
+  }
+
+  function readReactionGroups(message) {
+    var groups = {};
+    message.querySelectorAll(':scope > .msg-reactions > .msg-reaction-chip').forEach(function (chip) {
+      var key = chip.getAttribute('data-reaction') || '';
+      if (!key) return;
+      var emojiNode = chip.querySelector('.msg-reaction-emoji');
+      var actors = [];
+      try {
+        var parsed = JSON.parse(chip.getAttribute('data-actors') || '[]');
+        if (Array.isArray(parsed)) {
+          actors = parsed.filter(function (name) {
+            return typeof name === 'string';
+          });
+        }
+      } catch (error) {
+        actors = [];
+      }
+      groups[key] = {
+        key: key,
+        label: chip.getAttribute('data-label') || key,
+        emoji: emojiNode ? emojiNode.textContent : '',
+        actors: actors,
+        ownerReacted: chip.classList.contains('is-owner'),
+      };
+    });
+    return groups;
+  }
+
+  function buildReactionChips(groups, pendingKey) {
+    var container = document.createElement('div');
+    container.className = 'msg-reactions';
+    container.setAttribute('aria-label', 'Reactions');
+    var hasPending = false;
+    REACTION_ORDER.forEach(function (key) {
+      var group = groups[key];
+      if (!group) return;
+      var pending = Boolean(pendingKey && key === pendingKey && group.ownerReacted);
+      if (pending) hasPending = true;
+      var chip = document.createElement('span');
+      chip.className = 'msg-reaction-chip' + (group.ownerReacted ? ' is-owner' : '') + (pending ? ' is-pending' : '');
+      var names = group.actors.join(', ');
+      var label = group.label + ': ' + names;
+      chip.setAttribute('data-reaction', key);
+      chip.setAttribute('data-label', group.label);
+      chip.setAttribute('data-actors', JSON.stringify(group.actors));
+      chip.setAttribute('title', label);
+      chip.setAttribute('aria-label', label);
+      var emoji = document.createElement('span');
+      emoji.className = 'msg-reaction-emoji';
+      emoji.setAttribute('aria-hidden', 'true');
+      emoji.textContent = group.emoji;
+      chip.appendChild(emoji);
+      container.appendChild(chip);
+    });
+    if (hasPending) {
+      container.classList.add('is-pending');
+      container.setAttribute('aria-busy', 'true');
+    }
+    return container;
+  }
+
+  function restoreReactions(message, snapshot) {
+    var current = message.querySelector(':scope > .msg-reactions');
+    if (snapshot && snapshot.html) {
+      var template = document.createElement('template');
+      template.innerHTML = snapshot.html;
+      var restored = template.content.querySelector('.msg-reactions');
+      if (current) current.replaceWith(restored);
+      else if (restored) insertReactionContainer(message, restored);
+    } else if (current) {
+      current.remove();
+    }
+  }
+
+  function applyOptimisticReaction(message, key, label, emoji, ownerName) {
+    var groups = readReactionGroups(message);
+    var currentKey = null;
+    Object.keys(groups).forEach(function (groupKey) {
+      if (groups[groupKey].ownerReacted) currentKey = groupKey;
+    });
+    var removing = currentKey === key;
+    if (currentKey) {
+      var previous = groups[currentKey];
+      previous.ownerReacted = false;
+      previous.actors = previous.actors.filter(function (name) {
+        return name !== ownerName;
+      });
+      if (!previous.actors.length) delete groups[currentKey];
+    }
+    if (!removing) {
+      var next = groups[key] || { key: key, label: label, emoji: emoji, actors: [], ownerReacted: false };
+      if (!next.label) next.label = label;
+      if (!next.emoji) next.emoji = emoji;
+      if (ownerName && next.actors.indexOf(ownerName) === -1) next.actors.push(ownerName);
+      next.ownerReacted = true;
+      groups[key] = next;
+    }
+    var existing = message.querySelector(':scope > .msg-reactions');
+    var hasAny = REACTION_ORDER.some(function (orderKey) {
+      return Boolean(groups[orderKey]);
+    });
+    if (!hasAny) {
+      if (existing) existing.remove();
+      return;
+    }
+    var container = buildReactionChips(groups, removing ? '' : key);
+    if (existing) existing.replaceWith(container);
+    else insertReactionContainer(message, container);
+  }
+
+  function submitReactionForm(form, submitter) {
+    var message = form.closest('.msg[data-message-id]');
+    if (!message) return;
+    var messageId = message.getAttribute('data-message-id') || '';
+    if (!messageId || pendingReactionMessages.has(messageId)) return;
+    var reactionInput = form.querySelector('input[name="reaction"]');
+    var key = reactionInput ? reactionInput.value : '';
+    var button = form.querySelector('.msg-react-option') || submitter;
+    if (!key || !button) return;
+    var label = button.getAttribute('data-reaction-label') || key;
+    var emojiNode = button.querySelector('.msg-react-emoji');
+    var emoji = emojiNode ? emojiNode.textContent : '';
+    var menu = form.closest('details.msg-react-menu');
+    var ownerName = menu ? menu.getAttribute('data-owner-name') || '' : '';
+    var current = message.querySelector(':scope > .msg-reactions');
+    var snapshot = current ? { html: current.outerHTML } : null;
+    if (menu) menu.removeAttribute('open');
+    var toggle = message.querySelector('[data-react-toggle]');
+    if (toggle && typeof toggle.focus === 'function') toggle.focus({ preventScroll: true });
+    pendingReactionMessages.add(messageId);
+    message.classList.add('is-reacting');
+    clearReactionError();
+    applyOptimisticReaction(message, key, label, emoji, ownerName);
+
+    var body = new URLSearchParams();
+    body.append('csrf', ((form.querySelector('input[name="csrf"]') || {}).value || ''));
+    body.append('reaction', key);
+    fetch(form.action, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'X-Relay-Client': CLIENT_ID },
+      body: body,
+      credentials: 'same-origin',
+    })
+      .then(function (response) {
+        return response.text().then(function (text) {
+          var data = null;
+          try {
+            data = JSON.parse(text);
+          } catch (error) {
+            data = null;
+          }
+          return { ok: response.ok, status: response.status, data: data };
+        });
+      })
+      .then(function (result) {
+        if (!result.ok || !result.data || !result.data.ok) {
+          if (message.isConnected) {
+            restoreReactions(message, snapshot);
+            showReactionError((result.data && result.data.message) || 'Reaction was not saved. Try again.');
+          }
+          return;
+        }
+        if (!message.isConnected) return;
+        var existing = message.querySelector(':scope > .msg-reactions');
+        var html = result.data.reactions_html || '';
+        if (html) {
+          var template = document.createElement('template');
+          template.innerHTML = html;
+          var fresh = template.content.querySelector('.msg-reactions');
+          if (existing && fresh) existing.replaceWith(fresh);
+          else if (existing && !fresh) existing.remove();
+          else if (!existing && fresh) insertReactionContainer(message, fresh);
+        } else if (existing) {
+          existing.remove();
+        }
+        clearReactionError();
+      })
+      .catch(function () {
+        if (message.isConnected) {
+          restoreReactions(message, snapshot);
+          showReactionError('Reaction was not saved. Try again.');
+        }
+      })
+      .then(function () {
+        pendingReactionMessages.delete(messageId);
+        message.classList.remove('is-reacting');
+        if (pendingReactionMessages.size === 0) resumePendingLiveRefresh();
+      });
   }
 
   function setupMenus() {
@@ -4226,9 +4443,6 @@
     var isComposerForm = form.classList.contains('composer-row');
     var isPasteForm = form.classList.contains('paste-form');
     var isNewChatForm = form.classList.contains('new-chat-form');
-    var isReactionForm = form.hasAttribute('data-reaction-form');
-    var reactionMessage = isReactionForm ? form.closest('.msg[data-message-id]') : null;
-    var reactionMessageId = reactionMessage ? reactionMessage.getAttribute('data-message-id') || '' : '';
     var keepsKeyboard = isComposerForm || isPasteForm || isNewChatForm;
     var focusedField = keepsKeyboard ? form.querySelector('textarea.composer-input, textarea.topic-input') : null;
     lockFormForSubmit(form, keepsKeyboard);
@@ -4276,7 +4490,7 @@
         return;
       }
       rememberPaneFromDoc(doc, finalUrl);
-      var scrollBottom = !isReactionForm && (/\/(messages|paste)$/.test(url.pathname) || url.pathname === '/chats');
+      var scrollBottom = /\/(messages|paste)$/.test(url.pathname) || url.pathname === '/chats';
       var failed = Boolean(finalUrl.search && /[?&]error=/.test(finalUrl.search));
       var isDeleteAction = Boolean(
         (form.matches && form.matches('[data-delete-form], .chat-select-form')) ||
@@ -4284,8 +4498,8 @@
       );
       var isMessageDelete = /^\/chats\/\d+\/messages\/\d+\/delete$/.test(url.pathname);
       var layoutBefore = isDeleteAction ? captureLayoutSnapshot() : null;
-      var swapOpts = { history: isReactionForm ? 'replace' : 'push', preserveScroll: false, scrollBottom: scrollBottom };
-      if (isMessageDelete || isReactionForm) swapOpts.preserveScroll = true;
+      var swapOpts = { history: 'push', preserveScroll: false, scrollBottom: scrollBottom };
+      if (isMessageDelete) swapOpts.preserveScroll = true;
       if (layoutBefore) swapOpts.layoutBefore = layoutBefore;
       if (isPasteForm) swapOpts.keepPaste = !failed;
       if (isNewChatForm && /^\/chats\/\d+$/.test(finalUrl.pathname)) {
@@ -4317,12 +4531,6 @@
             clearReply();
           }
         }
-      } else if (isReactionForm) {
-        var reactedMessage = reactionMessageId
-          ? document.querySelector('.thread .msg[data-message-id="' + reactionMessageId + '"]')
-          : null;
-        var reactionToggle = reactedMessage ? reactedMessage.querySelector('[data-react-toggle]') : null;
-        if (reactionToggle) reactionToggle.focus({ preventScroll: true });
       }
       if (failed && savedDraft !== undefined) {
         var field = document.querySelector('.composer-row .composer-input, .paste-form .composer-input, .topic-input');
@@ -4376,6 +4584,10 @@
       var url = new URL(form.action, location.href);
       if (url.origin !== location.origin) return;
       event.preventDefault();
+      if (form.hasAttribute('data-reaction-form')) {
+        submitReactionForm(form, event.submitter || null);
+        return;
+      }
       if (form._relaySubmitting || form._attachUploading) return;
       form._relaySubmitting = true;
       var submitter = event.submitter || null;
@@ -4431,6 +4643,7 @@
 
   function liveRefreshSafe() {
     if (!livePath()) return false;
+    if (pendingReactionMessages.size > 0) return false;
     if (hasOpenModal()) return false;
     if (document.body.classList.contains('nav-animating')) return false;
     if (chatSelection.active || document.body.classList.contains('chat-selection-mode')) return false;

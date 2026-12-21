@@ -4161,6 +4161,11 @@ body.share-sheet-open {
   height: 15px;
 }
 
+.msg.is-reacting .msg-react-menu {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 .msg-react-panel {
   position: absolute;
   top: calc(100% + 6px);
@@ -4214,41 +4219,56 @@ body.share-sheet-open {
   line-height: 1;
 }
 
-.msg-reactions {
+.msg > .msg-reactions {
+  position: absolute;
+  top: -11px;
+  right: 14px;
+  z-index: 4;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: 8px;
+  gap: 5px;
+  margin: 0;
+  line-height: 1;
 }
 
 .msg-reaction-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 8px 0 7px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--bg);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 600;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   line-height: 1;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.22));
 }
 
-.msg-reaction-chip.is-owner {
-  border-color: var(--text-3);
-  background: var(--elev);
-  color: var(--text);
+.msg-reaction-chip .msg-reaction-emoji,
+.msg-reactions .msg-reaction-emoji {
+  font-size: 20px;
 }
 
-.msg-reaction-chip .msg-reaction-emoji {
-  font-size: 14px;
+.msg-reactions.is-pending .msg-reaction-chip.is-pending {
+  animation: reaction-pending-pulse 0.9s ease-in-out infinite;
 }
 
-.msg-reaction-count {
-  font-variant-numeric: tabular-nums;
+@keyframes reaction-pending-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-reactions.is-pending .msg-reaction-chip.is-pending {
+    animation: none;
+    opacity: 0.65;
+  }
 }
 
 :root[data-theme="dark"] .msg-react-panel {
@@ -4270,6 +4290,17 @@ body.share-sheet-open {
   .msg-react-panel {
     gap: 4px;
     padding: 4px;
+  }
+
+  .msg > .msg-reactions {
+    top: -12px;
+    right: 12px;
+    gap: 4px;
+  }
+
+  .msg-reaction-chip .msg-reaction-emoji,
+  .msg-reactions .msg-reaction-emoji {
+    font-size: 21px;
   }
 }
 

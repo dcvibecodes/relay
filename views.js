@@ -566,12 +566,12 @@ function reactionChips(rows) {
   return `<div class="msg-reactions" aria-label="Reactions">${groups
     .map((group) => {
       const label = `${group.label}: ${group.actors.join(', ')}`;
-      return `<span class="msg-reaction-chip${group.ownerReacted ? ' is-owner' : ''}" title="${esc(label)}" aria-label="${esc(label)}"><span class="msg-reaction-emoji" aria-hidden="true">${group.emoji}</span><span class="msg-reaction-count">${group.count}</span></span>`;
+      return `<span class="msg-reaction-chip${group.ownerReacted ? ' is-owner' : ''}" data-reaction="${esc(group.key)}" data-label="${esc(group.label)}" data-actors="${esc(JSON.stringify(group.actors))}" title="${esc(label)}" aria-label="${esc(label)}"><span class="msg-reaction-emoji" aria-hidden="true">${group.emoji}</span></span>`;
     })
     .join('')}</div>`;
 }
 
-function reactionPicker(message, chatId, csrf) {
+function reactionPicker(message, chatId, csrf, ownerName = '') {
   if (!chatId || !message.id) return '';
   const active = new Set(
     (Array.isArray(message.reactions) ? message.reactions : [])
@@ -584,10 +584,10 @@ function reactionPicker(message, chatId, csrf) {
     return `<form class="msg-react-form" method="post" action="/chats/${chatId}/messages/${message.id}/reactions" data-reaction-form>
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <input type="hidden" name="reaction" value="${esc(reaction.key)}">
-        <button type="submit" class="msg-react-option${on ? ' is-active' : ''}" aria-label="${esc(reaction.label)}: ${esc(reaction.meaning)}" aria-pressed="${on ? 'true' : 'false'}" title="${esc(title)}"><span class="msg-react-emoji" aria-hidden="true">${reaction.emoji}</span></button>
+        <button type="submit" class="msg-react-option${on ? ' is-active' : ''}" data-reaction-key="${esc(reaction.key)}" data-reaction-label="${esc(reaction.label)}" aria-label="${esc(reaction.label)}: ${esc(reaction.meaning)}" aria-pressed="${on ? 'true' : 'false'}" title="${esc(title)}"><span class="msg-react-emoji" aria-hidden="true">${reaction.emoji}</span></button>
       </form>`;
   }).join('');
-  return `<details class="menu msg-react-menu" data-react-menu>
+  return `<details class="menu msg-react-menu" data-react-menu data-owner-name="${esc(ownerName)}">
       <summary class="msg-react-btn" data-react-toggle aria-label="React to this message" title="React to this message">${icon('smile')}</summary>
       <div class="msg-react-panel" role="group" aria-label="Choose a reaction">${options}</div>
     </details>`;
@@ -621,7 +621,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
         allowOwnerDelete && !deleted && chatId && message.id
           ? `<button type="button" class="msg-reply-btn" data-reply-trigger data-reply-to="${esc(String(message.id))}" data-reply-author="${esc(name)}" data-reply-excerpt="${esc(replyExcerpt(message.body))}" aria-label="Reply to ${esc(name)}" title="Reply to ${esc(name)}">${icon('reply')}</button>`
           : '';
-      const reactButton = allowReactions && !deleted ? reactionPicker(message, chatId, csrf) : '';
+      const reactButton = allowReactions && !deleted ? reactionPicker(message, chatId, csrf, ownerName) : '';
       const deleteForm =
         allowOwnerDelete && !deleted && chatId && message.id
           ? `<form class="msg-delete-form" method="post" action="/chats/${chatId}/messages/${message.id}/delete" data-delete-form data-shared="false">
@@ -2510,6 +2510,7 @@ module.exports = {
   renderStarterMessage,
   starterTemplates,
   starterOptionsFor,
+  reactionChips,
   shareMessage,
   agentsMarkdown,
   agentLine,
