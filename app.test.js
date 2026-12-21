@@ -1216,7 +1216,7 @@ test('a closed chat accepts no more posts', async (t) => {
   const openPage = await browser.request(`/chats/${chatId}`);
   assert.match(openPage.text, /class="thread-close-form" method="post" action="\/chats\/\d+\/close"/);
   assert.match(openPage.text, /class="thread-close" type="submit" aria-label="End chat" title="End chat"/);
-  assert.match(openPage.text, /<button class="thread-close" type="submit" aria-label="End chat" title="End chat"><img class="thread-close-icon" src="\/hand\.png\?v=\d+\.\d+\.\d+" alt="" aria-hidden="true" draggable="false"><\/button>/, 'End chat uses the transparent hand PNG asset');
+  assert.match(openPage.text, /<button class="thread-close" type="submit" aria-label="End chat" title="End chat"><span class="thread-close-icon" aria-hidden="true"><\/span><\/button>/, 'End chat uses the maskable hand icon in currentColor');
   assert.match(
     openPage.text,
     /class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Send<\/span><svg class="send-icon"/,
@@ -4258,20 +4258,21 @@ test('live refresh preserves DOM during scrolling and skips no-op updates', () =
   assert.match(starterCollapse, /thread\.scrollTop = thread\.scrollHeight;/);
 });
 
-test('End chat uses the exact transparent hand PNG at 50% opacity that fills on hover', () => {
+test('End chat uses the exact maskable hand shape in app colors at 50% opacity, filling on hover', () => {
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
-  assert.match(views, /<img class="thread-close-icon" src="\/hand\.png\?v=\$\{esc\(VERSION\)\}" alt="" aria-hidden="true" draggable="false">/);
-  assert.doesNotMatch(views, /icon\('hand'\)/);
+  assert.match(views, /<span class="thread-close-icon" aria-hidden="true"><\/span>/);
+  assert.doesNotMatch(views, /icon\('hand'\)|<img class="thread-close-icon"/);
   const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
   assert.doesNotMatch(render, /\n  hand:/, 'old inline hand icon removed');
   const png = fs.readFileSync(path.join(__dirname, 'public', 'hand.png'));
-  assert.ok(png.length > 5000, 'transparent hand asset is present');
+  assert.ok(png.length > 2000, 'transparent hand mask asset is present');
   assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], 'valid PNG signature');
   const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
   assert.match(sw, /'\/hand\.png',/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.thread-close\s*\{[^}]*opacity:\s*0\.5;[^}]*transition:\s*opacity 0\.15s ease;/s);
-  assert.match(css, /\.thread-close:hover,\s*\.thread-close:focus,\s*\.thread-close:focus-visible\s*\{\s*opacity:\s*1;\s*\}/s);
+  assert.match(css, /\.thread-close\s*\{[^}]*color:\s*var\(--text-2\);[^}]*opacity:\s*0\.5;[^}]*transition:\s*opacity 0\.15s ease;/s);
+  assert.match(css, /\.thread-close:hover,\s*\.thread-close:focus,\s*\.thread-close:focus-visible\s*\{\s*opacity:\s*1;\s*color:\s*var\(--send\);\s*\}/s);
+  assert.match(css, /\.thread-close-icon\s*\{[^}]*background:\s*currentColor;[^}]*-webkit-mask:\s*url\('\/hand\.png'\) center \/ contain no-repeat;[^}]*mask:\s*url\('\/hand\.png'\) center \/ contain no-repeat;/s);
 });
 
 test('mobile chat composer floats as translucent glass with measured thread space', () => {
@@ -5875,12 +5876,12 @@ test('layout guards: hidden fields stay hidden, the phone drawer is not display-
   assert.match(css, /html\[data-text-size="5"\]\s*\{[^}]*--text-add:\s*5px/s);
   assert.match(css, /\.app\s*\.msg-body\s*\{[^}]*font-size:\s*calc\(14px \+ var\(--text-add\)\)/s);
   assert.match(css, /\.thread-close\s*\{[^}]*width:\s*56px;[^}]*height:\s*56px/s, 'desktop End chat hand is 10% smaller (62→56px)');
-  assert.match(css, /\.thread-close img\s*\{[^}]*display:\s*block;[^}]*width:\s*auto;[^}]*height:\s*36px;/s, 'hand PNG renders at 36px height');
+  assert.match(css, /\.thread-close-icon\s*\{[^}]*display:\s*block;[^}]*width:\s*28px;[^}]*height:\s*36px;[^}]*background:\s*currentColor;[^}]*mask:\s*url\('\/hand\.png'\) center \/ contain no-repeat;/s, 'hand mask renders at 36px using currentColor');
   assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.thread-close\s*\{\s*width:\s*54px;\s*height:\s*54px;\s*\}/s, 'phone End chat hand is 10% smaller (60→54px)');
   assert.match(css, /\.thread-close-form\s*\{[^}]*right:\s*18px;[^}]*bottom:\s*16px/s);
   assert.match(css, /\.thread-close\s*\{[^}]*opacity:\s*0\.5/s);
   assert.match(css, /\.thread-close:hover,[^{]*\{[^}]*opacity:\s*1[^}]*\}/s);
-  assert.match(css, /\.thread-close:hover,\s*\.thread-close:focus,\s*\.thread-close:focus-visible\s*\{\s*opacity:\s*1;\s*\}/s, 'hover/focus fills the hand to full opacity');
+  assert.match(css, /\.thread-close:hover,\s*\.thread-close:focus,\s*\.thread-close:focus-visible\s*\{\s*opacity:\s*1;\s*color:\s*var\(--send\);\s*\}/s, 'hover/focus fills the hand to full opacity and app send color');
   assert.doesNotMatch(css, /\.thread-close:hover,[^{]*\{[^}]*background/s, 'End chat hover only changes opacity');
   assert.match(css, /\.thread-close-form\s*\{[^}]*position:\s*absolute/s);
   assert.match(css, /\.send-icon\s*\{[^}]*display:\s*none/s);

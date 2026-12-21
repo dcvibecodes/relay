@@ -2108,15 +2108,19 @@ svg {
 .thread-close:focus,
 .thread-close:focus-visible {
   opacity: 1;
+  color: var(--send);
 }
 
-.thread-close img {
+.thread-close-icon {
   display: block;
-  width: auto;
+  width: 28px;
   height: 36px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: url('/hand.png') center / contain no-repeat;
+  mask: url('/hand.png') center / contain no-repeat;
   pointer-events: none;
   user-select: none;
-  -webkit-user-drag: none;
 }
 
 @media (max-width: 720px) {

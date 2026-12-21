@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.13 — 22 December 2026
+
+- **Hand icon now uses Relay’s app colors instead of brown skin tone.** Converted `public/hand.png` into a transparent alpha mask preserving the exact supplied hand shape/outline/palm detail; the End-chat icon is now a `<span class="thread-close-icon">` filled with `currentColor` via CSS `mask`/`-webkit-mask`. Idle state uses `color: var(--text-2)` at 50% opacity; hover/focus/focus-visible uses `color: var(--send)` at full opacity, matching Relay’s previous icon colors and both light/dark themes. Layout (28×36px icon in 54/56px button), aria-label/title, positioning and click behavior unchanged. Service worker pre-caches unversioned `/hand.png` to match CSS mask requests.
+- **Verification.** 194 tests pass (markup uses maskable span, PNG mask asset, CSS currentColor + mask, idle 50% / hover 100% + `--send`, SW cache). Playwright mobile glass-composer check passed with zero errors; screenshot confirms monochrome hand with app palette at 50%.
+
 ## 3.0.12 — 22 December 2026
 
 - **End-chat hand icon now matches the supplied raised-hand graphic exactly.** Replaced the outline SVG with a transparent 157×200 PNG (`public/hand.png`, extracted from the provided image with clean alpha edges) rendered at 36px height inside the End-chat button. Idle opacity remains 50% (`opacity: 0.5`) and hover/focus fills it fully (`opacity: 1`); size, positioning, aria-label/title and click behavior unchanged. Removed the unused `hand` outline icon from `render.js`, added `/hand.png` to the service-worker asset pre-cache, and versioned the image URL via `/hand.png?v=VERSION`.
