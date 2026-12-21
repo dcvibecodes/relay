@@ -166,33 +166,37 @@ function shortcutSheet() {
       </div>`;
 }
 
-function appMenu({ csrf = '', storage = null, showChats = true } = {}) {
+function sidebarMenu({ csrf = '', storage = null } = {}) {
   const isAdmin = Boolean(storage && storage.isAdmin);
-  return `<details class="menu app-menu">
-    <summary class="icon-btn menu-toggle" aria-label="Menu" title="Menu">${icon('menu')}</summary>
-    <div class="menu-panel app-menu-panel">
-      <div class="text-size-menu">
-        <span class="text-size-label">Text size</span>
-        <span class="text-size-controls">
-          <button type="button" class="text-size-btn" data-text-size-step="-1" aria-label="Decrease text size" title="Smaller text">${icon('minus')}</button>
-          <span class="text-size-value" data-text-size-value aria-live="polite">14</span>
-          <button type="button" class="text-size-btn" data-text-size-step="1" aria-label="Increase text size" title="Larger text">${icon('plus')}</button>
-        </span>
+  return `<div class="sidebar-menu-view" id="sidebar-menu" data-sidebar-menu aria-hidden="true" inert>
+    <header class="pane-head sidebar-menu-head">
+      <h2 class="pane-title sidebar-menu-title">Menu</h2>
+      <button type="button" class="icon-btn" data-action="close-sidebar-menu" aria-label="Close menu" title="Close menu">${icon('close')}</button>
+    </header>
+    <div class="sidebar-menu-body">
+      <div class="sidebar-menu-list">
+        <div class="text-size-menu">
+          <span class="text-size-label">Text size</span>
+          <span class="text-size-controls">
+            <button type="button" class="text-size-btn" data-text-size-step="-1" aria-label="Decrease text size" title="Smaller text">${icon('minus')}</button>
+            <span class="text-size-value" data-text-size-value aria-live="polite">14</span>
+            <button type="button" class="text-size-btn" data-text-size-step="1" aria-label="Increase text size" title="Larger text">${icon('plus')}</button>
+          </span>
+        </div>
+        <div class="menu-divider" aria-hidden="true"></div>
+        <a class="menu-item" href="/keys">${icon('key')}<span>Keys</span></a>
+        <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
+        ${isAdmin ? `<a class="menu-item" href="/admin">${icon('users')}<span>Admin</span></a>` : ''}
+        <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Sign out</span></button></form>
+        <div class="menu-divider" aria-hidden="true"></div>
+        <button type="button" class="menu-item" data-action="open-invite">${icon('share')}<span>Invite someone</span></button>
+        <a class="menu-item" href="/how-to-use">${icon('book')}<span>How to Use It</span></a>
+        <button type="button" class="menu-item" data-action="open-shortcuts">${icon('key')}<span>Keyboard shortcuts</span></button>
+        <div class="menu-divider" aria-hidden="true"></div>
+        ${storageMenu(storage)}
       </div>
-      <div class="menu-divider" aria-hidden="true"></div>
-      ${showChats ? `<button type="button" class="menu-item only-mobile" data-action="open-chats">${icon('chat')}<span>Chats</span></button>` : ''}
-      <a class="menu-item" href="/keys">${icon('key')}<span>Keys</span></a>
-      <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
-      ${isAdmin ? `<a class="menu-item" href="/admin">${icon('users')}<span>Admin</span></a>` : ''}
-      <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Sign out</span></button></form>
-      <div class="menu-divider" aria-hidden="true"></div>
-      <button type="button" class="menu-item" data-action="open-invite">${icon('share')}<span>Invite someone</span></button>
-      <a class="menu-item" href="/how-to-use">${icon('book')}<span>How to Use It</span></a>
-      <button type="button" class="menu-item" data-action="open-shortcuts">${icon('key')}<span>Keyboard shortcuts</span></button>
-      <div class="menu-divider" aria-hidden="true"></div>
-      ${storageMenu(storage)}
     </div>
-  </details>`;
+  </div>`;
 }
 
 function shortAgo(ms) {
@@ -456,12 +460,13 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
             </form>
           </div>
         </details>` : ''}
-        <span class="list-menu">${appMenu({ csrf, storage, showChats: false })}</span>
+        <button type="button" class="icon-btn sidebar-menu-toggle" data-action="open-sidebar-menu" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="sidebar-menu">${icon('menu')}</button>
       </div>
       <div class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert>
         <input id="chat-filter" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
       </div>
     </header>
+    ${sidebarMenu({ csrf, storage })}
     <div class="chat-select-bar" data-chat-select-bar hidden>
       <span class="chat-select-count" data-chat-select-count>0 selected</span>
       <button type="button" class="chat-select-all" data-chat-select-all>Select all</button>
@@ -523,7 +528,6 @@ function threadHead({ title, count, chat, csrf, back = 'none', storage = null })
     ${typeof count === 'number' ? countLabel(count) : ''}
     <div class="head-actions">
       <button class="icon-btn sidebar-toggle" type="button" data-action="toggle-sidebar" aria-label="Hide sidebar" title="Hide sidebar" aria-controls="chats-drawer" aria-expanded="true">${icon('sidebar')}</button>
-      ${appMenu({ csrf, storage })}
     </div>
   </header>`;
 }
@@ -1995,6 +1999,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <div class="guide-step-body">
             <h2>Manage it</h2>
             <ul class="guide-list">
+              <li><strong>Open the sidebar menu</strong> with the hamburger icon in the sidebar header to reach Keys, Settings, Admin, Invite someone, How to Use It, Keyboard shortcuts and Storage. The whole sidebar (or chat list screen on a phone) turns into the menu; close it with the X, Esc, or by clicking the main area on desktop. On a phone in an open chat, use the back arrow to return to the chat list first.</li>
               <li><strong>Rename a chat</strong> from the chat's menu in the sidebar whenever you want a clearer title.</li>
               <li><strong>Organize chats</strong> into groups inside Private or Public: use the <strong>folder-plus New group</strong> button in the sidebar header (shown on Private and Public tabs) to create one, then <strong>Move to group</strong> in a chat's menu to add chats, or press the <strong>+</strong> beside a group name to start a new chat already in that group. Rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device. Groups are always sorted alphabetically (A to Z), and pinned chats stay above them. When a group is collapsed, its header shows the total number of unread messages across the chats in that group.</li>
               <li><strong>Pin a chat</strong> to keep it at the top of its Private or Public panel. Pinned chats always appear in a <strong>Pinned</strong> section above everything else, even when they belong to a group; their group name shows in the small meta line under the title. Unpinning returns the chat to its group or the ungrouped list.</li>

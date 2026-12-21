@@ -723,7 +723,8 @@ test('the sidebar separates Private and Public chats and the landing page lists 
 
   const start = await browser.request('/start');
   assert.equal(start.status, 200);
-  assert.match(start.text, /class="menu app-menu"/);
+  assert.match(start.text, /class="sidebar-menu-view" id="sidebar-menu" data-sidebar-menu aria-hidden="true" inert>/);
+  assert.match(start.text, /data-action="open-sidebar-menu"[^>]*aria-label="Menu"/);
   const tabs = /<div class="chat-tabs"[\s\S]*?<\/div>/.exec(start.text)[0];
   assert.match(tabs, />Private<\/span><span class="tab-count">1<\/span>/);
   assert.match(tabs, />Public<\/span><span class="tab-count">1<\/span>/);
@@ -1238,11 +1239,9 @@ test('a closed chat accepts no more posts', async (t) => {
   assert.match(openPage.text, /data-end-chat-confirm data-busy-label="Ending…">End chat<\/button>/);
   const relayJs = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /data-end-chat-modal/, 'End chat opens the warning before submitting');
-  const menus = openPage.text.match(/<details class="menu app-menu"[\s\S]*?<\/details>/g);
-  const menu = menus[menus.length - 1];
+  const menu = /<div class="sidebar-menu-view" id="sidebar-menu" data-sidebar-menu[\s\S]*?<div class="chat-select-bar"/.exec(openPage.text)[0];
   assert.doesNotMatch(menu, /End chat/);
   const menuOrder = [
-    'data-action="open-chats"',
     'href="/keys"',
     'href="/settings"',
     'href="/admin"',
@@ -1254,8 +1253,10 @@ test('a closed chat accepts no more posts', async (t) => {
   ].map((needle) => menu.indexOf(needle));
   assert.ok(
     menuOrder.every((at, index) => at !== -1 && (index === 0 || at > menuOrder[index - 1])),
-    'menu order is Chats, Keys, Settings, Admin, Log out, Invite someone, How to Use It, Keyboard shortcuts, Storage',
+    'menu order is Keys, Settings, Admin, Log out, Invite someone, How to Use It, Keyboard shortcuts, Storage',
   );
+  assert.doesNotMatch(menu, /open-chats|<span>Chats<\/span>/, 'Chats is not in the menu');
+  assert.doesNotMatch(threadHead, /app-menu|data-action="open-chats"|data-action="open-sidebar-menu"|menu-toggle/, 'thread header has no hamburger menu');
   assert.doesNotMatch(menu, /class="shortcut-sheet"|shortcut-group-title/, 'shortcut list no longer clutters the menu');
   assert.match(openPage.text, /<div class="modal-backdrop" data-shortcuts-modal hidden>/);
   assert.match(openPage.text, /<div class="modal-backdrop" data-invite-modal data-invite-message="If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.\nhttp:\/\/127\.0\.0\.1:\d+\/" hidden>/);
@@ -1639,7 +1640,7 @@ test('the How to Use It guide is public on the app host and linked from the land
 
   const start = await browser.request('/start');
   assert.equal(start.status, 200);
-  assert.match(start.text, /class="menu app-menu"[\s\S]*href="\/how-to-use"/);
+  assert.match(start.text, /data-sidebar-menu[\s\S]*href="\/how-to-use"/);
   const keys = await browser.request('/keys');
   assert.equal(keys.status, 200);
   assert.match(keys.text, /href="\/how-to-use">How to Use It/);
@@ -2082,7 +2083,8 @@ test('the new-chat pane has a phone view and no duplicate back control', async (
   assert.doesNotMatch(pane.text, /class="icon-btn only-mobile" href="\/chats"/);
   assert.doesNotMatch(pane.text, /drawer-toggle|data-action="toggle-drawer"/, 'the chat bubble is gone from the header');
   assert.match(pane.text, /aria-label="Menu"/);
-  assert.match(pane.text, /class="menu-item only-mobile" data-action="open-chats"/);
+  assert.match(pane.text, /data-sidebar-menu/);
+  assert.doesNotMatch(pane.text, /data-action="open-chats"|class="menu app-menu"/);
   assert.match(pane.text, /\/fuzzy-search\.js\?v=\d/);
   assert.match(pane.text, /\/relay\.js\?v=\d/);
   assert.match(pane.text, /class="menu-item" href="\/keys"><svg/);
@@ -4131,7 +4133,7 @@ test('shortcut sheet is built from the keybinding map in the hamburger menu and 
   assert.match(page.text, /data-action="open-shortcuts"/);
   assert.match(page.text, /<script src="\/shortcuts\.js\?v=\d/);
   assert.equal((page.text.match(/class="shortcut-sheet"/g) || []).length, 1, 'one shared shortcut sheet lives in the centered modal');
-  const menu = /<details class="menu app-menu">([\s\S]*?)<\/details>/.exec(page.text)[1];
+  const menu = /<div class="sidebar-menu-view" id="sidebar-menu" data-sidebar-menu[\s\S]*?<div class="chat-select-bar"/.exec(page.text)[0];
   assert.doesNotMatch(menu, /class="shortcut-sheet"|shortcut-group-title|shortcut-row/, 'the menu stays clean and does not list shortcuts');
   assert.match(menu, /data-action="open-shortcuts"[^>]*>[\s\S]*?<span>Keyboard shortcuts<\/span>/);
   const modalStart = page.text.indexOf('data-shortcuts-modal');
@@ -4161,10 +4163,11 @@ test('New group icon sits in the sidebar header with a compact keyboard popover 
   const searchAt = actions.indexOf('data-action="open-search"');
   const newChatAt = actions.indexOf('href="/new" aria-label="New chat"');
   const newGroupAt = actions.indexOf('data-new-group-menu');
-  const menuAt = actions.indexOf('class="list-menu"');
+  const menuAt = actions.indexOf('data-action="open-sidebar-menu"');
   assert.ok(searchAt >= 0 && searchAt < newChatAt && newChatAt < newGroupAt && newGroupAt < menuAt, 'header order is Search, New chat, New group, menu');
   assert.match(actions, /data-new-group-menu[\s\S]*?<summary class="icon-btn new-group-toggle" aria-label="New group" title="New group">/);
-  assert.doesNotMatch(actions, /data-group-picker-modal/);
+  assert.match(actions, /<button type="button" class="icon-btn sidebar-menu-toggle" data-action="open-sidebar-menu" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="sidebar-menu"><svg/);
+  assert.doesNotMatch(actions, /class="list-menu"|data-group-picker-modal/);
 
   const groupMenu = /<details class="menu new-group-menu" data-new-group-menu>([\s\S]*?)<\/details>/.exec(actions)[1];
   assert.match(groupMenu, /data-new-group-close aria-label="Close" title="Close"/);
@@ -4257,7 +4260,7 @@ test('pressing N opens a keyboard-friendly group chooser before New chat', async
   assert.match(js, /function closeNewChatGroupChooser\(restoreFocus\)/);
   assert.match(js, /function setupNewChatGroupChooser\(\)/);
   assert.match(js, /'data-group-picker-modal'/);
-  assert.match(js, /if \(item\.id === 'new-chat'\) \{\s*if \(hasOpenModal\(\)\) return;\s*event\.preventDefault\(\);\s*openNewChatGroupChooser\(\);/s);
+  assert.match(js, /if \(item\.id === 'new-chat'\) \{\s*if \(hasOpenModal\(\) \|\| document\.body\.classList\.contains\('sidebar-menu-open'\)\) return;\s*event\.preventDefault\(\);\s*openNewChatGroupChooser\(\);/s);
   assert.match(js, /if \(item\.id === 'escape'\) \{\s*if \(closeNewChatGroupChooser\(true\)\) \{/s);
   assert.match(js, /event\.key !== 'ArrowDown' && event\.key !== 'ArrowUp' && event\.key !== 'Home' && event\.key !== 'End'/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
@@ -7268,14 +7271,34 @@ test('dark theme sets color-scheme and drops invisible shadows', () => {
   assert.match(css, /:root:not\(\[data-theme="light"\]\) \.sidebar \{ box-shadow: none; \}/);
 });
 
-test('phone chat list header carries the app menu for Settings', async (t) => {
+test('sidebar header carries the Menu icon on all widths and opens the full sidebar menu view', async (t) => {
   const { base } = await startAppWith(t);
   const { browser } = await signedIn(base, t);
   const start = await browser.request('/start');
-  assert.match(start.text, /class="list-menu"><details class="menu app-menu">/);
+  assert.match(start.text, /<button type="button" class="icon-btn sidebar-menu-toggle" data-action="open-sidebar-menu" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="sidebar-menu">/);
+  assert.match(start.text, /<div class="sidebar-menu-view" id="sidebar-menu" data-sidebar-menu aria-hidden="true" inert>/);
+  assert.match(start.text, /<h2 class="pane-title sidebar-menu-title">Menu<\/h2>/);
+  assert.match(start.text, /data-action="close-sidebar-menu" aria-label="Close menu"/);
   assert.match(start.text, /href="\/settings"/);
+  assert.doesNotMatch(start.text, /class="list-menu"|class="menu app-menu"/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /body\.view-list \.list-menu \{ display: inline-flex; \}/);
+  assert.doesNotMatch(css, /\.list-menu\b|\.app-menu\b/);
+  assert.match(css, /\.sidebar-menu-view\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*0;[^}]*clip-path:\s*inset\(0 0 0 100%\);[^}]*transition:\s*clip-path 0\.22s ease, opacity 0\.16s ease/s);
+  assert.match(css, /\.sidebar-menu-view\.open\s*\{[^}]*clip-path:\s*inset\(0\);[^}]*pointer-events:\s*auto;/s);
+  assert.match(css, /\.sidebar\s*\{[^}]*flex:\s*0 0 var\(--sidebar-width, 352px\);[^}]*width:\s*var\(--sidebar-width, 352px\);/s);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.sidebar-menu-view,\s*\.sidebar-menu-view\.open\s*\{\s*transition:\s*none;\s*\}/s);
+  assert.match(css, /body\.view-list \.sidebar\s*\{\s*position:\s*relative;\s*\}/s);
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /var SIDEBAR_DEFAULT_WIDTH = 352;/);
+  assert.match(js, /function setSidebarMenuOpen\(open, options\)/);
+  assert.match(js, /function closeSidebarMenu\(restoreFocus\)/);
+  assert.match(js, /function setupSidebarMenu\(\)/);
+  assert.match(js, /if \(setupSidebarMenu\._bound\) return;/);
+  assert.match(js, /else\s*\{\s*menu\.classList\.remove\('open'\);\s*menu\.setAttribute\('aria-hidden', 'true'\);\s*menu\.setAttribute\('inert', ''\);\s*document\.body\.classList\.remove\('sidebar-menu-open'\);/s);
+  assert.match(js, /function openSearch\(options\)\s*\{\s*options = options \|\| \{\};\s*closeSidebarMenu\(false\);/s);
+  assert.match(js, /if \(document\.body\.classList\.contains\('sidebar-menu-open'\)\) return false;/);
+  assert.match(js, /if \(closeSidebarMenu\(true\)\) \{\s*event\.preventDefault\(\);\s*return;\s*\}/s);
+  assert.match(js, /setupMenus\(\);\s*setupSidebarMenu\(\);/s);
 });
 
 test('initial navigation embeds cached chat panes for instant local opening; client fetches stay light', async (t) => {
@@ -7403,10 +7426,11 @@ test('phone list-to-chat push keeps the list snapshot underneath while the chat 
   assert.match(css, /html body \.nav-snapshot\.sidebar\s*\{[^}]*background:\s*var\(--bg\)/s, 'list snapshot keeps the phone list background');
   assert.match(css, /\.main\.nav-incoming\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*30/s);
   assert.match(css, /body\.nav-animating \.app\s*\{[^}]*pointer-events:\s*none/s);
-  assert.match(css, /html body \.nav-snapshot\.sidebar \.list-menu\s*\{[^}]*display:\s*inline-flex;/s, 'snapshot keeps the phone list menu');
+  assert.doesNotMatch(css, /\.list-menu\b/);
+  assert.match(css, /html body \.nav-snapshot\.sidebar\s*\{[^}]*overflow:\s*hidden;/s, 'snapshot clips the sidebar menu view');
 });
 
-test('phone chat-to-list pop slides the chat snapshot above the live list via back, Chats and browser back', async (t) => {
+test('phone chat-to-list pop slides the chat snapshot above the live list via back, swipe and browser back', async (t) => {
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
@@ -7417,7 +7441,9 @@ test('phone chat-to-list pop slides the chat snapshot above the live list via ba
   });
   const thread = await browser.request(created.location);
   assert.match(thread.text, /href="\/start" aria-label="Back to chats"/);
-  assert.match(thread.text, /data-action="open-chats"/);
+  const threadHead = /<header class="pane-head thread-head">([\s\S]*?)<\/header>/.exec(thread.text)[1];
+  assert.doesNotMatch(threadHead, /data-action="open-chats"|data-action="open-sidebar-menu"|app-menu|data-sidebar-menu/, 'phone chat header has back but no hamburger/menu');
+  assert.match(threadHead, /class="icon-btn sidebar-toggle"/, 'desktop sidebar toggle stays in the thread header');
   const list = await browser.request('/start');
   assert.match(list.text, /<body class="[^"]*view-list/);
 
@@ -7488,23 +7514,26 @@ test('phone screen transitions respect prefers-reduced-motion and desktop stays 
   assert.doesNotMatch(css.slice(0, navCssIndex), /\.main\.nav-incoming\s*\{/, 'desktop has no incoming-screen rules');
 });
 
-test('chat list menu has no Chats item, chat menu keeps it and navigates to the list', async (t) => {
+test('sidebar menu has no Chats item and the thread header has no hamburger', async (t) => {
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
   await makeKey(browser, csrf, 'Instinct');
   const start = await browser.request('/start');
-  const listMenu = /class="list-menu">([\s\S]*?)<div class="chat-tabs"/.exec(start.text)[1];
-  assert.doesNotMatch(listMenu, /data-action="open-chats"/);
-  assert.match(listMenu, /href="\/settings"/);
+  const menu = /<div class="sidebar-menu-view" id="sidebar-menu" data-sidebar-menu[\s\S]*?<div class="chat-select-bar"/.exec(start.text)[0];
+  assert.doesNotMatch(menu, /data-action="open-chats"|<span>Chats<\/span>/);
+  assert.match(menu, /href="\/settings"/);
   const created = await browser.request('/chats', {
     method: 'POST',
     form: { csrf, topic: 'Menu chats item', who_starts: String(muse.id) },
   });
   const thread = await browser.request(created.location);
-  assert.match(thread.text, /data-action="open-chats"/);
+  const threadHead = /<header class="pane-head thread-head">([\s\S]*?)<\/header>/.exec(thread.text)[1];
+  assert.doesNotMatch(threadHead, /app-menu|menu-toggle|data-action="open-chats"|data-action="open-sidebar-menu"/);
+  assert.match(threadHead, /data-action="toggle-sidebar"/);
+  assert.match(thread.text, /class="icon-btn only-mobile" href="\/start" aria-label="Back to chats"/);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  assert.match(js, /var openChats = event\.target\.closest\('\[data-action="open-chats"\]'\);/);
+  assert.doesNotMatch(js, /data-action="open-chats"|var openChats/);
   assert.match(js, /if \(!popToPhoneList\(\{ history: 'push' \}\)\) navigateTo\('\/start'\);/);
 });
 
@@ -7542,7 +7571,7 @@ test('Chats menu icon is a clean bubble without dots and shortcut hint is deskto
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.new-chat-setup \.shortcut-hint \{ display: none; \}/, 'phone width also hides the shortcut hint');
 });
 
-test('phone hamburger menu items match on the chat list and in an open chat, except Chats', async (t) => {
+test('hamburger menu lives in the sidebar with identical items on list, chat and app pages', async (t) => {
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
@@ -7557,35 +7586,27 @@ test('phone hamburger menu items match on the chat list and in an open chat, exc
     if (/class="storage-menu"/.test(html)) rows.push('Storage');
     return rows;
   }
-  function listMenu(html) {
-    const start = html.indexOf('<span class="list-menu">');
-    const end = html.indexOf('<div class="search-bar-overlay"', start);
-    return html.slice(start, end);
+  function sidebarMenu(html) {
+    const match = /<div class="sidebar-menu-view" id="sidebar-menu" data-sidebar-menu[\s\S]*?<div class="chat-select-bar"/.exec(html);
+    return match ? match[0] : '';
   }
   const start = await browser.request('/start');
-  const listRows = menuRows(listMenu(start.text));
-  assert.ok(listRows.includes('Admin'), 'admin account sees Admin on the chat list menu');
-  assert.ok(listRows.includes('Storage'), 'chat list menu shows Storage usage');
-  assert.ok(!listRows.includes('Chats'), 'chat list menu has no Chats item');
+  const listRows = menuRows(sidebarMenu(start.text));
+  assert.ok(listRows.includes('Admin'), 'admin account sees Admin in the sidebar menu');
+  assert.ok(listRows.includes('Storage'), 'sidebar menu shows Storage usage');
+  assert.ok(!listRows.includes('Chats'), 'sidebar menu has no Chats item');
 
   const thread = await browser.request(chatPath);
-  const chatSidebarRows = menuRows(listMenu(thread.text));
-  assert.deepEqual(chatSidebarRows, listRows, 'sidebar menu on an open chat matches the list menu exactly');
-  const threadMenus = [...thread.text.matchAll(/<details class="menu app-menu">([\s\S]*?)<\/details>/g)].map((m) => m[1]);
-  assert.ok(threadMenus.length >= 2, 'chat page has sidebar menu and thread header menu');
-  const threadRows = menuRows(threadMenus[1]);
-  assert.deepEqual(
-    threadRows.filter((row) => row !== 'Chats'),
-    listRows,
-    'open-chat hamburger menu differs only by the Chats item',
-  );
-  assert.ok(threadRows.includes('Chats'));
+  const threadHead = /<header class="pane-head thread-head">([\s\S]*?)<\/header>/.exec(thread.text)[1];
+  assert.doesNotMatch(threadHead, /app-menu|menu-toggle/, 'open-chat thread header has no hamburger');
+  assert.deepEqual(menuRows(sidebarMenu(thread.text)), listRows, 'sidebar menu on an open chat matches the list menu exactly');
 
-  // Other app pages rendered into the phone sidebar also carry the same admin/storage menu.
+  // Other app pages rendered into the sidebar also carry the same admin/storage menu.
   for (const path of [`${chatPath}/settings`, '/settings', '/keys', '/admin']) {
     const page = await browser.request(path);
     assert.equal(page.status, 200, path);
-    const rows = menuRows(listMenu(page.text));
+    const rows = menuRows(sidebarMenu(page.text));
+    assert.deepEqual(rows, listRows, `${path} sidebar menu matches the list menu`);
     assert.ok(rows.includes('Admin'), `${path} sidebar menu includes Admin`);
     assert.ok(rows.includes('Storage'), `${path} sidebar menu includes Storage`);
   }

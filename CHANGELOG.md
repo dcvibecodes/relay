@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.15 — 21 December 2026
+
+- **One consistent sidebar header on desktop and phone.** The hamburger menu now lives in the sidebar header on web too, after Search, **+ New chat** and the folder-plus **New group** icon, so both layouts share the same four icons. The thread/new-chat header no longer carries a hamburger on desktop; on phones an open chat keeps just the back arrow (and desktop keeps the sidebar hide/show button).
+- **Full-sidebar Menu view.** Clicking the hamburger no longer opens a small dropdown; the whole sidebar (or the whole chat-list screen on a phone) fluidly flips into a **Menu** panel with the same animated reveal as the search bar. It shows Text size, Keys, Settings, Admin (admin only), Sign out, Invite someone, How to Use It, Keyboard shortcuts and Storage. Close with the header **X**, **Esc**, or clicking outside the sidebar on desktop; focus returns to the hamburger icon. The old Chats menu item and dropdown handler were removed.
+- **Wider desktop sidebar.** Default and minimum sidebar width increased 10% from `320px` to `352px` (the resizable maximum stays `416px`).
+
 ## 2.19.14 — 21 December 2026
 
 - **New group moved to the header as a folder-plus icon.** Removed the standalone **+ New group** toolbar row from both Private and Public panels (and its CSS, handler and selection-mode rule), so the scrolling chat list starts directly with **Pinned → groups → chats**. A folder-with-plus icon now sits in the sidebar header after the New chat **+** (before the hamburger on phones) and opens a compact anchored **New group** popover with an auto-focused name field, **Create** button and header close **X** (no Cancel; Enter creates, Esc/outside click closes and focus returns to the icon). The form creates in the active tab: **Private** or **Public**; the icon is hidden on **Docs** and when switching tabs away from Private/Public, including via swipe.
