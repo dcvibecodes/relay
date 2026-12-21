@@ -3099,6 +3099,7 @@
   function popToPhoneList(opts) {
     opts = opts || {};
     if (!isPhoneViewport() || document.body.classList.contains('view-list')) return false;
+    clearNavigationSkeleton();
     var sidebar = document.querySelector('.app > .sidebar') || document.querySelector('.sidebar');
     if (!sidebar) return false;
     finishNavAnimation();
@@ -4237,6 +4238,7 @@
     opts = opts || {};
     var chatId = cachedChatUrl(url);
     if (!chatId) return false;
+    clearNavigationSkeleton();
     if (location.pathname === url.pathname && location.search === url.search) return false;
     var app = document.querySelector('.app');
     if (!app) return false;
@@ -4282,6 +4284,60 @@
       scheduleLiveRefresh(0);
     }, push ? 300 : 0);
     return true;
+  }
+
+  var navSkeletonNode = null;
+  var navSkeletonSeq = 0;
+
+  function skeletonKindForUrl(url) {
+    var path = url.pathname;
+    if (path === '/start' || path === '/chats') return 'list';
+    if (path === '/new') return 'new';
+    if (/^\/chats\/\d+\/settings$/.test(path)) return 'settings';
+    if (/^\/chats\/\d+$/.test(path)) return 'thread';
+    return 'settings';
+  }
+
+  function clearNavigationSkeleton() {
+    navSkeletonSeq += 1;
+    document.querySelectorAll('.app-skeleton.nav-skeleton').forEach(function (node) {
+      node.remove();
+    });
+    navSkeletonNode = null;
+  }
+
+  function showNavigationSkeleton(url) {
+    var kind = skeletonKindForUrl(url);
+    var template = document.querySelector('template[data-relay-skeleton="' + kind + '"]');
+    if (!template || !template.content) return null;
+    var node = template.content.firstElementChild && template.content.firstElementChild.cloneNode(true);
+    if (!node) return null;
+    node.classList.add('nav-skeleton');
+    navSkeletonSeq += 1;
+    var handle = { node: node, token: navSkeletonSeq };
+    if (navSkeletonNode && navSkeletonNode.isConnected) navSkeletonNode.remove();
+    navSkeletonNode = node;
+    document.body.appendChild(node);
+    return handle;
+  }
+
+  function hideNavigationSkeleton(handle) {
+    if (!handle || !handle.node || handle.token !== navSkeletonSeq) return;
+    var node = handle.node;
+    var finish = function () {
+      if (node.isConnected) node.remove();
+      if (navSkeletonNode === node) navSkeletonNode = null;
+    };
+    if (!node.isConnected) {
+      if (navSkeletonNode === node) navSkeletonNode = null;
+      return;
+    }
+    if (prefersReducedMotion()) {
+      finish();
+      return;
+    }
+    node.classList.add('is-leaving');
+    window.setTimeout(finish, 150);
   }
 
   var activeNavSnapshot = null;
@@ -4441,10 +4497,12 @@
     liveState.loading = true;
     var animateScreen = opts.animateScreen !== false;
     var before = requestSeq;
+    var skeleton = opts.preserveScroll ? null : showNavigationSkeleton(new URL(url, location.href));
     try {
       await loadPage(url, Object.assign({}, opts, { animateScreen: animateScreen }));
     } finally {
       finishLoading(before + 1);
+      hideNavigationSkeleton(skeleton);
     }
   }
 
@@ -5322,11 +5380,31 @@
     syncJumpLatest();
   }
 
+  function markRelayReady() {
+    window.__relayReady = true;
+    var reveal = function () {
+      document.documentElement.classList.remove('relay-loading');
+    };
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+      Promise.race([
+        document.fonts.ready,
+        new Promise(function (resolve) {
+          window.setTimeout(resolve, 600);
+        }),
+      ]).then(function () {
+        window.requestAnimationFrame(reveal);
+      });
+    } else {
+      window.requestAnimationFrame(reveal);
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     loadPaneCache();
     initAppDom();
     setupScroll();
     setupAppGlobals();
     setupLiveUpdates();
+    markRelayReady();
   });
 })();

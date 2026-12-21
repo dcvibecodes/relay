@@ -2224,8 +2224,58 @@ function newChatGroupModal(groups = []) {
     </div>`;
 }
 
-function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null, agentKeys = [], paneCache = [] }) {
+function appSkeleton(kind = 'list') {
+  const widths = [78, 62, 86, 54, 70, 48];
+  const rows = widths
+    .map(
+      () =>
+        `<div class="skel-chat-row"><span class="skel skel-chat-title"></span><span class="skel skel-chat-meta"></span></div>`,
+    )
+    .join('');
+  const sidebar = `<aside class="skel-sidebar">
+    <div class="skel-sidebar-head">
+      <span class="skel skel-wordmark"></span>
+      <span class="skel-head-icons"><span class="skel skel-icon"></span><span class="skel skel-icon"></span><span class="skel skel-icon"></span><span class="skel skel-icon"></span></span>
+    </div>
+    <div class="skel-tabs"><span class="skel skel-tab"></span><span class="skel skel-tab"></span><span class="skel skel-tab"></span></div>
+    <div class="skel-chat-list">${rows}</div>
+    <div class="skel-sidebar-foot"><span class="skel skel-foot-line"></span></div>
+  </aside>`;
+  let content = '';
+  if (kind === 'thread') {
+    content = `<div class="skel-thread">
+      <article class="skel-msg"><span class="skel skel-msg-head"></span><span class="skel skel-msg-line"></span><span class="skel skel-msg-line skel-line-82"></span><span class="skel skel-msg-line skel-line-46"></span></article>
+      <article class="skel-msg"><span class="skel skel-msg-head skel-head-24"></span><span class="skel skel-msg-line"></span><span class="skel skel-msg-line skel-line-92"></span><span class="skel skel-msg-line skel-line-68"></span></article>
+      <article class="skel-msg"><span class="skel skel-msg-head skel-head-32"></span><span class="skel skel-msg-line skel-line-76"></span><span class="skel skel-msg-line skel-line-58"></span></article>
+    </div>
+    <div class="skel-composer"><span class="skel skel-composer-field"></span><span class="skel skel-composer-icon"></span><span class="skel skel-composer-send"></span></div>`;
+  } else if (kind === 'settings') {
+    content = `<div class="skel-main-body skel-settings-body">
+      <div class="skel-card"><span class="skel skel-card-title"></span><span class="skel skel-card-line skel-line-88"></span><span class="skel skel-card-line skel-line-72"></span><span class="skel skel-card-line skel-line-46"></span></div>
+      <div class="skel-card"><span class="skel skel-card-title skel-title-112"></span><span class="skel skel-card-line skel-line-94"></span><span class="skel skel-card-line skel-line-64"></span><span class="skel skel-card-line skel-line-82"></span><span class="skel skel-card-line skel-line-40"></span></div>
+      <div class="skel-card"><span class="skel skel-card-title skel-title-88"></span><span class="skel skel-card-line skel-line-76"></span><span class="skel skel-card-line skel-line-52"></span></div>
+    </div>`;
+  } else {
+    content = `<div class="skel-main-body skel-new-body">
+      <div class="skel-new-pane">
+        <span class="skel skel-new-mark"></span>
+        <span class="skel skel-new-heading"></span>
+        <span class="skel skel-new-topic"></span>
+        <span class="skel skel-new-row"></span>
+        <span class="skel skel-new-hint"></span>
+      </div>
+    </div>
+    <div class="skel-composer"><span class="skel skel-composer-field"></span><span class="skel skel-composer-icon"></span><span class="skel skel-composer-send"></span></div>`;
+  }
+  return `<div class="app-skeleton" data-skeleton="${kind}" aria-hidden="true">${sidebar}<main class="skel-main"><div class="skel-main-head"><span class="skel skel-title"></span></div>${content}</main></div>`;
+}
+
+function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null, agentKeys = [], paneCache = [], skeleton = '' }) {
   const bodyClass = view ? `view-${view}` : activeId ? 'view-thread' : 'view-list';
+  const skeletonKind = skeleton || (view === 'new' ? 'new' : activeId && activeId > 0 ? 'thread' : view === 'thread' ? 'settings' : 'list');
+  const skeletonTemplates = ['list', 'new', 'thread', 'settings']
+    .map((kind) => `<template data-relay-skeleton="${kind}">${appSkeleton(kind)}</template>`)
+    .join('');
   const invite = inviteText(baseUrl);
   const landingUrl = invite.slice(invite.indexOf('\n') + 1);
   const paneCacheMarkup =
@@ -2240,7 +2290,8 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
   return layout({
     title: 'Relay',
     bodyClass,
-    body: `<div class="app">${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
+    appSkeleton: true,
+    body: `${appSkeleton(skeletonKind)}<div class="app">${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
         <p id="share-delete-desc">This page is public, and it may have been shared. Do you really want to delete it?</p>
@@ -2286,7 +2337,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
           <button type="button" class="pill pill-primary" data-unpin-retention-confirm data-busy-label="Unpinning…">Unpin and clear</button>
         </div>
       </div>
-    </div>${newChatGroupModal(groups)}${shortenModal({ csrf, returnTo, globalDays: owner ? owner.message_retention_days || null : null })}<div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>${paneCacheMarkup}`,
+    </div>${newChatGroupModal(groups)}${shortenModal({ csrf, returnTo, globalDays: owner ? owner.message_retention_days || null : null })}<div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>${paneCacheMarkup}<div class="skeleton-templates" hidden aria-hidden="true">${skeletonTemplates}</div>`,
   });
 }
 

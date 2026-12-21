@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.19.19** — Every signed-in Relay page now shows a Workspace-style skeleton before first paint and hides the real app until setup is complete, so chats never look ready while taps still fail on a cold iPhone PWA start. In-app navigation shows a destination-matched skeleton (full-screen on phone, main pane on desktop) until the fetched page is ready; cached chats, live refresh and public pages skip it.
 - **2.19.18** — Fixed **Jump to latest** turning transparent on hover (letting message text show through) by keeping its solid elevated background on hover/focus.
 - **2.19.17** — The search overlay is standardized: clicking the search icon still slides a search bar over the sidebar header, now with just the input and a right-side SVG **X** close button (no extra magnifier). X uses the 41/44px touch target, clears the query, closes and returns focus; Esc and outside click also close.
 - **2.19.16** — Touch targets are larger across Relay: header and modal icon buttons are `41px` on desktop and `44px` on phones/touch, with row menus, group **+**, popover X, text-size controls, reply cancel, participant arrows and chat actions scaled ~20% to match. Layout offsets and paddings adjusted so nothing overlaps; no header overflow at `320px`.

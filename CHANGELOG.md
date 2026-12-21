@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.19 — 21 December 2026
+
+- **Skeleton loading on every app page, with a readiness gate.** Relay now shows a Workspace-style shimmer skeleton before first paint on every signed-in page (chat list, New chat, chat thread, Settings, Keys, Admin, Chat settings), hiding and disabling the real app until deferred setup finishes (`loadPaneCache`, `initAppDom`, scroll setup, app globals, live updates and fonts, max 600ms font wait). `theme.js` adds `relay-loading` from the `data-app-skeleton` html flag before paint with a no-JS/error fallback (2.5s after DOMContentLoaded / 7s max); `relay.js` removes it only after `markRelayReady()`. Chat rows can no longer look ready while taps still fail during iPhone PWA cold starts.
+- **In-app navigation skeleton.** User-initiated SPA navigation (`loadWithStatus` for chat/settings/keys/admin links and browser back) immediately shows a destination-matched skeleton from hidden `<template data-relay-skeleton>` copies — full-screen on phones, main-pane-only on desktop (sidebar stays live) — and fades it out after the fetched page swaps and initializes. Live refresh/SSE polls, cached chat panes (`openCachedChat`) and phone list pops do not flash skeletons; failed navigation restores the old page.
+- **CSP-safe & accessible.** Skeleton markup uses only CSS classes (no inline `style` attributes, which Relay's `style-src 'self'` blocks), `aria-hidden="true"`, exact light/dark palette tokens, and shimmer disabled under `prefers-reduced-motion`. Public landing/guide/shared pages have no app skeleton.
+
 ## 2.19.18 — 21 December 2026
 
 - **Jump to latest stays readable on hover.** The floating `pill pill-quiet jump-latest` button lost its solid `--elev` background when hovered because `.pill-quiet:hover` set `background: var(--quiet-hover)` (transparent in light mode, translucent in dark), letting message text show through. Added a later `.jump-latest:hover` / `:focus-visible` rule that restores `background: var(--elev)` and keeps the border hover cue, so the pill stays opaque over messages wherever it appears.

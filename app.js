@@ -1961,6 +1961,7 @@ function createApp(options = {}) {
           storage: storageInfo(req.owner),
           globalMessageRetentionDays: req.owner.message_retention_days || null,
         }),
+        skeleton: 'settings',
       }),
     );
   });

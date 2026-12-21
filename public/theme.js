@@ -21,6 +21,18 @@
   } catch (error) {
     /* private mode: defaults */
   }
+  // App skeleton: show before first paint until relay.js finishes setup.
+  if (document.documentElement.hasAttribute('data-app-skeleton')) {
+    document.documentElement.classList.add('relay-loading');
+    window.__relayReady = false;
+    var revealFallback = function () {
+      if (!window.__relayReady) document.documentElement.classList.remove('relay-loading');
+    };
+    window.addEventListener('DOMContentLoaded', function () {
+      window.setTimeout(revealFallback, 2500);
+    });
+    window.setTimeout(revealFallback, 7000);
+  }
   // In-app text size step (0 = default 14px, 5 = 19px). Applied before first paint.
   try {
     var textStep = Number(window.localStorage.getItem('relay-text-size') || 0);

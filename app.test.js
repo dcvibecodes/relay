@@ -4154,6 +4154,56 @@ test('shortcut sheet is built from the keybinding map in the hamburger menu and 
   assert.match(relayJs, /function openShortcuts\([\s\S]*?data-shortcuts-modal/);
 });
 
+test('app pages gate the shell behind a CSP-safe skeleton until Relay is ready', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Skeleton loading room', who_starts: String(muse.id) },
+  });
+  const chatId = Number(created.location.split('/').pop());
+
+  const start = await browser.request('/start');
+  assert.match(start.text, /<html lang="en" data-app-skeleton="1">/);
+  const skeletonFor = (html, kind) => new RegExp(`<div class="app-skeleton" data-skeleton="${kind}" aria-hidden="true">[\\s\\S]*?</main></div>`).exec(html)[0];
+  const listSkeleton = skeletonFor(start.text, 'list');
+  assert.match(listSkeleton, /class="skel-sidebar"[\s\S]*skel-chat-row[\s\S]*class="skel-main"[\s\S]*skel-new-pane/);
+  assert.doesNotMatch(listSkeleton, /\sstyle="/, 'skeleton markup uses classes only so CSP style-src self allows it');
+  assert.equal((start.text.match(/data-relay-skeleton="/g) || []).length, 4, 'all page skeleton templates are embedded for in-app navigation');
+  for (const kind of ['list', 'new', 'thread', 'settings']) {
+    assert.match(start.text, new RegExp(`<template data-relay-skeleton="${kind}">`));
+  }
+  const newPage = await browser.request('/new');
+  assert.match(newPage.text, /<div class="app-skeleton" data-skeleton="new"/);
+  const settingsPage = await browser.request('/settings');
+  assert.match(settingsPage.text, /<div class="app-skeleton" data-skeleton="settings"/);
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /<div class="app-skeleton" data-skeleton="thread"/);
+  const chatSettings = await browser.request(`/chats/${chatId}/settings`);
+  assert.match(chatSettings.text, /<div class="app-skeleton" data-skeleton="settings"/);
+  const landing = await browser.request('/');
+  assert.doesNotMatch(landing.text, /data-app-skeleton|app-skeleton/, 'public landing has no app skeleton');
+
+  const theme = fs.readFileSync(path.join(__dirname, 'public', 'theme.js'), 'utf8');
+  assert.match(theme, /hasAttribute\('data-app-skeleton'\)/);
+  assert.match(theme, /classList\.add\('relay-loading'\)/);
+  assert.match(theme, /window\.__relayReady = false/);
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function markRelayReady\(\)/);
+  assert.match(js, /document\.documentElement\.classList\.remove\('relay-loading'\)/);
+  assert.match(js, /function showNavigationSkeleton\(url\)/);
+  assert.match(js, /function hideNavigationSkeleton\(handle\)/);
+  assert.match(js, /function clearNavigationSkeleton\(\)/);
+  assert.match(js, /showNavigationSkeleton\(new URL\(url, location\.href\)\)/);
+  assert.match(js, /setupLiveUpdates\(\);\s*markRelayReady\(\);/s);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /html\.relay-loading \.app\s*\{[^}]*visibility:\s*hidden;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /html\.relay-loading \.app-skeleton,\s*\.app-skeleton\.nav-skeleton\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;/s);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.skel\s*\{\s*animation:\s*none;/s);
+});
+
 test('Jump to latest keeps its solid surface on hover and focus', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.jump-latest:hover,\s*\.jump-latest:focus-visible,\s*\.main\.has-thread-close \.jump-latest:hover,\s*\.main\.has-thread-close \.jump-latest:focus-visible\s*\{\s*background:\s*var\(--elev\);\s*border-color:\s*var\(--text-3\);\s*\}/s);
