@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.5 — 21 December 2026
+
+- **Restored the original message spacing and added a third trail dot.** Removed the extra 24px message gaps and restored the original 10px gap between messages, original starter spacing and original thread/shared-thread padding (only top padding is 18px so a first-message badge isn't clipped). The reaction bubble moved to `top:-15px`: half sits inside its own message, the bottom and trail are clearly in the correct message, and it overlaps the previous message by only ~5px. The thought-bubble trail now has three progressively smaller dots (7px, 5px, 3px): the first sits right against the lower-left of the reaction bubble, followed by the two smaller dots trailing into the message's top strip above the action icons. Layout remains completely stable when adding or removing a reaction.
+
 ## 2.19.4 — 21 December 2026
 
 - **Reaction bubble overlaps its own message without shifting the thread.** Removed the dynamic `has-reactions` spacing class; every message gap is now a stable `24px` (with stable starter spacing and `26px` thread/shared-thread top padding), so adding, changing or removing a reaction never moves messages or scroll position. The 30px reaction bubble moved from `top:-30px` to `top:-22px`, so ~27% sits inside its own message while still clearing the previous message by ~2px. The two thought-bubble trail dots (6px and 3px) now descend diagonally from the bubble's lower-left into the message's top strip, above the action icons.
