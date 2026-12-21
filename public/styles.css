@@ -7629,7 +7629,7 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 /* ---------- mobile floating glass chat composer (3.0.8) ---------- */
 @media (max-width: 720px) {
   .app > .main[data-chat-id] {
-    --composer-space: calc(96px + env(safe-area-inset-bottom));
+    --composer-space: calc(106px + env(safe-area-inset-bottom));
     --glass-bg: color-mix(in srgb, var(--surface) 76%, transparent);
     --glass-border: color-mix(in srgb, var(--line) 82%, transparent);
     --glass-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
@@ -7648,7 +7648,7 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     bottom: 0;
     left: 0;
     display: block;
-    padding: 0 12px calc(10px + env(safe-area-inset-bottom));
+    padding: 0 12px calc(20px + env(safe-area-inset-bottom));
     border-top: 0;
     background: transparent;
     pointer-events: none;

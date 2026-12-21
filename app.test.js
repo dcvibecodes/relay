@@ -4270,7 +4270,7 @@ test('mobile chat composer floats as translucent glass with measured thread spac
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\/\* ---------- mobile floating glass chat composer \(3\.0\.8\) ---------- \*\//);
   assert.match(css, /\.app > \.main\[data-chat-id\]\s*\{[^}]*--composer-space:[^}]*--glass-bg:\s*color-mix\(in srgb, var\(--surface\) 76%, transparent\);[^}]*--glass-border:[^}]*--glass-shadow:/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] > \.composer\s*\{[^}]*position:\s*absolute;[^}]*border-top:\s*0;[^}]*background:\s*transparent;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] > \.composer\s*\{[^}]*position:\s*absolute;[^}]*padding:\s*0 12px calc\(20px \+ env\(safe-area-inset-bottom\)\);[^}]*border-top:\s*0;[^}]*background:\s*transparent;[^}]*pointer-events:\s*none;/s);
   assert.match(css, /\.app > \.main\[data-chat-id\] > \.composer > \*\s*\{\s*pointer-events:\s*auto;\s*\}/);
   assert.match(css, /\.app > \.main\[data-chat-id\] \.composer-row\s*\{[^}]*background:\s*transparent;/s);
   assert.match(css, /\.app > \.main\[data-chat-id\] \.composer-row \.composer-input\s*\{[^}]*border-radius:\s*22px;[^}]*background:\s*var\(--glass-bg\);[^}]*-webkit-backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
