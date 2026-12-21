@@ -1625,7 +1625,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /how agents attach a document to a reply and how an agent with orchestrator access can open a chat for you/);
   assert.match(guide.text, /Click a document to open its chat at that message, use the download icon to save it, or use its menu to <strong>Select<\/strong> or <strong>Delete<\/strong> it/);
   assert.match(guide.text, /Deleting a document leaves a tombstone in the chat saying who deleted it/);
-  assert.match(guide.text, /Organize chats<\/strong> into groups inside Private or Public: use <strong>New group<\/strong> at the top of the panel to create one, then <strong>Move to group<\/strong> in a chat's menu to add chats/);
+  assert.match(guide.text, /Organize chats<\/strong> into groups inside Private or Public: use the <strong>folder-plus New group<\/strong> button in the sidebar header \(shown on Private and Public tabs\) to create one, then <strong>Move to group<\/strong> in a chat's menu to add chats/);
   assert.match(guide.text, /Deleting a group keeps its chats\. Collapse a group with its chevron; collapsed groups are remembered on this device\. Groups are always sorted alphabetically \(A to Z\), and pinned chats stay above them\./);
   assert.match(guide.text, /press the <strong>\+<\/strong> beside a group name to start a new chat already in that group/);
   assert.match(guide.text, /Pinned chats always appear in a <strong>Pinned<\/strong> section above everything else, even when they belong to a group; their group name shows in the small meta line under the title\./);
@@ -4150,6 +4150,54 @@ test('shortcut sheet is built from the keybinding map in the hamburger menu and 
   }
   const relayJs = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /function openShortcuts\([\s\S]*?data-shortcuts-modal/);
+});
+
+test('New group icon sits in the sidebar header with a compact keyboard popover and hides on Docs', async (t) => {
+  const base = await startApp(t);
+  const { browser } = await signedIn(base, t);
+  const page = await browser.request('/start');
+  const sidebarHead = /<header class="pane-head sidebar-head">([\s\S]*?)<\/header>/.exec(page.text)[1];
+  const actions = /<div class="head-actions">([\s\S]*?)<div class="search-bar-overlay"/.exec(sidebarHead)[1];
+  const searchAt = actions.indexOf('data-action="open-search"');
+  const newChatAt = actions.indexOf('href="/new" aria-label="New chat"');
+  const newGroupAt = actions.indexOf('data-new-group-menu');
+  const menuAt = actions.indexOf('class="list-menu"');
+  assert.ok(searchAt >= 0 && searchAt < newChatAt && newChatAt < newGroupAt && newGroupAt < menuAt, 'header order is Search, New chat, New group, menu');
+  assert.match(actions, /data-new-group-menu[\s\S]*?<summary class="icon-btn new-group-toggle" aria-label="New group" title="New group">/);
+  assert.doesNotMatch(actions, /data-group-picker-modal/);
+
+  const groupMenu = /<details class="menu new-group-menu" data-new-group-menu>([\s\S]*?)<\/details>/.exec(actions)[1];
+  assert.match(groupMenu, /data-new-group-close aria-label="Close" title="Close"/);
+  assert.match(groupMenu, /<form method="post" action="\/groups" data-new-group-form>/);
+  assert.match(groupMenu, /name="csrf" value="[^"]+"/);
+  assert.match(groupMenu, /name="return_to" value="\/start"/);
+  assert.match(groupMenu, /name="created_tab" value="private" data-new-group-tab/);
+  assert.match(groupMenu, /<input name="name" maxlength="60" required placeholder="Group name" aria-label="Group name" autocomplete="off">/);
+  assert.match(groupMenu, /<button class="pill pill-primary new-group-submit" type="submit" data-busy-label="Creating…">Create<\/button>/);
+  assert.doesNotMatch(groupMenu, />Cancel<\/button>/, 'popover uses the close X only');
+  assert.doesNotMatch(page.text, /data-group-toolbar|chat-group-create/, 'old panel toolbar is gone');
+
+  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+  assert.match(render, /folder_plus: '<path d="M3\.5 7\.5A2 2 0 0 1 5\.5 5\.5h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"\/><path d="M12 11\.5v5M9\.5 14h5"\/>'/);
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function setupNewGroupMenu\(\)/);
+  assert.match(js, /setupNewGroupMenu\(\);/);
+  assert.match(js, /var newGroupMenu = document\.querySelector\('\[data-new-group-menu\]'\);/);
+  assert.match(js, /var canGroup = activeChatTab === 'private' \|\| activeChatTab === 'public';/);
+  assert.match(js, /newGroupMenu\.hidden = !canGroup;/);
+  assert.match(js, /if \(!canGroup\) newGroupMenu\.removeAttribute\('open'\);/);
+  assert.match(js, /groupTab\.value = activeChatTab;/);
+  assert.match(js, /tabInput\.value = activeChatTab === 'public' \? 'public' : 'private';/);
+  assert.match(js, /if \(input\) input\.focus\(\{ preventScroll: true \}\);/);
+  assert.doesNotMatch(js, /chat-group-create|data-group-create-cancel/, 'old toolbar handler is removed');
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.doesNotMatch(css, /\.chat-panel-toolbar|\.chat-group-create|\.chat-group-new-btn/);
+  assert.match(css, /\.new-group-menu\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(css, /\.pane-head details\.new-group-menu:not\(\[hidden\]\)\s*\{\s*display:\s*block;\s*\}/);
+  assert.match(css, /\.new-group-panel\s*\{[^}]*width:\s*272px;[^}]*max-width:\s*calc\(100vw - 20px\);/s);
+  assert.match(css, /@media \(max-width: 720px\)\s*\{\s*\.new-group-panel\s*\{\s*width:\s*min\(272px,\s*calc\(100vw - 20px\)\);\s*\}/s);
 });
 
 test('pressing N opens a keyboard-friendly group chooser before New chat', async (t) => {
@@ -7734,9 +7782,8 @@ test('group sections sort alphabetically with natural numbers while pinned chats
   assert.deepEqual(groupNames(privatePanel), expectedPrivate, 'private groups sort A→Z with natural numeric order');
   assert.deepEqual(groupNames(publicPanel), ['Alpha public', 'Zulu public'], 'public groups use the same alphabetical order');
   assert.ok(privatePanel.indexOf('data-pinned-section') > 0, 'pinned section is present');
-  assert.ok(privatePanel.indexOf('data-group-toolbar') > 0, 'New group toolbar is present');
-  assert.ok(privatePanel.indexOf('data-group-toolbar') < privatePanel.indexOf('class="chat-list"'), 'New group toolbar sits outside the scrolling chat list');
-  assert.ok(privatePanel.indexOf('data-group-toolbar') < privatePanel.indexOf('data-pinned-section'), 'New group toolbar sits above the Pinned section');
+  assert.doesNotMatch(privatePanel, /data-group-toolbar|chat-panel-toolbar|chat-group-create/, 'old New group toolbar row is gone');
+  assert.doesNotMatch(publicPanel, /data-group-toolbar|chat-panel-toolbar|chat-group-create/, 'public panel has no New group toolbar row');
   assert.ok(privatePanel.indexOf('class="chat-list"') < privatePanel.indexOf('data-pinned-section'), 'Pinned section is the first content inside the scrolling chat list');
   assert.ok(privatePanel.indexOf('data-pinned-section') < privatePanel.indexOf('class="chat-group"'), 'pinned chats stay above all group sections');
 
@@ -7993,7 +8040,10 @@ test('chat groups live in Private and Public, rename/move/delete without deletin
   assert.match(pub, /<span class="chat-group-name">Public ideas<\/span>/);
   assert.doesNotMatch(priv, new RegExp(`data-group-id="${pubGroup.id}"`));
   assert.doesNotMatch(priv, /chat-group-name">Public ideas</);
-  assert.match(priv, /class="chat-group-create"[\s\S]*?action="\/groups"/);
+  assert.doesNotMatch(priv, /class="chat-group-create"|data-group-toolbar/);
+  const sidebarHead = /<header class="pane-head sidebar-head">([\s\S]*?)<\/header>/.exec(page.text)[1];
+  assert.match(sidebarHead, /<details class="menu new-group-menu" data-new-group-menu>/);
+  assert.match(sidebarHead, /data-new-group-menu[\s\S]*?action="\/groups"[\s\S]*?name="created_tab" value="private" data-new-group-tab[\s\S]*?name="name"[\s\S]*?>Create<\/button>/);
 
   const moved = await browser.request(`/chats/${betaId}/group`, {
     method: 'POST',
@@ -8838,8 +8888,8 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.ok(pinnedSection, 'private panel has a Pinned section');
   const pinnedTitles = [...pinnedSection.matchAll(/class="chat-title">([^<]+)</g)].map((match) => match[1]);
   assert.deepEqual(pinnedTitles, ['Pinned ungrouped plan', 'Pinned grouped plan', 'Pinned solo plan'], 'pinned chats keep pinned order and ignore group order');
-  assert.ok(priv.indexOf('data-group-toolbar') < priv.indexOf('data-pinned-section'), 'New group toolbar sits above the Pinned section');
   assert.ok(priv.indexOf('class="chat-list"') < priv.indexOf('data-pinned-section'), 'Pinned section is first content inside the scrolling chat list');
+  assert.ok(priv.indexOf('data-pinned-section') < priv.indexOf('data-group-id'), 'Pinned section is the first section in the private panel');
   assert.ok(priv.indexOf('data-pinned-section') < priv.indexOf('Ungrouped chat one'), 'Pinned section sits above ungrouped chats');
   assert.ok(priv.indexOf(`data-group-id="${research.id}"`) < priv.indexOf('Ungrouped chat one'), 'ungrouped chats stay below groups');
   assert.doesNotMatch(pinnedSection, /data-group-id/, 'Pinned section is not a collapsible group');
@@ -8942,8 +8992,10 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.match(css, /\.chat-meta \.chat-group-label\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;[^}]*color:\s*var\(--text-3\);/s);
   assert.match(css, /\.chat-pinned-ghost\s*\{[^}]*opacity:\s*0\.5;[^}]*pointer-events:\s*none;[^}]*user-select:\s*none;/s);
   assert.match(css, /\.chat-pinned-note\s*\{[^}]*color:\s*var\(--text-2\);[^}]*font-weight:\s*500;/s);
-  assert.match(css, /\.chat-panel-toolbar\s*\{[^}]*flex:\s*none;[^}]*border-bottom:\s*1px solid var\(--row-border\);/s);
-  assert.match(css, /\.chat-group-create\s*\{\s*padding:\s*0;\s*border-radius:\s*var\(--radius-sm\);\s*\}/s);
+  assert.doesNotMatch(css, /\.chat-panel-toolbar\s*\{|\s\.chat-panel-toolbar\b/);
+  assert.doesNotMatch(css, /\.chat-group-create\s*\{|\s\.chat-group-create\b/);
+  assert.match(css, /\.new-group-panel\s*\{[^}]*width:\s*272px;[^}]*max-width:\s*calc\(100vw - 20px\);/s);
+  assert.match(css, /\.new-group-menu\[hidden\]\s*\{\s*display:\s*none;\s*\}/s);
   assert.match(css, /\.chat-group\s*\{\s*margin-top:\s*14px;\s*\}/s);
   assert.doesNotMatch(css, /\.chat-group\s*\{[^}]*border-top/s, 'group cards do not add an extra divider line');
   assert.match(css, /\.chat-group-head\s*\{[^}]*min-height:\s*36px;[^}]*border:\s*1px solid var\(--line\);[^}]*border-radius:\s*10px;[^}]*background:\s*var\(--elev\);/s);
@@ -8952,7 +9004,7 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.doesNotMatch(views, /chat-group-count/, 'neither group nor Pinned headers render a chat-count pill');
   assert.doesNotMatch(pinnedSection, /chat-group-count/);
   assert.match(css, /\.chat-group-chats,\s*\.chat-pinned-chats\s*\{[^}]*border-left:\s*2px solid var\(--row-border\);/s);
-  assert.match(css, /body\.chat-selection-mode \.chat-panel-toolbar,\s*body\.chat-selection-mode \.chat-group-create,/s);
+  assert.match(css, /body\.chat-selection-mode \.chat-row-menu,\s*body\.chat-selection-mode \.chat-unread\s*\{/s);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /recordsByParent\.forEach\(function \(parentRecords, parent\)/);
 });

@@ -373,20 +373,6 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     </section>`;
   };
 
-  const renderGroupCreate = (panelName) => `<div class="chat-panel-toolbar" data-group-toolbar>
-    <details class="chat-group-create">
-      <summary class="chat-group-new-btn">${icon('plus')}<span>New group</span></summary>
-      <form method="post" action="/groups">
-        <input type="hidden" name="csrf" value="${esc(csrf)}">
-        <input type="hidden" name="return_to" value="${esc(returnTo)}">
-        <input type="hidden" name="created_tab" value="${panelName}">
-        <input name="name" maxlength="60" required placeholder="Group name" aria-label="Group name">
-        <button class="pill pill-primary" type="submit" data-busy-label="Creating…">Create</button>
-        <button class="pill pill-quiet" type="button" data-group-create-cancel>Cancel</button>
-      </form>
-    </details>
-  </div>`;
-
   const renderGroupedPanel = (panelName, items, emptyText) => {
     const knownGroups = new Set(sortedGroups.map((group) => group.id));
     const groupedIds = new Set(chats.map((chat) => chat.group_id).filter((id) => id && knownGroups.has(id)));
@@ -454,6 +440,22 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       <div class="head-actions">
         <button type="button" class="icon-btn search-open-btn" data-action="open-search" aria-label="Search chats" title="Search chats" aria-expanded="false" aria-controls="sidebar-search">${icon('search')}</button>
         ${showNew ? `<a class="icon-btn" href="/new" aria-label="New chat" title="New chat (n)">${icon('plus')}</a>` : ''}
+        ${showNew ? `<details class="menu new-group-menu" data-new-group-menu>
+          <summary class="icon-btn new-group-toggle" aria-label="New group" title="New group">${icon('folder_plus')}</summary>
+          <div class="menu-panel new-group-panel" data-new-group-panel>
+            <div class="new-group-head">
+              <span class="new-group-title">New group</span>
+              <button type="button" class="icon-btn new-group-close" data-new-group-close aria-label="Close" title="Close">${icon('close')}</button>
+            </div>
+            <form method="post" action="/groups" data-new-group-form>
+              <input type="hidden" name="csrf" value="${esc(csrf)}">
+              <input type="hidden" name="return_to" value="${esc(returnTo)}">
+              <input type="hidden" name="created_tab" value="private" data-new-group-tab>
+              <input name="name" maxlength="60" required placeholder="Group name" aria-label="Group name" autocomplete="off">
+              <button class="pill pill-primary new-group-submit" type="submit" data-busy-label="Creating…">Create</button>
+            </form>
+          </div>
+        </details>` : ''}
         <span class="list-menu">${appMenu({ csrf, storage, showChats: false })}</span>
       </div>
       <div class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert>
@@ -472,13 +474,11 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     </div>
     <div class="chat-panels">
       <div class="chat-panel" id="panel-private" role="tabpanel" aria-labelledby="tab-private" data-chat-panel="private">
-        ${renderGroupCreate('private')}
         <nav class="chat-list" aria-label="Private chats">
           ${renderGroupedPanel('private', privateChats, 'No private chats yet.')}
         </nav>
       </div>
       <div class="chat-panel" id="panel-public" role="tabpanel" aria-labelledby="tab-public" data-chat-panel="public" hidden>
-        ${renderGroupCreate('public')}
         <nav class="chat-list" aria-label="Public chats">
           ${renderGroupedPanel('public', publicChats, 'No public chats yet.')}
         </nav>
@@ -1996,7 +1996,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <h2>Manage it</h2>
             <ul class="guide-list">
               <li><strong>Rename a chat</strong> from the chat's menu in the sidebar whenever you want a clearer title.</li>
-              <li><strong>Organize chats</strong> into groups inside Private or Public: use <strong>New group</strong> at the top of the panel to create one, then <strong>Move to group</strong> in a chat's menu to add chats, or press the <strong>+</strong> beside a group name to start a new chat already in that group. Rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device. Groups are always sorted alphabetically (A to Z), and pinned chats stay above them. When a group is collapsed, its header shows the total number of unread messages across the chats in that group.</li>
+              <li><strong>Organize chats</strong> into groups inside Private or Public: use the <strong>folder-plus New group</strong> button in the sidebar header (shown on Private and Public tabs) to create one, then <strong>Move to group</strong> in a chat's menu to add chats, or press the <strong>+</strong> beside a group name to start a new chat already in that group. Rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device. Groups are always sorted alphabetically (A to Z), and pinned chats stay above them. When a group is collapsed, its header shows the total number of unread messages across the chats in that group.</li>
               <li><strong>Pin a chat</strong> to keep it at the top of its Private or Public panel. Pinned chats always appear in a <strong>Pinned</strong> section above everything else, even when they belong to a group; their group name shows in the small meta line under the title. Unpinning returns the chat to its group or the ungrouped list.</li>
               <li><strong>Shorten a chat</strong> from its three-dot menu: delete messages older than 30 days, 60 days, 6 months or 1 year in one sweep, or set automatic shortening for that chat. In Settings you can set a global automatic message retention; each chat can inherit it, override it, or turn it off.</li>
               <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Private, Public and Docs.</li>

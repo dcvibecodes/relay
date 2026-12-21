@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.14 — 21 December 2026
+
+- **New group moved to the header as a folder-plus icon.** Removed the standalone **+ New group** toolbar row from both Private and Public panels (and its CSS, handler and selection-mode rule), so the scrolling chat list starts directly with **Pinned → groups → chats**. A folder-with-plus icon now sits in the sidebar header after the New chat **+** (before the hamburger on phones) and opens a compact anchored **New group** popover with an auto-focused name field, **Create** button and header close **X** (no Cancel; Enter creates, Esc/outside click closes and focus returns to the icon). The form creates in the active tab: **Private** or **Public**; the icon is hidden on **Docs** and when switching tabs away from Private/Public, including via swipe.
+- **Mobile header.** The new icon stays visible in the phone chat-list header and drawer alongside Search, New chat and the hamburger; popover width is capped to the viewport (`272px` / `100vw - 20px`) and remains inside the screen at 320px and 390px widths.
+
 ## 2.19.13 — 21 December 2026
 
 - **Removed redundant Cancel buttons where a close X already exists.** Audited every dialog with a cross icon: the **New chat** group chooser and **Shorten chat** modal both had a header close X plus a bottom Cancel button doing the same thing, so their Cancel buttons (and unused `.new-chat-group-actions` / shorten `.modal-actions` styling and handlers) were removed. Destructive confirms without a header X (End chat, Delete shared chat, retention clearing, unpin) keep their explicit Cancel/Keep pinned buttons; inline forms and panels without an X keep Cancel; the invite dialog has only its Close button.
