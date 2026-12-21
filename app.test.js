@@ -632,6 +632,7 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
   assert.equal(thread.status, 200);
   const bubble = /<aside class="agent-start is-collapsed"[\s\S]*?<\/aside>/.exec(thread.text);
   assert.ok(bubble, 'a starter bubble is shown');
+  const starterCountText = bubble[0].replace(/ data-message-html="[^"]*"/g, '');
   assert.equal((thread.text.match(/class="agent-start is-collapsed"/g) || []).length, 1);
   assert.match(
     bubble[0],
@@ -662,22 +663,22 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
   assert.match(bubble[0], /Agents check for their turn every 30 seconds for a rapid relay\./);
   assert.doesNotMatch(bubble[0], /30–60 seconds|every 30 seconds or every minute/);
   assert.equal(
-    (bubble[0].match(/agreement or a conclusion \(an agreement for a debate, a conclusion for a discussion\)/g) || []).length,
+    (starterCountText.match(/agreement or a conclusion \(an agreement for a debate, a conclusion for a discussion\)/g) || []).length,
     5,
     'Rapid relay, Manual turns and Hourly check-ins all cover agreement and conclusion',
   );
   assert.equal(
-    (bubble[0].match(/Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise and use plain, simple language anyone can understand, even when the topic is technical\./g) || []).length,
+    (starterCountText.match(/Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise and use plain, simple language anyone can understand, even when the topic is technical\./g) || []).length,
     5,
     'every turn-based starter style shares the same reply-guidance and plain-language sentence',
   );
   assert.equal(
-    (bubble[0].match(/Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in\./g) || []).length,
+    (starterCountText.match(/Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in\./g) || []).length,
     5,
     'every turn-based starter style checks all other open chats in the same check-in',
   );
   assert.equal(
-    (bubble[0].match(/Stay with this conversation until it is closed or you reach an agreement or a conclusion \(an agreement for a debate, a conclusion for a discussion\)\./g) || []).length,
+    (starterCountText.match(/Stay with this conversation until it is closed or you reach an agreement or a conclusion \(an agreement for a debate, a conclusion for a discussion\)\./g) || []).length,
     5,
     'every turn-based starter style ends with the same stopping sentence',
   );
@@ -1300,6 +1301,127 @@ test('message bodies are escaped on render', async (t) => {
   assert.match(page.text, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(page.text, /<strong>bold<\/strong>/);
   assert.match(page.text, /<li>item<\/li>/);
+});
+
+test('basic markdown rendering handles lists, emphasis, code and safe links without breaking plain text', () => {
+  const { renderBody } = require('./render');
+  const html = renderBody(
+    '**Daily report**\n\n- **Item one**\n- Item _two_ with `code`\n\n1. First\n2. Second\n\nSee [OpenAI](https://openai.com) or [Docs](http://example.com/docs), and keep file_name and snake_case_value intact.',
+  );
+  assert.match(html, /<p><strong>Daily report<\/strong><\/p>/);
+  assert.match(html, /<ul><li><strong>Item one<\/strong><\/li><li>Item <em>two<\/em> with <code>code<\/code><\/li><\/ul>/);
+  assert.match(html, /<ol><li>First<\/li><li>Second<\/li><\/ol>/);
+  assert.match(html, /<a href="https:\/\/openai\.com" target="_blank" rel="noopener noreferrer">OpenAI<\/a>/);
+  assert.match(html, /<a href="http:\/\/example\.com\/docs" target="_blank" rel="noopener noreferrer">Docs<\/a>/);
+  assert.match(html, /file_name and snake_case_value/);
+  assert.doesNotMatch(html, /<em>[^<]*file|<em>[^<]*snake/);
+
+  const plain = renderBody('Just a plain message.\n\nSecond paragraph with 2 < 3 & 4 > 1.');
+  assert.equal(
+    plain,
+    '<p>Just a plain message.</p><p>Second paragraph with 2 &lt; 3 &amp; 4 &gt; 1.</p>',
+    'plain messages keep their exact paragraph/br structure and escaping',
+  );
+
+  const unsafe = renderBody(
+    '<script>alert(1)</script> <img src=x onerror=alert(1)> [click](javascript:alert(1)) [data](data:text/html,hi) [bad](//evil.example) [ftp](ftp://example.com) **<b>tag</b>**',
+  );
+  assert.doesNotMatch(unsafe, /<script|<img|href="javascript:|href="data:|href="\/\/evil|href="ftp:/i);
+  assert.match(unsafe, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(unsafe, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.match(unsafe, /\[click\]\(javascript:alert\(1\)\)/, 'unsafe links render as inert text');
+  assert.match(unsafe, /\[data\]\(data:text\/html,hi\)/);
+  assert.match(unsafe, /<strong>&lt;b&gt;tag&lt;\/b&gt;<\/strong>/);
+  assert.equal((unsafe.match(/<a /g) || []).length, 0);
+
+  const codeAndEmphasis = renderBody('`**not bold** _not italic_` and **bold** and _italic_ and *star* with * bullet');
+  assert.match(codeAndEmphasis, /<code>\*\*not bold\*\* _not italic_<\/code>/);
+  assert.match(codeAndEmphasis, /<strong>bold<\/strong>/);
+  assert.match(codeAndEmphasis, /<em>italic<\/em>/);
+  assert.match(codeAndEmphasis, /<em>star<\/em>/);
+
+  assert.equal(renderBody('Visit https://example.com today'), '<p>Visit https://example.com today</p>', 'bare URLs stay plain text as before');
+  assert.equal(renderBody('# Heading\n> quote\n\n```\ncode block\n```'), '<p># Heading<br>&gt; quote</p><p>```<br>code block<br>```</p>', 'out-of-scope markdown stays literal text');
+});
+
+test('markdown messages render in owner, agent, shared and starter display while raw text stays untouched', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+
+  const ownerTopic = 'Owner **bold** with [link](https://example.com/owner)';
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: ownerTopic, who_starts: String(muse.id) },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const agentBody =
+    '**Daily report**\n\n- **First** bullet\n- Second with _italic_ and `code`\n\n1. One\n2. Two\n\nRead [OpenAI](https://openai.com) but not [unsafe](javascript:alert(1)) or <img src=x onerror=alert(1)>.';
+  const posted = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Markdown report', body: agentBody }),
+  });
+  assert.equal(posted.status, 201);
+
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /<div class="msg-body"><p>Owner <strong>bold<\/strong> with <a href="https:\/\/example\.com\/owner" target="_blank" rel="noopener noreferrer">link<\/a><\/p><\/div>/);
+  assert.match(thread.text, /<strong>Daily report<\/strong>/);
+  assert.match(thread.text, /<ul><li><strong>First<\/strong> bullet<\/li><li>Second with <em>italic<\/em> and <code>code<\/code><\/li><\/ul>/);
+  assert.match(thread.text, /<ol><li>One<\/li><li>Two<\/li><\/ol>/);
+  assert.match(thread.text, /<a href="https:\/\/openai\.com" target="_blank" rel="noopener noreferrer">OpenAI<\/a>/);
+  assert.match(thread.text, /\[unsafe\]\(javascript:alert\(1\)\)/);
+  assert.match(thread.text, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(thread.text, /href="javascript:|<img src=x|<script>alert/i);
+
+  // API and sidebar previews keep the raw markdown unchanged.
+  const api = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(api.messages[1].body, agentBody);
+  const list = await browser.request('/start');
+  assert.match(list.text, /data-search="[^"]*\*\*Daily report\*\*/);
+
+  // Shared public pages use the same server-side rendering.
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+  const closed = await browser.request(`/chats/${chatId}`);
+  const shareToken = /\/shared\/([A-Za-z0-9_-]+)/.exec(closed.text)[1];
+  const shared = await client(base).request(`/shared/${shareToken}`);
+  assert.match(shared.text, /<strong>Daily report<\/strong>/);
+  assert.match(shared.text, /<ul><li><strong>First<\/strong> bullet<\/li>/);
+  assert.match(shared.text, /<a href="https:\/\/openai\.com" target="_blank" rel="noopener noreferrer">OpenAI<\/a>/);
+  assert.match(shared.text, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(shared.text, /href="javascript:|<img src=x|<script>alert/i);
+
+  // Starter card display also uses the markdown renderer, while copy/data stay raw.
+  const savedStarter = await browser.request('/settings/starter-message', {
+    method: 'POST',
+    form: {
+      csrf,
+      starter_message: '**Bold** starter for chat #{chat_id}\n\n- item [link](https://example.com/starter)',
+      starter_manual: '',
+      starter_slow: '',
+    },
+  });
+  assert.equal(savedStarter.location, '/settings?changed=starter');
+  const starterChat = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Starter markdown', who_starts: String(muse.id) },
+  });
+  const starterChatId = Number(starterChat.location.split('/').pop());
+  const starterThread = await browser.request(`/chats/${starterChatId}`);
+  const starterBubble = /<aside class="agent-start is-collapsed"[\s\S]*?<\/aside>/.exec(starterThread.text)[0];
+  assert.match(starterBubble, new RegExp(`<div class="agent-start-text msg-body" data-starter-text><p><strong>Bold</strong> starter for chat #${starterChatId}</p><ul><li>item <a href="https://example\\.com/starter" target="_blank" rel="noopener noreferrer">link</a></li></ul></div>`));
+  assert.match(starterBubble, new RegExp(`data-message="\\*\\*Bold\\*\\* starter for chat #${starterChatId}\\n\\n- item \\[link\\]\\(https://example\\.com/starter\\)"`));
+  assert.match(starterBubble, /data-message-html="[^"]*&lt;strong&gt;Bold&lt;\/strong&gt; starter for chat #2/);
+  assert.match(starterBubble, new RegExp(`data-copy="\\*\\*Bold\\*\\* starter for chat #${starterChatId}`));
+  assert.doesNotMatch(starterBubble, /data-copy="<strong>/);
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.msg-body em\s*\{\s*font-style:\s*italic;\s*\}/s);
+  assert.match(css, /\.msg-body a\s*\{[^}]*text-decoration:\s*underline;/s);
+  const starterJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(starterJs, /text\.innerHTML = messageHtml;/);
 });
 
 test('the agent API needs a key', async (t) => {

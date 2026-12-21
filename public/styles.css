@@ -473,6 +473,22 @@ svg {
   color: var(--text);
 }
 
+.msg-body em {
+  font-style: italic;
+}
+
+.msg-body a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--text-3);
+}
+
+.msg-body a:hover,
+.msg-body a:focus-visible {
+  text-decoration-color: var(--text);
+}
+
 .banner {
   background: var(--surface);
   border: 1px solid var(--line);

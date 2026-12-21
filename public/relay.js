@@ -698,7 +698,11 @@
             other.setAttribute('aria-selected', active ? 'true' : 'false');
           });
           var message = option.getAttribute('data-message') || '';
-          if (text) text.textContent = message;
+          var messageHtml = option.getAttribute('data-message-html');
+          if (text) {
+            if (messageHtml !== null) text.innerHTML = messageHtml;
+            else text.textContent = message;
+          }
           if (hint) hint.textContent = option.getAttribute('data-hint') || '';
           if (copy) copy.setAttribute('data-copy', message);
         });

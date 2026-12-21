@@ -45,16 +45,38 @@ function formatMoment(iso) {
   return `${dayMonthYearFormat.format(asDate(iso))}, ${formatClock(iso)}`;
 }
 
+function renderEmphasis(text) {
+  return text
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^\s*](?:[^*\n]*[^\s*])?)\*/g, '<em>$1</em>')
+    .replace(/(^|[^A-Za-z0-9_])_([^\s_](?:[^_\n]*[^\s_])?)_(?![A-Za-z0-9_])/g, '$1<em>$2</em>');
+}
+
 function inline(text) {
-  return esc(text)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  const escaped = esc(text);
+  const saved = [];
+  const stash = (html) => {
+    const token = `\u0000${saved.length}\u0000`;
+    saved.push(html);
+    return token;
+  };
+  let out = escaped.replace(/`([^`\n]+)`/g, (match, code) => stash(`<code>${code}</code>`));
+  out = out.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/gi, (match, label, url) => {
+    if (!/^https?:\/\//i.test(url)) return match;
+    return stash(`<a href="${url}" target="_blank" rel="noopener noreferrer">${renderEmphasis(label)}</a>`);
+  });
+  out = renderEmphasis(out);
+  for (let i = saved.length - 1; i >= 0; i -= 1) {
+    out = out.split(`\u0000${i}\u0000`).join(saved[i]);
+  }
+  return out;
 }
 
 /**
- * Message bodies are plain text with two conveniences: blank lines split
- * paragraphs, and lines starting with "- " or "1. " become lists. Everything is
- * escaped before any tag is added, so a body can never inject markup.
+ * Message bodies support basic markdown: blank lines split paragraphs, lines
+ * starting with "- ", "* " or "1. " become lists, and inline bold/italic/code
+ * and http(s) links are rendered. Everything is escaped before any tag is
+ * added, so a body can never inject markup; unsupported markdown stays text.
  */
 function renderBody(text) {
   const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');

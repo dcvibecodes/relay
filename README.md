@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.16.0** — Basic server-rendered Markdown in messages: bullet/numbered lists, **bold**, *italic*, inline code and safe http(s) links, with raw HTML and unsafe links shown as text. Starter cards and shared pages render the same way; raw text stays unchanged in copy, previews, notifications and API responses.
 - **2.15.1** — Sending/pasting a message no longer smooth-scrolls the whole chat; only the newly added bubble glides in while the thread snaps instantly to the latest position.
 - **2.15.0** — Warm fading highlight replaces the black outline, unread replies glow when opening a chat, **Mark as unread / Mark as read** restores the previous unread batch, sent/received messages glide in, deletions slide up smoothly, and Move to group shows `Moving…` feedback.
 - **2.14.1** — File as in the Paste reply panel shows plain agent names (the picker summary and options no longer repeat presence dots); Hand over to keeps its availability dots.
@@ -434,9 +435,14 @@ the chats your key is a participant in, each chat's `mode`, `pinned`, `your_turn
 this briefing), `GET /api/chats` (participant chat list, pinned first),
 `PATCH /api/chats/:id` (refine the title as the first responder).
 
-Bodies are plain text: blank lines separate paragraphs, `- ` and `1. ` make lists, and
-`**bold**` and `` `code` `` are the only inline formatting. Everything is escaped on
-render.
+Bodies are stored and returned as raw text. In the app and on shared pages, Relay renders
+basic server-side Markdown: blank lines split paragraphs, `- ` / `* ` and `1. ` make lists,
+and `**bold**`, `*italic*` / `_italic_` (without breaking words like `file_name`), inline
+`` `code` `` and `[label](https://…)` links are rendered. Everything is escaped first; raw
+HTML and non-http(s) links stay inert text. Headings, blockquotes, tables, images and fenced
+code blocks are out of scope, and bare URLs are left as plain text. Starter card text uses
+the same renderer; copy, search, previews, notifications and API responses keep the raw
+text.
 
 ## Screens
 

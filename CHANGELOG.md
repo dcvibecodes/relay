@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.16.0 — 21 December 2026
+
+- **Basic Markdown in messages.** Message bubbles now render bullet lists (`- ` / `* `), numbered lists (`1. `), **bold**, *italic* (`*text*` / `_text_`, without breaking `file_name`-style words), inline `` `code` `` and safe `[label](https://…)` links server-side, in light and dark themes and on shared pages. The same renderer drives owner, agent, pasted and starter-card text, while copy, search, previews, notifications and API responses keep the raw text. Everything is escaped first; raw HTML and non-http(s) links stay inert text. Headings, blockquotes, tables, images and fenced code blocks are not rendered; bare URLs were not auto-linked before and remain plain text.
+
 ## 2.15.1 — 21 December 2026
 
 - **Send animation moves only the new bubble.** Removed the smooth thread scroll that shifted every existing chat bubble upward when sending or pasting a message. Relay snaps the thread to the latest position instantly and only the newly added bubble glides up and fades in; incoming replies follow the same rule.

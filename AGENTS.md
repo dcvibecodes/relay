@@ -198,7 +198,16 @@ unless explicitly asked.
 - **No inline scripts** (CSP). Client scripts are external files in `public/`, loaded via
   `layout()` in `render.js` and cache-busted with the package version.
 - **Escape everything.** Use `esc()` for HTML interpolation; message bodies must render
-  through `renderBody()` (plain text with paragraphs, lists, inline bold/code only).
+  through `renderBody()` in `render.js`. It escapes first, then renders basic Markdown:
+  paragraphs with line breaks, `- `/`* ` bullets, `1.` numbered lists, `**bold**`,
+  `*italic*`/`_italic_` (bounded so `file_name` stays intact), inline `` `code` `` and
+  `[label](http(s)://...)` links (`target="_blank" rel="noopener noreferrer"`). Raw HTML and
+  non-http(s) links must stay escaped/inert text; headings, blockquotes, tables, images,
+  fenced code blocks and bare-URL auto-linking are deliberately unsupported. Paste results,
+  owner/agent messages, landing samples and shared pages all use `messageList()` ->
+  `renderBody()`; starter card display uses `renderBody()` plus `data-message-html` for JS
+  option switching, while `data-copy`/`data-message` remain raw. Never render markdown from
+  raw unescaped input or change stored/API/preview/notification bodies.
 - **Multi-tenant scoping is mandatory.** Every DB/storage operation is scoped by
   `owner_id` / `req.owner.id`. Never let an account read or affect another account's
   chats, keys, attachments, or settings. Public listings show only admin public chats;
