@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.15 — 22 December 2026
+
+- **New group icon redrawn to match the new supplied reference exactly.** Replaced the folder-with-badge icon with a tilted-front folder outline (raised top tab, slanted front flap, short capped right edge) and a circular plus badge at the lower-right that the bottom corner curves into. The geometry was traced from the reference at its native proportions (thin 0.9-unit strokes, circle r3.66) and uses `currentColor` for both themes.
+
 ## 3.0.14 — 22 December 2026
 
 - **New group icon redrawn to match the supplied reference.** Replaced the old folder-plus outline with a folder outline featuring the raised top tab and a solid circular plus badge overlapping the lower center. The plus is a true transparent cutout via an SVG mask, so it inherits the app background/theme automatically; everything uses `currentColor` (no hard-coded navy). Used in the sidebar header New group button at 18px.
