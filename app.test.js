@@ -4154,6 +4154,12 @@ test('shortcut sheet is built from the keybinding map in the hamburger menu and 
   assert.match(relayJs, /function openShortcuts\([\s\S]*?data-shortcuts-modal/);
 });
 
+test('Jump to latest keeps its solid surface on hover and focus', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.jump-latest:hover,\s*\.jump-latest:focus-visible,\s*\.main\.has-thread-close \.jump-latest:hover,\s*\.main\.has-thread-close \.jump-latest:focus-visible\s*\{\s*background:\s*var\(--elev\);\s*border-color:\s*var\(--text-3\);\s*\}/s);
+  assert.ok(css.indexOf('.jump-latest:hover') > css.indexOf('.pill-quiet:hover'), 'jump-latest hover rule comes after the quiet-pill rule so it wins');
+});
+
 test('touch targets are enlarged across header, row and popover icon controls', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.icon-btn\s*\{[^}]*width:\s*41px;[^}]*height:\s*41px;/s, 'desktop icon buttons grow ~20% from 34px to 41px');

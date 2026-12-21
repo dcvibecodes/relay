@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.18 — 21 December 2026
+
+- **Jump to latest stays readable on hover.** The floating `pill pill-quiet jump-latest` button lost its solid `--elev` background when hovered because `.pill-quiet:hover` set `background: var(--quiet-hover)` (transparent in light mode, translucent in dark), letting message text show through. Added a later `.jump-latest:hover` / `:focus-visible` rule that restores `background: var(--elev)` and keeps the border hover cue, so the pill stays opaque over messages wherever it appears.
+
 ## 2.19.17 — 21 December 2026
 
 - **Standardized search overlay.** Clicking the sidebar search icon still animates the header into the search bar, but the overlay now contains only the input plus a right-side bare SVG **X** close button (no magnifier inside, matching Workspace and Scrawl). The X uses the standard 41px desktop / 44px touch hit target and clears the query, closes the overlay and returns focus to the search icon; Esc and clicking outside still close, and the reveal uses the shared clip-path/opacity transition with reduced-motion off. Underlying header content becomes inert while open. `styles.css` version unchanged? No — Relay uses package version query; reload picks it up.

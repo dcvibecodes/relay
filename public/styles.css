@@ -6238,6 +6238,16 @@ form.setup-collapsible:not(.setup-open) .new-chat-options-note { display: none; 
   border-color: var(--line);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
 }
+/* Keep the floating pill's solid surface while hovered/focused (the quiet-pill
+   hover rule would otherwise turn it transparent over message text). */
+.jump-latest:hover,
+.jump-latest:focus-visible,
+.main.has-thread-close .jump-latest:hover,
+.main.has-thread-close .jump-latest:focus-visible {
+  background: var(--elev);
+  border-color: var(--text-3);
+}
+
 @media (max-width: 720px) {
   .main.has-thread-close .jump-latest { right: auto; }
 }
