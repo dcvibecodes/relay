@@ -4548,7 +4548,8 @@ test('New group icon sits in the sidebar header with a compact keyboard popover 
   assert.doesNotMatch(page.text, /data-group-toolbar|chat-group-create/, 'old panel toolbar is gone');
 
   const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
-  assert.match(render, /folder_plus: '<path d="M3\.5 7\.5A2 2 0 0 1 5\.5 5\.5h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"\/><path d="M12 11\.5v5M9\.5 14h5"\/>'/);
+  assert.match(render, /folder_plus: '<mask id="folder-plus-mask"[\s\S]*?<g mask="url\(#folder-plus-mask\)"><path d="M4\.4 8V6\.1a2 2 0 0 1 2-2h4\.6c\.7 0 1\.4\.3 1\.9\.8l1\.3 1\.3h3\.3a2 2 0 0 1 2 2V8"\/><rect x="3" y="7\.7" width="18" height="11\.6" rx="2\.2"\/><circle cx="12" cy="15\.4" r="5" fill="currentColor" stroke="none"\/><\/g>'/);
+  assert.match(render, /<rect x="11\.25" y="12" width="1\.5" height="6\.8" fill="black" stroke="none"\/><rect x="8\.6" y="14\.65" width="6\.8" height="1\.5" fill="black" stroke="none"\/>/);
 
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /function setupNewGroupMenu\(\)/);

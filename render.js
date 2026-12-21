@@ -173,7 +173,7 @@ const ICONS = {
   paperclip: '<path d="M20 11.5 12 19.5a4.5 4.5 0 0 1-6.4-6.4l8.6-8.6a3 3 0 0 1 4.2 4.2l-8.3 8.3a1.5 1.5 0 0 1-2.1-2.1l7.6-7.6"/>',
   download: '<path d="M12 4v11M7.5 11.5 12 16l4.5-4.5M5 20h14"/>',
   folder: '<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
-  folder_plus: '<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 11.5v5M9.5 14h5"/>',
+  folder_plus: '<mask id="folder-plus-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect x="0" y="0" width="24" height="24" fill="white" stroke="none"/><rect x="11.25" y="12" width="1.5" height="6.8" fill="black" stroke="none"/><rect x="8.6" y="14.65" width="6.8" height="1.5" fill="black" stroke="none"/></mask><g mask="url(#folder-plus-mask)"><path d="M4.4 8V6.1a2 2 0 0 1 2-2h4.6c.7 0 1.4.3 1.9.8l1.3 1.3h3.3a2 2 0 0 1 2 2V8"/><rect x="3" y="7.7" width="18" height="11.6" rx="2.2"/><circle cx="12" cy="15.4" r="5" fill="currentColor" stroke="none"/></g>',
   scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.12 8.12 12 12M20 4 8.12 15.88M14.8 14.8 20 20"/>',
   send: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',

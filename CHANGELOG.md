@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.14 — 22 December 2026
+
+- **New group icon redrawn to match the supplied reference.** Replaced the old folder-plus outline with a folder outline featuring the raised top tab and a solid circular plus badge overlapping the lower center. The plus is a true transparent cutout via an SVG mask, so it inherits the app background/theme automatically; everything uses `currentColor` (no hard-coded navy). Used in the sidebar header New group button at 18px.
+
 ## 3.0.13 — 22 December 2026
 
 - **Hand icon now uses Relay’s app colors instead of brown skin tone.** Converted `public/hand.png` into a transparent alpha mask preserving the exact supplied hand shape/outline/palm detail; the End-chat icon is now a `<span class="thread-close-icon">` filled with `currentColor` via CSS `mask`/`-webkit-mask`. Idle state uses `color: var(--text-2)` at 50% opacity; hover/focus/focus-visible uses `color: var(--send)` at full opacity, matching Relay’s previous icon colors and both light/dark themes. Layout (28×36px icon in 54/56px button), aria-label/title, positioning and click behavior unchanged. Service worker pre-caches unversioned `/hand.png` to match CSS mask requests.
