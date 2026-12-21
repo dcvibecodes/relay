@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS chats (
   title_owner_set INTEGER NOT NULL DEFAULT 0,
   group_id            INTEGER REFERENCES chat_groups(id) ON DELETE SET NULL,
   owner_last_read_message_id INTEGER NOT NULL DEFAULT 0,
+  owner_prev_read_message_id INTEGER NOT NULL DEFAULT 0,
   created_at          TEXT NOT NULL,
   updated_at          TEXT NOT NULL,
   closed_at           TEXT
@@ -316,6 +317,10 @@ function migrateColumns(db) {
     db.exec(
       'UPDATE chats SET owner_last_read_message_id = COALESCE((SELECT MAX(id) FROM messages WHERE messages.chat_id = chats.id), 0)',
     );
+  }
+  if (!chatColumns.has('owner_prev_read_message_id')) {
+    db.exec('ALTER TABLE chats ADD COLUMN owner_prev_read_message_id INTEGER NOT NULL DEFAULT 0');
+    db.exec('UPDATE chats SET owner_prev_read_message_id = owner_last_read_message_id');
   }
 
   // One-time: existing chats had no participant list, so every active key of the

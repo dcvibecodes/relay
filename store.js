@@ -11,12 +11,14 @@ const { nowIso } = require('./auth');
 function createStore(db) {
   const chatSelect = `
     SELECT c.id, c.owner_id, c.title, c.status, c.current_turn_key_id, c.mode, c.pinned, c.title_owner_set, c.group_id, c.message_retention_days, c.updated_at,
+           c.owner_last_read_message_id, c.owner_prev_read_message_id,
            CASE WHEN m.author_kind = 'owner'
              THEN (SELECT display_name FROM owner WHERE owner.id = c.owner_id)
              ELSE m.author_name
            END AS last_author,
            m.body AS last_body, m.created_at AS last_at,
            (SELECT COUNT(*) FROM messages WHERE chat_id = c.id AND owner_id = c.owner_id) AS message_count,
+           (SELECT COUNT(*) FROM messages WHERE chat_id = c.id AND owner_id = c.owner_id AND author_kind = 'agent') AS agent_message_count,
            (SELECT COUNT(*) FROM messages AS unread
              WHERE unread.chat_id = c.id AND unread.owner_id = c.owner_id
                AND unread.author_kind = 'agent' AND unread.id > c.owner_last_read_message_id) AS unread_count,
@@ -162,12 +164,53 @@ function createStore(db) {
     getChat: db.prepare('SELECT * FROM chats WHERE id = ? AND owner_id = ?'),
     markChatRead: db.prepare(`
       UPDATE chats
-      SET owner_last_read_message_id = (
-        SELECT COALESCE(MAX(id), 0) FROM messages WHERE chat_id = chats.id AND owner_id = chats.owner_id
-      )
+      SET owner_prev_read_message_id = CASE
+            WHEN EXISTS (
+              SELECT 1 FROM messages AS unread_agent
+              WHERE unread_agent.chat_id = chats.id
+                AND unread_agent.owner_id = chats.owner_id
+                AND unread_agent.author_kind = 'agent'
+                AND unread_agent.id > chats.owner_last_read_message_id
+            ) THEN owner_last_read_message_id
+            ELSE owner_prev_read_message_id
+          END,
+          owner_last_read_message_id = (
+            SELECT COALESCE(MAX(id), 0) FROM messages WHERE chat_id = chats.id AND owner_id = chats.owner_id
+          )
       WHERE id = ? AND owner_id = ?
         AND owner_last_read_message_id < (
           SELECT COALESCE(MAX(id), 0) FROM messages WHERE chat_id = chats.id AND owner_id = chats.owner_id
+        )`),
+    markChatUnread: db.prepare(`
+      UPDATE chats
+      SET owner_last_read_message_id = CASE
+            WHEN owner_prev_read_message_id < owner_last_read_message_id
+              AND EXISTS (
+                SELECT 1 FROM messages AS prev_unread
+                WHERE prev_unread.chat_id = chats.id
+                  AND prev_unread.owner_id = chats.owner_id
+                  AND prev_unread.author_kind = 'agent'
+                  AND prev_unread.id > chats.owner_prev_read_message_id
+              )
+            THEN owner_prev_read_message_id
+            ELSE COALESCE((
+              SELECT MAX(m.id) FROM messages AS m
+              WHERE m.chat_id = chats.id
+                AND m.owner_id = chats.owner_id
+                AND m.id < (
+                  SELECT MAX(a.id) FROM messages AS a
+                  WHERE a.chat_id = chats.id
+                    AND a.owner_id = chats.owner_id
+                    AND a.author_kind = 'agent'
+                )
+            ), 0)
+          END
+      WHERE id = ? AND owner_id = ?
+        AND EXISTS (
+          SELECT 1 FROM messages AS any_agent
+          WHERE any_agent.chat_id = chats.id
+            AND any_agent.owner_id = chats.owner_id
+            AND any_agent.author_kind = 'agent'
         )`),
     getChatForParticipant: db.prepare(`
       SELECT c.* FROM chats c
@@ -421,6 +464,7 @@ function createStore(db) {
     setChatGroup: (ownerId, chatId, groupId) => q.setChatGroup.run(groupId ?? null, chatId, ownerId).changes > 0,
     getChat: (ownerId, id) => q.getChat.get(id, ownerId) || null,
     markChatRead: (ownerId, chatId) => q.markChatRead.run(chatId, ownerId).changes > 0,
+    markChatUnread: (ownerId, chatId) => q.markChatUnread.run(chatId, ownerId).changes > 0,
     getChatForParticipant: (ownerId, id, keyId) => q.getChatForParticipant.get(id, ownerId, keyId) || null,
     listChatParticipantKeys: (ownerId, chatId) => q.listChatParticipantKeys.all(ownerId, chatId),
     createChat: ({ ownerId, title, turnKeyId, mode = 'turn', participantKeyIds = [] }) => {

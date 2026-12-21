@@ -248,7 +248,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
                     <input type="hidden" name="csrf" value="${esc(csrf)}">
                     <input type="hidden" name="return_to" value="${esc(returnTo)}">
                     <input type="hidden" name="group_id" value="">
-                    <button class="menu-item${!chat.group_id ? ' is-current' : ''}" type="submit">${icon('folder')}<span>No group</span></button>
+                    <button class="menu-item${!chat.group_id ? ' is-current' : ''}" type="submit" data-busy-label="Moving…">${icon('folder')}<span>No group</span></button>
                   </form>
                   ${groups
                     .map(
@@ -256,7 +256,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
                         <input type="hidden" name="csrf" value="${esc(csrf)}">
                         <input type="hidden" name="return_to" value="${esc(returnTo)}">
                         <input type="hidden" name="group_id" value="${group.id}">
-                        <button class="menu-item${chat.group_id === group.id ? ' is-current' : ''}" type="submit">${icon('folder')}<span>${esc(group.name)}</span></button>
+                        <button class="menu-item${chat.group_id === group.id ? ' is-current' : ''}" type="submit" data-busy-label="Moving…">${icon('folder')}<span>${esc(group.name)}</span></button>
                       </form>`,
                     )
                     .join('')}
@@ -268,6 +268,12 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
                 <input type="hidden" name="return_to" value="${esc(returnTo)}">
                 <button class="menu-item" type="submit" data-busy-label="${chat.pinned ? 'Unpinning…' : 'Pinning…'}">${icon('pin')}<span>${chat.pinned ? 'Unpin' : 'Pin'}</span></button>
               </form>
+              ${Number(chat.agent_message_count) > 0 ? `<form method="post" action="/chats/${chat.id}/unread">
+                <input type="hidden" name="csrf" value="${esc(csrf)}">
+                <input type="hidden" name="unread" value="${unread > 0 ? '0' : '1'}">
+                <input type="hidden" name="return_to" value="${esc(returnTo)}">
+                <button class="menu-item" type="submit" data-busy-label="Marking…">${icon(unread > 0 ? 'check' : 'chat')}<span>${unread > 0 ? 'Mark as read' : 'Mark as unread'}</span></button>
+              </form>` : ''}
               <a class="menu-item" href="/chats/${chat.id}/settings">${icon('settings')}<span>Chat settings</span></a>
               <button type="button" class="menu-item" data-shorten-chat="${chat.id}" data-chat-title="${esc(chat.title)}">${icon('scissors')}<span>Shorten chat</span></button>
               <form method="post" action="/chats/${chat.id}/delete" data-delete-form data-shared="${chat.share_token ? 'true' : 'false'}">
@@ -520,12 +526,16 @@ function attachmentChips(message, chatId, links) {
   return `<div class="msg-attachments">${items}</div>`;
 }
 
-function messageList({ messages, ownerName = '', afterFirst = '', chatId = null, csrf = '', allowOwnerDelete = false, attachmentLinks = false, collapsible = false }) {
+function messageList({ messages, ownerName = '', afterFirst = '', chatId = null, csrf = '', allowOwnerDelete = false, attachmentLinks = false, collapsible = false, unreadAfterId = null }) {
   if (messages.length === 0) return '';
   return messages
     .map((message, index) => {
       const mine = message.author_kind === 'owner';
       const deleted = Boolean(message.deleted_at);
+      const unreadAgent =
+        unreadAfterId !== null &&
+        message.author_kind === 'agent' &&
+        Number(message.id) > Number(unreadAfterId || 0);
       // The person's own label is the display name on the account; agents keep theirs.
       const name = mine && ownerName ? ownerName : message.author_name;
       const deleteForm =
@@ -536,7 +546,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
               <button class="msg-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
             </form>`
           : '';
-      const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ' data-collapsible' : ''} data-message-id="${esc(String(message.id ?? index))}">
+      const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ' data-collapsible' : ''}${unreadAgent ? ' data-unread-message' : ''} data-message-id="${esc(String(message.id ?? index))}">
         <header class="msg-head">
           <span class="msg-author">${esc(name)}</span>
           <span class="msg-dot">·</span>
@@ -645,7 +655,7 @@ function shareMessage(chat, url, note = DEFAULT_SHARE_MESSAGE) {
   return `${chat.title}\n\n${line}\n${url}`;
 }
 
-function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', shareToken = '', shareNote = '', storage = null }) {
+function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null }) {
   const closed = chat.status !== 'open';
   const base = String(baseUrl || '').replace(/\/+$/, '');
   const shareHref = closed && shareToken ? `${base}/shared/${shareToken}` : '';
@@ -768,7 +778,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   return `<main class="main${closeForm ? ' has-thread-close' : ''}" data-chat-id="${esc(String(chat.id))}">
     ${threadHead({ title: chat.title, count: messages.length, chat, csrf, storage })}
     <div class="thread-shell">
-      <div class="thread">${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true, collapsible: true })}${pendingAttachmentArea()}</div>
+      <div class="thread">${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true, collapsible: true, unreadAfterId })}${pendingAttachmentArea()}</div>
       ${closeForm}
       <button type="button" class="pill pill-quiet jump-latest" data-jump-latest hidden>${icon('chevron')}<span>Jump to latest</span></button>
     </div>

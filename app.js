@@ -364,6 +364,7 @@ function createApp(options = {}) {
       messages: messagesWithAttachments(req.owner.id, chat.id),
       keys,
       turn: chatTurn(chat, keys),
+      unreadAfterId: chat.owner_last_read_message_id ?? 0,
       ownerName: req.owner.display_name,
       baseUrl,
       starterOptions: starterOptionsFor(req.owner, baseUrl, chat.mode, chat.id),
@@ -1877,6 +1878,21 @@ function createApp(options = {}) {
     store.renameChatByOwner(req.owner.id, chatId, title);
     publish('chat', chatId, originOf(req), req.owner.id);
     res.redirect(safeReturnPath(req.body.return_to, `/chats/${chatId}`));
+  });
+
+  app.post('/chats/:id/unread', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const chat = store.getChat(req.owner.id, chatId);
+    if (!chat) return res.redirect('/start');
+    const markUnread = String((req.body && req.body.unread) || '') === '1';
+    let changed = false;
+    if (markUnread) changed = store.markChatUnread(req.owner.id, chatId);
+    else changed = store.markChatRead(req.owner.id, chatId);
+    if (changed) publish('chat', chatId, originOf(req), req.owner.id);
+    const target = safeReturnPath(req.body && req.body.return_to, '/start');
+    const targetPath = target.split(/[?#]/)[0];
+    if (markUnread && targetPath === `/chats/${chatId}`) return res.redirect('/start');
+    res.redirect(target);
   });
 
   app.post('/chats/:id/delete', requireOwner, checkCsrf, (req, res) => {

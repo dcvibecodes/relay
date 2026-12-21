@@ -2,6 +2,13 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.15.0 — 21 December 2026
+
+- **Warm paper-wash highlight instead of a black border.** Document jumps and unread replies now share a soft amber/ochre background wash that holds briefly and fades back to the bubble's normal colour over about three seconds; the hard outline is gone. Light and dark themes each have a tuned wash, and reduced motion shows it statically.
+- **Unread replies highlight when you open a chat.** Opening a chat with an unread badge marks the new agent replies and fades the warm wash after a few seconds; the highlight survives the background refresh while it is fading. Chat row menus gain **Mark as unread** / **Mark as read**. Mark as unread restores the previous unread batch (or falls back to the newest agent reply for older/read-only history), brings the badge back, and highlights the same messages next time. Marking the currently open chat unread returns to the chat list so it stays unread.
+- **Fluid message and deletion motion.** Sent, pasted and newly arrived messages glide up and fade into the thread while the chat eases smoothly to the latest message. Deleting chats, documents, groups or message bubbles slides the following items up into place with a short FLIP animation; message deletion keeps your scroll position instead of jumping to the bottom. Reduced-motion users keep instant updates.
+- **Move to group feedback.** Choosing **No group** or a group under **Move to group** now shows `Moving…` on the clicked option and disables it while the move is saving, matching Pin, Hand over and other busy actions.
+
 ## 2.14.1 — 20 December 2026
 
 - **Plain names in File as.** The Paste reply panel's File as picker no longer repeats presence dots in its collapsed summary or options; it shows just agent names. Hand over to keeps its coloured availability dots and tooltips.

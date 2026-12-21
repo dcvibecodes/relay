@@ -3174,7 +3174,9 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   assert.match(css, /\.doc-download\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*36px;[^}]*transform:\s*translateY\(-50%\);/s);
   assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.doc-row-shell \.doc-row\s*\{\s*padding-right:\s*78px;[\s\S]*?\.doc-download\s*\{[^}]*right:\s*42px;/s);
   assert.match(css, /\.msg-attachment\.is-deleted\s*\{[^}]*border-style:\s*dashed;[^}]*opacity:\s*0\.72;/s);
-  assert.match(css, /\.msg\.is-doc-target\s*\{\s*outline:\s*2px solid var\(--text\);\s*outline-offset:\s*2px;\s*\}/s);
+  assert.doesNotMatch(css, /\.msg\.is-doc-target\s*\{[^}]*outline/s, 'document target highlight has no hard outline');
+  assert.match(css, /\.msg\.is-doc-target::before,\s*\.msg\.is-unread-highlight::before\s*\{\s*animation:\s*msg-highlight-fade 3\.2s ease-out var\(--highlight-delay, 0ms\) both;\s*\}/s);
+  assert.match(css, /@keyframes msg-highlight-fade\s*\{/);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /var CHAT_TAB_ORDER = \['private', 'public', 'docs'\];/);
   assert.match(js, /function activateChatTab\(name, options\)/);
@@ -3182,8 +3184,7 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   assert.match(js, /function scrollToTargetMessage\(url\)/);
   assert.match(js, /\^#message-\(\\d\+\)\$/);
   assert.match(js, /thread\.scrollTop = Math\.max\(0, top\);/);
-  assert.match(js, /message\.classList\.add\('is-doc-target'\)/);
-  assert.match(js, /message\._relayTargetTimer = window\.setTimeout\(function \(\) \{\s*message\.classList\.remove\('is-doc-target'\);/);
+  assert.match(js, /flashMessage\(message, 'is-doc-target', HIGHLIGHT_MS\);/);
 });
 
 test('sidebar tabs swipe left/right like Workspace with wrap and slide animation, and delete controls are red', () => {
@@ -6683,6 +6684,123 @@ test('chat list shows an unread badge counting new agent replies until the chat 
   assert.match(list.text, /<span class="chat-unread" title="1 new message" aria-label="1 new message">1<\/span>/);
 });
 
+test('opening a chat marks unread agent replies for highlight and Mark as unread restores the previous batch', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Unread restore room', who_starts: String(muse.id) },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  await browser.request(`/chats/${chatId}`);
+  const ownerMessage = db.prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id ASC LIMIT 1').get(chatId);
+  assert.equal(db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id, ownerMessage.id);
+
+  let list = await browser.request('/start');
+  assert.doesNotMatch(list.text, /action="\/chats\/\d+\/unread"/, 'no unread toggle for a chat with no agent messages');
+
+  const post = (key, body, extra = {}) =>
+    fetch(`${base}/api/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...extra, body }),
+    });
+  const first = await post(muse, 'First unread agent reply.', { title: 'Unread restore room' });
+  assert.equal(first.status, 201);
+  const firstAgentId = (await first.json()).message.id;
+  const second = await post(instinct, 'Second unread agent reply.');
+  assert.equal(second.status, 201);
+  const secondAgentId = (await second.json()).message.id;
+  await post(muse, 'Third agent reply in the unread batch.');
+  const thirdAgentId = db.prepare('SELECT MAX(id) AS id FROM messages WHERE chat_id = ?').get(chatId).id;
+
+  list = await browser.request('/start');
+  assert.match(list.text, /action="\/chats\/\d+\/unread"[\s\S]*?name="unread" value="0"[\s\S]*?data-busy-label="Marking…"[\s\S]*?<span>Mark as read<\/span>/);
+  assert.match(list.text, /<span class="chat-unread"[^>]*>3<\/span>/);
+
+  let opened = await browser.request(`/chats/${chatId}`);
+  let marked = [...opened.text.matchAll(/<article class="msg[^"]*"[^>]*data-unread-message[^>]*data-message-id="(\d+)"/g)].map((m) => Number(m[1]));
+  assert.deepEqual(marked, [firstAgentId, secondAgentId, thirdAgentId], 'new agent replies are tagged for the unread highlight');
+  assert.equal(db.prepare('SELECT owner_prev_read_message_id FROM chats WHERE id = ?').get(chatId).owner_prev_read_message_id, ownerMessage.id, 'opening saved the previous read boundary');
+  assert.equal(db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id, thirdAgentId);
+
+  list = await browser.request('/start');
+  assert.doesNotMatch(list.text, /class="chat-row-shell[^"]*has-unread"/);
+  assert.match(list.text, /action="\/chats\/\d+\/unread"[\s\S]*?name="unread" value="1"[\s\S]*?<span>Mark as unread<\/span>/);
+
+  const markUnread = await browser.request(`/chats/${chatId}/unread`, {
+    method: 'POST',
+    form: { csrf, unread: '1', return_to: '/start' },
+  });
+  assert.equal(markUnread.status, 302);
+  assert.equal(markUnread.location, '/start');
+  assert.equal(db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id, ownerMessage.id, 'Mark as unread restores the previous batch');
+  list = await browser.request('/start');
+  assert.match(list.text, /<span class="chat-unread"[^>]*>3<\/span>/);
+  opened = await browser.request(`/chats/${chatId}`);
+  marked = [...opened.text.matchAll(/<article class="msg[^"]*"[^>]*data-unread-message[^>]*data-message-id="(\d+)"/g)].map((m) => Number(m[1]));
+  assert.deepEqual(marked, [firstAgentId, secondAgentId, thirdAgentId], 'the restored batch highlights the same replies again');
+
+  const markRead = await browser.request(`/chats/${chatId}/unread`, {
+    method: 'POST',
+    form: { csrf, unread: '0', return_to: '/start' },
+  });
+  assert.equal(markRead.location, '/start');
+  assert.equal(db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id, thirdAgentId);
+  list = await browser.request('/start');
+  assert.doesNotMatch(list.text, /class="chat-row-shell[^"]*has-unread"/);
+
+  const activeUnread = await browser.request(`/chats/${chatId}/unread`, {
+    method: 'POST',
+    form: { csrf, unread: '1', return_to: `/chats/${chatId}` },
+  });
+  assert.equal(activeUnread.location, '/start', 'marking the open chat unread returns to the list');
+  assert.equal(db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id, ownerMessage.id);
+
+  // Legacy migration safety / fallback: when there is no valid previous boundary, mark only the newest agent reply unread.
+  await browser.request(`/chats/${chatId}`);
+  const readRow = db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId);
+  db.prepare('UPDATE chats SET owner_prev_read_message_id = owner_last_read_message_id WHERE id = ?').run(chatId);
+  assert.equal(readRow.owner_last_read_message_id, thirdAgentId);
+  const fallback = await browser.request(`/chats/${chatId}/unread`, {
+    method: 'POST',
+    form: { csrf, unread: '1', return_to: '/start' },
+  });
+  assert.equal(fallback.location, '/start');
+  assert.equal(db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id, secondAgentId, 'fallback boundary is the message just before the newest agent reply');
+  list = await browser.request('/start');
+  assert.match(list.text, /<span class="chat-unread"[^>]*>1<\/span>/);
+  opened = await browser.request(`/chats/${chatId}`);
+  marked = [...opened.text.matchAll(/<article class="msg[^"]*"[^>]*data-unread-message[^>]*data-message-id="(\d+)"/g)].map((m) => Number(m[1]));
+  assert.deepEqual(marked, [thirdAgentId], 'the fallback highlights only the newest agent reply');
+});
+
+test('warm message highlight, send glide, smooth scroll and delete FLIP hooks are wired', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(css, /--highlight-wash:\s*rgba\(207,\s*146,\s*58,\s*0\.26\);/);
+  assert.match(css, /\.msg\.is-doc-target::before,\s*\.msg\.is-unread-highlight::before\s*\{\s*animation:\s*msg-highlight-fade 3\.2s ease-out var\(--highlight-delay, 0ms\) both;\s*\}/s);
+  assert.match(css, /@keyframes msg-highlight-fade\s*\{\s*0% \{ opacity: 0; \}\s*8% \{ opacity: 1; \}\s*42% \{ opacity: 1; \}\s*100% \{ opacity: 0; \}\s*\}/s);
+  assert.doesNotMatch(css, /\.msg\.is-doc-target\s*\{[^}]*outline/s);
+  assert.match(css, /\.msg\.is-entering\s*\{\s*opacity:\s*0;\s*\}/s);
+  assert.match(css, /\.flip-moving\s*\{\s*will-change:\s*transform;\s*\}/s);
+  assert.match(js, /function flashMessage\(message, className, duration, startedAt\)/);
+  assert.match(js, /function syncUnreadHighlights\(\)/);
+  assert.match(js, /function animateEnteringMessage\(message\)/);
+  assert.match(js, /function captureLayoutSnapshot\(\)/);
+  assert.match(js, /function animateLayoutSnapshot\(snapshot\)/);
+  assert.match(js, /scrollTo\(\{ top: newThread\.scrollHeight, behavior: 'smooth' \}\)/);
+  assert.match(js, /if \(isMessageDelete\) swapOpts\.preserveScroll = true;/);
+  assert.match(js, /if \(layoutBefore\) swapOpts\.layoutBefore = layoutBefore;/);
+  assert.match(js, /if \(opts\.layoutBefore\) animateLayoutSnapshot\(opts\.layoutBefore\);/);
+  assert.match(views, /data-busy-label="Moving…"/);
+  assert.match(views, /data-unread-message/);
+  assert.match(views, /action="\/chats\/\$\{chat\.id\}\/unread"/);
+});
+
 test('unread badge sits before a vertically centred three-dot control on the whole chat row', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.chat-row-more\s*\{[^}]*top:\s*50%;[^}]*transform:\s*translateY\(-50%\);[^}]*\}/s, 'three-dot menu is centred against the whole two-line row');
@@ -6710,7 +6828,7 @@ test('long messages collapse with See more / See less inside chats, while shared
   assert.equal(reply.status, 201);
 
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /<article class="msg" data-collapsible data-message-id="\d+">/);
+  assert.match(thread.text, /<article class="msg" data-collapsible(?: data-unread-message)? data-message-id="\d+">/);
   assert.match(thread.text, /<button type="button" class="msg-toggle" data-msg-toggle aria-expanded="false" hidden>See more<\/button>/);
   assert.match(thread.text, /Paragraph 30: this is a long message/);
 
