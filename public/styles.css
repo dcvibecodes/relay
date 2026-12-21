@@ -5214,12 +5214,6 @@ html[data-platform="mac"] .shortcut-key-other {
   color: var(--text);
 }
 
-.new-chat-group-actions {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 10px;
-}
-
 @media (max-width: 720px) {
   .new-chat-group-card {
     padding: 16px;
@@ -6873,10 +6867,6 @@ body.chat-selection-mode .chat-list {
 
 .shorten-form .pill {
   align-self: flex-start;
-}
-
-.shorten-card .modal-actions {
-  margin-top: 14px;
 }
 
 @media (max-width: 720px) {

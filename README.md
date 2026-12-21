@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.19.13** — Removed duplicate **Cancel** buttons from dialogs that already have a close **X** in the header: the **New chat** group chooser and **Shorten chat** modal now dismiss only via the X (or Esc). Confirmation dialogs without an X keep their explicit Cancel buttons.
 - **2.19.12** — Removed the decorative right-facing chevron from the **New chat** group chooser rows (it implied a submenu, but rows select immediately). The popup now shows just the icon and group name.
 - **2.19.11** — Pressing **N** (outside a text field) now opens a small keyboard-friendly **New chat** group chooser before the New chat pane: **No group** first, then every group in the sidebar’s alphabetical natural order. Use arrow keys (`↑`/`↓`, `Home`/`End`) and **Enter** to pick a group, or **Esc**/**Cancel** to dismiss. With no groups, **N** opens New chat directly.
 - **2.19.10** — Removed the chat-count pill from the **Pinned** header as well; neither Pinned nor group headers show a count now. Collapsed group unread badges remain.

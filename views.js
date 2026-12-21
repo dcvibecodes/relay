@@ -2185,9 +2185,6 @@ function shortenModal({ csrf = '', returnTo = '', globalDays = null } = {}) {
         <button class="pill pill-quiet" type="submit" data-busy-label="Saving…">Save</button>
         <p class="pane-note shorten-save-status" data-shorten-save-status role="status" hidden></p>
       </form>
-      <div class="modal-actions">
-        <button type="button" class="pill pill-quiet" data-shorten-cancel>Cancel</button>
-      </div>
     </div>
   </div>`;
 }
@@ -2217,9 +2214,6 @@ function newChatGroupModal(groups = []) {
           <button type="button" class="icon-btn" data-group-picker-close aria-label="Close" title="Close">${icon('close')}</button>
         </div>
         <div class="new-chat-group-options" role="menu" aria-label="Choose a group">${options}</div>
-        <div class="new-chat-group-actions">
-          <button type="button" class="pill pill-quiet" data-group-picker-cancel>Cancel</button>
-        </div>
       </div>
     </div>`;
 }

@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.13 — 21 December 2026
+
+- **Removed redundant Cancel buttons where a close X already exists.** Audited every dialog with a cross icon: the **New chat** group chooser and **Shorten chat** modal both had a header close X plus a bottom Cancel button doing the same thing, so their Cancel buttons (and unused `.new-chat-group-actions` / shorten `.modal-actions` styling and handlers) were removed. Destructive confirms without a header X (End chat, Delete shared chat, retention clearing, unpin) keep their explicit Cancel/Keep pinned buttons; inline forms and panels without an X keep Cancel; the invite dialog has only its Close button.
+
 ## 2.19.12 — 21 December 2026
 
 - **Removed the misleading chevron from the New chat group chooser.** Rows are now just the icon and name; selecting a row opens New chat for that group immediately, so the right-facing chevron wrongly implied a submenu. `.new-chat-group-go` markup and CSS were removed.

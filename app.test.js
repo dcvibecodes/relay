@@ -4179,7 +4179,7 @@ test('pressing N opens a keyboard-friendly group chooser before New chat', async
   assert.match(page.text, /<h2 id="new-chat-group-title">New chat<\/h2>/);
   assert.match(page.text, /Choose a group for this chat\./);
   assert.match(page.text, /data-group-picker-close/);
-  assert.match(page.text, /data-group-picker-cancel>Cancel<\/button>/);
+  assert.doesNotMatch(page.text, /data-group-picker-cancel|new-chat-group-actions/, 'close X is the only dismiss control');
 
   const modalStart = page.text.indexOf('data-group-picker-modal');
   const modalEnd = page.text.indexOf('data-shorten-modal', modalStart);
@@ -8462,6 +8462,10 @@ test('Shorten chat deletes older messages and attachments in one sweep from the 
   assert.match(start.text, /“Use Settings default” follows the global setting if it changes\. “Off” overrides it and keeps this chat exempt even when the global setting is turned on\./);
   assert.match(start.text, /data-shorten-save-status role="status" hidden/);
   assert.match(start.text, /data-shorten-auto-form[\s\S]*?data-busy-label="Saving…">Save<\/button>/);
+  const shortenStart = start.text.indexOf('data-shorten-modal');
+  const shortenModal = start.text.slice(shortenStart, start.text.indexOf('role="dialog"', start.text.indexOf('shorten-card', shortenStart)) + 2000);
+  assert.match(shortenModal, /data-shorten-close aria-label="Close" title="Close"/);
+  assert.doesNotMatch(shortenModal, /data-shorten-cancel|>Cancel<\/button>/, 'shorten modal uses the header close X only');
   assert.doesNotMatch(start.text, /Save automatic setting/);
 
   const swept = await browser.request(`/chats/${chatId}/shorten`, {

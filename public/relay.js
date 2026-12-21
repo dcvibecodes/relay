@@ -1609,8 +1609,6 @@
       modal._relayShortenBound = true;
       var closeBtn = modal.querySelector('[data-shorten-close]');
       if (closeBtn) closeBtn.addEventListener('click', function () { closeShortenModal(modal, true); });
-      var cancel = modal.querySelector('[data-shorten-cancel]');
-      if (cancel) cancel.addEventListener('click', function () { closeShortenModal(modal, true); });
       var daysSelect = modal.querySelector('[data-shorten-days]');
       if (daysSelect) daysSelect.addEventListener('change', function () { updateShortenCount(modal); });
       var autoSelect = modal.querySelector('[data-shorten-auto-select]');
@@ -5043,8 +5041,6 @@
     modal._relayNewChatGroupsBound = true;
     var closeBtn = modal.querySelector('[data-group-picker-close]');
     if (closeBtn) closeBtn.addEventListener('click', function () { closeNewChatGroupChooser(true); });
-    var cancelBtn = modal.querySelector('[data-group-picker-cancel]');
-    if (cancelBtn) cancelBtn.addEventListener('click', function () { closeNewChatGroupChooser(true); });
     modal.addEventListener('keydown', function (event) {
       if (modal.hidden) return;
       if (event.key === 'Escape') {
