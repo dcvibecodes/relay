@@ -5484,6 +5484,18 @@ html[data-platform="mac"] .shortcut-key-other {
   right: 18px;
   bottom: 16px;
   z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--elev);
+  color: var(--text);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
 }
 
 .main.has-thread-close .jump-latest {
@@ -5491,8 +5503,8 @@ html[data-platform="mac"] .shortcut-key-other {
 }
 
 .jump-latest svg {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
 }
 
 /* ---------- scroll to top ---------- */
@@ -6290,6 +6302,16 @@ form.setup-collapsible:not(.setup-open) .new-chat-options-note { display: none; 
 
 @media (max-width: 720px) {
   .main.has-thread-close .jump-latest { right: auto; }
+
+  .jump-latest {
+    width: 44px;
+    height: 44px;
+  }
+
+  .jump-latest svg {
+    width: 20px;
+    height: 20px;
+  }
 }
 
 /* No rubber-band: page never scrolls, thread contains its overscroll (2.0.22) */

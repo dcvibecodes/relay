@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.11 — 22 December 2026
+
+- **Jump to latest is now a circular down-arrow button, ChatGPT-style.** Replaced the text pill (“Jump to latest”) with an icon-only 40px desktop / 44px mobile circular button containing a clean down arrow (`ICONS.down`, 18/20px SVG), centered above the floating composer. `aria-label="Jump to latest"` and `title="Jump to latest"` preserve accessibility/tooltips; solid `--elev` surface, border, hover/focus border cue and smooth-scroll behavior remain.
+
 ## 3.0.10 — 22 December 2026
 
 - **Cleaner End-chat hand icon.** Replaced the filled custom `ICONS.hand` path (whose thumb read as a slanted spur at small sizes) with a clean outlined raised-hand icon matching Relay’s 1.7-stroke icon style: four vertical rounded fingers and a naturally attached thumb on the left, no diagonal thumb spike. Button markup, aria-label, 54/56px sizing, idle opacity and hover/focus color are unchanged.

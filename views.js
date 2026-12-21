@@ -960,7 +960,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     <div class="thread-shell">
       <div class="thread">${pagerLinks}${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messagesHtml}${pendingAttachmentArea()}</div>
       ${closeForm}
-      <button type="button" class="pill pill-quiet jump-latest" data-jump-latest hidden>${icon('chevron')}<span>Jump to latest</span></button>
+      <button type="button" class="jump-latest" data-jump-latest hidden aria-label="Jump to latest" title="Jump to latest">${icon('down')}</button>
     </div>
     <footer class="composer${closed ? ' composer-closed' : ''}">${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${shareBar}${replyBar}${composer}${enterHint}</footer>
   </main>`;

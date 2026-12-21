@@ -4478,6 +4478,8 @@ test('Jump to latest keeps its solid surface on hover and focus', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.jump-latest:hover,\s*\.jump-latest:focus-visible,\s*\.main\.has-thread-close \.jump-latest:hover,\s*\.main\.has-thread-close \.jump-latest:focus-visible\s*\{\s*background:\s*var\(--elev\);\s*border-color:\s*var\(--text-3\);\s*\}/s);
   assert.ok(css.indexOf('.jump-latest:hover') > css.indexOf('.pill-quiet:hover'), 'jump-latest hover rule comes after the quiet-pill rule so it wins');
+  assert.match(css, /\.jump-latest\s*\{[^}]*display:\s*inline-flex;[^}]*width:\s*40px;[^}]*height:\s*40px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--elev\);/s, 'jump-latest is a circular down-arrow button on desktop');
+  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.jump-latest\s*\{\s*width:\s*44px;\s*height:\s*44px;\s*\}[\s\S]*?\.jump-latest svg\s*\{\s*width:\s*20px;\s*height:\s*20px;\s*\}/s, 'mobile down-arrow target is 44px');
 });
 
 test('touch targets are enlarged across header, row and popover icon controls', () => {
@@ -5423,7 +5425,7 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
   }
 
   const openChat = await browser.request('/chats/1');
-  assert.match(openChat.text, /<button type="button" class="pill pill-quiet jump-latest" data-jump-latest hidden><svg[^>]*>[\s\S]*?<span>Jump to latest<\/span><\/button>/);
+  assert.match(openChat.text, /<button type="button" class="jump-latest" data-jump-latest hidden aria-label="Jump to latest" title="Jump to latest"><svg[^>]*>[\s\S]*?<path d="M12 5v14M6 13l6 6 6-6"\/><\/svg><\/button>/);
   assert.match(openChat.text, /<path d="m6 9 6 6 6-6"\/>/);
 
   const toTopJs = fs.readFileSync(path.join(__dirname, 'public', 'to-top.js'), 'utf8');
