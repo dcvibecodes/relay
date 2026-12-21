@@ -22,16 +22,41 @@
     /* private mode: defaults */
   }
   // App skeleton: show before first paint until relay.js finishes setup.
+  // If relay.js is still downloading, keep the skeleton: never expose an
+  // unhydrated app with dead buttons. Reveal early only when the script failed.
   if (document.documentElement.hasAttribute('data-app-skeleton')) {
     document.documentElement.classList.add('relay-loading');
     window.__relayReady = false;
+    window.__relayScriptLoaded = false;
+    window.__relayScriptFailed = false;
     var revealFallback = function () {
       if (!window.__relayReady) document.documentElement.classList.remove('relay-loading');
     };
+    window.addEventListener(
+      'error',
+      function (event) {
+        var target = event && event.target;
+        var isRelayScript =
+          (target && target.tagName === 'SCRIPT' && /\/relay\.js(?:\?|$)/.test(target.src || '')) ||
+          (event && typeof event.filename === 'string' && /\/relay\.js(?:\?|$)/.test(event.filename));
+        if (isRelayScript) {
+          window.__relayScriptFailed = true;
+          window.setTimeout(revealFallback, 0);
+        }
+      },
+      true,
+    );
     window.addEventListener('DOMContentLoaded', function () {
-      window.setTimeout(revealFallback, 2500);
+      window.setTimeout(function () {
+        if (!window.__relayReady && (window.__relayScriptFailed || !window.__relayScriptLoaded)) revealFallback();
+      }, 2500);
     });
-    window.setTimeout(revealFallback, 7000);
+    window.setTimeout(function () {
+      if (!window.__relayReady && window.__relayScriptFailed) revealFallback();
+    }, 7000);
+    window.setTimeout(function () {
+      if (!window.__relayReady && !window.__relayScriptLoaded) revealFallback();
+    }, 25000);
   }
   // In-app text size step (0 = default 14px, 5 = 19px). Applied before first paint.
   try {

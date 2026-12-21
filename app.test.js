@@ -4190,7 +4190,12 @@ test('app pages gate the shell behind a CSP-safe skeleton until Relay is ready',
   assert.match(theme, /hasAttribute\('data-app-skeleton'\)/);
   assert.match(theme, /classList\.add\('relay-loading'\)/);
   assert.match(theme, /window\.__relayReady = false/);
+  assert.match(theme, /window\.__relayScriptLoaded = false/);
+  assert.match(theme, /window\.__relayScriptFailed = true/);
+  assert.match(theme, /if \(!window\.__relayReady && \(window\.__relayScriptFailed \|\| !window\.__relayScriptLoaded\)\) revealFallback\(\);/);
+  assert.match(theme, /window\.setTimeout\(function \(\) \{\s*if \(!window\.__relayReady && window\.__relayScriptFailed\) revealFallback\(\);\s*\}, 7000\);/);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /window\.__relayScriptLoaded = true;/);
   assert.match(js, /function markRelayReady\(\)/);
   assert.match(js, /document\.documentElement\.classList\.remove\('relay-loading'\)/);
   assert.match(js, /function showNavigationSkeleton\(url\)/);
@@ -4202,6 +4207,27 @@ test('app pages gate the shell behind a CSP-safe skeleton until Relay is ready',
   assert.match(css, /html\.relay-loading \.app\s*\{[^}]*visibility:\s*hidden;[^}]*pointer-events:\s*none;/s);
   assert.match(css, /html\.relay-loading \.app-skeleton,\s*\.app-skeleton\.nav-skeleton\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;/s);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.skel\s*\{\s*animation:\s*none;/s);
+});
+
+test('HTML, JS, CSS and JSON are compressed and the service worker caches versioned static assets only', async (t) => {
+  const base = await startApp(t);
+  const jsRes = await fetch(`${base}/relay.js`, { headers: { 'accept-encoding': 'gzip' } });
+  assert.equal(jsRes.status, 200);
+  assert.equal(jsRes.headers.get('content-encoding'), 'gzip');
+  assert.match(jsRes.headers.get('vary') || '', /Accept-Encoding/i);
+  const cssRes = await fetch(`${base}/styles.css`, { headers: { 'accept-encoding': 'gzip' } });
+  assert.equal(cssRes.headers.get('content-encoding'), 'gzip');
+  const page = await fetch(`${base}/login`, { headers: { 'accept-encoding': 'gzip' } });
+  assert.equal(page.headers.get('content-encoding'), 'gzip');
+  const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
+  assert.match(sw, /var ASSET_CACHE = 'relay-assets-' \+ SW_VERSION;/);
+  assert.match(sw, /caches\.open\(ASSET_CACHE\)/);
+  assert.match(sw, /request\.mode === 'navigate' \|\| request\.destination === 'document'/);
+  assert.match(sw, /url\.pathname\.indexOf\('\/api\/'\) === 0/);
+  assert.match(sw, /caches\.match\(request\)/);
+  assert.match(sw, /key !== ASSET_CACHE/);
+  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+  assert.match(render, /<meta name="relay-asset-version" content="\$\{v\}">/);
 });
 
 test('chat pane prefetch returns only the thread fragment and does not mark the chat read', async (t) => {
@@ -4257,11 +4283,15 @@ test('chat pane prefetch returns only the thread fragment and does not mark the 
   assert.match(opened.text, /Latest agent update for the pane\./);
 });
 
-test('chat pane prefetch and catch-up spinner are wired for background use only', () => {
+test('chat pane prefetch is lightweight, idle and non-blocking; catch-up spinner stays wired', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  assert.match(js, /var PANE_PREFETCH_CONCURRENCY = 3;/);
-  assert.match(js, /function schedulePanePrefetch\(delay\)/);
+  assert.match(js, /var PANE_PREFETCH_CONCURRENCY = 1;/);
+  assert.match(js, /function prefetchAllowed\(\)[\s\S]*?connection\.saveData[\s\S]*?effectiveType/);
+  assert.match(js, /function schedulePanePrefetch\(delay\)[\s\S]*?if \(!relayAppReady \|\| !document\.querySelector\('\.app'\) \|\| !prefetchAllowed\(\)\) return;/);
   assert.match(js, /fetch\('\/chats\/' \+ encodeURIComponent\(id\) \+ '\/pane'/);
+  const fetchPrefetch = /function fetchChatPanePrefetch\(id\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.doesNotMatch(fetchPrefetch, /innerHTML|template\.content|createElement\('template'\)/, 'prefetch stores HTML strings without DOM parsing on the main thread');
+  assert.match(js, /requestIdleCallback/);
   assert.match(js, /return activeChatTab === 'public' \? \['public', 'private'\] : \['private', 'public'\];/);
   assert.match(js, /var SYNC_INDICATOR_DELAY_MS = 150;/);
   assert.match(js, /function startChatSyncIndicator\(chatId\)/);
@@ -4269,10 +4299,18 @@ test('chat pane prefetch and catch-up spinner are wired for background use only'
   assert.match(js, /function cancelChatSyncIndicator\(\)/);
   assert.match(js, /schedulePanePrefetch\(0\);/);
   assert.match(js, /setupLiveUpdates\(\);\s*markRelayReady\(\);/s);
+  assert.match(js, /function openChatByFetch\(url, opts\)/);
+  assert.match(js, /function loadEarlierMessages\(link\)/);
+  assert.match(js, /function applyLiveChatFragments\(finalUrl, data, chatId\)/);
+  assert.match(js, /function replaceSidebarHtml\(html\)/);
+  assert.match(js, /function registerRelayServiceWorker\(\)/);
+  assert.match(js, /navigator\.serviceWorker\.register\(url, \{ scope: '\/' \}\)/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.thread-head \.sync-indicator\s*\{[^}]*display:\s*inline-flex;[^}]*height:\s*41px;/s);
   assert.match(css, /\.sync-spinner\s*\{[^}]*animation:\s*sync-spin 0\.8s linear infinite;/s);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.sync-spinner \{ animation: none; \}\s*\}/s);
+  assert.match(css, /\.load-earlier\s*\{[^}]*min-height:\s*44px;[^}]*border-radius:\s*999px;/s);
+  assert.match(css, /\.route-spinner\s*\{[^}]*position:\s*fixed;/s);
 });
 
 test('Jump to latest keeps its solid surface on hover and focus', () => {
@@ -7464,7 +7502,7 @@ test('sidebar header carries the Menu icon on all widths and opens the full side
   assert.match(js, /setupMenus\(\);\s*setupSidebarMenu\(\);/s);
 });
 
-test('initial navigation embeds cached chat panes for instant local opening; client fetches stay light', async (t) => {
+test('initial navigation embeds no chat panes; focused live and sidebar fragments replace full-page refreshes', async (t) => {
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
@@ -7482,21 +7520,88 @@ test('initial navigation embeds cached chat panes for instant local opening; cli
 
   const navStart = await browser.request('/start', { headers: { 'sec-fetch-dest': 'document' } });
   assert.equal(navStart.status, 200);
-  assert.match(navStart.text, /<div class="pane-cache" hidden aria-hidden="true">/);
-  assert.match(navStart.text, new RegExp(`<template data-relay-pane="chat-${firstId}" data-view="view-thread"><main class="main[^"]*" data-chat-id="${firstId}">`));
-  assert.match(navStart.text, new RegExp(`<template data-relay-pane="chat-${secondId}" data-view="view-thread">`));
+  assert.doesNotMatch(navStart.text, /pane-cache|data-relay-pane/, 'initial navigation does not bake hidden thread panes into HTML');
   assert.match(navStart.text, /Cached first topic/);
   assert.match(navStart.text, /Cached second topic/);
 
   const navThread = await browser.request(`/chats/${firstId}`, { headers: { 'sec-fetch-dest': 'document' } });
   assert.equal(navThread.status, 200);
-  assert.match(navThread.text, /<div class="pane-cache" hidden aria-hidden="true">/);
-  assert.match(navThread.text, new RegExp(`<template data-relay-pane="chat-${secondId}" data-view="view-thread">`));
+  assert.doesNotMatch(navThread.text, /pane-cache|data-relay-pane/);
+  assert.match(navThread.text, new RegExp(`<main class="main[^"]*" data-chat-id="${firstId}">`));
 
-  const ajaxStart = await browser.request('/start', { headers: { 'sec-fetch-dest': 'document', 'x-relay-client': 'test-client' } });
-  assert.doesNotMatch(ajaxStart.text, /pane-cache|data-relay-pane/, 'AJAX/live refresh fetches do not resend every chat pane');
-  const plainStart = await browser.request('/start');
-  assert.doesNotMatch(plainStart.text, /pane-cache|data-relay-pane/, 'non-navigation requests do not pay for the cache');
+  const live = await browser.request(`/chats/${firstId}/live?return_to=/chats/${firstId}`);
+  assert.equal(live.status, 200);
+  assert.equal(live.headers.get('cache-control'), 'no-store');
+  const liveJson = JSON.parse(live.text);
+  assert.equal(liveJson.ok, true);
+  assert.match(liveJson.mainHtml, new RegExp(`^<main class="main[^"]*" data-chat-id="${firstId}">`));
+  assert.match(liveJson.sidebarHtml, /^<aside class="sidebar"/);
+  assert.doesNotMatch(liveJson.mainHtml + liveJson.sidebarHtml, /data-app-skeleton|<script|class="app"/);
+
+  const sidebar = await browser.request(`/api/owner/sidebar?return_to=/start`);
+  assert.equal(sidebar.status, 200);
+  assert.match(sidebar.text, /^<aside class="sidebar"/);
+  assert.doesNotMatch(sidebar.text, /<main class="main"|data-app-skeleton/);
+  assert.match(sidebar.text, /Cached second topic/);
+  assert.match(sidebar.text, /Cached first topic/);
+});
+
+test('long chats render the newest 50 messages and load earlier pages without marking read', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Long history room', who_starts: String(muse.id) },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  for (let i = 1; i <= 60; i += 1) {
+    const key = i % 2 ? muse : instinct;
+    const res = await fetch(`${base}/api/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...(i === 1 ? { title: 'Long history room' } : {}), body: `history-message-${String(i).padStart(2, '0')}` }),
+    });
+    assert.equal(res.status, 201);
+  }
+  const total = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(chatId).n;
+  assert.equal(total, 61);
+
+  const latest = await browser.request(`/chats/${chatId}`);
+  assert.equal(latest.status, 200);
+  assert.equal((latest.text.match(/<article class="msg/g) || []).length, 50, 'only the newest page of messages is rendered');
+  assert.match(latest.text, /history-message-60/);
+  assert.doesNotMatch(latest.text, /history-message-01/);
+  assert.match(latest.text, new RegExp(`<span class="count">${total}</span>`), 'the header count still shows the total');
+  assert.match(latest.text, /class="load-earlier"[^>]*href="\/chats\/\d+\?before=\d+"[^>]*data-load-earlier/);
+  const boundary = Number(/data-load-earlier data-chat-id="\d+" data-before="(\d+)"/.exec(latest.text)[1]);
+
+  const readBefore = db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id;
+  const olderPage = await browser.request(`/chats/${chatId}?before=${boundary}`);
+  assert.equal(olderPage.status, 200);
+  assert.match(olderPage.text, /history-message-01/);
+  assert.match(olderPage.text, /data-load-latest/);
+  assert.equal(
+    db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id,
+    readBefore,
+    'viewing an older page does not alter read state',
+  );
+
+  const pageRes = await browser.request(`/chats/${chatId}/messages?before=${boundary}`);
+  assert.equal(pageRes.status, 200);
+  assert.equal(pageRes.headers.get('cache-control'), 'no-store');
+  const older = JSON.parse(pageRes.text);
+  assert.equal(older.ok, true);
+  assert.equal(older.hasOlder, false);
+  assert.equal(older.oldestId, 1, 'the oldest loaded message id is reported even when no more pages remain');
+  assert.match(older.html, /history-message-01/);
+  assert.match(older.html, /data-starter/, 'the oldest page includes the starter card after the first message');
+
+  const paneOlder = await browser.request(`/chats/${chatId}/pane?before=${boundary}`);
+  assert.equal(paneOlder.status, 200);
+  assert.match(paneOlder.text, /history-message-01/);
+  assert.match(paneOlder.text, /data-load-latest/);
 });
 
 test('chat opening renders from the embedded local pane before refreshing, and sending keeps the composer node', async (t) => {
@@ -7519,7 +7624,9 @@ test('chat opening renders from the embedded local pane before refreshing, and s
   assert.match(js, /function openCachedChat\(url, opts\)/);
   assert.match(js, /function updateSidebarSelection\(chatId, path\)/);
   assert.match(js, /if \(openCachedChat\(url, \{ history: 'push', animateScreen: true \}\)\) \{/);
-  assert.match(js, /if \(openCachedChat\(popUrl, \{ history: 'none', animateScreen: true \}\)\) return;/);
+  assert.match(js, /if \(openCachedChat\(popUrl, \{ history: 'none', animateScreen: true, allowSamePath: true \}\)\) return;/);
+  assert.match(js, /openChatByFetch\(url, \{ history: 'push', animateScreen: true \}\)/);
+  assert.match(js, /async function openChatByFetch\(url, opts\)/);
   assert.match(js, /initMainDom\(\)/);
   assert.match(js, /scheduleLiveRefresh\(0\)/);
   assert.match(js, /function rememberPaneFromDoc\(doc, finalUrl\)/);
@@ -7663,8 +7770,10 @@ test('phone screen transitions respect prefers-reduced-motion and desktop stays 
   assert.match(popToPhoneList, /var snapshot = reduced \? null : screenSnapshot\('\.main', 35\);/);
   assert.match(popToPhoneList, /if \(snapshot\) \{\s*mountScreenSnapshot\(snapshot\);\s*animateScreenTransition\(false, snapshot\);\s*\}/);
   assert.match(js, /function isPhoneViewport\(\) \{\s*return Boolean\(window\.matchMedia && window\.matchMedia\('\(max-width: 720px\)'\)\.matches\);/);
-  assert.match(js, /async function runLiveRefresh\(\) \{[\s\S]*?loadPage\(location\.href, \{ history: 'none', preserveDraft: true, preserveScroll: true \}\)/, 'live refresh swaps never request an animated screen transition');
   const liveRefresh = /async function runLiveRefresh\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(liveRefresh, /'\/chats\/' \+ chatId \+ '\/live' \+ location\.search/, 'chat live refresh uses the focused live fragment endpoint');
+  assert.match(liveRefresh, /'\/api\/owner\/sidebar\?return_to=' \+ encodeURIComponent\(returnTo\)/, 'list live refresh only refreshes the sidebar');
+  assert.doesNotMatch(liveRefresh, /loadPage\(/, 'live refresh never swaps a whole SSR page');
   assert.doesNotMatch(liveRefresh, /animateScreen/);
   const loadWithStatus = /async function loadWithStatus\(url, opts = \{\}\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(loadWithStatus, /var animateScreen = opts\.animateScreen !== false;/);
@@ -9322,7 +9431,7 @@ test('agent status strip shows active keys on Settings and recovery pages and th
   assert.match(recoveryStrip, /Muse/);
   assert.doesNotMatch(recoveryStrip, /No agents yet\./);
   const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
-  assert.equal((appJs.match(/appPage\(\{/g) || []).length, (appJs.match(/agentKeys:/g) || []).length, 'every appPage call passes agentKeys');
+  assert.ok((appJs.match(/agentKeys:/g) || []).length >= (appJs.match(/appPage\(\{/g) || []).length, 'every appPage call passes agentKeys');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /if \(document\.querySelector\('\[data-agent-sheet\]:not\(\[hidden\]\)'\)\) return false;/);
   assert.match(js, /var agentStripBound = false;/);

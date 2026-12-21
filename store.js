@@ -264,6 +264,36 @@ function createStore(db) {
         ON p.id = m.reply_to_message_id AND p.chat_id = m.chat_id AND p.owner_id = m.owner_id
       WHERE m.owner_id = ? AND m.chat_id = ?
       ORDER BY m.id ASC`),
+    listMessagesLatest: db.prepare(`
+      SELECT m.id, m.owner_id, m.chat_id, m.author_kind, m.author_key_id, m.author_name, m.body, m.via,
+             m.deleted_at, m.reply_to_message_id, m.created_at,
+             p.id AS reply_id,
+             p.author_kind AS reply_author_kind,
+             p.author_name AS reply_author_name,
+             p.body AS reply_body,
+             p.deleted_at AS reply_deleted_at,
+             p.created_at AS reply_created_at
+      FROM messages m
+      LEFT JOIN messages p
+        ON p.id = m.reply_to_message_id AND p.chat_id = m.chat_id AND p.owner_id = m.owner_id
+      WHERE m.owner_id = ? AND m.chat_id = ?
+      ORDER BY m.id DESC
+      LIMIT ?`),
+    listMessagesBefore: db.prepare(`
+      SELECT m.id, m.owner_id, m.chat_id, m.author_kind, m.author_key_id, m.author_name, m.body, m.via,
+             m.deleted_at, m.reply_to_message_id, m.created_at,
+             p.id AS reply_id,
+             p.author_kind AS reply_author_kind,
+             p.author_name AS reply_author_name,
+             p.body AS reply_body,
+             p.deleted_at AS reply_deleted_at,
+             p.created_at AS reply_created_at
+      FROM messages m
+      LEFT JOIN messages p
+        ON p.id = m.reply_to_message_id AND p.chat_id = m.chat_id AND p.owner_id = m.owner_id
+      WHERE m.owner_id = ? AND m.chat_id = ? AND m.id < ?
+      ORDER BY m.id DESC
+      LIMIT ?`),
     hasAgentMessage: db.prepare(
       "SELECT 1 AS found FROM messages WHERE owner_id = ? AND chat_id = ? AND author_kind = 'agent' AND via != 'orchestrator' LIMIT 1",
     ),
@@ -541,6 +571,21 @@ function createStore(db) {
     listPublicChats: () => q.listPublicChats.all(),
 
     listMessages: (ownerId, chatId) => q.listMessages.all(ownerId, chatId),
+    listMessagesPage: (ownerId, chatId, { before = null, limit = 50 } = {}) => {
+      const cap = Math.max(1, Math.min(100, Number(limit) || 50));
+      const beforeId = before !== null && before !== undefined && Number.isFinite(Number(before)) && Number(before) > 0 ? Number(before) : null;
+      const rows = beforeId
+        ? q.listMessagesBefore.all(ownerId, chatId, beforeId, cap + 1)
+        : q.listMessagesLatest.all(ownerId, chatId, cap + 1);
+      const hasOlder = rows.length > cap;
+      const page = rows.slice(0, cap).reverse();
+      return {
+        messages: page,
+        hasOlder,
+        oldestId: page.length ? page[0].id : null,
+        newestId: page.length ? page[page.length - 1].id : null,
+      };
+    },
     hasAgentMessage: (ownerId, chatId) => Boolean(q.hasAgentMessage.get(ownerId, chatId)),
     firstAgentKeyId: (ownerId, chatId) => {
       const row = q.firstAgentMessage.get(ownerId, chatId);

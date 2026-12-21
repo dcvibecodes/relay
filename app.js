@@ -6,6 +6,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const pkg = require('./package.json');
 const express = require('express');
+const compression = require('compression');
 
 const { openDatabase } = require('./db');
 const { createStore } = require('./store');
@@ -21,7 +22,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, nextKeyIdAfterRemoval, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, chatSettingsPane, keysPane, threadPane, reactionChips, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, chatSettingsPane, keysPane, threadPane, threadMessageItems, sidebar, reactionChips, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
 const { esc } = require('./render');
 const {
   MAX_UPLOAD_BYTES,
@@ -38,7 +39,7 @@ const { REACTION_KEYS, isValidReaction } = require('./reactions');
 const SESSION_COOKIE = 'relay_session';
 const TITLE_MAX = 80;
 const STORAGE_LIMIT_BYTES = 25 * 1024 * 1024;
-const PANE_CACHE_BUDGET = 640000;
+const PAGE_MESSAGE_LIMIT = 50;
 const STORAGE_LIMIT_MESSAGE =
   'This is a free app built for testing, and the free tier stops at 25 MB. Delete some chats to free space, or message Dan Canvell on X about a paid plan. No paid plan exists yet.';
 
@@ -340,8 +341,7 @@ function createApp(options = {}) {
     return store.storageBytesForOwner(owner.id) + Math.max(0, Number(additionalBytes) || 0) <= STORAGE_LIMIT_BYTES;
   }
 
-  function messagesWithAttachments(ownerId, chatId) {
-    const messages = store.listMessages(ownerId, chatId);
+  function attachMessageMetadata(ownerId, chatId, messages) {
     const attachments = store.listAttachmentsByChat(ownerId, chatId);
     const reactions = store.listMessageReactions(ownerId, chatId);
     const attachmentsByMessage = new Map();
@@ -359,6 +359,23 @@ function createApp(options = {}) {
       attachments: attachmentsByMessage.get(message.id) || [],
       reactions: reactionsByMessage.get(message.id) || [],
     }));
+  }
+
+  function messagesWithAttachments(ownerId, chatId) {
+    return attachMessageMetadata(ownerId, chatId, store.listMessages(ownerId, chatId));
+  }
+
+  function messagePageWithAttachments(ownerId, chatId, opts = {}) {
+    const page = store.listMessagesPage(ownerId, chatId, {
+      before: opts.before,
+      limit: opts.limit || PAGE_MESSAGE_LIMIT,
+    });
+    return {
+      messages: attachMessageMetadata(ownerId, chatId, page.messages),
+      hasOlder: page.hasOlder,
+      oldestId: page.oldestId,
+      newestId: page.newestId,
+    };
   }
 
   function apiReactionsShape(rows = []) {
@@ -470,13 +487,14 @@ function createApp(options = {}) {
     return chat && chat.mode !== 'free' ? resolveTurn(chat, keys) : null;
   }
 
-  function threadPaneFor(req, chat, { notice = '', clientToken = null } = {}) {
+  function threadPaneFor(req, chat, { notice = '', clientToken = null, before = null, limit = PAGE_MESSAGE_LIMIT, showLatestLink = false } = {}) {
     const keys = store.listChatParticipantKeys(req.owner.id, chat.id);
     const share = store.getShare(req.owner.id, chat.id);
     const baseUrl = baseUrlOf(req);
+    const page = messagePageWithAttachments(req.owner.id, chat.id, { before, limit });
     return threadPane({
       chat,
-      messages: messagesWithAttachments(req.owner.id, chat.id),
+      messages: page.messages,
       keys,
       turn: chatTurn(chat, keys),
       unreadAfterId: chat.owner_last_read_message_id ?? 0,
@@ -489,25 +507,40 @@ function createApp(options = {}) {
       csrf: req.csrf,
       notice,
       storage: storageInfo(req.owner),
+      hasOlder: page.hasOlder,
+      oldestId: page.oldestId,
+      showLatestLink,
+      totalCount: store.countMessages(req.owner.id, chat.id),
     });
   }
 
-  function wantsPaneCache(req) {
-    if (req.get('x-relay-client')) return false;
-    return req.get('sec-fetch-mode') === 'navigate' || req.get('sec-fetch-dest') === 'document';
+  function sidebarHtmlFor(req, { activeId = -1, returnTo = '', chatStatus = '' } = {}) {
+    return sidebar({
+      chats: store.listChats(req.owner.id),
+      docs: store.listDocsForOwner(req.owner.id),
+      groups: store.listChatGroups(req.owner.id),
+      agentKeys: store.listActiveKeys(req.owner.id),
+      ownerId: req.owner ? req.owner.id : null,
+      activeId,
+      csrf: req.csrf,
+      chatStatus,
+      returnTo,
+      storage: storageInfo(req.owner),
+      retentionDays: req.owner ? req.owner.chat_retention_days || null : null,
+    });
   }
 
-  function buildPaneCache(req, chats) {
-    if (!wantsPaneCache(req)) return [];
-    const entries = [];
-    let used = 0;
-    for (const chat of chats) {
-      const html = threadPaneFor(req, chat);
-      if (entries.length > 0 && used + html.length > PANE_CACHE_BUDGET) break;
-      entries.push({ key: `chat-${chat.id}`, view: 'view-thread', html });
-      used += html.length;
-    }
-    return entries;
+  function safeReturnTo(raw, fallback) {
+    const value = typeof raw === 'string' ? raw : '';
+    return value.startsWith('/') && !value.startsWith('//') ? value : fallback;
+  }
+
+  function parsePageQuery(query = {}) {
+    const beforeNumber = Number(query.before);
+    const before = Number.isFinite(beforeNumber) && beforeNumber > 0 ? beforeNumber : null;
+    const limitNumber = Number(query.limit);
+    const limit = Number.isFinite(limitNumber) && limitNumber > 0 ? Math.min(100, Math.floor(limitNumber)) : PAGE_MESSAGE_LIMIT;
+    return { before, limit };
   }
 
   function apiChatShape(chat, keys, keyId, group = null) {
@@ -837,6 +870,16 @@ function createApp(options = {}) {
     next();
   });
 
+  app.use(
+    compression({
+      threshold: 1024,
+      filter: (req, res) => {
+        if (req.path === '/api/events') return false;
+        if (/^\/(?:api\/)?chats\/\d+\/attachments\/\d+$/.test(req.path)) return false;
+        return compression.filter(req, res);
+      },
+    }),
+  );
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
   app.use(express.json({ limit: '64kb' }));
   app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
@@ -1389,7 +1432,6 @@ function createApp(options = {}) {
           ownerId: req.owner.id,
           group,
         }),
-        paneCache: buildPaneCache(req, chats),
       }),
     );
   };
@@ -1515,8 +1557,60 @@ function createApp(options = {}) {
   app.get('/chats/:id/pane', requireOwner, (req, res) => {
     const chat = store.getChat(req.owner.id, Number(req.params.id));
     if (!chat) return res.status(404).type('text/plain').send('Not found');
+    const { before, limit } = parsePageQuery(req.query);
+    if (req.query.read === '1' && !before) {
+      const markedRead = store.markChatRead(req.owner.id, chat.id);
+      if (markedRead) publish('chat', chat.id, originOf(req), req.owner.id);
+    }
     res.set('Cache-Control', 'no-store');
-    res.type('html').send(threadPaneFor(req, chat));
+    res.type('html').send(threadPaneFor(req, chat, { before, limit, showLatestLink: Boolean(before) }));
+  });
+
+  app.get('/chats/:id/live', requireOwner, (req, res) => {
+    const chat = store.getChat(req.owner.id, Number(req.params.id));
+    if (!chat) return res.status(404).json({ ok: false, error: 'chat_not_found' });
+    const markedRead = store.markChatRead(req.owner.id, chat.id);
+    if (markedRead) publish('chat', chat.id, originOf(req), req.owner.id);
+    const freshChat = store.getChat(req.owner.id, chat.id) || chat;
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      mainHtml: threadPaneFor(req, freshChat, { notice: pageNotice(req.query) }),
+      sidebarHtml: sidebarHtmlFor(req, {
+        activeId: freshChat.id,
+        returnTo: safeReturnTo(req.query.return_to, `/chats/${freshChat.id}`),
+        chatStatus: freshChat.status,
+      }),
+    });
+  });
+
+  app.get('/chats/:id/messages', requireOwner, (req, res) => {
+    const chat = store.getChat(req.owner.id, Number(req.params.id));
+    if (!chat) return res.status(404).json({ ok: false, error: 'chat_not_found' });
+    const { before, limit } = parsePageQuery(req.query);
+    if (!before) return res.status(400).json({ ok: false, error: 'before_required' });
+    const page = messagePageWithAttachments(req.owner.id, chat.id, { before, limit });
+    const baseUrl = baseUrlOf(req);
+    const html = threadMessageItems({
+      chat,
+      messages: page.messages,
+      ownerName: req.owner.display_name,
+      csrf: req.csrf,
+      baseUrl,
+      starterOptions: starterOptionsFor(req.owner, baseUrl, chat.mode, chat.id),
+      unreadAfterId: chat.owner_last_read_message_id ?? 0,
+      includeStarter: !page.hasOlder,
+    });
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true, html, hasOlder: page.hasOlder, oldestId: page.oldestId });
+  });
+
+  app.get('/api/owner/sidebar', requireOwner, (req, res) => {
+    const returnTo = safeReturnTo(req.query.return_to, '/start');
+    const activeMatch = /^\/chats\/(\d+)/.exec(returnTo);
+    const activeId = activeMatch ? Number(activeMatch[1]) : -1;
+    res.set('Cache-Control', 'no-store');
+    res.type('html').send(sidebarHtmlFor(req, { activeId, returnTo }));
   });
 
   app.get('/chats/:id', requireOwner, (req, res) => {
@@ -1524,8 +1618,11 @@ function createApp(options = {}) {
     if (!chat) {
       return res.status(404).send(errorPage({ status: '404', title: 'Not found', message: 'That chat does not exist.' }));
     }
-    const markedRead = store.markChatRead(req.owner.id, chat.id);
-    if (markedRead) publish('chat', chat.id, originOf(req), req.owner.id);
+    const { before, limit } = parsePageQuery(req.query);
+    if (!before) {
+      const markedRead = store.markChatRead(req.owner.id, chat.id);
+      if (markedRead) publish('chat', chat.id, originOf(req), req.owner.id);
+    }
     const chats = store.listChats(req.owner.id);
     res.send(
       appPage({
@@ -1540,8 +1637,7 @@ function createApp(options = {}) {
         chatStatus: chat.status,
         csrf: req.csrf,
         storage: storageInfo(req.owner),
-        main: threadPaneFor(req, chat, { notice: pageNotice(req.query) }),
-        paneCache: buildPaneCache(req, chats),
+        main: threadPaneFor(req, chat, { notice: pageNotice(req.query), before, limit, showLatestLink: Boolean(before) }),
       }),
     );
   });

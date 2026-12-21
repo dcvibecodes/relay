@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.0.0** — Major performance overhaul: no embedded or DOM-parsed chat panes, idle one-at-a-time string prefetch, newest-50 message pagination with Load earlier, focused thread/sidebar live refresh, compressed assets and a versioned static service-worker cache, plus a safe skeleton readiness gate that never reveals an unhydrated app.
 - **2.19.20** — Chat panes now prefetch in the background (active tab first, then the other tab) so ungrouped chats open instantly like pinned chats. A small header spinner appears after 150ms only when the cached chat’s background catch-up fetch is still running, then disappears as fresh messages swap in.
 - **2.19.19** — Every signed-in Relay page now shows a Workspace-style skeleton before first paint and hides the real app until setup is complete, so chats never look ready while taps still fail on a cold iPhone PWA start. In-app navigation shows a destination-matched skeleton (full-screen on phone, main pane on desktop) until the fetched page is ready; cached chats, live refresh and public pages skip it.
 - **2.19.18** — Fixed **Jump to latest** turning transparent on hover (letting message text show through) by keeping its solid elevated background on hover/focus.

@@ -1,11 +1,89 @@
 'use strict';
 
-self.addEventListener('install', function () {
-  self.skipWaiting();
+var SW_VERSION = new URL(self.location.href).searchParams.get('v') || 'dev';
+var ASSET_CACHE = 'relay-assets-' + SW_VERSION;
+var ASSET_PATHS = [
+  '/styles.css',
+  '/theme.js',
+  '/time.js',
+  '/shortcuts.js',
+  '/fuzzy-search.js',
+  '/relay.js',
+  '/auth.js',
+  '/landing.js',
+  '/to-top.js',
+  '/login-panel.js',
+  '/starter-noscript.css',
+  '/relay-icon-dark.svg',
+  '/relay-mark.svg',
+  '/icon-dark-16.png',
+  '/icon-dark-32.png',
+  '/icon-dark-180.png',
+  '/icon-dark-192.png',
+  '/manifest.webmanifest',
+];
+
+self.addEventListener('install', function (event) {
+  event.waitUntil(
+    caches
+      .open(ASSET_CACHE)
+      .then(function (cache) {
+        return Promise.allSettled(
+          ASSET_PATHS.map(function (path) {
+            return cache.add(new Request(path + '?v=' + encodeURIComponent(SW_VERSION), { credentials: 'same-origin' }));
+          }),
+        );
+      })
+      .then(function () {
+        return self.skipWaiting();
+      }),
+  );
 });
 
 self.addEventListener('activate', function (event) {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches
+      .keys()
+      .then(function (keys) {
+        return Promise.all(
+          keys
+            .filter(function (key) {
+              return key.indexOf('relay-assets-') === 0 && key !== ASSET_CACHE;
+            })
+            .map(function (key) {
+              return caches.delete(key);
+            }),
+        );
+      })
+      .then(function () {
+        return self.clients.claim();
+      }),
+  );
+});
+
+self.addEventListener('fetch', function (event) {
+  var request = event.request;
+  if (request.method !== 'GET') return;
+  var url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.indexOf('/api/') === 0 || url.pathname === '/sw.js') return;
+  if (request.mode === 'navigate' || request.destination === 'document') return;
+  var isStaticAsset = /\.(?:css|js|svg|png|ico|webp|woff2?|webmanifest)$/i.test(url.pathname);
+  if (!isStaticAsset) return;
+  event.respondWith(
+    caches.match(request).then(function (cached) {
+      if (cached) return cached;
+      return fetch(request).then(function (response) {
+        if (response && response.ok && response.type === 'basic') {
+          var copy = response.clone();
+          caches.open(ASSET_CACHE).then(function (cache) {
+            cache.put(request, copy);
+          });
+        }
+        return response;
+      });
+    }),
+  );
 });
 
 self.addEventListener('push', function (event) {

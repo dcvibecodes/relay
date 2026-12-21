@@ -226,15 +226,29 @@ unless explicitly asked.
 
 ## Architecture rules
 
-- **Server-rendered first; JS is progressive enhancement.** Every link and form must
-  work without JavaScript. `public/relay.js` intercepts navigation/forms inside `.app`,
-  fetches HTML, and updates the app in place; it also handles SSE live refresh. Don't break
-  the no-JS paths. Initial navigation responses include a hidden `.pane-cache` of
-  `<template data-relay-pane="chat-<id>" data-view="view-thread">` chat panes (capped by
-  `PANE_CACHE_BUDGET`, omitted for `X-Relay-Client` fetches and non-navigation requests).
-  `openCachedChat()` renders a cached pane synchronously, updates sidebar selection and
-  `return_to` locally, runs the existing snapshot transition, then schedules a background
-  live refresh; `rememberPaneFromDoc()` refreshes the cache from server responses.
+- **Server-rendered first; JS is progressive enhancement (3.0.0).** Every link and form must
+  work without JavaScript. `public/relay.js` intercepts navigation/forms inside `.app` and handles
+  SSE live refresh. Do not embed chat panes into app pages: `buildPaneCache`/`wantsPaneCache` were
+  removed in 3.0.0. The client keeps a local `paneCache` of thread HTML **strings** populated by
+  `/chats/:id/pane`, `rememberPaneFromDoc()`, and `loadPaneCache()` (which seeds the current thread).
+  `PANE_PREFETCH_CONCURRENCY = 1`; `schedulePanePrefetch()` only runs after `relayAppReady`, skips
+  `navigator.connection.saveData`/2g, uses `requestIdleCallback` (800 ms timeout) and a 120 ms gap,
+  active tab first then the other tab, and stores strings without parsing DOM (parsing happens only
+  when a chat is clicked). Clicking an uncached chat uses `openChatByFetch()` → `/chats/:id/pane`,
+  with a 150 ms-delayed `.route-spinner`, never a full-screen nav skeleton; `openCachedChat()`
+  renders synchronously and accepts `allowSamePath` for popstate; `loadWithStatus()` remains the
+  fallback for non-chat pages and errors. Threads paginate to the newest 50 messages
+  (`PAGE_MESSAGE_LIMIT`, store `listMessagesPage`), expose `<a data-load-earlier data-before>` to
+  `/chats/:id/messages?before=…` `{html, hasOlder, oldestId}`, support no-JS `/chats/:id?before=`
+  with a Back to latest link, and only mark read when opening the latest page. `runLiveRefresh()`
+  fetches `/chats/:id/live` JSON (`mainHtml` + `sidebarHtml`) for chats or `/api/owner/sidebar`
+  for `/start`, and patches via `applyLiveChatFragments()`/`replaceSidebarHtml()`, preserving
+  loaded older messages and drafts; it never calls `loadPage()` for a full-page swap. `theme.js`
+  only removes `relay-loading` early when `/relay.js` actually errors (`__relayScriptFailed`) or
+  after safety fallbacks; `relay.js` sets `window.__relayScriptLoaded = true` at the top. Static
+  assets are compressed via the `compression` middleware and pre-cached by `public/sw.js` in
+  `relay-assets-<version>` using `/sw.js?v=…` and `<meta name="relay-asset-version">`; never cache
+  `/api/` or document navigations in the service worker.
   Same-chat updates (send, delete, live/background refresh) go through `patchThreadMain()`,
   which replaces the header/thread/sidebar but keeps the `.composer-row` and open
   `.paste-form` nodes connected, so focus and typed text survive; `syncAppChrome()` refreshes
@@ -333,8 +347,9 @@ unless explicitly asked.
      `README.md` “What's New”.
   3. Run `node --test` and confirm all tests pass.
   4. Commit/push `origin main`, then deploy on the VPS (`/opt/relay`, `git pull --ff-only
-     origin main`, `systemctl restart relay`) and verify the service is active, the live
-     version matches, and `/login` returns 200.
+     origin main`, `npm ci --omit=dev --no-audit --no-fund` whenever dependencies changed,
+     `systemctl restart relay`) and verify the service is active, the live version matches,
+     and `/login` returns 200.
   5. When working in the full local workspace, also keep the private Obsidian feature
      index (`Features/relay/features.md`) and learnings current.
 - Never rewrite or scrub old git history; identity rules apply to new changes only.

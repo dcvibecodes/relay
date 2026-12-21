@@ -225,6 +225,7 @@ function layout({ title, body, bodyClass = '', appScript = true, landingScript =
 <meta name="theme-color" content="#171614" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Relay">
+<meta name="relay-asset-version" content="${v}">
 <link rel="icon" href="/relay-icon-dark.svg?v=${v}" type="image/svg+xml">
 <link rel="icon" href="/icon-dark-32.png?v=${v}" sizes="32x32" type="image/png">
 <link rel="icon" href="/icon-dark-16.png?v=${v}" sizes="16x16" type="image/png">

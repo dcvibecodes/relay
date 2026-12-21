@@ -789,7 +789,52 @@ function shareMessage(chat, url, note = DEFAULT_SHARE_MESSAGE) {
   return `${chat.title}\n\n${line}\n${url}`;
 }
 
-function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null }) {
+function starterBubbleHtml({ chat, messages, starterOptions = null, baseUrl = '' }) {
+  const base = String(baseUrl || '').replace(/\/+$/, '');
+  const starterChoices =
+    Array.isArray(starterOptions) && starterOptions.length ? starterOptions : starterOptionsFor(null, base, chat.mode, chat.id);
+  const firstStarter = starterChoices[0];
+  if (!firstStarter || !(messages.length > 0 && (messages[0].author_kind === 'owner' || messages[0].via === 'orchestrator'))) return '';
+  return `<aside class="agent-start is-collapsed" aria-label="Message to copy and send to your agent" data-starter>
+        <div class="agent-start-head">
+          <span class="agent-start-label">Message for your agent</span>
+          <button class="pill pill-quiet agent-start-copy" type="button" data-copy="${esc(firstStarter.text)}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy message</span></button>
+        </div>
+        <div class="starter-options" role="tablist" aria-label="Message style">
+          ${starterChoices
+            .map(
+              (option, index) =>
+                `<button type="button" class="starter-option${index === 0 ? ' is-active' : ''}" role="tab" aria-selected="${index === 0 ? 'true' : 'false'}" data-starter-option data-message="${esc(option.text)}" data-message-html="${esc(renderBody(option.text))}" data-hint="${esc(option.blurb)}">${esc(option.label)}</button>`,
+            )
+            .join('')}
+        </div>
+        <p class="agent-start-hint" data-starter-hint>${esc(firstStarter.blurb)}</p>
+        <div class="agent-start-body" data-starter-body>
+          <div class="agent-start-text msg-body" data-starter-text>${renderBody(firstStarter.text)}</div>
+          <p class="agent-start-note">These messages can be customized in <a href="/settings">Settings</a>, so you are not tied to the preconfigured wording if it does not suit you.</p>
+        </div>
+        <button type="button" class="msg-toggle" data-starter-toggle aria-expanded="false">See more</button>
+      </aside>`;
+}
+
+function threadMessageItems({ chat, messages, ownerName = '', csrf = '', baseUrl = '', starterOptions = null, unreadAfterId = null, includeStarter = true }) {
+  const closed = chat.status !== 'open';
+  const starterBubble = includeStarter ? starterBubbleHtml({ chat, messages, starterOptions, baseUrl }) : '';
+  return messageList({
+    messages,
+    ownerName,
+    afterFirst: starterBubble,
+    chatId: chat.id,
+    csrf,
+    allowOwnerDelete: true,
+    allowReactions: !closed,
+    attachmentLinks: true,
+    collapsible: true,
+    unreadAfterId,
+  });
+}
+
+function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, hasOlder = false, oldestId = null, showLatestLink = false, totalCount = null }) {
   const closed = chat.status !== 'open';
   const base = String(baseUrl || '').replace(/\/+$/, '');
   const shareHref = closed && shareToken ? `${base}/shared/${shareToken}` : '';
@@ -820,32 +865,6 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
             </form>`}
       </section>`
     : '';
-  const starterChoices =
-    Array.isArray(starterOptions) && starterOptions.length ? starterOptions : starterOptionsFor(null, base, chat.mode, chat.id);
-  const firstStarter = starterChoices[0];
-  const starterBubble =
-    messages.length > 0 && (messages[0].author_kind === 'owner' || messages[0].via === 'orchestrator')
-      ? `<aside class="agent-start is-collapsed" aria-label="Message to copy and send to your agent" data-starter>
-        <div class="agent-start-head">
-          <span class="agent-start-label">Message for your agent</span>
-          <button class="pill pill-quiet agent-start-copy" type="button" data-copy="${esc(firstStarter.text)}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy message</span></button>
-        </div>
-        <div class="starter-options" role="tablist" aria-label="Message style">
-          ${starterChoices
-            .map(
-              (option, index) =>
-                `<button type="button" class="starter-option${index === 0 ? ' is-active' : ''}" role="tab" aria-selected="${index === 0 ? 'true' : 'false'}" data-starter-option data-message="${esc(option.text)}" data-message-html="${esc(renderBody(option.text))}" data-hint="${esc(option.blurb)}">${esc(option.label)}</button>`,
-            )
-            .join('')}
-        </div>
-        <p class="agent-start-hint" data-starter-hint>${esc(firstStarter.blurb)}</p>
-        <div class="agent-start-body" data-starter-body>
-          <div class="agent-start-text msg-body" data-starter-text>${renderBody(firstStarter.text)}</div>
-          <p class="agent-start-note">These messages can be customized in <a href="/settings">Settings</a>, so you are not tied to the preconfigured wording if it does not suit you.</p>
-        </div>
-        <button type="button" class="msg-toggle" data-starter-toggle aria-expanded="false">See more</button>
-      </aside>`
-      : '';
   const shareTrigger = closed
     ? `<button type="button" class="pill pill-quiet share-trigger" data-action="open-share-sheet" aria-controls="share-sheet" aria-expanded="false">${icon('share')}<span>Share</span></button>`
     : '';
@@ -921,10 +940,21 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
         </form>`
       : '';
 
+  const pagerLinks = `${hasOlder && oldestId ? `<a class="load-earlier" href="/chats/${chat.id}?before=${oldestId}" data-load-earlier data-chat-id="${chat.id}" data-before="${oldestId}">Load earlier messages</a>` : ''}${showLatestLink ? `<a class="load-earlier" href="/chats/${chat.id}" data-load-latest>Back to latest messages</a>` : ''}`;
+  const messagesHtml = threadMessageItems({
+    chat,
+    messages,
+    ownerName,
+    csrf,
+    baseUrl: base,
+    starterOptions,
+    unreadAfterId,
+    includeStarter: !hasOlder,
+  });
   return `<main class="main${closeForm ? ' has-thread-close' : ''}" data-chat-id="${esc(String(chat.id))}">
-    ${threadHead({ title: chat.title, count: messages.length, chat, csrf, storage })}
+    ${threadHead({ title: chat.title, count: totalCount === null ? messages.length : totalCount, chat, csrf, storage })}
     <div class="thread-shell">
-      <div class="thread">${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, allowReactions: !closed, attachmentLinks: true, collapsible: true, unreadAfterId })}${pendingAttachmentArea()}</div>
+      <div class="thread">${pagerLinks}${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messagesHtml}${pendingAttachmentArea()}</div>
       ${closeForm}
       <button type="button" class="pill pill-quiet jump-latest" data-jump-latest hidden>${icon('chevron')}<span>Jump to latest</span></button>
     </div>
@@ -2655,6 +2685,7 @@ module.exports = {
   adminPane,
   registerPage,
   threadPane,
+  threadMessageItems,
   sidebar,
   INVITE_MESSAGE,
   inviteText,

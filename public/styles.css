@@ -7513,3 +7513,52 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 @media (prefers-reduced-motion: reduce) {
   .sync-spinner { animation: none; }
 }
+
+/* ---------- paginated history + route spinner ---------- */
+.load-earlier {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  flex: none;
+  min-height: 44px;
+  margin: 4px auto 14px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.load-earlier:hover,
+.load-earlier:focus-visible {
+  background: var(--elev);
+  color: var(--text);
+  border-color: var(--text-3);
+}
+
+.load-earlier[aria-busy="true"] {
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.route-spinner {
+  position: fixed;
+  top: 10px;
+  right: 12px;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  pointer-events: none;
+}
