@@ -401,7 +401,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       : '';
     const isEmpty = pinnedChats.length === 0 && ungrouped.length === 0 && groupSections.length === 0;
     const rows = renderRows(ungrouped, isEmpty ? emptyText : '');
-    return `${pinnedSection}${rows}${groupSections.map(({ group, chats, total }) => renderGroupSection(group, chats, panelName, total)).join('')}`;
+    return `${pinnedSection}${groupSections.map(({ group, chats, total }) => renderGroupSection(group, chats, panelName, total)).join('')}${rows}`;
   };
 
   const renderDocs = (items) => {

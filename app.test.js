@@ -7673,7 +7673,6 @@ test('group sections sort alphabetically with natural numbers while pinned chats
   assert.ok(privatePanel.indexOf('data-group-toolbar') < privatePanel.indexOf('data-pinned-section'), 'New group toolbar sits above the Pinned section');
   assert.ok(privatePanel.indexOf('class="chat-list"') < privatePanel.indexOf('data-pinned-section'), 'Pinned section is the first content inside the scrolling chat list');
   assert.ok(privatePanel.indexOf('data-pinned-section') < privatePanel.indexOf('class="chat-group"'), 'pinned chats stay above all group sections');
-  assert.ok(privatePanel.indexOf('Sort groups room') < privatePanel.indexOf('class="chat-group"'), 'ungrouped chats still come before groups');
 
   const moveNames = (html) => [...html.matchAll(/<button class="menu-item[^"]*" type="submit" data-busy-label="Moving…">[\s\S]*?<span>([^<]+)<\/span><\/button>/g)].map((m) => m[1]);
   const rawMoveNames = moveNames(privatePanel);
@@ -7857,7 +7856,7 @@ test('chat groups live in Private and Public, rename/move/delete without deletin
   assert.match(groupSection, /<span class="chat-group-count">1<\/span>/);
   assert.match(groupSection, /<span class="chat-title">Beta grouped<\/span>/);
   assert.doesNotMatch(groupSection, /Alpha ungrouped/);
-  assert.ok(priv.indexOf('Alpha ungrouped') < priv.indexOf(`data-group-id="${group.id}"`), 'ungrouped chats come before groups');
+  assert.ok(priv.indexOf(`data-group-id="${group.id}"`) < priv.indexOf('Alpha ungrouped'), 'ungrouped chats come after groups');
 
   const renamed = await browser.request(`/groups/${group.id}/rename`, {
     method: 'POST',
@@ -8108,7 +8107,7 @@ test('deep sweep: group button mobile hit area, attachment download links and pa
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(
     css,
-    /\.chat-group-add svg\s*\{[^}]*\}\s*@media \(hover: none\), \(max-width: 720px\)\s*\{\s*\.chat-group-add\s*\{\s*width:\s*32px;\s*height:\s*32px;\s*margin-right:\s*36px;\s*\}\s*\}/s,
+    /\.chat-group-add svg\s*\{[^}]*\}\s*@media \(hover: none\), \(max-width: 720px\)\s*\{\s*\.chat-group-add\s*\{\s*width:\s*32px;\s*height:\s*32px;\s*\}\s*\.chat-group-head \.chat-row-more\s*\{\s*right:\s*40px;\s*opacity:\s*1;\s*\}\s*\}/s,
     'mobile group + hit area rule comes after the base rule so it wins',
   );
 });
@@ -8686,7 +8685,7 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.ok(priv.indexOf('data-group-toolbar') < priv.indexOf('data-pinned-section'), 'New group toolbar sits above the Pinned section');
   assert.ok(priv.indexOf('class="chat-list"') < priv.indexOf('data-pinned-section'), 'Pinned section is first content inside the scrolling chat list');
   assert.ok(priv.indexOf('data-pinned-section') < priv.indexOf('Ungrouped chat one'), 'Pinned section sits above ungrouped chats');
-  assert.ok(priv.indexOf('Ungrouped chat one') < priv.indexOf(`data-group-id="${research.id}"`), 'ungrouped chats stay above groups');
+  assert.ok(priv.indexOf(`data-group-id="${research.id}"`) < priv.indexOf('Ungrouped chat one'), 'ungrouped chats stay below groups');
   assert.doesNotMatch(pinnedSection, /data-group-id/, 'Pinned section is not a collapsible group');
 
   for (const id of [pGrouped, pUngrouped, pSolo, u1, g1, g2]) {
@@ -8734,7 +8733,7 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.match(crossSection, /Public pinned plan[\s\S]*?Pinned above/);
   assert.doesNotMatch(crossSection, /data-chat-id=/, 'public pinned-only group has no interactive duplicate row');
   assert.ok(pub.indexOf('data-pinned-section') < pub.indexOf('Public ungrouped plan'));
-  assert.ok(pub.indexOf('Public ungrouped plan') < pub.indexOf(`data-group-id="${cross.id}"`));
+  assert.ok(pub.indexOf(`data-group-id="${cross.id}"`) < pub.indexOf('Public ungrouped plan'));
 
   // Unpinning the grouped pinned chat returns it to its group rows and removes the label.
   await pin(pGrouped, '0');
@@ -8789,7 +8788,8 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.match(css, /\.chat-pinned-note\s*\{[^}]*color:\s*var\(--text-2\);[^}]*font-weight:\s*500;/s);
   assert.match(css, /\.chat-panel-toolbar\s*\{[^}]*flex:\s*none;[^}]*border-bottom:\s*1px solid var\(--row-border\);/s);
   assert.match(css, /\.chat-group-create\s*\{\s*padding:\s*0;\s*border-radius:\s*var\(--radius-sm\);\s*\}/s);
-  assert.match(css, /\.chat-group\s*\{[^}]*margin-top:\s*14px;[^}]*padding-top:\s*10px;[^}]*border-top:\s*1px solid var\(--row-border\);/s);
+  assert.match(css, /\.chat-group\s*\{\s*margin-top:\s*14px;\s*\}/s);
+  assert.doesNotMatch(css, /\.chat-group\s*\{[^}]*border-top/s, 'group cards do not add an extra divider line');
   assert.match(css, /\.chat-group-head\s*\{[^}]*min-height:\s*36px;[^}]*border:\s*1px solid var\(--line\);[^}]*border-radius:\s*10px;[^}]*background:\s*var\(--elev\);/s);
   assert.match(css, /\.chat-group-toggle\s*\{[^}]*color:\s*var\(--text-2\);[^}]*font-size:\s*12\.5px;[^}]*font-weight:\s*600;[^}]*letter-spacing:\s*0;[^}]*text-transform:\s*none;/s);
   assert.match(css, /\.chat-group-count\s*\{[^}]*min-width:\s*20px;[^}]*height:\s*20px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--bg\);/s);

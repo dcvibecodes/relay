@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.8 — 21 December 2026
+
+- **Cleaner group cards and ungrouped chats at the end.** Removed the extra divider line above group cards (the last chat row already has its bottom divider). The group **+** button now sits at the extreme right of the card; the three-dot menu stays hidden until hover/focus/open and appears just to the left of **+** without shifting it, remaining visible on touch/narrow screens. Removed the separate toggle hover background so hovering a group card no longer creates a third split color.
+- **Chat order:** Pinned → alphabetical groups → ungrouped chats at the end. Ungrouped chats are now normal rows after all group sections instead of above them; pinned chats remain on top.
+
 ## 2.19.7 — 21 December 2026
 
 - **Fixed New group toolbar under the tabs.** The **+ New group** control now lives in a compact toolbar directly under the Private/Public tabs and outside the scrolling chat list, so it stays visible while scrolling. Pinned chats remain the first section inside the list, above ungrouped chats and alphabetically sorted groups. The create form opens and cancels from the toolbar; selection mode hides it.
