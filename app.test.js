@@ -4269,10 +4269,13 @@ test('End chat uses the exact maskable hand shape in app colors at 50% opacity, 
   assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], 'valid PNG signature');
   const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
   assert.match(sw, /'\/hand\.png',/);
+  assert.doesNotMatch(sw, /path === '\/hand\.png' \? path/, 'hand.png is versioned like every other cached asset');
+  assert.match(sw, /var url = path \+ '\?v=' \+ encodeURIComponent\(SW_VERSION\);/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.thread-close\s*\{[^}]*color:\s*var\(--text-2\);[^}]*opacity:\s*0\.5;[^}]*transition:\s*opacity 0\.15s ease;/s);
   assert.match(css, /\.thread-close:hover,\s*\.thread-close:focus,\s*\.thread-close:focus-visible\s*\{\s*opacity:\s*1;\s*color:\s*var\(--send\);\s*\}/s);
-  assert.match(css, /\.thread-close-icon\s*\{[^}]*background:\s*currentColor;[^}]*-webkit-mask:\s*url\('\/hand\.png'\) center \/ contain no-repeat;[^}]*mask:\s*url\('\/hand\.png'\) center \/ contain no-repeat;/s);
+  assert.match(css, /\.thread-close-icon\s*\{[^}]*background:\s*currentColor;[^}]*-webkit-mask:\s*url\('\/hand\.png\?v=\d+\.\d+\.\d+'\) center \/ contain no-repeat;[^}]*mask:\s*url\('\/hand\.png\?v=\d+\.\d+\.\d+'\) center \/ contain no-repeat;/s);
+  assert.doesNotMatch(css, /url\('\/hand\.png'\)/, 'unversioned hand mask would serve a stale cached icon');
 });
 
 test('mobile chat composer floats as translucent glass with measured thread space', () => {
@@ -5878,7 +5881,7 @@ test('layout guards: hidden fields stay hidden, the phone drawer is not display-
   assert.match(css, /html\[data-text-size="5"\]\s*\{[^}]*--text-add:\s*5px/s);
   assert.match(css, /\.app\s*\.msg-body\s*\{[^}]*font-size:\s*calc\(14px \+ var\(--text-add\)\)/s);
   assert.match(css, /\.thread-close\s*\{[^}]*width:\s*56px;[^}]*height:\s*56px/s, 'desktop End chat hand is 10% smaller (62→56px)');
-  assert.match(css, /\.thread-close-icon\s*\{[^}]*display:\s*block;[^}]*width:\s*28px;[^}]*height:\s*36px;[^}]*background:\s*currentColor;[^}]*mask:\s*url\('\/hand\.png'\) center \/ contain no-repeat;/s, 'hand mask renders at 36px using currentColor');
+  assert.match(css, /\.thread-close-icon\s*\{[^}]*display:\s*block;[^}]*width:\s*28px;[^}]*height:\s*36px;[^}]*background:\s*currentColor;[^}]*mask:\s*url\('\/hand\.png\?v=\d+\.\d+\.\d+'\) center \/ contain no-repeat;/s, 'hand mask renders at 36px using currentColor');
   assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.thread-close\s*\{\s*width:\s*54px;\s*height:\s*54px;\s*\}/s, 'phone End chat hand is 10% smaller (60→54px)');
   assert.match(css, /\.thread-close-form\s*\{[^}]*right:\s*18px;[^}]*bottom:\s*16px/s);
   assert.match(css, /\.thread-close\s*\{[^}]*opacity:\s*0\.5/s);

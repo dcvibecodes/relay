@@ -31,7 +31,7 @@ self.addEventListener('install', function (event) {
       .then(function (cache) {
         return Promise.allSettled(
           ASSET_PATHS.map(function (path) {
-            var url = path === '/hand.png' ? path : path + '?v=' + encodeURIComponent(SW_VERSION);
+            var url = path + '?v=' + encodeURIComponent(SW_VERSION);
             return cache.add(new Request(url, { credentials: 'same-origin' }));
           }),
         );
