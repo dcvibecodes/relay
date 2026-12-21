@@ -234,15 +234,19 @@ function agentStatusStrip(keys = [], now = Date.now()) {
     </div>`;
 }
 
-function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, storage = null, ownerId = null, agentKeys = [] }) {
-  const groupNameById = new Map(groups.map((group) => [String(group.id), group.name]));
+function sortGroupsAlphabetically(groups = []) {
   const groupCollator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
-  const sortedGroups = groups.slice().sort((a, b) => {
+  return groups.slice().sort((a, b) => {
     const natural = groupCollator.compare(String(a.name || ''), String(b.name || ''));
     if (natural !== 0) return natural;
     const exact = String(a.name || '').localeCompare(String(b.name || ''));
     return exact !== 0 ? exact : Number(a.id) - Number(b.id);
   });
+}
+
+function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, storage = null, ownerId = null, agentKeys = [] }) {
+  const groupNameById = new Map(groups.map((group) => [String(group.id), group.name]));
+  const sortedGroups = sortGroupsAlphabetically(groups);
   const renderRows = (items, emptyText = '', showGroupLabel = false) => {
     const rows = items
       .map((chat) => {
@@ -2188,6 +2192,40 @@ function shortenModal({ csrf = '', returnTo = '', globalDays = null } = {}) {
   </div>`;
 }
 
+function newChatGroupModal(groups = []) {
+  const orderedGroups = sortGroupsAlphabetically(groups);
+  if (!orderedGroups.length) return '';
+  const options = [
+    `<a class="new-chat-group-option" role="menuitem" href="/new" data-group-picker-option data-group-id="">
+      <span class="new-chat-group-icon" aria-hidden="true">${icon('chat')}</span>
+      <span class="new-chat-group-name">No group</span>
+      <span class="new-chat-group-go" aria-hidden="true">${icon('chevron')}</span>
+    </a>`,
+    ...orderedGroups.map(
+      (group) => `<a class="new-chat-group-option" role="menuitem" href="/new?group=${group.id}" data-group-picker-option data-group-id="${group.id}">
+      <span class="new-chat-group-icon" aria-hidden="true">${icon('folder')}</span>
+      <span class="new-chat-group-name">${esc(group.name)}</span>
+      <span class="new-chat-group-go" aria-hidden="true">${icon('chevron')}</span>
+    </a>`,
+    ),
+  ].join('');
+  return `<div class="modal-backdrop" data-group-picker-modal hidden>
+      <div class="modal-card new-chat-group-card" role="dialog" aria-modal="true" aria-labelledby="new-chat-group-title" aria-describedby="new-chat-group-desc">
+        <div class="new-chat-group-head">
+          <div>
+            <h2 id="new-chat-group-title">New chat</h2>
+            <p class="new-chat-group-desc" id="new-chat-group-desc">Choose a group for this chat.</p>
+          </div>
+          <button type="button" class="icon-btn" data-group-picker-close aria-label="Close" title="Close">${icon('close')}</button>
+        </div>
+        <div class="new-chat-group-options" role="menu" aria-label="Choose a group">${options}</div>
+        <div class="new-chat-group-actions">
+          <button type="button" class="pill pill-quiet" data-group-picker-cancel>Cancel</button>
+        </div>
+      </div>
+    </div>`;
+}
+
 function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null, agentKeys = [], paneCache = [] }) {
   const bodyClass = view ? `view-${view}` : activeId ? 'view-thread' : 'view-list';
   const invite = inviteText(baseUrl);
@@ -2250,7 +2288,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
           <button type="button" class="pill pill-primary" data-unpin-retention-confirm data-busy-label="Unpinning…">Unpin and clear</button>
         </div>
       </div>
-    </div>${shortenModal({ csrf, returnTo, globalDays: owner ? owner.message_retention_days || null : null })}<div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>${paneCacheMarkup}`,
+    </div>${newChatGroupModal(groups)}${shortenModal({ csrf, returnTo, globalDays: owner ? owner.message_retention_days || null : null })}<div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>${paneCacheMarkup}`,
   });
 }
 

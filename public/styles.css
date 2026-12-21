@@ -5124,6 +5124,123 @@ html[data-platform="mac"] .shortcut-key-other {
   color: var(--text-3);
 }
 
+/* ---------- new chat group chooser ---------- */
+
+.new-chat-group-card {
+  width: min(100%, 360px);
+  padding: 18px;
+}
+
+.new-chat-group-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.new-chat-group-head h2 {
+  margin: 0 0 3px;
+  font-size: 22px;
+}
+
+.new-chat-group-desc {
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.new-chat-group-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: min(50dvh, 340px);
+  overflow-y: auto;
+  margin: 0 -4px;
+  padding: 2px 4px;
+}
+
+.new-chat-group-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+
+.new-chat-group-option:hover,
+.new-chat-group-option:focus-visible {
+  background: var(--control-hover);
+  color: var(--text);
+  outline: none;
+}
+
+.new-chat-group-option:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--text-2);
+}
+
+.new-chat-group-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text-3);
+}
+
+.new-chat-group-option:hover .new-chat-group-icon,
+.new-chat-group-option:focus-visible .new-chat-group-icon {
+  color: var(--text-2);
+}
+
+.new-chat-group-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.new-chat-group-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.new-chat-group-go {
+  flex: none;
+  color: var(--text-3);
+}
+
+.new-chat-group-go svg {
+  width: 14px;
+  height: 14px;
+  transform: rotate(-90deg);
+}
+
+.new-chat-group-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+@media (max-width: 720px) {
+  .new-chat-group-card {
+    padding: 16px;
+  }
+
+  .new-chat-group-option {
+    min-height: 44px;
+  }
+}
+
 .guide-agents-note {
   margin: 0;
 }

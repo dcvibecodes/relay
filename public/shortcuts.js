@@ -41,7 +41,7 @@
           id: 'new-chat',
           mac: 'N',
           other: 'N',
-          action: 'New chat',
+          action: 'New chat — choose a group',
           match: { key: 'n', mod: false },
         },
         {

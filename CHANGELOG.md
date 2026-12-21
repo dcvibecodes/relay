@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.11 — 21 December 2026
+
+- **N opens a group chooser first.** Pressing **N** outside a text field now opens a small centered **New chat** popup so you pick which group the chat belongs to before the New chat pane opens. The list starts with **No group** followed by every group in the same alphabetical natural order as the sidebar. You can move with `↑`/`↓` (plus `Home`/`End`) and press **Enter** to open the New chat pane for that group (or **Esc** / **Cancel** to close). When no groups exist, **N** continues straight to New chat.
+
 ## 2.19.10 — 21 December 2026
 
 - **Removed the Pinned chat-count pill too.** The **Pinned** section header now shows just the pin icon and “Pinned”; the `.chat-group-count` pill styling and markup are gone everywhere. Group headers still show the collapsed-only aggregate unread badge.

@@ -3672,6 +3672,7 @@
     setupCopy();
     setupDeleteConfirm();
     setupInvite();
+    setupNewChatGroupChooser();
     setupChatRename();
     setupParticipantRails();
     setupParticipantSelectAll();
@@ -3959,6 +3960,7 @@
       'data-share-delete-modal',
       'data-end-chat-modal',
       'data-shortcuts-modal',
+      'data-group-picker-modal',
       'data-invite-modal',
       'data-unpin-retention-modal',
       'data-shorten-modal',
@@ -4998,6 +5000,83 @@
     return String(event.key || '').toLowerCase() === String(match.key || '').toLowerCase();
   }
 
+  function closeNewChatGroupChooser(restoreFocus) {
+    var modal = document.querySelector('[data-group-picker-modal]');
+    if (!modal || modal.hidden) return false;
+    var trigger = modal._relayTrigger;
+    modal.hidden = true;
+    modal._relayTrigger = null;
+    document.body.classList.remove('modal-open');
+    if (restoreFocus && trigger && typeof trigger.focus === 'function') {
+      trigger.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
+  function openNewChatGroupChooser() {
+    var modal = document.querySelector('[data-group-picker-modal]');
+    if (!modal) {
+      var topic = document.querySelector('.composer-row .composer-input');
+      var onNew = (window.location.pathname === '/start' || window.location.pathname === '/new') && topic && topic.offsetParent !== null;
+      if (onNew) topic.focus();
+      else navigateTo('/new');
+      return;
+    }
+    closeOpenPanel();
+    modal._relayTrigger = document.activeElement;
+    modal.hidden = false;
+    document.body.classList.add('modal-open');
+    var options = Array.prototype.slice.call(modal.querySelectorAll('[data-group-picker-option]'));
+    var currentGroup = window.location.pathname === '/new' ? new URLSearchParams(window.location.search).get('group') || '' : '';
+    var target = currentGroup
+      ? options.find(function (option) {
+          return option.getAttribute('data-group-id') === currentGroup;
+        })
+      : null;
+    if (!target) target = options[0] || null;
+    if (target) target.focus({ preventScroll: true });
+  }
+
+  function setupNewChatGroupChooser() {
+    var modal = document.querySelector('[data-group-picker-modal]');
+    if (!modal || modal._relayNewChatGroupsBound) return;
+    modal._relayNewChatGroupsBound = true;
+    var closeBtn = modal.querySelector('[data-group-picker-close]');
+    if (closeBtn) closeBtn.addEventListener('click', function () { closeNewChatGroupChooser(true); });
+    var cancelBtn = modal.querySelector('[data-group-picker-cancel]');
+    if (cancelBtn) cancelBtn.addEventListener('click', function () { closeNewChatGroupChooser(true); });
+    modal.addEventListener('keydown', function (event) {
+      if (modal.hidden) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeNewChatGroupChooser(true);
+        return;
+      }
+      var options = Array.prototype.slice.call(modal.querySelectorAll('[data-group-picker-option]'));
+      if (!options.length) return;
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return;
+      event.preventDefault();
+      var index = options.indexOf(document.activeElement);
+      if (event.key === 'Home') index = 0;
+      else if (event.key === 'End') index = options.length - 1;
+      else if (event.key === 'ArrowDown') index = index < 0 ? 0 : (index + 1) % options.length;
+      else index = index < 0 ? options.length - 1 : (index - 1 + options.length) % options.length;
+      options[index].focus({ preventScroll: true });
+    });
+    modal.addEventListener('click', function (event) {
+      var option = event.target && event.target.closest ? event.target.closest('[data-group-picker-option]') : null;
+      if (!option) return;
+      var href = option.getAttribute('href') || '';
+      var same = href === window.location.pathname + window.location.search;
+      closeNewChatGroupChooser(false);
+      if (same) {
+        event.preventDefault();
+        var field = document.querySelector('#topic, .composer-row .composer-input');
+        if (field) field.focus({ preventScroll: true });
+      }
+    });
+  }
+
   function closeShortcutsDialog(restoreFocus) {
     var modal = document.querySelector('[data-shortcuts-modal]');
     if (!modal || modal.hidden) return false;
@@ -5068,14 +5147,16 @@
           return;
         }
         if (item.id === 'new-chat') {
-          var topic = document.querySelector('.composer-row .composer-input');
-          var onNew = (window.location.pathname === '/start' || window.location.pathname === '/new') && topic && topic.offsetParent !== null;
+          if (hasOpenModal()) return;
           event.preventDefault();
-          if (onNew) topic.focus();
-          else navigateTo('/start');
+          openNewChatGroupChooser();
           return;
         }
         if (item.id === 'escape') {
+          if (closeNewChatGroupChooser(true)) {
+            event.preventDefault();
+            return;
+          }
           if (closeShortcutsDialog(true)) {
             event.preventDefault();
             return;

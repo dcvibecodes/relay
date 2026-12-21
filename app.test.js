@@ -4152,6 +4152,70 @@ test('shortcut sheet is built from the keybinding map in the hamburger menu and 
   assert.match(relayJs, /function openShortcuts\([\s\S]*?data-shortcuts-modal/);
 });
 
+test('pressing N opens a keyboard-friendly group chooser before New chat', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const before = await browser.request('/start');
+  assert.doesNotMatch(before.text, /data-group-picker-modal/, 'no group chooser when no groups exist');
+
+  const createGroup = async (name) => {
+    const res = await browser.request('/groups', {
+      method: 'POST',
+      form: { csrf, name, created_tab: 'private', return_to: '/start' },
+    });
+    assert.equal(res.status, 302);
+    const page = await browser.request('/start');
+    const section = [...page.text.matchAll(/<section class="chat-group" data-group-id="(\d+)"[\s\S]*?<\/section>/g)]
+      .find((match) => match[0].includes(`<span class="chat-group-name">${name}</span>`));
+    return section[1];
+  };
+  const gammaId = await createGroup('Gamma');
+  const betaId = await createGroup('2 Beta');
+  const alphaId = await createGroup('Alpha');
+
+  const page = await browser.request('/start');
+  assert.match(page.text, /<div class="modal-backdrop" data-group-picker-modal hidden>/);
+  assert.match(page.text, /role="dialog" aria-modal="true" aria-labelledby="new-chat-group-title"/);
+  assert.match(page.text, /<h2 id="new-chat-group-title">New chat<\/h2>/);
+  assert.match(page.text, /Choose a group for this chat\./);
+  assert.match(page.text, /data-group-picker-close/);
+  assert.match(page.text, /data-group-picker-cancel>Cancel<\/button>/);
+
+  const modalStart = page.text.indexOf('data-group-picker-modal');
+  const modalEnd = page.text.indexOf('data-shorten-modal', modalStart);
+  const modal = page.text.slice(modalStart, modalEnd);
+  assert.deepEqual([...modal.matchAll(/<span class="new-chat-group-name">([^<]+)<\/span>/g)].map((m) => m[1]), [
+    'No group',
+    '2 Beta',
+    'Alpha',
+    'Gamma',
+  ]);
+  assert.deepEqual(
+    [...modal.matchAll(/<a class="new-chat-group-option" role="menuitem" href="([^"]+)" data-group-picker-option data-group-id="([^"]*)"/g)].map((m) => [m[1], m[2]]),
+    [
+      ['/new', ''],
+      [`/new?group=${betaId}`, betaId],
+      [`/new?group=${alphaId}`, alphaId],
+      [`/new?group=${gammaId}`, gammaId],
+    ],
+  );
+
+  const shortcuts = require('./public/shortcuts');
+  const newChat = shortcuts.groups.flatMap((group) => group.items).find((item) => item.id === 'new-chat');
+  assert.equal(newChat.action, 'New chat — choose a group');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function openNewChatGroupChooser\(\)/);
+  assert.match(js, /function closeNewChatGroupChooser\(restoreFocus\)/);
+  assert.match(js, /function setupNewChatGroupChooser\(\)/);
+  assert.match(js, /'data-group-picker-modal'/);
+  assert.match(js, /if \(item\.id === 'new-chat'\) \{\s*if \(hasOpenModal\(\)\) return;\s*event\.preventDefault\(\);\s*openNewChatGroupChooser\(\);/s);
+  assert.match(js, /if \(item\.id === 'escape'\) \{\s*if \(closeNewChatGroupChooser\(true\)\) \{/s);
+  assert.match(js, /event\.key !== 'ArrowDown' && event\.key !== 'ArrowUp' && event\.key !== 'Home' && event\.key !== 'End'/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.new-chat-group-option:focus-visible\s*\{[^}]*box-shadow:\s*inset 0 0 0 1\.5px var\(--text-2\);/s);
+  assert.match(css, /\.new-chat-group-options\s*\{[^}]*max-height:\s*min\(50dvh,\s*340px\);[^}]*overflow-y:\s*auto;/s);
+});
+
 test('sidebar search is a header icon overlay and the phone attach icon is centered', async (t) => {
   const base = await startApp(t);
   const { browser } = await signedIn(base, t);
@@ -7690,7 +7754,8 @@ test('group sections sort alphabetically with natural numbers while pinned chats
   // Scan the sidebar source for the shared alphabetical comparator; it must not rely on client-side sorting.
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   assert.match(views, /new Intl\.Collator\('en', \{ sensitivity: 'base', numeric: true \}\)/);
-  assert.match(views, /const sortedGroups = groups\.slice\(\)\.sort/);
+  assert.match(views, /function sortGroupsAlphabetically\(groups = \[\]\)/);
+  assert.match(views, /return groups\.slice\(\)\.sort/);
 });
 
 test('collapsed groups show aggregate unread badges on the header, and message bubbles show their number next to the time', async (t) => {
