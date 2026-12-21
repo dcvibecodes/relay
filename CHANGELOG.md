@@ -2,6 +2,14 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.8 — 22 December 2026
+
+- **Floating glass composer on mobile chat.** Replaced the solid bottom composer bar on phones (`@media (max-width: 720px)` chat `.main[data-chat-id]`) with a transparent overlay above the thread, so messages scroll behind it and are visible through the glass gaps.
+  - `.composer` is now an absolute transparent overlay (`pointer-events: none` wrapper, auto on children). The textarea is a rounded translucent glass pill (`color-mix` surface + `backdrop-filter: blur(20px) saturate(1.35)`, `-webkit-` included, subtle border/shadow); attach and send are separate 44px floating circular buttons with their own surfaces; status + three-dot `.move-line`, reply preview, banner, share bar and paste form use matching glass capsules. Light/dark tokens are preserved; unsupported `backdrop-filter` falls back to 94% surface opacity and `prefers-reduced-transparency` uses opaque surface.
+  - Added `setupComposerOverlay()` / `syncComposerOverlaySpace()` + `ResizeObserver` on `.composer` to set `--composer-space` on the chat main; thread bottom padding uses `calc(var(--composer-space) + 16px)` (+70px when the floating End-chat hand is present). End-chat hand and Jump-to-latest are positioned above the measured composer space, so neither overlaps the glass controls or hides the latest message. Keyboard compact mode (title/status hidden) automatically shrinks the measured space.
+  - Desktop and New chat retain the existing solid composer layout.
+- **Verification.** 193 tests pass with static guards for the overlay CSS/glass tokens/backdrop fallbacks, measured space, End-chat/Jump-to-latest offsets and ResizeObserver helpers. Playwright phone 390×844 dark: composer `rgba(0,0,0,0)` absolute with border-top 0; input/attach/move-line show `blur(20px) saturate(1.35)` with translucent color, input radius 22px, attach/send 44px; thread extends behind composer and messages pass visibly behind at mid-scroll; latest message and hand sit above composer; mocked keyboard 400 keeps composer bottom 400 with latest message above it; desktop remains static solid footer with no blur/overlay var. Existing title auto-hide, keyboard anchoring, reply, Enter and live-refresh checks still pass; zero errors.
+
 ## 3.0.7 — 22 December 2026
 
 - **Mobile chat title auto-hide + keyboard compact mode.**

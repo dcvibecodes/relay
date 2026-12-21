@@ -2600,6 +2600,7 @@
       titleAutoHide.lastTop = thread.scrollTop;
       syncJumpLatest();
     }
+    syncComposerOverlaySpace();
   }
 
   function resetMobileChatHeaderUi() {
@@ -2610,6 +2611,78 @@
     titleAutoHide.lastTop = null;
     titleAutoHide.hideAccum = 0;
     titleAutoHide.revealAccum = 0;
+  }
+
+  var composerOverlay = { observer: null, target: null, bound: false, frame: 0 };
+
+  function resetComposerOverlay() {
+    if (composerOverlay.observer) {
+      composerOverlay.observer.disconnect();
+      composerOverlay.observer = null;
+    }
+    composerOverlay.target = null;
+    var main = document.querySelector('.app > .main[data-chat-id]');
+    if (main) main.style.removeProperty('--composer-space');
+  }
+
+  function syncComposerOverlaySpace() {
+    var main = document.querySelector('.app > .main[data-chat-id]');
+    var composer = main ? main.querySelector(':scope > .composer') : null;
+    var thread = main ? main.querySelector(':scope > .thread') : null;
+    if (!main || !composer || !isPhoneViewport()) {
+      if (composerOverlay.observer) {
+        composerOverlay.observer.disconnect();
+        composerOverlay.observer = null;
+      }
+      composerOverlay.target = null;
+      if (main) main.style.removeProperty('--composer-space');
+      return;
+    }
+    if (composerOverlay.target !== composer) {
+      if (composerOverlay.observer) composerOverlay.observer.disconnect();
+      if (window.ResizeObserver) {
+        composerOverlay.observer = new ResizeObserver(function () {
+          scheduleComposerOverlaySpace();
+        });
+        composerOverlay.observer.observe(composer);
+      }
+      composerOverlay.target = composer;
+    }
+    var height = Math.ceil(composer.getBoundingClientRect().height);
+    var value = height + 'px';
+    var wasAtBottom = Boolean(thread && (threadScrollState.atBottom || threadNearBottom(thread)));
+    var snapshot = thread && !wasAtBottom ? captureThreadScrollSnapshot() : null;
+    if (main.style.getPropertyValue('--composer-space') !== value) {
+      main.style.setProperty('--composer-space', value);
+    }
+    if (thread && thread.isConnected) {
+      suppressTitleAutoHide();
+      if (wasAtBottom) {
+        thread.scrollTop = thread.scrollHeight;
+        threadScrollState.atBottom = true;
+      } else if (snapshot) {
+        restoreThreadScrollSnapshot(snapshot, true);
+      }
+      titleAutoHide.lastTop = thread.scrollTop;
+      syncJumpLatest();
+    }
+  }
+
+  function scheduleComposerOverlaySpace() {
+    if (composerOverlay.frame) return;
+    composerOverlay.frame = window.requestAnimationFrame(function () {
+      composerOverlay.frame = 0;
+      syncComposerOverlaySpace();
+    });
+  }
+
+  function setupComposerOverlay() {
+    if (!composerOverlay.bound) {
+      composerOverlay.bound = true;
+      window.addEventListener('resize', scheduleComposerOverlaySpace);
+      window.addEventListener('orientationchange', scheduleComposerOverlaySpace);
+    }
+    syncComposerOverlaySpace();
   }
 
   function syncVisualViewport() {
@@ -2684,6 +2757,7 @@
       viewportHeightFrame = window.requestAnimationFrame(function () {
         viewportHeightFrame = null;
         syncVisualViewport();
+        scheduleComposerOverlaySpace();
       });
     };
     window.addEventListener('resize', schedule);
@@ -3445,6 +3519,7 @@
     clearNavigationSkeleton();
     cancelChatSyncIndicator();
     resetMobileChatHeaderUi();
+    resetComposerOverlay();
     var sidebar = document.querySelector('.app > .sidebar') || document.querySelector('.sidebar');
     if (!sidebar) return false;
     finishNavAnimation();
@@ -4203,6 +4278,7 @@
     syncReplyBar();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
     if (!chatThreadEl()) updateChatComposerOpen(false);
+    setupComposerOverlay();
   }
 
   function initSidebarDom() {
@@ -4248,6 +4324,7 @@
     syncUnreadHighlights();
     syncReplyBar();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
+    setupComposerOverlay();
   }
 
   function loadPaneCache() {

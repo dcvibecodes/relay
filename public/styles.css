@@ -7625,3 +7625,188 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     transition: none !important;
   }
 }
+
+/* ---------- mobile floating glass chat composer (3.0.8) ---------- */
+@media (max-width: 720px) {
+  .app > .main[data-chat-id] {
+    --composer-space: calc(96px + env(safe-area-inset-bottom));
+    --glass-bg: color-mix(in srgb, var(--surface) 76%, transparent);
+    --glass-border: color-mix(in srgb, var(--line) 82%, transparent);
+    --glass-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
+  }
+
+  :root[data-theme="dark"] .app > .main[data-chat-id] {
+    --glass-bg: color-mix(in srgb, var(--surface) 74%, transparent);
+    --glass-border: color-mix(in srgb, var(--line) 86%, transparent);
+    --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+  }
+
+  .app > .main[data-chat-id] > .composer {
+    position: absolute;
+    z-index: 20;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: block;
+    padding: 0 12px calc(10px + env(safe-area-inset-bottom));
+    border-top: 0;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .app > .main[data-chat-id] > .composer > * {
+    pointer-events: auto;
+  }
+
+  .app > .main[data-chat-id] .composer-row {
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    justify-content: initial;
+    gap: 8px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .app > .main[data-chat-id] .composer-row .composer-input {
+    flex: 1 1 0;
+    min-height: 44px;
+    padding: 11px 16px;
+    line-height: 20px;
+    border: 1px solid var(--glass-border);
+    border-radius: 22px;
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(20px) saturate(1.35);
+    backdrop-filter: blur(20px) saturate(1.35);
+    box-shadow: var(--glass-shadow);
+    color: var(--text);
+  }
+
+  .app > .main[data-chat-id] .composer-row .composer-input:focus {
+    border-color: color-mix(in srgb, var(--text-3) 65%, transparent);
+  }
+
+  .app > .main[data-chat-id] .composer-row .attach-toggle {
+    order: 1;
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    margin: 0;
+    border: 1px solid var(--glass-border);
+    border-radius: 999px;
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(20px) saturate(1.35);
+    backdrop-filter: blur(20px) saturate(1.35);
+    box-shadow: var(--glass-shadow);
+    color: var(--text-2);
+  }
+
+  .app > .main[data-chat-id] .composer-row .attach-toggle:hover,
+  .app > .main[data-chat-id] .composer-row .attach-toggle:focus-within {
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    color: var(--text);
+  }
+
+  .app > .main[data-chat-id] .composer-row .pill-primary {
+    order: 2;
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  }
+
+  .app > .main[data-chat-id] .composer .move-line,
+  .app > .main[data-chat-id] .composer .composer-reply,
+  .app > .main[data-chat-id] .composer .banner,
+  .app > .main[data-chat-id] .composer .share-bar {
+    border: 1px solid var(--glass-border);
+    border-radius: 18px;
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(20px) saturate(1.35);
+    backdrop-filter: blur(20px) saturate(1.35);
+    box-shadow: var(--glass-shadow);
+  }
+
+  .app > .main[data-chat-id] .composer .move-line {
+    min-height: 0;
+    margin: 0 2px 8px;
+    padding: 6px 10px;
+  }
+
+  .app > .main[data-chat-id] .composer .composer-reply {
+    margin-bottom: 8px;
+    padding: 8px 10px;
+  }
+
+  .app > .main[data-chat-id] .composer .banner {
+    margin-bottom: 8px;
+    padding: 9px 12px;
+  }
+
+  .app > .main[data-chat-id] .composer .paste-form {
+    margin: 0;
+    padding: 10px;
+    border: 1px solid var(--glass-border);
+    border-radius: 18px;
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(20px) saturate(1.35);
+    backdrop-filter: blur(20px) saturate(1.35);
+    box-shadow: var(--glass-shadow);
+  }
+
+  .app > .main[data-chat-id] .composer .paste-form .composer-input {
+    padding: 11px 12px;
+    border: 1px solid var(--glass-border);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--surface) 55%, transparent);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .app > .main[data-chat-id] > .thread-shell > .thread {
+    padding-bottom: calc(var(--composer-space) + 16px);
+  }
+
+  .app > .main[data-chat-id].has-thread-close > .thread-shell > .thread {
+    padding-bottom: calc(var(--composer-space) + 70px);
+  }
+
+  .app > .main[data-chat-id].has-thread-close .thread.has-pending-attachment {
+    padding-bottom: calc(var(--composer-space) + 16px);
+  }
+
+  .app > .main[data-chat-id] .thread-close-form {
+    right: 14px;
+    bottom: calc(var(--composer-space) + 6px);
+  }
+
+  .app > .main[data-chat-id] .jump-latest,
+  .app > .main[data-chat-id].has-thread-close .jump-latest {
+    bottom: calc(var(--composer-space) + 10px);
+  }
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .app > .main[data-chat-id] {
+      --glass-bg: color-mix(in srgb, var(--surface) 94%, transparent);
+    }
+  }
+}
+
+@media (max-width: 720px) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .app > .main[data-chat-id] {
+    --glass-bg: color-mix(in srgb, var(--surface) 74%, transparent);
+    --glass-border: color-mix(in srgb, var(--line) 86%, transparent);
+    --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+  }
+}
+
+@media (max-width: 720px) and (prefers-reduced-transparency: reduce) {
+  .app > .main[data-chat-id] {
+    --glass-bg: var(--surface);
+  }
+}

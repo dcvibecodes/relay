@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.0.8** — Mobile chat composer is now a floating translucent glass composer: the solid bottom bar is gone, the input/attach/send and status row float over messages with subtle blur, and thread spacing adapts automatically.
 - **3.0.7** — On phones, the chat title now hides while scrolling up into content and returns when swiping down; opening the keyboard (including Paste reply) hides both the title and the status/three-dot row, leaving maximum room for messages.
 - **3.0.6** — Web Enter now sends and Shift+Enter adds a new line, with a desktop-only hint under the composer; on phones/touch devices Enter adds a new line and the Send button sends.
 - **3.0.5** — Reduced the floating End-chat hand icon by 10% (56px desktop / 54px phone button, 34px SVG).

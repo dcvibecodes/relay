@@ -4258,6 +4258,32 @@ test('live refresh preserves DOM during scrolling and skips no-op updates', () =
   assert.match(starterCollapse, /thread\.scrollTop = thread\.scrollHeight;/);
 });
 
+test('mobile chat composer floats as translucent glass with measured thread space', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /var composerOverlay = \{ observer: null, target: null, bound: false, frame: 0 \};/);
+  assert.match(js, /function syncComposerOverlaySpace\(\)/);
+  assert.match(js, /new ResizeObserver\(function \(\) \{/);
+  assert.match(js, /main\.style\.setProperty\('--composer-space', value\);/);
+  assert.match(js, /function setupComposerOverlay\(\)/);
+  assert.match(js, /setupComposerOverlay\(\);/);
+  assert.match(js, /resetComposerOverlay\(\);/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\/\* ---------- mobile floating glass chat composer \(3\.0\.8\) ---------- \*\//);
+  assert.match(css, /\.app > \.main\[data-chat-id\]\s*\{[^}]*--composer-space:[^}]*--glass-bg:\s*color-mix\(in srgb, var\(--surface\) 76%, transparent\);[^}]*--glass-border:[^}]*--glass-shadow:/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] > \.composer\s*\{[^}]*position:\s*absolute;[^}]*border-top:\s*0;[^}]*background:\s*transparent;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] > \.composer > \*\s*\{\s*pointer-events:\s*auto;\s*\}/);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.composer-row\s*\{[^}]*background:\s*transparent;/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.composer-row \.composer-input\s*\{[^}]*border-radius:\s*22px;[^}]*background:\s*var\(--glass-bg\);[^}]*-webkit-backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.composer-row \.attach-toggle\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--glass-bg\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.composer \.move-line,\s*\.app > \.main\[data-chat-id\] \.composer \.composer-reply,\s*\.app > \.main\[data-chat-id\] \.composer \.banner,\s*\.app > \.main\[data-chat-id\] \.composer \.share-bar\s*\{[^}]*border-radius:\s*18px;[^}]*background:\s*var\(--glass-bg\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] > \.thread-shell > \.thread\s*\{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 16px\);/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\]\.has-thread-close > \.thread-shell > \.thread\s*\{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 70px\);/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.thread-close-form\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 6px\);/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.jump-latest,\s*\.app > \.main\[data-chat-id\]\.has-thread-close \.jump-latest\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 10px\);/s);
+  assert.match(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/);
+  assert.match(css, /@media \(max-width: 720px\) and \(prefers-reduced-transparency: reduce\)/);
+});
+
 test('mobile chat title auto-hides on scroll and keyboard hides title + status row', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /function mobileChatUi\(\)/);
