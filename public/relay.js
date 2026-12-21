@@ -2391,6 +2391,77 @@
     syncReplyBar();
   }
 
+  function revealReplyComposer() {
+    var field = document.querySelector('.composer-row .composer-input');
+    if (!field) return;
+    if (document.activeElement !== field) {
+      try {
+        field.focus({ preventScroll: true });
+      } catch (error) {
+        field.focus();
+      }
+    }
+    var composer = field.closest('.composer');
+    var bar = composer ? composer.querySelector('[data-reply-preview]:not([hidden])') : null;
+    var target = composer || bar || field;
+    var reveal = function () {
+      if (!document.body.contains(field)) return;
+      if (typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'auto' });
+      }
+    };
+    reveal();
+    window.requestAnimationFrame(reveal);
+    window.setTimeout(reveal, 240);
+    window.setTimeout(reveal, 520);
+  }
+
+  var viewportHeightBound = false;
+  var viewportHeightFrame = null;
+
+  function syncVisualViewport() {
+    var root = document.documentElement;
+    var vv = window.visualViewport;
+    if (!root || !document.querySelector('.app')) return;
+    if (!vv) {
+      root.classList.remove('keyboard-open');
+      root.style.removeProperty('--relay-visual-height');
+      root.style.removeProperty('--relay-visual-top');
+      return;
+    }
+    var layoutHeight = window.innerHeight || root.clientHeight || vv.height;
+    var keyboardOpen = layoutHeight - vv.height > 90;
+    if (keyboardOpen) {
+      root.style.setProperty('--relay-visual-height', Math.round(vv.height) + 'px');
+      root.style.setProperty('--relay-visual-top', Math.round(Math.max(0, vv.offsetTop || 0)) + 'px');
+      root.classList.add('keyboard-open');
+    } else {
+      root.classList.remove('keyboard-open');
+      root.style.removeProperty('--relay-visual-height');
+      root.style.removeProperty('--relay-visual-top');
+    }
+  }
+
+  function setupVisualViewport() {
+    if (viewportHeightBound) return;
+    viewportHeightBound = true;
+    var schedule = function () {
+      if (viewportHeightFrame) return;
+      viewportHeightFrame = window.requestAnimationFrame(function () {
+        viewportHeightFrame = null;
+        syncVisualViewport();
+      });
+    };
+    window.addEventListener('resize', schedule);
+    window.addEventListener('orientationchange', schedule);
+    var vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener('resize', schedule);
+      vv.addEventListener('scroll', schedule);
+    }
+    syncVisualViewport();
+  }
+
   function setupReply() {
     if (replyBound) return;
     replyBound = true;
@@ -2424,8 +2495,7 @@
         excerpt: trigger.getAttribute('data-reply-excerpt') || '',
       };
       syncReplyBar();
-      var field = document.querySelector('.composer-row .composer-input');
-      if (field) field.focus({ preventScroll: true });
+      revealReplyComposer();
     });
   }
 
@@ -5828,6 +5898,7 @@
     setupTabSwipe();
     setupNavigation();
     setupReply();
+    setupVisualViewport();
     window.setInterval(syncPresence, 15000);
     document.addEventListener('click', function (event) {
       var overlay = document.querySelector('[data-sidebar-search]');

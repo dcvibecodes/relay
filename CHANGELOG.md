@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.1 — 21 December 2026
+
+- **Reply icon now brings the composer into view on phones.** Tapping a message’s reply icon previously focused the composer textarea with `preventScroll: true` and never scrolled the composer/reply bar into view; on iPhone the keyboard shrank the visual viewport while `.app` stayed `100dvh`, leaving the composer behind the keyboard until the user dismissed it. `setupReply()` now calls `revealReplyComposer()`, which focuses the textarea, scrolls `.composer` to the end immediately and again on `requestAnimationFrame` plus 240ms/520ms fallbacks, keeping the quoted reply bar visible without moving the thread off the tapped message. Cancel reply behavior is unchanged.
+- **Keyboard-aware app shell.** Added `interactive-widget=resizes-content` to the viewport meta and a `setupVisualViewport()` listener (`visualViewport` resize/scroll + window resize/orientationchange) that sets `html.keyboard-open` with `--relay-visual-height` / `--relay-visual-top`. CSS pins `.app` as fixed within the visible visual viewport while the keyboard is open, so the thread shrinks and the composer/reply bar stay above the keyboard; closing the keyboard removes the class and custom properties, restoring the normal `100dvh` layout.
+- **Verification.** Added static/test guards and Playwright mobile check at 390×844: tapping reply on the third message while scrolled to `threadScroll 307` focused the textarea, showed `Replying to Muse` with the right excerpt/reply id, called `scrollIntoView({block:'end'})` on `.composer`, kept composer 663–844 within the viewport and thread scroll at 307; a mocked visualViewport height of 400 set `keyboard-open`, `--relay-visual-height:400px`, app/composer/reply bar all ending at 400px above the keyboard, and restoring visualViewport returned the app to 844px with no errors. 189 tests pass.
+
 ## 3.0.0 — 21 December 2026
 
 **Major performance and navigation overhaul.** Relay no longer bakes hidden thread panes into every page or downloads/parses every chat into the DOM after load. It now behaves much closer to Workspace: one small first load, local chat-list navigation, bounded message pages, focused live updates, compressed responses and cached static assets.

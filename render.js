@@ -217,7 +217,7 @@ function layout({ title, body, bodyClass = '', appScript = true, landingScript =
 <html lang="en"${appSkeleton ? ' data-app-skeleton="1"' : ''}>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title>${socialTags}
 <link rel="manifest" href="/manifest.webmanifest?v=${v}">

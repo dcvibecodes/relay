@@ -4209,6 +4209,28 @@ test('app pages gate the shell behind a CSP-safe skeleton until Relay is ready',
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.skel\s*\{\s*animation:\s*none;/s);
 });
 
+test('reply composer reveal and phone keyboard viewport are wired', async (t) => {
+  const base = await startApp(t);
+  const { browser } = await signedIn(base, t);
+  const start = await browser.request('/start');
+  assert.match(start.text, /<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">/);
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function revealReplyComposer\(\)/);
+  assert.match(js, /target\.scrollIntoView\(\{ block: 'end', inline: 'nearest', behavior: 'auto' \}\)/);
+  assert.match(js, /window\.requestAnimationFrame\(reveal\)/);
+  const setupReply = /function setupReply\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  const replyClick = setupReply.slice(setupReply.indexOf("var trigger = event.target.closest('[data-reply-trigger]')"));
+  assert.doesNotMatch(replyClick, /preventScroll: true/, 'reply click lets the browser bring the focused composer into view');
+  assert.match(replyClick, /syncReplyBar\(\);\s*revealReplyComposer\(\);/);
+  assert.match(js, /function setupVisualViewport\(\)/);
+  assert.match(js, /var keyboardOpen = layoutHeight - vv\.height > 90;/);
+  assert.match(js, /vv\.addEventListener\('resize', schedule\)/);
+  assert.match(js, /vv\.addEventListener\('scroll', schedule\)/);
+  assert.match(js, /setupReply\(\);\s*setupVisualViewport\(\);/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /html\.keyboard-open \.app\s*\{[^}]*position:\s*fixed;[^}]*top:\s*var\(--relay-visual-top, 0px\);[^}]*right:\s*0;[^}]*left:\s*0;[^}]*height:\s*var\(--relay-visual-height, 100dvh\);/s);
+});
+
 test('HTML, JS, CSS and JSON are compressed and the service worker caches versioned static assets only', async (t) => {
   const base = await startApp(t);
   const jsRes = await fetch(`${base}/relay.js`, { headers: { 'accept-encoding': 'gzip' } });
