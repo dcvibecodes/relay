@@ -43,6 +43,7 @@
   var relayAppReady = false;
   var chatRouteSeq = 0;
   var scrollActivity = { threadAt: 0, sidebarAt: 0 };
+  var threadScrollState = { atBottom: false, initialized: false, composerFocusPin: false };
   var scrollActivityBound = false;
   var lastSidebarRawHtml = null;
   var LIVE_SCROLL_IDLE_MS = 180;
@@ -2423,14 +2424,40 @@
   var viewportHeightBound = false;
   var viewportHeightFrame = null;
 
+  function threadNearBottom(thread) {
+    if (!thread) return false;
+    return thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
+  }
+
+  function syncThreadScrollState() {
+    var thread = document.querySelector('.app > .main .thread');
+    if (!thread) return;
+    threadScrollState.atBottom = threadNearBottom(thread);
+    threadScrollState.initialized = true;
+  }
+
   function syncVisualViewport() {
     var root = document.documentElement;
     var vv = window.visualViewport;
     if (!root || !document.querySelector('.app')) return;
+    var thread = document.querySelector('.app > .main .thread');
+    if (thread && !threadScrollState.initialized) syncThreadScrollState();
+    var pinThread = Boolean(thread && (threadScrollState.atBottom || threadScrollState.composerFocusPin));
+    var anchor = thread && !pinThread ? captureThreadScrollSnapshot() : null;
     if (!vv) {
       root.classList.remove('keyboard-open');
       root.style.removeProperty('--relay-visual-height');
       root.style.removeProperty('--relay-visual-top');
+      if (thread && document.body.contains(thread)) {
+        if (pinThread) {
+          thread.scrollTop = thread.scrollHeight;
+          threadScrollState.atBottom = true;
+          threadScrollState.composerFocusPin = false;
+        } else if (anchor) {
+          restoreThreadScrollSnapshot(anchor, true);
+        }
+        syncJumpLatest();
+      }
       return;
     }
     var layoutHeight = window.innerHeight || root.clientHeight || vv.height;
@@ -2443,6 +2470,16 @@
       root.classList.remove('keyboard-open');
       root.style.removeProperty('--relay-visual-height');
       root.style.removeProperty('--relay-visual-top');
+    }
+    if (thread && document.body.contains(thread)) {
+      if (pinThread) {
+        thread.scrollTop = thread.scrollHeight;
+        threadScrollState.atBottom = true;
+        threadScrollState.composerFocusPin = false;
+      } else if (anchor) {
+        restoreThreadScrollSnapshot(anchor, true);
+      }
+      syncJumpLatest();
     }
   }
 
@@ -2463,6 +2500,26 @@
       vv.addEventListener('resize', schedule);
       vv.addEventListener('scroll', schedule);
     }
+    document.addEventListener('focusin', function (event) {
+      var field = event.target && event.target.closest ? event.target.closest('.composer-row .composer-input, .paste-form .composer-input') : null;
+      if (!field) return;
+      var thread = document.querySelector('.app > .main .thread');
+      if (thread) {
+        if (!threadScrollState.initialized) syncThreadScrollState();
+        threadScrollState.composerFocusPin = threadScrollState.atBottom || threadNearBottom(thread);
+      }
+    });
+    document.addEventListener('focusout', function (event) {
+      var field = event.target && event.target.closest ? event.target.closest('.composer-row .composer-input, .paste-form .composer-input') : null;
+      if (!field) return;
+      window.setTimeout(function () {
+        var active = document.activeElement;
+        if (!active || !active.closest || !active.closest('.composer-row .composer-input, .paste-form .composer-input')) {
+          threadScrollState.composerFocusPin = false;
+        }
+      }, 0);
+    });
+    syncThreadScrollState();
     syncVisualViewport();
   }
 
@@ -4378,6 +4435,7 @@
     if (!scrollToTargetMessage(href) && (!opts || opts.scrollBottom !== false)) {
       thread.scrollTop = thread.scrollHeight;
     }
+    syncThreadScrollState();
     syncJumpLatest();
   }
 
@@ -5404,7 +5462,13 @@
     var target = event && event.target;
     if (!target || !target.closest) return;
     var now = Date.now();
-    if (target.closest('.thread')) scrollActivity.threadAt = now;
+    var thread = target.closest('.thread');
+    if (thread) {
+      scrollActivity.threadAt = now;
+      threadScrollState.atBottom = threadNearBottom(thread);
+      threadScrollState.composerFocusPin = false;
+      threadScrollState.initialized = true;
+    }
     if (target.closest('.sidebar')) scrollActivity.sidebarAt = now;
   }
 
@@ -5868,6 +5932,7 @@
     }
     if (plan.additions.length && oldScroll.nearBottom && !isThreadScrollActive()) {
       oldThread.scrollTop = oldThread.scrollHeight;
+      threadScrollState.atBottom = true;
     } else if (anchorInfo && !isThreadScrollActive()) {
       var anchor = oldThread.querySelector('.msg[data-message-id="' + anchorInfo.id + '"]');
       if (anchor) {
@@ -5875,9 +5940,12 @@
         var nowOffset = anchor.getBoundingClientRect().top - nowTop;
         oldThread.scrollTop += nowOffset - anchorInfo.offset;
       }
+      threadScrollState.atBottom = threadNearBottom(oldThread);
     } else if (!isThreadScrollActive()) {
       oldThread.scrollTop = oldScroll.top;
+      threadScrollState.atBottom = threadNearBottom(oldThread);
     }
+    threadScrollState.initialized = true;
     if (addedNodes.length) addedNodes.forEach(animateEnteringMessage);
   }
 
@@ -5908,13 +5976,14 @@
     };
   }
 
-  function restoreThreadScrollSnapshot(snapshot) {
-    if (!snapshot || isThreadScrollActive()) return;
+  function restoreThreadScrollSnapshot(snapshot, force) {
+    if (!snapshot || (!force && isThreadScrollActive())) return;
     if (currentMainChatId() !== snapshot.chatId) return;
     var thread = document.querySelector('.app > .main .thread');
     if (!thread) return;
     if (snapshot.nearBottom) {
       thread.scrollTop = thread.scrollHeight;
+      threadScrollState.atBottom = true;
     } else if (snapshot.anchorId) {
       var anchor = thread.querySelector('.msg[data-message-id="' + snapshot.anchorId + '"]');
       if (anchor) {
@@ -5924,8 +5993,10 @@
       } else {
         thread.scrollTop = snapshot.top;
       }
+      threadScrollState.atBottom = threadNearBottom(thread);
     } else {
       thread.scrollTop = snapshot.top;
+      threadScrollState.atBottom = threadNearBottom(thread);
     }
   }
 
@@ -6501,6 +6572,7 @@
   function setupScroll() {
     var thread = document.querySelector('.thread');
     if (thread && !scrollToTargetMessage(window.location.href)) thread.scrollTop = thread.scrollHeight;
+    syncThreadScrollState();
     syncJumpLatest();
   }
 

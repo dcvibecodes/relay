@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.0.4** — Opening the phone keyboard now keeps the newest message pinned above the composer; if you had scrolled up, your visible message stays anchored while the keyboard opens and closes.
 - **3.0.3** — Fixed the chat jumping upward when the catch-up loader finishes: sidebar-only refreshes no longer rerun message collapse setup, collapse measurements are cached and scroll-safe, and the thread restores its bottom/anchor position only after all live-refresh DOM work completes.
 - **3.0.2** — Live refreshes no longer swap the thread/sidebar DOM when nothing changed or while you are scrolling; updates patch changed messages in place and wait for scroll gestures to settle, so the loading circle can finish without a hiccup.
 - **3.0.1** — Tapping a message’s reply icon now scrolls and focuses the composer with the quoted reply bar visible above the phone keyboard; the app shell follows the visual viewport while a keyboard is open.

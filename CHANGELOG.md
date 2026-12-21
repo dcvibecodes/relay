@@ -2,6 +2,16 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.4 — 21 December 2026
+
+- **Keyboard opening now keeps the latest message visible above the composer.** `syncVisualViewport()` shrank `.app` to the visual-viewport height when the phone keyboard opened, but never adjusted `.thread` scrollTop; the smaller viewport meant the old scrollTop was no longer at the bottom, so the newest message disappeared below the composer while older messages stayed in view.
+- **Fix.**
+  - Added persistent `threadScrollState` (`atBottom`, `initialized`, `composerFocusPin`), `threadNearBottom()` and `syncThreadScrollState()`, updated on thread scroll events, `finishMainScroll()`, `setupScroll()` and `applyThreadPlan()`.
+  - `setupVisualViewport()` now captures whether the thread was pinned to the bottom (or composer focused while at bottom) before applying keyboard height/class changes. On every `visualViewport` resize/scroll, window resize and orientation change: if pinned, it sets `thread.scrollTop = thread.scrollHeight` after the layout change; if the user was scrolled up, it captures/restores the visible message anchor and offset instead of jumping to bottom.
+  - `composerFocusPin` is cleared after the first pin or when the user scrolls the thread, so scrolling up while the composer remains focused still preserves the scrolled-up position on later keyboard resizes.
+  - Works for iOS visualViewport overlays and Android `interactive-widget=resizes-content` layout resizes; `syncJumpLatest()` runs after resize so the Jump-to-latest pill stays hidden while pinned.
+- **Verification.** 190 tests pass with added static guards for thread scroll state/focus pin/pin-vs-anchor branches. Playwright phone 390×844: opened long chat at bottom (`scrollTop 3067 = max 3067`), focused composer and mocked keyboard height 400 → `.app` 400px, `scrollTop 3511 = new max 3511`, composer bottom 400, newest message bottom visible at 179 above thread bottom 281, Jump-to-latest hidden; restoring viewport returned app 844 with `scrollTop 3067` still at bottom. Scrolled up (`scrollTop 180`, anchor #2 offset 296) then keyboard shrink/restore kept top 180 and anchor offset 296 (did not jump to bottom). Android-style layout resize 844→420→844 stayed bottom-pinned and newest message visible both ways. Reply composer, scroll-during-refresh and scroll-shift checks still pass with zero errors.
+
 ## 3.0.3 — 21 December 2026
 
 - **Fixed thread jumping upward when the catch-up loader finishes.** Opening a cached chat with unread long messages scrolled to the bottom, then the `/live` response arrived: the main content was logically unchanged, but the sidebar changed (mark-read cleared unread/selection), so `applyLiveChatFragments()` still called full `initAppDom()`. That re-ran `setupMessageCollapse()` (and `setupStarterCollapse()`), which temporarily collapsed every long message to measure overflow — shrinking `.thread` height, letting the browser clamp `scrollTop` upward, then re-expanding the latest message without restoring the scroll. Result: the view jumped ~240px, exposing the previous message and cutting off the latest.
