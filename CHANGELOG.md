@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.19 — 22 December 2026
+
+- **Whole “See more / See less” row is now clickable.** `.msg-toggle` is a full-width row (`display:flex; width:100%; min-height:36px; padding:8px 0` desktop, `min-height:44px; padding:10px 0` phone) instead of a text-sized inline button. Clicking anywhere on the footer row expands a collapsed long message or collapses it again; the message body remains non-clickable.
+
 ## 3.0.18 — 22 December 2026
 
 - **End-chat hand icon now cache-busts properly.** The CSS mask URL is versioned (`/hand.png?v=3.0.18`) instead of unversioned `/hand.png`, and the service worker now pre-caches `/hand.png?v=<SW_VERSION>` like every other asset instead of special-casing it unversioned. Previously the browser’s 1-hour `max-age` and the service worker’s `relay-assets-*` cache could both keep serving the old 3D hand even after a hard refresh.
