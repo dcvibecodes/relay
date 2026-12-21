@@ -91,6 +91,7 @@ unless explicitly asked.
   refresh waits while `body.sidebar-menu-open` and resumes when the menu closes.
 - **Icons are inline SVG** from `ICONS` in `render.js` (`icon(name)`); never use emoji
   icons. Keep the existing stroke style.
+- **Search overlay standard (2.19.17).** All three design-language apps use the same search pattern: clicking the header search icon replaces the header row with an animated search bar containing **only the input and a right-side SVG close X** (no magnifier inside; underlying header content is inert/hidden). The close button uses `icon('close')` in `.search-bar-overlay .search-close-btn`, `.icon-btn` hit target (41px desktop / 44px touch), and `closeSearch()` clears the query, closes and restores focus to the search icon. Esc and outside click close; animation is clip-path/opacity `0.22s` with reduced-motion off. Keep this shell in sync with Workspace and Scrawl.
 - **Touch targets (2.19.16).** Standard `.icon-btn` controls (sidebar header Search / New
   chat / New group / Menu, modal X buttons, sidebar toggle, share close, chat actions
   toggle, etc.) are `41px × 41px` on desktop, rising to `44px × 44px` inside

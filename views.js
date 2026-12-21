@@ -464,6 +464,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       </div>
       <div class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert>
         <input id="chat-filter" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
+        <button type="button" class="icon-btn search-close-btn" data-action="close-search" aria-label="Close search" title="Close search">${icon('close')}</button>
       </div>
     </header>
     ${sidebarMenu({ csrf, storage })}

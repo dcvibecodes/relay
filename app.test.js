@@ -4309,8 +4309,11 @@ test('sidebar search is a header icon overlay and the phone attach icon is cente
   const newBtn = head.indexOf('href="/new"');
   assert.ok(searchBtn !== -1 && newBtn !== -1 && searchBtn < newBtn, 'search icon sits before New chat');
   assert.match(head, /class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert/);
-  assert.match(head, /<div class="search-bar-overlay"[^>]*>\s*<input id="chat-filter" type="search" placeholder="Search chats"[^>]*>\s*<\/div>/);
-  assert.doesNotMatch(head, /search-bar-close|data-action="close-search"|search-overlay-ic/, 'search overlay contains only the full-width field');
+  assert.match(head, /<div class="search-bar-overlay"[^>]*>\s*<input id="chat-filter" type="search" placeholder="Search chats"[^>]*>\s*<button type="button" class="icon-btn search-close-btn" data-action="close-search" aria-label="Close search" title="Close search">[\s\S]*?<\/button>\s*<\/div>/, 'search overlay has input + close X only');
+  assert.doesNotMatch(head, /search-overlay-ic/, 'no magnifier inside the search overlay');
+  const js = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /overlay\.querySelectorAll\('\[data-action="close-search"\]'\)/);
+
   assert.match(page.text, /id="panel-search"[^>]*data-chat-panel="search" hidden/);
   assert.match(page.text, /data-search-empty hidden>No matching chats\.<\/p>/);
   assert.doesNotMatch(page.text, /data-filter-empty/, 'one combined empty state covers both tabs during search');
@@ -4318,6 +4321,8 @@ test('sidebar search is a header icon overlay and the phone attach icon is cente
   assert.match(css, /\.search-bar-overlay\s*\{[^}]*clip-path:\s*inset\(0 0 0 100%\)[^}]*transition:\s*clip-path/s);
   assert.match(css, /\.search-bar-overlay\.open\s*\{[^}]*clip-path:\s*inset\(0\)/s);
   assert.match(css, /\.search-bar-overlay input::-webkit-search-cancel-button[^}]*appearance:\s*none/s, 'no native search cross');
+  assert.match(css, /\.search-bar-overlay \.search-close-btn\s*\{[^}]*flex:\s*none;[^}]*color:\s*var\(--text-3\);/s, 'shared bare close X');
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.search-bar-overlay\s*\{\s*transition:\s*none;\s*\}\s*\}/s);
   const attach = /\.composer-row \.attach-toggle\s*\{([^}]*)\}/.exec(css)[1];
   assert.match(attach, /justify-content:\s*center/, 'paperclip stays centered in its phone pill');
   assert.doesNotMatch(attach, /flex-end/);

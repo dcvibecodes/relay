@@ -2154,6 +2154,14 @@
         openSearch();
       });
     });
+    overlay.querySelectorAll('[data-action="close-search"]').forEach(function (button) {
+      if (button._relaySearchCloseBound) return;
+      button._relaySearchCloseBound = true;
+      button.addEventListener('click', function (event) {
+        event.preventDefault();
+        closeSearch();
+      });
+    });
   }
 
   function setupSearchLanding() {

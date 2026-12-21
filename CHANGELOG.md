@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.17 — 21 December 2026
+
+- **Standardized search overlay.** Clicking the sidebar search icon still animates the header into the search bar, but the overlay now contains only the input plus a right-side bare SVG **X** close button (no magnifier inside, matching Workspace and Scrawl). The X uses the standard 41px desktop / 44px touch hit target and clears the query, closes the overlay and returns focus to the search icon; Esc and clicking outside still close, and the reveal uses the shared clip-path/opacity transition with reduced-motion off. Underlying header content becomes inert while open. `styles.css` version unchanged? No — Relay uses package version query; reload picks it up.
+
 ## 2.19.16 — 21 December 2026
 
 - **Larger touch targets across Relay.** Standard icon buttons (`.icon-btn` — Search, New chat, New group, Menu, modal close X, sidebar toggle, share close, etc.) grow from `34px` to `41px` on desktop and to `44px` on phones, narrow screens and coarse pointers (the old 30px narrow override is gone). Smaller icon controls were scaled ~20% to match: chat/document row three-dot and download `28→34px` desktop / `32→38px` touch, group **+** `28→34px` / `32→38px`, New group popover X `26→32px` / `30→38px`, text-size `−/+` `28→34px` / `32→38px`, reply cancel `26→32px` / `30→38px`, participant arrows `26→32px` / `30→36px`, chat actions `⋯` `30→36px` / `40px` touch, and Share trigger height `34→40px`.
