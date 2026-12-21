@@ -363,6 +363,20 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     </section>`;
   };
 
+  const renderGroupCreate = (panelName) => `<div class="chat-panel-toolbar" data-group-toolbar>
+    <details class="chat-group-create">
+      <summary class="chat-group-new-btn">${icon('plus')}<span>New group</span></summary>
+      <form method="post" action="/groups">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" name="return_to" value="${esc(returnTo)}">
+        <input type="hidden" name="created_tab" value="${panelName}">
+        <input name="name" maxlength="60" required placeholder="Group name" aria-label="Group name">
+        <button class="pill pill-primary" type="submit" data-busy-label="Creating…">Create</button>
+        <button class="pill pill-quiet" type="button" data-group-create-cancel>Cancel</button>
+      </form>
+    </details>
+  </div>`;
+
   const renderGroupedPanel = (panelName, items, emptyText) => {
     const knownGroups = new Set(sortedGroups.map((group) => group.id));
     const groupedIds = new Set(chats.map((chat) => chat.group_id).filter((id) => id && knownGroups.has(id)));
@@ -385,20 +399,9 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
         </div>
       </section>`
       : '';
-    const create = `<details class="chat-group-create">
-      <summary class="chat-group-new-btn">${icon('plus')}<span>New group</span></summary>
-      <form method="post" action="/groups">
-        <input type="hidden" name="csrf" value="${esc(csrf)}">
-        <input type="hidden" name="return_to" value="${esc(returnTo)}">
-        <input type="hidden" name="created_tab" value="${panelName}">
-        <input name="name" maxlength="60" required placeholder="Group name" aria-label="Group name">
-        <button class="pill pill-primary" type="submit" data-busy-label="Creating…">Create</button>
-        <button class="pill pill-quiet" type="button" data-group-create-cancel>Cancel</button>
-      </form>
-    </details>`;
     const isEmpty = pinnedChats.length === 0 && ungrouped.length === 0 && groupSections.length === 0;
     const rows = renderRows(ungrouped, isEmpty ? emptyText : '');
-    return `${pinnedSection}${create}${rows}${groupSections.map(({ group, chats, total }) => renderGroupSection(group, chats, panelName, total)).join('')}`;
+    return `${pinnedSection}${rows}${groupSections.map(({ group, chats, total }) => renderGroupSection(group, chats, panelName, total)).join('')}`;
   };
 
   const renderDocs = (items) => {
@@ -459,11 +462,13 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     </div>
     <div class="chat-panels">
       <div class="chat-panel" id="panel-private" role="tabpanel" aria-labelledby="tab-private" data-chat-panel="private">
+        ${renderGroupCreate('private')}
         <nav class="chat-list" aria-label="Private chats">
           ${renderGroupedPanel('private', privateChats, 'No private chats yet.')}
         </nav>
       </div>
       <div class="chat-panel" id="panel-public" role="tabpanel" aria-labelledby="tab-public" data-chat-panel="public" hidden>
+        ${renderGroupCreate('public')}
         <nav class="chat-list" aria-label="Public chats">
           ${renderGroupedPanel('public', publicChats, 'No public chats yet.')}
         </nav>

@@ -7668,7 +7668,10 @@ test('group sections sort alphabetically with natural numbers while pinned chats
   assert.deepEqual(groupNames(privatePanel), expectedPrivate, 'private groups sort A→Z with natural numeric order');
   assert.deepEqual(groupNames(publicPanel), ['Alpha public', 'Zulu public'], 'public groups use the same alphabetical order');
   assert.ok(privatePanel.indexOf('data-pinned-section') > 0, 'pinned section is present');
-  assert.ok(privatePanel.indexOf('data-pinned-section') < privatePanel.indexOf('class="chat-group-create"'), 'pinned chats stay above New group');
+  assert.ok(privatePanel.indexOf('data-group-toolbar') > 0, 'New group toolbar is present');
+  assert.ok(privatePanel.indexOf('data-group-toolbar') < privatePanel.indexOf('class="chat-list"'), 'New group toolbar sits outside the scrolling chat list');
+  assert.ok(privatePanel.indexOf('data-group-toolbar') < privatePanel.indexOf('data-pinned-section'), 'New group toolbar sits above the Pinned section');
+  assert.ok(privatePanel.indexOf('class="chat-list"') < privatePanel.indexOf('data-pinned-section'), 'Pinned section is the first content inside the scrolling chat list');
   assert.ok(privatePanel.indexOf('data-pinned-section') < privatePanel.indexOf('class="chat-group"'), 'pinned chats stay above all group sections');
   assert.ok(privatePanel.indexOf('Sort groups room') < privatePanel.indexOf('class="chat-group"'), 'ungrouped chats still come before groups');
 
@@ -7956,7 +7959,7 @@ test('chat groups live in Private and Public, rename/move/delete without deletin
   assert.doesNotMatch(viewsJs, /name="new_group"|chat-move-new-form/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.chat-group-toggle\[aria-expanded="false"\] \.chat-group-chevron\s*\{\s*transform:\s*rotate\(-90deg\);\s*\}/);
-  assert.match(css, /\.chat-group-chats \.chat-row-shell \.chat-row\s*\{\s*padding-left:\s*18px;\s*\}/);
+  assert.match(css, /\.chat-group-chats \.chat-row-shell \.chat-row,\s*\.chat-pinned-chats \.chat-row-shell \.chat-row\s*\{\s*padding-left:\s*18px;\s*\}/s);
   assert.match(css, /\.chat-move-menu\[open\] > summary svg:last-child\s*\{\s*transform:\s*rotate\(0deg\);\s*\}/);
   assert.doesNotMatch(css, /\.chat-move-new-form/);
 });
@@ -8680,7 +8683,8 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.ok(pinnedSection, 'private panel has a Pinned section');
   const pinnedTitles = [...pinnedSection.matchAll(/class="chat-title">([^<]+)</g)].map((match) => match[1]);
   assert.deepEqual(pinnedTitles, ['Pinned ungrouped plan', 'Pinned grouped plan', 'Pinned solo plan'], 'pinned chats keep pinned order and ignore group order');
-  assert.ok(priv.indexOf('data-pinned-section') < priv.indexOf('chat-group-create'), 'Pinned section is first content in the panel');
+  assert.ok(priv.indexOf('data-group-toolbar') < priv.indexOf('data-pinned-section'), 'New group toolbar sits above the Pinned section');
+  assert.ok(priv.indexOf('class="chat-list"') < priv.indexOf('data-pinned-section'), 'Pinned section is first content inside the scrolling chat list');
   assert.ok(priv.indexOf('data-pinned-section') < priv.indexOf('Ungrouped chat one'), 'Pinned section sits above ungrouped chats');
   assert.ok(priv.indexOf('Ungrouped chat one') < priv.indexOf(`data-group-id="${research.id}"`), 'ungrouped chats stay above groups');
   assert.doesNotMatch(pinnedSection, /data-group-id/, 'Pinned section is not a collapsible group');
@@ -8779,11 +8783,18 @@ test('pinned chats render in a top Pinned section once, with group label in the 
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.chat-pinned-section\s*\{/);
-  assert.match(css, /\.chat-pinned-title\s*\{[^}]*height:\s*30px;[^}]*color:\s*var\(--text-3\);[^}]*font-size:\s*11\.5px;[^}]*font-weight:\s*600;[^}]*letter-spacing:\s*0\.02em;[^}]*text-transform:\s*uppercase;/s);
+  assert.match(css, /\.chat-pinned-title\s*\{[^}]*height:\s*30px;[^}]*color:\s*var\(--text-2\);[^}]*font-size:\s*12\.5px;[^}]*font-weight:\s*600;[^}]*letter-spacing:\s*0;[^}]*text-transform:\s*none;/s);
   assert.match(css, /\.chat-meta \.chat-group-label\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;[^}]*color:\s*var\(--text-3\);/s);
   assert.match(css, /\.chat-pinned-ghost\s*\{[^}]*opacity:\s*0\.5;[^}]*pointer-events:\s*none;[^}]*user-select:\s*none;/s);
   assert.match(css, /\.chat-pinned-note\s*\{[^}]*color:\s*var\(--text-2\);[^}]*font-weight:\s*500;/s);
-  assert.match(css, /\.chat-group-create\s*\{[^}]*padding:\s*4px 10px 4px;[^}]*border-bottom:\s*1px solid var\(--line-soft\);/s);
+  assert.match(css, /\.chat-panel-toolbar\s*\{[^}]*flex:\s*none;[^}]*border-bottom:\s*1px solid var\(--row-border\);/s);
+  assert.match(css, /\.chat-group-create\s*\{\s*padding:\s*0;\s*border-radius:\s*var\(--radius-sm\);\s*\}/s);
+  assert.match(css, /\.chat-group\s*\{[^}]*margin-top:\s*14px;[^}]*padding-top:\s*10px;[^}]*border-top:\s*1px solid var\(--row-border\);/s);
+  assert.match(css, /\.chat-group-head\s*\{[^}]*min-height:\s*36px;[^}]*border:\s*1px solid var\(--line\);[^}]*border-radius:\s*10px;[^}]*background:\s*var\(--elev\);/s);
+  assert.match(css, /\.chat-group-toggle\s*\{[^}]*color:\s*var\(--text-2\);[^}]*font-size:\s*12\.5px;[^}]*font-weight:\s*600;[^}]*letter-spacing:\s*0;[^}]*text-transform:\s*none;/s);
+  assert.match(css, /\.chat-group-count\s*\{[^}]*min-width:\s*20px;[^}]*height:\s*20px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--bg\);/s);
+  assert.match(css, /\.chat-group-chats,\s*\.chat-pinned-chats\s*\{[^}]*border-left:\s*2px solid var\(--row-border\);/s);
+  assert.match(css, /body\.chat-selection-mode \.chat-panel-toolbar,\s*body\.chat-selection-mode \.chat-group-create,/s);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /recordsByParent\.forEach\(function \(parentRecords, parent\)/);
 });

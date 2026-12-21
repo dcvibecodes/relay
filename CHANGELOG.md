@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.7 — 21 December 2026
+
+- **Fixed New group toolbar under the tabs.** The **+ New group** control now lives in a compact toolbar directly under the Private/Public tabs and outside the scrolling chat list, so it stays visible while scrolling. Pinned chats remain the first section inside the list, above ungrouped chats and alphabetically sorted groups. The create form opens and cancels from the toolbar; selection mode hides it.
+- **Clear section header bars for groups and Pinned.** Group headers now sit in rounded `36px` `--elev` header bars with a `1px solid var(--line)` border, normal-case `12.5px` semibold `--text-2` text and a pill count badge; each group gets a `14px` top gap, divider line and indented chat rail (`2px solid var(--row-border)`). The Pinned header uses the same bar styling and its chats share the indented rail, making every section immediately distinguishable in light and dark modes.
+
 ## 2.19.6 — 21 December 2026
 
 - **Groups now always sort alphabetically.** In both Private and Public, group sections are ordered A → Z with case-insensitive natural numeric sorting (`1 First`, `2 Second`, `10 Later`, then `alpha`, `Beta`, `Zebra`). Renaming a group immediately moves it to its new alphabetical position; the **Move to group** menu follows the same order with **No group** first. Pinned chats remain in their Pinned section above everything, empty groups sort in their creation tab, and group order still does not affect chats inside groups or the API/store order. No sort icon, menu, or saved preference was added.
