@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.16 — 22 December 2026
+
+- **Jump to latest is now a bare down-arrow glyph with no circular pill.** Removed the solid `--elev` background, border, border-radius, drop shadow and hover/focus surface from `.jump-latest` so the arrow never covers or boxes in chat text. The 40px desktop / 44px phone transparent hit target, centring above the composer, `aria-label`/`title="Jump to latest"`, and smooth-scroll/hide behavior are unchanged.
+
 ## 3.0.15 — 22 December 2026
 
 - **New group icon redrawn to match the new supplied reference exactly.** Replaced the folder-with-badge icon with a tilted-front folder outline (raised top tab, slanted front flap, short capped right edge) and a circular plus badge at the lower-right that the bottom corner curves into. The geometry was traced from the reference at its native proportions (thin 0.9-unit strokes, circle r3.66) and uses `currentColor` for both themes.

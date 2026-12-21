@@ -5497,11 +5497,10 @@ html[data-platform="mac"] .shortcut-key-other {
   width: 40px;
   height: 40px;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--elev);
+  border: 0;
+  background: transparent;
   color: var(--text);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  box-shadow: none;
   cursor: pointer;
 }
 
@@ -6286,25 +6285,25 @@ form.setup-collapsible:not(.setup-open) .new-chat-options-note { display: none; 
   pointer-events: none;
 }
 
-/* Jump to latest: centred, solid, readable over messages (2.0.20) */
+/* Jump to latest: centred bare down-arrow glyph, no pill behind it (3.0.16) */
 .jump-latest,
 .main.has-thread-close .jump-latest {
   left: 50%;
   right: auto;
   transform: translateX(-50%);
-  background: var(--elev);
+  background: transparent;
   color: var(--text);
-  border-color: var(--line);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  border: 0;
+  box-shadow: none;
 }
-/* Keep the floating pill's solid surface while hovered/focused (the quiet-pill
-   hover rule would otherwise turn it transparent over message text). */
 .jump-latest:hover,
 .jump-latest:focus-visible,
 .main.has-thread-close .jump-latest:hover,
 .main.has-thread-close .jump-latest:focus-visible {
-  background: var(--elev);
-  border-color: var(--text-3);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--text);
 }
 
 @media (max-width: 720px) {

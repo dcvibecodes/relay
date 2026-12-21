@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.0.16** — Jump to latest is now just the bare down-arrow glyph (no circular pill, border or shadow blocking text), keeping the same tap target and behavior.
 - **3.0.15** — New group icon redrawn as the tilted-front folder with a connected circular plus badge at the lower-right, traced from the new reference.
 - **3.0.14** — New group icon now matches the supplied folder-with-plus-badge design (raised tab, overlapping solid circle with cut-out plus), tinted with app `currentColor`.
 - **3.0.13** — End-chat hand icon keeps the supplied hand design but now uses Relay’s app colors (currentColor mask): muted `--text-2` at 50% idle, `--send` at full opacity on hover/focus.

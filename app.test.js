@@ -4483,11 +4483,13 @@ test('chat pane prefetch is lightweight, idle and non-blocking; catch-up spinner
   assert.match(css, /\.route-spinner\s*\{[^}]*position:\s*fixed;/s);
 });
 
-test('Jump to latest keeps its solid surface on hover and focus', () => {
+test('Jump to latest is a bare down-arrow glyph with no circular pill or surface', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.jump-latest:hover,\s*\.jump-latest:focus-visible,\s*\.main\.has-thread-close \.jump-latest:hover,\s*\.main\.has-thread-close \.jump-latest:focus-visible\s*\{\s*background:\s*var\(--elev\);\s*border-color:\s*var\(--text-3\);\s*\}/s);
+  assert.match(css, /\.jump-latest\s*\{[^}]*display:\s*inline-flex;[^}]*width:\s*40px;[^}]*height:\s*40px;[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;/s, 'jump-latest is a bare glyph with a 40px desktop hit target');
+  assert.doesNotMatch(css, /\.jump-latest\s*\{[^}]*background:\s*var\(--elev\)/s, 'no solid pill behind jump-latest');
+  assert.match(css, /\.jump-latest,\s*\.main\.has-thread-close \.jump-latest\s*\{[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);[^}]*background:\s*transparent;[^}]*border:\s*0;[^}]*box-shadow:\s*none;/s, 'centred jump-latest has no pill');
+  assert.match(css, /\.jump-latest:hover,\s*\.jump-latest:focus-visible,\s*\.main\.has-thread-close \.jump-latest:hover,\s*\.main\.has-thread-close \.jump-latest:focus-visible\s*\{\s*background:\s*transparent;\s*border:\s*0;\s*box-shadow:\s*none;\s*color:\s*var\(--text\);\s*\}/s, 'hover/focus keep the glyph bare');
   assert.ok(css.indexOf('.jump-latest:hover') > css.indexOf('.pill-quiet:hover'), 'jump-latest hover rule comes after the quiet-pill rule so it wins');
-  assert.match(css, /\.jump-latest\s*\{[^}]*display:\s*inline-flex;[^}]*width:\s*40px;[^}]*height:\s*40px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--elev\);/s, 'jump-latest is a circular down-arrow button on desktop');
   assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.jump-latest\s*\{\s*width:\s*44px;\s*height:\s*44px;\s*\}[\s\S]*?\.jump-latest svg\s*\{\s*width:\s*20px;\s*height:\s*20px;\s*\}/s, 'mobile down-arrow target is 44px');
 });
 
@@ -7507,9 +7509,10 @@ test('chat retention clears over-age chats, exempts pinned and public, warns on 
   assert.equal(db.prepare('SELECT chat_retention_days FROM owner WHERE id = ?').get(ownerId).chat_retention_days, null);
 });
 
-test('jump to latest is centred with a solid background', () => {
+test('jump to latest is centred as a bare glyph', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.jump-latest,\s*\.main\.has-thread-close \.jump-latest\s*\{[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);[^}]*background:\s*var\(--elev\)/s);
+  assert.match(css, /\.jump-latest,\s*\.main\.has-thread-close \.jump-latest\s*\{[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);[^}]*background:\s*transparent;[^}]*border:\s*0;[^}]*box-shadow:\s*none;/s);
+  assert.doesNotMatch(css, /\.jump-latest[^{]*\{[^}]*background:\s*var\(--elev\)/s, 'no circular pill blocking text');
 });
 
 test('jump to latest scrolls without focusing the composer', () => {
