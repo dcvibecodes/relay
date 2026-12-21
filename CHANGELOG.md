@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.12 — 22 December 2026
+
+- **End-chat hand icon now matches the supplied raised-hand graphic exactly.** Replaced the outline SVG with a transparent 157×200 PNG (`public/hand.png`, extracted from the provided image with clean alpha edges) rendered at 36px height inside the End-chat button. Idle opacity remains 50% (`opacity: 0.5`) and hover/focus fills it fully (`opacity: 1`); size, positioning, aria-label/title and click behavior unchanged. Removed the unused `hand` outline icon from `render.js`, added `/hand.png` to the service-worker asset pre-cache, and versioned the image URL via `/hand.png?v=VERSION`.
+- **Verification.** 194 tests pass (markup uses `<img class="thread-close-icon" src="/hand.png?v=…">`, PNG signature/size, SW cache entry, 50%→100% opacity CSS, old inline hand removed). Playwright mobile glass-composer check passed with zero errors and screenshot confirms the hand renders cleanly at 50% above the floating composer.
+
 ## 3.0.11 — 22 December 2026
 
 - **Jump to latest is now a circular down-arrow button, ChatGPT-style.** Replaced the text pill (“Jump to latest”) with an icon-only 40px desktop / 44px mobile circular button containing a clean down arrow (`ICONS.down`, 18/20px SVG), centered above the floating composer. `aria-label="Jump to latest"` and `title="Jump to latest"` preserve accessibility/tooltips; solid `--elev` surface, border, hover/focus border cue and smooth-scroll behavior remain.

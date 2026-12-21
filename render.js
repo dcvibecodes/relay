@@ -163,7 +163,6 @@ const ICONS = {
   chevron: '<path d="m6 9 6 6 6-6"/>',
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
-  hand: '<path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8m-3 0h3v3"/>',
   settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   logout: '<path d="M10 4H6.5A1.5 1.5 0 0 0 5 5.5v13A1.5 1.5 0 0 0 6.5 20H10"/><path d="M15 8l4 4-4 4M19 12H9"/>',

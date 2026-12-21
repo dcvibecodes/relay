@@ -2108,12 +2108,15 @@ svg {
 .thread-close:focus,
 .thread-close:focus-visible {
   opacity: 1;
-  color: var(--send);
 }
 
-.thread-close svg {
-  width: 34px;
-  height: 34px;
+.thread-close img {
+  display: block;
+  width: auto;
+  height: 36px;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 @media (max-width: 720px) {

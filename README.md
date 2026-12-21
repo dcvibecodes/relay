@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.0.12** — End-chat hand icon now uses the exact supplied brown raised-hand graphic (transparent PNG) at 50% opacity, filling to 100% on hover/focus.
 - **3.0.11** — Replaced the “Jump to latest” text pill with a circular down-arrow button like ChatGPT (44px on phones), keeping the accessible label and smooth scroll.
 - **3.0.10** — Replaced the slanted-thumb filled End-chat hand icon with a clean outlined raised hand matching the rest of Relay’s icons.
 - **3.0.9** — Added more bottom clearance under the floating mobile composer (20px + safe-area inset) for a ChatGPT-like gap above the home indicator.
