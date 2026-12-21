@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.6 — 21 December 2026
+
+- **Groups now always sort alphabetically.** In both Private and Public, group sections are ordered A → Z with case-insensitive natural numeric sorting (`1 First`, `2 Second`, `10 Later`, then `alpha`, `Beta`, `Zebra`). Renaming a group immediately moves it to its new alphabetical position; the **Move to group** menu follows the same order with **No group** first. Pinned chats remain in their Pinned section above everything, empty groups sort in their creation tab, and group order still does not affect chats inside groups or the API/store order. No sort icon, menu, or saved preference was added.
+
 ## 2.19.5 — 21 December 2026
 
 - **Restored the original message spacing and added a third trail dot.** Removed the extra 24px message gaps and restored the original 10px gap between messages, original starter spacing and original thread/shared-thread padding (only top padding is 18px so a first-message badge isn't clipped). The reaction bubble moved to `top:-15px`: half sits inside its own message, the bottom and trail are clearly in the correct message, and it overlaps the previous message by only ~5px. The thought-bubble trail now has three progressively smaller dots (7px, 5px, 3px): the first sits right against the lower-left of the reaction bubble, followed by the two smaller dots trailing into the message's top strip above the action icons. Layout remains completely stable when adding or removing a reaction.

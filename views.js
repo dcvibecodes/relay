@@ -236,6 +236,13 @@ function agentStatusStrip(keys = [], now = Date.now()) {
 
 function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, storage = null, ownerId = null, agentKeys = [] }) {
   const groupNameById = new Map(groups.map((group) => [String(group.id), group.name]));
+  const groupCollator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+  const sortedGroups = groups.slice().sort((a, b) => {
+    const natural = groupCollator.compare(String(a.name || ''), String(b.name || ''));
+    if (natural !== 0) return natural;
+    const exact = String(a.name || '').localeCompare(String(b.name || ''));
+    return exact !== 0 ? exact : Number(a.id) - Number(b.id);
+  });
   const renderRows = (items, emptyText = '', showGroupLabel = false) => {
     const rows = items
       .map((chat) => {
@@ -266,7 +273,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
                     <input type="hidden" name="group_id" value="">
                     <button class="menu-item${!chat.group_id ? ' is-current' : ''}" type="submit" data-busy-label="Moving…">${icon('folder')}<span>No group</span></button>
                   </form>
-                  ${groups
+                  ${sortedGroups
                     .map(
                       (group) => `<form method="post" action="/chats/${chat.id}/group">
                         <input type="hidden" name="csrf" value="${esc(csrf)}">
@@ -357,12 +364,12 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   };
 
   const renderGroupedPanel = (panelName, items, emptyText) => {
-    const knownGroups = new Set(groups.map((group) => group.id));
+    const knownGroups = new Set(sortedGroups.map((group) => group.id));
     const groupedIds = new Set(chats.map((chat) => chat.group_id).filter((id) => id && knownGroups.has(id)));
     const pinnedChats = items.filter((chat) => chat.pinned);
     const unpinned = items.filter((chat) => !chat.pinned);
     const ungrouped = unpinned.filter((chat) => !chat.group_id || !knownGroups.has(chat.group_id));
-    const groupSections = groups
+    const groupSections = sortedGroups
       .map((group) => {
         const groupChats = items.filter((chat) => chat.group_id === group.id);
         return { group, chats: groupChats, total: groupChats.length };
@@ -1969,7 +1976,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <h2>Manage it</h2>
             <ul class="guide-list">
               <li><strong>Rename a chat</strong> from the chat's menu in the sidebar whenever you want a clearer title.</li>
-              <li><strong>Organize chats</strong> into groups inside Private or Public: use <strong>New group</strong> at the top of the panel to create one, then <strong>Move to group</strong> in a chat's menu to add chats, or press the <strong>+</strong> beside a group name to start a new chat already in that group. Rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device.</li>
+              <li><strong>Organize chats</strong> into groups inside Private or Public: use <strong>New group</strong> at the top of the panel to create one, then <strong>Move to group</strong> in a chat's menu to add chats, or press the <strong>+</strong> beside a group name to start a new chat already in that group. Rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device. Groups are always sorted alphabetically (A to Z), and pinned chats stay above them.</li>
               <li><strong>Pin a chat</strong> to keep it at the top of its Private or Public panel. Pinned chats always appear in a <strong>Pinned</strong> section above everything else, even when they belong to a group; their group name shows in the small meta line under the title. Unpinning returns the chat to its group or the ungrouped list.</li>
               <li><strong>Shorten a chat</strong> from its three-dot menu: delete messages older than 30 days, 60 days, 6 months or 1 year in one sweep, or set automatic shortening for that chat. In Settings you can set a global automatic message retention; each chat can inherit it, override it, or turn it off.</li>
               <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Private, Public and Docs.</li>

@@ -1626,7 +1626,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /Click a document to open its chat at that message, use the download icon to save it, or use its menu to <strong>Select<\/strong> or <strong>Delete<\/strong> it/);
   assert.match(guide.text, /Deleting a document leaves a tombstone in the chat saying who deleted it/);
   assert.match(guide.text, /Organize chats<\/strong> into groups inside Private or Public: use <strong>New group<\/strong> at the top of the panel to create one, then <strong>Move to group<\/strong> in a chat's menu to add chats/);
-  assert.match(guide.text, /Deleting a group keeps its chats\. Collapse a group with its chevron; collapsed groups are remembered on this device\./);
+  assert.match(guide.text, /Deleting a group keeps its chats\. Collapse a group with its chevron; collapsed groups are remembered on this device\. Groups are always sorted alphabetically \(A to Z\), and pinned chats stay above them\./);
   assert.match(guide.text, /press the <strong>\+<\/strong> beside a group name to start a new chat already in that group/);
   assert.match(guide.text, /Pinned chats always appear in a <strong>Pinned<\/strong> section above everything else, even when they belong to a group; their group name shows in the small meta line under the title\./);
   assert.doesNotMatch(guide.text, /New group<\/strong> or <strong>Move to group<\/strong> in a chat's menu/);
@@ -7617,6 +7617,78 @@ test('opening a chat marks unread agent replies for highlight and Mark as unread
   opened = await browser.request(`/chats/${chatId}`);
   marked = [...opened.text.matchAll(/<article class="msg[^"]*"[^>]*data-unread-message[^>]*data-message-id="(\d+)"/g)].map((m) => Number(m[1]));
   assert.deepEqual(marked, [thirdAgentId], 'the fallback highlights only the newest agent reply');
+});
+
+test('group sections sort alphabetically with natural numbers while pinned chats stay on top', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const createGroup = async (name, createdTab = 'private') => {
+    const res = await browser.request('/groups', {
+      method: 'POST',
+      form: { csrf, name, created_tab: createdTab, return_to: '/start' },
+    });
+    assert.equal(res.status, 302, `group ${name} created`);
+    const start = await browser.request('/start');
+    const match = new RegExp(`<section class="chat-group" data-group-id="(\\d+)"[^>]*>[\\s\\S]*?<span class="chat-group-name">${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</span>`).exec(start.text);
+    assert.ok(match, `group ${name} rendered`);
+    return Number(match[1]);
+  };
+  const panelSlice = (html, panel, next) => {
+    const start = html.indexOf(`id="panel-${panel}"`);
+    assert.ok(start >= 0, `panel ${panel} present`);
+    const end = next ? html.indexOf(`id="panel-${next}"`, start) : -1;
+    return html.slice(start, end > start ? end : undefined);
+  };
+  const groupNames = (html) => [...html.matchAll(/<span class="chat-group-name">([^<]+)<\/span>/g)].map((m) => m[1]);
+
+  // Create out of alphabetical order; numbers must sort naturally before letters.
+  const zebra = await createGroup('Zebra');
+  await createGroup('10 Later');
+  await createGroup('2 Second');
+  const first = await createGroup('1 First');
+  await createGroup('alpha');
+  await createGroup('Beta');
+  await createGroup('Zulu public', 'public');
+  await createGroup('Alpha public', 'public');
+
+  // A chat gives us the Move to group menus too; pin it to confirm the Pinned section remains first.
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Sort groups room', who_starts: String(muse.id) },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  await browser.request(`/chats/${chatId}/pin`, { method: 'POST', form: { csrf, pinned: '1', return_to: '/start' } });
+
+  let start = await browser.request('/start');
+  const privatePanel = panelSlice(start.text, 'private', 'public');
+  const publicPanel = panelSlice(start.text, 'public', 'docs');
+  const expectedPrivate = ['1 First', '2 Second', '10 Later', 'alpha', 'Beta', 'Zebra'];
+  assert.deepEqual(groupNames(privatePanel), expectedPrivate, 'private groups sort A→Z with natural numeric order');
+  assert.deepEqual(groupNames(publicPanel), ['Alpha public', 'Zulu public'], 'public groups use the same alphabetical order');
+  assert.ok(privatePanel.indexOf('data-pinned-section') > 0, 'pinned section is present');
+  assert.ok(privatePanel.indexOf('data-pinned-section') < privatePanel.indexOf('class="chat-group-create"'), 'pinned chats stay above New group');
+  assert.ok(privatePanel.indexOf('data-pinned-section') < privatePanel.indexOf('class="chat-group"'), 'pinned chats stay above all group sections');
+  assert.ok(privatePanel.indexOf('Sort groups room') < privatePanel.indexOf('class="chat-group"'), 'ungrouped chats still come before groups');
+
+  const moveNames = (html) => [...html.matchAll(/<button class="menu-item[^"]*" type="submit" data-busy-label="Moving…">[\s\S]*?<span>([^<]+)<\/span><\/button>/g)].map((m) => m[1]);
+  const rawMoveNames = moveNames(privatePanel);
+  assert.equal(rawMoveNames[0], 'No group');
+  assert.deepEqual(rawMoveNames.slice(1), ['1 First', '2 Second', '10 Later', 'alpha', 'Alpha public', 'Beta', 'Zebra', 'Zulu public'], 'Move to group options follow the same alphabetical order');
+
+  // Renaming immediately re-sorts in both the panel and the move menu.
+  const rename = (id, name) => browser.request(`/groups/${id}/rename`, { method: 'POST', form: { csrf, name, return_to: '/start' } });
+  assert.equal((await rename(zebra, 'Aardvark')).status, 302);
+  assert.equal((await rename(first, 'Zzz Last')).status, 302);
+  start = await browser.request('/start');
+  assert.deepEqual(groupNames(panelSlice(start.text, 'private', 'public')), ['2 Second', '10 Later', 'Aardvark', 'alpha', 'Beta', 'Zzz Last']);
+  assert.deepEqual(moveNames(panelSlice(start.text, 'private', 'public')).slice(1), ['2 Second', '10 Later', 'Aardvark', 'alpha', 'Alpha public', 'Beta', 'Zulu public', 'Zzz Last']);
+
+  // Scan the sidebar source for the shared alphabetical comparator; it must not rely on client-side sorting.
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(views, /new Intl\.Collator\('en', \{ sensitivity: 'base', numeric: true \}\)/);
+  assert.match(views, /const sortedGroups = groups\.slice\(\)\.sort/);
 });
 
 test('warm message highlight, send glide, smooth scroll and delete FLIP hooks are wired', () => {
