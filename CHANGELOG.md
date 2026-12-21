@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.6 — 21 December 2026
+
+- **ChatGPT-style composer keyboard behavior + desktop hint.** Desktop/web `Enter` sends the message and `Shift+Enter` inserts a new line; mobile/touch-primary devices (`(max-width: 720px), (hover: none) and (pointer: coarse)`) let `Enter` add a new line natively and the Send button sends. IME composition (`event.isComposing`) never triggers send, and existing empty/busy/attachment guards remain. Added a subtle desktop-only `.composer-hint` under the chat composer: “Enter to send · Shift+Enter for new line” (hidden on mobile/touch and when the paste-reply form replaces the composer row), linked to the textarea via `aria-describedby="composer-hint"`.
+- **Verification.** 191 tests pass with static guards for the media-query helper, keydown branches, hint markup/ARIA and CSS hide rules. Playwright: desktop typed `desktop line one`, `Shift+Enter`, `desktop line two` → value contained the newline and message count stayed 1; `Enter` sent the multiline message (count 2) and cleared the composer; desktop hint displayed the expected text. Mobile 390×844 touch: `Enter` produced `mobile line one\nmobile line two` without sending (count stayed 2), hint display `none`, Send button sent the multiline message (count 3); zero console/page errors.
+
 ## 3.0.5 — 21 December 2026
 
 - **End-chat hand icon reduced by 10%.** `.thread-close` shrinks from 62px to 56px on desktop and 60px to 54px on phones, and its hand SVG shrinks from 38px to 34px. Positioning, opacity/hover color, pending-upload/End-chat spacing and the 96px thread bottom reserve stay unchanged.

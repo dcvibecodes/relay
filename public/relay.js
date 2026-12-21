@@ -120,6 +120,12 @@
     field.style.height = next + 'px';
   }
 
+  function composerEnterAddsNewline() {
+    return Boolean(
+      window.matchMedia && window.matchMedia('(max-width: 720px), (hover: none) and (pointer: coarse)').matches,
+    );
+  }
+
   function setupComposer(field) {
     grow(field);
     if (field._relayComposerBound) return;
@@ -134,10 +140,10 @@
     var form = field.closest('form');
     if (!form) return;
     field.addEventListener('keydown', function (event) {
-      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-        event.preventDefault();
-        if (!form._relaySubmitting && !form._attachUploading && field.value.trim() !== '') form.requestSubmit();
-      }
+      if (event.key !== 'Enter' || event.isComposing) return;
+      if (event.shiftKey || composerEnterAddsNewline()) return;
+      event.preventDefault();
+      if (!form._relaySubmitting && !form._attachUploading && field.value.trim() !== '') form.requestSubmit();
     });
   }
 

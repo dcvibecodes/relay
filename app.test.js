@@ -4258,6 +4258,31 @@ test('live refresh preserves DOM during scrolling and skips no-op updates', () =
   assert.match(starterCollapse, /thread\.scrollTop = thread\.scrollHeight;/);
 });
 
+test('composer Enter sends on desktop, adds newlines on touch/mobile, with a desktop-only hint', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Enter hint room', who_starts: String(muse.id) },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /<textarea class="composer-input" name="body" rows="1" maxlength="8000" placeholder="Write to the chat" aria-label="Message" aria-describedby="composer-hint" required>/);
+  assert.match(thread.text, /<p class="composer-hint" id="composer-hint" data-composer-hint>Enter to send · Shift\+Enter for new line<\/p>/);
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function composerEnterAddsNewline\(\)/);
+  assert.match(js, /window\.matchMedia\('\(max-width: 720px\), \(hover: none\) and \(pointer: coarse\)'\)\.matches/);
+  assert.match(js, /if \(event\.key !== 'Enter' \|\| event\.isComposing\) return;/);
+  assert.match(js, /if \(event\.shiftKey \|\| composerEnterAddsNewline\(\)\) return;/);
+  assert.match(js, /if \(!form\._relaySubmitting && !form\._attachUploading && field\.value\.trim\(\) !== ''\) form\.requestSubmit\(\);/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.composer-hint\s*\{[^}]*color:\s*var\(--text-3\);[^}]*font-size:\s*11px;[^}]*text-align:\s*right;/s);
+  assert.match(css, /\.composer-row\[hidden\] ~ \.composer-hint\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\)\s*\{\s*\.composer-hint\s*\{\s*display:\s*none;\s*\}\s*\}/s);
+});
+
 test('reply composer reveal and phone keyboard viewport are wired', async (t) => {
   const base = await startApp(t);
   const { browser } = await signedIn(base, t);
