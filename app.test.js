@@ -8877,8 +8877,9 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.doesNotMatch(css, /\.chat-group\s*\{[^}]*border-top/s, 'group cards do not add an extra divider line');
   assert.match(css, /\.chat-group-head\s*\{[^}]*min-height:\s*36px;[^}]*border:\s*1px solid var\(--line\);[^}]*border-radius:\s*10px;[^}]*background:\s*var\(--elev\);/s);
   assert.match(css, /\.chat-group-toggle\s*\{[^}]*color:\s*var\(--text-2\);[^}]*font-size:\s*12\.5px;[^}]*font-weight:\s*600;[^}]*letter-spacing:\s*0;[^}]*text-transform:\s*none;/s);
-  assert.match(css, /\.chat-group-count\s*\{[^}]*min-width:\s*20px;[^}]*height:\s*20px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--bg\);/s);
-  assert.match(views, /<span class="chat-pinned-title">.*Pinned.*chat-group-count/, 'Pinned header keeps its count while group headers omit it');
+  assert.doesNotMatch(css, /\.chat-group-count\s*\{/);
+  assert.doesNotMatch(views, /chat-group-count/, 'neither group nor Pinned headers render a chat-count pill');
+  assert.doesNotMatch(pinnedSection, /chat-group-count/);
   assert.match(css, /\.chat-group-chats,\s*\.chat-pinned-chats\s*\{[^}]*border-left:\s*2px solid var\(--row-border\);/s);
   assert.match(css, /body\.chat-selection-mode \.chat-panel-toolbar,\s*body\.chat-selection-mode \.chat-group-create,/s);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');

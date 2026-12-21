@@ -398,7 +398,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     const pinnedSection = pinnedChats.length
       ? `<section class="chat-pinned-section" data-pinned-section>
         <div class="chat-group-head chat-pinned-head">
-          <span class="chat-pinned-title">${icon('pin')}<span>Pinned</span><span class="chat-group-count">${pinnedChats.length}</span></span>
+          <span class="chat-pinned-title">${icon('pin')}<span>Pinned</span></span>
         </div>
         <div class="chat-pinned-chats">
           ${renderRows(pinnedChats, '', true)}

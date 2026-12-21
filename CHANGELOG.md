@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.10 — 21 December 2026
+
+- **Removed the Pinned chat-count pill too.** The **Pinned** section header now shows just the pin icon and “Pinned”; the `.chat-group-count` pill styling and markup are gone everywhere. Group headers still show the collapsed-only aggregate unread badge.
+
 ## 2.19.9 — 21 December 2026
 
 - **Collapsed group unread badge.** Group headers no longer show a chat-count pill; instead, when a group is collapsed and its chats have unread agent messages, the header shows one unread badge with the summed unread total for that group (99+ above 99, with an accessible label). The badge stays hidden while the group is expanded, follows the collapsed state across reloads/live refreshes, and is hidden again when expanded. The Pinned header keeps its count pill.
