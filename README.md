@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.0.22** — Message header actions now have both the larger 34px desktop / 38px phone spacing and the larger 18px icons.
 - **3.0.21** — Reverted the wider message action spacing from 3.0.20; instead the reply, react and delete icons themselves are now 18px inside the original compact 24px controls.
 - **3.0.20** — Reply, react and delete buttons on message headers now have proper touch targets: 34px desktop / 38px phone instead of 24px.
 - **3.0.19** — The full “See more / See less” footer row under long messages is now clickable, not just the exact text.
