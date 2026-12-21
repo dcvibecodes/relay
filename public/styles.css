@@ -286,6 +286,29 @@ svg {
   color: var(--text);
 }
 
+/* Header/nav icons follow the Workspace bare-glyph hover: no hover box,
+   just a small color/opacity darkening. Other action icons keep their fills. */
+.pane-head > .head-actions > .icon-btn,
+.pane-head > .head-actions > .menu > summary.icon-btn,
+.pane-head > .icon-btn {
+  background: transparent;
+  color: var(--text-2);
+  opacity: 0.75;
+  transition: color 0.15s ease, opacity 0.15s ease;
+}
+
+.pane-head > .head-actions > .icon-btn:hover,
+.pane-head > .head-actions > .icon-btn:focus-visible,
+.pane-head > .head-actions > .menu > summary.icon-btn:hover,
+.pane-head > .head-actions > .menu > summary.icon-btn:focus-visible,
+.pane-head > .head-actions > .menu[open] > summary.icon-btn,
+.pane-head > .icon-btn:hover,
+.pane-head > .icon-btn:focus-visible {
+  background: transparent;
+  color: var(--text);
+  opacity: 1;
+}
+
 @media (hover: none) and (pointer: coarse) {
   .icon-btn {
     width: 44px;
@@ -341,14 +364,19 @@ svg {
   font-size: 13px;
 }
 
-.search-bar-overlay .search-close-btn {
+.sidebar-head > .search-bar-overlay > .search-close-btn {
   flex: none;
-  color: var(--text-3);
+  background: transparent;
+  color: var(--text-2);
+  opacity: 0.75;
+  transition: color 0.15s ease, opacity 0.15s ease;
 }
 
-.search-bar-overlay .search-close-btn:hover,
-.search-bar-overlay .search-close-btn:focus-visible {
+.sidebar-head > .search-bar-overlay > .search-close-btn:hover,
+.sidebar-head > .search-bar-overlay > .search-close-btn:focus-visible {
+  background: transparent;
   color: var(--text);
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {

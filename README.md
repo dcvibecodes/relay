@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.0.24** — Header/search/menu/sidebar icon buttons now follow the bare Workspace hover: no hover background, just a small color/opacity shift. Action buttons and the red Delete/Confirm surface keep their Workspace-style fills.
 - **3.0.23** — Fixed mobile reply/keyboard scrolling: focusing Reply while scrolled up now shifts the chat up so messages stay above the reply preview and composer instead of being covered by them.
 - **3.0.22** — Message header actions now have both the larger 34px desktop / 38px phone spacing and the larger 18px icons.
 - **3.0.21** — Reverted the wider message action spacing from 3.0.20; instead the reply, react and delete icons themselves are now 18px inside the original compact 24px controls.

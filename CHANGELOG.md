@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.24 — 22 December 2026
+
+- **Header icon buttons now use the bare Workspace/Scrawl glyph hover.** Sidebar header actions (Search, New chat, New group, Menu/hamburger), thread header actions (Back, Hide sidebar), sidebar-menu close X and header search close X no longer draw a hover background. They keep transparent backgrounds and shift from muted (`--text-2`, 75% opacity) to full text color at 100% opacity over 0.15s, matching Workspace. Non-header action icons, rows, menus, pills and the red Delete/Confirm surfaces keep their existing hover fills/padding.
+
 ## 3.0.23 — 22 December 2026
 
 - **Replying/focusing the composer while scrolled up now shifts the chat up above the reply bar.** Fixed the mobile composer overlay lookup, which asked for a direct `.thread` child and always returned null on the real `.thread-shell > .thread` DOM, so the reply preview and keyboard growth never compensated the thread scroll. The overlay now finds the real thread, observes its height too, and preserves the bottom-visible content line (`clientHeight - composerHeight`) whenever the composer, reply bar or keyboard grows while scrolled up; near-bottom chats still pin to the newest message. `syncVisualViewport()` uses the same bottom-tracking path. Result: the messages you were reading stay just above the reply preview/input instead of sitting underneath them.

@@ -4540,6 +4540,16 @@ test('touch targets are enlarged across header, row and popover icon controls', 
   for (const [re, label] of checks) assert.match(css, re, label);
 });
 
+test('header icon buttons use the bare Workspace glyph hover while action buttons keep their fills', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.pane-head > \.head-actions > \.icon-btn,\s*\.pane-head > \.head-actions > \.menu > summary\.icon-btn,\s*\.pane-head > \.icon-btn\s*\{[^}]*background:\s*transparent;[^}]*color:\s*var\(--text-2\);[^}]*opacity:\s*0\.75;[^}]*transition:\s*color 0\.15s ease, opacity 0\.15s ease;/s);
+  assert.match(css, /\.pane-head > \.head-actions > \.icon-btn:hover,[\s\S]*?\.pane-head > \.icon-btn:focus-visible\s*\{[^}]*background:\s*transparent;[^}]*color:\s*var\(--text\);[^}]*opacity:\s*1;/s);
+  assert.match(css, /\.sidebar-head > \.search-bar-overlay > \.search-close-btn\s*\{[^}]*background:\s*transparent;[^}]*color:\s*var\(--text-2\);[^}]*opacity:\s*0\.75;/s);
+  assert.match(css, /\.icon-btn:hover\s*\{[^}]*background:\s*var\(--control-hover\);/s, 'non-header action icons keep their hover fill');
+  assert.match(css, /\.msg-delete-btn:hover,\s*\.msg-delete-btn:focus-visible\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--red\) 12%, transparent\);/s, 'delete/confirm hover surfaces stay unchanged');
+  assert.match(css, /\.msg-delete-btn\.is-confirm\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--red\) 14%, transparent\);/s, 'confirm keeps the Workspace-style tinted surface');
+});
+
 test('New group icon sits in the sidebar header with a compact keyboard popover and hides on Docs', async (t) => {
   const base = await startApp(t);
   const { browser } = await signedIn(base, t);
@@ -4677,7 +4687,7 @@ test('sidebar search is a header icon overlay and the phone attach icon is cente
   assert.match(css, /\.search-bar-overlay\s*\{[^}]*clip-path:\s*inset\(0 0 0 100%\)[^}]*transition:\s*clip-path/s);
   assert.match(css, /\.search-bar-overlay\.open\s*\{[^}]*clip-path:\s*inset\(0\)/s);
   assert.match(css, /\.search-bar-overlay input::-webkit-search-cancel-button[^}]*appearance:\s*none/s, 'no native search cross');
-  assert.match(css, /\.search-bar-overlay \.search-close-btn\s*\{[^}]*flex:\s*none;[^}]*color:\s*var\(--text-3\);/s, 'shared bare close X');
+  assert.match(css, /\.sidebar-head > \.search-bar-overlay > \.search-close-btn\s*\{[^}]*flex:\s*none;[^}]*background:\s*transparent;[^}]*color:\s*var\(--text-2\);[^}]*opacity:\s*0\.75;/s, 'shared bare close X');
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.search-bar-overlay\s*\{\s*transition:\s*none;\s*\}\s*\}/s);
   const attach = /\.composer-row \.attach-toggle\s*\{([^}]*)\}/.exec(css)[1];
   assert.match(attach, /justify-content:\s*center/, 'paperclip stays centered in its phone pill');
