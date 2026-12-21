@@ -4184,6 +4184,7 @@ test('pressing N opens a keyboard-friendly group chooser before New chat', async
   const modalStart = page.text.indexOf('data-group-picker-modal');
   const modalEnd = page.text.indexOf('data-shorten-modal', modalStart);
   const modal = page.text.slice(modalStart, modalEnd);
+  assert.doesNotMatch(modal, /new-chat-group-go|new-chat-group-chevron/, 'picker rows have no misleading chevron');
   assert.deepEqual([...modal.matchAll(/<span class="new-chat-group-name">([^<]+)<\/span>/g)].map((m) => m[1]), [
     'No group',
     '2 Beta',
@@ -4213,6 +4214,7 @@ test('pressing N opens a keyboard-friendly group chooser before New chat', async
   assert.match(js, /event\.key !== 'ArrowDown' && event\.key !== 'ArrowUp' && event\.key !== 'Home' && event\.key !== 'End'/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.new-chat-group-option:focus-visible\s*\{[^}]*box-shadow:\s*inset 0 0 0 1\.5px var\(--text-2\);/s);
+  assert.doesNotMatch(css, /\.new-chat-group-go\b/);
   assert.match(css, /\.new-chat-group-options\s*\{[^}]*max-height:\s*min\(50dvh,\s*340px\);[^}]*overflow-y:\s*auto;/s);
 });
 

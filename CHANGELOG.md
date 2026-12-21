@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.19.12 — 21 December 2026
+
+- **Removed the misleading chevron from the New chat group chooser.** Rows are now just the icon and name; selecting a row opens New chat for that group immediately, so the right-facing chevron wrongly implied a submenu. `.new-chat-group-go` markup and CSS were removed.
+
 ## 2.19.11 — 21 December 2026
 
 - **N opens a group chooser first.** Pressing **N** outside a text field now opens a small centered **New chat** popup so you pick which group the chat belongs to before the New chat pane opens. The list starts with **No group** followed by every group in the same alphabetical natural order as the sidebar. You can move with `↑`/`↓` (plus `Home`/`End`) and press **Enter** to open the New chat pane for that group (or **Esc** / **Cancel** to close). When no groups exist, **N** continues straight to New chat.

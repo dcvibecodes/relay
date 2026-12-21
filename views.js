@@ -2199,13 +2199,11 @@ function newChatGroupModal(groups = []) {
     `<a class="new-chat-group-option" role="menuitem" href="/new" data-group-picker-option data-group-id="">
       <span class="new-chat-group-icon" aria-hidden="true">${icon('chat')}</span>
       <span class="new-chat-group-name">No group</span>
-      <span class="new-chat-group-go" aria-hidden="true">${icon('chevron')}</span>
     </a>`,
     ...orderedGroups.map(
       (group) => `<a class="new-chat-group-option" role="menuitem" href="/new?group=${group.id}" data-group-picker-option data-group-id="${group.id}">
       <span class="new-chat-group-icon" aria-hidden="true">${icon('folder')}</span>
       <span class="new-chat-group-name">${esc(group.name)}</span>
-      <span class="new-chat-group-go" aria-hidden="true">${icon('chevron')}</span>
     </a>`,
     ),
   ].join('');

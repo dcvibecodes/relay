@@ -5214,17 +5214,6 @@ html[data-platform="mac"] .shortcut-key-other {
   color: var(--text);
 }
 
-.new-chat-group-go {
-  flex: none;
-  color: var(--text-3);
-}
-
-.new-chat-group-go svg {
-  width: 14px;
-  height: 14px;
-  transform: rotate(-90deg);
-}
-
 .new-chat-group-actions {
   display: flex;
   justify-content: flex-end;
