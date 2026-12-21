@@ -4281,7 +4281,14 @@ test('End chat uses the exact maskable hand shape in app colors at 50% opacity, 
 test('mobile chat composer floats as translucent glass with measured thread space', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /var composerOverlay = \{ observer: null, target: null, bound: false, frame: 0 \};/);
-  assert.match(js, /function syncComposerOverlaySpace\(\)/);
+  assert.match(js, /var composerOverlayMetrics = \{ chatId: '', thread: null, clientHeight: 0, composerHeight: 0, visibleHeight: 0 \};/);
+  assert.match(js, /function composerBottomTrackingActive\(\)/);
+  assert.match(js, /function syncComposerOverlaySpace\(forceBottom\)/);
+  assert.match(js, /var thread = main \? main\.querySelector\('\.thread'\) : null;/);
+  assert.doesNotMatch(js, /main\.querySelector\(':scope > \.thread'\)/, 'composer overlay must find .thread inside .thread-shell');
+  assert.match(js, /composerOverlay\.observer\.observe\(thread\);/);
+  assert.match(js, /var delta = prev\.visibleHeight - currentVisible;/);
+  assert.match(js, /thread\.scrollTop = Math\.max\(0, Math\.min\(maxScroll, thread\.scrollTop \+ delta\)\);/);
   assert.match(js, /new ResizeObserver\(function \(\) \{/);
   assert.match(js, /main\.style\.setProperty\('--composer-space', value\);/);
   assert.match(js, /function setupComposerOverlay\(\)/);

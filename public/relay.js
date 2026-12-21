@@ -2580,17 +2580,18 @@
   function updateChatComposerOpen(forceOpen) {
     var root = document.documentElement;
     var thread = chatThreadEl();
+    var mobile = mobileChatUi();
     var open =
       typeof forceOpen === 'boolean'
-        ? Boolean(forceOpen && thread && mobileChatUi())
-        : Boolean(thread && mobileChatUi() && isComposerField(document.activeElement));
+        ? Boolean(forceOpen && thread && mobile)
+        : Boolean(thread && mobile && isComposerField(document.activeElement));
     if (root.classList.contains('chat-composer-open') === open) return;
     var wasAtBottom = Boolean(thread && (threadScrollState.atBottom || threadNearBottom(thread)));
-    var snapshot = thread && !wasAtBottom ? captureThreadScrollSnapshot() : null;
+    var snapshot = thread && !wasAtBottom && !mobile ? captureThreadScrollSnapshot() : null;
     if (!open) flashChatHeaderInstant();
     root.classList.toggle('chat-composer-open', open);
     suppressTitleAutoHide();
-    if (thread && thread.isConnected) {
+    if (thread && thread.isConnected && !mobile) {
       if (wasAtBottom) {
         thread.scrollTop = thread.scrollHeight;
         threadScrollState.atBottom = true;
@@ -2600,7 +2601,7 @@
       titleAutoHide.lastTop = thread.scrollTop;
       syncJumpLatest();
     }
-    syncComposerOverlaySpace();
+    syncComposerOverlaySpace(mobile);
   }
 
   function resetMobileChatHeaderUi() {
@@ -2614,6 +2615,16 @@
   }
 
   var composerOverlay = { observer: null, target: null, bound: false, frame: 0 };
+  var composerOverlayMetrics = { chatId: '', thread: null, clientHeight: 0, composerHeight: 0, visibleHeight: 0 };
+
+  function composerBottomTrackingActive() {
+    var root = document.documentElement;
+    return Boolean(
+      root.classList.contains('chat-composer-open') ||
+        root.classList.contains('keyboard-open') ||
+        activeReply,
+    );
+  }
 
   function resetComposerOverlay() {
     if (composerOverlay.observer) {
@@ -2621,32 +2632,38 @@
       composerOverlay.observer = null;
     }
     composerOverlay.target = null;
+    composerOverlay.threadTarget = null;
+    composerOverlayMetrics = { chatId: '', thread: null, clientHeight: 0, composerHeight: 0, visibleHeight: 0 };
     var main = document.querySelector('.app > .main[data-chat-id]');
     if (main) main.style.removeProperty('--composer-space');
   }
 
-  function syncComposerOverlaySpace() {
+  function syncComposerOverlaySpace(forceBottom) {
     var main = document.querySelector('.app > .main[data-chat-id]');
     var composer = main ? main.querySelector(':scope > .composer') : null;
-    var thread = main ? main.querySelector(':scope > .thread') : null;
+    var thread = main ? main.querySelector('.thread') : null;
     if (!main || !composer || !isPhoneViewport()) {
       if (composerOverlay.observer) {
         composerOverlay.observer.disconnect();
         composerOverlay.observer = null;
       }
       composerOverlay.target = null;
+      composerOverlay.threadTarget = null;
+      composerOverlayMetrics = { chatId: '', thread: null, clientHeight: 0, composerHeight: 0, visibleHeight: 0 };
       if (main) main.style.removeProperty('--composer-space');
       return;
     }
-    if (composerOverlay.target !== composer) {
+    if (composerOverlay.target !== composer || composerOverlay.threadTarget !== thread) {
       if (composerOverlay.observer) composerOverlay.observer.disconnect();
       if (window.ResizeObserver) {
         composerOverlay.observer = new ResizeObserver(function () {
           scheduleComposerOverlaySpace();
         });
         composerOverlay.observer.observe(composer);
+        if (thread) composerOverlay.observer.observe(thread);
       }
       composerOverlay.target = composer;
+      composerOverlay.threadTarget = thread;
     }
     var height = Math.ceil(composer.getBoundingClientRect().height);
     var value = height + 'px';
@@ -2655,17 +2672,36 @@
     if (main.style.getPropertyValue('--composer-space') !== value) {
       main.style.setProperty('--composer-space', value);
     }
+    var chatId = currentMainChatId();
+    var prev = composerOverlayMetrics;
+    var usablePrev = Boolean(prev && prev.chatId === chatId && prev.thread === thread);
+    var trackBottom = Boolean(forceBottom || composerBottomTrackingActive());
     if (thread && thread.isConnected) {
       suppressTitleAutoHide();
       if (wasAtBottom) {
         thread.scrollTop = thread.scrollHeight;
         threadScrollState.atBottom = true;
+      } else if (trackBottom && usablePrev) {
+        var currentVisible = thread.clientHeight - height;
+        var delta = prev.visibleHeight - currentVisible;
+        if (delta !== 0) {
+          var maxScroll = Math.max(0, thread.scrollHeight - thread.clientHeight);
+          thread.scrollTop = Math.max(0, Math.min(maxScroll, thread.scrollTop + delta));
+        }
+        threadScrollState.atBottom = threadNearBottom(thread);
       } else if (snapshot) {
         restoreThreadScrollSnapshot(snapshot, true);
       }
       titleAutoHide.lastTop = thread.scrollTop;
       syncJumpLatest();
     }
+    composerOverlayMetrics = {
+      chatId: chatId,
+      thread: thread,
+      clientHeight: thread ? thread.clientHeight : 0,
+      composerHeight: height,
+      visibleHeight: thread ? thread.clientHeight - height : 0,
+    };
   }
 
   function scheduleComposerOverlaySpace() {
@@ -2692,7 +2728,8 @@
     var thread = document.querySelector('.app > .main .thread');
     if (thread && !threadScrollState.initialized) syncThreadScrollState();
     var pinThread = Boolean(thread && (threadScrollState.atBottom || threadScrollState.composerFocusPin));
-    var anchor = thread && !pinThread ? captureThreadScrollSnapshot() : null;
+    var bottomTracking = Boolean(thread && !pinThread && composerBottomTrackingActive());
+    var anchor = thread && !pinThread && !bottomTracking ? captureThreadScrollSnapshot() : null;
     if (!vv) {
       root.classList.remove('keyboard-open');
       root.style.removeProperty('--relay-visual-height');
@@ -2703,6 +2740,8 @@
           thread.scrollTop = thread.scrollHeight;
           threadScrollState.atBottom = true;
           threadScrollState.composerFocusPin = false;
+        } else if (bottomTracking) {
+          syncComposerOverlaySpace(true);
         } else if (anchor) {
           restoreThreadScrollSnapshot(anchor, true);
         }
@@ -2741,6 +2780,8 @@
         thread.scrollTop = thread.scrollHeight;
         threadScrollState.atBottom = true;
         threadScrollState.composerFocusPin = false;
+      } else if (bottomTracking) {
+        syncComposerOverlaySpace(true);
       } else if (anchor) {
         restoreThreadScrollSnapshot(anchor, true);
       }

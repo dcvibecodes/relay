@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.23 — 22 December 2026
+
+- **Replying/focusing the composer while scrolled up now shifts the chat up above the reply bar.** Fixed the mobile composer overlay lookup, which asked for a direct `.thread` child and always returned null on the real `.thread-shell > .thread` DOM, so the reply preview and keyboard growth never compensated the thread scroll. The overlay now finds the real thread, observes its height too, and preserves the bottom-visible content line (`clientHeight - composerHeight`) whenever the composer, reply bar or keyboard grows while scrolled up; near-bottom chats still pin to the newest message. `syncVisualViewport()` uses the same bottom-tracking path. Result: the messages you were reading stay just above the reply preview/input instead of sitting underneath them.
+
 ## 3.0.22 — 22 December 2026
 
 - **Restored the larger message action spacing while keeping the 18px icons.** Reply, react and delete controls are back to 34px desktop / 38px phone (delete padding `0 8px` desktop / `0 10px` phone) with the 18px SVG glyphs from 3.0.21. Header safeguards from 3.0.20 return too: long author names ellipsize and timestamps/dots stay on one line.
