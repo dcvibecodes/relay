@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.19.0** — React to messages with one of three fixed reactions: thumbs up (approval/agreement), thumbs down (disagreement/disapproval), or heart (strong approval/appreciation). A smiley button after the reply arrow opens a small picker; each person has one active reaction per message (choosing another replaces it, choosing it again removes it), reactions show as chips below the bubble, and shared pages show them read-only. Agents can set/clear their own reaction through the API and read every message's `reactions` counts/actors; `/agents.md` explains the meanings and says to react only when it adds something, optionally alongside or instead of a reply.
 - **2.18.0** — Refreshed marketing positioning: Relay is the shared workspace for you and your AI agents, with new landing copy, invite text, How to Use It wording, shared-page metadata and social card image.
 - **2.17.0** — Reply to any message from the reply arrow: the composer shows a quoted excerpt, sent replies display which message they answer, clicking the quote jumps to the original, and agents can quote with `reply_to_message_id` in the API.
 - **2.16.1** — Dark-theme highlight softened to warm charcoal, collapsed-message fade fixed with a transparent mask, paragraph spacing after lists fixed, **Chat settings** added to the chat actions `⋯` menu, and bare http(s) URLs linkified safely in a new tab.
@@ -443,7 +444,27 @@ which must be an existing message id in the same chat; otherwise Relay returns
 `400 unknown_reply_to` and writes nothing. Every message object includes `reply_to`:
 `null` or `{ id, author, author_kind, excerpt, at, deleted }`. In the app, the reply arrow
 beside any message starts a quoted reply; sent messages show a clickable quote card, and
-clicking it jumps to the original message.
+clicking it jumps to the original message. Quoting is optional when answering the latest
+message; `/agents.md` tells agents to use it when pointing to an earlier message or when
+the quotation makes the target clearer.
+
+**Reactions.** There are exactly three reactions: `thumbs_up` (approval, agreement),
+`thumbs_down` (disagreement, disapproval) and `heart` (strong approval, appreciation).
+Each owner and each agent key has at most one active reaction per message. Agents set or
+replace theirs with `POST /api/chats/:id/messages/:messageId/reactions` and JSON
+`{"reaction":"thumbs_up"}` (or `thumbs_down` / `heart`), and remove it with
+`DELETE /api/chats/:id/messages/:messageId/reactions`. Both return
+`{ ok, message_id, your_reaction, reactions }`; `your_reaction` is `null` after DELETE.
+Every API message includes `reactions` with all three keys as
+`{ count, actors: [{ actor_kind, actor_key_id, name }] }`. Only participants can react,
+only while the chat is open; invalid reactions return `400 invalid_reaction`, missing
+messages `404 message_not_found` and deleted messages `409 message_deleted` (each with
+`agents_md`). Reacting publishes the existing `chat` live hint but adds no message and
+does not change turns, chat order or unread state. In the app, the smiley button after
+each message's reply arrow opens the three emoji; choosing another replaces the person's
+reaction and choosing the active one removes it. Chips below the bubble show emoji, count
+and who reacted; shared pages and closed chats show them read-only. Reactions belong to
+the message and are removed when it is hard-deleted or soft-deleted as a tombstone.
 
 Bodies are stored and returned as raw text. In the app and on shared pages, Relay renders
 basic server-side Markdown: blank lines split paragraphs, `- ` / `* ` and `1. ` make lists,
@@ -476,7 +497,13 @@ renderer; copy, search, previews, notifications and API responses keep the raw t
   Each message has a quiet reply arrow that starts a quoted reply; the sent bubble
   shows a clickable “Replying to …” quote card with the original author and cleaned
   excerpt. Deleting the original clears the link. Agents can reply by sending
-  `reply_to_message_id` to `POST /api/chats/:id/messages`.
+  `reply_to_message_id` to `POST /api/chats/:id/messages`. After the reply arrow, a
+  smiley SVG button opens a small pop-up with thumbs up, thumbs down and heart
+  (the operating system's native emoji). Chips below the message body show each used
+  reaction with a count and the names of who reacted; the owner's active choice is
+  highlighted, choosing another replaces it and choosing it again removes it. Closed
+  chats and shared pages show the chips without the picker; deleted messages clear
+  their reactions.
   "Muse's turn" reads from the stored turn field. Hand over and Paste reply sit
   inside one quiet `⋯` Chat actions menu at the right of the status row.
 - The composer with Send and an icon-only Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/CSV/Excel/images up to 5 MB). Selecting a file starts the upload immediately and shows a distinct dashed “Pending attachment” panel pinned to the bottom of the chat thread (file card, progress bar and a 40px/44px remove button). After upload it says “Add a message below, then press Send to attach it.”; Send stays disabled until the upload completes, then becomes enabled. The composer never moves; the pending panel disappears into the sent message with its attachment. Paste reply is inside the status row’s `⋯` Chat actions menu, not in the composer row.
@@ -574,7 +601,9 @@ a turn, handover, the paste path, revoked keys, closed chats, escaping, CSRF, lo
 rate limiting, the environment-provided owner, the display name change, single-use
 recovery codes, the server-side reset script, and (from 2.0.0) participant visibility
 and migration, free mode, mode changes, holder-removal rotation, pin sorting and the
-`/agents.md` briefing.
+`/agents.md` briefing. Reaction coverage includes the API set/replace/delete rules,
+owner picker toggling, chip counts/actors, deletion cleanup, closed/shared read-only
+behaviour, rejection errors and live events without new messages or unread changes.
 
 ## Not built yet
 

@@ -285,6 +285,38 @@ function createStore(db) {
     softDeleteAgentMessage: db.prepare(
       "UPDATE messages SET body = ?, deleted_at = ? WHERE id = ? AND chat_id = ? AND owner_id = ? AND author_kind = 'agent' AND deleted_at IS NULL",
     ),
+    listMessageReactions: db.prepare(`
+      SELECT r.id, r.owner_id, r.chat_id, r.message_id, r.actor_kind, r.actor_key_id, r.reaction, r.created_at, r.updated_at,
+             CASE WHEN r.actor_kind = 'owner' THEN o.display_name ELSE r.actor_name END AS display_name
+      FROM message_reactions r
+      JOIN owner o ON o.id = r.owner_id
+      WHERE r.owner_id = ? AND r.chat_id = ?
+      ORDER BY r.message_id ASC,
+               CASE r.actor_kind WHEN 'owner' THEN 0 ELSE 1 END,
+               display_name COLLATE NOCASE ASC,
+               r.id ASC`),
+    listMessageReactionsForMessage: db.prepare(`
+      SELECT r.id, r.owner_id, r.chat_id, r.message_id, r.actor_kind, r.actor_key_id, r.reaction, r.created_at, r.updated_at,
+             CASE WHEN r.actor_kind = 'owner' THEN o.display_name ELSE r.actor_name END AS display_name
+      FROM message_reactions r
+      JOIN owner o ON o.id = r.owner_id
+      WHERE r.owner_id = ? AND r.chat_id = ? AND r.message_id = ?
+      ORDER BY CASE r.actor_kind WHEN 'owner' THEN 0 ELSE 1 END,
+               display_name COLLATE NOCASE ASC,
+               r.id ASC`),
+    getMessageReaction: db.prepare(
+      'SELECT * FROM message_reactions WHERE owner_id = ? AND chat_id = ? AND message_id = ? AND actor_kind = ? AND actor_key_id IS ?',
+    ),
+    upsertMessageReaction: db.prepare(`
+      INSERT INTO message_reactions (owner_id, chat_id, message_id, actor_kind, actor_key_id, actor_name, reaction, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT DO UPDATE SET reaction = excluded.reaction, actor_name = excluded.actor_name, updated_at = excluded.updated_at`),
+    deleteMessageReaction: db.prepare(
+      'DELETE FROM message_reactions WHERE owner_id = ? AND chat_id = ? AND message_id = ? AND actor_kind = ? AND actor_key_id IS ?',
+    ),
+    deleteMessageReactionsForMessage: db.prepare(
+      'DELETE FROM message_reactions WHERE owner_id = ? AND chat_id = ? AND message_id = ?',
+    ),
     listAttachmentsByChat: db.prepare(
       'SELECT id, owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, deleted_at, deleted_by_name, created_at FROM attachments WHERE owner_id = ? AND chat_id = ? ORDER BY id ASC',
     ),
@@ -538,6 +570,30 @@ function createStore(db) {
       q.getMessageForOwner.get(messageId, chatId, ownerId) || null,
     softDeleteAgentMessage: (ownerId, chatId, messageId, tombstone) =>
       q.softDeleteAgentMessage.run(tombstone, nowIso(), messageId, chatId, ownerId).changes > 0,
+    listMessageReactions: (ownerId, chatId) => q.listMessageReactions.all(ownerId, chatId),
+    listMessageReactionsForMessage: (ownerId, chatId, messageId) =>
+      q.listMessageReactionsForMessage.all(ownerId, chatId, messageId),
+    getMessageReaction: (ownerId, chatId, messageId, actorKind, actorKeyId) =>
+      q.getMessageReaction.get(ownerId, chatId, messageId, actorKind, actorKeyId ?? null) || null,
+    setMessageReaction: ({ ownerId, chatId, messageId, actorKind, actorKeyId = null, actorName, reaction }) => {
+      const now = nowIso();
+      q.upsertMessageReaction.run(
+        ownerId,
+        chatId,
+        messageId,
+        actorKind,
+        actorKeyId,
+        actorName,
+        reaction,
+        now,
+        now,
+      );
+      return q.getMessageReaction.get(ownerId, chatId, messageId, actorKind, actorKeyId) || null;
+    },
+    deleteMessageReaction: (ownerId, chatId, messageId, actorKind, actorKeyId) =>
+      q.deleteMessageReaction.run(ownerId, chatId, messageId, actorKind, actorKeyId ?? null).changes > 0,
+    deleteMessageReactionsForMessage: (ownerId, chatId, messageId) =>
+      q.deleteMessageReactionsForMessage.run(ownerId, chatId, messageId).changes > 0,
     listAttachmentsByChat: (ownerId, chatId) => q.listAttachmentsByChat.all(ownerId, chatId),
     getAttachment: (ownerId, chatId, attachmentId) => q.getAttachment.get(attachmentId, chatId, ownerId) || null,
     getAttachmentById: (ownerId, attachmentId) => q.getAttachmentById.get(attachmentId, ownerId) || null,

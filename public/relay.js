@@ -819,6 +819,15 @@
         menu.removeAttribute('open');
       });
     });
+    document.addEventListener(
+      'toggle',
+      function (event) {
+        var menu = event.target;
+        if (!menu || !menu.matches || !menu.matches('details.menu, details.chat-row-menu')) return;
+        if (!menu.open) resumePendingLiveRefresh();
+      },
+      true,
+    );
   }
 
   function closeShareDeleteDialog(restoreFocus) {
@@ -4217,6 +4226,9 @@
     var isComposerForm = form.classList.contains('composer-row');
     var isPasteForm = form.classList.contains('paste-form');
     var isNewChatForm = form.classList.contains('new-chat-form');
+    var isReactionForm = form.hasAttribute('data-reaction-form');
+    var reactionMessage = isReactionForm ? form.closest('.msg[data-message-id]') : null;
+    var reactionMessageId = reactionMessage ? reactionMessage.getAttribute('data-message-id') || '' : '';
     var keepsKeyboard = isComposerForm || isPasteForm || isNewChatForm;
     var focusedField = keepsKeyboard ? form.querySelector('textarea.composer-input, textarea.topic-input') : null;
     lockFormForSubmit(form, keepsKeyboard);
@@ -4264,7 +4276,7 @@
         return;
       }
       rememberPaneFromDoc(doc, finalUrl);
-      var scrollBottom = /\/(messages|paste)$/.test(url.pathname) || url.pathname === '/chats';
+      var scrollBottom = !isReactionForm && (/\/(messages|paste)$/.test(url.pathname) || url.pathname === '/chats');
       var failed = Boolean(finalUrl.search && /[?&]error=/.test(finalUrl.search));
       var isDeleteAction = Boolean(
         (form.matches && form.matches('[data-delete-form], .chat-select-form')) ||
@@ -4272,8 +4284,8 @@
       );
       var isMessageDelete = /^\/chats\/\d+\/messages\/\d+\/delete$/.test(url.pathname);
       var layoutBefore = isDeleteAction ? captureLayoutSnapshot() : null;
-      var swapOpts = { history: 'push', preserveScroll: false, scrollBottom: scrollBottom };
-      if (isMessageDelete) swapOpts.preserveScroll = true;
+      var swapOpts = { history: isReactionForm ? 'replace' : 'push', preserveScroll: false, scrollBottom: scrollBottom };
+      if (isMessageDelete || isReactionForm) swapOpts.preserveScroll = true;
       if (layoutBefore) swapOpts.layoutBefore = layoutBefore;
       if (isPasteForm) swapOpts.keepPaste = !failed;
       if (isNewChatForm && /^\/chats\/\d+$/.test(finalUrl.pathname)) {
@@ -4305,6 +4317,12 @@
             clearReply();
           }
         }
+      } else if (isReactionForm) {
+        var reactedMessage = reactionMessageId
+          ? document.querySelector('.thread .msg[data-message-id="' + reactionMessageId + '"]')
+          : null;
+        var reactionToggle = reactedMessage ? reactedMessage.querySelector('[data-react-toggle]') : null;
+        if (reactionToggle) reactionToggle.focus({ preventScroll: true });
       }
       if (failed && savedDraft !== undefined) {
         var field = document.querySelector('.composer-row .composer-input, .paste-form .composer-input, .topic-input');

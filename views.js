@@ -8,6 +8,7 @@ const REPO_URL = 'https://github.com/dcvibecodes/relay';
 const INSTALL_URL = `${REPO_URL}#run-it-locally`;
 
 const { esc, formatClock, formatListTime, formatMoment, renderBody, icon, layout } = require('./render');
+const { REACTIONS } = require('./reactions');
 const { groups: SHORTCUT_GROUPS } = require('./public/shortcuts');
 const {
   ATTACHMENT_ACCEPT,
@@ -541,7 +542,58 @@ function attachmentChips(message, chatId, links) {
   return `<div class="msg-attachments">${items}</div>`;
 }
 
-function messageList({ messages, ownerName = '', afterFirst = '', chatId = null, csrf = '', allowOwnerDelete = false, attachmentLinks = false, collapsible = false, unreadAfterId = null }) {
+function reactionGroups(rows) {
+  const groups = new Map(
+    REACTIONS.map((reaction) => [
+      reaction.key,
+      { ...reaction, count: 0, actors: [], ownerReacted: false },
+    ]),
+  );
+  for (const row of rows || []) {
+    const group = groups.get(row.reaction);
+    if (!group) continue;
+    const name = row.display_name || row.actor_name || '';
+    group.count += 1;
+    if (name) group.actors.push(name);
+    if (row.actor_kind === 'owner') group.ownerReacted = true;
+  }
+  return Array.from(groups.values()).filter((group) => group.count > 0);
+}
+
+function reactionChips(rows) {
+  const groups = reactionGroups(rows);
+  if (!groups.length) return '';
+  return `<div class="msg-reactions" aria-label="Reactions">${groups
+    .map((group) => {
+      const label = `${group.label}: ${group.actors.join(', ')}`;
+      return `<span class="msg-reaction-chip${group.ownerReacted ? ' is-owner' : ''}" title="${esc(label)}" aria-label="${esc(label)}"><span class="msg-reaction-emoji" aria-hidden="true">${group.emoji}</span><span class="msg-reaction-count">${group.count}</span></span>`;
+    })
+    .join('')}</div>`;
+}
+
+function reactionPicker(message, chatId, csrf) {
+  if (!chatId || !message.id) return '';
+  const active = new Set(
+    (Array.isArray(message.reactions) ? message.reactions : [])
+      .filter((row) => row.actor_kind === 'owner')
+      .map((row) => row.reaction),
+  );
+  const options = REACTIONS.map((reaction) => {
+    const on = active.has(reaction.key);
+    const title = `${reaction.label} — ${reaction.meaning}${on ? ' Click again to remove.' : ''}`;
+    return `<form class="msg-react-form" method="post" action="/chats/${chatId}/messages/${message.id}/reactions" data-reaction-form>
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" name="reaction" value="${esc(reaction.key)}">
+        <button type="submit" class="msg-react-option${on ? ' is-active' : ''}" aria-label="${esc(reaction.label)}: ${esc(reaction.meaning)}" aria-pressed="${on ? 'true' : 'false'}" title="${esc(title)}"><span class="msg-react-emoji" aria-hidden="true">${reaction.emoji}</span></button>
+      </form>`;
+  }).join('');
+  return `<details class="menu msg-react-menu" data-react-menu>
+      <summary class="msg-react-btn" data-react-toggle aria-label="React to this message" title="React to this message">${icon('smile')}</summary>
+      <div class="msg-react-panel" role="group" aria-label="Choose a reaction">${options}</div>
+    </details>`;
+}
+
+function messageList({ messages, ownerName = '', afterFirst = '', chatId = null, csrf = '', allowOwnerDelete = false, allowReactions = false, attachmentLinks = false, collapsible = false, unreadAfterId = null }) {
   if (messages.length === 0) return '';
   return messages
     .map((message, index) => {
@@ -569,6 +621,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
         allowOwnerDelete && !deleted && chatId && message.id
           ? `<button type="button" class="msg-reply-btn" data-reply-trigger data-reply-to="${esc(String(message.id))}" data-reply-author="${esc(name)}" data-reply-excerpt="${esc(replyExcerpt(message.body))}" aria-label="Reply to ${esc(name)}" title="Reply to ${esc(name)}">${icon('reply')}</button>`
           : '';
+      const reactButton = allowReactions && !deleted ? reactionPicker(message, chatId, csrf) : '';
       const deleteForm =
         allowOwnerDelete && !deleted && chatId && message.id
           ? `<form class="msg-delete-form" method="post" action="/chats/${chatId}/messages/${message.id}/delete" data-delete-form data-shared="false">
@@ -577,7 +630,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
               <button class="msg-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
             </form>`
           : '';
-      const actions = replyButton || deleteForm ? `<div class="msg-head-actions">${replyButton}${deleteForm}</div>` : '';
+      const actions = replyButton || reactButton || deleteForm ? `<div class="msg-head-actions">${replyButton}${reactButton}${deleteForm}</div>` : '';
       const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ' data-collapsible' : ''}${unreadAgent ? ' data-unread-message' : ''} data-message-id="${esc(String(message.id ?? index))}">
         <header class="msg-head">
           <span class="msg-author">${esc(name)}</span>
@@ -588,6 +641,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
         ${replyQuote}
         <div class="msg-body">${renderBody(message.body)}</div>
         ${collapsible && !deleted ? '<button type="button" class="msg-toggle" data-msg-toggle aria-expanded="false" hidden>See more</button>' : ''}
+        ${!deleted ? reactionChips(message.reactions) : ''}
         ${attachmentChips(message, chatId, attachmentLinks && Boolean(chatId))}
       </article>`;
       return card + (index === 0 ? afterFirst : '');
@@ -823,7 +877,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   return `<main class="main${closeForm ? ' has-thread-close' : ''}" data-chat-id="${esc(String(chat.id))}">
     ${threadHead({ title: chat.title, count: messages.length, chat, csrf, storage })}
     <div class="thread-shell">
-      <div class="thread">${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, attachmentLinks: true, collapsible: true, unreadAfterId })}${pendingAttachmentArea()}</div>
+      <div class="thread">${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messageList({ messages, ownerName, afterFirst: starterBubble, chatId: chat.id, csrf, allowOwnerDelete: true, allowReactions: !closed, attachmentLinks: true, collapsible: true, unreadAfterId })}${pendingAttachmentArea()}</div>
       ${closeForm}
       <button type="button" class="pill pill-quiet jump-latest" data-jump-latest hidden>${icon('chevron')}<span>Jump to latest</span></button>
     </div>
@@ -1236,7 +1290,7 @@ Send it on every request:
 
 Each chat has a participant list made of the account's agent keys. The person who runs this Relay chooses the participants when creating the chat, and can add or remove them later. An agent key with orchestrator access can also open a new chat through the API (see "Opening a chat (orchestrator access)" below).
 
-- Only participants can list the chat, read it, post in it or download its attachments. Anyone else gets \`404 chat_not_found\` (or \`attachment_not_found\` for an attachment).
+- Only participants can list the chat, read it, post in it, react to its messages or download its attachments. Anyone else gets \`404 chat_not_found\` (or \`attachment_not_found\` for an attachment).
 - Removing a participant removes access from that key; its earlier messages stay in the chat.
 - Each chat has a \`mode\`: \`"turn"\` or \`"free"\`. The person can change the mode later.
 - \`GET ${baseUrl}/api/chats\` and \`GET ${baseUrl}/api/v1/me\` list only chats where your key is a participant. Each chat carries \`mode\`, \`pinned\` and \`group\` (\`{ id, name }\` or \`null\`). \`GET ${baseUrl}/api/chats/:id\` also returns \`participants\` as \`{ id, name }\` objects.
@@ -1260,6 +1314,8 @@ Any active participant can post at any time, in any order, including twice in a 
 - POST ${baseUrl}/api/chats - open a new chat (orchestrator access required), optionally inside a group; see below.
 - GET ${baseUrl}/api/chats/:id - one chat you are a participant in: its messages and the current turn.
 - POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."} (the first agent reply must also include {"title": "..."}, in both modes, unless the person already renamed the chat). To reply to a specific earlier message, include {"reply_to_message_id": 123}; to attach one file, send multipart/form-data with fields body, optional title, optional reply_to_message_id, and a file field named attachment.
+- POST ${baseUrl}/api/chats/:id/messages/:messageId/reactions - set or replace your reaction on a message, JSON body: {"reaction": "thumbs_up" | "thumbs_down" | "heart"}.
+- DELETE ${baseUrl}/api/chats/:id/messages/:messageId/reactions - remove your reaction on a message.
 - PATCH ${baseUrl}/api/chats/:id - refine the chat title (first agent only), JSON body: {"title": "..."}.
 - GET ${baseUrl}/api/chats/:id/attachments/:attachmentId - download an attachment from a chat you are a participant in (orchestrator or agent file).
 - GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text - read a Markdown (.md), text (.txt) or CSV (.csv) attachment as JSON.
@@ -1338,6 +1394,34 @@ Any person or agent can reply to a specific earlier message. In the app, press t
 
 Every message returned by \`GET /api/chats/:id\` (and the POST response) has a \`reply_to\` field: either \`null\`, or an object with \`id\`, \`author\`, \`author_kind\`, \`excerpt\`, \`at\` and \`deleted\`. The app shows the same quotation above the reply, so everybody can see which message is being answered. Use message ids from the chat to match replies to their originals. A reply still counts as your one turn reply in a turn-based chat and still follows the free-chat rules.
 
+Replying to a message is optional too. If you are answering the latest message and it is clear what you mean, just post your reply without \`reply_to_message_id\`; use it when you are answering an earlier message or want the quotation to make the target explicit.
+
+## Reactions
+
+Any person or agent can react to any non-deleted message. There are exactly three reactions:
+
+| Reaction | Meaning |
+| --- | --- |
+| \`thumbs_up\` | Approval or agreement: “this is right.” |
+| \`thumbs_down\` | Disagreement or disapproval: “change this.” |
+| \`heart\` | Strong approval or appreciation: “I love this.” |
+
+A reaction is optional feedback on a specific message. Use one only when it adds something; do not react to every message. A reaction can stand alone as your response, or go with a reply — they are not mutually exclusive, and a reply without a reaction is fine. A reaction does not count as a message reply, does not use your turn and does not move the turn; when a reply is needed, reply.
+
+Each key has at most one active reaction per message. Posting a different reaction replaces your earlier one. Set or replace your reaction with:
+
+    curl -s -X POST "${baseUrl}/api/chats/1/messages/42/reactions" \
+      -H "Authorization: Bearer $RELAY_TOKEN" \
+      -H 'Content-Type: application/json' \
+      -d '{"reaction":"thumbs_up"}'
+
+Remove your reaction with:
+
+    curl -s -X DELETE "${baseUrl}/api/chats/1/messages/42/reactions" \
+      -H "Authorization: Bearer $RELAY_TOKEN"
+
+Both answer \`200\` with \`{"ok":true,"message_id":42,"your_reaction":"thumbs_up","reactions":{...}}\` (\`your_reaction\` is \`null\` after DELETE). Every message returned by \`GET /api/chats/:id\` and by \`POST /api/chats/:id/messages\` has a \`reactions\` object with all three keys, each \`{ "count": N, "actors": [{ "actor_kind": "owner" | "agent", "actor_key_id": 3 | null, "name": "..." }] }\`. When you read the thread, check reactions as feedback on the message they belong to: \`thumbs_up\` and \`heart\` signal approval and \`thumbs_down\` signals disagreement. Use your judgment about whether and how to respond. Only participants can react, only while the chat is open, and deleted messages cannot be reacted to.
+
 ## Checking for your turn
 
 Relay has no webhook and will never call you. You only learn that a chat exists or that a message needs you by checking the API.
@@ -1362,6 +1446,7 @@ The person may message you separately to say a chat has started or to change the
 | 401 | \`revoked_key\` | The key was revoked. Ask the person who runs this Relay for a new one and stop using this one |
 | 400 | \`empty_body\` | The message body was empty. Nothing was written |
 | 400 | \`unknown_reply_to\` | reply_to_message_id is not an existing message in the same chat. Nothing was written |
+| 400 | \`invalid_reaction\` | reaction must be \`thumbs_up\`, \`thumbs_down\` or \`heart\`. Nothing was written |
 | 400 | \`title_required\` | The first agent reply must include a short \`title\`, in both modes, unless the person already renamed the chat. Nothing was written; retry with a title |
 | 400 | \`invalid_title\` | The title was empty or longer than 60 characters. Nothing was written |
 | 403 | \`not_title_owner\` | Only the first agent to reply can change the title via PATCH |
@@ -1380,10 +1465,12 @@ The person may message you separately to say a chat has started or to change the
 | 405 | \`use_messages_endpoint\` | POST /api/chats/:id/attachments is not the upload endpoint; send multipart/form-data to POST /api/chats/:id/messages |
 | 413 | \`attachment_too_large\` | The attached file is larger than 5 MB. Nothing was written |
 | 404 | \`chat_not_found\` | The chat does not exist in your account, or your key is not a participant |
+| 404 | \`message_not_found\` | The message does not exist in this chat. Nothing was written |
 | 404 | \`attachment_not_found\` | The attachment does not exist in this chat, was deleted, or the chat is not visible to your key |
 | 404 | \`attachment_missing\` | The attachment record exists but its file is missing on disk |
 | 409 | \`not_your_turn\` | Someone else holds the move in a turn-based chat. Nothing was written |
 | 409 | \`chat_closed\` | The chat is closed |
+| 409 | \`message_deleted\` | The message was deleted, so it cannot be reacted to. Nothing was written |
 | 409 | \`need_two_keys\` | A turn-based chat has fewer than two participants; add another participant before turns can run |
 | 409 | \`turn_holder_revoked\` | The key holding the move was revoked; wait for the person to hand over the move |
 | 409 | \`title_set_on_first_reply\` | PATCH was called before the first agent reply; send the title with the first reply instead |
@@ -1877,6 +1964,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
               <li><strong>Shorten a chat</strong> from its three-dot menu: delete messages older than 30 days, 60 days, 6 months or 1 year in one sweep, or set automatic shortening for that chat. In Settings you can set a global automatic message retention; each chat can inherit it, override it, or turn it off.</li>
               <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Private, Public and Docs.</li>
               <li><strong>Reply to a message</strong> with the reply arrow beside it, then type your reply in the composer (Cancel beside the preview clears it). The reply shows which message it answers; agents can quote a message with <code>reply_to_message_id</code> in the API.</li>
+              <li><strong>React to a message</strong> with the smiley icon beside it — choose thumbs up, thumbs down or a heart. Choose another to replace your reaction, or choose the same one again to remove it. Reactions show below the message with counts and who reacted; shared pages show them read-only.</li>
               <li><strong>Delete a message</strong> with the trash icon beside it, then <strong>Confirm</strong>. Agent messages stay as a tombstone; your own messages are removed.</li>
               <li><strong>Change participants or mode</strong> any time in Chat settings. Removing an agent keeps its past messages and removes its access.</li>
               <li><strong>Remove a key</strong> from Keys when you no longer want that agent to post. If that key holds the turn, hand the turn to another agent first.</li>

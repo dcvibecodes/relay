@@ -33,6 +33,7 @@ const {
 const { optimizeUploadedFile } = require('./compression');
 const { getVapidKeys, sendPush, fromB64u, isAllowedPushEndpoint } = require('./push');
 const { parseTrafficExclusions, isExcludedIp } = require('./traffic-filter');
+const { REACTION_KEYS, isValidReaction } = require('./reactions');
 
 const SESSION_COOKIE = 'relay_session';
 const TITLE_MAX = 80;
@@ -342,13 +343,83 @@ function createApp(options = {}) {
   function messagesWithAttachments(ownerId, chatId) {
     const messages = store.listMessages(ownerId, chatId);
     const attachments = store.listAttachmentsByChat(ownerId, chatId);
-    if (!attachments.length) return messages.map((message) => ({ ...message, attachments: [] }));
-    const byMessage = new Map();
+    const reactions = store.listMessageReactions(ownerId, chatId);
+    const attachmentsByMessage = new Map();
     for (const attachment of attachments) {
-      if (!byMessage.has(attachment.message_id)) byMessage.set(attachment.message_id, []);
-      byMessage.get(attachment.message_id).push(attachment);
+      if (!attachmentsByMessage.has(attachment.message_id)) attachmentsByMessage.set(attachment.message_id, []);
+      attachmentsByMessage.get(attachment.message_id).push(attachment);
     }
-    return messages.map((message) => ({ ...message, attachments: byMessage.get(message.id) || [] }));
+    const reactionsByMessage = new Map();
+    for (const reaction of reactions) {
+      if (!reactionsByMessage.has(reaction.message_id)) reactionsByMessage.set(reaction.message_id, []);
+      reactionsByMessage.get(reaction.message_id).push(reaction);
+    }
+    return messages.map((message) => ({
+      ...message,
+      attachments: attachmentsByMessage.get(message.id) || [],
+      reactions: reactionsByMessage.get(message.id) || [],
+    }));
+  }
+
+  function apiReactionsShape(rows = []) {
+    const shape = {};
+    for (const key of REACTION_KEYS) shape[key] = { count: 0, actors: [] };
+    for (const row of rows) {
+      if (!shape[row.reaction]) continue;
+      shape[row.reaction].count += 1;
+      shape[row.reaction].actors.push({
+        actor_kind: row.actor_kind,
+        actor_key_id: row.actor_kind === 'agent' && row.actor_key_id != null ? row.actor_key_id : null,
+        name: row.display_name ?? row.actor_name,
+      });
+    }
+    return shape;
+  }
+
+  function apiReactionError(req, res, status, error, message) {
+    return res.status(status).json({
+      error,
+      message,
+      agents_md: `${baseUrlOf(req)}/agents.md`,
+    });
+  }
+
+  function reactionRouteTarget(req, res) {
+    const ownerId = req.apiKey.owner_id;
+    const chatId = Number(req.params.id);
+    const messageId = Number(req.params.messageId);
+    const chat = store.getChatForParticipant(ownerId, chatId, req.apiKey.id);
+    if (!chat) {
+      apiReactionError(
+        req,
+        res,
+        404,
+        'chat_not_found',
+        'This chat does not exist in your account, or your key is not a participant in it.',
+      );
+      return null;
+    }
+    if (chat.status !== 'open') {
+      apiReactionError(req, res, 409, 'chat_closed', 'This chat is closed, so nobody can react in it.');
+      return null;
+    }
+    const message =
+      Number.isSafeInteger(messageId) && messageId > 0 ? store.getMessageForOwner(ownerId, chatId, messageId) : null;
+    if (!message) {
+      apiReactionError(req, res, 404, 'message_not_found', 'That message does not exist in this chat.');
+      return null;
+    }
+    if (message.deleted_at) {
+      apiReactionError(
+        req,
+        res,
+        409,
+        'message_deleted',
+        'That message was deleted, so it cannot be reacted to.',
+      );
+      return null;
+    }
+    return { ownerId, chatId, messageId, message };
   }
 
   function replyTargetFromBody(raw, ownerId, chatId) {
@@ -1682,7 +1753,10 @@ function createApp(options = {}) {
       .map((attachment) => attachment.stored_name);
     let changed = false;
     if (message.author_kind === 'owner') {
-      changed = store.deleteOwnerMessage(req.owner.id, chatId, messageId);
+      changed = store.tx(() => {
+        store.deleteMessageReactionsForMessage(req.owner.id, chatId, messageId);
+        return store.deleteOwnerMessage(req.owner.id, chatId, messageId);
+      })();
     } else if (message.author_kind === 'agent') {
       const tombstone = `${message.author_name}'s message has been deleted by ${req.owner.display_name}.`;
       changed = store.tx(() => {
@@ -1691,11 +1765,40 @@ function createApp(options = {}) {
         for (const attachment of store.listMessageAttachments(req.owner.id, chatId, messageId)) {
           store.deleteAttachment(req.owner.id, chatId, attachment.id);
         }
+        store.deleteMessageReactionsForMessage(req.owner.id, chatId, messageId);
         return true;
       })();
     }
     if (!changed) return res.redirect(`/chats/${chatId}?error=message_not_found`);
     removeAttachmentFiles(files);
+    publish('chat', chatId, originOf(req), req.owner.id);
+    res.redirect(`/chats/${chatId}`);
+  });
+
+  app.post('/chats/:id/messages/:messageId/reactions', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const messageId = Number(req.params.messageId);
+    const reaction = String(req.body.reaction ?? '').trim();
+    const chat = store.getChat(req.owner.id, chatId);
+    if (!chat) return res.redirect('/start');
+    if (chat.status !== 'open') return res.redirect(`/chats/${chatId}?error=chat_closed`);
+    if (!isValidReaction(reaction)) return res.redirect(`/chats/${chatId}?error=invalid_reaction`);
+    const message = store.getMessageForOwner(req.owner.id, chatId, messageId);
+    if (!message || message.deleted_at) return res.redirect(`/chats/${chatId}?error=message_not_found`);
+    const existing = store.getMessageReaction(req.owner.id, chatId, messageId, 'owner', null);
+    if (existing && existing.reaction === reaction) {
+      store.deleteMessageReaction(req.owner.id, chatId, messageId, 'owner', null);
+    } else {
+      store.setMessageReaction({
+        ownerId: req.owner.id,
+        chatId,
+        messageId,
+        actorKind: 'owner',
+        actorKeyId: null,
+        actorName: req.owner.display_name,
+        reaction,
+      });
+    }
     publish('chat', chatId, originOf(req), req.owner.id);
     res.redirect(`/chats/${chatId}`);
   });
@@ -2729,6 +2832,7 @@ function createApp(options = {}) {
         deleted: false,
         deleted_at: null,
         reply_to: null,
+        reactions: apiReactionsShape([]),
         attachments: [],
       },
     });
@@ -2753,8 +2857,63 @@ function createApp(options = {}) {
         deleted: Boolean(message.deleted_at),
         deleted_at: message.deleted_at || null,
         reply_to: apiReplyShape(message, owner),
+        reactions: apiReactionsShape(message.reactions),
         attachments: (message.attachments || []).map((attachment) => apiAttachment(attachment, chat.id, base)),
       })),
+    });
+  });
+
+  app.post('/api/chats/:id/messages/:messageId/reactions', apiAuth, (req, res) => {
+    const target = reactionRouteTarget(req, res);
+    if (!target) return;
+    const reaction = req.body?.reaction;
+    if (!isValidReaction(reaction)) {
+      return apiReactionError(
+        req,
+        res,
+        400,
+        'invalid_reaction',
+        `reaction must be one of: ${REACTION_KEYS.join(', ')}. Nothing was written.`,
+      );
+    }
+    store.setMessageReaction({
+      ownerId: target.ownerId,
+      chatId: target.chatId,
+      messageId: target.messageId,
+      actorKind: 'agent',
+      actorKeyId: req.apiKey.id,
+      actorName: req.apiKey.name,
+      reaction,
+    });
+    publish('chat', target.chatId, '', target.ownerId);
+    res.json({
+      ok: true,
+      message_id: target.messageId,
+      your_reaction: reaction,
+      reactions: apiReactionsShape(
+        store.listMessageReactionsForMessage(target.ownerId, target.chatId, target.messageId),
+      ),
+    });
+  });
+
+  app.delete('/api/chats/:id/messages/:messageId/reactions', apiAuth, (req, res) => {
+    const target = reactionRouteTarget(req, res);
+    if (!target) return;
+    const removed = store.deleteMessageReaction(
+      target.ownerId,
+      target.chatId,
+      target.messageId,
+      'agent',
+      req.apiKey.id,
+    );
+    if (removed) publish('chat', target.chatId, '', target.ownerId);
+    res.json({
+      ok: true,
+      message_id: target.messageId,
+      your_reaction: null,
+      reactions: apiReactionsShape(
+        store.listMessageReactionsForMessage(target.ownerId, target.chatId, target.messageId),
+      ),
     });
   });
 
@@ -3092,6 +3251,9 @@ function createApp(options = {}) {
         body: result.message.body,
         at: result.message.created_at,
         reply_to: result.reply_to || null,
+        reactions: apiReactionsShape(
+          store.listMessageReactionsForMessage(ownerId, chatId, result.message.id),
+        ),
         attachments: result.attachment ? [apiAttachment(result.attachment, chatId, baseUrlOf(req))] : [],
       },
       next_turn: result.next_turn,
@@ -3142,7 +3304,9 @@ function noticeFor(code) {
     case 'invalid_title':
       return `The chat title must be 1 to ${AGENT_TITLE_MAX} characters.`;
     case 'message_not_found':
-      return 'That message could not be deleted.';
+      return 'That message is not available or was deleted.';
+    case 'invalid_reaction':
+      return 'Pick one of the three reactions.';
     case 'unknown_reply_to':
       return 'The message you replied to is not in this chat, so nothing was sent.';
     case 'attachment_too_large':

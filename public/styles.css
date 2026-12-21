@@ -4116,6 +4116,163 @@ body.share-sheet-open {
   height: 14px;
 }
 
+/* ---------- message reactions ---------- */
+
+.msg > .msg-head {
+  z-index: 3;
+}
+
+.msg-react-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.msg-react-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--text-3);
+  opacity: 0.6;
+  cursor: pointer;
+  list-style: none;
+  transition: color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.msg-react-btn::-webkit-details-marker {
+  display: none;
+}
+
+.msg-react-btn:hover,
+.msg-react-btn:focus-visible,
+.msg-react-menu[open] > .msg-react-btn {
+  color: var(--text);
+  background: var(--bg);
+  opacity: 1;
+}
+
+.msg-react-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.msg-react-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--elev);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
+}
+
+.msg-react-form {
+  display: flex;
+  margin: 0;
+}
+
+.msg-react-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.msg-react-option:hover,
+.msg-react-option:focus-visible {
+  background: var(--bg);
+}
+
+.msg-react-option.is-active {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1.5px var(--text-3);
+}
+
+.msg-react-option:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.msg-react-emoji {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.msg-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.msg-reaction-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.msg-reaction-chip.is-owner {
+  border-color: var(--text-3);
+  background: var(--elev);
+  color: var(--text);
+}
+
+.msg-reaction-chip .msg-reaction-emoji {
+  font-size: 14px;
+}
+
+.msg-reaction-count {
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme="dark"] .msg-react-panel {
+  box-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .msg-react-panel {
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .msg-react-option {
+    width: 38px;
+    height: 38px;
+  }
+
+  .msg-react-panel {
+    gap: 4px;
+    padding: 4px;
+  }
+}
+
 .msg-reply-quote {
   display: flex;
   flex-direction: column;

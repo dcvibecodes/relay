@@ -2541,6 +2541,413 @@ test('people and agents can reply to a specific message, with quoted UI and repl
   const howTo = await browser.request('/how-to-use');
   assert.match(howTo.text, /<strong>Reply to a message<\/strong> with the reply arrow beside it/);
 });
+test('people and agents react with one of three reactions, replace their own choice, and shared pages show them read-only', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Reaction check',
+      mode: 'free',
+      who_starts: String(muse.id),
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+    },
+  });
+  assert.equal(created.status, 302);
+  const chatId = Number(created.location.split('/').pop());
+  const opening = db.prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id ASC LIMIT 1').get(chatId);
+  const emptyReactions = () => ({
+    thumbs_up: { count: 0, actors: [] },
+    thumbs_down: { count: 0, actors: [] },
+    heart: { count: 0, actors: [] },
+  });
+  const authHeaders = (key) => ({ authorization: `Bearer ${key.key}` });
+  const react = (key, messageId, reaction) =>
+    fetch(`${base}/api/chats/${chatId}/messages/${messageId}/reactions`, {
+      method: 'POST',
+      headers: { ...authHeaders(key), 'content-type': 'application/json' },
+      body: JSON.stringify({ reaction }),
+    });
+  const unreact = (key, messageId) =>
+    fetch(`${base}/api/chats/${chatId}/messages/${messageId}/reactions`, {
+      method: 'DELETE',
+      headers: authHeaders(key),
+    });
+  const apiDetail = async (key = muse) =>
+    (await fetch(`${base}/api/chats/${chatId}`, { headers: authHeaders(key) })).json();
+  const messageHtml = (threadText, messageId) => {
+    const match = new RegExp(`<article[^>]*data-message-id="${messageId}"[\\s\\S]*?<\\/article>`).exec(threadText);
+    assert.ok(match, `message ${messageId} rendered`);
+    return match[0];
+  };
+
+  // Every API message, including the opening and a fresh agent reply, carries all three reaction buckets.
+  const posted = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { ...authHeaders(muse), 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Reaction check', body: 'Muse proposes the rollout plan.' }),
+  });
+  assert.equal(posted.status, 201);
+  const postedBody = await posted.json();
+  assert.deepEqual(postedBody.message.reactions, emptyReactions());
+  const museMessageId = postedBody.message.id;
+  const beforeReactions = await apiDetail(instinct);
+  const openingBefore = beforeReactions.messages.find((message) => message.id === opening.id);
+  const museBefore = beforeReactions.messages.find((message) => message.id === museMessageId);
+  assert.deepEqual(openingBefore.reactions, emptyReactions());
+  assert.deepEqual(museBefore.reactions, emptyReactions());
+
+  // An agent sets a reaction; reacting is not a new message and does not visibly rename either actor.
+  const instinctUp = await react(instinct, museMessageId, 'thumbs_up');
+  assert.equal(instinctUp.status, 200);
+  const instinctUpBody = await instinctUp.json();
+  assert.equal(instinctUpBody.ok, true);
+  assert.equal(instinctUpBody.message_id, museMessageId);
+  assert.equal(instinctUpBody.your_reaction, 'thumbs_up');
+  assert.deepEqual(instinctUpBody.reactions, {
+    thumbs_up: {
+      count: 1,
+      actors: [{ actor_kind: 'agent', actor_key_id: instinct.id, name: 'Instinct' }],
+    },
+    thumbs_down: { count: 0, actors: [] },
+    heart: { count: 0, actors: [] },
+  });
+
+  // Muse replaces thumbs_down with heart; each key has one active reaction per message.
+  const museDown = await react(muse, museMessageId, 'thumbs_down');
+  assert.equal(museDown.status, 200);
+  assert.equal((await museDown.json()).reactions.thumbs_down.count, 1);
+  const museHeart = await react(muse, museMessageId, 'heart');
+  assert.equal(museHeart.status, 200);
+  const museHeartBody = await museHeart.json();
+  assert.equal(museHeartBody.your_reaction, 'heart');
+  assert.equal(museHeartBody.reactions.thumbs_down.count, 0, 'changing reaction replaces the earlier choice');
+  assert.deepEqual(museHeartBody.reactions.heart, {
+    count: 1,
+    actors: [{ actor_kind: 'agent', actor_key_id: muse.id, name: 'Muse' }],
+  });
+  assert.equal(museHeartBody.reactions.thumbs_up.count, 1, 'another agent keeps their reaction');
+  assert.equal(museHeartBody.reactions.thumbs_up.actors[0].name, 'Instinct');
+
+  // POST is a set/replace, not a toggle: repeating it keeps one reaction. DELETE clears only the caller's.
+  const instinctAgain = await react(instinct, museMessageId, 'thumbs_up');
+  assert.equal((await instinctAgain.json()).reactions.thumbs_up.count, 1);
+  const removedUp = await unreact(instinct, museMessageId);
+  assert.equal(removedUp.status, 200);
+  const removedUpBody = await removedUp.json();
+  assert.equal(removedUpBody.your_reaction, null);
+  assert.equal(removedUpBody.reactions.thumbs_up.count, 0);
+  assert.equal(removedUpBody.reactions.heart.count, 1, 'removing one agent reaction leaves the other');
+  const removedAgain = await unreact(instinct, museMessageId);
+  assert.equal(removedAgain.status, 200, 'DELETE is idempotent when there is nothing to remove');
+
+  const afterAgents = await apiDetail(muse);
+  assert.deepEqual(afterAgents.messages.find((message) => message.id === museMessageId).reactions, {
+    thumbs_up: { count: 0, actors: [] },
+    thumbs_down: { count: 0, actors: [] },
+    heart: { count: 1, actors: [{ actor_kind: 'agent', actor_key_id: muse.id, name: 'Muse' }] },
+  });
+  assert.equal(afterAgents.messages.length, beforeReactions.messages.length, 'reactions add no messages');
+
+  // The owner gets one active reaction per message from the smiley picker; choosing the active one removes it.
+  const ownerHeart = await browser.request(`/chats/${chatId}/messages/${opening.id}/reactions`, {
+    method: 'POST',
+    form: { csrf, reaction: 'heart' },
+  });
+  assert.equal(ownerHeart.status, 302);
+  assert.equal(ownerHeart.location, `/chats/${chatId}`);
+  const ownerDetail = await apiDetail();
+  assert.deepEqual(ownerDetail.messages.find((message) => message.id === opening.id).reactions, {
+    thumbs_up: { count: 0, actors: [] },
+    thumbs_down: { count: 0, actors: [] },
+    heart: { count: 1, actors: [{ actor_kind: 'owner', actor_key_id: null, name: 'Alex' }] },
+  });
+
+  let thread = await browser.request(`/chats/${chatId}`);
+  assert.equal(thread.status, 200);
+  const openingHtml = messageHtml(thread.text, opening.id);
+  const museHtml = messageHtml(thread.text, museMessageId);
+  assert.ok(openingHtml.includes('data-reply-trigger') && openingHtml.includes('data-react-toggle') && openingHtml.includes('msg-delete-form'));
+  assert.ok(openingHtml.indexOf('data-reply-trigger') < openingHtml.indexOf('data-react-toggle'), 'smiley sits after the reply arrow');
+  assert.ok(openingHtml.indexOf('data-react-toggle') < openingHtml.indexOf('msg-delete-form'), 'smiley sits before delete');
+  assert.match(openingHtml, /<details class="menu msg-react-menu" data-react-menu>/);
+  assert.match(openingHtml, /data-react-toggle aria-label="React to this message"[^>]*><svg[^>]*>.*?<\/svg><\/summary>/);
+  assert.match(openingHtml, /<circle cx="12" cy="12" r="8\.5"\/>/);
+  assert.equal((openingHtml.match(/data-reaction-form/g) || []).length, 3, 'picker has exactly three reactions');
+  assert.ok(openingHtml.includes('\u{1F44D}') && openingHtml.includes('\u{1F44E}') && openingHtml.includes('\u2764\uFE0F'));
+  assert.match(openingHtml, /class="msg-react-option is-active" aria-label="Heart: [^"]+" aria-pressed="true"/);
+  assert.match(openingHtml, /<span class="msg-reaction-chip is-owner" title="Heart: Alex" aria-label="Heart: Alex">/);
+  assert.match(museHtml, /<span class="msg-reaction-chip" title="Heart: Muse" aria-label="Heart: Muse">/);
+  assert.doesNotMatch(museHtml, /msg-reaction-chip is-owner/);
+
+  const ownerUp = await browser.request(`/chats/${chatId}/messages/${opening.id}/reactions`, {
+    method: 'POST',
+    form: { csrf, reaction: 'thumbs_up' },
+  });
+  assert.equal(ownerUp.location, `/chats/${chatId}`);
+  let openingAfterUp = (await apiDetail()).messages.find((message) => message.id === opening.id);
+  assert.deepEqual(openingAfterUp.reactions, {
+    thumbs_up: { count: 1, actors: [{ actor_kind: 'owner', actor_key_id: null, name: 'Alex' }] },
+    thumbs_down: { count: 0, actors: [] },
+    heart: { count: 0, actors: [] },
+  });
+  thread = await browser.request(`/chats/${chatId}`);
+  assert.match(messageHtml(thread.text, opening.id), /<span class="msg-reaction-chip is-owner" title="Thumbs up: Alex" aria-label="Thumbs up: Alex">/);
+  assert.doesNotMatch(messageHtml(thread.text, opening.id), /title="Heart: Alex"/);
+
+  const ownerToggleOff = await browser.request(`/chats/${chatId}/messages/${opening.id}/reactions`, {
+    method: 'POST',
+    form: { csrf, reaction: 'thumbs_up' },
+  });
+  assert.equal(ownerToggleOff.location, `/chats/${chatId}`);
+  openingAfterUp = (await apiDetail()).messages.find((message) => message.id === opening.id);
+  assert.deepEqual(openingAfterUp.reactions, emptyReactions());
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM message_reactions WHERE message_id = ?').get(opening.id).n, 0);
+  thread = await browser.request(`/chats/${chatId}`);
+  assert.doesNotMatch(messageHtml(thread.text, opening.id), /class="msg-reactions"|msg-reaction-chip/);
+
+  // Invalid reactions and unknown/cross-chat targets are refused with clear JSON errors and no writes.
+  const beforeInvalid = db.prepare('SELECT COUNT(*) AS n FROM message_reactions').get().n;
+  const invalidReaction = await react(instinct, museMessageId, 'celebrate');
+  assert.equal(invalidReaction.status, 400);
+  const invalidReactionBody = await invalidReaction.json();
+  assert.equal(invalidReactionBody.error, 'invalid_reaction');
+  assert.match(invalidReactionBody.agents_md, /\/agents\.md$/);
+  assert.match(invalidReactionBody.message, /thumbs_up.*thumbs_down.*heart/);
+  const missingReaction = await fetch(`${base}/api/chats/${chatId}/messages/${museMessageId}/reactions`, {
+    method: 'POST',
+    headers: { ...authHeaders(instinct), 'content-type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(missingReaction.status, 400);
+  assert.equal((await missingReaction.json()).error, 'invalid_reaction');
+  const unknownMessage = await react(instinct, 999999, 'heart');
+  assert.equal(unknownMessage.status, 404);
+  const unknownMessageBody = await unknownMessage.json();
+  assert.equal(unknownMessageBody.error, 'message_not_found');
+  assert.match(unknownMessageBody.agents_md, /\/agents\.md$/);
+  const otherChat = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Other reactions chat', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  const otherChatId = Number(otherChat.location.split('/').pop());
+  const foreignMessage = db.prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id ASC LIMIT 1').get(otherChatId);
+  const crossChat = await fetch(`${base}/api/chats/${chatId}/messages/${foreignMessage.id}/reactions`, {
+    method: 'POST',
+    headers: { ...authHeaders(instinct), 'content-type': 'application/json' },
+    body: JSON.stringify({ reaction: 'heart' }),
+  });
+  assert.equal(crossChat.status, 404);
+  assert.equal((await crossChat.json()).error, 'message_not_found');
+  const outcast = await makeKey(browser, csrf, 'Outcast');
+  const outsiderReaction = await react(outcast, museMessageId, 'heart');
+  assert.equal(outsiderReaction.status, 404);
+  assert.equal((await outsiderReaction.json()).error, 'chat_not_found');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM message_reactions').get().n, beforeInvalid, 'refused reactions write nothing');
+
+  const badOwnerReaction = await browser.request(`/chats/${chatId}/messages/${museMessageId}/reactions`, {
+    method: 'POST',
+    form: { csrf, reaction: 'celebrate' },
+  });
+  assert.equal(badOwnerReaction.location, `/chats/${chatId}?error=invalid_reaction`);
+  assert.match((await browser.request(`/chats/${chatId}?error=invalid_reaction`)).text, /Pick one of the three reactions\./);
+  const missingOwnerMessage = await browser.request(`/chats/${chatId}/messages/999999/reactions`, {
+    method: 'POST',
+    form: { csrf, reaction: 'heart' },
+  });
+  assert.equal(missingOwnerMessage.location, `/chats/${chatId}?error=message_not_found`);
+
+  // Deleting an agent message clears its reactions and leaves a tombstone that cannot be reacted to.
+  const doomed = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { ...authHeaders(muse), 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Muse message that will be deleted.' }),
+  });
+  assert.equal(doomed.status, 201);
+  const doomedId = (await doomed.json()).message.id;
+  const doomedReact = await react(instinct, doomedId, 'heart');
+  assert.equal((await doomedReact.json()).reactions.heart.count, 1);
+  const deletedAgent = await browser.request(`/chats/${chatId}/messages/${doomedId}/delete`, {
+    method: 'POST',
+    form: { csrf },
+  });
+  assert.equal(deletedAgent.status, 302);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM message_reactions WHERE message_id = ?').get(doomedId).n, 0);
+  const tombstone = (await apiDetail()).messages.find((message) => message.id === doomedId);
+  assert.equal(tombstone.deleted, true);
+  assert.deepEqual(tombstone.reactions, emptyReactions());
+  const reactDeleted = await react(instinct, doomedId, 'thumbs_up');
+  assert.equal(reactDeleted.status, 409);
+  const reactDeletedBody = await reactDeleted.json();
+  assert.equal(reactDeletedBody.error, 'message_deleted');
+  assert.match(reactDeletedBody.agents_md, /\/agents\.md$/);
+  const unreactDeleted = await unreact(instinct, doomedId);
+  assert.equal(unreactDeleted.status, 409);
+  assert.equal((await unreactDeleted.json()).error, 'message_deleted');
+  const ownerDeletedReaction = await browser.request(`/chats/${chatId}/messages/${doomedId}/reactions`, {
+    method: 'POST',
+    form: { csrf, reaction: 'heart' },
+  });
+  assert.equal(ownerDeletedReaction.location, `/chats/${chatId}?error=message_not_found`);
+
+  // Deleting the owner's own message removes its reactions with the row.
+  const ownerPosted = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'Owner message that will be deleted.' },
+  });
+  assert.equal(ownerPosted.status, 302);
+  const ownerMessage = db.prepare("SELECT id FROM messages WHERE chat_id = ? AND author_kind = 'owner' ORDER BY id DESC LIMIT 1").get(chatId);
+  assert.equal((await react(instinct, ownerMessage.id, 'thumbs_up')).status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM message_reactions WHERE message_id = ?').get(ownerMessage.id).n, 1);
+  const deletedOwner = await browser.request(`/chats/${chatId}/messages/${ownerMessage.id}/delete`, {
+    method: 'POST',
+    form: { csrf },
+  });
+  assert.equal(deletedOwner.status, 302);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE id = ?').get(ownerMessage.id).n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM message_reactions WHERE message_id = ?').get(ownerMessage.id).n, 0);
+
+  // Closing freezes reactions: chips stay in the app and on shared pages, with no picker, and new reactions are refused.
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  const closedThread = await browser.request(`/chats/${chatId}`);
+  assert.match(messageHtml(closedThread.text, museMessageId), /title="Heart: Muse"/);
+  assert.doesNotMatch(closedThread.text, /data-react-toggle|data-reaction-form|msg-react-menu/);
+  const closedApi = await react(instinct, museMessageId, 'thumbs_up');
+  assert.equal(closedApi.status, 409);
+  const closedApiBody = await closedApi.json();
+  assert.equal(closedApiBody.error, 'chat_closed');
+  assert.match(closedApiBody.agents_md, /\/agents\.md$/);
+  assert.equal((await unreact(instinct, museMessageId)).status, 409);
+  const ownerClosed = await browser.request(`/chats/${chatId}/messages/${museMessageId}/reactions`, {
+    method: 'POST',
+    form: { csrf, reaction: 'thumbs_up' },
+  });
+  assert.equal(ownerClosed.location, `/chats/${chatId}?error=chat_closed`);
+  assert.match((await browser.request(`/chats/${chatId}?error=chat_closed`)).text, /This chat is closed\./);
+  const afterClosed = await apiDetail();
+  assert.deepEqual(afterClosed.messages.find((message) => message.id === museMessageId).reactions, {
+    thumbs_up: { count: 0, actors: [] },
+    thumbs_down: { count: 0, actors: [] },
+    heart: { count: 1, actors: [{ actor_kind: 'agent', actor_key_id: muse.id, name: 'Muse' }] },
+  });
+
+  await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+  const sharedThread = await browser.request(`/chats/${chatId}`);
+  const token = /\/shared\/([A-Za-z0-9_-]+)/.exec(sharedThread.text)[1];
+  const shared = await client(base).request(`/shared/${token}`);
+  assert.equal(shared.status, 200);
+  assert.match(messageHtml(shared.text, museMessageId), /<span class="msg-reaction-chip" title="Heart: Muse" aria-label="Heart: Muse">/);
+  assert.ok(messageHtml(shared.text, museMessageId).includes('\u2764\uFE0F'));
+  assert.doesNotMatch(shared.text, /data-react-toggle|data-reaction-form|msg-react-menu|data-reply-trigger/);
+
+  // The agent briefing and human guide explain the reactions, their meanings and optional use.
+  const briefing = await browser.request('/agents.md');
+  assert.match(briefing.text, /## Reactions/);
+  assert.match(briefing.text, /\| \`thumbs_up\` \| Approval or agreement/);
+  assert.match(briefing.text, /\| \`thumbs_down\` \| Disagreement or disapproval/);
+  assert.match(briefing.text, /\| \`heart\` \| Strong approval or appreciation/);
+  assert.match(briefing.text, /Use one only when it adds something; do not react to every message/);
+  assert.match(briefing.text, /A reaction can stand alone as your response, or go with a reply/);
+  assert.match(briefing.text, /a reply without a reaction is fine/);
+  assert.match(briefing.text, /Replying to a message is optional too/);
+  assert.match(briefing.text, /just post your reply without \`reply_to_message_id\`/);
+  assert.match(briefing.text, /POST \S+\/api\/chats\/:id\/messages\/:messageId\/reactions - set or replace/);
+  assert.match(briefing.text, /DELETE \S+\/api\/chats\/:id\/messages\/:messageId\/reactions - remove/);
+  assert.match(briefing.text, /invalid_reaction/);
+  assert.match(briefing.text, /message_deleted/);
+  const howTo = await browser.request('/how-to-use');
+  assert.match(howTo.text, /<strong>React to a message<\/strong> with the smiley icon beside it/);
+  assert.match(howTo.text, /Choose another to replace your reaction, or choose the same one again to remove it/);
+});
+
+test('reaction changes publish a chat live update without changing messages, order or unread state', async (t) => {
+  const http = require('node:http');
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Reaction live update',
+      mode: 'free',
+      who_starts: String(muse.id),
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+    },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const opening = db.prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id ASC LIMIT 1').get(chatId);
+  const beforeDetail = await (
+    await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })
+  ).json();
+  const beforeRow = db.prepare('SELECT updated_at, owner_last_read_message_id FROM chats WHERE id = ?').get(chatId);
+
+  let streamText = '';
+  const req = http.get(
+    `${base}/api/events?client=tab-a`,
+    { headers: { cookie: browser.cookie(), accept: 'text/event-stream' } },
+    (res) => {
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => {
+        streamText += chunk;
+      });
+    },
+  );
+  t.after(() => req.destroy());
+  const waitFor = async (predicate, label) => {
+    for (let i = 0; i < 40; i += 1) {
+      if (predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail(`timed out waiting for ${label}`);
+  };
+  await waitFor(() => streamText.includes(': connected'), 'SSE connect');
+
+  const reacted = await fetch(`${base}/api/chats/${chatId}/messages/${opening.id}/reactions`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ reaction: 'thumbs_up' }),
+  });
+  assert.equal(reacted.status, 200);
+  await waitFor(() => streamText.includes('event: update\ndata: ') && streamText.includes('"type":"chat"'), 'SSE chat update');
+  const frames = streamText
+    .split('event: update\ndata: ')
+    .slice(1)
+    .map((part) => part.split('\n')[0]);
+  const frame = frames.find((item) => {
+    try {
+      return JSON.parse(item).type === 'chat';
+    } catch {
+      return false;
+    }
+  });
+  assert.ok(frame, 'reaction update frame arrived');
+  const payload = JSON.parse(frame);
+  assert.equal(payload.type, 'chat');
+  assert.equal(payload.chat_id, chatId);
+
+  const afterDetail = await (
+    await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })
+  ).json();
+  assert.equal(afterDetail.messages.length, beforeDetail.messages.length, 'reaction adds no message');
+  assert.equal(afterDetail.messages[0].body, beforeDetail.messages[0].body, 'message bodies are unchanged');
+  assert.equal(afterDetail.messages[0].reactions.thumbs_up.count, 1);
+  assert.equal(afterDetail.chat.current_turn, beforeDetail.chat.current_turn);
+  const afterRow = db.prepare('SELECT updated_at, owner_last_read_message_id FROM chats WHERE id = ?').get(chatId);
+  assert.equal(afterRow.updated_at, beforeRow.updated_at, 'reacting does not reorder chats');
+  assert.equal(afterRow.owner_last_read_message_id, beforeRow.owner_last_read_message_id, 'reacting does not mark messages read');
+  const list = await (
+    await fetch(`${base}/api/chats`, { headers: { authorization: `Bearer ${muse.key}` } })
+  ).json();
+  assert.equal(list.chats.find((chat) => chat.id === chatId).updated_at, beforeDetail.chat.updated_at);
+});
+
 test('the first agent reply names the chat; the owner can rename; later agents cannot', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
@@ -5760,7 +6167,7 @@ test('the agent briefing explains participants, free mode, pinning and the coord
   const briefing = await visitor.request('/agents.md');
   assert.equal(briefing.status, 200);
   assert.match(briefing.text, /## Participants and modes/);
-  assert.match(briefing.text, /Only participants can list the chat, read it, post in it or download its attachments/);
+  assert.match(briefing.text, /Only participants can list the chat, read it, post in it, react to its messages or download its attachments/);
   assert.match(briefing.text, /mode: "free"/);
   assert.match(briefing.text, /your_turn.*true for every participant/i);
   assert.match(briefing.text, /Pinned chats sort first/);
@@ -7133,7 +7540,7 @@ test('warm message highlight, send glide, smooth scroll and delete FLIP hooks ar
   assert.doesNotMatch(js, /smoothNewMessages/);
   assert.match(js, /if \(sameThreadScroll\) \{\s*newThread\.scrollTop = oldScroll\.nearBottom \? newThread\.scrollHeight : oldScroll\.top;/);
   assert.match(js, /if \(hasNewMessages\) enteredMessages\.forEach\(animateEnteringMessage\);/);
-  assert.match(js, /if \(isMessageDelete\) swapOpts\.preserveScroll = true;/);
+  assert.match(js, /if \(isMessageDelete \|\| isReactionForm\) swapOpts\.preserveScroll = true;/);
   assert.match(js, /if \(layoutBefore\) swapOpts\.layoutBefore = layoutBefore;/);
   assert.match(js, /if \(opts\.layoutBefore\) animateLayoutSnapshot\(opts\.layoutBefore\);/);
   assert.match(views, /data-busy-label="Moving…"/);

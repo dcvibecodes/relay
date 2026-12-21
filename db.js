@@ -93,6 +93,19 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at    TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS message_reactions (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id      INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+  chat_id       INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  message_id    INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  actor_kind    TEXT NOT NULL,
+  actor_key_id  INTEGER,
+  actor_name    TEXT NOT NULL,
+  reaction      TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS attachments (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   owner_id    INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
@@ -169,6 +182,8 @@ CREATE TABLE IF NOT EXISTS traffic_daily (
 const INDEXES = `
 CREATE INDEX IF NOT EXISTS messages_by_chat ON messages(chat_id, id);
 CREATE INDEX IF NOT EXISTS messages_by_owner ON messages(owner_id, chat_id);
+CREATE INDEX IF NOT EXISTS message_reactions_by_chat ON message_reactions(owner_id, chat_id, message_id);
+CREATE UNIQUE INDEX IF NOT EXISTS message_reactions_actor ON message_reactions(message_id, actor_kind, COALESCE(actor_key_id, 0));
 CREATE INDEX IF NOT EXISTS attachments_by_chat ON attachments(chat_id, id);
 CREATE INDEX IF NOT EXISTS attachments_by_owner ON attachments(owner_id, chat_id);
 CREATE INDEX IF NOT EXISTS attachments_by_message ON attachments(message_id, id);
