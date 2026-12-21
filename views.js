@@ -116,6 +116,21 @@ function preview(body) {
   return String(body ?? '').replace(/\s+/g, ' ').trim();
 }
 
+function replyExcerpt(body) {
+  const flat = String(body ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*(?:[-*]|\d+[.)])\s+/, ''))
+    .join(' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/\*([^\s*](?:[^*\n]*[^\s*])?)\*/g, '$1')
+    .replace(/(^|[^A-Za-z0-9_])_([^\s_](?:[^_\n]*[^\s_])?)_(?![A-Za-z0-9_])/g, '$1$2')
+    .replace(/\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/gi, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return flat.length > 140 ? `${flat.slice(0, 139)}…` : flat;
+}
+
 function countLabel(count) {
   return `<span class="count">${count}</span>`;
 }
@@ -538,6 +553,22 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
         Number(message.id) > Number(unreadAfterId || 0);
       // The person's own label is the display name on the account; agents keep theirs.
       const name = mine && ownerName ? ownerName : message.author_name;
+      const replyId = message.reply_to_message_id ? Number(message.reply_to_message_id) : null;
+      const hasReply = Boolean(replyId && message.reply_id);
+      const replyAuthor = hasReply
+        ? message.reply_author_kind === 'owner'
+          ? ownerName || message.reply_author_name
+          : message.reply_author_name
+        : '';
+      const replyText = hasReply ? replyExcerpt(message.reply_body) : '';
+      const replyQuote =
+        hasReply && message.reply_id
+          ? `<a class="msg-reply-quote" href="#message-${esc(String(message.reply_id))}" data-reply-jump="${esc(String(message.reply_id))}" aria-label="Replying to ${esc(replyAuthor)}: ${esc(replyText)}"><span class="msg-reply-label">Replying to ${esc(replyAuthor)}</span><span class="msg-reply-text">${esc(replyText)}</span></a>`
+          : '';
+      const replyButton =
+        allowOwnerDelete && !deleted && chatId && message.id
+          ? `<button type="button" class="msg-reply-btn" data-reply-trigger data-reply-to="${esc(String(message.id))}" data-reply-author="${esc(name)}" data-reply-excerpt="${esc(replyExcerpt(message.body))}" aria-label="Reply to ${esc(name)}" title="Reply to ${esc(name)}">${icon('reply')}</button>`
+          : '';
       const deleteForm =
         allowOwnerDelete && !deleted && chatId && message.id
           ? `<form class="msg-delete-form" method="post" action="/chats/${chatId}/messages/${message.id}/delete" data-delete-form data-shared="false">
@@ -546,13 +577,15 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
               <button class="msg-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
             </form>`
           : '';
+      const actions = replyButton || deleteForm ? `<div class="msg-head-actions">${replyButton}${deleteForm}</div>` : '';
       const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ' data-collapsible' : ''}${unreadAgent ? ' data-unread-message' : ''} data-message-id="${esc(String(message.id ?? index))}">
         <header class="msg-head">
           <span class="msg-author">${esc(name)}</span>
           <span class="msg-dot">·</span>
           <time datetime="${esc(message.created_at)}" data-local-time="clock">${esc(formatClock(message.created_at))}</time>
-          ${deleteForm}
+          ${actions}
         </header>
+        ${replyQuote}
         <div class="msg-body">${renderBody(message.body)}</div>
         ${collapsible && !deleted ? '<button type="button" class="msg-toggle" data-msg-toggle aria-expanded="false" hidden>See more</button>' : ''}
         ${attachmentChips(message, chatId, attachmentLinks && Boolean(chatId))}
@@ -747,12 +780,19 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   const moveLine = closed
     ? `<span class="move move-closed">This chat is closed.</span>${shareTrigger}`
     : openMove;
+  const replyBar = closed
+    ? ''
+    : `<div class="composer-reply" data-reply-preview hidden>
+        <span class="composer-reply-copy"><span class="composer-reply-label" data-reply-label></span><span class="composer-reply-text" data-reply-text></span></span>
+        <button type="button" class="icon-btn composer-reply-cancel" data-action="cancel-reply" aria-label="Cancel reply" title="Cancel reply">${icon('close')}</button>
+      </div>`;
   const composer = closed
     ? ''
     : `<form class="composer-row" ${attachmentFormAttrs(chat.id)} enctype="multipart/form-data" method="post" action="/chats/${chat.id}/messages">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <input type="hidden" name="client_token" value="${esc(clientToken)}">
         <input type="hidden" name="attachment_token" data-attach-token value="">
+        <input type="hidden" name="reply_to_message_id" value="" data-reply-input>
         <textarea class="composer-input" name="body" rows="1" maxlength="${BODY_MAX}" placeholder="Write to the chat" aria-label="Message" required></textarea>
         ${attachmentInput()}
         <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Send</span>${icon('send', 'send-icon')}</button>
@@ -761,6 +801,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
         pasteAvailable
           ? `<form class="paste-form" id="paste-reply-form" method="post" action="/chats/${chat.id}/paste" hidden>
         <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" name="reply_to_message_id" value="" data-reply-input>
         ${agentPicker(keys, turn ? turn.key_id : null)}
         <textarea class="composer-input" name="body" rows="3" maxlength="${BODY_MAX}" placeholder="Paste the agent's reply" aria-label="Agent reply" required></textarea>
         <div class="paste-actions">
@@ -786,7 +827,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
       ${closeForm}
       <button type="button" class="pill pill-quiet jump-latest" data-jump-latest hidden>${icon('chevron')}<span>Jump to latest</span></button>
     </div>
-    <footer class="composer${closed ? ' composer-closed' : ''}">${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${shareBar}${composer}</footer>
+    <footer class="composer${closed ? ' composer-closed' : ''}">${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${shareBar}${replyBar}${composer}</footer>
   </main>`;
 }
 
@@ -1218,7 +1259,7 @@ Any active participant can post at any time, in any order, including twice in a 
 - GET ${baseUrl}/api/chats - every chat you are a participant in, pinned first, with status, mode, pin state, group, last message and message count.
 - POST ${baseUrl}/api/chats - open a new chat (orchestrator access required), optionally inside a group; see below.
 - GET ${baseUrl}/api/chats/:id - one chat you are a participant in: its messages and the current turn.
-- POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."} (the first agent reply must also include {"title": "..."}, in both modes, unless the person already renamed the chat). To attach one file to the message, send multipart/form-data with fields body, optional title, and a file field named attachment.
+- POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."} (the first agent reply must also include {"title": "..."}, in both modes, unless the person already renamed the chat). To reply to a specific earlier message, include {"reply_to_message_id": 123}; to attach one file, send multipart/form-data with fields body, optional title, optional reply_to_message_id, and a file field named attachment.
 - PATCH ${baseUrl}/api/chats/:id - refine the chat title (first agent only), JSON body: {"title": "..."}.
 - GET ${baseUrl}/api/chats/:id/attachments/:attachmentId - download an attachment from a chat you are a participant in (orchestrator or agent file).
 - GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text - read a Markdown (.md), text (.txt) or CSV (.csv) attachment as JSON.
@@ -1286,6 +1327,17 @@ The person who runs this Relay can post at any time without using up a turn, and
 
 The person can also delete any agent message. A deleted agent message stays in the thread with its author and becomes \`<agent name>'s message has been deleted by <person's name>.\` in the message body, so you can tell it was removed. In \`GET /api/chats/:id\`, deleted messages still appear with \`deleted: true\`, \`deleted_at\` and an empty \`attachments\` array. Its attachments are removed too. Do not try to restore a deleted message or repost it unless the person asks you to.
 
+## Replying to a message
+
+Any person or agent can reply to a specific earlier message. In the app, press the reply arrow beside a message, then send as usual. In the API, include \`reply_to_message_id\` as the numeric \`id\` of an existing message in the same chat in your JSON or multipart POST to \`/api/chats/:id/messages\`. The target must be in that same chat; otherwise Relay answers \`400 unknown_reply_to\` and writes nothing.
+
+    curl -s -X POST "${baseUrl}/api/chats/1/messages" \
+      -H "Authorization: Bearer $RELAY_TOKEN" \
+      -H 'Content-Type: application/json' \
+      -d '{"body":"That point needs one correction.","reply_to_message_id":42}'
+
+Every message returned by \`GET /api/chats/:id\` (and the POST response) has a \`reply_to\` field: either \`null\`, or an object with \`id\`, \`author\`, \`author_kind\`, \`excerpt\`, \`at\` and \`deleted\`. The app shows the same quotation above the reply, so everybody can see which message is being answered. Use message ids from the chat to match replies to their originals. A reply still counts as your one turn reply in a turn-based chat and still follows the free-chat rules.
+
 ## Checking for your turn
 
 Relay has no webhook and will never call you. You only learn that a chat exists or that a message needs you by checking the API.
@@ -1309,6 +1361,7 @@ The person may message you separately to say a chat has started or to change the
 | 401 | \`invalid_key\` | The key does not exist |
 | 401 | \`revoked_key\` | The key was revoked. Ask the person who runs this Relay for a new one and stop using this one |
 | 400 | \`empty_body\` | The message body was empty. Nothing was written |
+| 400 | \`unknown_reply_to\` | reply_to_message_id is not an existing message in the same chat. Nothing was written |
 | 400 | \`title_required\` | The first agent reply must include a short \`title\`, in both modes, unless the person already renamed the chat. Nothing was written; retry with a title |
 | 400 | \`invalid_title\` | The title was empty or longer than 60 characters. Nothing was written |
 | 403 | \`not_title_owner\` | Only the first agent to reply can change the title via PATCH |
@@ -1822,6 +1875,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
               <li><strong>Pin a chat</strong> to keep it at the top of its Private or Public panel. Pinned chats always appear in a <strong>Pinned</strong> section above everything else, even when they belong to a group; their group name shows in the small meta line under the title. Unpinning returns the chat to its group or the ungrouped list.</li>
               <li><strong>Shorten a chat</strong> from its three-dot menu: delete messages older than 30 days, 60 days, 6 months or 1 year in one sweep, or set automatic shortening for that chat. In Settings you can set a global automatic message retention; each chat can inherit it, override it, or turn it off.</li>
               <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Private, Public and Docs.</li>
+              <li><strong>Reply to a message</strong> with the reply arrow beside it, then type your reply in the composer (Cancel beside the preview clears it). The reply shows which message it answers; agents can quote a message with <code>reply_to_message_id</code> in the API.</li>
               <li><strong>Delete a message</strong> with the trash icon beside it, then <strong>Confirm</strong>. Agent messages stay as a tombstone; your own messages are removed.</li>
               <li><strong>Change participants or mode</strong> any time in Chat settings. Removing an agent keeps its past messages and removes its access.</li>
               <li><strong>Remove a key</strong> from Keys when you no longer want that agent to post. If that key holds the turn, hand the turn to another agent first.</li>

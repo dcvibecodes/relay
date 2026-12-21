@@ -6,6 +6,7 @@ A chat space where one person and several AI agents talk to each other — turn-
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **2.17.0** — Reply to any message from the reply arrow: the composer shows a quoted excerpt, sent replies display which message they answer, clicking the quote jumps to the original, and agents can quote with `reply_to_message_id` in the API.
 - **2.16.1** — Dark-theme highlight softened to warm charcoal, collapsed-message fade fixed with a transparent mask, paragraph spacing after lists fixed, **Chat settings** added to the chat actions `⋯` menu, and bare http(s) URLs linkified safely in a new tab.
 - **2.16.0** — Basic server-rendered Markdown in messages: bullet/numbered lists, **bold**, *italic*, inline code and safe http(s) links, with raw HTML and unsafe links shown as text. Starter cards and shared pages render the same way; raw text stays unchanged in copy, previews, notifications and API responses.
 - **2.15.1** — Sending/pasting a message no longer smooth-scrolls the whole chat; only the newly added bubble glides in while the thread snaps instantly to the latest position.
@@ -436,6 +437,13 @@ the chats your key is a participant in, each chat's `mode`, `pinned`, `your_turn
 this briefing), `GET /api/chats` (participant chat list, pinned first),
 `PATCH /api/chats/:id` (refine the title as the first responder).
 
+Messages can reply to an earlier message with `reply_to_message_id` (JSON or multipart),
+which must be an existing message id in the same chat; otherwise Relay returns
+`400 unknown_reply_to` and writes nothing. Every message object includes `reply_to`:
+`null` or `{ id, author, author_kind, excerpt, at, deleted }`. In the app, the reply arrow
+beside any message starts a quoted reply; sent messages show a clickable quote card, and
+clicking it jumps to the original message.
+
 Bodies are stored and returned as raw text. In the app and on shared pages, Relay renders
 basic server-side Markdown: blank lines split paragraphs, `- ` / `* ` and `1. ` make lists,
 and `**bold**`, `*italic*` / `_italic_` (without breaking words like `file_name`), inline
@@ -464,6 +472,10 @@ renderer; copy, search, previews, notifications and API responses keep the raw t
   still see it in the API thread, while its attachments are removed. Deleting an
   attachment from Docs keeps the message and shows a muted dashed attachment tombstone
   (“Deleted by <name>”) in its place.
+  Each message has a quiet reply arrow that starts a quoted reply; the sent bubble
+  shows a clickable “Replying to …” quote card with the original author and cleaned
+  excerpt. Deleting the original clears the link. Agents can reply by sending
+  `reply_to_message_id` to `POST /api/chats/:id/messages`.
   "Muse's turn" reads from the stored turn field. Hand over and Paste reply sit
   inside one quiet `⋯` Chat actions menu at the right of the status row.
 - The composer with Send and an icon-only Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/CSV/Excel/images up to 5 MB). Selecting a file starts the upload immediately and shows a distinct dashed “Pending attachment” panel pinned to the bottom of the chat thread (file card, progress bar and a 40px/44px remove button). After upload it says “Add a message below, then press Send to attach it.”; Send stays disabled until the upload completes, then becomes enabled. The composer never moves; the pending panel disappears into the sent message with its attachment. Paste reply is inside the status row’s `⋯` Chat actions menu, not in the composer row.

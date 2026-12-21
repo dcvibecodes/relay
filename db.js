@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS messages (
   via           TEXT NOT NULL,
   client_token  TEXT,
   deleted_at    TEXT,
+  reply_to_message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL,
   created_at    TEXT NOT NULL
 );
 
@@ -311,6 +312,9 @@ function migrateColumns(db) {
   }
   if (!messageColumns.has('deleted_at')) {
     db.exec('ALTER TABLE messages ADD COLUMN deleted_at TEXT');
+  }
+  if (!messageColumns.has('reply_to_message_id')) {
+    db.exec('ALTER TABLE messages ADD COLUMN reply_to_message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL');
   }
   if (!chatColumns.has('owner_last_read_message_id')) {
     db.exec('ALTER TABLE chats ADD COLUMN owner_last_read_message_id INTEGER NOT NULL DEFAULT 0');

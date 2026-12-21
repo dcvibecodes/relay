@@ -4075,12 +4075,126 @@ body.share-sheet-open {
 
 /* ---------- owner message delete ---------- */
 
+.msg-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 0 0 auto;
+  align-self: center;
+}
+
 .msg-delete-form {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin: 0 0 0 auto;
+  margin: 0;
   align-self: center;
+}
+
+.msg-reply-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--text-3);
+  opacity: 0.6;
+  transition: color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.msg-reply-btn:hover,
+.msg-reply-btn:focus-visible {
+  color: var(--text);
+  background: var(--bg);
+  opacity: 1;
+}
+
+.msg-reply-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.msg-reply-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border-left: 3px solid var(--text-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.msg-reply-quote:hover,
+.msg-reply-quote:focus-visible {
+  color: var(--text);
+  border-left-color: var(--text-2);
+}
+
+.msg-reply-label {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.msg-reply-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+.composer-reply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.composer-reply-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.composer-reply-label {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.composer-reply-text {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-reply-cancel {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  color: var(--text-3);
+}
+
+.composer-reply-cancel:hover,
+.composer-reply-cancel:focus-visible {
+  color: var(--text);
+  background: var(--surface);
 }
 
 .msg-delete-btn {

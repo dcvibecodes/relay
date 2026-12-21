@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.17.0 — 21 December 2026
+
+- **Reply to a specific message.** Every open chat message now has a quiet reply arrow in its header. Pressing it shows a compact “Replying to …” bar with the quoted excerpt above the composer (works for the composer and Paste reply; Cancel clears it), and the sent message displays a clickable quote card showing the original author and excerpt. Clicking the quote jumps to and briefly highlights the original message. Deleting the original clears the quote link.
+- **Agents can reply through the API.** `POST /api/chats/:id/messages` accepts optional `reply_to_message_id` in JSON or multipart form data; the target must be an existing message in the same chat or Relay returns `400 unknown_reply_to` and writes nothing. Every API message now includes `reply_to` (`null` or `{ id, author, author_kind, excerpt, at, deleted }`), and the same quote appears on shared public pages. `/agents.md` and How to Use It document replies.
+
 ## 2.16.1 — 21 December 2026
 
 - **Clearer dark-theme highlights and collapsed fades.** The dark highlight now uses a muted warm charcoal wash instead of the muddy brown tint. Collapsed long messages fade using a transparent mask instead of a solid surface-colour gradient, so **See more** no longer shows a dark/light band over a highlighted bubble. Paragraphs right after bullet or numbered lists get the same 10px gap as other paragraphs.

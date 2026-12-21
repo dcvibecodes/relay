@@ -38,6 +38,8 @@
   var requestSeq = 0;
   var HIGHLIGHT_MS = 3200;
   var unreadHighlight = null;
+  var activeReply = null;
+  var replyBound = false;
   var expandedMessageIds = (function () {
     try {
       var saved = JSON.parse(window.sessionStorage.getItem('relay-expanded-messages') || '{}');
@@ -2006,6 +2008,74 @@
     return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
+  function currentMainChatId() {
+    var main = document.querySelector('.app > .main');
+    return main ? main.getAttribute('data-chat-id') || '' : '';
+  }
+
+  function syncReplyBar() {
+    var chatId = currentMainChatId();
+    if (activeReply && activeReply.chatId !== chatId) activeReply = null;
+    var id = activeReply ? activeReply.id : '';
+    document.querySelectorAll('[data-reply-input]').forEach(function (input) {
+      input.value = id;
+    });
+    document.querySelectorAll('[data-reply-preview]').forEach(function (bar) {
+      if (!activeReply) {
+        bar.hidden = true;
+        return;
+      }
+      bar.hidden = false;
+      var label = bar.querySelector('[data-reply-label]');
+      if (label) label.textContent = 'Replying to ' + activeReply.author;
+      var text = bar.querySelector('[data-reply-text]');
+      if (text) text.textContent = activeReply.excerpt;
+    });
+  }
+
+  function clearReply() {
+    activeReply = null;
+    syncReplyBar();
+  }
+
+  function setupReply() {
+    if (replyBound) return;
+    replyBound = true;
+    document.addEventListener('click', function (event) {
+      if (event.defaultPrevented || !event.target || !event.target.closest) return;
+      var jump = event.target.closest('[data-reply-jump]');
+      if (jump) {
+        event.preventDefault();
+        scrollToTargetMessage('#message-' + jump.getAttribute('data-reply-jump'));
+        return;
+      }
+      var cancel = event.target.closest('[data-action="cancel-reply"]');
+      if (cancel) {
+        event.preventDefault();
+        clearReply();
+        var fieldAfterCancel = document.querySelector('.composer-row .composer-input');
+        if (fieldAfterCancel) fieldAfterCancel.focus({ preventScroll: true });
+        return;
+      }
+      var trigger = event.target.closest('[data-reply-trigger]');
+      if (!trigger) return;
+      event.preventDefault();
+      var chatId = currentMainChatId();
+      if (!chatId) return;
+      var pasteForm = document.querySelector('.paste-form');
+      if (pasteForm && !pasteForm.hidden) setPasteOpen(false);
+      activeReply = {
+        chatId: chatId,
+        id: trigger.getAttribute('data-reply-to') || '',
+        author: trigger.getAttribute('data-reply-author') || '',
+        excerpt: trigger.getAttribute('data-reply-excerpt') || '',
+      };
+      syncReplyBar();
+      var field = document.querySelector('.composer-row .composer-input');
+      if (field) field.focus({ preventScroll: true });
+    });
+  }
+
   function clearMessageHighlight(message, className) {
     if (!message || !className) return;
     if (!message._relayHighlightTimers) message._relayHighlightTimers = {};
@@ -3328,6 +3398,7 @@
     syncShareSheet();
     syncPresence();
     syncUnreadHighlights();
+    syncReplyBar();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
   }
 
@@ -3351,6 +3422,7 @@
     syncShareSheet();
     syncPresence();
     syncUnreadHighlights();
+    syncReplyBar();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
   }
 
@@ -4213,7 +4285,10 @@
         var composerForm = document.querySelector('.composer-row');
         if (composerForm) {
           releaseFormAfterSend(composerForm);
-          if (!failed) resetComposerAttachmentUi(composerForm);
+          if (!failed) {
+            resetComposerAttachmentUi(composerForm);
+            clearReply();
+          }
         }
       } else if (isPasteForm) {
         var pasteForm = document.querySelector('.paste-form');
@@ -4227,6 +4302,7 @@
             if (pasteToggle) pasteToggle.setAttribute('aria-expanded', 'true');
             var pasteField = pasteForm.querySelector('textarea');
             if (pasteField) grow(pasteField);
+            clearReply();
           }
         }
       }
@@ -4749,6 +4825,7 @@
     setupPhoneSwipe();
     setupTabSwipe();
     setupNavigation();
+    setupReply();
     window.setInterval(syncPresence, 15000);
     document.addEventListener('click', function (event) {
       var overlay = document.querySelector('[data-sidebar-search]');

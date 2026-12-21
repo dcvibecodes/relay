@@ -250,9 +250,20 @@ function createStore(db) {
       "SELECT id FROM chats WHERE status = 'open' AND owner_id = ? AND current_turn_key_id = ?",
     ),
 
-    listMessages: db.prepare(
-      'SELECT id, owner_id, chat_id, author_kind, author_key_id, author_name, body, via, deleted_at, created_at FROM messages WHERE owner_id = ? AND chat_id = ? ORDER BY id ASC',
-    ),
+    listMessages: db.prepare(`
+      SELECT m.id, m.owner_id, m.chat_id, m.author_kind, m.author_key_id, m.author_name, m.body, m.via,
+             m.deleted_at, m.reply_to_message_id, m.created_at,
+             p.id AS reply_id,
+             p.author_kind AS reply_author_kind,
+             p.author_name AS reply_author_name,
+             p.body AS reply_body,
+             p.deleted_at AS reply_deleted_at,
+             p.created_at AS reply_created_at
+      FROM messages m
+      LEFT JOIN messages p
+        ON p.id = m.reply_to_message_id AND p.chat_id = m.chat_id AND p.owner_id = m.owner_id
+      WHERE m.owner_id = ? AND m.chat_id = ?
+      ORDER BY m.id ASC`),
     hasAgentMessage: db.prepare(
       "SELECT 1 AS found FROM messages WHERE owner_id = ? AND chat_id = ? AND author_kind = 'agent' AND via != 'orchestrator' LIMIT 1",
     ),
@@ -261,7 +272,7 @@ function createStore(db) {
     ),
     countMessages: db.prepare('SELECT COUNT(*) AS count FROM messages WHERE owner_id = ? AND chat_id = ?'),
     insertMessage: db.prepare(
-      'INSERT INTO messages (owner_id, chat_id, author_kind, author_key_id, author_name, body, via, client_token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO messages (owner_id, chat_id, author_kind, author_key_id, author_name, body, via, client_token, reply_to_message_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     ),
     getMessage: db.prepare('SELECT * FROM messages WHERE id = ?'),
     getMessageForOwner: db.prepare('SELECT * FROM messages WHERE id = ? AND chat_id = ? AND owner_id = ?'),
@@ -514,6 +525,7 @@ function createStore(db) {
         message.body,
         message.via,
         message.clientToken ?? null,
+        message.replyToMessageId ?? null,
         nowIso(),
       );
       return q.getMessage.get(Number(info.lastInsertRowid));

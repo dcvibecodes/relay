@@ -351,6 +351,50 @@ function createApp(options = {}) {
     return messages.map((message) => ({ ...message, attachments: byMessage.get(message.id) || [] }));
   }
 
+  function replyTargetFromBody(raw, ownerId, chatId) {
+    if (raw === undefined || raw === null) return { id: null };
+    const text = String(raw).trim();
+    if (text === '') return { id: null };
+    if (!/^\d+$/.test(text)) return { error: 'unknown_reply_to' };
+    const id = Number(text);
+    if (!Number.isSafeInteger(id) || id <= 0) return { error: 'unknown_reply_to' };
+    const target = store.getMessageForOwner(ownerId, chatId, id);
+    if (!target) return { error: 'unknown_reply_to' };
+    return { id: target.id, target };
+  }
+
+  function replyAuthorName(row, owner) {
+    if (!row) return '';
+    return row.author_kind === 'owner' ? (owner && owner.display_name) || row.author_name : row.author_name;
+  }
+
+  function apiReplyForParent(parent, owner) {
+    if (!parent) return null;
+    return {
+      id: parent.id,
+      author: replyAuthorName(parent, owner),
+      author_kind: parent.author_kind,
+      excerpt: previewOf(parent.body || ''),
+      at: parent.created_at,
+      deleted: Boolean(parent.deleted_at),
+    };
+  }
+
+  function apiReplyShape(message, owner) {
+    if (!message || !message.reply_id) return null;
+    return apiReplyForParent(
+      {
+        id: message.reply_id,
+        author_kind: message.reply_author_kind,
+        author_name: message.reply_author_name,
+        body: message.reply_body,
+        created_at: message.reply_created_at,
+        deleted_at: message.reply_deleted_at,
+      },
+      owner,
+    );
+  }
+
   function chatTurn(chat, keys) {
     return chat && chat.mode !== 'free' ? resolveTurn(chat, keys) : null;
   }
@@ -1529,6 +1573,8 @@ function createApp(options = {}) {
         if (clientToken && store.getMessageByClientToken(req.owner.id, chatId, clientToken)) {
           return { status: 201, duplicate: true };
         }
+        const reply = replyTargetFromBody(req.body.reply_to_message_id, req.owner.id, chatId);
+        if (reply.error) return { status: 400, error: reply.error };
         const added = textBytes(body) + (file ? file.storedSize : 0);
         if (!canStore(req.owner, added)) return { status: 413, error: 'storage_limit' };
         const message = store.insertMessage({
@@ -1540,6 +1586,7 @@ function createApp(options = {}) {
           body,
           via: 'web',
           clientToken,
+          replyToMessageId: reply.id,
         });
         if (staged) attachStagedToMessage(req.owner.id, staged, chatId, message.id);
         if (file) {
@@ -1671,6 +1718,8 @@ function createApp(options = {}) {
         const turn = resolveTurn(chat, keys);
         if (!turn || turn.key_id !== key.id) return { status: 409, error: 'not_their_turn' };
       }
+      const reply = replyTargetFromBody(req.body.reply_to_message_id, req.owner.id, chatId);
+      if (reply.error) return { status: 400, error: reply.error };
       if (!canStore(req.owner, textBytes(body))) return { status: 413, error: 'storage_limit' };
       store.insertMessage({
         ownerId: req.owner.id,
@@ -1680,6 +1729,7 @@ function createApp(options = {}) {
         authorName: key.name,
         body,
         via: 'paste',
+        replyToMessageId: reply.id,
       });
       if (!free) store.setTurn(req.owner.id, chatId, nextKeyId(keys, key.id));
       store.touchChat(req.owner.id, chatId);
@@ -2678,6 +2728,7 @@ function createApp(options = {}) {
         at: created.message.created_at,
         deleted: false,
         deleted_at: null,
+        reply_to: null,
         attachments: [],
       },
     });
@@ -2701,6 +2752,7 @@ function createApp(options = {}) {
         at: message.created_at,
         deleted: Boolean(message.deleted_at),
         deleted_at: message.deleted_at || null,
+        reply_to: apiReplyShape(message, owner),
         attachments: (message.attachments || []).map((attachment) => apiAttachment(attachment, chat.id, base)),
       })),
     });
@@ -2961,6 +3013,16 @@ function createApp(options = {}) {
             agents_md: `${baseUrlOf(req)}/agents.md`,
           };
         }
+        const reply = replyTargetFromBody(req.body?.reply_to_message_id, ownerId, chatId);
+        if (reply.error) {
+          return {
+            status: 400,
+            error: 'unknown_reply_to',
+            message: 'reply_to_message_id must be the id of an existing message in this same chat. Nothing was written.',
+            agents_md: `${baseUrlOf(req)}/agents.md`,
+          };
+        }
+        const replyParent = reply.id ? store.getMessageForOwner(ownerId, chatId, reply.id) : null;
         const message = store.insertMessage({
           ownerId,
           chatId,
@@ -2969,6 +3031,7 @@ function createApp(options = {}) {
           authorName: req.apiKey.name,
           body,
           via: 'api',
+          replyToMessageId: reply.id,
         });
         let attachment = null;
         if (file) {
@@ -2998,6 +3061,7 @@ function createApp(options = {}) {
         return {
           status: 201,
           message,
+          reply_to: apiReplyForParent(replyParent, owner),
           attachment,
           next_turn: next ? { key_id: next.id, name: next.name } : null,
           title: title || chat.title,
@@ -3027,6 +3091,7 @@ function createApp(options = {}) {
         author: result.message.author_name,
         body: result.message.body,
         at: result.message.created_at,
+        reply_to: result.reply_to || null,
         attachments: result.attachment ? [apiAttachment(result.attachment, chatId, baseUrlOf(req))] : [],
       },
       next_turn: result.next_turn,
@@ -3078,6 +3143,8 @@ function noticeFor(code) {
       return `The chat title must be 1 to ${AGENT_TITLE_MAX} characters.`;
     case 'message_not_found':
       return 'That message could not be deleted.';
+    case 'unknown_reply_to':
+      return 'The message you replied to is not in this chat, so nothing was sent.';
     case 'attachment_too_large':
     case 'attachment_type':
     case 'attachment_empty':

@@ -2378,6 +2378,162 @@ test('live events stream sends chat updates and needs a session', async (t) => {
   req.destroy();
 });
 
+test('people and agents can reply to a specific message, with quoted UI and reply_to in the API', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Parent message topic',
+      mode: 'free',
+      who_starts: String(muse.id),
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+    },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const opening = db.prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id ASC LIMIT 1').get(chatId);
+
+  const postAgent = (key, body, extra = {}) =>
+    fetch(`${base}/api/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...extra, body }),
+    });
+
+  const first = await postAgent(muse, 'Muse answers the opening directly.', {
+    title: 'Reply test room',
+    reply_to_message_id: opening.id,
+  });
+  assert.equal(first.status, 201);
+  const firstBody = await first.json();
+  assert.deepEqual(firstBody.message.reply_to, {
+    id: opening.id,
+    author: 'Alex',
+    author_kind: 'owner',
+    excerpt: 'Parent message topic',
+    at: db.prepare('SELECT created_at FROM messages WHERE id = ?').get(opening.id).created_at,
+    deleted: false,
+  });
+
+  const second = await postAgent(instinct, 'Instinct replies to Muse.', {
+    reply_to_message_id: firstBody.message.id,
+  });
+  assert.equal(second.status, 201);
+  const secondBody = await second.json();
+  assert.equal(secondBody.message.reply_to.id, firstBody.message.id);
+  assert.equal(secondBody.message.reply_to.author, 'Muse');
+  assert.equal(secondBody.message.reply_to.author_kind, 'agent');
+  assert.equal(secondBody.message.reply_to.excerpt, 'Muse answers the opening directly.');
+
+  const ownerReply = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: {
+      csrf,
+      body: 'Owner replies to Instinct.',
+      reply_to_message_id: String(secondBody.message.id),
+      client_token: 'reply-owner-1',
+    },
+  });
+  assert.equal(ownerReply.status, 302);
+
+  const pasted = await browser.request(`/chats/${chatId}/paste`, {
+    method: 'POST',
+    form: {
+      csrf,
+      key_id: String(muse.id),
+      body: 'Pasted reply to the owner opening.',
+      reply_to_message_id: String(opening.id),
+    },
+  });
+  assert.equal(pasted.status, 302);
+
+  const detail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  const byBody = (text) => detail.messages.find((message) => message.body === text);
+  assert.equal(detail.messages[0].reply_to, null, 'the opening message has no reply target');
+  assert.equal(byBody('Muse answers the opening directly.').reply_to.id, opening.id);
+  assert.equal(byBody('Instinct replies to Muse.').reply_to.id, firstBody.message.id);
+  assert.equal(byBody('Owner replies to Instinct.').reply_to.author, 'Instinct');
+  assert.equal(byBody('Owner replies to Instinct.').reply_to.author_kind, 'agent');
+  assert.equal(byBody('Pasted reply to the owner opening.').reply_to.id, opening.id);
+
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, new RegExp(`data-reply-trigger data-reply-to="${firstBody.message.id}" data-reply-author="Muse" data-reply-excerpt="Muse answers the opening directly\."`));
+  assert.match(thread.text, new RegExp(`data-reply-trigger data-reply-to="${secondBody.message.id}" data-reply-author="Instinct" data-reply-excerpt="Instinct replies to Muse\."`));
+  assert.match(thread.text, new RegExp(`<a class="msg-reply-quote" href="#message-${opening.id}" data-reply-jump="${opening.id}" aria-label="Replying to Alex: Parent message topic"><span class="msg-reply-label">Replying to Alex</span><span class="msg-reply-text">Parent message topic</span></a>`));
+  assert.match(thread.text, new RegExp(`<a class="msg-reply-quote" href="#message-${firstBody.message.id}" data-reply-jump="${firstBody.message.id}" aria-label="Replying to Muse: Muse answers the opening directly\."><span class="msg-reply-label">Replying to Muse</span><span class="msg-reply-text">Muse answers the opening directly\.</span></a>`));
+  assert.match(thread.text, /name="reply_to_message_id" value="" data-reply-input/);
+  assert.match(thread.text, /data-reply-preview hidden/);
+  assert.match(thread.text, /data-action="cancel-reply"/);
+
+  // Invalid targets are rejected for API and web forms, cross-chat ids included.
+  const otherChat = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Other chat', who_starts: String(muse.id) },
+  });
+  const otherChatId = Number(otherChat.location.split('/').pop());
+  const otherMessage = db.prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id ASC LIMIT 1').get(otherChatId);
+  for (const bad of [999999, otherMessage.id, 'abc', 0]) {
+    const refused = await postAgent(muse, 'Should not save.', { reply_to_message_id: bad });
+    assert.equal(refused.status, 400, `API rejects reply target ${bad}`);
+    const refusedBody = await refused.json();
+    assert.equal(refusedBody.error, 'unknown_reply_to');
+    assert.match(refusedBody.agents_md, /agents\.md$/);
+  }
+  const beforeCount = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(chatId).n;
+  const badOwner = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'Owner invalid reply target.', reply_to_message_id: '999999' },
+  });
+  assert.equal(badOwner.location, `/chats/${chatId}?error=unknown_reply_to`);
+  const badPaste = await browser.request(`/chats/${chatId}/paste`, {
+    method: 'POST',
+    form: { csrf, key_id: String(muse.id), body: 'Paste invalid reply.', reply_to_message_id: '999999' },
+  });
+  assert.equal(badPaste.location, `/chats/${chatId}?error=unknown_reply_to`);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(chatId).n, beforeCount, 'invalid replies write nothing');
+
+  const noticePage = await browser.request(`/chats/${chatId}?error=unknown_reply_to`);
+  assert.match(noticePage.text, /The message you replied to is not in this chat, so nothing was sent\./);
+
+  // Shared pages show the same quote, without interactive reply controls.
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+  const closed = await browser.request(`/chats/${chatId}`);
+  const token = /\/shared\/([A-Za-z0-9_-]+)/.exec(closed.text)[1];
+  const shared = await client(base).request(`/shared/${token}`);
+  assert.match(shared.text, new RegExp(`<a class="msg-reply-quote" href="#message-${opening.id}" data-reply-jump="${opening.id}"`));
+  assert.match(shared.text, /Replying to Muse/);
+  assert.doesNotMatch(shared.text, /data-reply-trigger|data-reply-preview/);
+
+  // Deleting a referenced owner message clears the quote link without breaking the reply.
+  const copyChat = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Delete parent', who_starts: String(muse.id) },
+  });
+  const copyId = Number(copyChat.location.split('/').pop());
+  const copyParent = db.prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id ASC LIMIT 1').get(copyId);
+  const replyToDelete = await fetch(`${base}/api/chats/${copyId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Delete parent', body: 'Reply survives.', reply_to_message_id: copyParent.id }),
+  });
+  const replyToDeleteBody = await replyToDelete.json();
+  await browser.request(`/chats/${copyId}/messages/${copyParent.id}/delete`, { method: 'POST', form: { csrf } });
+  assert.equal(db.prepare('SELECT reply_to_message_id FROM messages WHERE id = ?').get(replyToDeleteBody.message.id).reply_to_message_id, null, 'deleting the target clears reply_to');
+
+  // Agents guide and How to Use It mention replies.
+  const guide = await browser.request('/agents.md');
+  assert.match(guide.text, /## Replying to a message/);
+  assert.match(guide.text, /reply_to_message_id/);
+  assert.match(guide.text, /Every message returned by .* has a `reply_to` field/);
+  assert.match(guide.text, /unknown_reply_to/);
+  const howTo = await browser.request('/how-to-use');
+  assert.match(howTo.text, /<strong>Reply to a message<\/strong> with the reply arrow beside it/);
+});
 test('the first agent reply names the chat; the owner can rename; later agents cannot', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
