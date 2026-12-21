@@ -2,6 +2,15 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.7 — 22 December 2026
+
+- **Mobile chat title auto-hide + keyboard compact mode.**
+  - The chat title header (`.thread-head` on `.app > .main[data-chat-id]`) now auto-hides on phones like Workspace’s card toolbar: scrolling down into content (finger swiping up / `scrollTop` increasing) hides it after a 24px accumulator, scrolling back toward the top (finger down / `scrollTop` decreasing) shows it after 80px, and `scrollTop <= 0` always shows it. A 220ms transition guard prevents bounce, with a short height/opacity transition (disabled under `prefers-reduced-motion`).
+  - The status + three-dot row (`.move-line`) stays where it was above the composer and is **not** hidden by scrolling.
+  - When the mobile keyboard opens — including composer focus and three-dot → **Paste reply** (`html.chat-composer-open`, plus existing `html.keyboard-open`) — both the chat title and the status row disappear, leaving only the input row for maximum message space. Closing the keyboard/blur restores the status row and returns the title unless scroll-hide state keeps it hidden. Works for iOS visualViewport and Android `resizes-content` layout changes, preserving bottom pin/visible anchor through the layout change.
+  - Custom `.chat-composer-open` class is cleared on phone list pop/non-chat navigation; desktop and non-chat pages are unaffected.
+- **Verification.** 192 tests pass with static guards for the auto-hide thresholds/state, composer-open toggle, CSS collapse rules, scroll-only title hiding, and reduced-motion override. Playwright phone 390×844: initial title 56px/status row flex; finger-up scroll hid title (`height 0`, opacity 0) while status row stayed flex; finger-down restored 56px; top restored 56px; composer focus + mocked keyboard height 400 hid title/status, pinned newest message above composer (composer bottom 400, last bottom 229 <= thread bottom 331); keyboard close restored title 56 + status row + bottom; blur restored; Paste reply hid title/status until paste blur then restored; zero console/page errors. Existing keyboard-scroll, scroll-shift, smooth live-refresh and Enter/Shift+Enter checks still pass.
+
 ## 3.0.6 — 21 December 2026
 
 - **ChatGPT-style composer keyboard behavior + desktop hint.** Desktop/web `Enter` sends the message and `Shift+Enter` inserts a new line; mobile/touch-primary devices (`(max-width: 720px), (hover: none) and (pointer: coarse)`) let `Enter` add a new line natively and the Send button sends. IME composition (`event.isComposing`) never triggers send, and existing empty/busy/attachment guards remain. Added a subtle desktop-only `.composer-hint` under the chat composer: “Enter to send · Shift+Enter for new line” (hidden on mobile/touch and when the paste-reply form replaces the composer row), linked to the textarea via `aria-describedby="composer-hint"`.

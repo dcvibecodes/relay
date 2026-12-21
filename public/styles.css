@@ -7590,3 +7590,38 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   pointer-events: none;
 }
+
+/* ---------- mobile chat title auto-hide + keyboard compact mode (3.0.7) ---------- */
+@media (max-width: 720px), (hover: none) and (pointer: coarse) {
+  .app > .main[data-chat-id] > .thread-head {
+    transition: height 0.16s ease, opacity 0.12s ease, border-bottom-width 0.16s ease;
+  }
+
+  html.chat-title-hidden .app > .main[data-chat-id] > .thread-head,
+  html.chat-composer-open .app > .main[data-chat-id] > .thread-head,
+  html.keyboard-open .app > .main[data-chat-id] > .thread-head {
+    height: 0;
+    min-height: 0;
+    border-bottom-width: 0;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  html.chat-composer-open .app > .main[data-chat-id] > .thread-head,
+  html.keyboard-open .app > .main[data-chat-id] > .thread-head,
+  html.chat-header-instant .app > .main[data-chat-id] > .thread-head {
+    transition: none;
+  }
+
+  html.chat-composer-open .app > .main[data-chat-id] .composer .move-line,
+  html.keyboard-open .app > .main[data-chat-id] .composer .move-line {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app > .main[data-chat-id] > .thread-head {
+    transition: none !important;
+  }
+}

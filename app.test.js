@@ -4258,6 +4258,30 @@ test('live refresh preserves DOM during scrolling and skips no-op updates', () =
   assert.match(starterCollapse, /thread\.scrollTop = thread\.scrollHeight;/);
 });
 
+test('mobile chat title auto-hides on scroll and keyboard hides title + status row', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function mobileChatUi\(\)/);
+  assert.match(js, /var TITLE_HIDE_AFTER = 24;/);
+  assert.match(js, /var TITLE_REVEAL_AFTER = 80;/);
+  assert.match(js, /var TITLE_GUARD_MS = 220;/);
+  assert.match(js, /function setupThreadTitleAutoHide\(\)/);
+  assert.match(js, /function updateTitleAutoHide\(\)/);
+  assert.match(js, /function setChatTitleHidden\(hidden\)/);
+  assert.match(js, /classList\.toggle\('chat-title-hidden', hidden\)/);
+  assert.match(js, /function updateChatComposerOpen\(forceOpen\)/);
+  assert.match(js, /root\.classList\.toggle\('chat-composer-open', open\)/);
+  assert.match(js, /if \(isComposerField\(event\.target\)\) updateChatComposerOpen\(true\);/);
+  assert.match(js, /if \(\(wasKeyboardOpen && !keyboardOpen\) \|\| layoutGrew\) \{\s*updateChatComposerOpen\(false\);/s);
+  assert.match(js, /function resetMobileChatHeaderUi\(\)/);
+  assert.match(js, /setupThreadTitleAutoHide\(\);\s*if \(!thread \|\| !button\) return;/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.app > \.main\[data-chat-id\] > \.thread-head\s*\{/s);
+  assert.match(css, /html\.chat-title-hidden \.app > \.main\[data-chat-id\] > \.thread-head,\s*html\.chat-composer-open \.app > \.main\[data-chat-id\] > \.thread-head,\s*html\.keyboard-open \.app > \.main\[data-chat-id\] > \.thread-head\s*\{[^}]*height:\s*0;[^}]*opacity:\s*0;[^}]*overflow:\s*hidden;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /html\.chat-composer-open \.app > \.main\[data-chat-id\] \.composer \.move-line,\s*html\.keyboard-open \.app > \.main\[data-chat-id\] \.composer \.move-line\s*\{\s*display:\s*none;\s*\}/s);
+  assert.doesNotMatch(css, /html\.chat-title-hidden[^{]*\.move-line/, 'scrolling only hides the title, never the status row');
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.app > \.main\[data-chat-id\] > \.thread-head\s*\{\s*transition:\s*none !important;/s);
+});
+
 test('composer Enter sends on desktop, adds newlines on touch/mobile, with a desktop-only hint', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);

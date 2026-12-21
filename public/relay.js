@@ -120,10 +120,14 @@
     field.style.height = next + 'px';
   }
 
-  function composerEnterAddsNewline() {
+  function mobileChatUi() {
     return Boolean(
       window.matchMedia && window.matchMedia('(max-width: 720px), (hover: none) and (pointer: coarse)').matches,
     );
+  }
+
+  function composerEnterAddsNewline() {
+    return mobileChatUi();
   }
 
   function setupComposer(field) {
@@ -2429,6 +2433,7 @@
 
   var viewportHeightBound = false;
   var viewportHeightFrame = null;
+  var viewportMetrics = { height: 0, width: 0 };
 
   function threadNearBottom(thread) {
     if (!thread) return false;
@@ -2440,6 +2445,171 @@
     if (!thread) return;
     threadScrollState.atBottom = threadNearBottom(thread);
     threadScrollState.initialized = true;
+  }
+
+  var TITLE_HIDE_AFTER = 24;
+  var TITLE_REVEAL_AFTER = 80;
+  var TITLE_GUARD_MS = 220;
+  var titleAutoHide = {
+    thread: null,
+    hidden: false,
+    lastTop: null,
+    hideAccum: 0,
+    revealAccum: 0,
+    guardUntil: 0,
+    frame: 0,
+  };
+
+  function chatThreadEl() {
+    return document.querySelector('.app > .main[data-chat-id] .thread');
+  }
+
+  function chatHeaderEl() {
+    return document.querySelector('.app > .main[data-chat-id] > .thread-head');
+  }
+
+  function isComposerField(target) {
+    return Boolean(target && target.closest && target.closest('.composer-row .composer-input, .paste-form .composer-input'));
+  }
+
+  function suppressTitleAutoHide() {
+    titleAutoHide.guardUntil = performance.now() + TITLE_GUARD_MS;
+    titleAutoHide.hideAccum = 0;
+    titleAutoHide.revealAccum = 0;
+  }
+
+  function flashChatHeaderInstant() {
+    var root = document.documentElement;
+    if (!root) return;
+    root.classList.add('chat-header-instant');
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () {
+        root.classList.remove('chat-header-instant');
+      });
+    });
+  }
+
+  function titleAutoHideEligible() {
+    if (!mobileChatUi()) return false;
+    if (!chatThreadEl() || !chatHeaderEl()) return false;
+    var root = document.documentElement;
+    if (root.classList.contains('chat-composer-open') || root.classList.contains('keyboard-open')) return false;
+    return true;
+  }
+
+  function setChatTitleHidden(hidden) {
+    if (titleAutoHide.hidden === hidden) return;
+    titleAutoHide.hidden = hidden;
+    document.documentElement.classList.toggle('chat-title-hidden', hidden);
+    titleAutoHide.hideAccum = 0;
+    titleAutoHide.revealAccum = 0;
+    titleAutoHide.guardUntil = performance.now() + TITLE_GUARD_MS;
+  }
+
+  function updateTitleAutoHide() {
+    if (titleAutoHide.frame) return;
+    titleAutoHide.frame = window.requestAnimationFrame(function () {
+      titleAutoHide.frame = 0;
+      var thread = chatThreadEl();
+      if (!thread || titleAutoHide.thread !== thread) return;
+      var top = Math.max(0, thread.scrollTop);
+      if (titleAutoHide.lastTop === null) {
+        titleAutoHide.lastTop = top;
+        return;
+      }
+      var delta = top - titleAutoHide.lastTop;
+      titleAutoHide.lastTop = top;
+      if (performance.now() < titleAutoHide.guardUntil) {
+        titleAutoHide.hideAccum = 0;
+        titleAutoHide.revealAccum = 0;
+        return;
+      }
+      if (!chatHeaderEl()) {
+        if (titleAutoHide.hidden) setChatTitleHidden(false);
+        return;
+      }
+      if (!titleAutoHideEligible()) {
+        titleAutoHide.hideAccum = 0;
+        titleAutoHide.revealAccum = 0;
+        return;
+      }
+      if (top <= 0) {
+        if (titleAutoHide.hidden) setChatTitleHidden(false);
+        return;
+      }
+      if (delta > 0) {
+        titleAutoHide.hideAccum += delta;
+        titleAutoHide.revealAccum = 0;
+        if (!titleAutoHide.hidden && titleAutoHide.hideAccum >= TITLE_HIDE_AFTER) setChatTitleHidden(true);
+      } else if (delta < 0) {
+        titleAutoHide.revealAccum += -delta;
+        titleAutoHide.hideAccum = 0;
+        if (titleAutoHide.hidden && titleAutoHide.revealAccum >= TITLE_REVEAL_AFTER) setChatTitleHidden(false);
+      }
+    });
+  }
+
+  function setupThreadTitleAutoHide() {
+    var thread = chatThreadEl();
+    if (!thread) {
+      if (titleAutoHide.hidden) {
+        titleAutoHide.hidden = false;
+        document.documentElement.classList.remove('chat-title-hidden');
+      }
+      titleAutoHide.thread = null;
+      titleAutoHide.lastTop = null;
+      titleAutoHide.hideAccum = 0;
+      titleAutoHide.revealAccum = 0;
+      return;
+    }
+    if (titleAutoHide.thread !== thread) {
+      titleAutoHide.thread = thread;
+      titleAutoHide.lastTop = thread.scrollTop;
+      titleAutoHide.hideAccum = 0;
+      titleAutoHide.revealAccum = 0;
+      titleAutoHide.guardUntil = 0;
+      titleAutoHide.hidden = false;
+      document.documentElement.classList.remove('chat-title-hidden');
+    }
+    if (!thread._relayTitleAutoHideBound) {
+      thread._relayTitleAutoHideBound = true;
+      thread.addEventListener('scroll', updateTitleAutoHide, { passive: true });
+    }
+  }
+
+  function updateChatComposerOpen(forceOpen) {
+    var root = document.documentElement;
+    var thread = chatThreadEl();
+    var open =
+      typeof forceOpen === 'boolean'
+        ? Boolean(forceOpen && thread && mobileChatUi())
+        : Boolean(thread && mobileChatUi() && isComposerField(document.activeElement));
+    if (root.classList.contains('chat-composer-open') === open) return;
+    var wasAtBottom = Boolean(thread && (threadScrollState.atBottom || threadNearBottom(thread)));
+    var snapshot = thread && !wasAtBottom ? captureThreadScrollSnapshot() : null;
+    if (!open) flashChatHeaderInstant();
+    root.classList.toggle('chat-composer-open', open);
+    suppressTitleAutoHide();
+    if (thread && thread.isConnected) {
+      if (wasAtBottom) {
+        thread.scrollTop = thread.scrollHeight;
+        threadScrollState.atBottom = true;
+      } else if (snapshot) {
+        restoreThreadScrollSnapshot(snapshot, true);
+      }
+      titleAutoHide.lastTop = thread.scrollTop;
+      syncJumpLatest();
+    }
+  }
+
+  function resetMobileChatHeaderUi() {
+    var root = document.documentElement;
+    root.classList.remove('chat-composer-open', 'chat-title-hidden', 'chat-header-instant');
+    titleAutoHide.hidden = false;
+    titleAutoHide.thread = null;
+    titleAutoHide.lastTop = null;
+    titleAutoHide.hideAccum = 0;
+    titleAutoHide.revealAccum = 0;
   }
 
   function syncVisualViewport() {
@@ -2455,6 +2625,7 @@
       root.style.removeProperty('--relay-visual-height');
       root.style.removeProperty('--relay-visual-top');
       if (thread && document.body.contains(thread)) {
+        suppressTitleAutoHide();
         if (pinThread) {
           thread.scrollTop = thread.scrollHeight;
           threadScrollState.atBottom = true;
@@ -2462,12 +2633,21 @@
         } else if (anchor) {
           restoreThreadScrollSnapshot(anchor, true);
         }
+        titleAutoHide.lastTop = thread.scrollTop;
         syncJumpLatest();
       }
       return;
     }
     var layoutHeight = window.innerHeight || root.clientHeight || vv.height;
+    var layoutWidth = window.innerWidth || root.clientWidth || vv.width;
+    var previousHeight = viewportMetrics.height;
+    var previousWidth = viewportMetrics.width;
+    viewportMetrics.height = layoutHeight;
+    viewportMetrics.width = layoutWidth;
     var keyboardOpen = layoutHeight - vv.height > 90;
+    var wasKeyboardOpen = root.classList.contains('keyboard-open');
+    var layoutGrew = previousHeight > 0 && previousWidth === layoutWidth && layoutHeight - previousHeight > 120;
+    if (keyboardOpen !== wasKeyboardOpen) flashChatHeaderInstant();
     if (keyboardOpen) {
       root.style.setProperty('--relay-visual-height', Math.round(vv.height) + 'px');
       root.style.setProperty('--relay-visual-top', Math.round(Math.max(0, vv.offsetTop || 0)) + 'px');
@@ -2477,7 +2657,13 @@
       root.style.removeProperty('--relay-visual-height');
       root.style.removeProperty('--relay-visual-top');
     }
+    if ((wasKeyboardOpen && !keyboardOpen) || layoutGrew) {
+      updateChatComposerOpen(false);
+    } else if (keyboardOpen && isComposerField(document.activeElement)) {
+      updateChatComposerOpen(true);
+    }
     if (thread && document.body.contains(thread)) {
+      suppressTitleAutoHide();
       if (pinThread) {
         thread.scrollTop = thread.scrollHeight;
         threadScrollState.atBottom = true;
@@ -2485,6 +2671,7 @@
       } else if (anchor) {
         restoreThreadScrollSnapshot(anchor, true);
       }
+      titleAutoHide.lastTop = thread.scrollTop;
       syncJumpLatest();
     }
   }
@@ -2508,25 +2695,36 @@
     }
     document.addEventListener('focusin', function (event) {
       var field = event.target && event.target.closest ? event.target.closest('.composer-row .composer-input, .paste-form .composer-input') : null;
-      if (!field) return;
-      var thread = document.querySelector('.app > .main .thread');
-      if (thread) {
-        if (!threadScrollState.initialized) syncThreadScrollState();
-        threadScrollState.composerFocusPin = threadScrollState.atBottom || threadNearBottom(thread);
+      if (field) {
+        var thread = document.querySelector('.app > .main .thread');
+        if (thread) {
+          if (!threadScrollState.initialized) syncThreadScrollState();
+          threadScrollState.composerFocusPin = threadScrollState.atBottom || threadNearBottom(thread);
+        }
+        updateChatComposerOpen(true);
+      } else {
+        updateChatComposerOpen();
       }
     });
+    document.addEventListener(
+      'pointerdown',
+      function (event) {
+        if (isComposerField(event.target)) updateChatComposerOpen(true);
+      },
+      { capture: true, passive: true },
+    );
     document.addEventListener('focusout', function (event) {
       var field = event.target && event.target.closest ? event.target.closest('.composer-row .composer-input, .paste-form .composer-input') : null;
       if (!field) return;
       window.setTimeout(function () {
         var active = document.activeElement;
-        if (!active || !active.closest || !active.closest('.composer-row .composer-input, .paste-form .composer-input')) {
-          threadScrollState.composerFocusPin = false;
-        }
+        if (!isComposerField(active)) threadScrollState.composerFocusPin = false;
+        updateChatComposerOpen();
       }, 0);
     });
     syncThreadScrollState();
     syncVisualViewport();
+    if (isComposerField(document.activeElement)) updateChatComposerOpen(true);
   }
 
   function setupReply() {
@@ -3246,6 +3444,7 @@
     if (!isPhoneViewport() || document.body.classList.contains('view-list')) return false;
     clearNavigationSkeleton();
     cancelChatSyncIndicator();
+    resetMobileChatHeaderUi();
     var sidebar = document.querySelector('.app > .sidebar') || document.querySelector('.sidebar');
     if (!sidebar) return false;
     finishNavAnimation();
@@ -3578,6 +3777,7 @@
   function setupJumpLatest() {
     var thread = document.querySelector('.thread');
     var button = document.querySelector('[data-jump-latest]');
+    setupThreadTitleAutoHide();
     if (!thread || !button) return;
     if (!thread._relayJumpBound) {
       thread._relayJumpBound = true;
@@ -4002,6 +4202,7 @@
     syncUnreadHighlights();
     syncReplyBar();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
+    if (!chatThreadEl()) updateChatComposerOpen(false);
   }
 
   function initSidebarDom() {
@@ -4442,6 +4643,7 @@
       thread.scrollTop = thread.scrollHeight;
     }
     syncThreadScrollState();
+    suppressTitleAutoHide();
     syncJumpLatest();
   }
 
@@ -4624,6 +4826,8 @@
       var auto = document.querySelector('.app [autofocus]');
       if (auto) auto.focus({ preventScroll: true });
     }
+    suppressTitleAutoHide();
+    if (newThread) titleAutoHide.lastTop = newThread.scrollTop;
     updateHistory(finalUrl, opts.history);
   }
 
@@ -4791,6 +4995,8 @@
           }
         }
         thread.scrollTop = oldTop + (thread.scrollHeight - oldHeight);
+        suppressTitleAutoHide();
+        titleAutoHide.lastTop = thread.scrollTop;
         initMainDom();
         syncJumpLatest();
       })
@@ -5952,6 +6158,7 @@
       threadScrollState.atBottom = threadNearBottom(oldThread);
     }
     threadScrollState.initialized = true;
+    suppressTitleAutoHide();
     if (addedNodes.length) addedNodes.forEach(animateEnteringMessage);
   }
 
@@ -6004,6 +6211,7 @@
       thread.scrollTop = snapshot.top;
       threadScrollState.atBottom = threadNearBottom(thread);
     }
+    suppressTitleAutoHide();
   }
 
   async function applyLiveChatFragments(finalUrl, data, chatId, seq) {
@@ -6579,6 +6787,8 @@
     var thread = document.querySelector('.thread');
     if (thread && !scrollToTargetMessage(window.location.href)) thread.scrollTop = thread.scrollHeight;
     syncThreadScrollState();
+    suppressTitleAutoHide();
+    if (thread) titleAutoHide.lastTop = thread.scrollTop;
     syncJumpLatest();
   }
 
