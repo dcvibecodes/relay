@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 2.16.1 — 21 December 2026
+
+- **Clearer dark-theme highlights and collapsed fades.** The dark highlight now uses a muted warm charcoal wash instead of the muddy brown tint. Collapsed long messages fade using a transparent mask instead of a solid surface-colour gradient, so **See more** no longer shows a dark/light band over a highlighted bubble. Paragraphs right after bullet or numbered lists get the same 10px gap as other paragraphs.
+- **Chat settings in the chat actions menu.** Open chats now include **Chat settings** at the bottom of the status-row `⋯` menu in every state: Hand over → Paste reply → Chat settings for turn chats, Hand over → Chat settings for revoked holders, Paste reply → Chat settings in free mode, and Chat settings alone when fewer than two keys are available.
+- **Bare web links in messages.** Raw `http://` and `https://` URLs in message text now become clickable links too, alongside `[label](url)` links. Both open in a new tab with `rel="noopener noreferrer"`; unsafe schemes and URLs inside raw HTML tags stay inert text.
+
 ## 2.16.0 — 21 December 2026
 
 - **Basic Markdown in messages.** Message bubbles now render bullet lists (`- ` / `* `), numbered lists (`1. `), **bold**, *italic* (`*text*` / `_text_`, without breaking `file_name`-style words), inline `` `code` `` and safe `[label](https://…)` links server-side, in light and dark themes and on shared pages. The same renderer drives owner, agent, pasted and starter-card text, while copy, search, previews, notifications and API responses keep the raw text. Everything is escaped first; raw HTML and non-http(s) links stay inert text. Headings, blockquotes, tables, images and fenced code blocks are not rendered; bare URLs were not auto-linked before and remain plain text.

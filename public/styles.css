@@ -39,7 +39,7 @@
   --send-ink: #101010;
   --ok: #57c98a;
   --red: #f87171;
-  --highlight-wash: rgba(238, 179, 86, 0.22);
+  --highlight-wash: rgba(255, 214, 153, 0.11);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -59,7 +59,7 @@
     --send-ink: #101010;
     --ok: #57c98a;
     --red: #f87171;
-    --highlight-wash: rgba(238, 179, 86, 0.22);
+    --highlight-wash: rgba(255, 214, 153, 0.11);
   }
 }
 
@@ -446,7 +446,9 @@ svg {
   overflow-wrap: anywhere;
 }
 
-.msg-body p + p {
+.msg-body p + p,
+.msg-body ul + p,
+.msg-body ol + p {
   margin-top: 10px;
 }
 
@@ -5676,21 +5678,8 @@ html, body { overscroll-behavior: none; }
 .msg.is-collapsible.is-collapsed .msg-body {
   max-height: 60em;
   overflow: hidden;
-}
-
-.msg.is-collapsible.is-collapsed .msg-body::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 3em;
-  background: linear-gradient(to bottom, transparent, var(--surface));
-  pointer-events: none;
-}
-
-.msg.is-mine.is-collapsible.is-collapsed .msg-body::after {
-  background: linear-gradient(to bottom, transparent, var(--elev));
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 3em), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 3em), transparent);
 }
 
 .msg-toggle {

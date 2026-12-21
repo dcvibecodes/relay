@@ -65,6 +65,32 @@ function inline(text) {
     if (!/^https?:\/\//i.test(url)) return match;
     return stash(`<a href="${url}" target="_blank" rel="noopener noreferrer">${renderEmphasis(label)}</a>`);
   });
+  out = out.replace(/&lt;\/?[A-Za-z][^\n]*?&gt;/g, (tag) => stash(tag));
+  out = out.replace(/\bhttps?:\/\/[^\s]+/gi, (match) => {
+    let url = match;
+    let suffix = '';
+    while (url) {
+      const entity = /(?:&quot;|&#39;)$/.exec(url);
+      if (entity) {
+        suffix = entity[0] + suffix;
+        url = url.slice(0, -entity[0].length);
+        continue;
+      }
+      if (/[.,;:!?]$/.test(url)) {
+        suffix = url.slice(-1) + suffix;
+        url = url.slice(0, -1);
+        continue;
+      }
+      if (url.endsWith(')') && (url.match(/\)/g) || []).length > (url.match(/\(/g) || []).length) {
+        suffix = ')' + suffix;
+        url = url.slice(0, -1);
+        continue;
+      }
+      break;
+    }
+    if (!/^https?:\/\//i.test(url)) return match;
+    return stash(`<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`) + suffix;
+  });
   out = renderEmphasis(out);
   for (let i = saved.length - 1; i >= 0; i -= 1) {
     out = out.split(`\u0000${i}\u0000`).join(saved[i]);

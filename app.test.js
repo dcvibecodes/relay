@@ -565,6 +565,8 @@ test('paste files a reply under the chosen key and advances the turn', async (t)
   const chatActions = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(before.text)[0];
   assert.match(chatActions, /class="icon-btn chat-actions-toggle" aria-label="Chat actions" title="Chat actions"/);
   assert.match(chatActions, /<div class="menu-panel menu-panel-up chat-actions-panel">/);
+  assert.match(chatActions, new RegExp(`data-action="toggle-paste"[\\s\\S]*?<span>Paste reply</span>[\\s\\S]*?<div class="menu-divider" aria-hidden="true"></div><a class="menu-item" href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a>`));
+  assert.ok(chatActions.indexOf('Hand over to') < chatActions.indexOf('Paste reply') && chatActions.indexOf('Paste reply') < chatActions.indexOf('Chat settings'), 'menu order is hand over, paste reply, chat settings');
   const composerForm = /<form class="composer-row"[\s\S]*?<\/form>/.exec(before.text)[0];
   assert.doesNotMatch(composerForm, /toggle-paste/, 'composer row has no Paste reply button');
   const pasteFormBefore = /<form class="paste-form"[\s\S]*?<\/form>/.exec(before.text)[0];
@@ -1340,8 +1342,14 @@ test('basic markdown rendering handles lists, emphasis, code and safe links with
   assert.match(codeAndEmphasis, /<em>italic<\/em>/);
   assert.match(codeAndEmphasis, /<em>star<\/em>/);
 
-  assert.equal(renderBody('Visit https://example.com today'), '<p>Visit https://example.com today</p>', 'bare URLs stay plain text as before');
+  const bareLinks = renderBody('Visit https://relay.dancanvell.com/agents.md. Also (https://example.com/a_b?x=1&y=2) today');
+  assert.match(bareLinks, /<a href="https:\/\/relay\.dancanvell\.com\/agents\.md" target="_blank" rel="noopener noreferrer">https:\/\/relay\.dancanvell\.com\/agents\.md<\/a>\./);
+  assert.match(bareLinks, /<a href="https:\/\/example\.com\/a_b\?x=1&amp;y=2" target="_blank" rel="noopener noreferrer">https:\/\/example\.com\/a_b\?x=1&amp;y=2<\/a>\)/);
   assert.equal(renderBody('# Heading\n> quote\n\n```\ncode block\n```'), '<p># Heading<br>&gt; quote</p><p>```<br>code block<br>```</p>', 'out-of-scope markdown stays literal text');
+  const rawTagLink = renderBody('Raw <a href="https://evil.example">link</a> and <img src="https://evil.example/x.png">');
+  assert.match(rawTagLink, /&lt;a href=&quot;https:\/\/evil\.example&quot;&gt;link&lt;\/a&gt;/);
+  assert.match(rawTagLink, /&lt;img src=&quot;https:\/\/evil\.example\/x\.png&quot;&gt;/);
+  assert.doesNotMatch(rawTagLink, /<a |<img /i, 'URLs inside raw HTML tags are not linkified');
 });
 
 test('markdown messages render in owner, agent, shared and starter display while raw text stays untouched', async (t) => {
@@ -2099,7 +2107,10 @@ test('with no active keys the thread hides paste but the owner can still post', 
   await browser.request(`/keys/${instinct.id}/revoke`, { method: 'POST', form: { csrf } });
   const thread = await browser.request(`/chats/${chatId}`);
   assert.match(thread.text, /At least two active keys are needed for turns/);
-  assert.doesNotMatch(thread.text, /Paste reply|class="menu chat-actions"/);
+  assert.doesNotMatch(thread.text, /Paste reply|Hand over to|action="\/chats\/\d+\/handover"/);
+  const noKeyActions = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(thread.text)[1];
+  assert.match(noKeyActions, new RegExp(`<a class="menu-item" href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a>`));
+  assert.doesNotMatch(noKeyActions, /toggle-paste|Paste reply|menu-label/);
 
   const posted = await browser.request(`/chats/${chatId}/messages`, {
     method: 'POST',
@@ -2255,6 +2266,7 @@ test('a second active key with the same name is refused and agent names stay cle
   assert.match(chatActions, /<span class="presence-dot[^"]*"[^>]*><\/span><span>Muse<\/span><\/button>/, 'Hand over keeps presence dots');
   assert.match(chatActions, /<span>Instinct<\/span><\/button>/);
   assert.match(chatActions, /data-action="toggle-paste"[\s\S]*?<span>Paste reply<\/span>/);
+  assert.match(chatActions, new RegExp(`<a class="menu-item" href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a>`));
   assert.doesNotMatch(chatActions, /relay_sk_/);
 });
 
@@ -2278,7 +2290,8 @@ test('a chat whose holder was revoked says so and refuses every post until a han
   const revokedActions = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(thread.text)[1];
   assert.match(revokedActions, /class="menu-label">Hand over to<\/div>/);
   assert.match(revokedActions, /<span>Survivor<\/span><\/button>/);
-  assert.doesNotMatch(revokedActions, /toggle-paste|Paste reply/, 'revoked-holder row keeps Hand over only');
+  assert.doesNotMatch(revokedActions, /toggle-paste|Paste reply/, 'revoked-holder row keeps Hand over without paste');
+  assert.match(revokedActions, new RegExp(`<div class="menu-divider" aria-hidden="true"></div><a class="menu-item" href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a>`));
 
   const refused = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
@@ -4865,6 +4878,7 @@ test('free mode accepts posts from any participant in any order, including twice
   assert.doesNotMatch(thread.text, /class="menu handover"|class="menu-label">Hand over to|action="\/chats\/\d+\/handover"/, 'no hand-over control in free mode');
   const freeActions = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(thread.text)[1];
   assert.match(freeActions, /data-action="toggle-paste"[\s\S]*?<span>Paste reply<\/span>/);
+  assert.match(freeActions, new RegExp(`<div class="menu-divider" aria-hidden="true"></div><a class="menu-item" href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a>`));
   assert.doesNotMatch(freeActions, /menu-label|handover/);
 
   const post = (key, body, extra = {}) =>
@@ -4951,8 +4965,7 @@ test('chat settings add and remove participants, enforce two on turn-based, and 
   const coding = await makeKey(browser, csrf, 'Coding Agent');
 
   const threadPage = await browser.request(`/chats/${chatId}`);
-  const moveLine = /<div class="move-line">([\s\S]*?)<\/div>/.exec(threadPage.text)[1];
-  assert.doesNotMatch(moveLine, /Chat settings|chat-settings-link/, 'chat settings lives in the three-dot row menu, not the turn row');
+  assert.match(threadPage.text, new RegExp(`class="move-line"[\\s\\S]*?href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a>`), 'chat settings is reachable from the status-row chat actions menu');
   assert.match(threadPage.text, new RegExp(`<div class="chat-row-popover">[\\s\\S]*?href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a>`));
   assert.match(threadPage.text, new RegExp(`action="/chats/${chatId}/pin"[\\s\\S]*?<span>Pin</span>`));
 
@@ -6904,6 +6917,11 @@ test('warm message highlight, send glide, smooth scroll and delete FLIP hooks ar
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   assert.match(css, /--highlight-wash:\s*rgba\(207,\s*146,\s*58,\s*0\.26\);/);
+  assert.equal((css.match(/--highlight-wash:\s*rgba\(255,\s*214,\s*153,\s*0\.11\);/g) || []).length, 2, 'both dark-theme declarations use the muted warm charcoal wash');
+  assert.match(css, /\.msg-body p \+ p,\s*\.msg-body ul \+ p,\s*\.msg-body ol \+ p\s*\{\s*margin-top:\s*10px;\s*\}/s, 'paragraph spacing after lists matches paragraph spacing');
+  assert.match(css, /\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{[^}]*-webkit-mask-image:\s*linear-gradient\(to bottom, #000 calc\(100% - 3em\), transparent\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 calc\(100% - 3em\), transparent\);[^}]*\}/s);
+  assert.doesNotMatch(css, /\.msg\.is-collapsible\.is-collapsed \.msg-body::after\s*\{/s, 'collapsed fade uses a transparent mask, not a solid surface-colour gradient');
+  assert.doesNotMatch(css, /\.msg\.is-mine\.is-collapsible\.is-collapsed \.msg-body::after/s);
   assert.match(css, /\.msg\.is-doc-target::before,\s*\.msg\.is-unread-highlight::before\s*\{\s*animation:\s*msg-highlight-fade 3\.2s ease-out var\(--highlight-delay, 0ms\) both;\s*\}/s);
   assert.match(css, /@keyframes msg-highlight-fade\s*\{\s*0% \{ opacity: 0; \}\s*8% \{ opacity: 1; \}\s*42% \{ opacity: 1; \}\s*100% \{ opacity: 0; \}\s*\}/s);
   assert.doesNotMatch(css, /\.msg\.is-doc-target\s*\{[^}]*outline/s);
@@ -6979,9 +6997,10 @@ test('long messages collapse with See more / See less inside chats, while shared
   assert.match(js, /setupMessageCollapse\(\);\s*setupStarterCollapse\(\);\s*setupFocus\(\);/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{\s*max-height:\s*60em;\s*overflow:\s*hidden;\s*\}/s, 'desktop limit is much higher');
+  assert.match(css, /\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{\s*max-height:\s*60em;\s*overflow:\s*hidden;\s*-webkit-mask-image:\s*linear-gradient\(to bottom, #000 calc\(100% - 3em\), transparent\);\s*mask-image:\s*linear-gradient\(to bottom, #000 calc\(100% - 3em\), transparent\);\s*\}/s, 'desktop limit is much higher and fades via transparent mask');
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{\s*max-height:\s*12em;\s*\}\s*\}/s, 'phone limit collapses much earlier');
   assert.ok(css.indexOf('.msg.is-collapsible.is-collapsed .msg-body {') < css.lastIndexOf('.msg.is-collapsible.is-collapsed .msg-body {'), 'phone override comes after the desktop limit');
+  assert.doesNotMatch(css, /\.msg\.is-collapsible\.is-collapsed \.msg-body::after\s*\{/s, 'no solid-colour fade block paints over highlighted bubbles');
 });
 
 test('chat groups live in Private and Public, rename/move/delete without deleting chats, and collapse state is stored locally', async (t) => {

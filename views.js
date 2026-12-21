@@ -721,9 +721,13 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     ? `<button class="menu-item" type="button" data-action="toggle-paste" aria-controls="paste-reply-form" aria-expanded="false">${icon('paste')}<span>Paste reply</span></button>`
     : '';
   const turnKey = turn && turn.key_id ? keys.find((key) => key.id === turn.key_id) || null : null;
+  const settingsItem = `<a class="menu-item" href="/chats/${chat.id}/settings">${icon('settings')}<span>Chat settings</span></a>`;
   const actionItems = (handover = '', paste = pasteItem) => {
-    if (!handover && !paste) return '';
-    return handover + (handover && paste ? '<div class="menu-divider" aria-hidden="true"></div>' : '') + paste;
+    const groups = [];
+    if (handover) groups.push(handover);
+    if (paste) groups.push(paste);
+    groups.push(settingsItem);
+    return groups.join('<div class="menu-divider" aria-hidden="true"></div>');
   };
   const statusRow = (status, actions = '') =>
     `<div class="move-status-row"><div class="move-status">${status}</div>${chatActionsMenu(actions)}</div>`;
@@ -733,10 +737,10 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   } else if (turn) {
     const hand = handoverItems({ chat, keys, csrf });
     openMove = turn.holder_revoked
-      ? statusRow('<span class="move-status-text">The key that held the move was revoked. Hand the move to someone.</span>', hand)
+      ? statusRow('<span class="move-status-text">The key that held the move was revoked. Hand the move to someone.</span>', actionItems(hand, ''))
       : statusRow(turnStatusLine({ turn, key: turnKey }), actionItems(hand));
   } else if (keys.length < 2) {
-    openMove = statusRow('<span class="move-status-text">At least two active keys are needed for turns. <a href="/keys">Add keys</a></span>');
+    openMove = statusRow('<span class="move-status-text">At least two active keys are needed for turns. <a href="/keys">Add keys</a></span>', actionItems());
   } else {
     openMove = statusRow('<span class="move-status-text">No active key, so no one can post.</span>', actionItems());
   }
