@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.1.9** — Fixed mobile Step 1/2/3 eyebrow and title alignment on the Keys page so the labels and headings share one clean baseline.
 - **3.1.8** — Creating a key now stays on Generate Key and fills in Step 3 right there with the one-time key; reloading hides the secret and lists the key on Generated Keys. Desktop form alignment and mobile Keys buttons/cards are polished, and the chat header now shows the chat number (`#40`) instead of the message count.
 - **3.1.7** — The Keys page now has **Generate Key** and **Generated Keys** tabs like Admin, with three matching always-visible step cards.
 - **3.1.6** — Press **E** (or use the header double-chevron) to expand or collapse all Unread, Pinned and group sections at once; the shortcut is listed in the Keyboard shortcuts sheet.

@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.1.9 — 22 December 2026
+
+- **Aligned mobile step labels with their titles.** On phones the `STEP 1` / `STEP 2` / `STEP 3` eyebrows were top-aligned while the larger serif heading sat lower, making the title look dropped below the step label. `.key-step-head` on mobile now uses `align-items: baseline` so each eyebrow and title share the same text baseline across all three cards (including wrapped headings at 320px).
+
 ## 3.1.8 — 22 December 2026
 
 - **Step 3 stays on Generate Key.** Creating a key no longer jumps to Generated Keys. The Step 3 card on Generate Key fills in right in place with the one-time key, **Copy key**, **Copy agent line** and the "not shown again" note, sits immediately after Step 2, and scrolls into view automatically on desktop and phone. Reloading or leaving Generate Key hides the secret, restores the Step 3 hint, and the saved key is listed on Generated Keys. Generated Keys no longer shows a separate one-time key card. The Generate Key hint no longer links away to another tab.

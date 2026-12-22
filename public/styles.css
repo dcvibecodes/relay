@@ -3390,7 +3390,7 @@ svg {
   }
 
   .key-step-head {
-    align-items: flex-start;
+    align-items: baseline;
   }
 
   .key-step-action {

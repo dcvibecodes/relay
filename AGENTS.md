@@ -46,7 +46,8 @@ unless explicitly asked.
   hint, and the saved key is listed on Generated Keys; Generated Keys never renders a
   one-time key card. Generate Key also holds the aligned `key-form-row` (Display name
   input + Create key button) with hint underneath, and mobile CSS makes step action
-  buttons full-width with tidy action grids on key rows and connect card. Key actions
+  buttons full-width with tidy action grids on key rows and connect card; mobile
+  `.key-step-head` uses `align-items: baseline` so step eyebrows and serif titles align. Key actions
   redirect to `/keys?tab=generated` with their notice/error. The setup message contains no
   key; the post-key note tells the user to store the key under `Relay - <display name>`
   and then paste the agent line. Tests compare the Keys and guide setup text, tab active

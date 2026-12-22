@@ -5334,6 +5334,7 @@ test('Keys page tabs keep Step 3 on Generate Key and list saved keys on Generate
   assert.match(css, /\.key-form-row\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*flex-end;[^}]*gap:\s*12px;/s);
   assert.match(css, /\.key-form-row \.field\s*\{[^}]*flex:\s*1 1 240px;[^}]*max-width:\s*440px;/s);
   assert.match(css, /\.key-form-row\s*\{[^}]*flex-direction:\s*column;[^}]*align-items:\s*stretch;/s, 'mobile form stacks cleanly');
+  assert.match(css, /\.key-step-head\s*\{\s*align-items:\s*baseline;\s*\}/s, 'mobile step eyebrow and title share a baseline');
   assert.match(css, /\.key-form-row \.field\s*\{[^}]*flex:\s*none;[^}]*width:\s*100%;/s, 'mobile field does not reserve vertical flex-basis');
   assert.match(css, /\.key-step-action\s*\{[^}]*flex:\s*1 1 100%;[^}]*width:\s*100%;/s, 'mobile copy button spans full width');
   assert.match(css, /\.created-key \.created-actions\s*\{[^}]*flex-direction:\s*column;[^}]*align-items:\s*stretch;/s);
