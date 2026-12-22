@@ -6608,7 +6608,13 @@ html, body { overscroll-behavior: none; }
 }
 
 .chat-unread-chats .chat-unread-row {
+  position: relative;
   padding-left: 18px;
+  padding-right: 44px;
+}
+
+.chat-unread-row .chat-unread {
+  right: 12px;
 }
 
 .chat-pinned-title {

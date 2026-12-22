@@ -9557,6 +9557,12 @@ test('pinned chats render in a top Pinned section once, with group label in the 
 });
 
 
+test('unread row badge is anchored to its own row', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.chat-unread-chats \.chat-unread-row \{[^}]*position: relative;[^}]*padding-right: 44px;/s);
+  assert.match(css, /\.chat-unread-row \.chat-unread \{[^}]*right: 12px;/s);
+});
+
 test('expand all collapse all groups button sits before the menu', () => {
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');

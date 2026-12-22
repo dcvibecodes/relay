@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.1.2 — 22 December 2026
+
+- **Unread row badge now sits on its own chat.** The badge is absolutely positioned, and the Unread section row was not a positioning context, so each unread chat badge landed elsewhere in the list as a stray badge. Unread rows are now relative with room reserved on the right, badge pinned to the row edge since these rows have no menu button.
+
 ## 3.1.1 — 22 December 2026
 
 - **Expand all / collapse all groups button in the sidebar header.** Sits between New group and the menu, same bare icon style as its neighbours. Double chevrons point inward to collapse all, outward to expand all. Mixed state collapses everything on first tap. Applies to Unread, Pinned and real groups in the current Private or Public panel, hides on Docs or when the panel has no sections, and persists through the existing collapsed-groups storage.

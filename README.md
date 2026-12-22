@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.1.2** — Fixed the stray unread badge landing on the wrong chat.
 - **3.1.1** — New header button expands or collapses all groups at once.
 - **3.1.0** — Unread chats get their own collapsible section at the top of the list, only while something is unread. Pinned is collapsible too.
 - **3.0.29** — Renaming a chat or chat group now scrolls the rename field above the keyboard instead of opening behind it.
