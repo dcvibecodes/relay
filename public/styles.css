@@ -7705,6 +7705,17 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     padding-top: calc(18px + var(--chat-title-space));
   }
 
+  .app > .main[data-chat-id] > .composer .move-line {
+    transform: translateY(var(--chat-status-offset, 0px));
+    opacity: calc(1 - var(--chat-status-progress, 0));
+    will-change: transform, opacity;
+    transition: none;
+  }
+
+  .app > .main[data-chat-id].chat-status-hidden > .composer .move-line {
+    visibility: hidden;
+  }
+
   html.chat-composer-open .app > .main[data-chat-id],
   html.keyboard-open .app > .main[data-chat-id] {
     --chat-title-space: 0px;

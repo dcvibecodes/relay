@@ -2457,6 +2457,7 @@
   var titleAutoHide = {
     thread: null,
     headerHeight: 0,
+    statusHeight: 0,
     offset: 0,
     lastTop: null,
     guardUntil: 0,
@@ -2508,20 +2509,36 @@
       main.style.setProperty('--chat-title-full-height', height + 'px');
       if (titleAutoHide.offset > height) applyTitleOffset(height);
     }
+    var statusLine = main.querySelector(':scope > .composer .move-line');
+    var statusHeight = statusLine ? Math.round(statusLine.getBoundingClientRect().height) : 0;
+    if (statusHeight > 0) titleAutoHide.statusHeight = statusHeight;
   }
 
   function applyTitleOffset(value) {
+    var main = document.querySelector('.app > .main[data-chat-id]');
     var header = chatHeaderEl();
-    if (!header) return;
+    if (!main || !header) return;
     var height = titleAutoHide.headerHeight || Math.round(header.getBoundingClientRect().height) || 56;
     var next = Math.max(0, Math.min(height, value));
     if (Math.abs(next - titleAutoHide.offset) < 0.01) return;
     titleAutoHide.offset = next;
-    header.style.setProperty('--chat-title-offset', next.toFixed(2) + 'px');
+    var progress = height ? next / height : 0;
+    var statusHeight = titleAutoHide.statusHeight || 0;
+    main.style.setProperty('--chat-title-offset', next.toFixed(2) + 'px');
+    main.style.setProperty('--chat-status-offset', (progress * statusHeight).toFixed(2) + 'px');
+    main.style.setProperty('--chat-status-progress', progress.toFixed(3));
+    main.classList.toggle('chat-status-hidden', progress >= 0.999);
   }
 
   function resetTitleOffset() {
     titleAutoHide.offset = 0;
+    var main = document.querySelector('.app > .main[data-chat-id]');
+    if (main) {
+      main.style.removeProperty('--chat-title-offset');
+      main.style.removeProperty('--chat-status-offset');
+      main.style.removeProperty('--chat-status-progress');
+      main.classList.remove('chat-status-hidden');
+    }
     var header = chatHeaderEl();
     if (header) header.style.removeProperty('--chat-title-offset');
     document.documentElement.classList.remove('chat-title-hidden');
@@ -2533,7 +2550,7 @@
       titleAutoHide.frame = 0;
       var thread = chatThreadEl();
       if (!thread || titleAutoHide.thread !== thread) return;
-      var top = Math.max(0, thread.scrollTop);
+      var top = thread.scrollTop;
       if (titleAutoHide.lastTop === null) {
         titleAutoHide.lastTop = top;
         return;
@@ -2543,12 +2560,8 @@
       if (performance.now() < titleAutoHide.guardUntil) return;
       if (!chatHeaderEl()) return;
       if (!titleAutoHideEligible()) return;
-      if (top <= 0) {
-        applyTitleOffset(0);
-        return;
-      }
       if (delta === 0) return;
-      applyTitleOffset(titleAutoHide.offset + delta);
+      applyTitleOffset(titleAutoHide.offset - delta);
     });
   }
 

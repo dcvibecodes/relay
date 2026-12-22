@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.26 — 22 December 2026
+
+- **Inverted chat title + agent status bar hide to match chat direction.** Swiping down (scrolling toward older messages above) now smoothly hides both the chat header and the agent status bar (`.move-line` with the three-dot menu) in the same scroll-linked motion; swiping up (toward newer messages) brings both back from the first pixel of the swipe. Header slides up with `--chat-title-offset`; status bar slides down/fades with `--chat-status-offset`/`--chat-status-progress`; no snapping. Bottom of chat starts with both visible.
+
 ## 3.0.25 — 22 December 2026
 
 - **Create new group folder icon matches the supplied reference.** Replaced `ICONS.folder_plus` with the traced glyph: rounded folder outline with raised top tab, inner horizontal line, and a solid top-right circular plus badge whose plus is a transparent knockout (SVG mask) in `currentColor`, so it adapts to light/dark themes and the bare header icon style.

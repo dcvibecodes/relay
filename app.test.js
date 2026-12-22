@@ -4320,8 +4320,10 @@ test('mobile chat title scroll-linked hide follows scroll distance and keyboard 
   assert.match(js, /function updateTitleAutoHide\(\)/);
   assert.match(js, /function measureTitleHeader\(\)/);
   assert.match(js, /function applyTitleOffset\(value\)/);
-  assert.match(js, /applyTitleOffset\(titleAutoHide\.offset \+ delta\);/);
-  assert.match(js, /header\.style\.setProperty\('--chat-title-offset', next\.toFixed\(2\) \+ 'px'\);/);
+  assert.match(js, /applyTitleOffset\(titleAutoHide\.offset - delta\);/);
+  assert.match(js, /main\.style\.setProperty\('--chat-title-offset', next\.toFixed\(2\) \+ 'px'\);/);
+  assert.match(js, /main\.style\.setProperty\('--chat-status-offset', \(progress \* statusHeight\)\.toFixed\(2\) \+ 'px'\);/);
+  assert.match(js, /main\.style\.setProperty\('--chat-status-progress', progress\.toFixed\(3\)\);/);
   assert.match(js, /function updateChatComposerOpen\(forceOpen\)/);
   assert.match(js, /root\.classList\.toggle\('chat-composer-open', open\)/);
   assert.match(js, /if \(isComposerField\(event\.target\)\) updateChatComposerOpen\(true\);/);
@@ -4331,6 +4333,8 @@ test('mobile chat title scroll-linked hide follows scroll distance and keyboard 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?\.app > \.main\[data-chat-id\] > \.thread-head\s*\{[^}]*position:\s*absolute;[^}]*height:\s*var\(--chat-title-space\);[^}]*background:\s*var\(--surface\);[^}]*transform:\s*translateY\(calc\(-1 \* var\(--chat-title-offset, 0px\)\)\);[^}]*transition:\s*none;/s);
   assert.match(css, /\.app > \.main\[data-chat-id\] > \.thread-shell > \.thread\s*\{\s*padding-top:\s*calc\(18px \+ var\(--chat-title-space\)\);\s*\}/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] > \.composer \.move-line\s*\{[^}]*transform:\s*translateY\(var\(--chat-status-offset, 0px\)\);[^}]*opacity:\s*calc\(1 - var\(--chat-status-progress, 0\)\);[^}]*transition:\s*none;/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\]\.chat-status-hidden > \.composer \.move-line\s*\{\s*visibility:\s*hidden;\s*\}/s);
   assert.doesNotMatch(css, /transition:\s*height 0\.16s ease/, 'title no longer snaps via CSS height transition');
   assert.match(css, /html\.chat-composer-open \.app > \.main\[data-chat-id\] > \.thread-head,\s*html\.keyboard-open \.app > \.main\[data-chat-id\] > \.thread-head\s*\{[^}]*height:\s*0;[^}]*opacity:\s*0;[^}]*overflow:\s*hidden;[^}]*pointer-events:\s*none;/s);
   assert.match(css, /html\.chat-composer-open \.app > \.main\[data-chat-id\] \.composer \.move-line,\s*html\.keyboard-open \.app > \.main\[data-chat-id\] \.composer \.move-line\s*\{\s*display:\s*none;\s*\}/s);
