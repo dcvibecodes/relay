@@ -8474,7 +8474,7 @@ test('unread badge sits before a vertically centred three-dot control on the who
   assert.match(css, /\.chat-row-more\s*\{[^}]*top:\s*50%;[^}]*transform:\s*translateY\(-50%\);[^}]*\}/s, 'three-dot menu is centred against the whole two-line row');
   assert.match(css, /\.chat-unread\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*44px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--send\);[^}]*transform:\s*translateY\(-50%\);/s);
   assert.match(css, /\.chat-row-shell\.has-unread \.chat-row\s*\{[^}]*padding-right:\s*80px;/s);
-  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.chat-row-shell\.has-unread \.chat-row\s*\{\s*padding-right:\s*84px;[^}]*\}[\s\S]*?\.chat-unread\s*\{\s*right:\s*48px;/s);
+  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.chat-row-shell\.has-unread \.chat-row,\s*\.chat-unread-chats \.chat-unread-row\s*\{\s*padding-right:\s*84px;[^}]*\}[\s\S]*?\.chat-unread\s*\{\s*right:\s*48px;/s);
 });
 
 test('long messages collapse with See more / See less inside chats, while shared pages stay full size', async (t) => {
@@ -9559,8 +9559,8 @@ test('pinned chats render in a top Pinned section once, with group label in the 
 
 test('unread row badge is anchored to its own row', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.chat-unread-chats \.chat-unread-row \{[^}]*position: relative;[^}]*padding-right: 44px;/s);
-  assert.match(css, /\.chat-unread-row \.chat-unread \{[^}]*right: 12px;/s);
+  assert.match(css, /\.chat-unread-chats \.chat-unread-row \{[^}]*position: relative;[^}]*padding-right: 80px;/s);
+  assert.doesNotMatch(css, /\.chat-unread-row \.chat-unread \{/);
 });
 
 test('expand all collapse all groups button sits before the menu', () => {

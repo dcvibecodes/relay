@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.1.3 — 22 December 2026
+
+- **Unread row badge aligns with every other badge.** It now uses the same right offset as normal chat rows instead of hugging the row edge, so badges form one vertical column down the list even though Unread rows have no three-dot menu.
+
 ## 3.1.2 — 22 December 2026
 
 - **Unread row badge now sits on its own chat.** The badge is absolutely positioned, and the Unread section row was not a positioning context, so each unread chat badge landed elsewhere in the list as a stray badge. Unread rows are now relative with room reserved on the right, badge pinned to the row edge since these rows have no menu button.

@@ -2446,7 +2446,8 @@ svg {
     height: 38px;
   }
 
-  .chat-row-shell.has-unread .chat-row {
+  .chat-row-shell.has-unread .chat-row,
+  .chat-unread-chats .chat-unread-row {
     padding-right: 84px;
   }
 
@@ -6610,11 +6611,7 @@ html, body { overscroll-behavior: none; }
 .chat-unread-chats .chat-unread-row {
   position: relative;
   padding-left: 18px;
-  padding-right: 44px;
-}
-
-.chat-unread-row .chat-unread {
-  right: 12px;
+  padding-right: 80px;
 }
 
 .chat-pinned-title {
