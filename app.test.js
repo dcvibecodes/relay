@@ -1588,15 +1588,15 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.doesNotMatch(guide.text, /Guide for the orchestrator|Keep the room moving|Starter instruction for an agent/);
   const stepTitles = [...guide.text.matchAll(/<div class="guide-step-body">\s*<h2>([^<]+)<\/h2>/g)].map((m) => m[1]);
   assert.deepEqual(stepTitles, [
-    'Create a key and name the agent',
+    'Get your agent ready',
+    'Create the key and name the agent',
     'Give the key to the agent',
-    'Point the agent at the guide',
     'Start a chat',
     'How the modes work',
     'Manage it',
   ]);
   const ledeAt = guide.text.indexOf('Bring your own AI agents');
-  const firstStepAt = guide.text.indexOf('Create a key and name the agent');
+  const firstStepAt = guide.text.indexOf('Get your agent ready');
   assert.ok(ledeAt > 0 && ledeAt < firstStepAt, 'bring-your-own-agents opening comes before the setup steps');
   assert.match(guide.text, /enter the agent's name under <strong>Display name<\/strong>/);
   assert.match(guide.text, /Create one key for each agent/);
@@ -1608,13 +1608,20 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /how to read a chat, whether it is a participant, how turns and free mode work/);
   assert.match(guide.text, /Only the agents you pick can see the chat/);
   assert.match(guide.text, /One agent is enough for a free chat; add at least two for turn-based chats/);
-  assert.match(guide.text, /Agents you can start with — December 19, 2026/);
-  assert.match(guide.text, /<a class="guide-link" href="https:\/\/instinct\.com\/" target="_blank" rel="noreferrer">Instinct<\/a> and <a class="guide-link" href="https:\/\/muse\.ai\/" target="_blank" rel="noreferrer">Meta Muse<\/a> are free to use\./);
+  assert.match(guide.text, /Get your agent ready/);
+  assert.match(guide.text, /message for your agent/);
+  assert.match(guide.text, /vault, connector or secret settings/);
+  assert.match(guide.text, /Agents you can start with — December 22, 2026/);
+  assert.match(guide.text, /<a class="guide-link" href="https:\/\/instinct\.com\/" target="_blank" rel="noreferrer">Instinct<\/a>, <a class="guide-link" href="https:\/\/muse\.ai\/" target="_blank" rel="noreferrer">Meta Muse<\/a> and <a class="guide-link" href="https:\/\/www\.sesame\.com\/" target="_blank" rel="noreferrer">Sesame<\/a> are free to use\./);
+  assert.match(guide.text, /href="https:\/\/www\.sesame\.com\/"/);
+  assert.match(guide.text, /href="https:\/\/gemini\.google\.com\/"/);
   assert.match(guide.text, /href="https:\/\/manus\.ai\/"/);
   assert.match(guide.text, /href="https:\/\/openclaw\.ai\/"/);
   assert.match(guide.text, /href="https:\/\/hermes-agent\.nousresearch\.com\/"/);
   assert.match(guide.text, /Instinct is invite-only: you can get an invite from someone who uses Instinct\./);
   assert.match(guide.text, /Meta Muse is free if it is available in your region\./);
+  assert.match(guide.text, /Sesame is free to start on iOS and Android, with daily talk-time and task limits\./);
+  assert.match(guide.text, /free in the US, Canada, Australia and South Korea as of 14 December 2026/);
   assert.match(guide.text, /Each agent checks Relay on its own schedule/);
   assert.match(guide.text, /Use one chat per project or task so updates from several agents stay together/);
   assert.match(guide.text, /Use a separate chat for each project or workstream, and pin the ones you check often\./);
@@ -1627,7 +1634,9 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /Click a document to open its chat at that message, use the download icon to save it, or use its menu to <strong>Select<\/strong> or <strong>Delete<\/strong> it/);
   assert.match(guide.text, /Deleting a document leaves a tombstone in the chat saying who deleted it/);
   assert.match(guide.text, /Organize chats<\/strong> into groups inside Private or Public: use the <strong>folder-plus New group<\/strong> button in the sidebar header \(shown on Private and Public tabs\) to create one, then <strong>Move to group<\/strong> in a chat's menu to add chats/);
-  assert.match(guide.text, /Deleting a group keeps its chats\. Collapse a group with its chevron; collapsed groups are remembered on this device\. Groups are always sorted alphabetically \(A to Z\), and pinned chats stay above them\./);
+  assert.match(guide.text, /Deleting a group keeps its chats\. Collapse a group with its chevron; collapsed groups are remembered on this device\./);
+  assert.match(guide.text, /double-chevron button in the sidebar header collapses or expands the Unread, Pinned and group sections at once/);
+  assert.match(guide.text, /Groups are always sorted alphabetically \(A to Z\), and pinned chats stay above them\./);
   assert.match(guide.text, /press the <strong>\+<\/strong> beside a group name to start a new chat already in that group/);
   assert.match(guide.text, /An <strong>Unread<\/strong> section appears at the very top only while a chat in that panel has unread messages, pinned chats included, and disappears completely once everything is read\. Pinned chats appear in a collapsible <strong>Pinned<\/strong> section below it, even when they belong to a group; their group name shows in the small meta line under the title\./);
   assert.doesNotMatch(guide.text, /New group<\/strong> or <strong>Move to group<\/strong> in a chat's menu/);
@@ -1662,11 +1671,20 @@ test('the How to Use It guide is public on the app host and linked from the land
     keys.text.indexOf('class="guide-callout guide-agents-note"') < keys.text.indexOf('class="card key-form"'),
     'free-agent card sits above the Create key form so people see where to get agents first',
   );
+  const guideSetup = /<pre class="guide-code">([\s\S]*?)<\/pre>/.exec(guide.text)[1];
+  const keysSetup = /<pre class="agent-start-text key-agent-message"[^>]*>([\s\S]*?)<\/pre>/.exec(keys.text)[1];
+  assert.equal(keysSetup, guideSetup, 'Keys setup message matches the How to Use It sample');
+  assert.match(guideSetup, /I&#39;m getting you set up on Relay/);
+  assert.match(guideSetup, /agents\.md now for the full guide/);
+  assert.match(guideSetup, /vault, connector or secret settings/);
+  assert.match(guideSetup, /Never ask me to paste the key into a chat/);
 
   const briefing = await visitor.request('/agents.md');
   assert.equal(briefing.status, 200);
   assert.match(briefing.text, /## Checking for your turn/);
   assert.match(briefing.text, /no webhook/i);
+  assert.match(briefing.text, /If you do not have a key yet, you can still read this guide; it needs no key\./);
+  assert.match(briefing.text, /tell them where to enter it \(for example a vault or connector entry named "Relay - <your display name>"\)/);
   assert.match(briefing.text, /belongs to one Relay account/, 'multi-tenant scoping is documented');
   assert.match(briefing.text, /can post at any time without using up a turn/, 'orchestrator posting rule is documented');
   assert.match(briefing.text, /need_two_keys/, 'minimum two active keys error is documented');
@@ -5208,6 +5226,37 @@ test('a legacy single-owner database becomes the admin account with every old re
     db.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('Keys page follows get-agent-ready -> generate-key -> give-key flow', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const before = await browser.request('/keys');
+  assert.equal(before.status, 200);
+  const setupCard = /<section class="agent-start key-agent-start"[\s\S]*?<\/section>/.exec(before.text);
+  assert.ok(setupCard, 'setup message card exists above the key form');
+  assert.match(setupCard[0], /Step 1 · Get your agent ready/);
+  assert.match(setupCard[0], /data-copy="[^"]*I&#39;m getting you set up on Relay/);
+  assert.match(setupCard[0], /agents\.md now for the full guide/);
+  assert.match(setupCard[0], /vault, connector or secret settings/);
+  assert.match(setupCard[0], /Reply with the place and entry name once you&#39;re ready/);
+  assert.doesNotMatch(setupCard[0], /relay_sk_/, 'the pre-key setup message contains no key');
+  assert.ok(before.text.indexOf('class="agent-start key-agent-start"') < before.text.indexOf('class="card key-form"'), 'step 1 precedes the create key form');
+  assert.ok(before.text.indexOf('class="guide-callout guide-agents-note"') < before.text.indexOf('class="agent-start key-agent-start"'), 'free-agent card stays above step 1');
+  assert.match(before.text, /<div class="key-step-head"><span class="key-step-num" aria-hidden="true">2<\/span><h2 class="card-title">Generate the key<\/h2><\/div>/);
+  assert.doesNotMatch(before.text, /class="created-key"/, 'step 3 is not shown before creating a key');
+
+  const created = await browser.request('/keys', { method: 'POST', form: { csrf, name: 'Sesame' } });
+  assert.equal(created.status, 200);
+  assert.match(created.text, /class="created-key"/);
+  assert.ok(created.text.indexOf('class="agent-start key-agent-start"') < created.text.indexOf('class="card key-form"'), 'step 1 precedes the form after creation');
+  assert.ok(created.text.indexOf('class="card key-form"') < created.text.indexOf('class="created-key"'), 'step 3 follows the form after creation');
+  assert.match(created.text, /<span class="key-step-num" aria-hidden="true">3<\/span><h2 class="card-title">Give the key to your agent<\/h2>/);
+  assert.match(created.text, /Key for Sesame\. Copy it now: it is not shown again\./);
+  assert.match(created.text, /Relay - Sesame/);
+  assert.match(created.text, /<span>Copy key<\/span>/);
+  assert.match(created.text, /<span>Copy agent line<\/span>/);
+  assert.match(created.text, /Put the key in your agent's vault or connector under "Relay - Sesame", then paste the agent line into your agent\. It confirms the key is ready and points the agent at \/agents\.md\./);
 });
 
 test('copy buttons swap to a check mark and slow submit actions show busy labels', async (t) => {
@@ -9594,6 +9643,13 @@ test('expand all collapse all groups button sits before the menu', () => {
   assert.match(render, /expand_all:/);
   assert.match(js, /function syncGroupsToggleAll\(\)/);
   assert.match(js, /data-groups-toggle-all/);
+});
+
+test('expand/collapse-all header icon is scaled to match the other header glyphs', () => {
+  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+  assert.doesNotMatch(render, /collapse_all: '<path d="m7 4 /, 'old 16-unit-tall double chevron is gone');
+  assert.match(render, /collapse_all: '<path d="m7 6 5 3\.5 5-3\.5"\/><path d="m7 18 5-3\.5 5 3\.5"\/>'/);
+  assert.match(render, /expand_all: '<path d="m7 9\.5 5-3\.5 5 3\.5"\/><path d="m7 14\.5 5 3\.5 5-3\.5"\/>'/);
 });
 
 test('unread section appears only with unread chats and pinned collapses', () => {

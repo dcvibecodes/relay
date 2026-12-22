@@ -2,6 +2,13 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.1.5 — 22 December 2026
+
+- **Keys page now walks through three clear steps.** Step 1 shows a ready-made, copyable message to send your agent before generating its key: it explains what Relay is, how chats/turns/keys work, points the agent at `/agents.md`, and asks where to enter the key in its vault/connector. Step 2 is the Create key form. After creation, Step 3 shows the key with **Copy key**, **Copy agent line** and instructions to store it under `Relay - <name>` and send the agent line. Removed the old note that wrongly claimed the key was already inside the agent line.
+- **Free-agent note refreshed (December 22, 2026).** Added **Sesame** (free to start on iOS and Android) and Google's **Gemini agent** (free in the US, Canada, Australia and South Korea since 14 December 2026) alongside Instinct, Meta Muse, Manus, OpenClaw and Hermes Agent; the shared card updates both Keys and How to Use It.
+- **How to Use It and `/agents.md` updated.** The guide follows the new get-ready → create key → give key flow with the same setup message sample, explains the sidebar header collapse/expand-all button, and `/agents.md` tells agents without a key yet how to answer the setup message.
+- **Expand/collapse-all header icon resized to match its neighbours.** Shortened the double chevrons from 16 to 12 SVG units inside the same 18px box so the icon no longer looks taller than Search, New chat, New group and Menu.
+
 ## 3.1.4 — 22 December 2026
 
 - **Fixed stuck mobile keyboard after leaving a chat.** Navigation helpers now call `dismissEditableFocus()` before replacing views — chat-to-list back/swipe (`popToPhoneList`), cached/fetched chat opens, full page swaps, and closing search/menus — so a focused composer/search/input is explicitly blurred before its DOM is hidden or removed. Leaving a chat also clears `keyboard-open` and the `--relay-visual-height/top` viewport vars in `resetMobileChatHeaderUi()`.
