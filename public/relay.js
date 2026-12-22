@@ -5394,6 +5394,12 @@
     return true;
   }
 
+  function syncRouteLoadingClass() {
+    var root = document.documentElement;
+    if (!root) return;
+    root.classList.toggle('route-loading', Boolean(document.querySelector('.route-spinner')));
+  }
+
   function startRouteSpinner() {
     var state = { node: null, timer: null };
     state.timer = window.setTimeout(function () {
@@ -5404,6 +5410,7 @@
       node.innerHTML = '<span class="sync-spinner"></span>';
       document.body.appendChild(node);
       state.node = node;
+      syncRouteLoadingClass();
     }, SYNC_INDICATOR_DELAY_MS);
     return state;
   }
@@ -5416,6 +5423,7 @@
     }
     if (state.node && state.node.parentNode) state.node.parentNode.removeChild(state.node);
     state.node = null;
+    syncRouteLoadingClass();
   }
 
   function fetchChatPaneHtml(chatId, query) {

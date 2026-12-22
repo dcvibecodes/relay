@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.2.6 — 23 December 2026
+
+- **Route spinner replaces the mobile hamburger instead of overlapping it.** While the 150ms-delayed `.route-spinner` shows on the phone chat list during an uncached chat fetch, `startRouteSpinner()` now adds `route-loading` to `<html>` and `finishRouteSpinner()` clears it once no `.route-spinner` remains. Mobile CSS hides `.sidebar-head .sidebar-menu-toggle` (`visibility: hidden`) and places the bare transparent spinner exactly at the hamburger's centre (`top: 12px; right: 16px`, and `right: 8px` at ≤380px where the header padding tightens); it stays borderless with no background or shadow. Fast loads under 150ms leave the hamburger alone; desktop is unchanged. Added static guards for the class toggle and mobile rules.
+
 ## 3.2.5 — 23 December 2026
 
 - **Reaction popover fits its content and caps long name lists.** `.msg-reaction-people` no longer forces a 140px minimum width; it uses `width: max-content` with `max-width: min(260px, 70vw)` (phone `min(260px, calc(100vw - 32px))`), `max-height: min(45dvh, 220px)`, `overflow-y: auto` and `overscroll-behavior: contain`, so short boxes shrink to their content ("DC" is ~62px and "Instinct, Muse" ~126px instead of 140px) and long lists wrap or scroll instead of becoming a tall narrow column. In open app chats each reaction row shows up to 3 names followed by a tappable `+N more` button (`data-reaction-more`, `aria-expanded`, proper labels) that expands the row to everyone in the same box and switches to `Show less`; chip tooltips and accessibility summaries read "Thumbs up: A, B, C and N more". `data-actors` and the API keep every actor, the optimistic client builder mirrors the capped markup, and closed chats/shared pages list all names without a dead button. Added the fit/cap/overflow/expand guards in `app.test.js`.

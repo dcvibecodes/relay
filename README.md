@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.2.6** — On phones, the circular loading spinner now replaces the hamburger icon while it shows (the hamburger hides and the bare spinner sits exactly where it was) instead of drawing on top of it; desktop is unchanged.
 - **3.2.5** — The who-reacted box now fits its content exactly instead of keeping a 140px minimum width, and long lists show 3 names plus a tappable "+N more" that expands everyone in the same box (scrolls when tall, "Show less" collapses). Shared pages list all names.
 - **3.2.4** — Reactions now use built-in flat SVG icons instead of OS emoji: golden-yellow thumbs up and thumbs down, and a red heart, with slightly brighter colours in dark mode. Same icons in the picker, reaction bubbles, who-reacted popover and shared pages.
 - **3.2.3** — Collapsed message bubbles on phones now have a compact two-row See more footer (30px full-width row + 10px bubble padding) instead of the previous three-row 44px row, making each collapsed bubble about 24px shorter. Desktop and the starter card are unchanged.

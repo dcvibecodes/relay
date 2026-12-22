@@ -272,7 +272,7 @@ unless explicitly asked.
   `navigator.connection.saveData`/2g, uses `requestIdleCallback` (800 ms timeout) and a 120 ms gap,
   active tab first then the other tab, and stores strings without parsing DOM (parsing happens only
   when a chat is clicked). Clicking an uncached chat uses `openChatByFetch()` → `/chats/:id/pane`,
-  with a 150 ms-delayed `.route-spinner`, never a full-screen nav skeleton; `openCachedChat()`
+  with a 150 ms-delayed `.route-spinner`, never a full-screen nav skeleton; while the spinner node exists `startRouteSpinner()`/`syncRouteLoadingClass()` add `html.route-loading` and `finishRouteSpinner()` clears it when no `.route-spinner` remains — mobile CSS hides `.sidebar-head .sidebar-menu-toggle` (`visibility:hidden`) and places the bare spinner at the hamburger centre (`top:12px; right:16px`; `<=380px: right:8px`), so it replaces the hamburger rather than overlapping it; `openCachedChat()`
   renders synchronously and accepts `allowSamePath` for popstate; `loadWithStatus()` remains the
   fallback for non-chat pages and errors. Threads paginate to the newest 50 messages
   (`PAGE_MESSAGE_LIMIT`, store `listMessagesPage`), expose `<a data-load-earlier data-before>` to

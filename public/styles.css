@@ -8050,6 +8050,24 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   pointer-events: none;
 }
 
+/* On phones the route spinner replaces the sidebar hamburger while it shows. */
+@media (max-width: 720px) {
+  .route-spinner {
+    top: 12px;
+    right: 16px;
+  }
+
+  html.route-loading .sidebar-head .sidebar-menu-toggle {
+    visibility: hidden;
+  }
+}
+
+@media (max-width: 380px) {
+  .route-spinner {
+    right: 8px;
+  }
+}
+
 /* ---------- mobile chat title scroll-linked hide + keyboard compact mode ---------- */
 @media (max-width: 720px), (hover: none) and (pointer: coarse) {
   .app > .main[data-chat-id] {

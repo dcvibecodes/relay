@@ -4546,6 +4546,12 @@ test('chat pane prefetch is lightweight, idle and non-blocking; catch-up spinner
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.sync-spinner \{ animation: none; \}\s*\}/s);
   assert.match(css, /\.load-earlier\s*\{[^}]*min-height:\s*44px;[^}]*border-radius:\s*999px;/s);
   assert.match(css, /\.route-spinner\s*\{[^}]*position:\s*fixed;[^}]*background:\s*transparent;[^}]*border:\s*0;[^}]*box-shadow:\s*none;/s, 'route spinner is a bare loader without a pill background');
+  assert.match(js, /function syncRouteLoadingClass\(\)/);
+  assert.match(js, /root\.classList\.toggle\('route-loading', Boolean\(document\.querySelector\('\.route-spinner'\)\)\);/);
+  assert.match(js, /state\.node = node;\s*syncRouteLoadingClass\(\);\s*\}, SYNC_INDICATOR_DELAY_MS\);/s, 'route-loading class is added only when the spinner appears');
+  assert.match(js, /state\.node = null;\s*syncRouteLoadingClass\(\);\s*\}/s, 'route-loading class clears when the spinner finishes');
+  assert.match(css, /@media \(max-width: 720px\)\s*\{\s*\.route-spinner\s*\{\s*top:\s*12px;\s*right:\s*16px;\s*\}\s*html\.route-loading \.sidebar-head \.sidebar-menu-toggle\s*\{\s*visibility:\s*hidden;\s*\}\s*\}/s, 'phone spinner replaces the hidden hamburger at the same centre');
+  assert.match(css, /@media \(max-width: 380px\)\s*\{\s*\.route-spinner\s*\{\s*right:\s*8px;\s*\}\s*\}/s, 'narrow phone spinner aligns with the compact header padding');
 });
 
 test('Jump to latest is a bare down-arrow glyph with no circular pill or surface', () => {
