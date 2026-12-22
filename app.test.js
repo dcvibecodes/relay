@@ -8023,6 +8023,21 @@ test('phone screen transitions respect prefers-reduced-motion and desktop stays 
   assert.doesNotMatch(css.slice(0, navCssIndex), /\.main\.nav-incoming\s*\{/, 'desktop has no incoming-screen rules');
 });
 
+test('hamburger menu stays open across live refresh and deferred sidebar catch-up runs on close', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function sidebarMenuOpen\(\) \{\s*var menu = document\.querySelector\('\[data-sidebar-menu\]'\);\s*return Boolean\(document\.body\.classList\.contains\('sidebar-menu-open'\) \|\| \(menu && menu\.classList\.contains\('open'\)\)\);\s*\}/s);
+  const safe = /function liveRefreshSafe\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(safe, /if \(sidebarMenuOpen\(\)\) return false;/);
+  const resume = /function runResumeRefresh\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(resume, /if \(sidebarMenuOpen\(\)\) \{\s*liveState\.pending = true;\s*return;\s*\}/s);
+  const replace = /async function replaceSidebarHtml\(html\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.ok((replace.match(/if \(sidebarMenuOpen\(\)\) \{\s*liveState\.pending = true;\s*return false;\s*\}/g) || []).length >= 2, 'sidebar replacement defers before and after waiting for scroll idle');
+  const fragments = /async function applyLiveChatFragments\(finalUrl, data, chatId, seq\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.ok((fragments.match(/if \(sidebarNeeds && sidebarMenuOpen\(\)\) \{\s*liveState\.pending = true;\s*return false;\s*\}/g) || []).length >= 2, 'live chat fragments defer sidebar swap while menu open');
+  const setOpen = /function setSidebarMenuOpen\(open, options\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(setOpen, /if \(wasOpen\) resumePendingLiveRefresh\(\);/);
+});
+
 test('sidebar menu has no Chats item and the thread header has no hamburger', async (t) => {
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);

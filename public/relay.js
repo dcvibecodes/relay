@@ -2138,6 +2138,11 @@
     return true;
   }
 
+  function sidebarMenuOpen() {
+    var menu = document.querySelector('[data-sidebar-menu]');
+    return Boolean(document.body.classList.contains('sidebar-menu-open') || (menu && menu.classList.contains('open')));
+  }
+
   function setupSidebarMenu() {
     if (setupSidebarMenu._bound) return;
     setupSidebarMenu._bound = true;
@@ -5761,6 +5766,7 @@
     if (document.body.classList.contains('nav-animating')) return false;
     if (chatSelection.active || document.body.classList.contains('chat-selection-mode')) return false;
     if (document.body.classList.contains('drawer-open')) return false;
+    if (sidebarMenuOpen()) return false;
     if (shareSheetOpen || document.body.classList.contains('share-sheet-open')) return false;
     if (document.querySelector('.chat-row-shell.is-renaming, .chat-group.is-renaming, .chat-rename-form:not([hidden]), .chat-group-rename-form:not([hidden])')) return false;
     if (document.querySelector('[data-delete-confirm]:not([hidden])')) return false;
@@ -5983,12 +5989,20 @@
       lastSidebarRawHtml = raw;
       return false;
     }
+    if (sidebarMenuOpen()) {
+      liveState.pending = true;
+      return false;
+    }
     if (isSidebarScrollActive()) {
       await waitForScrollIdle(function () {
         return !isSidebarScrollActive() || !document.body.contains(oldApp);
       }, 5000);
     }
     if (!document.body.contains(oldApp) || !document.body.contains(oldSidebar)) return false;
+    if (sidebarMenuOpen()) {
+      liveState.pending = true;
+      return false;
+    }
     swapSidebarIntoApp(oldApp, newSidebar);
     lastSidebarRawHtml = raw;
     initSidebarDom();
@@ -6374,6 +6388,10 @@
         sidebarNeeds = canonicalSidebarHtml(oldSidebar) !== canonicalSidebarHtml(newSidebar);
       }
     }
+    if (sidebarNeeds && sidebarMenuOpen()) {
+      liveState.pending = true;
+      return false;
+    }
     var oldMain = oldApp.querySelector(':scope > .main');
     if (!oldMain) return false;
     var preserveThread = Boolean(
@@ -6409,6 +6427,10 @@
     }
     if (seq !== undefined && seq !== requestSeq) return false;
     if (!document.body.contains(oldApp) || !document.body.contains(oldMain) || currentMainChatId() !== String(chatId)) return false;
+    if (sidebarNeeds && sidebarMenuOpen()) {
+      liveState.pending = true;
+      return false;
+    }
     var scrollSnapshot = preserveThread ? captureThreadScrollSnapshot() : null;
     if (sidebarNeeds && newSidebar) {
       swapSidebarIntoApp(oldApp, newSidebar);
@@ -6537,6 +6559,10 @@
 
   function runResumeRefresh() {
     if (!document.querySelector('.app') || document.hidden || !livePath()) return;
+    if (sidebarMenuOpen()) {
+      liveState.pending = true;
+      return;
+    }
     if (liveState.timer) {
       window.clearTimeout(liveState.timer);
       liveState.timer = null;
