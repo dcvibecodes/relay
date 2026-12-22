@@ -9557,6 +9557,15 @@ test('pinned chats render in a top Pinned section once, with group label in the 
 });
 
 
+test('rename forms scroll above the keyboard when opened', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function revealRenameForm\(form, input\)/);
+  assert.match(js, /input\.focus\(\{ preventScroll: true \}\);/);
+  assert.match(js, /form\.scrollIntoView\(\{ block: 'center', inline: 'nearest', behavior: 'auto' \}\);/);
+  assert.match(js, /revealRenameForm\(form, input\);/);
+  assert.match(js, /revealRenameForm\(renameForm, input\);/);
+});
+
 test('live refresh never closes open modals and auto-save keeps the shorten modal open', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /function hasOpenModal\(\)/);

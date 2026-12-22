@@ -1956,6 +1956,26 @@
     });
   }
 
+  function revealRenameForm(form, input) {
+    if (!form || !input) return;
+    try {
+      input.focus({ preventScroll: true });
+    } catch (error) {
+      input.focus();
+    }
+    input.select();
+    var reveal = function () {
+      if (!document.body.contains(form) || form.hidden) return;
+      if (typeof form.scrollIntoView === 'function') {
+        form.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' });
+      }
+    };
+    reveal();
+    window.requestAnimationFrame(reveal);
+    window.setTimeout(reveal, 240);
+    window.setTimeout(reveal, 520);
+  }
+
   function setupChatRename() {
     function cancelRename(shell, form) {
       form.hidden = true;
@@ -1977,10 +1997,7 @@
         shell.classList.add('is-renaming');
         form.hidden = false;
         var input = form.querySelector('input[name="title"]');
-        if (input) {
-          input.focus();
-          input.select();
-        }
+        revealRenameForm(form, input);
       });
     });
 
@@ -3206,10 +3223,7 @@
           group.classList.add('is-renaming');
           renameForm.hidden = false;
           var input = renameForm.querySelector('input[name="name"]');
-          if (input) {
-            input.focus();
-            input.select();
-          }
+          revealRenameForm(renameForm, input);
         });
         var cancel = renameForm.querySelector('[data-group-rename-cancel]');
         if (cancel) cancel.addEventListener('click', closeRename);

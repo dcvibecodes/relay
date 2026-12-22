@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.0.29** — Renaming a chat or chat group now scrolls the rename field above the keyboard instead of opening behind it.
 - **3.0.28** — Fixed the hamburger menu closing instantly: live refresh now waits until the menu is closed, then updates the sidebar immediately.
 - **3.0.27** — Elastic overscroll at the top/bottom of a chat no longer falsely hides or reveals the chat header and agent status bar.
 - **3.0.26** — Chat header + agent status bar now hide smoothly when swiping down toward older messages, and slide back in on swipe up.

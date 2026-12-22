@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.29 — 22 December 2026
+
+- **Rename forms now scroll above the keyboard when opened.** Chat rename and chat-group rename share `revealRenameForm()`: focus without the browser jump, select the current name, then scroll the form to the centre of the visible area immediately and again as the keyboard settles, matching the reply composer reveal timing. Previously a group near the bottom of the list opened its rename field behind the keyboard.
+
 ## 3.0.28 — 22 December 2026
 
 - **Hamburger sidebar menu no longer flashes open and closes during live refresh.** Added `sidebarMenuOpen()` and deferred sidebar replacements while the menu is open: `liveRefreshSafe()` blocks refresh, `runResumeRefresh()` marks pending instead of forcing, `replaceSidebarHtml()` checks before and after scroll-idle wait, and `applyLiveChatFragments()` skips sidebar swaps while open (all set `liveState.pending = true`). Closing the menu invokes the existing `resumePendingLiveRefresh()` so the deferred refresh runs ~30ms after close.
