@@ -4330,8 +4330,8 @@ test('mobile chat composer floats as translucent glass with measured thread spac
   assert.match(css, /\.app > \.main\[data-chat-id\] \.composer \.move-line,\s*\.app > \.main\[data-chat-id\] \.composer \.composer-reply,\s*\.app > \.main\[data-chat-id\] \.composer \.banner,\s*\.app > \.main\[data-chat-id\] \.composer \.share-bar\s*\{[^}]*border-radius:\s*18px;[^}]*background:\s*var\(--glass-bg\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
   assert.match(css, /\.app > \.main\[data-chat-id\] > \.thread-shell > \.thread\s*\{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 16px\);/s);
   assert.match(css, /\.app > \.main\[data-chat-id\]\.has-thread-close > \.thread-shell > \.thread\s*\{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 70px\);/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.thread-close-form\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 6px\);/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.jump-latest,\s*\.app > \.main\[data-chat-id\]\.has-thread-close \.jump-latest\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 10px\);/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.thread-close-form\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 6px - var\(--chat-icon-offset, 0px\)\);/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.jump-latest,\s*\.app > \.main\[data-chat-id\]\.has-thread-close \.jump-latest\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 10px - var\(--chat-icon-offset, 0px\)\);/s);
   assert.match(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/);
   assert.match(css, /@media \(max-width: 720px\) and \(prefers-reduced-transparency: reduce\)/);
 });
@@ -4365,6 +4365,10 @@ test('mobile chat title scroll-linked hide follows scroll distance and keyboard 
   assert.doesNotMatch(css, /transition:\s*height 0\.16s ease/, 'title no longer snaps via CSS height transition');
   assert.match(css, /html\.chat-composer-open \.app > \.main\[data-chat-id\] > \.thread-head,\s*html\.keyboard-open \.app > \.main\[data-chat-id\] > \.thread-head\s*\{[^}]*height:\s*0;[^}]*opacity:\s*0;[^}]*overflow:\s*hidden;[^}]*pointer-events:\s*none;/s);
   assert.match(css, /html\.chat-composer-open \.app > \.main\[data-chat-id\] \.composer \.move-line,\s*html\.keyboard-open \.app > \.main\[data-chat-id\] \.composer \.move-line\s*\{\s*display:\s*none;\s*\}/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \{\s*--composer-space:[^}]*--chat-icon-offset:\s*var\(--chat-status-offset, 0px\);/s);
+  assert.match(css, /html\.chat-composer-open \.app > \.main\[data-chat-id\],\s*html\.keyboard-open \.app > \.main\[data-chat-id\] \{\s*--chat-icon-offset:\s*0px;\s*\}/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.thread-close-form \{\s*right:\s*14px;\s*bottom:\s*calc\(var\(--composer-space\) \+ 6px - var\(--chat-icon-offset, 0px\)\);\s*\}/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.jump-latest,\s*\.app > \.main\[data-chat-id\]\.has-thread-close \.jump-latest \{\s*bottom:\s*calc\(var\(--composer-space\) \+ 10px - var\(--chat-icon-offset, 0px\)\);\s*\}/s);
 });
 
 test('composer Enter sends on desktop, adds newlines on touch/mobile, with a desktop-only hint', async (t) => {

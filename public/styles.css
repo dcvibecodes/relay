@@ -8061,9 +8061,15 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 @media (max-width: 720px) {
   .app > .main[data-chat-id] {
     --composer-space: calc(106px + env(safe-area-inset-bottom));
+    --chat-icon-offset: var(--chat-status-offset, 0px);
     --glass-bg: color-mix(in srgb, var(--surface) 76%, transparent);
     --glass-border: color-mix(in srgb, var(--line) 82%, transparent);
     --glass-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
+  }
+
+  html.chat-composer-open .app > .main[data-chat-id],
+  html.keyboard-open .app > .main[data-chat-id] {
+    --chat-icon-offset: 0px;
   }
 
   :root[data-theme="dark"] .app > .main[data-chat-id] {
@@ -8213,12 +8219,12 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 
   .app > .main[data-chat-id] .thread-close-form {
     right: 14px;
-    bottom: calc(var(--composer-space) + 6px);
+    bottom: calc(var(--composer-space) + 6px - var(--chat-icon-offset, 0px));
   }
 
   .app > .main[data-chat-id] .jump-latest,
   .app > .main[data-chat-id].has-thread-close .jump-latest {
-    bottom: calc(var(--composer-space) + 10px);
+    bottom: calc(var(--composer-space) + 10px - var(--chat-icon-offset, 0px));
   }
 
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

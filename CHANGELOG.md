@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.2.2 — 23 December 2026
+
+- **Floating hand and Jump to latest arrow follow the agent status bar.** On phones, when the status bar slides down and fades out while scrolling toward older messages, the End chat hand and the down arrow now slide down with it by the same `--chat-status-offset` and return with it when it slides back up, so the hidden status bar no longer leaves an empty gap between the icons and the composer. Both icons keep their row alignment, the arrow's show/hide scroll threshold is unchanged, desktop is untouched, and the offset resets to zero while the keyboard/composer compact mode hides the status bar. CSS-only change in the mobile glass composer block.
+
 ## 3.2.1 — 22 December 2026
 
 - **Fixed the mention picker closing the phone keyboard.** On iOS Safari, cancelling `pointerdown` does not reliably stop the focused textarea from losing focus when the tapped option has `tabindex` and a `click` handler (WebKit bugs 316402 and 322721); the compatibility `mousedown` after `touchend` blurred the composer and dismissed the keyboard. The picker now leaves the option in place during the press, cancels `mousedown` on options so focus never leaves the textarea, and inserts the mention on `click` inside that tap gesture. Desktop, touch tap and keyboard selection (arrows, Enter/Tab, Esc) still work; native scrolling inside a long participant list is preserved.
