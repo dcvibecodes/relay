@@ -881,7 +881,23 @@ function createApp(options = {}) {
   );
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
   app.use(express.json({ limit: '64kb' }));
-  app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
+  app.use(express.static(path.join(__dirname, 'public'), {
+    maxAge: '1h',
+    setHeaders(res) {
+      const req = res.req;
+      if (req && req.path === '/sw.js') {
+        res.setHeader('Cache-Control', 'no-cache');
+      } else if (req && req.query && req.query.v) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    },
+  }));
+  app.use((req, res, next) => {
+    if (req.method === 'GET' && !req.path.startsWith('/api/') && !/\.[a-z0-9]+$/i.test(req.path)) {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+    next();
+  });
 
   function isMarketingHost(req) {
     return Boolean(marketingHost) && String(req.hostname || '').toLowerCase() === marketingHost;
