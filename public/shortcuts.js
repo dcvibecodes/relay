@@ -32,6 +32,13 @@
           action: 'Show or hide sidebar',
           match: { key: '\\', code: 'Backslash', mod: true, allowInField: true, desktopOnly: true },
         },
+        {
+          id: 'toggle-groups',
+          mac: 'E',
+          other: 'E',
+          action: 'Expand or collapse all groups',
+          match: { key: 'e', mod: false },
+        },
       ],
     },
     {

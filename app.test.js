@@ -1635,7 +1635,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /Deleting a document leaves a tombstone in the chat saying who deleted it/);
   assert.match(guide.text, /Organize chats<\/strong> into groups inside Private or Public: use the <strong>folder-plus New group<\/strong> button in the sidebar header \(shown on Private and Public tabs\) to create one, then <strong>Move to group<\/strong> in a chat's menu to add chats/);
   assert.match(guide.text, /Deleting a group keeps its chats\. Collapse a group with its chevron; collapsed groups are remembered on this device\./);
-  assert.match(guide.text, /double-chevron button in the sidebar header collapses or expands the Unread, Pinned and group sections at once/);
+  assert.match(guide.text, /double-chevron button in the sidebar header \(or the E key\) collapses or expands the Unread, Pinned and group sections at once/);
   assert.match(guide.text, /Groups are always sorted alphabetically \(A to Z\), and pinned chats stay above them\./);
   assert.match(guide.text, /press the <strong>\+<\/strong> beside a group name to start a new chat already in that group/);
   assert.match(guide.text, /An <strong>Unread<\/strong> section appears at the very top only while a chat in that panel has unread messages, pinned chats included, and disappears completely once everything is read\. Pinned chats appear in a collapsible <strong>Pinned<\/strong> section below it, even when they belong to a group; their group name shows in the small meta line under the title\./);
@@ -9643,6 +9643,25 @@ test('expand all collapse all groups button sits before the menu', () => {
   assert.match(render, /expand_all:/);
   assert.match(js, /function syncGroupsToggleAll\(\)/);
   assert.match(js, /data-groups-toggle-all/);
+  assert.match(js, /function toggleAllGroups\(\)/);
+  assert.match(js, /toggleAll\.addEventListener\('click', function \(\) \{\s*toggleAllGroups\(\);/s);
+});
+
+test('E shortcut toggles expand/collapse all groups and appears in the shortcut sheet', () => {
+  const shortcuts = require('./public/shortcuts');
+  const items = shortcuts.groups.flatMap((group) => group.items);
+  const toggleGroups = items.find((item) => item.id === 'toggle-groups');
+  assert.ok(toggleGroups, 'toggle-groups is in the shared shortcut map');
+  assert.equal(toggleGroups.mac, 'E');
+  assert.equal(toggleGroups.other, 'E');
+  assert.equal(toggleGroups.action, 'Expand or collapse all groups');
+  assert.deepEqual(toggleGroups.match, { key: 'e', mod: false });
+  assert.equal(new Set(items.map((item) => item.id)).size, items.length, 'shortcut ids stay unique');
+  const viewSource = fs.readFileSync(path.join(__dirname, 'public', 'shortcuts.js'), 'utf8');
+  assert.match(viewSource, /action: 'Expand or collapse all groups'/);
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function toggleAllGroups\(\) \{\s*var button = document\.querySelector\('\[data-groups-toggle-all\]'\);\s*if \(!button \|\| button\.hidden \|\| !button\.getClientRects\(\)\.length\) return false;/s);
+  assert.match(js, /if \(item\.id === 'toggle-groups'\) \{\s*if \(hasOpenModal\(\) \|\| document\.body\.classList\.contains\('sidebar-menu-open'\)\) return;\s*if \(!toggleAllGroups\(\)\) return;\s*event\.preventDefault\(\);/s);
 });
 
 test('expand/collapse-all header icon is scaled to match the other header glyphs', () => {

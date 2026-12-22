@@ -3228,6 +3228,21 @@
     button.setAttribute('title', label);
   }
 
+  function toggleAllGroups() {
+    var button = document.querySelector('[data-groups-toggle-all]');
+    if (!button || button.hidden || !button.getClientRects().length) return false;
+    if (activeChatTab !== 'private' && activeChatTab !== 'public') return false;
+    var groups = panelGroups();
+    if (!groups.length) return false;
+    var collapse = !groups.every(function (group) { return group.classList.contains('is-collapsed'); });
+    var collapsedSet = readCollapsedGroups();
+    groups.forEach(function (group) {
+      setGroupCollapsed(group.getAttribute('data-group-id') || '', collapse, collapsedSet);
+    });
+    syncGroupsToggleAll();
+    return true;
+  }
+
   function setupChatGroups() {
     var groups = Array.prototype.slice.call(document.querySelectorAll('.chat-group'));
     if (!groups.length) return;
@@ -3282,13 +3297,7 @@
     if (toggleAll && !toggleAll._relayToggleAllBound) {
       toggleAll._relayToggleAllBound = true;
       toggleAll.addEventListener('click', function () {
-        var groups = panelGroups();
-        var collapse = !groups.every(function (group) { return group.classList.contains('is-collapsed'); });
-        var collapsedSet = readCollapsedGroups();
-        groups.forEach(function (group) {
-          setGroupCollapsed(group.getAttribute('data-group-id') || '', collapse, collapsedSet);
-        });
-        syncGroupsToggleAll();
+        toggleAllGroups();
       });
     }
     syncGroupsToggleAll();
@@ -7022,6 +7031,12 @@
         if (item.id === 'toggle-sidebar') {
           event.preventDefault();
           toggleSidebar();
+          return;
+        }
+        if (item.id === 'toggle-groups') {
+          if (hasOpenModal() || document.body.classList.contains('sidebar-menu-open')) return;
+          if (!toggleAllGroups()) return;
+          event.preventDefault();
           return;
         }
         if (item.id === 'new-chat') {

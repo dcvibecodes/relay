@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.1.6 — 22 December 2026
+
+- **E expands or collapses all chat-list groups.** Wired the header double-chevron action to the `E` key: it toggles every Unread, Pinned and group section in the active Private/Public panel (mixed or expanded → collapse all; all collapsed → expand all), persists to the same on-device collapsed-groups storage, and updates the button icon/label. It is ignored while typing in a field and does nothing behind an open modal or sidebar menu. The header click and shortcut now share `toggleAllGroups()`.
+- **Shortcut sheet lists it.** Added **E — Expand or collapse all groups** under Navigation in `public/shortcuts.js`, so the centered Keyboard shortcuts modal and `?` sheet show it automatically. How to Use It now mentions the E key beside the double-chevron button.
+
 ## 3.1.5 — 22 December 2026
 
 - **Keys page now walks through three clear steps.** Step 1 shows a ready-made, copyable message to send your agent before generating its key: it explains what Relay is, how chats/turns/keys work, points the agent at `/agents.md`, and asks where to enter the key in its vault/connector. Step 2 is the Create key form. After creation, Step 3 shows the key with **Copy key**, **Copy agent line** and instructions to store it under `Relay - <name>` and send the agent line. Removed the old note that wrongly claimed the key was already inside the agent line.
