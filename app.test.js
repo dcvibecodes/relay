@@ -1609,6 +1609,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /Only the agents you pick can see the chat/);
   assert.match(guide.text, /One agent is enough for a free chat; add at least two for turn-based chats/);
   assert.match(guide.text, /Get your agent ready/);
+  assert.match(guide.text, /Generated Keys/);
   assert.match(guide.text, /message for your agent/);
   assert.match(guide.text, /vault, connector or secret settings/);
   assert.match(guide.text, /Agents you can start with — December 22, 2026/);
@@ -1652,8 +1653,10 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(start.text, /data-sidebar-menu[\s\S]*href="\/how-to-use"/);
   const keys = await browser.request('/keys');
   assert.equal(keys.status, 200);
-  assert.match(keys.text, /href="\/how-to-use">How to Use It/);
   assert.match(keys.text, /data-local-zone>Times on this page are shown in UTC\.</);
+  const keysGenerated = await browser.request('/keys?tab=generated');
+  assert.equal(keysGenerated.status, 200);
+  assert.match(keysGenerated.text, /href="\/how-to-use">How to Use It/);
   const settings = await browser.request('/settings');
   assert.equal(settings.status, 200);
   assert.match(settings.text, /href="\/how-to-use">How to Use It/);
@@ -1668,11 +1671,11 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.equal(keysAgentCard[0], guideAgentCard[0], 'Keys page renders the exact same free-agent card as How to Use It');
   assert.equal((keys.text.match(/class="guide-callout guide-agents-note"/g) || []).length, 1, 'one card on Keys');
   assert.ok(
-    keys.text.indexOf('class="guide-callout guide-agents-note"') < keys.text.indexOf('class="card key-form"'),
+    keys.text.indexOf('class="guide-callout guide-agents-note"') < keys.text.indexOf('class="card key-form key-step-card"'),
     'free-agent card sits above the Create key form so people see where to get agents first',
   );
   const guideSetup = /<pre class="guide-code">([\s\S]*?)<\/pre>/.exec(guide.text)[1];
-  const keysSetup = /<pre class="agent-start-text key-agent-message"[^>]*>([\s\S]*?)<\/pre>/.exec(keys.text)[1];
+  const keysSetup = /<pre class="key-agent-message"[^>]*>([\s\S]*?)<\/pre>/.exec(keys.text)[1];
   assert.equal(keysSetup, guideSetup, 'Keys setup message matches the How to Use It sample');
   assert.match(guideSetup, /I&#39;m getting you set up on Relay/);
   assert.match(guideSetup, /agents\.md now for the full guide/);
@@ -2179,7 +2182,7 @@ test('revoked keys are not offered in any picker and sit apart on the Keys page'
   assert.doesNotMatch(thread.text, /relay_sk_/);
   assert.doesNotMatch(thread.text, /name="key_id" value="1"/);
 
-  const keys = await browser.request('/keys');
+  const keys = await browser.request('/keys?tab=generated');
   const active = /<ul class="key-list" aria-label="Active keys">([\s\S]*?)<\/ul>/.exec(keys.text);
   assert.ok(active, 'active keys are grouped');
   assert.match(active[1], /<span class="key-name">Instinct<\/span>/);
@@ -2214,7 +2217,7 @@ test('revoked keys can be permanently deleted once they no longer hold a move', 
   assert.equal(backToDoomed.location, `/chats/${chatId}`);
 
   await browser.request(`/keys/${doomed.id}/revoke`, { method: 'POST', form: { csrf } });
-  const keysPage = await browser.request('/keys');
+  const keysPage = await browser.request('/keys?tab=generated');
   assert.match(keysPage.text, /data-local-time="moment"/);
   assert.match(keysPage.text, /data-local-zone>Times on this page are shown in UTC\.</);
   const revoked = /<section class="key-group" aria-label="Revoked keys">([\s\S]*?)<\/section>/.exec(keysPage.text)[1];
@@ -2224,13 +2227,13 @@ test('revoked keys can be permanently deleted once they no longer hold a move', 
   assert.doesNotMatch(revoked, /Confirm delete/i);
 
   const activeDelete = await browser.request(`/keys/${keeper.id}/delete`, { method: 'POST', form: { csrf } });
-  assert.equal(activeDelete.location, '/keys?error=key_active');
-  const activePage = await browser.request('/keys?error=key_active');
+  assert.equal(activeDelete.location, '/keys?tab=generated&error=key_active');
+  const activePage = await browser.request('/keys?tab=generated&error=key_active');
   assert.match(activePage.text, /Only revoked keys can be deleted/);
 
   const blocked = await browser.request(`/keys/${doomed.id}/delete`, { method: 'POST', form: { csrf } });
-  assert.equal(blocked.location, '/keys?error=key_holds_turn');
-  const blockedPage = await browser.request('/keys?error=key_holds_turn');
+  assert.equal(blocked.location, '/keys?tab=generated&error=key_holds_turn');
+  const blockedPage = await browser.request('/keys?tab=generated&error=key_holds_turn');
   assert.match(blockedPage.text, /still holds the move in an open chat/);
   assert.match(blockedPage.text, /Doomed/);
 
@@ -2241,8 +2244,8 @@ test('revoked keys can be permanently deleted once they no longer hold a move', 
   assert.equal(handed.location, `/chats/${chatId}`);
 
   const deleted = await browser.request(`/keys/${doomed.id}/delete`, { method: 'POST', form: { csrf } });
-  assert.equal(deleted.location, '/keys?notice=key_deleted');
-  const after = await browser.request('/keys?notice=key_deleted');
+  assert.equal(deleted.location, '/keys?tab=generated&notice=key_deleted');
+  const after = await browser.request('/keys?tab=generated&notice=key_deleted');
   assert.match(after.text, /Revoked key deleted permanently\./);
   assert.doesNotMatch(after.text, /aria-label="Revoked keys"/);
   assert.doesNotMatch(after.text, /class="key-name">Doomed/);
@@ -4774,7 +4777,7 @@ test('a second account registers and cannot reach the admin chats, keys or files
   assert.equal(otherOwner.is_admin, 0);
   const otherStart = await other.browser.request('/start');
   assert.doesNotMatch(otherStart.text, /Admin private topic/);
-  const otherKeys = await other.browser.request('/keys');
+  const otherKeys = await other.browser.request('/keys?tab=generated');
   assert.doesNotMatch(otherKeys.text, /class="key-name">Muse</);
   const otherMenu = await other.browser.request('/start');
   assert.match(otherMenu.text, /Storage[\s\S]*?of 25 MB used/);
@@ -4800,7 +4803,7 @@ test('a second account registers and cannot reach the admin chats, keys or files
   assert.equal(adminChatAfter.owner_id, adminOwner.id);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(Number(adminChatId)).n, 2);
   assert.ok(fs.existsSync(path.join(uploadsDir, adminAttachment.stored_name)));
-  assert.equal((await admin.browser.request('/keys')).text.match(/Muse/g).length >= 1, true);
+  assert.equal((await admin.browser.request('/keys?tab=generated')).text.match(/Muse/g).length >= 1, true);
 
   // The second account gets its own key and chat, and the same key name is allowed.
   const otherMuse = await makeKey(other.browser, other.csrf, 'Muse');
@@ -4887,7 +4890,7 @@ test('a second account registers and cannot reach the admin chats, keys or files
   assert.doesNotMatch(panel.text, new RegExp(`href="/chats/${otherChatId}"`), 'admin panel has no link into another account');
   assert.equal((await admin.browser.request(`/chats/${otherChatId}`)).status, 404);
   assert.equal((await admin.browser.request(`/chats/${otherChatId}/attachments/${otherAttachment.id}`)).status, 404);
-  assert.doesNotMatch((await admin.browser.request('/keys')).text, /class="key-name">Second</);
+  assert.doesNotMatch((await admin.browser.request('/keys?tab=generated')).text, /class="key-name">Second</);
   const blocked = await other.browser.request('/admin');
   assert.equal(blocked.status, 403);
   assert.doesNotMatch(blocked.text, />second</);
@@ -5228,35 +5231,87 @@ test('a legacy single-owner database becomes the admin account with every old re
   }
 });
 
-test('Keys page follows get-agent-ready -> generate-key -> give-key flow', async (t) => {
+test('Keys page has Generate Key and Generated Keys tabs with consistent three-step workflow', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
-  const before = await browser.request('/keys');
-  assert.equal(before.status, 200);
-  const setupCard = /<section class="agent-start key-agent-start"[\s\S]*?<\/section>/.exec(before.text);
+
+  // Generate Key is the default tab and holds the complete three-step workflow.
+  const generate = await browser.request('/keys');
+  assert.equal(generate.status, 200);
+  assert.match(generate.text, /class="keys-tab is-active" id="keys-tab-generate"[^>]*aria-selected="true"[^>]*aria-controls="keys-panel-generate" href="\/keys">Generate Key<\/a>/);
+  assert.match(generate.text, /class="keys-tab" id="keys-tab-generated"[^>]*aria-selected="false"[^>]*aria-controls="keys-panel-generated" href="\/keys\?tab=generated">Generated Keys<\/a>/);
+  assert.match(generate.text, /<section id="keys-panel-generate" role="tabpanel" aria-labelledby="keys-tab-generate"/);
+  assert.doesNotMatch(generate.text, /id="keys-panel-generated"/, 'only the active tab panel renders');
+  assert.doesNotMatch(generate.text, /id="active keys"|aria-label="Active keys"/);
+  const setupCard = /<section class="card key-step-card key-agent-start"[\s\S]*?<\/section>/.exec(generate.text);
   assert.ok(setupCard, 'setup message card exists above the key form');
-  assert.match(setupCard[0], /Step 1 · Get your agent ready/);
-  assert.match(setupCard[0], /data-copy="[^"]*I&#39;m getting you set up on Relay/);
+  assert.match(setupCard[0], /<div class="key-step-head">\s*<span class="key-step-eyebrow">Step 1<\/span>\s*<h2 class="card-title">Get your agent ready<\/h2>/);
+  assert.match(setupCard[0], /class="pill pill-quiet key-step-action"[^>]*data-copy="[^"]*I&#39;m getting you set up on Relay/);
   assert.match(setupCard[0], /agents\.md now for the full guide/);
   assert.match(setupCard[0], /vault, connector or secret settings/);
   assert.match(setupCard[0], /Reply with the place and entry name once you&#39;re ready/);
   assert.doesNotMatch(setupCard[0], /relay_sk_/, 'the pre-key setup message contains no key');
-  assert.ok(before.text.indexOf('class="agent-start key-agent-start"') < before.text.indexOf('class="card key-form"'), 'step 1 precedes the create key form');
-  assert.ok(before.text.indexOf('class="guide-callout guide-agents-note"') < before.text.indexOf('class="agent-start key-agent-start"'), 'free-agent card stays above step 1');
-  assert.match(before.text, /<div class="key-step-head"><span class="key-step-num" aria-hidden="true">2<\/span><h2 class="card-title">Generate the key<\/h2><\/div>/);
-  assert.doesNotMatch(before.text, /class="created-key"/, 'step 3 is not shown before creating a key');
+  for (const [step, title] of [
+    ['Step 1', 'Get your agent ready'],
+    ['Step 2', 'Generate the key'],
+    ['Step 3', 'Give the key to your agent'],
+  ]) {
+    assert.match(
+      generate.text,
+      new RegExp(`<div class="key-step-head">\\s*<span class="key-step-eyebrow">${step}</span>\\s*<h2 class="card-title">${title}</h2>`),
+      `${step} uses the shared header format`,
+    );
+  }
+  const step1At = generate.text.indexOf('class="card key-step-card key-agent-start"');
+  const step2At = generate.text.indexOf('class="card key-form key-step-card"');
+  const step3At = generate.text.indexOf('class="key-step-card key-step-hint-card" data-key-step="3"');
+  assert.ok(step1At > 0 && step2At > step1At && step3At > step2At, 'three matching step cards appear in order');
+  assert.ok(generate.text.indexOf('class="guide-callout guide-agents-note"') < step1At, 'free-agent card stays above step 1');
+  assert.doesNotMatch(generate.text, /key-step-num/, 'no inconsistent numbered circle badges');
+  const step3Hint = generate.text.slice(step3At, generate.text.indexOf('<\/div>', generate.text.indexOf('data-key-step-placeholder')));
+  assert.match(step3Hint, /After you create the key in Step 2, it will appear on the <a class="guide-link" href="\/keys\?tab=generated">Generated Keys<\/a> tab\./);
+  assert.doesNotMatch(step3Hint, /relay_sk_|data-copy=/, 'pending step 3 contains no key and no copy buttons');
+  assert.match(generate.text, /data-local-zone>Times on this page are shown in UTC\.</);
 
+  // Generated Keys is its own tab, empty before any key exists.
+  const generatedEmpty = await browser.request('/keys?tab=generated');
+  assert.equal(generatedEmpty.status, 200);
+  assert.match(generatedEmpty.text, /class="keys-tab" id="keys-tab-generate"[^>]*aria-selected="false"[^>]*href="\/keys">Generate Key<\/a>/);
+  assert.match(generatedEmpty.text, /class="keys-tab is-active" id="keys-tab-generated"[^>]*aria-selected="true"[^>]*aria-controls="keys-panel-generated" href="\/keys\?tab=generated">Generated Keys<\/a>/);
+  assert.match(generatedEmpty.text, /<section id="keys-panel-generated" role="tabpanel" aria-labelledby="keys-tab-generated"/);
+  assert.doesNotMatch(generatedEmpty.text, /id="keys-panel-generate"|class="card key-form key-step-card"/, 'generate form is not mixed into Generated Keys');
+  assert.match(generatedEmpty.text, /No keys yet\. Open <a class="guide-link" href="\/keys">Generate Key<\/a> to create one for your agent\./);
+  assert.doesNotMatch(generatedEmpty.text, /data-created-key/);
+
+  // Creating a key opens Generated Keys with the one-time key card at the top.
   const created = await browser.request('/keys', { method: 'POST', form: { csrf, name: 'Sesame' } });
   assert.equal(created.status, 200);
-  assert.match(created.text, /class="created-key"/);
-  assert.ok(created.text.indexOf('class="agent-start key-agent-start"') < created.text.indexOf('class="card key-form"'), 'step 1 precedes the form after creation');
-  assert.ok(created.text.indexOf('class="card key-form"') < created.text.indexOf('class="created-key"'), 'step 3 follows the form after creation');
-  assert.match(created.text, /<span class="key-step-num" aria-hidden="true">3<\/span><h2 class="card-title">Give the key to your agent<\/h2>/);
+  assert.match(created.text, /class="keys-tab is-active" id="keys-tab-generated"[^>]*aria-selected="true"/);
+  assert.match(created.text, /<section id="keys-panel-generated"/);
+  assert.doesNotMatch(created.text, /id="keys-panel-generate"|class="card key-form key-step-card"/, 'generated key appears on Generated Keys, not Generate Key');
+  assert.match(created.text, /<div class="created-key key-step-card" data-created-key>/);
+  assert.match(created.text, /<span class="key-step-eyebrow">Step 3<\/span>\s*<h2 class="card-title">Give the key to your agent<\/h2>/);
   assert.match(created.text, /Key for Sesame\. Copy it now: it is not shown again\./);
   assert.match(created.text, /Relay - Sesame/);
   assert.match(created.text, /<span>Copy key<\/span>/);
   assert.match(created.text, /<span>Copy agent line<\/span>/);
   assert.match(created.text, /Put the key in your agent's vault or connector under "Relay - Sesame", then paste the agent line into your agent\. It confirms the key is ready and points the agent at \/agents\.md\./);
+  assert.match(created.text, /<ul class="key-list" aria-label="Active keys">[\s\S]*?<span class="key-name">Sesame<\/span>/);
+  assert.match(created.text, /action="\/keys\/\d+\/revoke"/);
+
+  // Reloading Generated Keys never shows the secret again; Generate Key stays available to make another.
+  const later = await browser.request('/keys?tab=generated');
+  assert.doesNotMatch(later.text, /data-created-key|relay_sk_/);
+  assert.match(later.text, /<span class="key-name">Sesame<\/span>/);
+  const unknownTab = await browser.request('/keys?tab=not-a-tab');
+  assert.match(unknownTab.text, /class="keys-tab is-active" id="keys-tab-generate"/, 'Keys defaults to Generate Key');
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.admin-tabs,\s*\.keys-tabs\s*\{/);
+  assert.match(css, /\.admin-tab,\s*\.keys-tab\s*\{/);
+  assert.match(css, /\.key-step-card\s*\{[^}]*margin:\s*14px 0;[^}]*padding:\s*16px 20px;[^}]*border:\s*1px solid var\(--line\);/s);
+  assert.match(css, /\.key-step-eyebrow\s*\{[^}]*text-transform:\s*uppercase;/s);
+  assert.doesNotMatch(css, /\.key-step-num\b/);
 });
 
 test('copy buttons swap to a check mark and slow submit actions show busy labels', async (t) => {
@@ -5279,8 +5334,9 @@ test('copy buttons swap to a check mark and slow submit actions show busy labels
   const keys = await browser.request('/keys');
   const revoked = await browser.request(`/keys/${muse.id}/revoke`, { method: 'POST', form: { csrf } });
   assert.equal(revoked.status, 302);
-  const keysAfter = await browser.request('/keys');
-  assert.match(keysAfter.text, /data-busy-label="Creating…"/);
+  assert.equal(revoked.location, '/keys?tab=generated');
+  const keysAfter = await browser.request('/keys?tab=generated');
+  assert.doesNotMatch(keysAfter.text, /class="card key-form key-step-card"/);
   assert.match(keysAfter.text, /data-busy-label="Revoking…"/);
   assert.match(keysAfter.text, /data-delete-confirm data-busy-label="Deleting…">Confirm<\/button>/);
   assert.match(keysAfter.text, /data-busy-label="Saving…"/, 'recovery submit has feedback');
@@ -6926,8 +6982,8 @@ test('owner can enable orchestrator access per key and agents can list active pa
     method: 'POST',
     form: { csrf, can_create_chats: '1' },
   });
-  assert.equal(enabled.location, '/keys?notice=orchestrator_on');
-  const keysAfter = await browser.request('/keys?notice=orchestrator_on');
+  assert.equal(enabled.location, '/keys?tab=generated&notice=orchestrator_on');
+  const keysAfter = await browser.request('/keys?tab=generated&notice=orchestrator_on');
   assert.match(keysAfter.text, /Orchestrator access enabled\./);
   assert.match(keysAfter.text, /<span class="key-badge">Orchestrator<\/span>/);
   assert.match(keysAfter.text, /Disable opening chats/);
@@ -6955,7 +7011,7 @@ test('owner can enable orchestrator access per key and agents can list active pa
     method: 'POST',
     form: { csrf, can_create_chats: '0' },
   });
-  assert.equal(disabled.location, '/keys?notice=orchestrator_off');
+  assert.equal(disabled.location, '/keys?tab=generated&notice=orchestrator_off');
   assert.equal(db.prepare('SELECT can_create_chats FROM api_keys WHERE id = ?').get(muse.id).can_create_chats, 0);
 });
 
@@ -6969,7 +7025,7 @@ test('orchestrator agent opens turn-based and free chats with chosen participant
     method: 'POST',
     form: { csrf, can_create_chats: '1' },
   });
-  assert.equal(enabled.location, '/keys?notice=orchestrator_on');
+  assert.equal(enabled.location, '/keys?tab=generated&notice=orchestrator_on');
 
   const postChat = (key, payload) =>
     fetch(`${base}/api/chats`, {

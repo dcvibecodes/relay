@@ -1068,31 +1068,61 @@ svg {
   padding: 18px 20px;
 }
 
+.key-step-card {
+  margin: 14px 0;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
 .key-step-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   flex: 1 1 100%;
-  margin-bottom: 2px;
+  margin-bottom: 10px;
 }
 
-.key-step-num {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.key-step-eyebrow {
   flex: none;
-  width: 20px;
-  height: 20px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--elev);
-  color: var(--text-2);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
 }
 
-.key-agent-start {
-  margin: 16px 0 14px;
+.key-step-head .card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.key-step-action {
+  margin-left: auto;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.key-step-action svg {
+  width: 13px;
+  height: 13px;
+}
+
+.key-step-hint {
+  margin: 0 0 8px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.key-step-placeholder {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .key-agent-message {
@@ -3337,7 +3367,8 @@ svg {
     padding: 12px 13px 14px;
   }
 
-  .agent-start-copy {
+  .agent-start-copy,
+  .key-step-action {
     height: 32px;
   }
 
@@ -5354,7 +5385,8 @@ html[data-platform="mac"] .shortcut-key-other {
 
 /* ---------- admin panel ---------- */
 
-.admin-tabs {
+.admin-tabs,
+.keys-tabs {
   display: inline-flex;
   gap: 2px;
   margin-bottom: 14px;
@@ -5364,7 +5396,8 @@ html[data-platform="mac"] .shortcut-key-other {
   background: var(--bg);
 }
 
-.admin-tab {
+.admin-tab,
+.keys-tab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -5378,18 +5411,21 @@ html[data-platform="mac"] .shortcut-key-other {
   transition: color 0.15s ease;
 }
 
-.admin-tab:hover {
+.admin-tab:hover,
+.keys-tab:hover {
   color: var(--text-2);
 }
 
-.admin-tab.is-active {
+.admin-tab.is-active,
+.keys-tab.is-active {
   background: var(--elev);
   color: var(--text);
   font-weight: 600;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
-.admin-tab:focus-visible {
+.admin-tab:focus-visible,
+.keys-tab:focus-visible {
   outline: 2px solid var(--text-3);
   outline-offset: 2px;
 }

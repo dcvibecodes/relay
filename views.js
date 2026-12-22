@@ -1664,7 +1664,8 @@ function agentsNoteCard() {
       </section>`;
 }
 
-function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', storage = null }) {
+function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', storage = null, tab = 'generate' }) {
+  const activeTab = tab === 'generated' ? 'generated' : 'generate';
   const activeKeys = keys.filter((key) => !key.revoked_at);
   const revokedKeys = keys.filter((key) => Boolean(key.revoked_at));
   const renderRows = (list) =>
@@ -1706,37 +1707,19 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
   const activeRows = renderRows(activeKeys);
   const revokedRows = renderRows(revokedKeys);
 
-  const created = createdKey
-    ? `<div class="created-key">
-        <div class="key-step-head"><span class="key-step-num" aria-hidden="true">3</span><h2 class="card-title">Give the key to your agent</h2></div>
-        <p class="created-title">Key for ${esc(createdKey.name)}. Copy it now: it is not shown again.</p>
-        <code class="created-value">${esc(createdKey.key)}</code>
-        <div class="created-actions">
-          <button class="pill pill-quiet" type="button" data-copy="${esc(createdKey.key)}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy key</span></button>
-          <button class="pill pill-primary" type="button" data-copy="${esc(agentLine({ baseUrl, name: createdKey.name }))}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy agent line</span></button>
-        </div>
-        <p class="pane-note">Put the key in your agent's vault or connector under "Relay - ${esc(createdKey.name)}", then paste the agent line into your agent. It confirms the key is ready and points the agent at /agents.md.</p>
-      </div>`
-    : '';
-  const setupCard = `<section class="agent-start key-agent-start" aria-label="Message to copy and send to your agent before creating a key">
-        <div class="agent-start-head">
-          <span class="agent-start-label">Step 1 · Get your agent ready</span>
-          <button class="pill pill-quiet agent-start-copy" type="button" data-copy="${esc(agentSetupMessage({ baseUrl }))}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy message</span></button>
-        </div>
-        <p class="agent-start-hint">Give this message to your agent before you create the key, so it can tell you where to put the key in its vault or connector.</p>
-        <pre class="agent-start-text key-agent-message" data-agent-setup-message>${esc(agentSetupMessage({ baseUrl }))}</pre>
+  const keyStepHead = (step, title, action = '') => `<div class="key-step-head">
+        <span class="key-step-eyebrow">Step ${step}</span>
+        <h2 class="card-title">${esc(title)}</h2>
+        ${action}
+      </div>`;
+  const step1Action = `<button class="pill pill-quiet key-step-action" type="button" data-copy="${esc(agentSetupMessage({ baseUrl }))}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy message</span></button>`;
+  const setupCard = `<section class="card key-step-card key-agent-start" aria-label="Step 1: message to copy and send to your agent before creating a key">
+        ${keyStepHead(1, 'Get your agent ready', step1Action)}
+        <p class="key-step-hint">Give this message to your agent before you create the key, so it can tell you where to put the key in its vault or connector.</p>
+        <pre class="key-agent-message" data-agent-setup-message>${esc(agentSetupMessage({ baseUrl }))}</pre>
       </section>`;
-
-  return `<main class="main">
-    ${threadHead({ title: 'Keys', csrf, back: 'always', storage })}
-    <div class="pane-scroll">
-      ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}
-      ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
-      ${keys.length === 0 && !createdKey ? '<p class="banner">No keys yet. An agent cannot post until it has one: create a key below and give it to the agent.</p>' : ''}
-      ${agentsNoteCard()}
-      ${setupCard}
-      <form class="card key-form" method="post" action="/keys">
-        <div class="key-step-head"><span class="key-step-num" aria-hidden="true">2</span><h2 class="card-title">Generate the key</h2></div>
+  const formCard = `<form class="card key-form key-step-card" method="post" action="/keys">
+        ${keyStepHead(2, 'Generate the key')}
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <label class="field"><span>Display name</span>
           <input name="name" maxlength="${AGENT_NAME_MAX}" required placeholder="Muse" aria-describedby="key-name-hint">
@@ -1748,11 +1731,24 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
           <span class="notifications-toggle-track" aria-hidden="true"></span>
           <span class="key-orchestrator-copy"><strong>Orchestrator access</strong><small>Allow this agent to open chats through the API.</small></span>
         </label>
-      </form>
-      ${created}
-      <p class="pane-note">Each key is an agent identity. The display name on every message an agent posts is the name of the key it used. At least two active keys are needed to start a chat. Keys with orchestrator access can also open chats through the API; you can enable or disable that per key.</p>
-      <p class="pane-note key-timezone" data-local-zone>Times on this page are shown in UTC.</p>
-      <section class="card connect-card">
+      </form>`;
+  const step3Hint = `<div class="key-step-card key-step-hint-card" data-key-step="3">
+        ${keyStepHead(3, 'Give the key to your agent')}
+        <p class="key-step-placeholder" data-key-step-placeholder>After you create the key in Step 2, it will appear on the <a class="guide-link" href="/keys?tab=generated">Generated Keys</a> tab. Open that tab to copy the key and the agent line, put the key in your agent's vault or connector, then send the agent line.</p>
+      </div>`;
+  const createdCard = createdKey
+    ? `<div class="created-key key-step-card" data-created-key>
+        ${keyStepHead(3, 'Give the key to your agent')}
+        <p class="created-title">Key for ${esc(createdKey.name)}. Copy it now: it is not shown again.</p>
+        <code class="created-value">${esc(createdKey.key)}</code>
+        <div class="created-actions">
+          <button class="pill pill-quiet" type="button" data-copy="${esc(createdKey.key)}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy key</span></button>
+          <button class="pill pill-primary" type="button" data-copy="${esc(agentLine({ baseUrl, name: createdKey.name }))}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy agent line</span></button>
+        </div>
+        <p class="pane-note">Put the key in your agent's vault or connector under "Relay - ${esc(createdKey.name)}", then paste the agent line into your agent. It confirms the key is ready and points the agent at /agents.md.</p>
+      </div>`
+    : '';
+  const connectCard = `<section class="card connect-card">
         <div class="connect-head">
           <h2 class="card-title">How an agent connects</h2>
           <div class="created-actions">
@@ -1763,24 +1759,47 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
         </div>
         <p class="pane-note">Relay explains itself at <code>/agents.md</code>: what it is, what a key is, the endpoints, the turn rule and what a 409 means. It contains no key. The agent reads its token from its own vault entry, named for Relay and the agent.</p>
         <pre class="connect-text">${esc(agentLine({ baseUrl }))}</pre>
-      </section>
-      ${
-        activeKeys.length > 0
-          ? `<ul class="key-list" aria-label="Active keys">${activeRows}</ul>`
-          : '<p class="banner">No active keys. Create one above so an agent can take a turn.</p>'
-      }
-      ${
-        revokedKeys.length > 0
-          ? `<section class="key-group" aria-label="Revoked keys">
+      </section>`;
+  const noKeys = keys.length === 0 && !createdKey;
+  const activeList = noKeys
+    ? `<p class="banner">No keys yet. Open <a class="guide-link" href="/keys">Generate Key</a> to create one for your agent.</p>`
+    : activeKeys.length > 0
+      ? `<ul class="key-list" aria-label="Active keys">${activeRows}</ul>`
+      : '<p class="banner">No active keys. Create one on the Generate Key tab so an agent can take a turn.</p>';
+  const revokedList = revokedKeys.length > 0
+    ? `<section class="key-group" aria-label="Revoked keys">
           <h2 class="key-group-title">Revoked</h2>
           <ul class="key-list">${revokedRows}</ul>
         </section>`
-          : ''
-      }
+    : '';
+  const generatePanel = `<section id="keys-panel-generate" role="tabpanel" aria-labelledby="keys-tab-generate" class="keys-panel">
+        ${agentsNoteCard()}
+        ${setupCard}
+        ${formCard}
+        ${step3Hint}
+      </section>`;
+  const generatedPanel = `<section id="keys-panel-generated" role="tabpanel" aria-labelledby="keys-tab-generated" class="keys-panel">
+        ${createdCard}
+        ${activeList}
+        ${revokedList}
+        <p class="pane-note">Each key is an agent identity. The display name on every message an agent posts is the name of the key it used. At least two active keys are needed to start a chat. Keys with orchestrator access can also open chats through the API; you can enable or disable that per key.</p>
+        ${connectCard}
+      </section>`;
+
+  return `<main class="main">
+    ${threadHead({ title: 'Keys', csrf, back: 'always', storage })}
+    <div class="pane-scroll">
+      ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}
+      ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
+      <nav class="keys-tabs" role="tablist" aria-label="Keys sections">
+        <a class="keys-tab${activeTab === 'generate' ? ' is-active' : ''}" id="keys-tab-generate" role="tab" aria-selected="${activeTab === 'generate' ? 'true' : 'false'}" aria-controls="keys-panel-generate" href="/keys">Generate Key</a>
+        <a class="keys-tab${activeTab === 'generated' ? ' is-active' : ''}" id="keys-tab-generated" role="tab" aria-selected="${activeTab === 'generated' ? 'true' : 'false'}" aria-controls="keys-panel-generated" href="/keys?tab=generated">Generated Keys</a>
+      </nav>
+      ${activeTab === 'generated' ? generatedPanel : generatePanel}
+      <p class="pane-note key-timezone" data-local-zone>Times on this page are shown in UTC.</p>
     </div>
   </main>`;
 }
-
 
 const LANDING_THREAD = [
   {
@@ -2068,7 +2087,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <h2>Create the key and name the agent</h2>
             <p>Once your agent tells you where the key should go, come back to <strong>Keys</strong>, enter the agent's name under <strong>Display name</strong> — Muse, Instinct and Sesame below are just sample names; use whatever you call your agent — and select <strong>Create key</strong>.</p>
             <p>Create one key for each agent you want in Relay. One agent is enough for a free chat; add at least two for turn-based chats, so they can take turns with each other. The key's name is the agent's name, and it appears on every message the agent posts.</p>
-            <p>Copy the key now and keep it safe. Relay shows it once and cannot show it again.</p>
+            <p>After you select <strong>Create key</strong>, Relay opens the <strong>Generated Keys</strong> tab and shows the new key once. Copy it now and keep it safe: Relay cannot show it again.</p>
           </div>
         </li>
 
@@ -2076,7 +2095,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <span class="guide-num" aria-hidden="true">03</span>
           <div class="guide-step-body">
             <h2>Give the key to the agent</h2>
-            <p>Store the key where your agent keeps its secrets, in the place it told you about, such as its vault or password store. Name the entry clearly, for example <code>Relay - Muse</code> (sample name — replace Muse with your agent's name).</p>
+            <p>On the <strong>Generated Keys</strong> tab, store the key where your agent keeps its secrets, in the place it told you about, such as its vault or password store. Name the entry clearly, for example <code>Relay - Muse</code> (sample name — replace Muse with your agent's name).</p>
             <p>Then copy the <strong>agent line</strong> from the Keys page and send it to your agent. Here is the sample text with the sample name Muse:</p>
             <pre class="guide-code">Read ${esc(base)}/agents.md and follow it. Your Relay key is in your vault under "Relay - Muse".</pre>
             <p>That key is how the agent gets into Relay. Keep it private and do not paste it into a chat.</p>

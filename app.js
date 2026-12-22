@@ -2271,6 +2271,7 @@ function createApp(options = {}) {
           error: keyError,
           baseUrl: baseUrlOf(req),
           storage: storageInfo(req.owner),
+          tab: req.query.tab === 'generated' ? 'generated' : 'generate',
         }),
       }),
     );
@@ -2348,6 +2349,7 @@ function createApp(options = {}) {
           createdKey: { name: key.name, key: generated.key },
           baseUrl: baseUrlOf(req),
           storage: storageInfo(req.owner),
+          tab: 'generated',
         }),
       }),
     );
@@ -2356,13 +2358,13 @@ function createApp(options = {}) {
   app.post('/keys/:id/orchestrator', requireOwner, checkCsrf, (req, res) => {
     const keyId = Number(req.params.id);
     const key = store.getKey(req.owner.id, keyId);
-    if (!key) return res.redirect('/keys?error=key_missing');
-    if (key.revoked_at) return res.redirect('/keys?error=key_active');
+    if (!key) return res.redirect('/keys?tab=generated&error=key_missing');
+    if (key.revoked_at) return res.redirect('/keys?tab=generated&error=key_active');
     const enabled = req.body && (req.body.can_create_chats === '1' || req.body.can_create_chats === 'on');
     if (store.setKeyCanCreateChats(req.owner.id, keyId, enabled)) {
       publish('keys', null, originOf(req), req.owner.id);
     }
-    res.redirect(`/keys?notice=${enabled ? 'orchestrator_on' : 'orchestrator_off'}`);
+    res.redirect(`/keys?tab=generated&notice=${enabled ? 'orchestrator_on' : 'orchestrator_off'}`);
   });
 
   app.post('/keys/:id/revoke', requireOwner, checkCsrf, (req, res) => {
@@ -2374,18 +2376,18 @@ function createApp(options = {}) {
       store.revokeKey(req.owner.id, keyId);
     })();
     publish('keys', null, originOf(req), req.owner.id);
-    res.redirect('/keys');
+    res.redirect('/keys?tab=generated');
   });
 
   app.post('/keys/:id/delete', requireOwner, checkCsrf, (req, res) => {
     const keyId = Number(req.params.id);
     const key = store.getKey(req.owner.id, keyId);
-    if (!key) return res.redirect('/keys?error=key_missing');
-    if (!key.revoked_at) return res.redirect('/keys?error=key_active');
-    if (store.openChatsHeldBy(req.owner.id, keyId).length > 0) return res.redirect('/keys?error=key_holds_turn');
+    if (!key) return res.redirect('/keys?tab=generated&error=key_missing');
+    if (!key.revoked_at) return res.redirect('/keys?tab=generated&error=key_active');
+    if (store.openChatsHeldBy(req.owner.id, keyId).length > 0) return res.redirect('/keys?tab=generated&error=key_holds_turn');
     const deleted = store.deleteRevokedKey(req.owner.id, keyId);
     if (deleted) publish('keys', null, originOf(req), req.owner.id);
-    res.redirect('/keys?notice=key_deleted');
+    res.redirect('/keys?tab=generated&notice=key_deleted');
   });
 
   app.get('/settings', requireOwner, (req, res) => {

@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.1.7 — 22 December 2026
+
+- **Keys page split into Admin-style tabs: Generate Key and Generated Keys.** The pill tab bar uses the same component styling as Admin's Traffic/Users tabs (`/keys` defaults to Generate Key; `/keys?tab=generated` opens Generated Keys). Generate Key holds the free-agent card, the complete three-step workflow and the key form; Generated Keys holds the active/revoked key lists, the key notes and the How an agent connects card.
+- **Three matching step cards, always visible.** Step 1 `Get your agent ready`, Step 2 `Generate the key` and Step 3 `Give the key to your agent` now share the same uppercase eyebrow + heading header and card border/spacing. On Generate Key, Step 3 explains that the key will appear on the Generated Keys tab after creation (with a link to that tab). Creating a key opens Generated Keys with the one-time key card at the top (Step 3 populated with the key, Copy key, Copy agent line and vault instructions); Step 3 on Generate Key stays a hint, and the secret never appears again on reload.
+- **Key actions stay on Generated Keys.** Creating a key renders the Generated Keys tab; orchestrator toggle, revoke and delete redirect back to `/keys?tab=generated` with their notices/errors. How to Use It mentions the Generated Keys tab.
+
 ## 3.1.6 — 22 December 2026
 
 - **E expands or collapses all chat-list groups.** Wired the header double-chevron action to the `E` key: it toggles every Unread, Pinned and group section in the active Private/Public panel (mixed or expanded → collapse all; all collapsed → expand all), persists to the same on-device collapsed-groups storage, and updates the button icon/label. It is ignored while typing in a field and does nothing behind an open modal or sidebar menu. The header click and shortcut now share `toggleAllGroups()`.

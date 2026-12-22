@@ -31,12 +31,22 @@ unless explicitly asked.
   rendered card on How to Use It and Keys — keep that test passing.
 - **Keys setup flow has one source of truth.** `agentSetupMessage()` in `views.js` returns
   the copyable pre-key message shown in Step 1 on Keys and as the sample in How to Use It;
-  `agentLine()` is the post-key line. Keep the Keys order: Step 1 setup card
-  (`agent-start key-agent-start`) → Step 2 `card key-form` (Generate the key) → Step 3
-  `created-key` (Give the key to your agent, only after creation). The setup message
-  contains no key; the post-key note tells the user to store the key under
-  `Relay - <display name>` and then paste the agent line. Tests compare the Keys and guide
-  setup text and the step ordering.
+  `agentLine()` is the post-key line. The Keys pane uses two Admin-style tabs with shared
+  `.keys-tabs`/`.keys-tab` styling: **Generate Key** (`/keys`, default) and **Generated
+  Keys** (`/keys?tab=generated`). Generate Key shows the free-agent card plus three
+  matching always-visible `.key-step-card` cards with the same `.key-step-head` eyebrow
+  (`Step 1`/`Step 2`/`Step 3`) + heading format: Step 1 `card key-step-card
+  key-agent-start` (Get your agent ready), Step 2 `card key-form key-step-card`
+  (Generate the key), Step 3 `key-step-card key-step-hint-card` (Give the key to your
+  agent) with a placeholder linking to `/keys?tab=generated`. `POST /keys` success renders
+  `tab: 'generated'` with `createdKey` and a top `.created-key.key-step-card`
+  (`data-created-key`) containing Step 3, the one-time key, Copy key, Copy agent line and
+  vault instructions; reloading Generated Keys never shows the key again. Generated Keys
+  also holds active/revoked key lists, key notes and the connect card. Key actions
+  redirect to `/keys?tab=generated` with their notice/error. The setup message contains
+  no key; the post-key note tells the user to store the key under `Relay - <display name>`
+  and then paste the agent line. Tests compare the Keys and guide setup text, tab active
+  state, step ordering and one-time key display.
 - **Two-step destructive controls say “Delete” → “Confirm”** (never “Confirm delete?”).
   The confirm button uses `data-delete-confirm` and `data-busy-label="Deleting…"`. On
   click it shows “Deleting…”, disables, and dims until the request completes. Shared-chat
