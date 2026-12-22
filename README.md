@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.1.14** — The chat-opening loading circle on mobile is now a bare spinner with no pill background, border or shadow, matching the in-chat loader.
 - **3.1.13** — Fixed mobile Send closing the keyboard: sending a message, filing a paste reply or starting a new chat now keeps editable focus through the AJAX swap; normal navigation still dismisses focus.
 - **3.1.12** — Participant-rail arrows are now bare, smaller, correctly pointing left/right, closer to the edges and appear immediately on overflow; Generated Keys, Settings, Chat settings and Admin mobile actions now stack as consistent full-width 40px buttons.
 - **3.1.11** — Hardened the free-status overflow after review: scoped overflow toggling with `data-status-overflow`, added keyboard focus styling and a larger tap area for `+N more`, and added an eight-agent markup test.

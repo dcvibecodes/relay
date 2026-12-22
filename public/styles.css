@@ -7915,10 +7915,9 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   justify-content: center;
   width: 32px;
   height: 32px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
   pointer-events: none;
 }
 

@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.1.14 — 22 December 2026
+
+- **Bare mobile route spinner.** The loading circle shown while opening a chat no longer draws a bordered pill with a background and shadow; `.route-spinner` is now a bare spinner matching the in-chat catch-up loader, so when it appears over the hamburger position on the chat list it is just the circle icon. Added a CSS guard test.
+
 ## 3.1.13 — 22 December 2026
 
 - **Fixed mobile Send closing the keyboard.** This was a regression from 3.1.4: `swapPage()` unconditionally called `dismissEditableFocus()` before the AJAX page swap, so tapping **Send** blurred the focused composer and iOS dismissed the keyboard. `submitFormAjax()` now marks `swapOpts.keepEditableFocus = true` for composer, paste-reply and new-chat submits, and `swapPage()` only dismisses editable focus when that flag is absent. Normal navigation, back/swipe to the list and search remain unchanged and still blur fields so the keyboard cannot stick. Verified on a 390px touch viewport with a mocked 400px keyboard: before send composer focused + `keyboard-open` + `chat-composer-open`; after send textarea still focused, classes remain, value cleared, message posted; leaving the chat still blurs and clears keyboard state.

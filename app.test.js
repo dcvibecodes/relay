@@ -4522,7 +4522,7 @@ test('chat pane prefetch is lightweight, idle and non-blocking; catch-up spinner
   assert.match(css, /\.sync-spinner\s*\{[^}]*animation:\s*sync-spin 0\.8s linear infinite;/s);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.sync-spinner \{ animation: none; \}\s*\}/s);
   assert.match(css, /\.load-earlier\s*\{[^}]*min-height:\s*44px;[^}]*border-radius:\s*999px;/s);
-  assert.match(css, /\.route-spinner\s*\{[^}]*position:\s*fixed;/s);
+  assert.match(css, /\.route-spinner\s*\{[^}]*position:\s*fixed;[^}]*background:\s*transparent;[^}]*border:\s*0;[^}]*box-shadow:\s*none;/s, 'route spinner is a bare loader without a pill background');
 });
 
 test('Jump to latest is a bare down-arrow glyph with no circular pill or surface', () => {
