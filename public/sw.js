@@ -103,21 +103,32 @@ self.addEventListener('push', function (event) {
   event.waitUntil(
     (async function () {
       var suppress = false;
-      if (chatPath && self.clients && self.clients.matchAll) {
+      var windows = [];
+      if (self.clients && self.clients.matchAll) {
         try {
-          var windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-          suppress = windows.some(function (client) {
-            if (!client.focused) return false;
-            try {
-              return new URL(client.url).pathname === chatPath;
-            } catch (error) {
-              return false;
-            }
-          });
+          windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+          if (chatPath) {
+            suppress = windows.some(function (client) {
+              if (!client.focused) return false;
+              try {
+                return new URL(client.url).pathname === chatPath;
+              } catch (error) {
+                return false;
+              }
+            });
+          }
         } catch (error) {
           suppress = false;
+          windows = [];
         }
       }
+      windows.forEach(function (client) {
+        try {
+          client.postMessage({ type: 'relay-push', chatId: data.chatId ?? null, url: url });
+        } catch (error) {
+          /* ignore closed clients */
+        }
+      });
       if (suppress) return;
       await self.registration.showNotification(title, {
         body: body,
@@ -142,6 +153,11 @@ self.addEventListener('notificationclick', function (event) {
         try {
           if (new URL(client.url).origin !== self.location.origin) continue;
           await client.focus();
+          try {
+            client.postMessage({ type: 'relay-push', url: url });
+          } catch (error) {
+            /* ignore closed clients */
+          }
           if (typeof client.navigate === 'function') {
             try {
               await client.navigate(target);

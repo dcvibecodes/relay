@@ -7681,13 +7681,35 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   pointer-events: none;
 }
 
-/* ---------- mobile chat title auto-hide + keyboard compact mode (3.0.7) ---------- */
+/* ---------- mobile chat title scroll-linked hide + keyboard compact mode ---------- */
 @media (max-width: 720px), (hover: none) and (pointer: coarse) {
-  .app > .main[data-chat-id] > .thread-head {
-    transition: height 0.16s ease, opacity 0.12s ease, border-bottom-width 0.16s ease;
+  .app > .main[data-chat-id] {
+    --chat-title-space: var(--chat-title-full-height, 56px);
   }
 
-  html.chat-title-hidden .app > .main[data-chat-id] > .thread-head,
+  .app > .main[data-chat-id] > .thread-head {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 16;
+    width: auto;
+    height: var(--chat-title-space);
+    background: var(--surface);
+    transform: translateY(calc(-1 * var(--chat-title-offset, 0px)));
+    will-change: transform;
+    transition: none;
+  }
+
+  .app > .main[data-chat-id] > .thread-shell > .thread {
+    padding-top: calc(18px + var(--chat-title-space));
+  }
+
+  html.chat-composer-open .app > .main[data-chat-id],
+  html.keyboard-open .app > .main[data-chat-id] {
+    --chat-title-space: 0px;
+  }
+
   html.chat-composer-open .app > .main[data-chat-id] > .thread-head,
   html.keyboard-open .app > .main[data-chat-id] > .thread-head {
     height: 0;
@@ -7707,12 +7729,6 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   html.chat-composer-open .app > .main[data-chat-id] .composer .move-line,
   html.keyboard-open .app > .main[data-chat-id] .composer .move-line {
     display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .app > .main[data-chat-id] > .thread-head {
-    transition: none !important;
   }
 }
 

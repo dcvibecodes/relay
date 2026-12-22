@@ -173,7 +173,7 @@ const ICONS = {
   paperclip: '<path d="M20 11.5 12 19.5a4.5 4.5 0 0 1-6.4-6.4l8.6-8.6a3 3 0 0 1 4.2 4.2l-8.3 8.3a1.5 1.5 0 0 1-2.1-2.1l7.6-7.6"/>',
   download: '<path d="M12 4v11M7.5 11.5 12 16l4.5-4.5M5 20h14"/>',
   folder: '<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
-  folder_plus: '<g stroke-width="0.9"><path d="M1.47 18.92V3.53H6.44L8.26 5.35H19.79V8.07H22.07L21.49 10.85"/><path d="M19.79 8.07H3.74L1.47 18.43"/><path d="M1.47 18.92A1.55 1.55 0 0 0 3.02 20.47H16.93C18.5 20.47 19.6 19.7 19.6 18.58"/><circle cx="18.87" cy="14.97" r="3.66"/><path d="M18.87 13.35V16.6M17.25 14.97H20.5"/></g>',
+  folder_plus: '<g stroke-width="1.45"><mask id="folder-plus-badge-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect x="0" y="0" width="24" height="24" fill="white" stroke="none"/><path d="M18.2 6.17V10.67M15.95 8.42H20.45" fill="none" stroke="black" stroke-width="1.15" stroke-linecap="round"/></mask><path d="M12.72 6.99H9.14L5.8 5.55H2.28Q1.98 5.55 1.98 5.85V17.69Q1.98 18.44 2.73 18.44H17.45Q18.2 18.44 18.2 17.69V14.38"/><path d="M4.36 9.37H12.48"/><circle cx="18.2" cy="8.42" r="4.06" fill="currentColor" stroke="none" mask="url(#folder-plus-badge-mask)"/></g>',
   scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.12 8.12 12 12M20 4 8.12 15.88M14.8 14.8 20 20"/>',
   send: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',

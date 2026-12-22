@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.25 — 22 December 2026
+
+- **Create new group folder icon matches the supplied reference.** Replaced `ICONS.folder_plus` with the traced glyph: rounded folder outline with raised top tab, inner horizontal line, and a solid top-right circular plus badge whose plus is a transparent knockout (SVG mask) in `currentColor`, so it adapts to light/dark themes and the bare header icon style.
+- **Chat-list unread badges refresh on PWA resume and return from chats.** Added `refreshOnResume()` handling for `visibilitychange`, `pageshow`, `window.focus` and `online`: on `/start` it force-fetches `/api/owner/sidebar?return_to=/start` with `cache: 'no-store'` and replaces the sidebar so unread badges appear without a reload. Reopened/reconnected SSE (`openLiveSource`), reset stuck `liveState.loading` with a request-seq guard, refreshed after `popToPhoneList()` swipe/back returns to the list, and pushed `relay-push` postMessages from the service worker to open clients (notification click included).
+- **Smooth scroll-linked chat title hide/show.** Replaced threshold snapping (`TITLE_HIDE_AFTER`/`TITLE_REVEAL_AFTER` + CSS height transition) with a transform-driven overlay header on mobile/coarse pointers: the header height is reserved via `.thread` top padding, and scroll deltas continuously move `--chat-title-offset` (1:1 with scroll, capped at header height). Scrolling up slides it out from the first pixel, scrolling down slides it back from the first pixel, with no snap. Composer/keyboard compact mode still collapses the header instantly.
+
 ## 3.0.24 — 22 December 2026
 
 - **Header icon buttons now use the bare Workspace/Scrawl glyph hover.** Sidebar header actions (Search, New chat, New group, Menu/hamburger), thread header actions (Back, Hide sidebar), sidebar-menu close X and header search close X no longer draw a hover background. They keep transparent backgrounds and shift from muted (`--text-2`, 75% opacity) to full text color at 100% opacity over 0.15s, matching Workspace. Non-header action icons, rows, menus, pills and the red Delete/Confirm surfaces keep their existing hover fills/padding.

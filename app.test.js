@@ -4311,16 +4311,17 @@ test('mobile chat composer floats as translucent glass with measured thread spac
   assert.match(css, /@media \(max-width: 720px\) and \(prefers-reduced-transparency: reduce\)/);
 });
 
-test('mobile chat title auto-hides on scroll and keyboard hides title + status row', () => {
+test('mobile chat title scroll-linked hide follows scroll distance and keyboard hides title + status row', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /function mobileChatUi\(\)/);
-  assert.match(js, /var TITLE_HIDE_AFTER = 24;/);
-  assert.match(js, /var TITLE_REVEAL_AFTER = 80;/);
+  assert.doesNotMatch(js, /TITLE_HIDE_AFTER|TITLE_REVEAL_AFTER/, 'no threshold snap constants');
   assert.match(js, /var TITLE_GUARD_MS = 220;/);
   assert.match(js, /function setupThreadTitleAutoHide\(\)/);
   assert.match(js, /function updateTitleAutoHide\(\)/);
-  assert.match(js, /function setChatTitleHidden\(hidden\)/);
-  assert.match(js, /classList\.toggle\('chat-title-hidden', hidden\)/);
+  assert.match(js, /function measureTitleHeader\(\)/);
+  assert.match(js, /function applyTitleOffset\(value\)/);
+  assert.match(js, /applyTitleOffset\(titleAutoHide\.offset \+ delta\);/);
+  assert.match(js, /header\.style\.setProperty\('--chat-title-offset', next\.toFixed\(2\) \+ 'px'\);/);
   assert.match(js, /function updateChatComposerOpen\(forceOpen\)/);
   assert.match(js, /root\.classList\.toggle\('chat-composer-open', open\)/);
   assert.match(js, /if \(isComposerField\(event\.target\)\) updateChatComposerOpen\(true\);/);
@@ -4328,11 +4329,11 @@ test('mobile chat title auto-hides on scroll and keyboard hides title + status r
   assert.match(js, /function resetMobileChatHeaderUi\(\)/);
   assert.match(js, /setupThreadTitleAutoHide\(\);\s*if \(!thread \|\| !button\) return;/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.app > \.main\[data-chat-id\] > \.thread-head\s*\{/s);
-  assert.match(css, /html\.chat-title-hidden \.app > \.main\[data-chat-id\] > \.thread-head,\s*html\.chat-composer-open \.app > \.main\[data-chat-id\] > \.thread-head,\s*html\.keyboard-open \.app > \.main\[data-chat-id\] > \.thread-head\s*\{[^}]*height:\s*0;[^}]*opacity:\s*0;[^}]*overflow:\s*hidden;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?\.app > \.main\[data-chat-id\] > \.thread-head\s*\{[^}]*position:\s*absolute;[^}]*height:\s*var\(--chat-title-space\);[^}]*background:\s*var\(--surface\);[^}]*transform:\s*translateY\(calc\(-1 \* var\(--chat-title-offset, 0px\)\)\);[^}]*transition:\s*none;/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] > \.thread-shell > \.thread\s*\{\s*padding-top:\s*calc\(18px \+ var\(--chat-title-space\)\);\s*\}/s);
+  assert.doesNotMatch(css, /transition:\s*height 0\.16s ease/, 'title no longer snaps via CSS height transition');
+  assert.match(css, /html\.chat-composer-open \.app > \.main\[data-chat-id\] > \.thread-head,\s*html\.keyboard-open \.app > \.main\[data-chat-id\] > \.thread-head\s*\{[^}]*height:\s*0;[^}]*opacity:\s*0;[^}]*overflow:\s*hidden;[^}]*pointer-events:\s*none;/s);
   assert.match(css, /html\.chat-composer-open \.app > \.main\[data-chat-id\] \.composer \.move-line,\s*html\.keyboard-open \.app > \.main\[data-chat-id\] \.composer \.move-line\s*\{\s*display:\s*none;\s*\}/s);
-  assert.doesNotMatch(css, /html\.chat-title-hidden[^{]*\.move-line/, 'scrolling only hides the title, never the status row');
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.app > \.main\[data-chat-id\] > \.thread-head\s*\{\s*transition:\s*none !important;/s);
 });
 
 test('composer Enter sends on desktop, adds newlines on touch/mobile, with a desktop-only hint', async (t) => {
@@ -4550,6 +4551,29 @@ test('header icon buttons use the bare Workspace glyph hover while action button
   assert.match(css, /\.msg-delete-btn\.is-confirm\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--red\) 14%, transparent\);/s, 'confirm keeps the Workspace-style tinted surface');
 });
 
+test('PWA resume, push messages and list-back refresh chat-list unread badges without reload', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
+  assert.match(js, /function openLiveSource\(reopen\)/);
+  assert.match(js, /liveState\.sse\.readyState === 2/);
+  assert.match(js, /function requestResumeRefresh\(delay\)/);
+  assert.match(js, /function runResumeRefresh\(\)/);
+  assert.match(js, /if \(liveState\.loading\) \{\s*requestSeq \+= 1;\s*liveState\.loading = false;\s*\}/s);
+  assert.match(js, /runLiveRefresh\(true\);/);
+  assert.match(js, /runLiveRefresh\(force\)/);
+  assert.match(js, /cache: 'no-store',\s*headers: \{ Accept: 'text\/html', 'X-Relay-Client': CLIENT_ID \}/s);
+  assert.match(js, /document\.addEventListener\('visibilitychange'/);
+  assert.match(js, /window\.addEventListener\('focus'/);
+  assert.match(js, /window\.addEventListener\('pageshow'/);
+  assert.match(js, /window\.addEventListener\('online'/);
+  assert.match(js, /navigator\.serviceWorker\.addEventListener\('message', handleLivePushMessage\)/);
+  assert.match(js, /data\.type !== 'relay-push'/);
+  const popToPhoneList = /function popToPhoneList\(opts\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(popToPhoneList, /syncPresence\(\);\s*requestResumeRefresh\(0\);/);
+  assert.match(sw, /client\.postMessage\(\{ type: 'relay-push', chatId: data\.chatId \?\? null, url: url \}\)/);
+  assert.match(sw, /client\.postMessage\(\{ type: 'relay-push', url: url \}\)/);
+});
+
 test('New group icon sits in the sidebar header with a compact keyboard popover and hides on Docs', async (t) => {
   const base = await startApp(t);
   const { browser } = await signedIn(base, t);
@@ -4577,7 +4601,10 @@ test('New group icon sits in the sidebar header with a compact keyboard popover 
   assert.doesNotMatch(page.text, /data-group-toolbar|chat-group-create/, 'old panel toolbar is gone');
 
   const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
-  assert.match(render, /folder_plus: '<g stroke-width="0\.9"><path d="M1\.47 18\.92V3\.53H6\.44L8\.26 5\.35H19\.79V8\.07H22\.07L21\.49 10\.85"\/><path d="M19\.79 8\.07H3\.74L1\.47 18\.43"\/><path d="M1\.47 18\.92A1\.55 1\.55 0 0 0 3\.02 20\.47H16\.93C18\.5 20\.47 19\.6 19\.7 19\.6 18\.58"\/><circle cx="18\.87" cy="14\.97" r="3\.66"\/><path d="M18\.87 13\.35V16\.6M17\.25 14\.97H20\.5"\/><\/g>'/);
+  assert.match(render, /folder_plus: '<g stroke-width="1\.45"><mask id="folder-plus-badge-mask"/);
+  assert.match(render, /<path d="M18\.2 6\.17V10\.67M15\.95 8\.42H20\.45" fill="none" stroke="black" stroke-width="1\.15" stroke-linecap="round"\/>/);
+  assert.match(render, /<path d="M12\.72 6\.99H9\.14L5\.8 5\.55H2\.28Q1\.98 5\.55 1\.98 5\.85V17\.69Q1\.98 18\.44 2\.73 18\.44H17\.45Q18\.2 18\.44 18\.2 17\.69V14\.38"\/><path d="M4\.36 9\.37H12\.48"\/>/);
+  assert.match(render, /<circle cx="18\.2" cy="8\.42" r="4\.06" fill="currentColor" stroke="none" mask="url\(#folder-plus-badge-mask\)"\/><\/g>'/);
 
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /function setupNewGroupMenu\(\)/);
@@ -7974,7 +8001,7 @@ test('phone screen transitions respect prefers-reduced-motion and desktop stays 
   assert.match(popToPhoneList, /var snapshot = reduced \? null : screenSnapshot\('\.main', 35\);/);
   assert.match(popToPhoneList, /if \(snapshot\) \{\s*mountScreenSnapshot\(snapshot\);\s*animateScreenTransition\(false, snapshot\);\s*\}/);
   assert.match(js, /function isPhoneViewport\(\) \{\s*return Boolean\(window\.matchMedia && window\.matchMedia\('\(max-width: 720px\)'\)\.matches\);/);
-  const liveRefresh = /async function runLiveRefresh\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  const liveRefresh = /async function runLiveRefresh\(force\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(liveRefresh, /'\/chats\/' \+ chatId \+ '\/live' \+ location\.search/, 'chat live refresh uses the focused live fragment endpoint');
   assert.match(liveRefresh, /'\/api\/owner\/sidebar\?return_to=' \+ encodeURIComponent\(returnTo\)/, 'list live refresh only refreshes the sidebar');
   assert.doesNotMatch(liveRefresh, /loadPage\(/, 'live refresh never swaps a whole SSR page');

@@ -31,6 +31,11 @@
   };
   var LIVE_RETRY_MS = 2000;
   var LIVE_POLL_MS = 30000;
+  var livePushBound = false;
+  var resumeRefreshTimer = null;
+  var hiddenAt = 0;
+  var lastResumeRefreshAt = 0;
+  var pageLoadedAt = Date.now();
   var globalsReady = false;
   var shareSheetOpen = false;
   var shareSheetKeepOpen = false;
@@ -2447,15 +2452,13 @@
     threadScrollState.initialized = true;
   }
 
-  var TITLE_HIDE_AFTER = 24;
-  var TITLE_REVEAL_AFTER = 80;
   var TITLE_GUARD_MS = 220;
+  var titleResizeBound = false;
   var titleAutoHide = {
     thread: null,
-    hidden: false,
+    headerHeight: 0,
+    offset: 0,
     lastTop: null,
-    hideAccum: 0,
-    revealAccum: 0,
     guardUntil: 0,
     frame: 0,
   };
@@ -2474,8 +2477,6 @@
 
   function suppressTitleAutoHide() {
     titleAutoHide.guardUntil = performance.now() + TITLE_GUARD_MS;
-    titleAutoHide.hideAccum = 0;
-    titleAutoHide.revealAccum = 0;
   }
 
   function flashChatHeaderInstant() {
@@ -2497,13 +2498,33 @@
     return true;
   }
 
-  function setChatTitleHidden(hidden) {
-    if (titleAutoHide.hidden === hidden) return;
-    titleAutoHide.hidden = hidden;
-    document.documentElement.classList.toggle('chat-title-hidden', hidden);
-    titleAutoHide.hideAccum = 0;
-    titleAutoHide.revealAccum = 0;
-    titleAutoHide.guardUntil = performance.now() + TITLE_GUARD_MS;
+  function measureTitleHeader() {
+    var main = document.querySelector('.app > .main[data-chat-id]');
+    var header = chatHeaderEl();
+    if (!main || !header) return;
+    var height = Math.round(header.getBoundingClientRect().height);
+    if (height > 0) {
+      titleAutoHide.headerHeight = height;
+      main.style.setProperty('--chat-title-full-height', height + 'px');
+      if (titleAutoHide.offset > height) applyTitleOffset(height);
+    }
+  }
+
+  function applyTitleOffset(value) {
+    var header = chatHeaderEl();
+    if (!header) return;
+    var height = titleAutoHide.headerHeight || Math.round(header.getBoundingClientRect().height) || 56;
+    var next = Math.max(0, Math.min(height, value));
+    if (Math.abs(next - titleAutoHide.offset) < 0.01) return;
+    titleAutoHide.offset = next;
+    header.style.setProperty('--chat-title-offset', next.toFixed(2) + 'px');
+  }
+
+  function resetTitleOffset() {
+    titleAutoHide.offset = 0;
+    var header = chatHeaderEl();
+    if (header) header.style.removeProperty('--chat-title-offset');
+    document.documentElement.classList.remove('chat-title-hidden');
   }
 
   function updateTitleAutoHide() {
@@ -2519,61 +2540,44 @@
       }
       var delta = top - titleAutoHide.lastTop;
       titleAutoHide.lastTop = top;
-      if (performance.now() < titleAutoHide.guardUntil) {
-        titleAutoHide.hideAccum = 0;
-        titleAutoHide.revealAccum = 0;
-        return;
-      }
-      if (!chatHeaderEl()) {
-        if (titleAutoHide.hidden) setChatTitleHidden(false);
-        return;
-      }
-      if (!titleAutoHideEligible()) {
-        titleAutoHide.hideAccum = 0;
-        titleAutoHide.revealAccum = 0;
-        return;
-      }
+      if (performance.now() < titleAutoHide.guardUntil) return;
+      if (!chatHeaderEl()) return;
+      if (!titleAutoHideEligible()) return;
       if (top <= 0) {
-        if (titleAutoHide.hidden) setChatTitleHidden(false);
+        applyTitleOffset(0);
         return;
       }
-      if (delta > 0) {
-        titleAutoHide.hideAccum += delta;
-        titleAutoHide.revealAccum = 0;
-        if (!titleAutoHide.hidden && titleAutoHide.hideAccum >= TITLE_HIDE_AFTER) setChatTitleHidden(true);
-      } else if (delta < 0) {
-        titleAutoHide.revealAccum += -delta;
-        titleAutoHide.hideAccum = 0;
-        if (titleAutoHide.hidden && titleAutoHide.revealAccum >= TITLE_REVEAL_AFTER) setChatTitleHidden(false);
-      }
+      if (delta === 0) return;
+      applyTitleOffset(titleAutoHide.offset + delta);
     });
   }
 
   function setupThreadTitleAutoHide() {
     var thread = chatThreadEl();
     if (!thread) {
-      if (titleAutoHide.hidden) {
-        titleAutoHide.hidden = false;
-        document.documentElement.classList.remove('chat-title-hidden');
-      }
+      resetTitleOffset();
       titleAutoHide.thread = null;
       titleAutoHide.lastTop = null;
-      titleAutoHide.hideAccum = 0;
-      titleAutoHide.revealAccum = 0;
       return;
     }
+    measureTitleHeader();
     if (titleAutoHide.thread !== thread) {
       titleAutoHide.thread = thread;
       titleAutoHide.lastTop = thread.scrollTop;
-      titleAutoHide.hideAccum = 0;
-      titleAutoHide.revealAccum = 0;
       titleAutoHide.guardUntil = 0;
-      titleAutoHide.hidden = false;
-      document.documentElement.classList.remove('chat-title-hidden');
+      resetTitleOffset();
+      measureTitleHeader();
     }
     if (!thread._relayTitleAutoHideBound) {
       thread._relayTitleAutoHideBound = true;
       thread.addEventListener('scroll', updateTitleAutoHide, { passive: true });
+    }
+    if (!titleResizeBound) {
+      titleResizeBound = true;
+      window.addEventListener('resize', function () {
+        measureTitleHeader();
+        titleAutoHide.lastTop = chatThreadEl() ? chatThreadEl().scrollTop : null;
+      });
     }
   }
 
@@ -2607,11 +2611,10 @@
   function resetMobileChatHeaderUi() {
     var root = document.documentElement;
     root.classList.remove('chat-composer-open', 'chat-title-hidden', 'chat-header-instant');
-    titleAutoHide.hidden = false;
+    resetTitleOffset();
     titleAutoHide.thread = null;
     titleAutoHide.lastTop = null;
-    titleAutoHide.hideAccum = 0;
-    titleAutoHide.revealAccum = 0;
+    titleAutoHide.guardUntil = 0;
   }
 
   var composerOverlay = { observer: null, target: null, bound: false, frame: 0 };
@@ -2682,7 +2685,8 @@
         thread.scrollTop = thread.scrollHeight;
         threadScrollState.atBottom = true;
       } else if (trackBottom && usablePrev) {
-        var currentVisible = thread.clientHeight - height;
+        var currentPadTop = parseFloat(window.getComputedStyle(thread).paddingTop) || 0;
+        var currentVisible = thread.clientHeight - height - currentPadTop;
         var delta = prev.visibleHeight - currentVisible;
         if (delta !== 0) {
           var maxScroll = Math.max(0, thread.scrollHeight - thread.clientHeight);
@@ -2695,12 +2699,13 @@
       titleAutoHide.lastTop = thread.scrollTop;
       syncJumpLatest();
     }
+    var metricPadTop = thread ? parseFloat(window.getComputedStyle(thread).paddingTop) || 0 : 0;
     composerOverlayMetrics = {
       chatId: chatId,
       thread: thread,
       clientHeight: thread ? thread.clientHeight : 0,
       composerHeight: height,
-      visibleHeight: thread ? thread.clientHeight - height : 0,
+      visibleHeight: thread ? thread.clientHeight - height - metricPadTop : 0,
     };
   }
 
@@ -3592,6 +3597,11 @@
       mountScreenSnapshot(snapshot);
       animateScreenTransition(false, snapshot);
     }
+    window.setTimeout(function () {
+      if (location.pathname !== '/start' || !document.body.classList.contains('view-list')) return;
+      syncPresence();
+      requestResumeRefresh(0);
+    }, reduced ? 0 : 260);
     return true;
   }
 
@@ -6411,8 +6421,9 @@
     return true;
   }
 
-  async function runLiveRefresh() {
-    if (!document.querySelector('.app') || !liveRefreshSafe()) return;
+  async function runLiveRefresh(force) {
+    if (!document.querySelector('.app') || !livePath()) return;
+    if (!force && !liveRefreshSafe()) return;
     liveState.loading = true;
     var seq = ++requestSeq;
     var syncAttempt = null;
@@ -6444,6 +6455,7 @@
         var returnTo = location.pathname + location.search;
         var sideResponse = await fetch('/api/owner/sidebar?return_to=' + encodeURIComponent(returnTo), {
           credentials: 'same-origin',
+          cache: 'no-store',
           headers: { Accept: 'text/html', 'X-Relay-Client': CLIENT_ID },
         });
         if (seq !== requestSeq || location.pathname !== '/start') return;
@@ -6462,29 +6474,90 @@
   }
 
 
+  function openLiveSource(reopen) {
+    if (!window.EventSource) return;
+    if (liveState.sse) {
+      if (!reopen && liveState.sse.readyState !== 2) return;
+      try {
+        liveState.sse.close();
+      } catch (error) {
+        /* already closed */
+      }
+      liveState.sse = null;
+    }
+    var source = new EventSource('/api/events?client=' + encodeURIComponent(CLIENT_ID));
+    liveState.sse = source;
+    source.addEventListener('open', function () {
+      if (liveState.sse !== source) return;
+      if (liveState.connectedOnce && Date.now() - lastResumeRefreshAt > 300) requestResumeRefresh(60);
+      liveState.connectedOnce = true;
+    });
+    source.addEventListener('update', function (event) {
+      var payload = null;
+      try {
+        payload = JSON.parse(event.data);
+      } catch (error) {
+        return;
+      }
+      if (!payload || (payload.type !== 'chat' && payload.type !== 'keys')) return;
+      if (document.hidden) {
+        liveState.pending = true;
+        return;
+      }
+      scheduleLiveRefresh(60);
+    });
+    source.addEventListener('error', function () {
+      if (liveState.sse !== source) return;
+      if (!document.hidden) scheduleLiveRefresh(1000);
+    });
+  }
+
+  function requestResumeRefresh(delay) {
+    if (!document.querySelector('.app') || document.hidden || !livePath()) return;
+    if (resumeRefreshTimer) window.clearTimeout(resumeRefreshTimer);
+    resumeRefreshTimer = window.setTimeout(function () {
+      resumeRefreshTimer = null;
+      runResumeRefresh();
+    }, delay || 0);
+  }
+
+  function runResumeRefresh() {
+    if (!document.querySelector('.app') || document.hidden || !livePath()) return;
+    if (liveState.timer) {
+      window.clearTimeout(liveState.timer);
+      liveState.timer = null;
+    }
+    if (liveState.loading) {
+      requestSeq += 1;
+      liveState.loading = false;
+    }
+    lastResumeRefreshAt = Date.now();
+    if (location.pathname === '/start') {
+      liveState.pending = false;
+      runLiveRefresh(true);
+    } else {
+      if (!liveRefreshSafe()) {
+        liveState.pending = true;
+        return;
+      }
+      liveState.pending = false;
+      runLiveRefresh(false);
+    }
+  }
+
+  function handleLivePushMessage(event) {
+    var data = event && event.data;
+    if (!data || data.type !== 'relay-push') return;
+    if (document.hidden) {
+      liveState.pending = true;
+      return;
+    }
+    requestResumeRefresh(0);
+  }
+
   function setupLiveUpdates() {
     if (!document.querySelector('.app')) return;
-    if (window.EventSource && !liveState.sse) {
-      var source = new EventSource('/api/events?client=' + encodeURIComponent(CLIENT_ID));
-      liveState.sse = source;
-      source.addEventListener('open', function () {
-        if (liveState.connectedOnce) scheduleLiveRefresh(0);
-        liveState.connectedOnce = true;
-      });
-      source.addEventListener('update', function (event) {
-        var payload = null;
-        try {
-          payload = JSON.parse(event.data);
-        } catch (error) {
-          return;
-        }
-        if (!payload || (payload.type !== 'chat' && payload.type !== 'keys')) return;
-        scheduleLiveRefresh(60);
-      });
-      source.addEventListener('error', function () {
-        if (!document.hidden) scheduleLiveRefresh(1000);
-      });
-    }
+    openLiveSource(false);
     // A blocked refresh (open menu, draft, hidden tab) retries on its own
     // instead of waiting for a focus or visibility change.
     window.setInterval(function () {
@@ -6500,17 +6573,34 @@
       scheduleLiveRefresh(0);
     }, LIVE_POLL_MS);
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden) return;
-      if (liveState.pending) {
-        liveState.pending = false;
-        scheduleLiveRefresh(0);
-      } else {
-        scheduleLiveRefresh(0);
+      if (document.hidden) {
+        hiddenAt = Date.now();
+        return;
       }
+      var wasHidden = hiddenAt;
+      hiddenAt = 0;
+      if (wasHidden || !liveState.sse || liveState.sse.readyState === 2) openLiveSource(true);
+      requestResumeRefresh(0);
     });
     window.addEventListener('focus', function () {
-      if (!document.hidden) scheduleLiveRefresh(0);
+      if (document.hidden) return;
+      if (!liveState.sse || liveState.sse.readyState === 2) openLiveSource(false);
+      requestResumeRefresh(0);
     });
+    window.addEventListener('pageshow', function (event) {
+      if (!event.persisted && Date.now() - pageLoadedAt < 1500) return;
+      if (event.persisted || !liveState.sse || liveState.sse.readyState === 2) openLiveSource(true);
+      requestResumeRefresh(0);
+    });
+    window.addEventListener('online', function () {
+      if (document.hidden) return;
+      openLiveSource(true);
+      requestResumeRefresh(0);
+    });
+    if (!livePushBound && navigator.serviceWorker && typeof navigator.serviceWorker.addEventListener === 'function') {
+      livePushBound = true;
+      navigator.serviceWorker.addEventListener('message', handleLivePushMessage);
+    }
     document.addEventListener('focusout', function () {
       window.setTimeout(function () {
         if (liveState.pending && liveRefreshSafe()) {
