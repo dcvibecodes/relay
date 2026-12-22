@@ -1048,9 +1048,12 @@
     var current = message.querySelector(':scope > .msg-reactions');
     var snapshot = current ? { html: current.outerHTML } : null;
     var previousOwnerKey = currentOwnerReaction(message);
+    var composerField = document.querySelector('.composer-row .composer-input, .paste-form .composer-input');
+    var keepComposerFocus = Boolean(composerField && document.activeElement === composerField);
     if (menu) menu.removeAttribute('open');
     var toggle = message.querySelector('[data-react-toggle]');
-    if (toggle && typeof toggle.focus === 'function') toggle.focus({ preventScroll: true });
+    if (keepComposerFocus && document.activeElement !== composerField) composerField.focus({ preventScroll: true });
+    if (!keepComposerFocus && toggle && typeof toggle.focus === 'function') toggle.focus({ preventScroll: true });
     pendingReactionMessages.add(messageId);
     message.classList.add('is-reacting');
     clearReactionError();
@@ -1333,11 +1336,12 @@
           }
           return;
         }
+        var keepComposerFocus = form.classList.contains('msg-delete-form') && isComposerField(document.activeElement);
         trigger.hidden = true;
         confirm.hidden = false;
         confirm.disabled = false;
         clearButtonBusy(confirm);
-        confirm.focus();
+        if (!keepComposerFocus) confirm.focus();
         if (timer) window.clearTimeout(timer);
         timer = window.setTimeout(function () {
           confirm.hidden = true;
@@ -3658,6 +3662,54 @@
     );
   }
 
+  function setupKeyboardSwipeDismiss() {
+    if (document._relayKeyboardSwipeBound) return;
+    document._relayKeyboardSwipeBound = true;
+    var KEYBOARD_SWIPE_DISMISS = 40;
+    var gesture = null;
+    function canStart(target) {
+      if (!isPhoneViewport()) return false;
+      if (!isComposerField(document.activeElement)) return false;
+      if (!chatThreadEl()) return false;
+      if (
+        document.body.classList.contains('modal-open') ||
+        document.body.classList.contains('share-sheet-open') ||
+        document.body.classList.contains('sidebar-menu-open') ||
+        document.body.classList.contains('drawer-open')
+      ) return false;
+      if (target && target.closest && target.closest('button, a, input, textarea, select, label, summary, .composer, .thread-close-form, .jump-latest, .menu-panel, .msg-react-panel, .modal-backdrop')) return false;
+      return Boolean(target && target.closest && target.closest('.thread-shell'));
+    }
+    document.addEventListener(
+      'touchstart',
+      function (event) {
+        gesture = null;
+        if (event.touches.length !== 1 || !canStart(event.target)) return;
+        var t = event.touches[0];
+        gesture = { x: t.clientX, y: t.clientY, dismissed: false };
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'touchmove',
+      function (event) {
+        if (!gesture || gesture.dismissed || event.touches.length !== 1) return;
+        var t = event.touches[0];
+        var dx = t.clientX - gesture.x;
+        var dy = t.clientY - gesture.y;
+        if (dy < KEYBOARD_SWIPE_DISMISS || dy <= Math.abs(dx) * 1.2) return;
+        gesture.dismissed = true;
+        var active = document.activeElement;
+        if (isComposerField(active) && typeof active.blur === 'function') active.blur();
+        threadScrollState.composerFocusPin = false;
+        updateChatComposerOpen(false);
+      },
+      { passive: true },
+    );
+    document.addEventListener('touchend', function () { gesture = null; }, { passive: true });
+    document.addEventListener('touchcancel', function () { gesture = null; }, { passive: true });
+  }
+
   // ---- layered navigation, live refresh ----------------------------------
 
   function popToPhoneList(opts) {
@@ -3952,6 +4004,22 @@
         if (composer && document.activeElement === composer) event.preventDefault();
       });
     });
+    if (!document._relayComposerActionGuard) {
+      document._relayComposerActionGuard = true;
+      document.addEventListener(
+        'pointerdown',
+        function (event) {
+          if (!isComposerField(document.activeElement)) return;
+          var target = event.target && event.target.closest ? event.target : null;
+          if (!target) return;
+          var control = target.closest(
+            '.thread .msg-head-actions .msg-reply-btn, .thread .msg-head-actions .msg-react-btn, .thread .msg-head-actions .msg-react-option, .thread .msg-reactions-summary, .thread .msg-delete-btn',
+          );
+          if (control) event.preventDefault();
+        },
+        { capture: true, passive: false },
+      );
+    }
   }
 
   function closeAgentSheet(strip, sheet) {
@@ -5657,6 +5725,7 @@
     var isPasteForm = form.classList.contains('paste-form');
     var isNewChatForm = form.classList.contains('new-chat-form');
     var keepsKeyboard = isComposerForm || isPasteForm || isNewChatForm;
+    var composerFocused = isComposerField(document.activeElement);
     var focusedField = keepsKeyboard ? form.querySelector('textarea.composer-input, textarea.topic-input') : null;
     lockFormForSubmit(form, keepsKeyboard);
     var savedDraft = form._relayDraftValue;
@@ -5712,7 +5781,7 @@
       var isMessageDelete = /^\/chats\/\d+\/messages\/\d+\/delete$/.test(url.pathname);
       var layoutBefore = isDeleteAction ? captureLayoutSnapshot() : null;
       var swapOpts = { history: 'push', preserveScroll: false, scrollBottom: scrollBottom };
-      if (keepsKeyboard) swapOpts.keepEditableFocus = true;
+      if (keepsKeyboard || (isMessageDelete && composerFocused)) swapOpts.keepEditableFocus = true;
       if (isMessageDelete) swapOpts.preserveScroll = true;
       if (layoutBefore) swapOpts.layoutBefore = layoutBefore;
       if (isPasteForm) swapOpts.keepPaste = !failed;
@@ -7125,6 +7194,7 @@
     setupShareSheet();
     setupDrawer();
     setupPhoneSwipe();
+    setupKeyboardSwipeDismiss();
     setupTabSwipe();
     setupNavigation();
     setupReply();

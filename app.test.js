@@ -8183,7 +8183,7 @@ test('navigation dismisses editable focus so the mobile keyboard cannot stick ac
   const swapPage = /function swapPage\(doc, finalUrl, opts\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(swapPage, /if \(!\(opts && opts\.keepEditableFocus\)\) dismissEditableFocus\(\);/);
   const submitAjax = /async function submitFormAjax\(form, url, submitter\) \{([\s\S]*?)\n  \}/.exec(js)[1];
-  assert.match(submitAjax, /if \(keepsKeyboard\) swapOpts\.keepEditableFocus = true;/);
+  assert.match(submitAjax, /if \(keepsKeyboard \|\| \(isMessageDelete && composerFocused\)\) swapOpts\.keepEditableFocus = true;/);
   assert.match(submitAjax, /var keepsKeyboard = isComposerForm \|\| isPasteForm \|\| isNewChatForm;/);
   const loadPage = /async function loadPage\(url, opts = \{\}\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(loadPage, /dismissEditableFocus\(\);/);
@@ -8192,6 +8192,26 @@ test('navigation dismisses editable focus so the mobile keyboard cannot stick ac
   assert.match(resetHeader, /style\.removeProperty\('--relay-visual-height'\);/);
   assert.match(resetHeader, /style\.removeProperty\('--relay-visual-top'\);/);
   assert.match(views, /<span class="chat-unread" title="\$\{esc\(unreadText\)\} new message/);
+});
+
+test('mobile message actions preserve composer keyboard and swipe-down dismisses deliberately', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /document\._relayComposerActionGuard/);
+  assert.match(js, /\.thread \.msg-head-actions \.msg-reply-btn, \.thread \.msg-head-actions \.msg-react-btn, \.thread \.msg-head-actions \.msg-react-option, \.thread \.msg-reactions-summary, \.thread \.msg-delete-btn/s);
+  const submitReaction = /function submitReactionForm\(form, submitter\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(submitReaction, /var keepComposerFocus = Boolean\(composerField && document\.activeElement === composerField\);/);
+  assert.match(submitReaction, /if \(!keepComposerFocus && toggle && typeof toggle\.focus === 'function'\) toggle\.focus\(\{ preventScroll: true \}\);/);
+  const deleteConfirm = /function setupDeleteConfirm\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(deleteConfirm, /var keepComposerFocus = form\.classList\.contains\('msg-delete-form'\) && isComposerField\(document\.activeElement\);/);
+  assert.match(deleteConfirm, /if \(!keepComposerFocus\) confirm\.focus\(\);/);
+  const submitAjax = /async function submitFormAjax\(form, url, submitter\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(submitAjax, /var composerFocused = isComposerField\(document\.activeElement\);/);
+  assert.match(submitAjax, /if \(keepsKeyboard \|\| \(isMessageDelete && composerFocused\)\) swapOpts\.keepEditableFocus = true;/);
+  assert.match(js, /function setupKeyboardSwipeDismiss\(\)/);
+  assert.match(js, /var KEYBOARD_SWIPE_DISMISS = 40;/);
+  assert.match(js, /if \(dy < KEYBOARD_SWIPE_DISMISS \|\| dy <= Math\.abs\(dx\) \* 1\.2\) return;/);
+  assert.match(js, /target\.closest\('button, a, input, textarea, select, label, summary, \.composer, \.thread-close-form, \.jump-latest, \.menu-panel, \.msg-react-panel, \.modal-backdrop'\)/);
+  assert.match(js, /setupPhoneSwipe\(\);\s*setupKeyboardSwipeDismiss\(\);/s);
 });
 
 test('hamburger menu stays open across live refresh and deferred sidebar catch-up runs on close', () => {

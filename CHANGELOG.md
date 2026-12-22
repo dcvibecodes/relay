@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.1.14 — 22 December 2026
+
+- **Reacting to or deleting a message no longer closes the mobile keyboard while you are typing.** A delegated composer-action guard prevents message reply/reaction/delete controls from stealing focus while the composer is focused. Reaction selection keeps the composer focused instead of forcing focus back to the reaction toggle; message delete trigger/Confirm keep focus on the composer (only other delete forms still focus Confirm); and message-delete AJAX swaps preserve editable focus via `keepEditableFocus` when the composer was focused. Draft text stays intact.
+- **Best-effort swipe-down to dismiss the keyboard.** While the composer is focused on a phone, dragging downward ≥40px vertically in the chat thread (not starting on a button, link, input, menu, composer or other control) blurs the composer and lets iOS/Android dismiss the keyboard, preserving the draft. Small jitters and horizontal gestures are ignored. This starts in the chat content, not over the OS keyboard, so dismissal uses the system animation rather than native finger-following like WhatsApp.
+
 ## 3.1.13 — 22 December 2026
 
 - **Fixed mobile Send closing the keyboard.** This was a regression from 3.1.4: `swapPage()` unconditionally called `dismissEditableFocus()` before the AJAX page swap, so tapping **Send** blurred the focused composer and iOS dismissed the keyboard. `submitFormAjax()` now marks `swapOpts.keepEditableFocus = true` for composer, paste-reply and new-chat submits, and `swapPage()` only dismisses editable focus when that flag is absent. Normal navigation, back/swipe to the list and search remain unchanged and still blur fields so the keyboard cannot stick. Verified on a 390px touch viewport with a mocked 400px keyboard: before send composer focused + `keyboard-open` + `chat-composer-open`; after send textarea still focused, classes remain, value cleared, message posted; leaving the chat still blurs and clears keyboard state.
