@@ -2056,12 +2056,26 @@
     });
   }
 
+  function dismissEditableFocus(scope) {
+    var active = document.activeElement;
+    if (!active || active === document.body) return;
+    if (scope && (!active.closest || !active.closest(scope))) return;
+    var tag = (active.tagName || '').toLowerCase();
+    if (tag !== 'input' && tag !== 'textarea' && tag !== 'select' && !active.isContentEditable) return;
+    try {
+      active.blur();
+    } catch (error) {
+      /* already blurred */
+    }
+  }
+
   function setSearchOverlay(open, options) {
     options = options || {};
     var overlay = document.querySelector('[data-sidebar-search]');
     var input = document.getElementById('chat-filter');
     if (!overlay || !input) return;
     var isOpen = Boolean(open);
+    if (!isOpen) dismissEditableFocus('[data-sidebar-search]');
     overlay.classList.toggle('open', isOpen);
     overlay.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
     if (isOpen) overlay.removeAttribute('inert');
@@ -2229,6 +2243,7 @@
   function closeOpenPanel() {
     var openMenus = document.querySelectorAll('details.menu[open], details.chat-row-menu[open]');
     if (openMenus.length === 0) return false;
+    dismissEditableFocus('.app details[open]');
     openMenus.forEach(function (menu) {
       menu.removeAttribute('open');
     });
@@ -2647,7 +2662,10 @@
 
   function resetMobileChatHeaderUi() {
     var root = document.documentElement;
-    root.classList.remove('chat-composer-open', 'chat-title-hidden', 'chat-header-instant');
+    root.classList.remove('chat-composer-open', 'chat-title-hidden', 'chat-header-instant', 'keyboard-open');
+    root.style.removeProperty('--relay-visual-height');
+    root.style.removeProperty('--relay-visual-top');
+    threadScrollState.composerFocusPin = false;
     resetTitleOffset();
     titleAutoHide.thread = null;
     titleAutoHide.lastTop = null;
@@ -3631,6 +3649,7 @@
   function popToPhoneList(opts) {
     opts = opts || {};
     if (!isPhoneViewport() || document.body.classList.contains('view-list')) return false;
+    dismissEditableFocus();
     clearNavigationSkeleton();
     cancelChatSyncIndicator();
     resetMobileChatHeaderUi();
@@ -4889,6 +4908,7 @@
   }
 
   function swapPage(doc, finalUrl, opts) {
+    dismissEditableFocus();
     finishNavAnimation();
     var oldApp = document.querySelector('.app');
     var newApp = doc.querySelector('.app');
@@ -5056,6 +5076,7 @@
     var animate = opts.animateScreen !== false && isPhoneViewport() && !prefersReducedMotion();
     var push = animate && fromList;
     var snapshot = push ? screenSnapshot('.sidebar', 20) : null;
+    dismissEditableFocus();
     var oldMain = app.querySelector(':scope > .main');
     app.classList.remove('drawer-open');
     shareSheetOpen = false;
@@ -5129,6 +5150,7 @@
     var match = /^\/chats\/(\d+)$/.exec(url.pathname);
     if (!match || url.search) return false;
     var chatId = match[1];
+    dismissEditableFocus();
     var seq = ++chatRouteSeq;
     cancelChatSyncIndicator();
     var spinner = startRouteSpinner();
@@ -5368,6 +5390,7 @@
   }
 
   async function loadPage(url, opts = {}) {
+    dismissEditableFocus();
     var target = new URL(url, location.href);
     var seq = ++requestSeq;
     var response = await fetch(target.href, {

@@ -335,7 +335,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     return `<a class="chat-row chat-unread-row${chat.id === activeId ? ' is-selected' : ''}" href="/chats/${chat.id}" data-unread-chat="${chat.id}">
       <span class="chat-title">${esc(chat.title)}</span>
       <span class="chat-meta"><span class="chat-id">#${chat.id}</span><time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}${chat.status !== 'open' ? '<span class="chat-closed-label">Closed</span>' : ''}${groupLabel ? `<span class="chat-group-label" title="${esc(groupLabel)}">${esc(groupLabel)}</span>` : ''}</span>
-      <span class="chat-unread" aria-label="${unreadText} new message${unread === 1 ? '' : 's'}">${esc(unreadText)}</span>
+      <span class="chat-unread" title="${esc(unreadText)} new message${unread === 1 ? '' : 's'}" aria-label="${esc(unreadText)} new message${unread === 1 ? '' : 's'}">${esc(unreadText)}</span>
     </a>`;
   };
 

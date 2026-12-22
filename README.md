@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.1.4** — Fixed stuck mobile keyboard when leaving a chat/search and fixed the sidebar header overflowing at 320px with the new expand/collapse-all icon.
 - **3.1.3** — Unread badges align in one column with the rest.
 - **3.1.2** — Fixed the stray unread badge landing on the wrong chat.
 - **3.1.1** — New header button expands or collapses all groups at once.

@@ -4516,7 +4516,7 @@ test('touch targets are enlarged across header, row and popover icon controls', 
   assert.match(css, /@media \(hover: none\) and \(pointer: coarse\)\s*\{\s*\.icon-btn\s*\{\s*width:\s*44px;\s*height:\s*44px;\s*\}\s*\}/s, 'touch pointers get 44px icon buttons');
   assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.icon-btn\s*\{\s*width:\s*44px;\s*height:\s*44px;\s*\}/s, 'phone header icons use 44px targets');
   assert.doesNotMatch(css, /\.icon-btn\s*\{\s*width:\s*(?:30|32|34)px;/, 'old small icon button sizes are gone');
-  assert.match(css, /@media \(max-width: 380px\)\s*\{\s*\.sidebar-head\s*\{[^}]*\}/s, 'narrow header still keeps spacing tweaks');
+  assert.match(css, /@media \(max-width: 380px\)\s*\{\s*\.pane-head\.sidebar-head\s*\{[^}]*padding:\s*0 2px 0 6px;[^}]*gap:\s*2px;[^}]*\}[\s\S]*?\.sidebar-head \.wordmark\s*\{[^}]*font-size:\s*19px;[^}]*\}/s, 'narrow header still keeps spacing tweaks');
   assert.doesNotMatch(css, /@media \(max-width: 380px\)\s*\{[^}]*\.icon-btn\s*\{/s, 'narrow width no longer shrinks icon buttons to 30px');
 
   const checks = [
@@ -8021,6 +8021,27 @@ test('phone screen transitions respect prefers-reduced-motion and desktop stays 
   const phoneMediaIndex = css.lastIndexOf('@media (max-width: 720px)', navCssIndex);
   assert.ok(phoneMediaIndex > 0, 'snapshot transition styles live inside the phone breakpoint');
   assert.doesNotMatch(css.slice(0, navCssIndex), /\.main\.nav-incoming\s*\{/, 'desktop has no incoming-screen rules');
+});
+
+test('navigation dismisses editable focus so the mobile keyboard cannot stick across views', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(js, /function dismissEditableFocus\(scope\)/);
+  assert.match(js, /if \(!isOpen\) dismissEditableFocus\('\[data-sidebar-search\]'\);/);
+  assert.match(js, /dismissEditableFocus\('\.app details\[open\]'\);/);
+  const popToPhoneList = /function popToPhoneList\(opts\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(popToPhoneList, /dismissEditableFocus\(\);/);
+  const openCached = /function openCachedChat\(url, opts\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(openCached, /dismissEditableFocus\(\);/);
+  const swapPage = /function swapPage\(doc, finalUrl, opts\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(swapPage, /dismissEditableFocus\(\);/);
+  const loadPage = /async function loadPage\(url, opts = \{\}\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(loadPage, /dismissEditableFocus\(\);/);
+  const resetHeader = /function resetMobileChatHeaderUi\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(resetHeader, /classList\.remove\('chat-composer-open', 'chat-title-hidden', 'chat-header-instant', 'keyboard-open'\)/);
+  assert.match(resetHeader, /style\.removeProperty\('--relay-visual-height'\);/);
+  assert.match(resetHeader, /style\.removeProperty\('--relay-visual-top'\);/);
+  assert.match(views, /<span class="chat-unread" title="\$\{esc\(unreadText\)\} new message/);
 });
 
 test('hamburger menu stays open across live refresh and deferred sidebar catch-up runs on close', () => {

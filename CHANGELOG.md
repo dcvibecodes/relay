@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.1.4 — 22 December 2026
+
+- **Fixed stuck mobile keyboard after leaving a chat.** Navigation helpers now call `dismissEditableFocus()` before replacing views — chat-to-list back/swipe (`popToPhoneList`), cached/fetched chat opens, full page swaps, and closing search/menus — so a focused composer/search/input is explicitly blurred before its DOM is hidden or removed. Leaving a chat also clears `keyboard-open` and the `--relay-visual-height/top` viewport vars in `resetMobileChatHeaderUi()`.
+- **Fixed the 5-icon sidebar header overflowing narrow phones.** The ≤380px header rule now targets `.pane-head.sidebar-head` with tighter padding/gap and a 19px wordmark so Search, New chat, New group, Collapse/Expand all and Menu all fit at 320px without shrinking 44px touch targets. Also added the missing `title` on the virtual Unread row badge for parity with normal rows.
+
 ## 3.1.3 — 22 December 2026
 
 - **Unread row badge aligns with every other badge.** It now uses the same right offset as normal chat rows instead of hugging the row edge, so badges form one vertical column down the list even though Unread rows have no three-dot menu.

@@ -1829,9 +1829,14 @@ svg {
 }
 
 @media (max-width: 380px) {
-  .sidebar-head {
-    padding: 0 6px;
-    gap: 4px;
+  .pane-head.sidebar-head {
+    padding: 0 2px 0 6px;
+    gap: 2px;
+  }
+
+  .sidebar-head .wordmark {
+    padding-right: 0;
+    font-size: 19px;
   }
 
   /* Keys stays one tap away in the menu at this width. */
