@@ -251,6 +251,24 @@ function icon(name, className = '') {
   return `<svg${cls} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
+// Flat filled reaction icons (3.2.4). Thumbs are golden yellow, the heart red;
+// colours come from --reaction-icon-thumb / --reaction-icon-heart in styles.css.
+const REACTION_ICON_PATHS = {
+  thumbs_up:
+    '<g transform="translate(0 1.2)"><rect x="2" y="10" width="3.6" height="9.6" rx="1.1"/><path d="M7.4 19.4V10.6L11 3.1c.4-.95 1.4-1.4 2.35-1.05.95.4 1.45 1.45 1.05 2.4l-1.3 3.95h5.15c1.35 0 2.35 1.25 2.05 2.55l-1.35 6.25c-.28 1.3-1.43 2.2-2.77 2.2H7.4z"/></g>',
+  thumbs_down:
+    '<g transform="translate(0 22.8) scale(1 -1)"><rect x="2" y="10" width="3.6" height="9.6" rx="1.1"/><path d="M7.4 19.4V10.6L11 3.1c.4-.95 1.4-1.4 2.35-1.05.95.4 1.45 1.45 1.05 2.4l-1.3 3.95h5.15c1.35 0 2.35 1.25 2.05 2.55l-1.35 6.25c-.28 1.3-1.43 2.2-2.77 2.2H7.4z"/></g>',
+  heart:
+    '<path d="M12 21.1c-.35 0-.7-.13-.97-.38C7.6 17.5 3 13.6 3 8.9 3 5.98 5.3 3.7 8.15 3.7c1.5 0 2.93.68 3.85 1.78.92-1.1 2.35-1.78 3.85-1.78C18.7 3.7 21 5.98 21 8.9c0 4.7-4.6 8.6-8.03 11.82-.27.25-.62.38-.97.38Z"/>',
+};
+
+function reactionIcon(key, className = '') {
+  const body = REACTION_ICON_PATHS[key];
+  if (!body) return '';
+  const cls = `reaction-icon reaction-icon-${key}${className ? ` ${className}` : ''}`;
+  return `<svg class="${cls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">${body}</svg>`;
+}
+
 function layout({ title, body, bodyClass = '', appScript = true, landingScript = false, authScript = false, toTopScript = false, social = null, appSkeleton = false }) {
   const v = encodeURIComponent(ASSET_VERSION);
   const socialTags = social
@@ -310,5 +328,6 @@ module.exports = {
   formatMoment,
   renderBody,
   icon,
+  reactionIcon,
   layout,
 };

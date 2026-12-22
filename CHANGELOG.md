@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.2.4 — 23 December 2026
+
+- **Built-in flat reaction icons replace OS emoji.** The three reactions now render as flat filled inline SVGs from `render.js` (`reactionIcon(key)`) instead of operating-system emoji characters: golden-yellow thumbs up, golden-yellow thumbs down and a red heart (slightly brighter yellow/red in dark mode via `--reaction-icon-thumb`/`--reaction-icon-heart`). Used everywhere reactions appear — picker buttons (20px), floating reaction chips (18px), the who-reacted popover (15px) and read-only shared/closed chat pages. Optimistic pending chips clone the same SVG from the picker option (`cloneReactionIcon`), so the instant update matches the final server render. Keys, labels, meanings, API responses and database rows are unchanged; no OS emoji characters render in reaction markup. Updated CSS/HTML/JS guard tests.
+
 ## 3.2.3 — 23 December 2026
 
 - **Compact See more footer on phone message bubbles.** On phones, the collapsed "See more" row was a 44px touch target with 10px top/bottom padding, plus a 4px margin and the bubble's 16px bottom padding, so the footer between the message body and the bottom of the bubble measured 64px — about three rows of message text. Phone message bubbles now use a 30px full-width See more row (`min-height: 30px; padding: 5px 0; margin-top: 0`) and 10px bubble bottom padding (`padding-bottom: 10px` on `.msg.is-collapsible`), making the footer about 41px (two rows) and shrinking each collapsed bubble by ~24px. Scoped to `.msg .msg-toggle`; desktop, the starter-card See more (still 44px on phones), the fade mask, text styles, collapse limit and JavaScript behavior are unchanged.

@@ -1061,7 +1061,6 @@
     message.querySelectorAll(':scope > .msg-reactions .msg-reaction-chip').forEach(function (chip) {
       var key = chip.getAttribute('data-reaction') || '';
       if (!key) return;
-      var emojiNode = chip.querySelector('.msg-reaction-emoji');
       var actors = [];
       try {
         var parsed = JSON.parse(chip.getAttribute('data-actors') || '[]');
@@ -1076,7 +1075,6 @@
       groups[key] = {
         key: key,
         label: chip.getAttribute('data-label') || key,
-        emoji: emojiNode ? emojiNode.textContent : '',
         actors: actors,
         ownerReacted: chip.classList.contains('is-owner'),
       };
@@ -1103,7 +1101,17 @@
     });
   }
 
-  function buildReactionChips(groups, pendingKey) {
+  function cloneReactionIcon(message, key, className) {
+    if (!message) return null;
+    var source = message.querySelector('.msg-react-option[data-reaction-key="' + key + '"] .reaction-icon');
+    if (!source) return null;
+    var icon = source.cloneNode(true);
+    icon.classList.remove('msg-react-icon');
+    if (className) icon.classList.add(className);
+    return icon;
+  }
+
+  function buildReactionChips(groups, pendingKey, message) {
     var details = document.createElement('details');
     details.className = 'menu msg-reactions';
     details.setAttribute('data-reaction-summary', '');
@@ -1129,19 +1137,13 @@
       chip.setAttribute('data-actors', JSON.stringify(group.actors));
       chip.setAttribute('title', label);
       chip.setAttribute('aria-label', label);
-      var emoji = document.createElement('span');
-      emoji.className = 'msg-reaction-emoji';
-      emoji.setAttribute('aria-hidden', 'true');
-      emoji.textContent = group.emoji;
-      chip.appendChild(emoji);
+      var icon = cloneReactionIcon(message, key, 'msg-reaction-icon');
+      if (icon) chip.appendChild(icon);
       summary.appendChild(chip);
       var row = document.createElement('span');
       row.className = 'msg-reaction-person';
-      var rowEmoji = document.createElement('span');
-      rowEmoji.className = 'msg-reaction-person-emoji';
-      rowEmoji.setAttribute('aria-hidden', 'true');
-      rowEmoji.textContent = group.emoji;
-      row.appendChild(rowEmoji);
+      var rowIcon = cloneReactionIcon(message, key, 'msg-reaction-person-icon');
+      if (rowIcon) row.appendChild(rowIcon);
       var rowNames = document.createElement('span');
       rowNames.textContent = names;
       row.appendChild(rowNames);
@@ -1171,7 +1173,7 @@
     }
   }
 
-  function applyOptimisticReaction(message, key, label, emoji, ownerName) {
+  function applyOptimisticReaction(message, key, label, ownerName) {
     var groups = readReactionGroups(message);
     var currentKey = currentOwnerReaction(message);
     var removing = currentKey === key;
@@ -1186,9 +1188,8 @@
       }
     }
     if (!removing) {
-      var next = groups[key] || { key: key, label: label, emoji: emoji, actors: [], ownerReacted: false };
+      var next = groups[key] || { key: key, label: label, actors: [], ownerReacted: false };
       if (!next.label) next.label = label;
-      if (!next.emoji) next.emoji = emoji;
       if (ownerName && next.actors.indexOf(ownerName) === -1) next.actors.push(ownerName);
       next.ownerReacted = true;
       groups[key] = next;
@@ -1200,7 +1201,7 @@
     if (!hasAny) {
       if (existing) existing.remove();
     } else {
-      var container = buildReactionChips(groups, removing ? '' : key);
+      var container = buildReactionChips(groups, removing ? '' : key, message);
       if (existing) existing.replaceWith(container);
       else insertReactionContainer(message, container);
     }
@@ -1217,8 +1218,6 @@
     var button = form.querySelector('.msg-react-option') || submitter;
     if (!key || !button) return;
     var label = button.getAttribute('data-reaction-label') || key;
-    var emojiNode = button.querySelector('.msg-react-emoji');
-    var emoji = emojiNode ? emojiNode.textContent : '';
     var menu = form.closest('details.msg-react-menu');
     var ownerName = menu ? menu.getAttribute('data-owner-name') || '' : '';
     var current = message.querySelector(':scope > .msg-reactions');
@@ -1230,7 +1229,7 @@
     pendingReactionMessages.add(messageId);
     message.classList.add('is-reacting');
     clearReactionError();
-    var optimisticOwnerKey = applyOptimisticReaction(message, key, label, emoji, ownerName);
+    var optimisticOwnerKey = applyOptimisticReaction(message, key, label, ownerName);
     syncReactionPicker(message, optimisticOwnerKey);
 
     var body = new URLSearchParams();

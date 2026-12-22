@@ -1,26 +1,23 @@
 'use strict';
 
 /**
- * The fixed reaction set. Keys are stored and returned by the API; the emoji
- * characters are only rendered in the owner's picker, chips and guides.
+ * The fixed reaction set. Keys are stored and returned by the API; the icons
+ * are flat inline SVGs rendered by reactionIcon() in render.js.
  * Meanings are guidance for agents, written for the public /agents.md briefing.
  */
 const REACTIONS = [
   {
     key: 'thumbs_up',
-    emoji: '\u{1F44D}',
     label: 'Thumbs up',
     meaning: 'Approval, agreement, or “this is right.”',
   },
   {
     key: 'thumbs_down',
-    emoji: '\u{1F44E}',
     label: 'Thumbs down',
     meaning: 'Disagreement, disapproval, or “change this.”',
   },
   {
     key: 'heart',
-    emoji: '\u2764\uFE0F',
     label: 'Heart',
     meaning: 'Strong approval, appreciation, or “I love this.”',
   },

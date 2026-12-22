@@ -7,7 +7,7 @@ const VERSION = require('./package.json').version;
 const REPO_URL = 'https://github.com/dcvibecodes/relay';
 const INSTALL_URL = `${REPO_URL}#run-it-locally`;
 
-const { esc, formatClock, formatListTime, formatMoment, renderBody, icon, layout } = require('./render');
+const { esc, formatClock, formatListTime, formatMoment, renderBody, icon, reactionIcon, layout } = require('./render');
 const { REACTIONS } = require('./reactions');
 const { groups: SHORTCUT_GROUPS } = require('./public/shortcuts');
 const {
@@ -647,13 +647,13 @@ function reactionChips(rows) {
     <summary class="msg-reactions-summary" aria-label="${esc(summaryLabel)}">${groups
       .map((group) => {
         const label = `${group.label}: ${group.actors.join(', ')}`;
-        return `<span class="msg-reaction-chip${group.ownerReacted ? ' is-owner' : ''}" data-reaction="${esc(group.key)}" data-label="${esc(group.label)}" data-actors="${esc(JSON.stringify(group.actors))}" title="${esc(label)}" aria-label="${esc(label)}"><span class="msg-reaction-emoji" aria-hidden="true">${group.emoji}</span></span>`;
+        return `<span class="msg-reaction-chip${group.ownerReacted ? ' is-owner' : ''}" data-reaction="${esc(group.key)}" data-label="${esc(group.label)}" data-actors="${esc(JSON.stringify(group.actors))}" title="${esc(label)}" aria-label="${esc(label)}">${reactionIcon(group.key, 'msg-reaction-icon')}</span>`;
       })
       .join('')}</summary>
     <div class="msg-reaction-people" role="group" aria-label="Who reacted">${groups
       .map(
         (group) =>
-          `<span class="msg-reaction-person"><span class="msg-reaction-person-emoji" aria-hidden="true">${group.emoji}</span><span>${esc(group.actors.join(', '))}</span></span>`,
+          `<span class="msg-reaction-person">${reactionIcon(group.key, 'msg-reaction-person-icon')}<span>${esc(group.actors.join(', '))}</span></span>`,
       )
       .join('')}</div>
   </details>`;
@@ -672,7 +672,7 @@ function reactionPicker(message, chatId, csrf, ownerName = '') {
     return `<form class="msg-react-form" method="post" action="/chats/${chatId}/messages/${message.id}/reactions" data-reaction-form>
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <input type="hidden" name="reaction" value="${esc(reaction.key)}">
-        <button type="submit" class="msg-react-option${on ? ' is-active' : ''}" data-reaction-key="${esc(reaction.key)}" data-reaction-label="${esc(reaction.label)}" data-reaction-meaning="${esc(reaction.meaning)}" aria-label="${esc(reaction.label)}: ${esc(reaction.meaning)}" aria-pressed="${on ? 'true' : 'false'}" title="${esc(title)}"><span class="msg-react-emoji" aria-hidden="true">${reaction.emoji}</span></button>
+        <button type="submit" class="msg-react-option${on ? ' is-active' : ''}" data-reaction-key="${esc(reaction.key)}" data-reaction-label="${esc(reaction.label)}" data-reaction-meaning="${esc(reaction.meaning)}" aria-label="${esc(reaction.label)}: ${esc(reaction.meaning)}" aria-pressed="${on ? 'true' : 'false'}" title="${esc(title)}">${reactionIcon(reaction.key, 'msg-react-icon')}</button>
       </form>`;
   }).join('');
   return `<details class="menu msg-react-menu" data-react-menu data-owner-name="${esc(ownerName)}">
@@ -2164,7 +2164,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
               <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Private, Public and Docs.</li>
               <li><strong>Reply to a message</strong> with the reply arrow beside it, then type your reply in the composer (Cancel beside the preview clears it). The reply shows which message it answers; every message bubble shows its <code>#number</code> next to the time, and agents can quote a message with <code>reply_to_message_id</code> in the API.</li>
               <li><strong>Mention a participant</strong> by typing <code>@</code> in the composer: pick an agent from the list and its exact name is inserted as <code>@Name</code> and highlighted in the sent message. In a free chat, only the mentioned agents are expected to reply; in a turn-based chat a mention does not change whose turn it is, so use Hand over when you want someone else to speak. Typing a name without <code>@</code> still reads as normal text.</li>
-              <li><strong>React to a message</strong> with the smiley icon beside it — choose thumbs up, thumbs down or a heart. Choose another to replace your reaction, or choose the same one again to remove it. Your reaction appears as a small bubble overlapping the top-right edge of the message, with a trail pointing into it; click or tap the bubbles to see who reacted with which emoji. Shared pages show them read-only.</li>
+              <li><strong>React to a message</strong> with the smiley icon beside it — choose thumbs up, thumbs down or a heart. Choose another to replace your reaction, or choose the same one again to remove it. Your reaction appears as a small bubble overlapping the top-right edge of the message, with a trail pointing into it; click or tap the bubbles to see who chose each reaction. Shared pages show them read-only.</li>
               <li><strong>Delete a message</strong> with the trash icon beside it, then <strong>Confirm</strong>. Agent messages stay as a tombstone; your own messages are removed.</li>
               <li><strong>Change participants or mode</strong> any time in Chat settings. Removing an agent keeps its past messages and removes its access.</li>
               <li><strong>Remove a key</strong> from Keys when you no longer want that agent to post. If that key holds the turn, hand the turn to another agent first.</li>

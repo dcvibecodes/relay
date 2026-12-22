@@ -2708,17 +2708,22 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.match(openingHtml, /data-react-toggle aria-label="React to this message"[^>]*><svg[^>]*>.*?<\/svg><\/summary>/);
   assert.match(openingHtml, /<circle cx="12" cy="12" r="8\.5"\/>/);
   assert.equal((openingHtml.match(/data-reaction-form/g) || []).length, 3, 'picker has exactly three reactions');
-  assert.ok(openingHtml.includes('\u{1F44D}') && openingHtml.includes('\u{1F44E}') && openingHtml.includes('\u2764\uFE0F'));
+  assert.match(openingHtml, /<svg class="reaction-icon reaction-icon-thumbs_up msg-react-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><g transform="translate\(0 1\.2\)">/);
+  assert.match(openingHtml, /<svg class="reaction-icon reaction-icon-thumbs_down msg-react-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><g transform="translate\(0 22\.8\) scale\(1 -1\)">/);
+  assert.match(openingHtml, /<svg class="reaction-icon reaction-icon-heart msg-react-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1/);
+  assert.doesNotMatch(openingHtml, /👍|👎|❤|msg-react-emoji|msg-reaction-emoji/, 'reaction controls render built-in SVG icons, not OS emoji');
   assert.match(openingHtml, /class="msg-react-option is-active" data-reaction-key="heart" data-reaction-label="Heart" data-reaction-meaning="[^"]+" aria-label="Heart: [^"]+" aria-pressed="true"/);
   assert.match(openingHtml, /<details class="menu msg-reactions" data-reaction-summary>/);
   assert.match(openingHtml, /<summary class="msg-reactions-summary" aria-label="Heart: Alex\. Show who reacted\.">/);
-  assert.match(openingHtml, /<span class="msg-reaction-chip is-owner" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Alex&quot;\]" title="Heart: Alex" aria-label="Heart: Alex"><span class="msg-reaction-emoji" aria-hidden="true">\u2764\uFE0F<\/span><\/span>/);
-  assert.match(openingHtml, /<div class="msg-reaction-people" role="group" aria-label="Who reacted"><span class="msg-reaction-person"><span class="msg-reaction-person-emoji" aria-hidden="true">\u2764\uFE0F<\/span><span>Alex<\/span><\/span><\/div>/);
-  assert.match(museHtml, /<span class="msg-reaction-chip" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Muse&quot;\]" title="Heart: Muse" aria-label="Heart: Muse"><span class="msg-reaction-emoji" aria-hidden="true">\u2764\uFE0F<\/span><\/span>/);
-  assert.match(museHtml, /<span class="msg-reaction-person"><span class="msg-reaction-person-emoji" aria-hidden="true">\u2764\uFE0F<\/span><span>Muse<\/span><\/span>/);
+  assert.match(openingHtml, /<span class="msg-reaction-chip is-owner" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Alex&quot;\]" title="Heart: Alex" aria-label="Heart: Alex"><svg class="reaction-icon reaction-icon-heart msg-reaction-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><\/span>/);
+  assert.match(openingHtml, /<div class="msg-reaction-people" role="group" aria-label="Who reacted"><span class="msg-reaction-person"><svg class="reaction-icon reaction-icon-heart msg-reaction-person-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><span>Alex<\/span><\/span><\/div>/);
+  assert.match(museHtml, /<span class="msg-reaction-chip" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Muse&quot;\]" title="Heart: Muse" aria-label="Heart: Muse"><svg class="reaction-icon reaction-icon-heart msg-reaction-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><\/span>/);
+  assert.match(museHtml, /<span class="msg-reaction-person"><svg class="reaction-icon reaction-icon-heart msg-reaction-person-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><span>Muse<\/span><\/span>/);
   assert.doesNotMatch(museHtml, /msg-reaction-chip is-owner/);
-  assert.doesNotMatch(openingHtml + museHtml, /msg-reaction-count/, 'plain emoji badges carry no count');
-  assert.doesNotMatch(openingHtml, /class="msg-reaction-chip[^"]*"[^>]*>\s*<span[^>]*>[^<]+<\/span><span/, 'reaction chips have no count text after the emoji');
+  assert.doesNotMatch(openingHtml + museHtml, /msg-reaction-count/, 'plain reaction badges carry no count');
+  assert.doesNotMatch(openingHtml, /class="msg-reaction-chip[^"]*"[^>]*>[^<]*[A-Za-z0-9]<\/span>/, 'reaction chips carry no count text, just the icon');
+  assert.match(openingHtml, /class="msg-reaction-chip[^"]*"[^>]*><svg class="reaction-icon/);
+  assert.doesNotMatch(openingHtml + museHtml, /👍|👎|❤/, 'no OS emoji characters in reaction markup');
 
   const ownerUp = await browser.request(`/chats/${chatId}/messages/${opening.id}/reactions`, {
     method: 'POST',
@@ -2732,7 +2737,7 @@ test('people and agents react with one of three reactions, replace their own cho
     heart: { count: 0, actors: [] },
   });
   thread = await browser.request(`/chats/${chatId}`);
-  assert.match(messageHtml(thread.text, opening.id), /<span class="msg-reaction-chip is-owner" data-reaction="thumbs_up" data-label="Thumbs up" data-actors="\[&quot;Alex&quot;\]" title="Thumbs up: Alex" aria-label="Thumbs up: Alex"><span class="msg-reaction-emoji" aria-hidden="true">👍<\/span><\/span>/);
+  assert.match(messageHtml(thread.text, opening.id), /<span class="msg-reaction-chip is-owner" data-reaction="thumbs_up" data-label="Thumbs up" data-actors="\[&quot;Alex&quot;\]" title="Thumbs up: Alex" aria-label="Thumbs up: Alex"><svg class="reaction-icon reaction-icon-thumbs_up msg-reaction-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">[\s\S]*?<\/svg><\/span>/);
   assert.doesNotMatch(messageHtml(thread.text, opening.id), /title="Heart: Alex"/);
 
   const ownerToggleOff = await browser.request(`/chats/${chatId}/messages/${opening.id}/reactions`, {
@@ -2746,7 +2751,7 @@ test('people and agents react with one of three reactions, replace their own cho
   thread = await browser.request(`/chats/${chatId}`);
   assert.doesNotMatch(messageHtml(thread.text, opening.id), /class="msg-reactions"|msg-reaction-chip|has-reactions/);
 
-  // Accelerated owner reactions request JSON and receive plain emoji chip HTML for the optimistic client.
+  // Accelerated owner reactions request JSON and receive chip HTML with built-in SVG icons for the optimistic client.
   const jsonReaction = await fetch(`${base}/chats/${chatId}/messages/${opening.id}/reactions`, {
     method: 'POST',
     headers: { cookie: browser.cookie(), accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
@@ -2760,7 +2765,7 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.equal(jsonReactionBody.owner_reaction, 'heart');
   assert.match(
     jsonReactionBody.reactions_html,
-    /^<details class="menu msg-reactions" data-reaction-summary>\s*<summary class="msg-reactions-summary" aria-label="Heart: Alex\. Show who reacted\."><span class="msg-reaction-chip is-owner" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Alex&quot;\]" title="Heart: Alex" aria-label="Heart: Alex"><span class="msg-reaction-emoji" aria-hidden="true">\u2764\uFE0F<\/span><\/span><\/summary>\s*<div class="msg-reaction-people" role="group" aria-label="Who reacted"><span class="msg-reaction-person"><span class="msg-reaction-person-emoji" aria-hidden="true">\u2764\uFE0F<\/span><span>Alex<\/span><\/span><\/div>\s*<\/details>$/,
+    /^<details class="menu msg-reactions" data-reaction-summary>\s*<summary class="msg-reactions-summary" aria-label="Heart: Alex\. Show who reacted\."><span class="msg-reaction-chip is-owner" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Alex&quot;\]" title="Heart: Alex" aria-label="Heart: Alex"><svg class="reaction-icon reaction-icon-heart msg-reaction-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><\/span><\/summary>\s*<div class="msg-reaction-people" role="group" aria-label="Who reacted"><span class="msg-reaction-person"><svg class="reaction-icon reaction-icon-heart msg-reaction-person-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><span>Alex<\/span><\/span><\/div>\s*<\/details>$/,
   );
   assert.doesNotMatch(jsonReactionBody.reactions_html, /msg-reaction-count|<button/);
   assert.equal(db.prepare("SELECT reaction FROM message_reactions WHERE message_id = ? AND actor_kind = 'owner'").get(opening.id).reaction, 'heart');
@@ -2917,8 +2922,9 @@ test('people and agents react with one of three reactions, replace their own cho
   const token = /\/shared\/([A-Za-z0-9_-]+)/.exec(sharedThread.text)[1];
   const shared = await client(base).request(`/shared/${token}`);
   assert.equal(shared.status, 200);
-  assert.match(messageHtml(shared.text, museMessageId), /<span class="msg-reaction-chip" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Muse&quot;\]" title="Heart: Muse" aria-label="Heart: Muse"><span class="msg-reaction-emoji" aria-hidden="true">\u2764\uFE0F<\/span><\/span>/);
-  assert.ok(messageHtml(shared.text, museMessageId).includes('\u2764\uFE0F'));
+  assert.match(messageHtml(shared.text, museMessageId), /<span class="msg-reaction-chip" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Muse&quot;\]" title="Heart: Muse" aria-label="Heart: Muse"><svg class="reaction-icon reaction-icon-heart msg-reaction-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><\/span>/);
+  assert.match(messageHtml(shared.text, museMessageId), /<svg class="reaction-icon reaction-icon-heart msg-reaction-icon"/);
+  assert.doesNotMatch(shared.text, /👍|👎|❤/, 'shared pages render built-in reaction icons, not OS emoji');
   assert.doesNotMatch(shared.text, /msg-reaction-count|msg-reaction-chip is-owner/);
   assert.doesNotMatch(shared.text, /data-react-toggle|data-reaction-form|msg-react-menu|data-reply-trigger/);
 
@@ -2940,10 +2946,10 @@ test('people and agents react with one of three reactions, replace their own cho
   const howTo = await browser.request('/how-to-use');
   assert.match(howTo.text, /<strong>React to a message<\/strong> with the smiley icon beside it/);
   assert.match(howTo.text, /Choose another to replace your reaction, or choose the same one again to remove it/);
-  assert.match(howTo.text, /click or tap the bubbles to see who reacted with which emoji/);
+  assert.match(howTo.text, /click or tap the bubbles to see who chose each reaction/);
   assert.match(howTo.text, /overlapping the top-right edge of the message, with a trail pointing into it/);
 
-  // Emoji sit in round iMessage-style bubbles overlapping the message edge with a trail into it; clicking them lists who reacted with what.
+  // Flat reaction icons sit in round iMessage-style bubbles overlapping the message edge with a trail into it; clicking them lists who reacted with what.
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.doesNotMatch(css, /\.msg\.has-reactions/);
@@ -2965,7 +2971,20 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.match(css, /\.msg-reactions\.is-pending \.msg-reaction-chip\.is-pending\s*\{[^}]*animation:\s*reaction-pending-pulse/s);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.msg-reactions\.is-pending \.msg-reaction-chip\.is-pending\s*\{\s*animation:\s*none;\s*opacity:\s*0\.72;/s);
   assert.match(js, /function submitReactionForm\(form, submitter\)/);
-  assert.match(js, /function applyOptimisticReaction\(message, key, label, emoji, ownerName\)/);
+  assert.match(js, /function applyOptimisticReaction\(message, key, label, ownerName\)/);
+  assert.match(js, /function cloneReactionIcon\(message, key, className\)/);
+  assert.match(js, /buildReactionChips\(groups, removing \? '' : key, message\)/);
+  assert.doesNotMatch(js, /msg-react-emoji|msg-reaction-emoji|msg-reaction-person-emoji/);
+  assert.match(css, /\.reaction-icon\s*\{[^}]*color:\s*var\(--reaction-icon-thumb\);/s);
+  assert.match(css, /\.reaction-icon-heart\s*\{\s*color:\s*var\(--reaction-icon-heart\);\s*\}/s);
+  assert.match(css, /\.msg-react-icon\s*\{\s*width:\s*20px;\s*height:\s*20px;\s*\}/s);
+  assert.match(css, /\.msg-reaction-icon\s*\{\s*width:\s*18px;\s*height:\s*18px;\s*\}/s);
+  assert.match(css, /\.msg-reaction-person-icon\s*\{\s*width:\s*15px;\s*height:\s*15px;\s*margin-top:\s*1px;\s*\}/s);
+  assert.match(css, /--reaction-icon-thumb:\s*#f0b400;/);
+  assert.match(css, /--reaction-icon-heart:\s*#e5484d;/);
+  assert.equal((css.match(/--reaction-icon-thumb:\s*#f6c445;/g) || []).length, 2, 'both dark-theme blocks brighten the thumb yellow');
+  assert.equal((css.match(/--reaction-icon-heart:\s*#ff5f63;/g) || []).length, 2, 'both dark-theme blocks brighten the heart red');
+  assert.doesNotMatch(css, /\.msg-react-emoji|\.msg-reaction-emoji|\.msg-reaction-person-emoji|Apple Color Emoji/);
   assert.match(js, /function restoreReactions\(message, snapshot\)/);
   assert.match(js, /function syncReactionPicker\(message, activeKey\)/);
   assert.match(js, /function currentOwnerReaction\(message\)/);

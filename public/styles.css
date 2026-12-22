@@ -20,6 +20,8 @@
   --reaction-bubble-bg: #fcfcfc;
   --reaction-bubble-border: #e8ddd0;
   --reaction-bubble-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+  --reaction-icon-thumb: #f0b400;
+  --reaction-icon-heart: #e5484d;
   --fill: rgba(44, 36, 27, 0.06);
   --hover: rgba(44, 36, 27, 0.04);
   --edge-border: var(--line-edge);
@@ -54,6 +56,8 @@
   --reaction-bubble-bg: #2b2b2b;
   --reaction-bubble-border: #565656;
   --reaction-bubble-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --reaction-icon-thumb: #f6c445;
+  --reaction-icon-heart: #ff5f63;
   --fill: rgba(228, 228, 228, 0.07);
   --hover: rgba(228, 228, 228, 0.05);
   --edge-border: var(--line);
@@ -85,6 +89,8 @@
     --reaction-bubble-bg: #2b2b2b;
     --reaction-bubble-border: #565656;
     --reaction-bubble-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    --reaction-icon-thumb: #f6c445;
+    --reaction-icon-heart: #ff5f63;
     --fill: rgba(228, 228, 228, 0.07);
     --hover: rgba(228, 228, 228, 0.05);
     --edge-border: var(--line);
@@ -4800,10 +4806,19 @@ body.share-sheet-open {
   cursor: default;
 }
 
-.msg-react-emoji {
-  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-  font-size: 20px;
-  line-height: 1;
+.reaction-icon {
+  display: block;
+  flex: none;
+  color: var(--reaction-icon-thumb);
+}
+
+.reaction-icon-heart {
+  color: var(--reaction-icon-heart);
+}
+
+.msg-react-icon {
+  width: 20px;
+  height: 20px;
 }
 
 .msg > .msg-reactions {
@@ -4883,9 +4898,9 @@ body.share-sheet-open {
   line-height: 1;
 }
 
-.msg-reaction-chip .msg-reaction-emoji,
-.msg-reactions .msg-reaction-emoji {
-  font-size: 18px;
+.msg-reaction-icon {
+  width: 18px;
+  height: 18px;
 }
 
 .msg-reactions.is-pending .msg-reaction-chip.is-pending {
@@ -4939,11 +4954,10 @@ body.share-sheet-open {
   gap: 7px;
 }
 
-.msg-reaction-person-emoji {
-  flex: none;
-  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-  font-size: 15px;
-  line-height: 1.2;
+.msg-reaction-person-icon {
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
 }
 
 :root[data-theme="dark"] .msg-react-panel,

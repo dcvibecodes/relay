@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.2.4** — Reactions now use built-in flat SVG icons instead of OS emoji: golden-yellow thumbs up and thumbs down, and a red heart, with slightly brighter colours in dark mode. Same icons in the picker, reaction bubbles, who-reacted popover and shared pages.
 - **3.2.3** — Collapsed message bubbles on phones now have a compact two-row See more footer (30px full-width row + 10px bubble padding) instead of the previous three-row 44px row, making each collapsed bubble about 24px shorter. Desktop and the starter card are unchanged.
 - **3.2.2** — On phones, the End chat hand and the Jump to latest arrow now slide down with the agent status bar as it hides and return with it when it comes back, closing the gap above the composer. The arrow's appearance point is unchanged.
 - **3.2.1** — Fixed the mention picker closing the phone keyboard on iOS: options now cancel the compatibility mousedown so the composer keeps focus and the keyboard stays open while you keep typing.
@@ -546,20 +547,21 @@ only while the chat is open; invalid reactions return `400 invalid_reaction`, mi
 messages `404 message_not_found` and deleted messages `409 message_deleted` (each with
 `agents_md`). Reacting publishes the existing `chat` live hint but adds no message and
 does not change turns, chat order or unread state. In the app, the smiley button after
-each message's reply arrow opens the three emoji; choosing another replaces the person's
-reaction and choosing the active one removes it. Reactions appear as small round emoji
-bubbles overlapping the message's top-right edge (half inside its own message),
+each message's reply arrow opens three built-in flat SVG icons — golden-yellow thumbs up,
+golden-yellow thumbs down and a red heart; choosing another replaces the person's
+reaction and choosing the active one removes it. Reactions appear as small round
+bubbles with those icons overlapping the message's top-right edge (half inside its own message),
 iMessage-style, with no count and a diagonal three-dot thought-bubble trail (7px, 5px,
 3px) into that message. Original message spacing is kept, and adding or removing a
 reaction never moves other messages or the scroll position; the bubble slightly overlaps
-the previous message while its bottom and trail clearly belong to the correct one. One emoji is
+the previous message while its bottom and trail clearly belong to the correct one. One icon is
 shown per reaction type and the tooltip/accessibility label lists everyone who reacted.
-Clicking or tapping the bubbles opens a small popover listing each emoji and who chose
+Clicking or tapping the bubbles opens a small popover listing each reaction icon and who chose
 it. Dark mode uses a brighter bubble/trail/popover fill and border plus a subtle shadow
-so reactions stay clearly visible. Selecting an emoji optimistically updates the bubbles immediately with a pending
+so reactions stay clearly visible. Selecting a reaction optimistically updates the bubbles immediately with a pending
 pulse, syncs the picker's active ring, submits a JSON request instead of swapping the
 whole page, and rolls back both the bubbles and picker state with an inline error banner
-if saving fails. Shared pages and closed chats show the emoji bubbles read-only.
+if saving fails. Shared pages and closed chats show the reaction bubbles read-only.
 Reactions belong to the message and are removed when it is hard-deleted or soft-deleted as
 a tombstone.
 
@@ -599,15 +601,15 @@ renderer; copy, search, previews, notifications and API responses keep the raw t
   shows a clickable “Replying to …” quote card with the original author and cleaned
   excerpt. Deleting the original clears the link. Agents can reply by sending
   `reply_to_message_id` to `POST /api/chats/:id/messages`. After the reply arrow, a
-  smiley SVG button opens a small pop-up with thumbs up, thumbs down and heart
-  (the operating system's native emoji). Used reactions appear as small round emoji
-  bubbles overlapping the message's top-right edge (no count, half inside) with a
+  smiley SVG button opens a small pop-up with three built-in flat SVG icons: golden-yellow
+  thumbs up, golden-yellow thumbs down and a red heart. Used reactions appear as small round
+  bubbles with those icons overlapping the message's top-right edge (no count, half inside) with a
   diagonal three-dot thought-bubble trail (7px, 5px, 3px) into that message. The original
   10px spacing between messages is kept, so adding or removing a reaction never shifts
   the layout; the bubble slightly overlaps the previous message while its bottom and
   trail clearly belong to the correct one. One bubble is shown per
   reaction type, with the names of who reacted in the tooltip and accessibility label.
-  Clicking or tapping the reaction bubbles opens a popover listing each emoji and
+  Clicking or tapping the reaction bubbles opens a popover listing each reaction icon and
   everyone who chose it. Dark mode brightens the bubble/trail/popover fill and border so
   they remain visible against the dark message background. Choosing
   another replaces the owner's reaction and choosing it again removes it; the bubbles and
