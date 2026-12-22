@@ -1957,7 +1957,7 @@ function createApp(options = {}) {
         ok: true,
         message_id: messageId,
         owner_reaction: ownerRow ? ownerRow.reaction : null,
-        reactions_html: reactionChips(rows),
+        reactions_html: reactionChips(rows, { interactive: true }),
       });
     }
     res.redirect(`/chats/${chatId}`);

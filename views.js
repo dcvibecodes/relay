@@ -639,22 +639,45 @@ function reactionGroups(rows) {
   return Array.from(groups.values()).filter((group) => group.count > 0);
 }
 
-function reactionChips(rows) {
+const REACTION_NAMES_VISIBLE = 3;
+
+function reactionPeopleLabel(group) {
+  const names = Array.isArray(group.actors) ? group.actors : [];
+  if (names.length > REACTION_NAMES_VISIBLE) {
+    const shown = names.slice(0, REACTION_NAMES_VISIBLE).join(', ');
+    return `${group.label}: ${shown} and ${names.length - REACTION_NAMES_VISIBLE} more`;
+  }
+  return `${group.label}: ${names.join(', ')}`;
+}
+
+function reactionPersonRow(group, interactive = false) {
+  const actors = Array.isArray(group.actors) ? group.actors : [];
+  const icon = reactionIcon(group.key, 'msg-reaction-person-icon');
+  if (!interactive || actors.length <= REACTION_NAMES_VISIBLE) {
+    return `<span class="msg-reaction-person">${icon}<span class="msg-reaction-names">${esc(actors.join(', '))}</span></span>`;
+  }
+  const visible = actors.slice(0, REACTION_NAMES_VISIBLE).join(', ');
+  const rest = `, ${actors.slice(REACTION_NAMES_VISIBLE).join(', ')}`;
+  const extra = actors.length - REACTION_NAMES_VISIBLE;
+  const moreLabel = `+${extra} more`;
+  const showLabel = `Show all ${actors.length} people who reacted with ${group.label}`;
+  const lessLabel = `Show fewer people who reacted with ${group.label}`;
+  return `<span class="msg-reaction-person">${icon}<span class="msg-reaction-names"><span class="msg-reaction-visible">${esc(visible)}</span><span class="msg-reaction-rest" hidden>${esc(rest)}</span> <button type="button" class="msg-reaction-more" data-reaction-more aria-expanded="false" data-more-label="${esc(moreLabel)}" data-more-aria="${esc(showLabel)}" data-less-aria="${esc(lessLabel)}" aria-label="${esc(showLabel)}">${esc(moreLabel)}</button></span></span>`;
+}
+
+function reactionChips(rows, { interactive = false } = {}) {
   const groups = reactionGroups(rows);
   if (!groups.length) return '';
-  const summaryLabel = `${groups.map((group) => `${group.label}: ${group.actors.join(', ')}`).join('. ')}. Show who reacted.`;
+  const summaryLabel = `${groups.map((group) => reactionPeopleLabel(group)).join('. ')}. Show who reacted.`;
   return `<details class="menu msg-reactions" data-reaction-summary>
     <summary class="msg-reactions-summary" aria-label="${esc(summaryLabel)}">${groups
       .map((group) => {
-        const label = `${group.label}: ${group.actors.join(', ')}`;
+        const label = reactionPeopleLabel(group);
         return `<span class="msg-reaction-chip${group.ownerReacted ? ' is-owner' : ''}" data-reaction="${esc(group.key)}" data-label="${esc(group.label)}" data-actors="${esc(JSON.stringify(group.actors))}" title="${esc(label)}" aria-label="${esc(label)}">${reactionIcon(group.key, 'msg-reaction-icon')}</span>`;
       })
       .join('')}</summary>
     <div class="msg-reaction-people" role="group" aria-label="Who reacted">${groups
-      .map(
-        (group) =>
-          `<span class="msg-reaction-person">${reactionIcon(group.key, 'msg-reaction-person-icon')}<span>${esc(group.actors.join(', '))}</span></span>`,
-      )
+      .map((group) => reactionPersonRow(group, interactive))
       .join('')}</div>
   </details>`;
 }
@@ -731,7 +754,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
             </form>`
           : '';
       const actions = replyButton || reactButton || deleteForm ? `<div class="msg-head-actions">${replyButton}${reactButton}${deleteForm}</div>` : '';
-      const reactionsHtml = !deleted ? reactionChips(message.reactions) : '';
+      const reactionsHtml = !deleted ? reactionChips(message.reactions, { interactive: Boolean(allowReactions) }) : '';
       const hasNumber = message.id !== undefined && message.id !== null && message.id !== '';
       const messageNumber = hasNumber
         ? `<span class="msg-dot">·</span><span class="msg-number" title="Message #${esc(String(message.id))}">#${esc(String(message.id))}</span>`

@@ -2716,9 +2716,9 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.match(openingHtml, /<details class="menu msg-reactions" data-reaction-summary>/);
   assert.match(openingHtml, /<summary class="msg-reactions-summary" aria-label="Heart: Alex\. Show who reacted\.">/);
   assert.match(openingHtml, /<span class="msg-reaction-chip is-owner" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Alex&quot;\]" title="Heart: Alex" aria-label="Heart: Alex"><svg class="reaction-icon reaction-icon-heart msg-reaction-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><\/span>/);
-  assert.match(openingHtml, /<div class="msg-reaction-people" role="group" aria-label="Who reacted"><span class="msg-reaction-person"><svg class="reaction-icon reaction-icon-heart msg-reaction-person-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><span>Alex<\/span><\/span><\/div>/);
+  assert.match(openingHtml, /<div class="msg-reaction-people" role="group" aria-label="Who reacted"><span class="msg-reaction-person"><svg class="reaction-icon reaction-icon-heart msg-reaction-person-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><span class="msg-reaction-names">Alex<\/span><\/span><\/div>/);
   assert.match(museHtml, /<span class="msg-reaction-chip" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Muse&quot;\]" title="Heart: Muse" aria-label="Heart: Muse"><svg class="reaction-icon reaction-icon-heart msg-reaction-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><\/span>/);
-  assert.match(museHtml, /<span class="msg-reaction-person"><svg class="reaction-icon reaction-icon-heart msg-reaction-person-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><span>Muse<\/span><\/span>/);
+  assert.match(museHtml, /<span class="msg-reaction-person"><svg class="reaction-icon reaction-icon-heart msg-reaction-person-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><span class="msg-reaction-names">Muse<\/span><\/span>/);
   assert.doesNotMatch(museHtml, /msg-reaction-chip is-owner/);
   assert.doesNotMatch(openingHtml + museHtml, /msg-reaction-count/, 'plain reaction badges carry no count');
   assert.doesNotMatch(openingHtml, /class="msg-reaction-chip[^"]*"[^>]*>[^<]*[A-Za-z0-9]<\/span>/, 'reaction chips carry no count text, just the icon');
@@ -2765,7 +2765,7 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.equal(jsonReactionBody.owner_reaction, 'heart');
   assert.match(
     jsonReactionBody.reactions_html,
-    /^<details class="menu msg-reactions" data-reaction-summary>\s*<summary class="msg-reactions-summary" aria-label="Heart: Alex\. Show who reacted\."><span class="msg-reaction-chip is-owner" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Alex&quot;\]" title="Heart: Alex" aria-label="Heart: Alex"><svg class="reaction-icon reaction-icon-heart msg-reaction-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><\/span><\/summary>\s*<div class="msg-reaction-people" role="group" aria-label="Who reacted"><span class="msg-reaction-person"><svg class="reaction-icon reaction-icon-heart msg-reaction-person-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><span>Alex<\/span><\/span><\/div>\s*<\/details>$/,
+    /^<details class="menu msg-reactions" data-reaction-summary>\s*<summary class="msg-reactions-summary" aria-label="Heart: Alex\. Show who reacted\."><span class="msg-reaction-chip is-owner" data-reaction="heart" data-label="Heart" data-actors="\[&quot;Alex&quot;\]" title="Heart: Alex" aria-label="Heart: Alex"><svg class="reaction-icon reaction-icon-heart msg-reaction-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><\/span><\/summary>\s*<div class="msg-reaction-people" role="group" aria-label="Who reacted"><span class="msg-reaction-person"><svg class="reaction-icon reaction-icon-heart msg-reaction-person-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 21\.1[\s\S]*?<\/svg><span class="msg-reaction-names">Alex<\/span><\/span><\/div>\s*<\/details>$/,
   );
   assert.doesNotMatch(jsonReactionBody.reactions_html, /msg-reaction-count|<button/);
   assert.equal(db.prepare("SELECT reaction FROM message_reactions WHERE message_id = ? AND actor_kind = 'owner'").get(opening.id).reaction, 'heart');
@@ -10024,6 +10024,104 @@ test('starter card collapse is overflow-aware and works without JavaScript', () 
   assert.match(noscript, /\.agent-start\.is-collapsed \.agent-start-body\s*\{[^}]*max-height:\s*none;[^}]*overflow:\s*visible;/s);
   assert.match(noscript, /\.agent-start\.is-collapsed \.agent-start-body::after\s*\{\s*display:\s*none;\s*\}/s);
   assert.match(noscript, /\[data-starter-toggle\]\s*\{\s*display:\s*none;\s*\}/s);
+});
+
+test('reaction popover fits its content and caps names at three with an expandable +N more', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const keys = [];
+  for (const name of ['Muse', 'Instinct', 'Sage', 'Nova']) keys.push(await makeKey(browser, csrf, name));
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Reaction overflow check',
+      mode: 'free',
+      participants_submitted: '1',
+      participants: keys.map((key) => String(key.id)),
+      who_starts: String(keys[0].id),
+    },
+  });
+  assert.equal(created.status, 302);
+  const chatId = Number(created.location.split('/').pop());
+  const opening = db.prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id ASC LIMIT 1').get(chatId);
+  const ownerReact = await browser.request(`/chats/${chatId}/messages/${opening.id}/reactions`, {
+    method: 'POST',
+    form: { csrf, reaction: 'thumbs_up' },
+  });
+  assert.equal(ownerReact.status, 302);
+  for (const key of keys) {
+    const res = await fetch(`${base}/api/chats/${chatId}/messages/${opening.id}/reactions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ reaction: 'thumbs_up' }),
+    });
+    assert.equal(res.status, 200);
+  }
+  const detail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${keys[0].key}` } })).json();
+  assert.deepEqual(
+    detail.messages.find((message) => message.id === opening.id).reactions.thumbs_up.actors.map((actor) => actor.name),
+    ['Alex', 'Instinct', 'Muse', 'Nova', 'Sage'],
+    'API keeps every actor name even though the popover caps visible names',
+  );
+
+  const articleFor = (html) => new RegExp(`<article[^>]*data-message-id="${opening.id}"[\\s\\S]*?<\\/article>`).exec(html)[0];
+  const appThread = await browser.request(`/chats/${chatId}`);
+  const appHtml = articleFor(appThread.text);
+  assert.match(appHtml, /aria-label="Thumbs up: Alex, Instinct, Muse and 2 more\. Show who reacted\."/);
+  assert.match(appHtml, /title="Thumbs up: Alex, Instinct, Muse and 2 more"/);
+  assert.match(appHtml, /data-actors="\[&quot;Alex&quot;,&quot;Instinct&quot;,&quot;Muse&quot;,&quot;Nova&quot;,&quot;Sage&quot;\]"/);
+  assert.match(
+    appHtml,
+    /<span class="msg-reaction-names"><span class="msg-reaction-visible">Alex, Instinct, Muse<\/span><span class="msg-reaction-rest" hidden>, Nova, Sage<\/span> <button type="button" class="msg-reaction-more" data-reaction-more aria-expanded="false" data-more-label="\+2 more" data-more-aria="Show all 5 people who reacted with Thumbs up" data-less-aria="Show fewer people who reacted with Thumbs up" aria-label="Show all 5 people who reacted with Thumbs up">\+2 more<\/button><\/span>/,
+  );
+
+  // The JSON optimistic response carries the same interactive capped markup (now 4 thumbs-up actors).
+  const jsonRes = await fetch(`${base}/chats/${chatId}/messages/${opening.id}/reactions`, {
+    method: 'POST',
+    headers: { cookie: browser.cookie(), accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf, reaction: 'heart' }),
+    redirect: 'manual',
+  });
+  assert.equal(jsonRes.status, 200);
+  const jsonBody = await jsonRes.json();
+  assert.match(jsonBody.reactions_html, /aria-label="Thumbs up: Instinct, Muse, Nova and 1 more\. Heart: Alex\. Show who reacted\."/);
+  assert.match(jsonBody.reactions_html, /data-reaction-more aria-expanded="false" data-more-label="\+1 more"/);
+  assert.match(jsonBody.reactions_html, /<span class="msg-reaction-person"><svg class="reaction-icon reaction-icon-heart msg-reaction-person-icon"[\s\S]*?<\/svg><span class="msg-reaction-names">Alex<\/span><\/span>/);
+
+  // Closed chats and shared read-only pages list everyone without a non-working button.
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  const closed = await browser.request(`/chats/${chatId}`);
+  const closedHtml = articleFor(closed.text);
+  assert.match(closedHtml, /<span class="msg-reaction-names">Instinct, Muse, Nova, Sage<\/span>/);
+  assert.match(closedHtml, /<span class="msg-reaction-names">Alex<\/span>/);
+  assert.doesNotMatch(closedHtml, /data-reaction-more|msg-reaction-rest/);
+  await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+  const sharePage = await browser.request(`/chats/${chatId}`);
+  const token = /\/shared\/([A-Za-z0-9_-]+)/.exec(sharePage.text)[1];
+  const shared = await client(base).request(`/shared/${token}`);
+  assert.equal(shared.status, 200);
+  assert.match(shared.text, /<span class="msg-reaction-names">Instinct, Muse, Nova, Sage<\/span>/);
+  assert.match(shared.text, /<span class="msg-reaction-names">Alex<\/span>/);
+  assert.doesNotMatch(shared.text, /data-reaction-more|msg-reaction-rest/);
+
+  // Static guards: fit-to-content box, scroll cap, compact names and client-side expand.
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(
+    css,
+    /\.msg-reaction-people\s*\{[^}]*width:\s*max-content;[^}]*max-width:\s*min\(260px, 70vw\);[^}]*max-height:\s*min\(45dvh, 220px\);[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/s,
+  );
+  assert.doesNotMatch(css, /\.msg-reaction-people\s*\{[^}]*min-width:\s*140px;/s);
+  assert.match(css, /@media \(max-width: 720px\)\s*\{[\s\S]*?\.msg-reaction-people\s*\{\s*max-width:\s*min\(260px, calc\(100vw - 32px\)\);\s*\}/s);
+  assert.match(css, /\.msg-reaction-names\s*\{\s*min-width:\s*0;\s*overflow-wrap:\s*anywhere;\s*\}/s);
+  assert.match(css, /\.msg-reaction-more\s*\{[^}]*cursor:\s*pointer;/s);
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /var REACTION_NAMES_VISIBLE = 3;/);
+  assert.match(js, /function reactionSummaryLabel\(group\)/);
+  assert.match(js, /function toggleReactionMore\(button\)/);
+  assert.match(js, /event\.target\.closest\('\[data-reaction-more\]'\)/);
+  assert.match(js, /group\.actors\.slice\(0, REACTION_NAMES_VISIBLE\)\.join\(', '\)/);
+  assert.match(js, /button\.textContent = next \? 'Show less' : button\.getAttribute\('data-more-label'\) \|\| '\+more';/);
 });
 
 test('mentions highlight addressed participants in the thread and expose structured mentions in the API', async (t) => {

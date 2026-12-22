@@ -59,6 +59,7 @@
   var replyBound = false;
   var pendingReactionMessages = new Set();
   var REACTION_ORDER = ['thumbs_up', 'thumbs_down', 'heart'];
+  var REACTION_NAMES_VISIBLE = 3;
   var expandedMessageIds = (function () {
     try {
       var saved = JSON.parse(window.sessionStorage.getItem('relay-expanded-messages') || '{}');
@@ -1111,6 +1112,33 @@
     return icon;
   }
 
+  function reactionSummaryLabel(group) {
+    var names = group.actors || [];
+    if (names.length > REACTION_NAMES_VISIBLE) {
+      return (
+        group.label +
+        ': ' +
+        names.slice(0, REACTION_NAMES_VISIBLE).join(', ') +
+        ' and ' +
+        (names.length - REACTION_NAMES_VISIBLE) +
+        ' more'
+      );
+    }
+    return group.label + ': ' + names.join(', ');
+  }
+
+  function toggleReactionMore(button) {
+    var row = button.closest ? button.closest('.msg-reaction-person') : null;
+    var rest = row ? row.querySelector('.msg-reaction-rest') : null;
+    if (!rest) return;
+    var next = button.getAttribute('aria-expanded') !== 'true';
+    rest.hidden = !next;
+    button.setAttribute('aria-expanded', next ? 'true' : 'false');
+    button.textContent = next ? 'Show less' : button.getAttribute('data-more-label') || '+more';
+    var label = next ? button.getAttribute('data-less-aria') : button.getAttribute('data-more-aria');
+    if (label) button.setAttribute('aria-label', label);
+  }
+
   function buildReactionChips(groups, pendingKey, message) {
     var details = document.createElement('details');
     details.className = 'menu msg-reactions';
@@ -1129,7 +1157,7 @@
       var pending = Boolean(pendingKey && key === pendingKey && group.ownerReacted);
       if (pending) hasPending = true;
       var names = group.actors.join(', ');
-      var label = group.label + ': ' + names;
+      var label = reactionSummaryLabel(group);
       var chip = document.createElement('span');
       chip.className = 'msg-reaction-chip' + (group.ownerReacted ? ' is-owner' : '') + (pending ? ' is-pending' : '');
       chip.setAttribute('data-reaction', key);
@@ -1145,7 +1173,36 @@
       var rowIcon = cloneReactionIcon(message, key, 'msg-reaction-person-icon');
       if (rowIcon) row.appendChild(rowIcon);
       var rowNames = document.createElement('span');
-      rowNames.textContent = names;
+      rowNames.className = 'msg-reaction-names';
+      if (group.actors.length > REACTION_NAMES_VISIBLE) {
+        var visible = document.createElement('span');
+        visible.className = 'msg-reaction-visible';
+        visible.textContent = group.actors.slice(0, REACTION_NAMES_VISIBLE).join(', ');
+        var rest = document.createElement('span');
+        rest.className = 'msg-reaction-rest';
+        rest.hidden = true;
+        rest.textContent = ', ' + group.actors.slice(REACTION_NAMES_VISIBLE).join(', ');
+        var extra = group.actors.length - REACTION_NAMES_VISIBLE;
+        var moreLabel = '+' + extra + ' more';
+        var showLabel = 'Show all ' + group.actors.length + ' people who reacted with ' + group.label;
+        var lessLabel = 'Show fewer people who reacted with ' + group.label;
+        var more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'msg-reaction-more';
+        more.setAttribute('data-reaction-more', '');
+        more.setAttribute('aria-expanded', 'false');
+        more.setAttribute('data-more-label', moreLabel);
+        more.setAttribute('data-more-aria', showLabel);
+        more.setAttribute('data-less-aria', lessLabel);
+        more.setAttribute('aria-label', showLabel);
+        more.textContent = moreLabel;
+        rowNames.appendChild(visible);
+        rowNames.appendChild(rest);
+        rowNames.appendChild(document.createTextNode(' '));
+        rowNames.appendChild(more);
+      } else {
+        rowNames.textContent = names;
+      }
       row.appendChild(rowNames);
       people.appendChild(row);
       summaryLabels.push(label);
@@ -1293,6 +1350,12 @@
 
   function setupMenus() {
     document.addEventListener('click', function (event) {
+      var more = event.target && event.target.closest ? event.target.closest('[data-reaction-more]') : null;
+      if (more) {
+        event.preventDefault();
+        toggleReactionMore(more);
+        return;
+      }
       document.querySelectorAll('details.menu[open], details.chat-row-menu[open]').forEach(function (menu) {
         if (!menu.contains(event.target)) menu.removeAttribute('open');
       });

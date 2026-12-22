@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.2.5** — The who-reacted box now fits its content exactly instead of keeping a 140px minimum width, and long lists show 3 names plus a tappable "+N more" that expands everyone in the same box (scrolls when tall, "Show less" collapses). Shared pages list all names.
 - **3.2.4** — Reactions now use built-in flat SVG icons instead of OS emoji: golden-yellow thumbs up and thumbs down, and a red heart, with slightly brighter colours in dark mode. Same icons in the picker, reaction bubbles, who-reacted popover and shared pages.
 - **3.2.3** — Collapsed message bubbles on phones now have a compact two-row See more footer (30px full-width row + 10px bubble padding) instead of the previous three-row 44px row, making each collapsed bubble about 24px shorter. Desktop and the starter card are unchanged.
 - **3.2.2** — On phones, the End chat hand and the Jump to latest arrow now slide down with the agent status bar as it hides and return with it when it comes back, closing the gap above the composer. The arrow's appearance point is unchanged.
@@ -557,7 +558,12 @@ reaction never moves other messages or the scroll position; the bubble slightly 
 the previous message while its bottom and trail clearly belong to the correct one. One icon is
 shown per reaction type and the tooltip/accessibility label lists everyone who reacted.
 Clicking or tapping the bubbles opens a small popover listing each reaction icon and who chose
-it. Dark mode uses a brighter bubble/trail/popover fill and border plus a subtle shadow
+it. On phones the popover fits its content exactly (no fixed minimum width); each reaction
+row shows up to 3 names followed by a tappable **+N more** button that expands everyone in
+the same box (capped height with vertical scroll, **Show less** collapses again), while the
+chip tooltip/accessibility label summarises as “Thumbs up: A, B, C and 17 more”. The API
+keeps the full actors list; closed chats and shared read-only pages show all names in the
+same fit-and-scroll box without a button. Dark mode uses a brighter bubble/trail/popover fill and border plus a subtle shadow
 so reactions stay clearly visible. Selecting a reaction optimistically updates the bubbles immediately with a pending
 pulse, syncs the picker's active ring, submits a JSON request instead of swapping the
 whole page, and rolls back both the bubbles and picker state with an inline error banner
@@ -609,8 +615,8 @@ renderer; copy, search, previews, notifications and API responses keep the raw t
   the layout; the bubble slightly overlaps the previous message while its bottom and
   trail clearly belong to the correct one. One bubble is shown per
   reaction type, with the names of who reacted in the tooltip and accessibility label.
-  Clicking or tapping the reaction bubbles opens a popover listing each reaction icon and
-  everyone who chose it. Dark mode brightens the bubble/trail/popover fill and border so
+  Clicking or tapping the reaction bubbles opens a compact popover listing each reaction icon and
+  everyone who chose it; more than 3 names collapse behind an expandable "+N more" button. Dark mode brightens the bubble/trail/popover fill and border so
   they remain visible against the dark message background. Choosing
   another replaces the owner's reaction and choosing it again removes it; the bubbles and
   picker active state update immediately with a pending pulse while a lightweight JSON

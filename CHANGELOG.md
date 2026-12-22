@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.2.5 — 23 December 2026
+
+- **Reaction popover fits its content and caps long name lists.** `.msg-reaction-people` no longer forces a 140px minimum width; it uses `width: max-content` with `max-width: min(260px, 70vw)` (phone `min(260px, calc(100vw - 32px))`), `max-height: min(45dvh, 220px)`, `overflow-y: auto` and `overscroll-behavior: contain`, so short boxes shrink to their content ("DC" is ~62px and "Instinct, Muse" ~126px instead of 140px) and long lists wrap or scroll instead of becoming a tall narrow column. In open app chats each reaction row shows up to 3 names followed by a tappable `+N more` button (`data-reaction-more`, `aria-expanded`, proper labels) that expands the row to everyone in the same box and switches to `Show less`; chip tooltips and accessibility summaries read "Thumbs up: A, B, C and N more". `data-actors` and the API keep every actor, the optimistic client builder mirrors the capped markup, and closed chats/shared pages list all names without a dead button. Added the fit/cap/overflow/expand guards in `app.test.js`.
+
 ## 3.2.4 — 23 December 2026
 
 - **Built-in flat reaction icons replace OS emoji.** The three reactions now render as flat filled inline SVGs from `render.js` (`reactionIcon(key)`) instead of operating-system emoji characters: golden-yellow thumbs up, golden-yellow thumbs down and a red heart (slightly brighter yellow/red in dark mode via `--reaction-icon-thumb`/`--reaction-icon-heart`). Used everywhere reactions appear — picker buttons (20px), floating reaction chips (18px), the who-reacted popover (15px) and read-only shared/closed chat pages. Optimistic pending chips clone the same SVG from the picker option (`cloneReactionIcon`), so the instant update matches the final server render. Keys, labels, meanings, API responses and database rows are unchanged; no OS emoji characters render in reaction markup. Updated CSS/HTML/JS guard tests.

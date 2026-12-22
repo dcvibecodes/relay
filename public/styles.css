@@ -4933,8 +4933,11 @@ body.share-sheet-open {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-width: 140px;
+  width: max-content;
   max-width: min(260px, 70vw);
+  max-height: min(45dvh, 220px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 8px 10px;
   border: 1px solid var(--reaction-bubble-border);
   border-radius: 10px;
@@ -4952,6 +4955,34 @@ body.share-sheet-open {
   display: flex;
   align-items: flex-start;
   gap: 7px;
+}
+
+.msg-reaction-names {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.msg-reaction-more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  margin: -2px 0 -2px 2px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--text-3);
+  cursor: pointer;
+}
+
+.msg-reaction-more:hover,
+.msg-reaction-more:focus-visible {
+  text-decoration-color: var(--text);
 }
 
 .msg-reaction-person-icon {
@@ -4993,7 +5024,7 @@ body.share-sheet-open {
   }
 
   .msg-reaction-people {
-    max-width: min(240px, calc(100vw - 32px));
+    max-width: min(260px, calc(100vw - 32px));
   }
 }
 
