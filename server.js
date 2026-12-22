@@ -5,7 +5,7 @@ const { createApp } = require('./app');
 const port = Number(process.env.PORT || 3000);
 const { app, db } = createApp();
 
-const server = app.listen(port, () => {
+const server = app.listen(port, process.env.HOST || '127.0.0.1', () => {
   const address = server.address();
   console.log(`relay listening on http://localhost:${address.port}`);
 });
