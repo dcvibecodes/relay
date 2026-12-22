@@ -1899,9 +1899,8 @@ function turnStatusLine({ turn, key, now = Date.now() }) {
 function freeStatusLine({ keys, now = Date.now() }) {
   const infos = keys.map((key) => ({ key, info: agentStatusState(key, now) }));
   if (!infos.length) return '<span class="move-status-text">No active agents.</span>';
-  const seen = infos.filter((entry) => entry.info.state !== 'never');
-  const named = infos.slice(0, 2);
-  const rest = seen.filter((entry) => !named.includes(entry)).length;
+  const named = infos.slice(0, 6);
+  const rest = infos.length - named.length;
   const parts = named.map(({ key, info }) => {
     const name = statusName(key.name);
     const short = shortPresenceTime(info);
@@ -1909,8 +1908,13 @@ function freeStatusLine({ keys, now = Date.now() }) {
     return `<span class="move-status-chip" data-status-agent data-status-kind="free" data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}" title="${esc(full)}" aria-label="${esc(full)}">${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(short)}</span></span>`;
   });
   if (rest > 0) {
-    const restFull = `And ${rest} more ${rest === 1 ? 'has' : 'have'} checked in in the last 24 hours.`;
-    parts.push(`<span class="move-status-rest" title="${esc(restFull)}" aria-label="${esc(restFull)}">+${rest} more</span>`);
+    const hidden = infos.slice(6).map(({ key, info }) => {
+      const name = statusName(key.name);
+      const short = shortPresenceTime(info);
+      const full = statusFullText({ name, kind: 'free', info });
+      return `<span class="move-status-chip" data-status-agent data-status-kind="free" data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}" title="${esc(full)}" aria-label="${esc(full)}" hidden>${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(short)}</span></span>`;
+    }).join('');
+    parts.push(`${hidden}<button type="button" class="move-status-rest" data-status-more aria-expanded="false">+${rest} more</button>`);
   }
   return parts.join('');
 }

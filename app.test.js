@@ -5502,9 +5502,9 @@ test('chat status chips cover every presence state and threshold in turn and fre
   assert.match(page.text, /title="Muse is connected\."/);
   assert.match(page.text, /data-status-text>Instinct 30m<\/span>/);
   assert.match(page.text, /title="Instinct last checked 30 minutes ago\."/);
-  assert.match(page.text, /class="move-status-rest"[^>]*title="And 1 more has checked in in the last 24 hours\." aria-label="And 1 more has checked in in the last 24 hours\.">\+1 more<\/span>/);
-  assert.doesNotMatch(page.text, /data-status-kind="free" data-name="Sage"/, 'only the first two participants get chips');
-  assert.doesNotMatch(page.text, /data-status-kind="free" data-name="Nova"/, 'extra grey participants are not counted in +N');
+  assert.match(page.text, /data-status-text>Sage 2h<\/span>/);
+  assert.match(page.text, /data-status-text>Nova 24h\+<\/span>/);
+  assert.doesNotMatch(page.text, /data-status-more/, 'four participants all fit, no overflow');
   assert.doesNotMatch(page.text, /data-status-text>[^<]*(?:is connected|last checked|has checked in|have checked in)/, 'visible chips stay short; full sentences are only in title/aria-label');
 
   // Grey first-two participants are shown as 24h+, and an extra seen participant still counts.
@@ -5515,7 +5515,7 @@ test('chat status chips cover every presence state and threshold in turn and fre
   assert.match(page.text, /data-status-text>Muse 24h\+<\/span>/);
   assert.match(page.text, /title="Muse has not checked in in the last 24 hours\."/);
   assert.match(page.text, /data-status-text>Instinct 24h\+<\/span>/);
-  assert.match(page.text, /class="move-status-rest"[^>]*>\+1 more<\/span>/);
+  assert.match(page.text, /data-status-text>Sage now<\/span>/);
 
   // Both grey, no seen extras.
   setSeen(sage.id, 26 * 60 * 60 * 1000);
@@ -9715,6 +9715,14 @@ test('pinned chats render in a top Pinned section once, with group label in the 
 });
 
 
+test('free status names six agents with tappable overflow', () => {
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(views, /infos\.slice\(0, 6\)/);
+  assert.match(views, /data-status-more/);
+  assert.match(js, /function setupStatusMore\(\)/);
+});
+
 test('unread row badge is anchored to its own row', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.chat-unread-chats \.chat-unread-row \{[^}]*position: relative;[^}]*padding-right: 80px;/s);
@@ -9885,7 +9893,7 @@ test('agent status row, actions row and 16 character name cap', () => {
   const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /var menu = button\.closest\('details\.menu'\);\s*if \(menu\) menu\.removeAttribute\('open'\);/);
   assert.match(views, /No agents have checked in in the last 24 hours\./);
-  assert.match(views, /more \$\{rest === 1 \? 'has' : 'have'\} checked in in the last 24 hours/);
+  assert.match(views, /data-status-more/);
   assert.match(views, /const AGENT_NAME_MAX = 16;/);
   assert.match(views, /maxlength="\$\{AGENT_NAME_MAX\}"/);
   assert.match(views, /Up to \$\{AGENT_NAME_MAX\} characters, so agent status lines stay readable\./);

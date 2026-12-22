@@ -3956,6 +3956,25 @@
     resumePendingLiveRefresh();
   }
 
+  function setupStatusMore() {
+    if (document._relayStatusMoreBound) return;
+    document._relayStatusMoreBound = true;
+    document.addEventListener('click', function (event) {
+      var button = event.target.closest ? event.target.closest('[data-status-more]') : null;
+      if (!button) return;
+      var row = button.closest('.move-status');
+      if (!row) return;
+      var expanded = button.getAttribute('aria-expanded') === 'true';
+      row.querySelectorAll('.move-status-chip[hidden], .move-status-chip[data-status-overflow]').forEach(function (chip) {
+        chip.hidden = expanded;
+        if (!expanded) chip.setAttribute('data-status-overflow', '');
+      });
+      if (!button.getAttribute('data-more-label')) button.setAttribute('data-more-label', button.textContent);
+      button.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+      button.textContent = expanded ? button.getAttribute('data-more-label') : 'Show less';
+    });
+  }
+
   function setupAgentStrip() {
     var strip = document.querySelector('[data-agent-strip]');
     var sheet = document.querySelector('[data-agent-sheet]');
@@ -4426,6 +4445,7 @@
     setupAttachmentInputs();
     setupJumpLatest();
     setupAgentStrip();
+    setupStatusMore();
     setupSendKeepsKeyboard();
     setupNotifications();
     syncSidebarUi();
@@ -4455,6 +4475,7 @@
     setupShortenChat();
     setupSearch();
     setupAgentStrip();
+    setupStatusMore();
     syncSidebarUi();
     syncPresence();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();

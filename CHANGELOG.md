@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.1.10 — 22 December 2026
+
+- **Free-chat status names up to six agents.** The old two-name cap hid the third agent behind a dead "+1 more" label with only a hover tooltip. Chips now wrap as needed, and beyond six the overflow is a real button that expands and collapses inline.
+
 ## 3.1.9 — 22 December 2026
 
 - **Aligned mobile step labels with their titles.** On phones the `STEP 1` / `STEP 2` / `STEP 3` eyebrows were top-aligned while the larger serif heading sat lower, making the title look dropped below the step label. `.key-step-head` on mobile now uses `align-items: baseline` so each eyebrow and title share the same text baseline across all three cards (including wrapped headings at 320px).

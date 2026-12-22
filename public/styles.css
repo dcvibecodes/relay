@@ -7397,7 +7397,8 @@ body.chat-selection-mode .chat-list {
 .move-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12.5px; line-height: 1.45; color: var(--text-3); }
 .move-status-text { display: inline; }
 .move-status-chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--text-2); }
-.move-status-rest { color: var(--text-3); white-space: nowrap; }
+.move-status-rest { color: var(--text-3); white-space: nowrap; font: inherit; padding: 2px 4px; margin: -2px -4px; border-radius: 6px; }
+.move-status-rest:hover { color: var(--text); background: var(--control-hover); }
 .move-status .status-dot { display: inline-block; margin-right: 0; }
 .status-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; position: relative; top: -0.5px; }
 .status-dot.is-connected { background: var(--ok); }
