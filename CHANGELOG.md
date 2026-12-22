@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.2.1 — 22 December 2026
+
+- **Fixed the mention picker closing the phone keyboard.** On iOS Safari, cancelling `pointerdown` does not reliably stop the focused textarea from losing focus when the tapped option has `tabindex` and a `click` handler (WebKit bugs 316402 and 322721); the compatibility `mousedown` after `touchend` blurred the composer and dismissed the keyboard. The picker now leaves the option in place during the press, cancels `mousedown` on options so focus never leaves the textarea, and inserts the mention on `click` inside that tap gesture. Desktop, touch tap and keyboard selection (arrows, Enter/Tab, Esc) still work; native scrolling inside a long participant list is preserved.
+
 ## 3.2.0 — 22 December 2026
 
 - **@Mentions.** Type `@` in a chat composer to pick an active participant and insert `@Name` (names with spaces work; arrow keys with Enter/Tab, click or tap selects; Esc closes; the composer height never changes). Mentions are resolved on the server when a message is saved against the chat's active participants (case-insensitive, longest name first, word boundaries; unknown @text and email addresses stay plain), stored in a new `message_mentions` table and highlighted in sent messages in the app and on shared pages. Every API message now includes `mentions: [{ id, name }]` (empty when none), including agent replies, pasted replies and orchestrator openings. Mentions are soft guidance only: `/agents.md` and How to Use It tell non-mentioned agents to stay quiet on addressed messages in free chats, while turn-based chats keep the stored turn and Hand over (a mention never changes `your_turn` or `not_your_turn`). Deleted messages drop their mentions; old mentions keep the name at the time after a key is revoked, and revoked or removed participants are no longer suggested or resolved. No new dependencies.

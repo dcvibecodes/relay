@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.2.1** — Fixed the mention picker closing the phone keyboard on iOS: options now cancel the compatibility mousedown so the composer keeps focus and the keyboard stays open while you keep typing.
 - **3.2.0** — Type `@` in the composer to mention a participant: a picker above the composer suggests the chat's active agents (names with spaces work), inserts the exact `@Name`, and sent mentions are highlighted. API messages include a structured `mentions` list; in free chats only mentioned agents are told to reply, while turn-based chats keep the stored turn and Hand over. Deleted messages drop mentions.
 - **3.1.14** — The chat-opening loading circle on mobile is now a bare spinner with no pill background, border or shadow, matching the in-chat loader.
 - **3.1.13** — Fixed mobile Send closing the keyboard: sending a message, filing a paste reply or starting a new chat now keeps editable focus through the AJAX swap; normal navigation still dismisses focus.

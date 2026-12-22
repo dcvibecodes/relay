@@ -10225,6 +10225,13 @@ test('mention picker, highlight styles and briefing copy are wired', async (t) =
   }
   assert.match(js, /closeMentionPicker\(form\);\s*form\._relayDisabledButtons = \[\];/);
   assert.match(js, /if \(event\.key === 'Escape'\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*closeMentionPicker\(form\);/);
+  // iOS keeps the keyboard open only when the compatibility mousedown is cancelled; selection happens on click, not pointerdown.
+  assert.doesNotMatch(js, /picker\.addEventListener\('pointerdown'/);
+  assert.match(
+    js,
+    /picker\.addEventListener\('mousedown', function \(event\) \{\s*var option = event\.target && event\.target\.closest \? event\.target\.closest\('\[data-mention-name\]'\) : null;\s*if \(!option\) return;\s*event\.preventDefault\(\);\s*\}\);/,
+  );
+  assert.match(js, /picker\.addEventListener\('click', function \(event\) \{[\s\S]*?selectMentionOption\(option\);/);
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   assert.match(views, /function mentionPicker\(keys = \[\], chatId = ''\)/);
   assert.match(views, /data-mention-picker role="listbox"/);

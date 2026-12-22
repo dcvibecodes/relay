@@ -268,11 +268,13 @@
     if (!form) return;
     var picker = form.querySelector('[data-mention-picker]');
     if (picker) {
-      picker.addEventListener('pointerdown', function (event) {
+      // iOS Safari does not reliably honor pointerdown preventDefault for focus
+      // (WebKit bugs 316402 and 322721); preventing the compatibility mousedown
+      // keeps the textarea focused so the keyboard stays open through the tap.
+      picker.addEventListener('mousedown', function (event) {
         var option = event.target && event.target.closest ? event.target.closest('[data-mention-name]') : null;
         if (!option) return;
         event.preventDefault();
-        selectMentionOption(option);
       });
       picker.addEventListener('click', function (event) {
         var option = event.target && event.target.closest ? event.target.closest('[data-mention-name]') : null;
