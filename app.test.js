@@ -8702,7 +8702,7 @@ test('long messages collapse with See more / See less inside chats, while shared
   assert.ok(css.indexOf('.msg.is-collapsible.is-collapsed .msg-body {') < css.lastIndexOf('.msg.is-collapsible.is-collapsed .msg-body {'), 'phone override comes after the desktop limit');
   assert.doesNotMatch(css, /\.msg\.is-collapsible\.is-collapsed \.msg-body::after\s*\{/s, 'no solid-colour fade block paints over highlighted bubbles');
   assert.match(css, /\.msg-toggle\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*flex-start;[^}]*width:\s*100%;[^}]*min-height:\s*36px;[^}]*padding:\s*8px 0;[^}]*text-align:\s*left;/s, 'whole See more/See less footer row is the clickable toggle');
-  assert.match(css, /@media \(max-width: 720px\)\s*\{\s*\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{\s*max-height:\s*12em;\s*\}\s*\.msg-toggle\s*\{\s*min-height:\s*44px;\s*padding:\s*10px 0;\s*\}\s*\}/s, 'phone See more/See less row has a 44px touch target');
+  assert.match(css, /@media \(max-width: 720px\)\s*\{\s*\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{\s*max-height:\s*12em;\s*\}\s*\.msg\.is-collapsible\s*\{\s*padding-bottom:\s*10px;\s*\}\s*\.msg-toggle\s*\{\s*min-height:\s*44px;\s*padding:\s*10px 0;\s*\}\s*\.msg \.msg-toggle\s*\{\s*min-height:\s*30px;\s*padding:\s*5px 0;\s*margin-top:\s*0;\s*\}\s*\}/s, 'phone message See more row is compact (30px row + 10px bubble padding = 2 rows) while the starter toggle stays 44px');
 });
 
 test('chat groups live in Private and Public, rename/move/delete without deleting chats, and collapse state is stored locally', async (t) => {

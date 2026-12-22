@@ -6850,9 +6850,19 @@ html, body { overscroll-behavior: none; }
     max-height: 12em;
   }
 
+  .msg.is-collapsible {
+    padding-bottom: 10px;
+  }
+
   .msg-toggle {
     min-height: 44px;
     padding: 10px 0;
+  }
+
+  .msg .msg-toggle {
+    min-height: 30px;
+    padding: 5px 0;
+    margin-top: 0;
   }
 }
 

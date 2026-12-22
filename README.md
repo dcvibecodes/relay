@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.2.3** — Collapsed message bubbles on phones now have a compact two-row See more footer (30px full-width row + 10px bubble padding) instead of the previous three-row 44px row, making each collapsed bubble about 24px shorter. Desktop and the starter card are unchanged.
 - **3.2.2** — On phones, the End chat hand and the Jump to latest arrow now slide down with the agent status bar as it hides and return with it when it comes back, closing the gap above the composer. The arrow's appearance point is unchanged.
 - **3.2.1** — Fixed the mention picker closing the phone keyboard on iOS: options now cancel the compatibility mousedown so the composer keeps focus and the keyboard stays open while you keep typing.
 - **3.2.0** — Type `@` in the composer to mention a participant: a picker above the composer suggests the chat's active agents (names with spaces work), inserts the exact `@Name`, and sent mentions are highlighted. API messages include a structured `mentions` list; in free chats only mentioned agents are told to reply, while turn-based chats keep the stored turn and Hand over. Deleted messages drop mentions.

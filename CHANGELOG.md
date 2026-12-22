@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.2.3 — 23 December 2026
+
+- **Compact See more footer on phone message bubbles.** On phones, the collapsed "See more" row was a 44px touch target with 10px top/bottom padding, plus a 4px margin and the bubble's 16px bottom padding, so the footer between the message body and the bottom of the bubble measured 64px — about three rows of message text. Phone message bubbles now use a 30px full-width See more row (`min-height: 30px; padding: 5px 0; margin-top: 0`) and 10px bubble bottom padding (`padding-bottom: 10px` on `.msg.is-collapsible`), making the footer about 41px (two rows) and shrinking each collapsed bubble by ~24px. Scoped to `.msg .msg-toggle`; desktop, the starter-card See more (still 44px on phones), the fade mask, text styles, collapse limit and JavaScript behavior are unchanged.
+
 ## 3.2.2 — 23 December 2026
 
 - **Floating hand and Jump to latest arrow follow the agent status bar.** On phones, when the status bar slides down and fades out while scrolling toward older messages, the End chat hand and the down arrow now slide down with it by the same `--chat-status-offset` and return with it when it slides back up, so the hidden status bar no longer leaves an empty gap between the icons and the composer. Both icons keep their row alignment, the arrow's show/hide scroll threshold is unchanged, desktop is untouched, and the offset resets to zero while the keyboard/composer compact mode hides the status bar. CSS-only change in the mobile glass composer block.
