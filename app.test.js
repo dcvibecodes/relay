@@ -115,8 +115,12 @@ async function makeKey(browser, csrf, name) {
   assert.equal(page.status, 200);
   const match = /relay_sk_[A-Za-z0-9_-]+/.exec(page.text);
   assert.ok(match, 'a new key should be shown once');
-  // The newest key is the highest id in the list of revoke forms on the page.
-  const ids = [...page.text.matchAll(/\/keys\/(\d+)\/revoke/g)].map((m) => Number(m[1]));
+  // The newest key is the highest id in the list of revoke forms on Generated Keys.
+  let ids = [...page.text.matchAll(/\/keys\/(\d+)\/revoke/g)].map((m) => Number(m[1]));
+  if (!ids.length) {
+    const list = await browser.request('/keys?tab=generated');
+    ids = [...list.text.matchAll(/\/keys\/(\d+)\/revoke/g)].map((m) => Number(m[1]));
+  }
   return { key: match[0], name, id: ids.length ? Math.max(...ids) : null, html: page.text };
 }
 
@@ -5231,7 +5235,7 @@ test('a legacy single-owner database becomes the admin account with every old re
   }
 });
 
-test('Keys page has Generate Key and Generated Keys tabs with consistent three-step workflow', async (t) => {
+test('Keys page tabs keep Step 3 on Generate Key and list saved keys on Generated Keys', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
 
@@ -5242,7 +5246,7 @@ test('Keys page has Generate Key and Generated Keys tabs with consistent three-s
   assert.match(generate.text, /class="keys-tab" id="keys-tab-generated"[^>]*aria-selected="false"[^>]*aria-controls="keys-panel-generated" href="\/keys\?tab=generated">Generated Keys<\/a>/);
   assert.match(generate.text, /<section id="keys-panel-generate" role="tabpanel" aria-labelledby="keys-tab-generate"/);
   assert.doesNotMatch(generate.text, /id="keys-panel-generated"/, 'only the active tab panel renders');
-  assert.doesNotMatch(generate.text, /id="active keys"|aria-label="Active keys"/);
+  assert.doesNotMatch(generate.text, /aria-label="Active keys"/);
   const setupCard = /<section class="card key-step-card key-agent-start"[\s\S]*?<\/section>/.exec(generate.text);
   assert.ok(setupCard, 'setup message card exists above the key form');
   assert.match(setupCard[0], /<div class="key-step-head">\s*<span class="key-step-eyebrow">Step 1<\/span>\s*<h2 class="card-title">Get your agent ready<\/h2>/);
@@ -5269,9 +5273,15 @@ test('Keys page has Generate Key and Generated Keys tabs with consistent three-s
   assert.ok(generate.text.indexOf('class="guide-callout guide-agents-note"') < step1At, 'free-agent card stays above step 1');
   assert.doesNotMatch(generate.text, /key-step-num/, 'no inconsistent numbered circle badges');
   const step3Hint = generate.text.slice(step3At, generate.text.indexOf('<\/div>', generate.text.indexOf('data-key-step-placeholder')));
-  assert.match(step3Hint, /After you create the key in Step 2, it will appear on the <a class="guide-link" href="\/keys\?tab=generated">Generated Keys<\/a> tab\./);
-  assert.doesNotMatch(step3Hint, /relay_sk_|data-copy=/, 'pending step 3 contains no key and no copy buttons');
+  assert.match(step3Hint, /After you create the key in Step 2, it will appear right here once so you can copy it and the agent line\./);
+  assert.match(step3Hint, /Once you leave this page, the key is listed on the Generated Keys tab and its secret is not shown again\./);
+  assert.doesNotMatch(step3Hint, /<a\b|relay_sk_|data-copy=/, 'Step 3 hint stays in place: no link pushing to another tab, no key or copy buttons');
   assert.match(generate.text, /data-local-zone>Times on this page are shown in UTC\.</);
+  const formRow = /<div class="key-form-row">[\s\S]*?<\/div>/.exec(generate.text);
+  assert.ok(formRow, 'Generate key form has an aligned input + button row');
+  assert.match(formRow[0], /<label class="field"><span>Display name<\/span>[\s\S]*?<input name="name"[^>]*>\s*<\/label>/);
+  assert.match(formRow[0], /<button class="pill pill-primary key-form-submit" type="submit" data-busy-label="Creating…">Create key<\/button>/);
+  assert.match(generate.text, /<\/div>\s*<small class="field-hint key-form-hint" id="key-name-hint">/);
 
   // Generated Keys is its own tab, empty before any key exists.
   const generatedEmpty = await browser.request('/keys?tab=generated');
@@ -5283,34 +5293,52 @@ test('Keys page has Generate Key and Generated Keys tabs with consistent three-s
   assert.match(generatedEmpty.text, /No keys yet\. Open <a class="guide-link" href="\/keys">Generate Key<\/a> to create one for your agent\./);
   assert.doesNotMatch(generatedEmpty.text, /data-created-key/);
 
-  // Creating a key opens Generated Keys with the one-time key card at the top.
+  // Creating a key stays on Generate Key and fills Step 3 right there with the one-time key.
   const created = await browser.request('/keys', { method: 'POST', form: { csrf, name: 'Sesame' } });
   assert.equal(created.status, 200);
-  assert.match(created.text, /class="keys-tab is-active" id="keys-tab-generated"[^>]*aria-selected="true"/);
-  assert.match(created.text, /<section id="keys-panel-generated"/);
-  assert.doesNotMatch(created.text, /id="keys-panel-generate"|class="card key-form key-step-card"/, 'generated key appears on Generated Keys, not Generate Key');
-  assert.match(created.text, /<div class="created-key key-step-card" data-created-key>/);
+  assert.match(created.text, /class="keys-tab is-active" id="keys-tab-generate"[^>]*aria-selected="true"/);
+  assert.match(created.text, /<section id="keys-panel-generate"/);
+  assert.doesNotMatch(created.text, /id="keys-panel-generated"|aria-label="Active keys"/, 'the new key does not jump the user to Generated Keys');
+  assert.match(created.text, /<div class="created-key key-step-card" data-created-key data-key-step="3">/);
+  assert.doesNotMatch(created.text, /data-key-step-placeholder/);
   assert.match(created.text, /<span class="key-step-eyebrow">Step 3<\/span>\s*<h2 class="card-title">Give the key to your agent<\/h2>/);
   assert.match(created.text, /Key for Sesame\. Copy it now: it is not shown again\./);
   assert.match(created.text, /Relay - Sesame/);
   assert.match(created.text, /<span>Copy key<\/span>/);
   assert.match(created.text, /<span>Copy agent line<\/span>/);
   assert.match(created.text, /Put the key in your agent's vault or connector under "Relay - Sesame", then paste the agent line into your agent\. It confirms the key is ready and points the agent at \/agents\.md\./);
-  assert.match(created.text, /<ul class="key-list" aria-label="Active keys">[\s\S]*?<span class="key-name">Sesame<\/span>/);
-  assert.match(created.text, /action="\/keys\/\d+\/revoke"/);
+  assert.ok(created.text.indexOf('class="card key-form key-step-card"') < created.text.indexOf('data-created-key'), 'Step 3 sits right after Step 2 in place');
 
-  // Reloading Generated Keys never shows the secret again; Generate Key stays available to make another.
-  const later = await browser.request('/keys?tab=generated');
-  assert.doesNotMatch(later.text, /data-created-key|relay_sk_/);
-  assert.match(later.text, /<span class="key-name">Sesame<\/span>/);
+  // Reloading Generate Key loses the one-time secret and restores the Step 3 hint.
+  const reloadGenerate = await browser.request('/keys');
+  assert.doesNotMatch(reloadGenerate.text, /data-created-key|relay_sk_/);
+  assert.match(reloadGenerate.text, /data-key-step-placeholder/);
+
+  // Generated Keys now lists the saved key without ever showing the secret.
+  const generated = await browser.request('/keys?tab=generated');
+  assert.match(generated.text, /class="keys-tab is-active" id="keys-tab-generated"[^>]*aria-selected="true"/);
+  assert.doesNotMatch(generated.text, /data-created-key|relay_sk_|class="card key-form key-step-card"/);
+  assert.match(generated.text, /<ul class="key-list" aria-label="Active keys">[\s\S]*?<span class="key-name">Sesame<\/span>/);
+  assert.match(generated.text, /action="\/keys\/\d+\/revoke"/);
   const unknownTab = await browser.request('/keys?tab=not-a-tab');
   assert.match(unknownTab.text, /class="keys-tab is-active" id="keys-tab-generate"/, 'Keys defaults to Generate Key');
 
+  const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(relayJs, /function revealCreatedKey\(\) \{\s*var card = document\.querySelector\('\[data-created-key\]'\);[\s\S]*?card\.scrollIntoView\(\{ block: 'center', inline: 'nearest', behavior: 'auto' \}\);/s);
+  assert.match(relayJs, /setupComposerOverlay\(\);\s*revealCreatedKey\(\);/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.admin-tabs,\s*\.keys-tabs\s*\{/);
   assert.match(css, /\.admin-tab,\s*\.keys-tab\s*\{/);
   assert.match(css, /\.key-step-card\s*\{[^}]*margin:\s*14px 0;[^}]*padding:\s*16px 20px;[^}]*border:\s*1px solid var\(--line\);/s);
   assert.match(css, /\.key-step-eyebrow\s*\{[^}]*text-transform:\s*uppercase;/s);
+  assert.match(css, /\.key-form-row\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*flex-end;[^}]*gap:\s*12px;/s);
+  assert.match(css, /\.key-form-row \.field\s*\{[^}]*flex:\s*1 1 240px;[^}]*max-width:\s*440px;/s);
+  assert.match(css, /\.key-form-row\s*\{[^}]*flex-direction:\s*column;[^}]*align-items:\s*stretch;/s, 'mobile form stacks cleanly');
+  assert.match(css, /\.key-form-row \.field\s*\{[^}]*flex:\s*none;[^}]*width:\s*100%;/s, 'mobile field does not reserve vertical flex-basis');
+  assert.match(css, /\.key-step-action\s*\{[^}]*flex:\s*1 1 100%;[^}]*width:\s*100%;/s, 'mobile copy button spans full width');
+  assert.match(css, /\.created-key \.created-actions\s*\{[^}]*flex-direction:\s*column;[^}]*align-items:\s*stretch;/s);
+  assert.match(css, /\.key-actions\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/s);
+  assert.match(css, /\.connect-card \.created-actions\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/s);
   assert.doesNotMatch(css, /\.key-step-num\b/);
 });
 
@@ -7005,7 +7033,9 @@ test('owner can enable orchestrator access per key and agents can list active pa
   });
   assert.equal(createdWithAccess.status, 200);
   assert.equal(db.prepare("SELECT can_create_chats FROM api_keys WHERE name = 'Sage'").get().can_create_chats, 1);
-  assert.match(createdWithAccess.text, /<span class="key-badge">Orchestrator<\/span>/);
+  assert.match(createdWithAccess.text, /data-created-key[^>]*>[\s\S]*?Key for Sage\./);
+  const generatedAfterAccess = await browser.request('/keys?tab=generated');
+  assert.match(generatedAfterAccess.text, /<span class="key-badge">Orchestrator<\/span>/);
 
   const disabled = await browser.request(`/keys/${muse.id}/orchestrator`, {
     method: 'POST',
@@ -7915,7 +7945,8 @@ test('long chats render the newest 50 messages and load earlier pages without ma
   assert.equal((latest.text.match(/<article class="msg/g) || []).length, 50, 'only the newest page of messages is rendered');
   assert.match(latest.text, /history-message-60/);
   assert.doesNotMatch(latest.text, /history-message-01/);
-  assert.match(latest.text, new RegExp(`<span class="count">${total}</span>`), 'the header count still shows the total');
+  assert.match(latest.text, new RegExp(`<span class="chat-number" title="Chat #${chatId}" aria-label="Chat #${chatId}">#${chatId}</span>`), 'chat header shows the chat number instead of the message count');
+  assert.doesNotMatch(latest.text, /<span class="count">/, 'message count is no longer shown next to the chat title');
   assert.match(latest.text, /class="load-earlier"[^>]*href="\/chats\/\d+\?before=\d+"[^>]*data-load-earlier/);
   const boundary = Number(/data-load-earlier data-chat-id="\d+" data-before="(\d+)"/.exec(latest.text)[1]);
 
@@ -9806,26 +9837,37 @@ test('closed chats carry a Closed label in the list meta row', () => {
   assert.match(css, /\.send-btn\.is-busy \.send-icon \{[^}]*animation: send-busy-rise/);
 });
 
-test('sidebar title omits total chat count while thread header keeps message count', async (t) => {
+test('sidebar title omits total chat count and thread header shows the chat number', async (t) => {
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
   await makeKey(browser, csrf, 'Instinct');
+  await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Earlier chat', who_starts: String(muse.id) },
+  });
   const created = await browser.request('/chats', {
     method: 'POST',
     form: { csrf, topic: 'Count check', who_starts: String(muse.id) },
   });
   const chatId = Number(created.location.split('/').pop());
+  assert.equal(chatId, 2, 'second chat number differs from its message count');
   const start = await browser.request('/start');
   const sidebarHead = /<header class="pane-head sidebar-head">([\s\S]*?)<\/header>/.exec(start.text)[1];
   assert.match(sidebarHead, /<h1 class="wordmark landing-brand">[\s\S]*?<\/span>Relay<\/h1>\s*<div class="head-actions">/, 'no total chat count between the Relay title and header actions');
-  assert.doesNotMatch(sidebarHead, /<span class="count">/);
+  assert.doesNotMatch(sidebarHead, /class="chat-number"|class="count"/);
 
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /<h2 class="pane-title">Count check<\/h2>\s*<span class="count">1<\/span>/, 'chat header keeps its message count');
+  const threadHead = /<header class="pane-head thread-head">([\s\S]*?)<\/header>/.exec(thread.text)[1];
+  assert.match(threadHead, new RegExp(`<h2 class="pane-title">Count check<\/h2>\\s*<span class="chat-number" title="Chat #${chatId}" aria-label="Chat #${chatId}">#${chatId}<\/span>`), 'chat header shows the chat number (#id), not the message count');
+  assert.doesNotMatch(threadHead, /class="count"|<span[^>]*>1<\/span>/, 'the single message count is not shown in the header');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
-  assert.doesNotMatch(views, /Relay<\/h1>\s*\$\{countLabel\(chats\.length\)\}/);
-  assert.match(views, /\$\{typeof count === 'number' \? countLabel\(count\) : ''\}/);
+  assert.match(views, /function chatNumberLabel\(chatId\)/);
+  assert.match(views, /\$\{chat && chat\.id \? chatNumberLabel\(chat\.id\) : ''\}/);
+  assert.doesNotMatch(views, /countLabel/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.chat-number\s*\{[^}]*font-weight:\s*600;[^}]*font-variant-numeric:\s*tabular-nums;/s);
+  assert.doesNotMatch(css, /\.count\s*\{/);
 });
 
 test('agent status row, actions row and 16 character name cap', () => {

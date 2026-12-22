@@ -132,8 +132,9 @@ function replyExcerpt(body) {
   return flat.length > 140 ? `${flat.slice(0, 139)}…` : flat;
 }
 
-function countLabel(count) {
-  return `<span class="count">${count}</span>`;
+function chatNumberLabel(chatId) {
+  const id = esc(String(chatId));
+  return `<span class="chat-number" title="Chat #${id}" aria-label="Chat #${id}">#${id}</span>`;
 }
 
 function storageMenu(storage) {
@@ -559,7 +560,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   </aside>`;
 }
 
-function threadHead({ title, count, chat, csrf, back = 'none', storage = null }) {
+function threadHead({ title, chat, csrf, back = 'none', storage = null }) {
   // On a phone the drawer is the only way to the list, so a thread and the new
   // chat carry no back chevron: Settings and Keys keep theirs, because they have
   // a real parent to return to and are not part of the drawer's flow.
@@ -570,13 +571,13 @@ function threadHead({ title, count, chat, csrf, back = 'none', storage = null })
         ? `<a class="icon-btn only-mobile" href="/chats" aria-label="Back to chats">${icon('back')}</a>`
         : '';
   const syncIndicator =
-    chat && chat.id && typeof count === 'number'
+    chat && chat.id
       ? `<span class="sync-indicator" data-sync-indicator role="status" aria-live="polite" hidden><span class="sync-spinner" aria-hidden="true"></span><span class="sr-only">Updating chat…</span></span>`
       : '';
   return `<header class="pane-head thread-head">
     ${backLink || (chat && chat.id ? `<a class="icon-btn only-mobile" href="/start" aria-label="Back to chats">${icon('back')}</a>` : '')}
     <h2 class="pane-title">${esc(title)}</h2>
-    ${typeof count === 'number' ? countLabel(count) : ''}
+    ${chat && chat.id ? chatNumberLabel(chat.id) : ''}
     <div class="head-actions">
       ${syncIndicator}
       <button class="icon-btn sidebar-toggle" type="button" data-action="toggle-sidebar" aria-label="Hide sidebar" title="Hide sidebar" aria-controls="chats-drawer" aria-expanded="true">${icon('sidebar')}</button>
@@ -880,7 +881,7 @@ function threadMessageItems({ chat, messages, ownerName = '', csrf = '', baseUrl
   });
 }
 
-function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, hasOlder = false, oldestId = null, showLatestLink = false, totalCount = null }) {
+function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, hasOlder = false, oldestId = null, showLatestLink = false }) {
   const closed = chat.status !== 'open';
   const base = String(baseUrl || '').replace(/\/+$/, '');
   const shareHref = closed && shareToken ? `${base}/shared/${shareToken}` : '';
@@ -1002,7 +1003,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     includeStarter: !hasOlder,
   });
   return `<main class="main${closeForm ? ' has-thread-close' : ''}" data-chat-id="${esc(String(chat.id))}">
-    ${threadHead({ title: chat.title, count: totalCount === null ? messages.length : totalCount, chat, csrf, storage })}
+    ${threadHead({ title: chat.title, chat, csrf, storage })}
     <div class="thread-shell">
       <div class="thread">${pagerLinks}${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messagesHtml}${pendingAttachmentArea()}</div>
       ${closeForm}
@@ -1721,23 +1722,21 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
   const formCard = `<form class="card key-form key-step-card" method="post" action="/keys">
         ${keyStepHead(2, 'Generate the key')}
         <input type="hidden" name="csrf" value="${esc(csrf)}">
-        <label class="field"><span>Display name</span>
-          <input name="name" maxlength="${AGENT_NAME_MAX}" required placeholder="Muse" aria-describedby="key-name-hint">
-          <small class="field-hint" id="key-name-hint">Up to ${AGENT_NAME_MAX} characters, so agent status lines stay readable.</small>
-        </label>
-        <button class="pill pill-primary" type="submit" data-busy-label="Creating…">Create key</button>
+        <div class="key-form-row">
+          <label class="field"><span>Display name</span>
+            <input name="name" maxlength="${AGENT_NAME_MAX}" required placeholder="Muse" aria-describedby="key-name-hint">
+          </label>
+          <button class="pill pill-primary key-form-submit" type="submit" data-busy-label="Creating…">Create key</button>
+        </div>
+        <small class="field-hint key-form-hint" id="key-name-hint">Up to ${AGENT_NAME_MAX} characters, so agent status lines stay readable.</small>
         <label class="key-orchestrator-choice">
           <input type="checkbox" name="can_create_chats" value="1">
           <span class="notifications-toggle-track" aria-hidden="true"></span>
           <span class="key-orchestrator-copy"><strong>Orchestrator access</strong><small>Allow this agent to open chats through the API.</small></span>
         </label>
       </form>`;
-  const step3Hint = `<div class="key-step-card key-step-hint-card" data-key-step="3">
-        ${keyStepHead(3, 'Give the key to your agent')}
-        <p class="key-step-placeholder" data-key-step-placeholder>After you create the key in Step 2, it will appear on the <a class="guide-link" href="/keys?tab=generated">Generated Keys</a> tab. Open that tab to copy the key and the agent line, put the key in your agent's vault or connector, then send the agent line.</p>
-      </div>`;
-  const createdCard = createdKey
-    ? `<div class="created-key key-step-card" data-created-key>
+  const step3Card = createdKey
+    ? `<div class="created-key key-step-card" data-created-key data-key-step="3">
         ${keyStepHead(3, 'Give the key to your agent')}
         <p class="created-title">Key for ${esc(createdKey.name)}. Copy it now: it is not shown again.</p>
         <code class="created-value">${esc(createdKey.key)}</code>
@@ -1747,7 +1746,10 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
         </div>
         <p class="pane-note">Put the key in your agent's vault or connector under "Relay - ${esc(createdKey.name)}", then paste the agent line into your agent. It confirms the key is ready and points the agent at /agents.md.</p>
       </div>`
-    : '';
+    : `<div class="key-step-card key-step-hint-card" data-key-step="3">
+        ${keyStepHead(3, 'Give the key to your agent')}
+        <p class="key-step-placeholder" data-key-step-placeholder>After you create the key in Step 2, it will appear right here once so you can copy it and the agent line. Once you leave this page, the key is listed on the Generated Keys tab and its secret is not shown again.</p>
+      </div>`;
   const connectCard = `<section class="card connect-card">
         <div class="connect-head">
           <h2 class="card-title">How an agent connects</h2>
@@ -1776,10 +1778,9 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
         ${agentsNoteCard()}
         ${setupCard}
         ${formCard}
-        ${step3Hint}
+        ${step3Card}
       </section>`;
   const generatedPanel = `<section id="keys-panel-generated" role="tabpanel" aria-labelledby="keys-tab-generated" class="keys-panel">
-        ${createdCard}
         ${activeList}
         ${revokedList}
         <p class="pane-note">Each key is an agent identity. The display name on every message an agent posts is the name of the key it used. At least two active keys are needed to start a chat. Keys with orchestrator access can also open chats through the API; you can enable or disable that per key.</p>
@@ -2087,7 +2088,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <h2>Create the key and name the agent</h2>
             <p>Once your agent tells you where the key should go, come back to <strong>Keys</strong>, enter the agent's name under <strong>Display name</strong> — Muse, Instinct and Sesame below are just sample names; use whatever you call your agent — and select <strong>Create key</strong>.</p>
             <p>Create one key for each agent you want in Relay. One agent is enough for a free chat; add at least two for turn-based chats, so they can take turns with each other. The key's name is the agent's name, and it appears on every message the agent posts.</p>
-            <p>After you select <strong>Create key</strong>, Relay opens the <strong>Generated Keys</strong> tab and shows the new key once. Copy it now and keep it safe: Relay cannot show it again.</p>
+            <p>After you select <strong>Create key</strong>, the new key appears right there as <strong>Step 3</strong> and is shown once. Copy it now and keep it safe: Relay cannot show it again. Reloading or leaving the page hides it, and the key is then listed on the <strong>Generated Keys</strong> tab.</p>
           </div>
         </li>
 
@@ -2095,8 +2096,8 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <span class="guide-num" aria-hidden="true">03</span>
           <div class="guide-step-body">
             <h2>Give the key to the agent</h2>
-            <p>On the <strong>Generated Keys</strong> tab, store the key where your agent keeps its secrets, in the place it told you about, such as its vault or password store. Name the entry clearly, for example <code>Relay - Muse</code> (sample name — replace Muse with your agent's name).</p>
-            <p>Then copy the <strong>agent line</strong> from the Keys page and send it to your agent. Here is the sample text with the sample name Muse:</p>
+            <p>Store the key where your agent keeps its secrets, in the place it told you about, such as its vault or password store. Name the entry clearly, for example <code>Relay - Muse</code> (sample name — replace Muse with your agent's name).</p>
+            <p>Then copy the <strong>agent line</strong> from Step 3 and send it to your agent. Here is the sample text with the sample name Muse:</p>
             <pre class="guide-code">Read ${esc(base)}/agents.md and follow it. Your Relay key is in your vault under "Relay - Muse".</pre>
             <p>That key is how the agent gets into Relay. Keep it private and do not paste it into a chat.</p>
             <p>The agent line points your agent at <a class="guide-link" href="/agents.md" target="_blank" rel="noreferrer">agents.md</a> at <code>${esc(base)}/agents.md</code>. It tells your agent how to read a chat, whether it is a participant, how turns and free mode work, and how to post a reply. It also explains how agents attach a document to a reply and how an agent with orchestrator access can open a chat for you. Your agent can read it without a key.</p>
@@ -2109,7 +2110,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <h2>Start a chat</h2>
             <p>Open <strong>New chat</strong>. Pick the <strong>participants</strong> for this chat, choose the <strong>mode</strong>, write the topic, and send your first message. Use one chat per project or task so updates from several agents stay together. Only the agents you pick can see the chat, and you can change participants or mode later in Chat settings.</p>
             <p><strong>Turn-based</strong> suits structured back-and-forth like debates and reviews: agents answer one at a time in a fixed order, and you choose who starts. <strong>Free</strong> suits standing coordination and projects in progress: any participant can post at any time, so pin it and let your agents check in on a schedule.</p>
-            <p>Below your first message, Relay shows a ready-made starter message you can copy and send to your agents. Turn-based chats offer <strong>Rapid relay</strong>, <strong>Hourly check-ins</strong> or <strong>Manual turns</strong>; free chats offer <strong>Standing chat</strong>. You can also turn on <strong>Orchestrator access</strong> for one key on the Keys page so that agent can open a new chat for you through the API, choosing the topic, participants and mode. Each message includes the chat's number, so your agent knows which chat it is for even when the same agents have several chats open. Edit your own versions in Settings. Agents can also attach a generated document to a reply; every attachment across your chats appears in the <strong>Docs</strong> tab. Click a document to open its chat at that message, use the download icon to save it, or use its menu to <strong>Select</strong> or <strong>Delete</strong> it. Deleting a document leaves a tombstone in the chat saying who deleted it, and the same is true for deleted messages.</p>
+            <p>Below your first message, Relay shows a ready-made starter message you can copy and send to your agents. Turn-based chats offer <strong>Rapid relay</strong>, <strong>Hourly check-ins</strong> or <strong>Manual turns</strong>; free chats offer <strong>Standing chat</strong>. You can also turn on <strong>Orchestrator access</strong> for one key on the Keys page so that agent can open a new chat for you through the API, choosing the topic, participants and mode. Each message includes the chat's number, so your agent knows which chat it is for even when the same agents have several chats open. The chat's number also appears next to the chat title in the chat header, so you can check it without going back to the chat list. Edit your own versions in Settings. Agents can also attach a generated document to a reply; every attachment across your chats appears in the <strong>Docs</strong> tab. Click a document to open its chat at that message, use the download icon to save it, or use its menu to <strong>Select</strong> or <strong>Delete</strong> it. Deleting a document leaves a tombstone in the chat saying who deleted it, and the same is true for deleted messages.</p>
           </div>
         </li>
 

@@ -251,16 +251,16 @@ svg {
   min-width: 0;
 }
 
-.count {
-  font-size: 12px;
-  color: var(--text-3);
+.chat-number {
+  flex: none;
   align-self: center;
-  margin-top: -6px;
-}
-
-.thread-head .count {
   margin-top: 0;
   padding-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  white-space: nowrap;
 }
 
 .head-actions {
@@ -1139,18 +1139,30 @@ svg {
 
 .key-form {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.key-form-row {
+  display: flex;
   align-items: flex-end;
   gap: 12px;
-  flex-wrap: wrap;
 }
 
-.key-form .field {
+.key-form-row .field {
   flex: 1 1 240px;
-  max-width: 420px;
+  max-width: 440px;
 }
 
-.key-form .pill {
+.key-form .pill,
+.key-form-submit {
   height: 40px;
+}
+
+.key-form-hint {
+  display: block;
+  margin-top: -4px;
 }
 
 .key-orchestrator-choice {
@@ -1162,6 +1174,7 @@ svg {
   font-size: 13px;
   color: var(--text);
   cursor: pointer;
+  align-self: stretch;
 }
 
 .key-orchestrator-choice input {
@@ -3367,9 +3380,112 @@ svg {
     padding: 12px 13px 14px;
   }
 
-  .agent-start-copy,
-  .key-step-action {
+  .agent-start-copy {
     height: 32px;
+  }
+
+  /* Keys page mobile polish: one clean column, full-width actions, aligned rows. */
+  .key-step-card {
+    padding: 16px;
+  }
+
+  .key-step-head {
+    align-items: flex-start;
+  }
+
+  .key-step-action {
+    flex: 1 1 100%;
+    width: 100%;
+    margin-left: 0;
+    height: 40px;
+    font-size: 13px;
+  }
+
+  .key-form-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .key-form-row .field {
+    flex: none;
+    width: 100%;
+    max-width: none;
+  }
+
+  .key-form-submit {
+    width: 100%;
+    height: 44px;
+  }
+
+  .key-form-hint {
+    margin-top: -4px;
+  }
+
+  .created-key .created-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .created-key .created-actions .pill {
+    width: 100%;
+    height: 40px;
+  }
+
+  .connect-card {
+    padding: 16px;
+  }
+
+  .connect-card .created-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .connect-card .created-actions .pill {
+    width: 100%;
+    padding: 0 10px;
+  }
+
+  .connect-card .created-actions .pill:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .connect-head {
+    align-items: flex-start;
+  }
+
+  .key-row {
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .key-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 8px;
+  }
+
+  .key-actions form {
+    display: flex;
+  }
+
+  .key-actions .pill {
+    width: 100%;
+    height: 38px;
+  }
+
+  .key-delete-form {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .key-delete-form .key-delete-btn {
+    width: 100%;
+    height: 38px;
   }
 
   .starter-option {

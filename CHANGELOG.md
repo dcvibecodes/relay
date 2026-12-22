@@ -2,6 +2,14 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.1.8 — 22 December 2026
+
+- **Step 3 stays on Generate Key.** Creating a key no longer jumps to Generated Keys. The Step 3 card on Generate Key fills in right in place with the one-time key, **Copy key**, **Copy agent line** and the "not shown again" note, sits immediately after Step 2, and scrolls into view automatically on desktop and phone. Reloading or leaving Generate Key hides the secret, restores the Step 3 hint, and the saved key is listed on Generated Keys. Generated Keys no longer shows a separate one-time key card. The Generate Key hint no longer links away to another tab.
+- **Desktop form alignment fixed.** The Generate key form now places the Display name input and **Create key** button in one aligned row (`key-form-row`, equal 40px height) with the hint underneath, instead of dropping the button below the hint. Orchestrator access stays below as a full-width option.
+- **Mobile Keys polish.** All three step cards use consistent 16px padding. The Step 1 **Copy message** button, Step 2 **Create key** button and Step 3 **Copy key / Copy agent line** buttons are full-width, equal-height and cleanly stacked. Generated Keys row actions (Allow opening chats / Revoke) and the connect-card actions use tidy equal-width grids, and revoked Delete controls span the row. Step 2 no longer reserves empty vertical space on mobile.
+- **Chat header now shows the chat number (`#40`) instead of the message count.** Next to the chat title you can now read the id to tell an agent without returning to the chat list; the sidebar/other headers are unchanged. Live-refresh title patching no longer tracks the old count node. How to Use It mentions it.
+- **Docs and guide.** How to Use It describes the in-place Step 3 key and Generated Keys list; README/AGENTS/CHANGELOG updated.
+
 ## 3.1.7 — 22 December 2026
 
 - **Keys page split into Admin-style tabs: Generate Key and Generated Keys.** The pill tab bar uses the same component styling as Admin's Traffic/Users tabs (`/keys` defaults to Generate Key; `/keys?tab=generated` opens Generated Keys). Generate Key holds the free-agent card, the complete three-step workflow and the key form; Generated Keys holds the active/revoked key lists, the key notes and the How an agent connects card.

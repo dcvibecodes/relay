@@ -4386,6 +4386,15 @@
     });
   }
 
+  function revealCreatedKey() {
+    var card = document.querySelector('[data-created-key]');
+    if (!card || card._relayRevealed) return;
+    card._relayRevealed = true;
+    if (typeof card.scrollIntoView === 'function') {
+      card.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' });
+    }
+  }
+
   function initAppDom() {
     document.querySelectorAll('.composer-input, .topic-input').forEach(setupComposer);
     setupChatTabs();
@@ -4427,6 +4436,7 @@
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
     if (!chatThreadEl()) updateChatComposerOpen(false);
     setupComposerOverlay();
+    revealCreatedKey();
   }
 
   function initSidebarDom() {
@@ -4473,6 +4483,7 @@
     syncReplyBar();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
     setupComposerOverlay();
+    revealCreatedKey();
   }
 
   function loadPaneCache() {
@@ -6248,12 +6259,6 @@
       plan.title = newTitle.textContent;
       plan.changed = true;
     }
-    var oldCount = oldMain.querySelector(':scope > .thread-head .count');
-    var newCount = newMain.querySelector(':scope > .thread-head .count');
-    if (oldCount && newCount && oldCount.textContent !== newCount.textContent) {
-      plan.count = newCount.textContent;
-      plan.changed = true;
-    }
     var oldClose = oldMain.querySelector(':scope > .thread-shell > .thread-close-form');
     var newClose = newMain.querySelector(':scope > .thread-shell > .thread-close-form');
     if (Boolean(oldClose) !== Boolean(newClose)) {
@@ -6357,16 +6362,6 @@
       });
     var titleEl = oldMain.querySelector(':scope > .thread-head .pane-title');
     if (plan.title !== null && plan.title !== undefined && titleEl) titleEl.textContent = plan.title;
-    if (plan.count !== null && plan.count !== undefined) {
-      var countEl = oldMain.querySelector(':scope > .thread-head .count');
-      if (countEl) {
-        countEl.textContent = plan.count;
-      } else {
-        var head = oldMain.querySelector(':scope > .thread-head');
-        var newCountEl = newMain.querySelector(':scope > .thread-head .count');
-        if (head && newCountEl) head.insertBefore(document.importNode(newCountEl, true), head.querySelector('.head-actions'));
-      }
-    }
     if (plan.mainClassChanged) oldMain.className = newMain.className;
     if (plan.close) {
       var shell = oldMain.querySelector(':scope > .thread-shell');

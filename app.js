@@ -510,7 +510,6 @@ function createApp(options = {}) {
       hasOlder: page.hasOlder,
       oldestId: page.oldestId,
       showLatestLink,
-      totalCount: store.countMessages(req.owner.id, chat.id),
     });
   }
 
@@ -2349,7 +2348,7 @@ function createApp(options = {}) {
           createdKey: { name: key.name, key: generated.key },
           baseUrl: baseUrlOf(req),
           storage: storageInfo(req.owner),
-          tab: 'generated',
+          tab: 'generate',
         }),
       }),
     );
