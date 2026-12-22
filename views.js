@@ -1912,7 +1912,7 @@ function freeStatusLine({ keys, now = Date.now() }) {
       const name = statusName(key.name);
       const short = shortPresenceTime(info);
       const full = statusFullText({ name, kind: 'free', info });
-      return `<span class="move-status-chip" data-status-agent data-status-kind="free" data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}" title="${esc(full)}" aria-label="${esc(full)}" hidden>${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(short)}</span></span>`;
+      return `<span class="move-status-chip" data-status-agent data-status-kind="free" data-status-overflow data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}" title="${esc(full)}" aria-label="${esc(full)}" hidden>${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(short)}</span></span>`;
     }).join('');
     parts.push(`${hidden}<button type="button" class="move-status-rest" data-status-more aria-expanded="false">+${rest} more</button>`);
   }

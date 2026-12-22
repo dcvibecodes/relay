@@ -3965,9 +3965,8 @@
       var row = button.closest('.move-status');
       if (!row) return;
       var expanded = button.getAttribute('aria-expanded') === 'true';
-      row.querySelectorAll('.move-status-chip[hidden], .move-status-chip[data-status-overflow]').forEach(function (chip) {
+      row.querySelectorAll('.move-status-chip[data-status-overflow]').forEach(function (chip) {
         chip.hidden = expanded;
-        if (!expanded) chip.setAttribute('data-status-overflow', '');
       });
       if (!button.getAttribute('data-more-label')) button.setAttribute('data-more-label', button.textContent);
       button.setAttribute('aria-expanded', expanded ? 'false' : 'true');

@@ -5585,7 +5585,7 @@ test('chat status chips cover every presence state and threshold in turn and fre
   assert.match(js, /if \(state === 'never'\) \{\s*ago = '24h\+';/);
   assert.match(css, /\.move-status \{ display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;/);
   assert.match(css, /\.move-status-chip \{ display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var\(--text-2\);/);
-  assert.match(css, /\.move-status-rest \{ color: var\(--text-3\); white-space: nowrap;/);
+  assert.match(css, /\.move-status-rest \{[^}]*color: var\(--text-3\);[^}]*white-space: nowrap;/s);
 });
 
 test('long public pages get scroll-to-top, landing footer has Back to top, and chats get jump-to-latest', async (t) => {
@@ -9715,12 +9715,46 @@ test('pinned chats render in a top Pinned section once, with group label in the 
 });
 
 
-test('free status names six agents with tappable overflow', () => {
+test('free status names six agents and hides overflow behind a tappable button', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const names = ['Muse', 'Instinct', 'Sage', 'Nova', 'Orion', 'Echo', 'Luna', 'Atlas'];
+  const ids = [];
+  for (const name of names) ids.push((await makeKey(browser, csrf, name)).id);
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Eight-agent free status',
+      mode: 'free',
+      who_starts: String(ids[0]),
+      participants_submitted: '1',
+      participants: ids.map(String),
+    },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const page = await browser.request(`/chats/${chatId}`);
+  const statusHtml = /<div class="move-status">([\s\S]*?)<\/div>/.exec(page.text)[1];
+  const chipTags = [...statusHtml.matchAll(/<span class="move-status-chip"([^>]*)>/g)].map((m) => m[1]);
+  assert.equal(chipTags.length, 8, 'all eight participant chips are rendered');
+  assert.ok(chipTags.slice(0, 6).every((attrs) => !/\bhidden\b/.test(attrs)), 'first six chips are visible');
+  assert.ok(chipTags.slice(6).every((attrs) => /data-status-overflow/.test(attrs) && /\bhidden\b/.test(attrs)), 'remaining chips start hidden with the overflow marker');
+  assert.match(statusHtml, /<span class="move-status-chip"[^>]*data-name="Luna"[^>]*hidden>/, 'Luna is the first hidden overflow chip');
+  assert.match(statusHtml, /<span class="move-status-chip"[^>]*data-name="Atlas"[^>]*hidden>/, 'Atlas is the second hidden overflow chip');
+  assert.match(statusHtml, /<button type="button" class="move-status-rest" data-status-more aria-expanded="false">\+2 more<\/button>/);
+  assert.doesNotMatch(page.text, /move-status-rest[^>]*title=/, 'overflow is a real button, not the old tooltip-only span');
+
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(views, /infos\.slice\(0, 6\)/);
+  assert.match(views, /data-status-overflow/);
   assert.match(views, /data-status-more/);
   assert.match(js, /function setupStatusMore\(\)/);
+  assert.match(js, /row\.querySelectorAll\('\.move-status-chip\[data-status-overflow\]'\)\.forEach\(function \(chip\) \{\s*chip\.hidden = expanded;/s);
+  assert.match(css, /\.move-status-rest:hover,\s*\.move-status-rest:focus-visible \{\s*color: var\(--text\);\s*background: var\(--control-hover\);\s*\}/s);
+  assert.match(css, /\.move-status-rest:focus-visible \{[^}]*outline: 2px solid var\(--text-3\);/s);
+  assert.match(css, /\.move-status-rest::after \{[^}]*position: absolute;[^}]*inset: -8px -6px;/s);
 });
 
 test('unread row badge is anchored to its own row', () => {

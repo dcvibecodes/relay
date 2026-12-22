@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.1.11 — 22 December 2026
+
+- **Free-status overflow polish after reviewing 3.1.10.** Hidden overflow chips now carry `data-status-overflow` in the server markup and `setupStatusMore()` toggles only those chips, so other hidden status states can never be revealed by accident. The `+N more` / `Show less` button now has a visible keyboard `:focus-visible` ring, hover/focus fill, and a larger coarse-pointer tap area without changing the row height. Added a server/Playwright test covering eight participants: six visible chips, two hidden marked chips, the `+2 more` button, and the toggle.
+
 ## 3.1.10 — 22 December 2026
 
 - **Free-chat status names up to six agents.** The old two-name cap hid the third agent behind a dead "+1 more" label with only a hover tooltip. Chips now wrap as needed, and beyond six the overflow is a real button that expands and collapses inline.

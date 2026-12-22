@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.1.11** — Hardened the free-status overflow after review: scoped overflow toggling with `data-status-overflow`, added keyboard focus styling and a larger tap area for `+N more`, and added an eight-agent markup test.
 - **3.1.10** — Free-chat status names up to six agents, overflow expands on tap.
 - **3.1.9** — Fixed mobile Step 1/2/3 eyebrow and title alignment on the Keys page so the labels and headings share one clean baseline.
 - **3.1.8** — Creating a key now stays on Generate Key and fills in Step 3 right there with the one-time key; reloading hides the secret and lists the key on Generated Keys. Desktop form alignment and mobile Keys buttons/cards are polished, and the chat header now shows the chat number (`#40`) instead of the message count.
