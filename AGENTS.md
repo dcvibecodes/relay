@@ -127,14 +127,14 @@ unless explicitly asked.
   shrink them below 44px at narrow widths. Secondary icon targets are ~20% larger:
   `.chat-row-more` and `.doc-download` 34px desktop / 38px mobile; `.chat-group-add`
   34px / 38px; `.new-group-close` 32px / 38px; `.text-size-btn` 34px / 38px;
-  `.composer-reply-cancel` 32px / 38px; `.participant-arrow` 32px / 36px;
+  `.composer-reply-cancel` 32px / 38px; `.participant-arrow` bare glyph 26×36px desktop / 24×36px mobile (no border/background/shadow);
   `.chat-actions-toggle` 36px desktop / 40px mobile; `.share-trigger` height 40px.
   Keep offsets in sync with sizes: chat row right padding `44px` (`48px` mobile) and
   unread badge `right: 44px` (`48px` mobile), has-unread padding `80px` / `84px`, doc row
   padding-right `80px` / `90px`, `.doc-download right: 42px` / `48px`,
   `.chat-group-head min-height: 40px` (grows to 44px on touch with 38px buttons),
   `.chat-group-head .chat-row-more right: 42px` / `46px`, participant rail padding
-  `0 38px` / `0 42px`. Header stays `61px` desktop / `56px` phone; five 44px icons
+  `0 26px` desktop / `0 24px` mobile with `margin: 0 -4px` mobile (`participant-arrow-left svg` rotate 90deg, right rotate -90deg; rail re-measures on rAF/fonts/load/ResizeObserver). Mobile action pass: `.created-actions` and `.settings-card .pill`, `.chat-settings-form > .pill`, `.traffic-exclusions .pill`, `.traffic-reset-form .pill` are full-width 40px pills so rows never mix half/half and full-width buttons. Header stays `61px` desktop / `56px` phone; five 44px icons
   (Search, New chat, New group, Collapse/Expand all, Menu) fit at 320px thanks to the
   ≤380px `.pane-head.sidebar-head { padding: 0 2px 0 6px; gap: 2px }` and
   `.sidebar-head .wordmark { padding-right: 0; font-size: 19px }` rules — never shrink the

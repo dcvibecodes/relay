@@ -1920,11 +1920,16 @@
       if (window.ResizeObserver) {
         rail._relayRailObserver = new ResizeObserver(update);
         rail._relayRailObserver.observe(list);
+        rail._relayRailObserver.observe(rail);
       } else {
         window.addEventListener('resize', update);
       }
       update();
+      if (window.requestAnimationFrame) window.requestAnimationFrame(update);
       window.setTimeout(update, 60);
+      window.setTimeout(update, 250);
+      if (document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(update);
+      if (document.readyState !== 'complete') window.addEventListener('load', update, { once: true });
     });
   }
 

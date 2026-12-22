@@ -2,6 +2,13 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.1.12 — 22 December 2026
+
+- **Participant rail arrows fixed and slimmed down.** The left arrow now points left (it was a down chevron because its rotation rule was empty). Both arrows are bare glyphs — no pill border, background or shadow — and smaller: 26×36 desktop / 24×36 phone with 16/15px glyphs. The rail padding dropped from 38/42px to 26/24px (with a 4px mobile bleed), giving the chips noticeably more room; disabled arrows sit at 28% opacity. `setupParticipantRails()` now re-measures on ResizeObserver (list + rail), requestAnimationFrame, 60ms/250ms timers, `document.fonts.ready` and window load, so arrows appear immediately when a chip overflows rather than after the first swipe/scroll.
+- **Generated Keys mobile buttons are consistent.** Every per-key action (Allow/Disable opening chats, Revoke, Delete permanently) and every **How an agent connects** action (How to Use It, Open agents.md, Copy agent line) is now full-width, 40px tall and stacked; the connect-card button container gets `width:100%` inside the flex `.connect-head` so the pills actually span edge to edge.
+- **Mobile action alignment pass.** `created-actions` now stacks full-width on phones everywhere, which also aligns Chat settings **Save** / **Shorten chat now** and Settings **Manage keys** / **How to Use It**. Direct card actions on mobile — Settings saves, Chat settings **Save settings**, Admin **Save exclusions** and **Reset views**, recovery actions — all share the same full-width 40px pill treatment. Desktop layouts keep their existing inline/right-aligned rows.
+- **Tests.** Added static guards for the mobile full-width action rules and verified in Playwright on a 390px phone: adding Sesame via the real Chat settings form shows both bare 24×36 arrows before any scroll, left arrow matrix rotate(90), right rotate(-90), zero borders/background/shadow, 342px overflow in a 270px list, arrow click scrolls 72px and swaps enabled/disabled; all Generated Keys, Chat settings, Settings and Admin card buttons measure full parent width at 40px with zero horizontal overflow.
+
 ## 3.1.11 — 22 December 2026
 
 - **Free-status overflow polish after reviewing 3.1.10.** Hidden overflow chips now carry `data-status-overflow` in the server markup and `setupStatusMore()` toggles only those chips, so other hidden status states can never be revealed by accident. The `+N more` / `Show less` button now has a visible keyboard `:focus-visible` ring, hover/focus fill, and a larger coarse-pointer tap area without changing the row height. Added a server/Playwright test covering eight participants: six visible chips, two hidden marked chips, the `+2 more` button, and the toggle.

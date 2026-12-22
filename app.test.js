@@ -4556,8 +4556,8 @@ test('touch targets are enlarged across header, row and popover icon controls', 
     [/@media \(max-width: 720px\)\s*\{[\s\S]*?\.text-size-btn\s*\{\s*width:\s*38px;\s*height:\s*38px;/s, '.text-size-btn mobile 38px'],
     [/\.composer-reply-cancel\s*\{[^}]*width:\s*32px;[^}]*height:\s*32px;/s, '.composer-reply-cancel desktop 32px'],
     [/\.composer-reply-cancel\s*\{\s*width:\s*38px;\s*height:\s*38px;/s, '.composer-reply-cancel mobile 38px'],
-    [/\.participant-arrow\s*\{[^}]*width:\s*32px;[^}]*height:\s*32px;/s, '.participant-arrow desktop 32px'],
-    [/\.participant-arrow\s*\{\s*width:\s*36px;\s*height:\s*36px;\s*\}/s, '.participant-arrow mobile 36px'],
+    [/\.participant-arrow\s*\{[^}]*width:\s*26px;[^}]*height:\s*36px;/s, '.participant-arrow desktop 26x36 bare glyph'],
+    [/@media \(max-width: 720px\)[\s\S]*?\.participant-arrow\s*\{\s*width:\s*24px;\s*height:\s*36px;\s*\}/s, '.participant-arrow mobile 24x36 bare glyph'],
     [/\.chat-actions-toggle\s*\{[^}]*width:\s*36px;[^}]*height:\s*36px;/s, '.chat-actions-toggle desktop 36px'],
     [/\.chat-actions-toggle\s*\{\s*width:\s*40px;\s*height:\s*40px;\s*\}/s, '.chat-actions-toggle mobile 40px'],
     [/\.share-trigger\s*\{[^}]*height:\s*40px;/s, '.share-trigger height 40px'],
@@ -5338,8 +5338,18 @@ test('Keys page tabs keep Step 3 on Generate Key and list saved keys on Generate
   assert.match(css, /\.key-form-row \.field\s*\{[^}]*flex:\s*none;[^}]*width:\s*100%;/s, 'mobile field does not reserve vertical flex-basis');
   assert.match(css, /\.key-step-action\s*\{[^}]*flex:\s*1 1 100%;[^}]*width:\s*100%;/s, 'mobile copy button spans full width');
   assert.match(css, /\.created-key \.created-actions\s*\{[^}]*flex-direction:\s*column;[^}]*align-items:\s*stretch;/s);
-  assert.match(css, /\.key-actions\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/s);
-  assert.match(css, /\.connect-card \.created-actions\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/s);
+  assert.match(css, /\.key-actions\s*\{[^}]*flex-direction:\s*column;[^}]*align-items:\s*stretch;/s);
+  assert.match(css, /\.connect-card \.created-actions\s*\{[^}]*flex-direction:\s*column;[^}]*align-items:\s*stretch;[^}]*width:\s*100%;/s);
+  assert.match(css, /\.created-actions \{\s*flex-direction:\s*column;[^}]*align-items:\s*stretch;/s, 'mobile created-actions always stack');
+  assert.match(css, /\.created-actions \.pill\s*\{\s*width:\s*100%;\s*height:\s*40px;\s*\}/s, 'mobile created-actions pills span the row');
+  assert.match(css, /\.settings-card \.pill,\s*\.settings-wide \.recovery-form \.pill,\s*\.chat-settings-form > \.pill,\s*\.traffic-exclusions \.pill\s*\{[^}]*width:\s*100%;[^}]*height:\s*40px;/s, 'settings/chat/admin card actions align full width');
+  assert.match(css, /\.traffic-reset-form\s*\{[^}]*flex-direction:\s*column;[^}]*align-items:\s*stretch;/s, 'admin reset form stacks on mobile');
+  assert.match(css, /\.participant-arrow-left svg\s*\{\s*transform:\s*rotate\(90deg\);\s*\}/s, 'left participant arrow points left');
+  assert.match(css, /\.participant-arrow-right svg\s*\{\s*transform:\s*rotate\(-90deg\);\s*\}/s, 'right participant arrow points right');
+  assert.doesNotMatch(css, /\.participant-arrow\s*\{[^}]*border:\s*1px solid/s, 'participant arrows are bare glyphs, not pill buttons');
+  assert.match(css, /\.participant-arrow\s*\{[^}]*background:\s*transparent;/s);
+  assert.match(css, /\.participant-rail\.has-overflow\s*\{[^}]*padding:\s*0 26px;/s);
+  assert.match(relayJs, /document\.fonts\.ready\.then\(update\)/);
   assert.doesNotMatch(css, /\.key-step-num\b/);
 });
 
