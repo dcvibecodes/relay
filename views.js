@@ -327,6 +327,39 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     return rows || (emptyText ? `<p class="list-empty">${emptyText}</p>` : '');
   };
 
+
+  const renderUnreadRow = (chat) => {
+    const unread = Math.max(0, Number(chat.unread_count) || 0);
+    const unreadText = unread > 99 ? '99+' : String(unread);
+    const groupLabel = chat.group_id ? groupNameById.get(String(chat.group_id)) || '' : '';
+    return `<a class="chat-row chat-unread-row${chat.id === activeId ? ' is-selected' : ''}" href="/chats/${chat.id}" data-unread-chat="${chat.id}">
+      <span class="chat-title">${esc(chat.title)}</span>
+      <span class="chat-meta"><span class="chat-id">#${chat.id}</span><time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}${chat.status !== 'open' ? '<span class="chat-closed-label">Closed</span>' : ''}${groupLabel ? `<span class="chat-group-label" title="${esc(groupLabel)}">${esc(groupLabel)}</span>` : ''}</span>
+      <span class="chat-unread" aria-label="${unreadText} new message${unread === 1 ? '' : 's'}">${esc(unreadText)}</span>
+    </a>`;
+  };
+
+  const renderSystemSection = ({ panelName, kind, title, iconName, rowsHtml, unreadTotal, alwaysShowBadge = false }) => {
+    const chatsId = `system-chats-${panelName}-${kind}`;
+    const unreadText = unreadTotal > 99 ? '99+' : String(unreadTotal);
+    const badge = unreadTotal > 0
+      ? `<span class="chat-group-unread"${alwaysShowBadge ? '' : ` data-group-unread="${unreadTotal}" hidden`} aria-label="${unreadTotal} new message${unreadTotal === 1 ? '' : 's'}">${esc(unreadText)}</span>`
+      : '';
+    return `<section class="chat-group chat-system-section chat-${kind}-section" data-group-id="system-${kind}-${panelName}" data-system-section="${kind}" data-group-tab="${panelName}"${kind === 'pinned' ? ' data-pinned-section' : ''}>
+      <div class="chat-group-head chat-${kind}-head">
+        <button type="button" class="chat-group-toggle" data-group-toggle aria-expanded="true" aria-controls="${chatsId}">
+          <span class="chat-group-chevron" aria-hidden="true">${icon('chevron')}</span>
+          <span class="chat-system-icon" aria-hidden="true">${icon(iconName)}</span>
+          <span class="chat-group-name chat-system-name">${esc(title)}</span>
+          ${badge}
+        </button>
+      </div>
+      <div class="chat-group-chats chat-${kind}-chats" id="${chatsId}">
+        ${rowsHtml}
+      </div>
+    </section>`;
+  };
+
   const renderPinnedGhost = (chat) => `<div class="chat-pinned-ghost" data-pinned-ghost="${chat.id}" aria-hidden="true">
     <div class="chat-row">
       <span class="chat-title">${esc(chat.title)}</span>
@@ -389,19 +422,31 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
         return { group, chats: groupChats, total: groupChats.length };
       })
       .filter(({ group, total }) => total > 0 || (!groupedIds.has(group.id) && group.created_tab === panelName));
+    const unreadChats = items.filter((chat) => Math.max(0, Number(chat.unread_count) || 0) > 0);
+    const unreadSection = unreadChats.length
+      ? renderSystemSection({
+          panelName,
+          kind: 'unread',
+          title: 'Unread',
+          iconName: 'chat',
+          rowsHtml: unreadChats.map(renderUnreadRow).join(''),
+          unreadTotal: unreadChats.reduce((sum, chat) => sum + Math.max(0, Number(chat.unread_count) || 0), 0),
+          alwaysShowBadge: true,
+        })
+      : '';
     const pinnedSection = pinnedChats.length
-      ? `<section class="chat-pinned-section" data-pinned-section>
-        <div class="chat-group-head chat-pinned-head">
-          <span class="chat-pinned-title">${icon('pin')}<span>Pinned</span></span>
-        </div>
-        <div class="chat-pinned-chats">
-          ${renderRows(pinnedChats, '', true)}
-        </div>
-      </section>`
+      ? renderSystemSection({
+          panelName,
+          kind: 'pinned',
+          title: 'Pinned',
+          iconName: 'pin',
+          rowsHtml: renderRows(pinnedChats, '', true),
+          unreadTotal: pinnedChats.reduce((sum, chat) => sum + Math.max(0, Number(chat.unread_count) || 0), 0),
+        })
       : '';
     const isEmpty = pinnedChats.length === 0 && ungrouped.length === 0 && groupSections.length === 0;
     const rows = renderRows(ungrouped, isEmpty ? emptyText : '');
-    return `${pinnedSection}${groupSections.map(({ group, chats }) => renderGroupSection(group, chats, panelName)).join('')}${rows}`;
+    return `${unreadSection}${pinnedSection}${groupSections.map(({ group, chats }) => renderGroupSection(group, chats, panelName)).join('')}${rows}`;
   };
 
   const renderDocs = (items) => {
@@ -2042,7 +2087,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
               <li><strong>Open the sidebar menu</strong> with the hamburger icon in the sidebar header to reach Keys, Settings, Admin, Invite someone, How to Use It, Keyboard shortcuts and Storage. The whole sidebar (or chat list screen on a phone) turns into the menu; close it with the X, Esc, or by clicking the main area on desktop. On a phone in an open chat, use the back arrow to return to the chat list first.</li>
               <li><strong>Rename a chat</strong> from the chat's menu in the sidebar whenever you want a clearer title.</li>
               <li><strong>Organize chats</strong> into groups inside Private or Public: use the <strong>folder-plus New group</strong> button in the sidebar header (shown on Private and Public tabs) to create one, then <strong>Move to group</strong> in a chat's menu to add chats, or press the <strong>+</strong> beside a group name to start a new chat already in that group. Rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device. Groups are always sorted alphabetically (A to Z), and pinned chats stay above them. When a group is collapsed, its header shows the total number of unread messages across the chats in that group.</li>
-              <li><strong>Pin a chat</strong> to keep it at the top of its Private or Public panel. Pinned chats always appear in a <strong>Pinned</strong> section above everything else, even when they belong to a group; their group name shows in the small meta line under the title. Unpinning returns the chat to its group or the ungrouped list.</li>
+              <li><strong>Pin a chat</strong> to keep it at the top of its Private or Public panel. An <strong>Unread</strong> section appears at the very top only while a chat in that panel has unread messages, pinned chats included, and disappears completely once everything is read. Pinned chats appear in a collapsible <strong>Pinned</strong> section below it, even when they belong to a group; their group name shows in the small meta line under the title. Unpinning returns the chat to its group or the ungrouped list.</li>
               <li><strong>Shorten a chat</strong> from its three-dot menu: delete messages older than 30 days, 60 days, 6 months or 1 year in one sweep, or set automatic shortening for that chat. In Settings you can set a global automatic message retention; each chat can inherit it, override it, or turn it off.</li>
               <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Private, Public and Docs.</li>
               <li><strong>Reply to a message</strong> with the reply arrow beside it, then type your reply in the composer (Cancel beside the preview clears it). The reply shows which message it answers; every message bubble shows its <code>#number</code> next to the time, and agents can quote a message with <code>reply_to_message_id</code> in the API.</li>

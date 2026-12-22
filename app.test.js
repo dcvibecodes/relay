@@ -1629,7 +1629,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /Organize chats<\/strong> into groups inside Private or Public: use the <strong>folder-plus New group<\/strong> button in the sidebar header \(shown on Private and Public tabs\) to create one, then <strong>Move to group<\/strong> in a chat's menu to add chats/);
   assert.match(guide.text, /Deleting a group keeps its chats\. Collapse a group with its chevron; collapsed groups are remembered on this device\. Groups are always sorted alphabetically \(A to Z\), and pinned chats stay above them\./);
   assert.match(guide.text, /press the <strong>\+<\/strong> beside a group name to start a new chat already in that group/);
-  assert.match(guide.text, /Pinned chats always appear in a <strong>Pinned<\/strong> section above everything else, even when they belong to a group; their group name shows in the small meta line under the title\./);
+  assert.match(guide.text, /An <strong>Unread<\/strong> section appears at the very top only while a chat in that panel has unread messages, pinned chats included, and disappears completely once everything is read\. Pinned chats appear in a collapsible <strong>Pinned<\/strong> section below it, even when they belong to a group; their group name shows in the small meta line under the title\./);
   assert.doesNotMatch(guide.text, /New group<\/strong> or <strong>Move to group<\/strong> in a chat's menu/);
   assert.match(guide.text, /Select and delete in bulk<\/strong> from any chat or document menu/);
   assert.match(guide.text, /Delete a message<\/strong> with the trash icon beside it, then <strong>Confirm<\/strong>\. Agent messages stay as a tombstone/);
@@ -8330,7 +8330,7 @@ test('group sections sort alphabetically with natural numbers while pinned chats
   assert.doesNotMatch(privatePanel, /data-group-toolbar|chat-panel-toolbar|chat-group-create/, 'old New group toolbar row is gone');
   assert.doesNotMatch(publicPanel, /data-group-toolbar|chat-panel-toolbar|chat-group-create/, 'public panel has no New group toolbar row');
   assert.ok(privatePanel.indexOf('class="chat-list"') < privatePanel.indexOf('data-pinned-section'), 'Pinned section is the first content inside the scrolling chat list');
-  assert.ok(privatePanel.indexOf('data-pinned-section') < privatePanel.indexOf('class="chat-group"'), 'pinned chats stay above all group sections');
+  assert.ok(privatePanel.indexOf('data-pinned-section') < privatePanel.indexOf('<section class="chat-group" data-group-id="'), 'pinned chats stay above all group sections');
 
   const moveNames = (html) => [...html.matchAll(/<button class="menu-item[^"]*" type="submit" data-busy-label="Moving…">[\s\S]*?<span>([^<]+)<\/span><\/button>/g)].map((m) => m[1]);
   const rawMoveNames = moveNames(privatePanel);
@@ -9431,15 +9431,15 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   const page = await browser.request('/start');
   const priv = page.text.slice(page.text.indexOf('id="panel-private"'), page.text.indexOf('id="panel-public"'));
   const pub = page.text.slice(page.text.indexOf('id="panel-public"'), page.text.indexOf('id="panel-docs"'));
-  const pinnedSection = /<section class="chat-pinned-section" data-pinned-section>[\s\S]*?<\/section>/.exec(priv)[0];
+  const pinnedSection = /<section class="chat-group chat-system-section chat-pinned-section"[^>]*data-pinned-section>[\s\S]*?<\/section>/.exec(priv)[0];
   assert.ok(pinnedSection, 'private panel has a Pinned section');
   const pinnedTitles = [...pinnedSection.matchAll(/class="chat-title">([^<]+)</g)].map((match) => match[1]);
   assert.deepEqual(pinnedTitles, ['Pinned ungrouped plan', 'Pinned grouped plan', 'Pinned solo plan'], 'pinned chats keep pinned order and ignore group order');
   assert.ok(priv.indexOf('class="chat-list"') < priv.indexOf('data-pinned-section'), 'Pinned section is first content inside the scrolling chat list');
-  assert.ok(priv.indexOf('data-pinned-section') < priv.indexOf('data-group-id'), 'Pinned section is the first section in the private panel');
+  assert.ok(priv.indexOf('data-pinned-section') < priv.indexOf(`data-group-id="${research.id}"`), 'Pinned section sits above real groups in the private panel');
   assert.ok(priv.indexOf('data-pinned-section') < priv.indexOf('Ungrouped chat one'), 'Pinned section sits above ungrouped chats');
   assert.ok(priv.indexOf(`data-group-id="${research.id}"`) < priv.indexOf('Ungrouped chat one'), 'ungrouped chats stay below groups');
-  assert.doesNotMatch(pinnedSection, /data-group-id/, 'Pinned section is not a collapsible group');
+  assert.match(pinnedSection, /data-group-id="system-pinned-private"/, 'Pinned section is collapsible like a group');
 
   for (const id of [pGrouped, pUngrouped, pSolo, u1, g1, g2]) {
     assert.equal(rowCount(priv, id), 1, `chat ${id} appears exactly once in the private panel`);
@@ -9471,7 +9471,7 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.match(soloSection, /Pinned solo plan[\s\S]*?Pinned above/);
   assert.doesNotMatch(soloSection, /data-chat-id=/, 'pinned chat is not repeated as an interactive row inside the group');
 
-  const pubPinnedSection = /<section class="chat-pinned-section" data-pinned-section>[\s\S]*?<\/section>/.exec(pub)[0];
+  const pubPinnedSection = /<section class="chat-group chat-system-section chat-pinned-section"[^>]*data-pinned-section>[\s\S]*?<\/section>/.exec(pub)[0];
   assert.ok(pubPinnedSection, 'public panel has its own Pinned section');
   const pubPinnedTitles = [...pubPinnedSection.matchAll(/class="chat-title">([^<]+)</g)].map((match) => match[1]);
   assert.deepEqual(pubPinnedTitles, ['Public pinned plan'], 'public Pinned section only shows public pinned chats');
@@ -9491,7 +9491,7 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   await pin(pGrouped, '0');
   let after = await browser.request('/start');
   let afterPriv = after.text.slice(after.text.indexOf('id="panel-private"'), after.text.indexOf('id="panel-public"'));
-  let afterPinned = /<section class="chat-pinned-section" data-pinned-section>[\s\S]*?<\/section>/.exec(afterPriv)[0];
+  let afterPinned = /<section class="chat-group chat-system-section chat-pinned-section"[^>]*data-pinned-section>[\s\S]*?<\/section>/.exec(afterPriv)[0];
   assert.deepEqual([...afterPinned.matchAll(/class="chat-title">([^<]+)</g)].map((m) => m[1]), ['Pinned ungrouped plan', 'Pinned solo plan']);
   const afterResearch = new RegExp(`<section class="chat-group" data-group-id="${research.id}"[\\s\\S]*?</section>`).exec(afterPriv)[0];
   assert.doesNotMatch(afterResearch, /chat-group-count/);
@@ -9534,7 +9534,7 @@ test('pinned chats render in a top Pinned section once, with group label in the 
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
-  assert.match(css, /\.chat-pinned-section\s*\{/);
+  assert.match(css, /\.chat-system-section\s*\{/);
   assert.match(css, /\.chat-pinned-title\s*\{[^}]*height:\s*30px;[^}]*color:\s*var\(--text-2\);[^}]*font-size:\s*12\.5px;[^}]*font-weight:\s*600;[^}]*letter-spacing:\s*0;[^}]*text-transform:\s*none;/s);
   assert.match(css, /\.chat-meta \.chat-group-label\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;[^}]*color:\s*var\(--text-3\);/s);
   assert.match(css, /\.chat-pinned-ghost\s*\{[^}]*opacity:\s*0\.5;[^}]*pointer-events:\s*none;[^}]*user-select:\s*none;/s);
@@ -9556,6 +9556,18 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.match(js, /recordsByParent\.forEach\(function \(parentRecords, parent\)/);
 });
 
+
+test('unread section appears only with unread chats and pinned collapses', () => {
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(views, /const unreadChats = items\.filter/);
+  assert.match(views, /const unreadSection = unreadChats\.length/);
+  assert.match(views, /kind: 'unread'/);
+  assert.match(views, /kind: 'pinned'/);
+  assert.match(views, /data-system-section/);
+  assert.match(views, /return `\$\{unreadSection\}\$\{pinnedSection\}/);
+  assert.match(js, /id\.indexOf\('system-'\) === 0/);
+});
 
 test('rename forms scroll above the keyboard when opened', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');

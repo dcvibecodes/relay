@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.1.0 — 22 December 2026
+
+- **Unread section at the top of the chat list, and Pinned is now collapsible.** Each Private/Public panel shows a virtual Unread section above Pinned only while at least one chat in that panel has unread messages, pinned chats included. It disappears completely when everything is read. Unread rows are simple links with the unread badge and group label, so chats keep their real home in Pinned or their group without duplicate menus or forms. Both Unread and Pinned use the same collapsible group header, chevron and on-device collapsed memory as real groups, on mobile and desktop. Collapsed state for system sections survives the Unread section vanishing and returning.
+
 ## 3.0.29 — 22 December 2026
 
 - **Rename forms now scroll above the keyboard when opened.** Chat rename and chat-group rename share `revealRenameForm()`: focus without the browser jump, select the current name, then scroll the form to the centre of the visible area immediately and again as the keyboard settles, matching the reply composer reveal timing. Previously a group near the bottom of the list opened its rename field behind the keyboard.

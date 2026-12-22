@@ -6577,8 +6577,30 @@ html, body { overscroll-behavior: none; }
   margin-top: 14px;
 }
 
-.chat-pinned-section {
+.chat-system-section {
   margin-top: 4px;
+}
+
+.chat-system-section + .chat-system-section {
+  margin-top: 14px;
+}
+
+.chat-system-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.chat-system-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.chat-unread-chats .chat-unread-row {
+  padding-left: 18px;
 }
 
 .chat-pinned-title {

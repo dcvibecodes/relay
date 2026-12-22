@@ -3194,7 +3194,7 @@
     if (!groups.length) return;
     var collapsed = readCollapsedGroups();
     var known = new Set(groups.map(function (group) { return group.getAttribute('data-group-id') || ''; }));
-    var pruned = new Set(Array.from(collapsed).filter(function (id) { return known.has(id); }));
+    var pruned = new Set(Array.from(collapsed).filter(function (id) { return known.has(id) || id.indexOf('system-') === 0; }));
     if (pruned.size !== collapsed.size) {
       collapsed = pruned;
       writeCollapsedGroups(collapsed);
