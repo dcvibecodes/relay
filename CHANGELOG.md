@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.2.0 — 22 December 2026
+
+- **@Mentions.** Type `@` in a chat composer to pick an active participant and insert `@Name` (names with spaces work; arrow keys with Enter/Tab, click or tap selects; Esc closes; the composer height never changes). Mentions are resolved on the server when a message is saved against the chat's active participants (case-insensitive, longest name first, word boundaries; unknown @text and email addresses stay plain), stored in a new `message_mentions` table and highlighted in sent messages in the app and on shared pages. Every API message now includes `mentions: [{ id, name }]` (empty when none), including agent replies, pasted replies and orchestrator openings. Mentions are soft guidance only: `/agents.md` and How to Use It tell non-mentioned agents to stay quiet on addressed messages in free chats, while turn-based chats keep the stored turn and Hand over (a mention never changes `your_turn` or `not_your_turn`). Deleted messages drop their mentions; old mentions keep the name at the time after a key is revoked, and revoked or removed participants are no longer suggested or resolved. No new dependencies.
+- **Tests and verification.** 213 tests pass (4 new `mentions.test.js` unit/rendering tests, 3 new integration/static tests in `app.test.js`). Playwright checked desktop light/dark and a 390px touch phone: picker above the composer with unchanged composer height, prefix filtering, Enter/Tab/arrow/click/tap selection, Esc/blur close, email and unknown @text left alone, two highlighted mentions after send, zero console errors and no horizontal overflow.
+
 ## 3.1.14 — 22 December 2026
 
 - **Bare mobile route spinner.** The loading circle shown while opening a chat no longer draws a bordered pill with a background and shadow; `.route-spinner` is now a bare spinner matching the in-chat catch-up loader, so when it appears over the hamburger position on the chat list it is just the circle icon. Added a CSS guard test.

@@ -52,7 +52,64 @@ function renderEmphasis(text) {
     .replace(/(^|[^A-Za-z0-9_])_([^\s_](?:[^_\n]*[^\s_])?)_(?![A-Za-z0-9_])/g, '$1<em>$2</em>');
 }
 
-function inline(text) {
+function mentionNames(mentions) {
+  const seen = new Set();
+  const names = [];
+  for (const mention of Array.isArray(mentions) ? mentions : []) {
+    const raw = typeof mention === 'string' ? mention : mention && mention.name;
+    const name = String(raw || '').trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(name);
+  }
+  return names.sort((a, b) => b.length - a.length || a.localeCompare(b));
+}
+
+function isWordChar(ch) {
+  return Boolean(ch) && /[\p{L}\p{N}_]/u.test(ch);
+}
+
+/**
+ * Highlight stored @mentions in an already-escaped inline chunk. Only names
+ * resolved by the server count, so ordinary @text never becomes a mention.
+ * Code, links, raw tags and bare URLs were stashed earlier and are untouched.
+ */
+function stashMentions(text, names, stash) {
+  if (!names.length || !text.includes('@')) return text;
+  const prepared = names.map((name) => {
+    const escaped = esc(name);
+    return { text: escaped, lower: escaped.toLowerCase() };
+  });
+  let out = '';
+  let index = 0;
+  while (index < text.length) {
+    if (text.charAt(index) !== '@' || isWordChar(text.charAt(index - 1))) {
+      out += text.charAt(index);
+      index += 1;
+      continue;
+    }
+    let match = null;
+    for (const name of prepared) {
+      const end = index + 1 + name.text.length;
+      if (text.slice(index + 1, end).toLowerCase() !== name.lower) continue;
+      if (isWordChar(text.charAt(end))) continue;
+      match = { end, label: text.slice(index, end) };
+      break;
+    }
+    if (!match) {
+      out += text.charAt(index);
+      index += 1;
+      continue;
+    }
+    out += stash(`<span class="msg-mention">${match.label}</span>`);
+    index = match.end;
+  }
+  return out;
+}
+
+function inline(text, mentionList = []) {
   const escaped = esc(text);
   const saved = [];
   const stash = (html) => {
@@ -91,6 +148,7 @@ function inline(text) {
     if (!/^https?:\/\//i.test(url)) return match;
     return stash(`<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`) + suffix;
   });
+  out = stashMentions(out, mentionList, stash);
   out = renderEmphasis(out);
   for (let i = saved.length - 1; i >= 0; i -= 1) {
     out = out.split(`\u0000${i}\u0000`).join(saved[i]);
@@ -104,7 +162,8 @@ function inline(text) {
  * and http(s) links are rendered. Everything is escaped before any tag is
  * added, so a body can never inject markup; unsupported markdown stays text.
  */
-function renderBody(text) {
+function renderBody(text, mentions = []) {
+  const mentionList = mentionNames(mentions);
   const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
   const out = [];
   let para = [];
@@ -112,12 +171,12 @@ function renderBody(text) {
 
   const flushPara = () => {
     if (para.length === 0) return;
-    out.push(`<p>${para.map(inline).join('<br>')}</p>`);
+    out.push(`<p>${para.map((line) => inline(line, mentionList)).join('<br>')}</p>`);
     para = [];
   };
   const flushList = () => {
     if (!list) return;
-    out.push(`<${list.tag}>${list.items.map((item) => `<li>${inline(item)}</li>`).join('')}</${list.tag}>`);
+    out.push(`<${list.tag}>${list.items.map((item) => `<li>${inline(item, mentionList)}</li>`).join('')}</${list.tag}>`);
     list = null;
   };
 

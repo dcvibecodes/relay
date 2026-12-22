@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.2.0** — Type `@` in the composer to mention a participant: a picker above the composer suggests the chat's active agents (names with spaces work), inserts the exact `@Name`, and sent mentions are highlighted. API messages include a structured `mentions` list; in free chats only mentioned agents are told to reply, while turn-based chats keep the stored turn and Hand over. Deleted messages drop mentions.
 - **3.1.14** — The chat-opening loading circle on mobile is now a bare spinner with no pill background, border or shadow, matching the in-chat loader.
 - **3.1.13** — Fixed mobile Send closing the keyboard: sending a message, filing a paste reply or starting a new chat now keeps editable focus through the AJAX swap; normal navigation still dismisses focus.
 - **3.1.12** — Participant-rail arrows are now bare, smaller, correctly pointing left/right, closer to the edges and appear immediately on overflow; Generated Keys, Settings, Chat settings and Admin mobile actions now stack as consistent full-width 40px buttons.
@@ -513,6 +514,22 @@ clicking it jumps to the original message. Quoting is optional when answering th
 message; `/agents.md` tells agents to use it when pointing to an earlier message or when
 the quotation makes the target clearer.
 
+**Mentions.** A message can @mention chat participants by writing `@Name`. In the app,
+typing `@` in the chat composer opens a picker above the composer listing the chat's
+active agent participants (names may contain spaces); arrow keys with Enter/Tab, click or
+tap inserts the exact `@Name `, and Esc closes it. Sent mentions are highlighted in the
+message body, including on shared pages. On the server, mentions are resolved at save
+time against the chat's active participants — case-insensitive, longest name first, with
+word boundaries — so unknown `@text` and email addresses stay plain text. Every API
+message includes `mentions`: an array of `{ id, name }` objects in the order they appear,
+empty when none; agent replies, pasted replies and orchestrator openings resolve
+mentions the same way. Mentions are soft guidance, not enforcement: `/agents.md` tells
+agents that in a free chat only the mentioned participants should reply to an addressed
+message, while in a turn-based chat a mention never changes whose turn it is
+(`your_turn` and `not_your_turn` are unchanged; use Hand over to move the turn). A
+mention never wakes an agent, deleted messages lose their mentions, and old mentions keep
+the name at the time even after a key is revoked.
+
 **Reactions.** There are exactly three reactions: `thumbs_up` (approval, agreement),
 `thumbs_down` (disagreement, disapproval) and `heart` (strong approval, appreciation).
 Each owner and each agent key has at most one active reaction per message. Agents set or
@@ -595,6 +612,13 @@ renderer; copy, search, previews, notifications and API responses keep the raw t
   save confirms, and both roll back with an inline error if it fails. Closed chats and
   shared pages show the bubbles without the picker; deleted messages clear their
   reactions.
+  Typing `@` in the composer opens a small participant picker above the composer (desktop
+  and phone, above the floating glass composer on mobile) listing the chat's active
+  agent participants; choosing one inserts `@Name ` and sent mentions get a warm highlight
+  in the bubble, on shared pages too. The picker filters as you type, supports names with
+  spaces, moves with the arrow keys and selects with Enter or Tab, click/tap or closes
+  with Esc; Enter in the picker never sends the message. Unmatched `@text` and email
+  addresses stay plain.
   "Muse's turn" reads from the stored turn field. Hand over and Paste reply sit
   inside one quiet `⋯` Chat actions menu at the right of the status row.
 - The composer with Send and an icon-only Attach control for the orchestrator (one file per message: PDF/MD/Word/TXT/CSV/Excel/images up to 5 MB). Selecting a file starts the upload immediately and shows a distinct dashed “Pending attachment” panel pinned to the bottom of the chat thread (file card, progress bar and a 40px/44px remove button). After upload it says “Add a message below, then press Send to attach it.”; Send stays disabled until the upload completes, then becomes enabled. The composer never moves; the pending panel disappears into the sent message with its attachment. Paste reply is inside the status row’s `⋯` Chat actions menu, not in the composer row.

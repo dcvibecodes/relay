@@ -347,6 +347,18 @@ function createStore(db) {
     deleteMessageReactionsForMessage: db.prepare(
       'DELETE FROM message_reactions WHERE owner_id = ? AND chat_id = ? AND message_id = ?',
     ),
+    listMessageMentions: db.prepare(
+      'SELECT id, owner_id, chat_id, message_id, key_id, name, created_at FROM message_mentions WHERE owner_id = ? AND chat_id = ? ORDER BY message_id ASC, id ASC',
+    ),
+    listMessageMentionsForMessage: db.prepare(
+      'SELECT id, owner_id, chat_id, message_id, key_id, name, created_at FROM message_mentions WHERE owner_id = ? AND chat_id = ? AND message_id = ? ORDER BY id ASC',
+    ),
+    insertMessageMention: db.prepare(
+      'INSERT OR IGNORE INTO message_mentions (owner_id, chat_id, message_id, key_id, name, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    ),
+    deleteMessageMentionsForMessage: db.prepare(
+      'DELETE FROM message_mentions WHERE owner_id = ? AND chat_id = ? AND message_id = ?',
+    ),
     listAttachmentsByChat: db.prepare(
       'SELECT id, owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, deleted_at, deleted_by_name, created_at FROM attachments WHERE owner_id = ? AND chat_id = ? ORDER BY id ASC',
     ),
@@ -639,6 +651,20 @@ function createStore(db) {
       q.deleteMessageReaction.run(ownerId, chatId, messageId, actorKind, actorKeyId ?? null).changes > 0,
     deleteMessageReactionsForMessage: (ownerId, chatId, messageId) =>
       q.deleteMessageReactionsForMessage.run(ownerId, chatId, messageId).changes > 0,
+    listMessageMentions: (ownerId, chatId) => q.listMessageMentions.all(ownerId, chatId),
+    listMessageMentionsForMessage: (ownerId, chatId, messageId) =>
+      q.listMessageMentionsForMessage.all(ownerId, chatId, messageId),
+    addMessageMentions: (ownerId, chatId, messageId, mentions) => {
+      const now = nowIso();
+      let added = 0;
+      for (const mention of mentions || []) {
+        if (!mention || mention.keyId == null) continue;
+        added += q.insertMessageMention.run(ownerId, chatId, messageId, mention.keyId, mention.name, now).changes;
+      }
+      return added;
+    },
+    deleteMessageMentionsForMessage: (ownerId, chatId, messageId) =>
+      q.deleteMessageMentionsForMessage.run(ownerId, chatId, messageId).changes > 0,
     listAttachmentsByChat: (ownerId, chatId) => q.listAttachmentsByChat.all(ownerId, chatId),
     getAttachment: (ownerId, chatId, attachmentId) => q.getAttachment.get(attachmentId, chatId, ownerId) || null,
     getAttachmentById: (ownerId, attachmentId) => q.getAttachmentById.get(attachmentId, ownerId) || null,

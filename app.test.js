@@ -10002,3 +10002,231 @@ test('starter card collapse is overflow-aware and works without JavaScript', () 
   assert.match(noscript, /\.agent-start\.is-collapsed \.agent-start-body::after\s*\{\s*display:\s*none;\s*\}/s);
   assert.match(noscript, /\[data-starter-toggle\]\s*\{\s*display:\s*none;\s*\}/s);
 });
+
+test('mentions highlight addressed participants in the thread and expose structured mentions in the API', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const teamMuse = await makeKey(browser, csrf, 'Team Muse');
+  await makeKey(browser, csrf, 'Sage');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Mentions kickoff',
+      mode: 'free',
+      who_starts: String(muse.id),
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id), String(teamMuse.id)],
+    },
+  });
+  assert.equal(created.status, 302);
+  const chatId = Number(created.location.split('/').pop());
+  const authHeaders = (key) => ({ authorization: `Bearer ${key.key}` });
+  const apiDetail = async (key = muse) =>
+    (await fetch(`${base}/api/chats/${chatId}`, { headers: authHeaders(key) })).json();
+
+  // Owner message via the app composer path: names resolve against active participants only.
+  const ownerPost = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: {
+      csrf,
+      body: 'Hi @Muse and @team muse, please check. @Nobody @Sage alex@Muse.com @Muse2 stay plain.',
+      client_token: 'mention-owner-1',
+    },
+  });
+  assert.equal(ownerPost.status, 302);
+  const detailAfterOwner = await apiDetail(instinct);
+  const ownerMessage = detailAfterOwner.messages.find((message) => message.body.startsWith('Hi @Muse'));
+  assert.deepEqual(ownerMessage.mentions, [
+    { id: muse.id, name: 'Muse' },
+    { id: teamMuse.id, name: 'Team Muse' },
+  ]);
+  assert.deepEqual(detailAfterOwner.messages[0].mentions, [], 'opening message without mentions has an empty array');
+
+  // Agent reply via API: agents can mention each other, and the POST response carries mentions.
+  const agentPost = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { ...authHeaders(muse), 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Mentions kickoff', body: '@Instinct over to you; @Team Muse please watch; @Muse notes.' }),
+  });
+  assert.equal(agentPost.status, 201);
+  const agentBody = await agentPost.json();
+  assert.deepEqual(agentBody.message.mentions, [
+    { id: instinct.id, name: 'Instinct' },
+    { id: teamMuse.id, name: 'Team Muse' },
+    { id: muse.id, name: 'Muse' },
+  ]);
+
+  // Paste path also resolves mentions.
+  const pasted = await browser.request(`/chats/${chatId}/paste`, {
+    method: 'POST',
+    form: { csrf, key_id: String(instinct.id), body: 'Pasted reply for @Team Muse.' },
+  });
+  assert.equal(pasted.status, 302);
+
+  // Orchestrator opening message resolves mentions too.
+  db.prepare('UPDATE api_keys SET can_create_chats = 1 WHERE id = ?').run(muse.id);
+  const opened = await fetch(`${base}/api/chats`, {
+    method: 'POST',
+    headers: { ...authHeaders(muse), 'content-type': 'application/json' },
+    body: JSON.stringify({ topic: 'Opening note for @Instinct', participants: ['Instinct'], mode: 'free' }),
+  });
+  assert.equal(opened.status, 201);
+  const openedBody = await opened.json();
+  assert.deepEqual(openedBody.message.mentions, [{ id: instinct.id, name: 'Instinct' }]);
+  assert.deepEqual(openedBody.message.attachments, []);
+
+  const detail = await apiDetail(instinct);
+  assert.deepEqual(detail.messages.find((message) => message.body === 'Pasted reply for @Team Muse.').mentions, [
+    { id: teamMuse.id, name: 'Team Muse' },
+  ]);
+
+  // Thread HTML: stored mentions are highlighted, everything else stays plain, and the picker lists participants.
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.equal(thread.status, 200);
+  assert.match(thread.text, /<span class="msg-mention">@Muse<\/span>/);
+  assert.match(thread.text, /<span class="msg-mention">@team muse<\/span>/);
+  assert.match(thread.text, /<span class="msg-mention">@Team Muse<\/span>/);
+  assert.doesNotMatch(thread.text, /msg-mention">@Nobody/);
+  assert.doesNotMatch(thread.text, /msg-mention">@Sage/);
+  assert.doesNotMatch(thread.text, /msg-mention">@Muse2/);
+  assert.match(thread.text, /@Nobody @Sage alex@Muse\.com @Muse2 stay plain\./);
+  const picker = /<div class="mention-picker" data-mention-picker[^>]*>[\s\S]*?<\/div>/.exec(thread.text);
+  assert.ok(picker, 'composer renders a mention picker');
+  assert.match(picker[0], /data-mention-picker role="listbox" aria-label="Mention a participant" hidden/);
+  const options = [...picker[0].matchAll(/data-mention-name="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(options, ['Muse', 'Instinct', 'Team Muse']);
+  assert.doesNotMatch(picker[0], /Sage/, 'non-participants are never suggested');
+  assert.equal((thread.text.match(/data-mention-picker/g) || []).length, 1, 'only the chat composer gets a picker');
+});
+
+test('turn-based mentions never move the turn, deleted messages drop mentions, and revoked keys keep history only', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Turn mention check',
+      mode: 'turn',
+      who_starts: String(muse.id),
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+    },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const authHeaders = (key) => ({ authorization: `Bearer ${key.key}` });
+
+  const ownerPost = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: '@Instinct get ready, it is still the Muse turn.' },
+  });
+  assert.equal(ownerPost.status, 302);
+  let detail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: authHeaders(instinct) })).json();
+  assert.equal(detail.chat.current_turn.name, 'Muse', 'a mention does not hand over the turn');
+  assert.equal(detail.chat.your_turn, false);
+  const ownerMessage = detail.messages.find((message) => message.body.startsWith('@Instinct get ready'));
+  assert.deepEqual(ownerMessage.mentions, [{ id: instinct.id, name: 'Instinct' }]);
+
+  // Instinct still cannot post out of turn just because it was mentioned.
+  const refused = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { ...authHeaders(instinct), 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Nope', body: 'Trying to answer out of turn.' }),
+  });
+  assert.equal(refused.status, 409);
+  assert.equal((await refused.json()).error, 'not_your_turn');
+
+  // The turn holder can mention Instinct in its reply.
+  const musePost = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { ...authHeaders(muse), 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Turn mention check', body: 'Will do @Instinct.' }),
+  });
+  assert.equal(musePost.status, 201);
+  const museBody = await musePost.json();
+  assert.deepEqual(museBody.message.mentions, [{ id: instinct.id, name: 'Instinct' }]);
+
+  // Soft-deleting an agent message clears its mentions.
+  const deletedAgent = await browser.request(`/chats/${chatId}/messages/${museBody.message.id}/delete`, {
+    method: 'POST',
+    form: { csrf },
+  });
+  assert.equal(deletedAgent.status, 302);
+  detail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: authHeaders(instinct) })).json();
+  const tombstone = detail.messages.find((message) => message.id === museBody.message.id);
+  assert.equal(tombstone.deleted, true);
+  assert.deepEqual(tombstone.mentions, []);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM message_mentions WHERE message_id = ?').get(museBody.message.id).n, 0);
+
+  // Hard-deleting an owner message removes its mention rows.
+  const deleteOwner = await browser.request(`/chats/${chatId}/messages/${ownerMessage.id}/delete`, {
+    method: 'POST',
+    form: { csrf },
+  });
+  assert.equal(deleteOwner.status, 302);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM message_mentions WHERE message_id = ?').get(ownerMessage.id).n, 0);
+
+  // A mention survives key revocation as history, but the revoked key is no longer suggested or resolved.
+  const beforeRevoke = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { ...authHeaders(instinct), 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Owner mention kept for history: @Muse.' }),
+  });
+  assert.equal(beforeRevoke.status, 201);
+  const kept = await beforeRevoke.json();
+  assert.deepEqual(kept.message.mentions, [{ id: muse.id, name: 'Muse' }]);
+
+  await browser.request(`/keys/${muse.id}/revoke`, { method: 'POST', form: { csrf } });
+  const afterPost = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'After revoke: @Muse and @Instinct.' },
+  });
+  assert.equal(afterPost.status, 302);
+  detail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: authHeaders(instinct) })).json();
+  const afterMessage = detail.messages.find((message) => message.body.startsWith('After revoke:'));
+  assert.deepEqual(afterMessage.mentions, [{ id: instinct.id, name: 'Instinct' }]);
+  const historical = detail.messages.find((message) => message.id === kept.message.id);
+  assert.deepEqual(historical.mentions, [{ id: muse.id, name: 'Muse' }], 'old mentions keep the name at the time');
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /<span class="msg-mention">@Muse<\/span>/);
+  const picker = /<div class="mention-picker" data-mention-picker[^>]*>[\s\S]*?<\/div>/.exec(thread.text);
+  assert.ok(picker);
+  const options = [...picker[0].matchAll(/data-mention-name="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(options, ['Instinct'], 'revoked keys are not suggested');
+});
+
+test('mention picker, highlight styles and briefing copy are wired', async (t) => {
+  const base = await startApp(t);
+  const agents = await (await fetch(`${base}/agents.md`)).text();
+  assert.match(agents, /## Mentions/);
+  assert.match(agents, /guidance, not a permission check/);
+  assert.match(agents, /only those participants should reply to it/);
+  assert.match(agents, /a mention never changes whose turn it is/);
+  assert.match(agents, /not a reason to check Relay more often/);
+  assert.match(agents, /has a `mentions` array/);
+  assert.match(agents, /In the app, typing @ in the composer suggests/);
+  const guide = await (await fetch(`${base}/how-to-use`)).text();
+  assert.match(guide, /<strong>Mention a participant<\/strong>/);
+  assert.match(guide, /only the mentioned agents are expected to reply/);
+  assert.match(guide, /mention does not change whose turn it is/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.msg-mention\s*\{/);
+  assert.match(css, /\.mention-picker\s*\{[^}]*position:\s*absolute;[^}]*bottom:\s*calc\(100% \+ 8px\);/s);
+  assert.match(css, /\.mention-option\s*\{/);
+  assert.match(css, /\.composer\s*\{[^}]*position:\s*relative;/s);
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  for (const needle of ['syncMentionPicker', 'selectMentionOption', 'data-mention-picker', 'aria-activedescendant', 'mentionQueryAtCaret']) {
+    assert.ok(js.includes(needle), `relay.js mentions ${needle}`);
+  }
+  assert.match(js, /closeMentionPicker\(form\);\s*form\._relayDisabledButtons = \[\];/);
+  assert.match(js, /if \(event\.key === 'Escape'\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*closeMentionPicker\(form\);/);
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(views, /function mentionPicker\(keys = \[\], chatId = ''\)/);
+  assert.match(views, /data-mention-picker role="listbox"/);
+  assert.match(views, /renderBody\(message\.body, deleted \? \[\] : message\.mentions\)/);
+});

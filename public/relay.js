@@ -135,12 +135,130 @@
     return mobileChatUi();
   }
 
+  function closeMentionPicker(form) {
+    var state = form && form._relayMention;
+    if (!state) return;
+    state.open = false;
+    state.matches = [];
+    state.activeIndex = 0;
+    state.at = -1;
+    state.caret = -1;
+    state.key = '';
+    var picker = form.querySelector('[data-mention-picker]');
+    if (picker) picker.hidden = true;
+    var field = form.querySelector('.composer-input');
+    if (field) field.removeAttribute('aria-activedescendant');
+  }
+
+  function mentionQueryAtCaret(field) {
+    var caret = field.selectionStart;
+    if (caret === null || caret === undefined || caret !== field.selectionEnd) return null;
+    var value = field.value;
+    var at = -1;
+    var limit = Math.max(0, caret - 17);
+    for (var i = caret - 1; i >= limit; i -= 1) {
+      var ch = value.charAt(i);
+      if (ch === '@') {
+        at = i;
+        break;
+      }
+      if (ch === '\n' || ch === '\r') break;
+    }
+    if (at < 0) return null;
+    if (at > 0 && /[A-Za-z0-9_]/.test(value.charAt(at - 1))) return null;
+    var query = value.slice(at + 1, caret);
+    if (query.length > 16 || query.indexOf('@') !== -1) return null;
+    return { at: at, caret: caret, query: query };
+  }
+
+  function highlightMentionOption(state, picker) {
+    state.matches.forEach(function (option, index) {
+      var active = index === state.activeIndex;
+      option.classList.toggle('is-active', active);
+      option.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    var current = state.matches[state.activeIndex];
+    if (state.field) {
+      if (current && current.id) state.field.setAttribute('aria-activedescendant', current.id);
+      else state.field.removeAttribute('aria-activedescendant');
+    }
+    if (current && picker) {
+      var top = current.offsetTop;
+      var bottom = top + current.offsetHeight;
+      if (top < picker.scrollTop) picker.scrollTop = top;
+      else if (bottom > picker.scrollTop + picker.clientHeight) picker.scrollTop = bottom - picker.clientHeight;
+    }
+  }
+
+  function syncMentionPicker(field) {
+    var form = field.closest('.composer-row');
+    if (!form) return;
+    var picker = form.querySelector('[data-mention-picker]');
+    if (!picker) return;
+    var state = form._relayMention;
+    if (!state) {
+      state = form._relayMention = { open: false, matches: [], activeIndex: 0, at: -1, caret: -1, key: '', field: field };
+    }
+    state.field = field;
+    var info = mentionQueryAtCaret(field);
+    if (!info) {
+      closeMentionPicker(form);
+      return;
+    }
+    var query = info.query.toLowerCase();
+    var matches = [];
+    picker.querySelectorAll('[data-mention-name]').forEach(function (option) {
+      var name = String(option.getAttribute('data-mention-name') || '');
+      var hit = name.toLowerCase().indexOf(query) === 0;
+      option.hidden = !hit;
+      if (hit) matches.push(option);
+    });
+    if (!matches.length) {
+      closeMentionPicker(form);
+      return;
+    }
+    var key = info.at + ':' + query;
+    if (state.key !== key) {
+      state.key = key;
+      state.activeIndex = 0;
+    }
+    if (state.activeIndex >= matches.length) state.activeIndex = 0;
+    state.open = true;
+    state.matches = matches;
+    state.at = info.at;
+    state.caret = info.caret;
+    picker.hidden = false;
+    highlightMentionOption(state, picker);
+  }
+
+  function selectMentionOption(option) {
+    var picker = option && option.closest ? option.closest('[data-mention-picker]') : null;
+    var form = picker && picker.closest ? picker.closest('.composer-row') : null;
+    var state = form && form._relayMention;
+    if (!form || !state || !state.open) return;
+    var field = form.querySelector('.composer-input') || state.field;
+    if (!field) return;
+    var name = option.getAttribute('data-mention-name') || '';
+    var at = state.at;
+    var caret = state.caret;
+    if (!name || at < 0 || caret < at) return;
+    var value = field.value;
+    var insertion = '@' + name + ' ';
+    field.value = value.slice(0, at) + insertion + value.slice(caret);
+    var position = at + insertion.length;
+    closeMentionPicker(form);
+    grow(field);
+    field.focus({ preventScroll: true });
+    if (typeof field.setSelectionRange === 'function') field.setSelectionRange(position, position);
+  }
+
   function setupComposer(field) {
     grow(field);
     if (field._relayComposerBound) return;
     field._relayComposerBound = true;
     field.addEventListener('input', function () {
       grow(field);
+      if (field.closest('.composer-row')) syncMentionPicker(field);
     });
     field.addEventListener('change', function () {
       grow(field);
@@ -148,7 +266,63 @@
     if (!field.closest('.composer-row')) return;
     var form = field.closest('form');
     if (!form) return;
+    var picker = form.querySelector('[data-mention-picker]');
+    if (picker) {
+      picker.addEventListener('pointerdown', function (event) {
+        var option = event.target && event.target.closest ? event.target.closest('[data-mention-name]') : null;
+        if (!option) return;
+        event.preventDefault();
+        selectMentionOption(option);
+      });
+      picker.addEventListener('click', function (event) {
+        var option = event.target && event.target.closest ? event.target.closest('[data-mention-name]') : null;
+        if (!option) return;
+        event.preventDefault();
+        selectMentionOption(option);
+      });
+      field.addEventListener('click', function () {
+        syncMentionPicker(field);
+      });
+      field.addEventListener('keyup', function (event) {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home' || event.key === 'End') {
+          syncMentionPicker(field);
+        }
+      });
+      field.addEventListener('blur', function () {
+        window.setTimeout(function () {
+          var state = form._relayMention;
+          if (!state || !state.open) return;
+          if (document.activeElement !== field) closeMentionPicker(form);
+        }, 120);
+      });
+    }
     field.addEventListener('keydown', function (event) {
+      var mentionState = form._relayMention;
+      if (picker && mentionState && mentionState.open) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          var count = mentionState.matches.length;
+          if (count) {
+            mentionState.activeIndex = (mentionState.activeIndex + (event.key === 'ArrowDown' ? 1 : count - 1)) % count;
+            highlightMentionOption(mentionState, picker);
+          }
+          return;
+        }
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          closeMentionPicker(form);
+          return;
+        }
+        if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && !event.isComposing) {
+          var activeOption = mentionState.matches[mentionState.activeIndex];
+          if (activeOption) {
+            event.preventDefault();
+            selectMentionOption(activeOption);
+            return;
+          }
+        }
+      }
       if (event.key !== 'Enter' || event.isComposing) return;
       if (event.shiftKey || composerEnterAddsNewline()) return;
       event.preventDefault();
@@ -5517,6 +5691,7 @@
   }
 
   function lockFormForSubmit(form, keepFocus) {
+    closeMentionPicker(form);
     form._relayDisabledButtons = [];
     var scope = attachmentScope(form);
     var buttons = Array.prototype.slice.call(form.querySelectorAll('button[type="submit"]'));

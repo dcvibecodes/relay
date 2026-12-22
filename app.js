@@ -35,6 +35,7 @@ const { optimizeUploadedFile } = require('./compression');
 const { getVapidKeys, sendPush, fromB64u, isAllowedPushEndpoint } = require('./push');
 const { parseTrafficExclusions, isExcludedIp } = require('./traffic-filter');
 const { REACTION_KEYS, isValidReaction } = require('./reactions');
+const { resolveMentions } = require('./mentions');
 
 const SESSION_COOKIE = 'relay_session';
 const TITLE_MAX = 80;
@@ -344,6 +345,7 @@ function createApp(options = {}) {
   function attachMessageMetadata(ownerId, chatId, messages) {
     const attachments = store.listAttachmentsByChat(ownerId, chatId);
     const reactions = store.listMessageReactions(ownerId, chatId);
+    const mentions = store.listMessageMentions(ownerId, chatId);
     const attachmentsByMessage = new Map();
     for (const attachment of attachments) {
       if (!attachmentsByMessage.has(attachment.message_id)) attachmentsByMessage.set(attachment.message_id, []);
@@ -354,15 +356,35 @@ function createApp(options = {}) {
       if (!reactionsByMessage.has(reaction.message_id)) reactionsByMessage.set(reaction.message_id, []);
       reactionsByMessage.get(reaction.message_id).push(reaction);
     }
+    const mentionsByMessage = new Map();
+    for (const mention of mentions) {
+      if (!mentionsByMessage.has(mention.message_id)) mentionsByMessage.set(mention.message_id, []);
+      mentionsByMessage.get(mention.message_id).push(mention);
+    }
     return messages.map((message) => ({
       ...message,
       attachments: attachmentsByMessage.get(message.id) || [],
       reactions: reactionsByMessage.get(message.id) || [],
+      mentions: mentionsByMessage.get(message.id) || [],
     }));
   }
 
   function messagesWithAttachments(ownerId, chatId) {
     return attachMessageMetadata(ownerId, chatId, store.listMessages(ownerId, chatId));
+  }
+
+  /** Insert a message and resolve its @mentions against the chat's active participants. */
+  function insertMessageWithMentions(message) {
+    const saved = store.insertMessage(message);
+    const participants = store.listChatParticipantKeys(message.ownerId, message.chatId);
+    const mentions = resolveMentions(saved.body, participants);
+    if (mentions.length) store.addMessageMentions(message.ownerId, message.chatId, saved.id, mentions);
+    saved.mentions = mentions.map((mention) => ({ key_id: mention.keyId, name: mention.name }));
+    return saved;
+  }
+
+  function apiMentionsShape(rows = []) {
+    return (rows || []).map((row) => ({ id: row.key_id, name: row.name }));
   }
 
   function messagePageWithAttachments(ownerId, chatId, opts = {}) {
@@ -1526,7 +1548,7 @@ function createApp(options = {}) {
         if (selectedGroup && !store.setChatGroup(req.owner.id, id, selectedGroup.id)) {
           throw new Error('could not assign chat group');
         }
-        const message = store.insertMessage({
+        const message = insertMessageWithMentions({
           ownerId: req.owner.id,
           chatId: id,
           authorKind: 'owner',
@@ -1766,7 +1788,7 @@ function createApp(options = {}) {
         if (reply.error) return { status: 400, error: reply.error };
         const added = textBytes(body) + (file ? file.storedSize : 0);
         if (!canStore(req.owner, added)) return { status: 413, error: 'storage_limit' };
-        const message = store.insertMessage({
+        const message = insertMessageWithMentions({
           ownerId: req.owner.id,
           chatId,
           authorKind: 'owner',
@@ -1873,6 +1895,7 @@ function createApp(options = {}) {
     if (message.author_kind === 'owner') {
       changed = store.tx(() => {
         store.deleteMessageReactionsForMessage(req.owner.id, chatId, messageId);
+        store.deleteMessageMentionsForMessage(req.owner.id, chatId, messageId);
         return store.deleteOwnerMessage(req.owner.id, chatId, messageId);
       })();
     } else if (message.author_kind === 'agent') {
@@ -1884,6 +1907,7 @@ function createApp(options = {}) {
           store.deleteAttachment(req.owner.id, chatId, attachment.id);
         }
         store.deleteMessageReactionsForMessage(req.owner.id, chatId, messageId);
+        store.deleteMessageMentionsForMessage(req.owner.id, chatId, messageId);
         return true;
       })();
     }
@@ -1960,7 +1984,7 @@ function createApp(options = {}) {
       const reply = replyTargetFromBody(req.body.reply_to_message_id, req.owner.id, chatId);
       if (reply.error) return { status: 400, error: reply.error };
       if (!canStore(req.owner, textBytes(body))) return { status: 413, error: 'storage_limit' };
-      store.insertMessage({
+      insertMessageWithMentions({
         ownerId: req.owner.id,
         chatId,
         authorKind: 'agent',
@@ -2945,7 +2969,7 @@ function createApp(options = {}) {
       if (group && !store.setChatGroup(ownerId, chatId, group.id)) {
         throw new Error('could not assign chat group');
       }
-      const message = store.insertMessage({
+      const message = insertMessageWithMentions({
         ownerId,
         chatId,
         authorKind: 'agent',
@@ -2971,6 +2995,7 @@ function createApp(options = {}) {
         deleted: false,
         deleted_at: null,
         reply_to: null,
+        mentions: apiMentionsShape(created.message.mentions),
         reactions: apiReactionsShape([]),
         attachments: [],
       },
@@ -2996,6 +3021,7 @@ function createApp(options = {}) {
         deleted: Boolean(message.deleted_at),
         deleted_at: message.deleted_at || null,
         reply_to: apiReplyShape(message, owner),
+        mentions: apiMentionsShape(message.mentions),
         reactions: apiReactionsShape(message.reactions),
         attachments: (message.attachments || []).map((attachment) => apiAttachment(attachment, chat.id, base)),
       })),
@@ -3321,7 +3347,7 @@ function createApp(options = {}) {
           };
         }
         const replyParent = reply.id ? store.getMessageForOwner(ownerId, chatId, reply.id) : null;
-        const message = store.insertMessage({
+        const message = insertMessageWithMentions({
           ownerId,
           chatId,
           authorKind: 'agent',
@@ -3390,6 +3416,7 @@ function createApp(options = {}) {
         body: result.message.body,
         at: result.message.created_at,
         reply_to: result.reply_to || null,
+        mentions: apiMentionsShape(result.message.mentions),
         reactions: apiReactionsShape(
           store.listMessageReactionsForMessage(ownerId, chatId, result.message.id),
         ),
