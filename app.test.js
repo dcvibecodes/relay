@@ -8181,7 +8181,10 @@ test('navigation dismisses editable focus so the mobile keyboard cannot stick ac
   const openCached = /function openCachedChat\(url, opts\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(openCached, /dismissEditableFocus\(\);/);
   const swapPage = /function swapPage\(doc, finalUrl, opts\) \{([\s\S]*?)\n  \}/.exec(js)[1];
-  assert.match(swapPage, /dismissEditableFocus\(\);/);
+  assert.match(swapPage, /if \(!\(opts && opts\.keepEditableFocus\)\) dismissEditableFocus\(\);/);
+  const submitAjax = /async function submitFormAjax\(form, url, submitter\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(submitAjax, /if \(keepsKeyboard\) swapOpts\.keepEditableFocus = true;/);
+  assert.match(submitAjax, /var keepsKeyboard = isComposerForm \|\| isPasteForm \|\| isNewChatForm;/);
   const loadPage = /async function loadPage\(url, opts = \{\}\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(loadPage, /dismissEditableFocus\(\);/);
   const resetHeader = /function resetMobileChatHeaderUi\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];

@@ -4953,7 +4953,7 @@
   }
 
   function swapPage(doc, finalUrl, opts) {
-    dismissEditableFocus();
+    if (!(opts && opts.keepEditableFocus)) dismissEditableFocus();
     finishNavAnimation();
     var oldApp = document.querySelector('.app');
     var newApp = doc.querySelector('.app');
@@ -5712,6 +5712,7 @@
       var isMessageDelete = /^\/chats\/\d+\/messages\/\d+\/delete$/.test(url.pathname);
       var layoutBefore = isDeleteAction ? captureLayoutSnapshot() : null;
       var swapOpts = { history: 'push', preserveScroll: false, scrollBottom: scrollBottom };
+      if (keepsKeyboard) swapOpts.keepEditableFocus = true;
       if (isMessageDelete) swapOpts.preserveScroll = true;
       if (layoutBefore) swapOpts.layoutBefore = layoutBefore;
       if (isPasteForm) swapOpts.keepPaste = !failed;

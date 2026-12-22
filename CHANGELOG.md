@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.1.13 — 22 December 2026
+
+- **Fixed mobile Send closing the keyboard.** This was a regression from 3.1.4: `swapPage()` unconditionally called `dismissEditableFocus()` before the AJAX page swap, so tapping **Send** blurred the focused composer and iOS dismissed the keyboard. `submitFormAjax()` now marks `swapOpts.keepEditableFocus = true` for composer, paste-reply and new-chat submits, and `swapPage()` only dismisses editable focus when that flag is absent. Normal navigation, back/swipe to the list and search remain unchanged and still blur fields so the keyboard cannot stick. Verified on a 390px touch viewport with a mocked 400px keyboard: before send composer focused + `keyboard-open` + `chat-composer-open`; after send textarea still focused, classes remain, value cleared, message posted; leaving the chat still blurs and clears keyboard state.
+
 ## 3.1.12 — 22 December 2026
 
 - **Participant rail arrows fixed and slimmed down.** The left arrow now points left (it was a down chevron because its rotation rule was empty). Both arrows are bare glyphs — no pill border, background or shadow — and smaller: 26×36 desktop / 24×36 phone with 16/15px glyphs. The rail padding dropped from 38/42px to 26/24px (with a 4px mobile bleed), giving the chips noticeably more room; disabled arrows sit at 28% opacity. `setupParticipantRails()` now re-measures on ResizeObserver (list + rail), requestAnimationFrame, 60ms/250ms timers, `document.fonts.ready` and window load, so arrows appear immediately when a chip overflows rather than after the first swipe/scroll.
