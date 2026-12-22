@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.0.27** — Elastic overscroll at the top/bottom of a chat no longer falsely hides or reveals the chat header and agent status bar.
 - **3.0.26** — Chat header + agent status bar now hide smoothly when swiping down toward older messages, and slide back in on swipe up.
 - **3.0.25** — New group folder icon matches the supplied reference; chat-list unread badges auto-refresh on PWA resume/back navigation; mobile chat title slides smoothly with scroll instead of snapping.
 - **3.0.24** — Header/search/menu/sidebar icon buttons now follow the bare Workspace hover: no hover background, just a small color/opacity shift. Action buttons and the red Delete/Confirm surface keep their Workspace-style fills.

@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.0.27 — 22 December 2026
+
+- **Elastic overscroll no longer hides/shows the chat header or agent status bar.** `updateTitleAutoHide()` now clamps `scrollTop` to `[0, scrollHeight - clientHeight]` before computing the scroll delta. Reaching the bottom and pulling into iOS elastic overscroll clamps to the real max, and the rebound back to max has delta 0, so it cannot trigger the swipe-down hide. The same clamp ignores top elastic overscroll. Native elastic bounce remains; manual in-range scroll still hides/reveals 1:1.
+
 ## 3.0.26 — 22 December 2026
 
 - **Inverted chat title + agent status bar hide to match chat direction.** Swiping down (scrolling toward older messages above) now smoothly hides both the chat header and the agent status bar (`.move-line` with the three-dot menu) in the same scroll-linked motion; swiping up (toward newer messages) brings both back from the first pixel of the swipe. Header slides up with `--chat-title-offset`; status bar slides down/fades with `--chat-status-offset`/`--chat-status-progress`; no snapping. Bottom of chat starts with both visible.

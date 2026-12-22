@@ -4320,6 +4320,8 @@ test('mobile chat title scroll-linked hide follows scroll distance and keyboard 
   assert.match(js, /function updateTitleAutoHide\(\)/);
   assert.match(js, /function measureTitleHeader\(\)/);
   assert.match(js, /function applyTitleOffset\(value\)/);
+  assert.match(js, /var maxScroll = Math\.max\(0, thread\.scrollHeight - thread\.clientHeight\);/);
+  assert.match(js, /var top = Math\.min\(maxScroll, Math\.max\(0, thread\.scrollTop\)\);/);
   assert.match(js, /applyTitleOffset\(titleAutoHide\.offset - delta\);/);
   assert.match(js, /main\.style\.setProperty\('--chat-title-offset', next\.toFixed\(2\) \+ 'px'\);/);
   assert.match(js, /main\.style\.setProperty\('--chat-status-offset', \(progress \* statusHeight\)\.toFixed\(2\) \+ 'px'\);/);

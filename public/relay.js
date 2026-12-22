@@ -2550,7 +2550,8 @@
       titleAutoHide.frame = 0;
       var thread = chatThreadEl();
       if (!thread || titleAutoHide.thread !== thread) return;
-      var top = thread.scrollTop;
+      var maxScroll = Math.max(0, thread.scrollHeight - thread.clientHeight);
+      var top = Math.min(maxScroll, Math.max(0, thread.scrollTop));
       if (titleAutoHide.lastTop === null) {
         titleAutoHide.lastTop = top;
         return;
