@@ -533,6 +533,7 @@
         panels.classList.add(options.direction > 0 ? 'tab-swipe-left' : 'tab-swipe-right');
       }
     }
+    if (typeof syncGroupsToggleAll === 'function') syncGroupsToggleAll();
     schedulePanePrefetch(0);
   }
 
@@ -3189,6 +3190,26 @@
     }
   }
 
+  function panelGroups() {
+    return Array.prototype.slice.call(document.querySelectorAll('.chat-panel[data-chat-panel="' + activeChatTab + '"] .chat-group'));
+  }
+
+  function syncGroupsToggleAll() {
+    var button = document.querySelector('[data-groups-toggle-all]');
+    if (!button) return;
+    var groups = panelGroups();
+    var canToggle = activeChatTab === 'private' || activeChatTab === 'public';
+    button.hidden = !canToggle || groups.length === 0;
+    var allCollapsed = groups.length > 0 && groups.every(function (group) { return group.classList.contains('is-collapsed'); });
+    var collapseIcon = button.querySelector('[data-collapse-all-icon]');
+    var expandIcon = button.querySelector('[data-expand-all-icon]');
+    if (collapseIcon) collapseIcon.hidden = allCollapsed;
+    if (expandIcon) expandIcon.hidden = !allCollapsed;
+    var label = allCollapsed ? 'Expand all groups' : 'Collapse all groups';
+    button.setAttribute('aria-label', label);
+    button.setAttribute('title', label);
+  }
+
   function setupChatGroups() {
     var groups = Array.prototype.slice.call(document.querySelectorAll('.chat-group'));
     if (!groups.length) return;
@@ -3207,7 +3228,8 @@
       var toggle = group.querySelector('[data-group-toggle]');
       if (toggle) {
         toggle.addEventListener('click', function () {
-          setGroupCollapsed(id, !group.classList.contains('is-collapsed'), collapsed);
+          setGroupCollapsed(id, !group.classList.contains('is-collapsed'), readCollapsedGroups());
+          syncGroupsToggleAll();
         });
       }
       var renameTrigger = group.querySelector('[data-group-rename-trigger]');
@@ -3238,6 +3260,20 @@
         }
       }
     });
+    var toggleAll = document.querySelector('[data-groups-toggle-all]');
+    if (toggleAll && !toggleAll._relayToggleAllBound) {
+      toggleAll._relayToggleAllBound = true;
+      toggleAll.addEventListener('click', function () {
+        var groups = panelGroups();
+        var collapse = !groups.every(function (group) { return group.classList.contains('is-collapsed'); });
+        var collapsedSet = readCollapsedGroups();
+        groups.forEach(function (group) {
+          setGroupCollapsed(group.getAttribute('data-group-id') || '', collapse, collapsedSet);
+        });
+        syncGroupsToggleAll();
+      });
+    }
+    syncGroupsToggleAll();
   }
 
   function selectionRows(type) {

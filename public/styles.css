@@ -281,6 +281,14 @@ svg {
   flex: none;
 }
 
+.groups-toggle-all > span {
+  display: inline-flex;
+}
+
+.groups-toggle-all > span[hidden] {
+  display: none;
+}
+
 .icon-btn:hover {
   background: var(--control-hover);
   color: var(--text);

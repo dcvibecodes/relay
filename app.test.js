@@ -9557,6 +9557,18 @@ test('pinned chats render in a top Pinned section once, with group label in the 
 });
 
 
+test('expand all collapse all groups button sits before the menu', () => {
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+  assert.ok(views.indexOf('data-groups-toggle-all') < views.indexOf('data-action="open-sidebar-menu"'));
+  assert.ok(views.indexOf('data-new-group-menu') < views.indexOf('data-groups-toggle-all'));
+  assert.match(render, /collapse_all:/);
+  assert.match(render, /expand_all:/);
+  assert.match(js, /function syncGroupsToggleAll\(\)/);
+  assert.match(js, /data-groups-toggle-all/);
+});
+
 test('unread section appears only with unread chats and pinned collapses', () => {
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');

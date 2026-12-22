@@ -505,6 +505,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
             </form>
           </div>
         </details>` : ''}
+        <button type="button" class="icon-btn groups-toggle-all" data-groups-toggle-all aria-label="Collapse all groups" title="Collapse all groups"><span data-collapse-all-icon>${icon('collapse_all')}</span><span data-expand-all-icon hidden>${icon('expand_all')}</span></button>
         <button type="button" class="icon-btn sidebar-menu-toggle" data-action="open-sidebar-menu" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="sidebar-menu">${icon('menu')}</button>
       </div>
       <div class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert>
