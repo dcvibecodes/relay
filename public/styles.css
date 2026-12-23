@@ -195,6 +195,7 @@ svg {
 /* ---------- shell ---------- */
 
 .app {
+  position: relative;
   display: flex;
   height: 100dvh;
   overflow: hidden;
@@ -8218,6 +8219,50 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   border-radius: 0;
   overflow: hidden;
   pointer-events: none;
+}
+
+.app > .app-refresh-line {
+  display: none;
+}
+
+@media (min-width: 721px) {
+  .app > .app-refresh-line {
+    position: absolute;
+    top: 58px;
+    right: 0;
+    left: 0;
+    z-index: 30;
+    display: block;
+    width: auto;
+    height: 2px;
+    border-radius: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .app > .app-refresh-line::after {
+    width: 20%;
+    animation: app-refresh-line-slide 1.05s ease-in-out infinite;
+  }
+
+  @keyframes app-refresh-line-slide {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(400%); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app > .app-refresh-line::after {
+      animation: none;
+      transform: none;
+      left: 35%;
+      width: 30%;
+    }
+  }
+
+  .thread-head .sync-indicator,
+  .sidebar-head > .sidebar-sync {
+    display: none !important;
+  }
 }
 
 .thread > .thread-incoming {

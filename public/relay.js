@@ -6035,15 +6035,31 @@
     return sidebar.querySelector(':scope > .sidebar-head > [data-sidebar-sync]');
   }
 
+  function appRefreshLineEl() {
+    return document.querySelector('.app > .app-refresh-line');
+  }
+
+  function setAppRefreshLine(visible) {
+    var node = appRefreshLineEl();
+    if (!node) return;
+    node.hidden = !visible;
+    if (visible) {
+      var text = node.querySelector('[data-app-refresh-text]');
+      if (text) text.textContent = 'Updating…';
+    }
+  }
+
   function setSidebarSyncState(node, state) {
     if (!node) return;
     var text = node.querySelector('[data-sidebar-sync-text]');
     if (state === 'loading') {
       node.hidden = false;
       if (text) text.textContent = 'Updating…';
+      setAppRefreshLine(true);
     } else {
       node.hidden = true;
       if (text) text.textContent = 'Updating…';
+      setAppRefreshLine(false);
     }
   }
 
@@ -6193,6 +6209,7 @@
     sidebarSyncState.failed = !ok;
     var row = sidebarSyncEl();
     if (row) setSidebarSyncState(row, 'hidden');
+    else setAppRefreshLine(false);
     if (ok) closeSidebarSyncPopover(false);
     else openSidebarSyncPopover();
   }
@@ -6207,6 +6224,7 @@
     sidebarSyncState.failed = false;
     var row = sidebarSyncEl();
     if (row) setSidebarSyncState(row, 'hidden');
+    else setAppRefreshLine(false);
     closeSidebarSyncPopover(false);
   }
 
@@ -6228,6 +6246,7 @@
     sidebarSyncState.immediate = false;
     var row = sidebarSyncEl();
     if (row) setSidebarSyncState(row, 'hidden');
+    else setAppRefreshLine(false);
     closeSidebarSyncPopover(false);
   }
 

@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.11.8** — On desktop, refresh now shows one continuous 2px line across the full header row (sidebar + chat pane) with a single left-to-right animation; phone keeps the per-header line.
 - **3.11.7** — Refresh line now sits on the Relay header border (above the tabs) with centered tab labels; refresh feedback and the **Connection problem / Try again** popup work on every app page; offline message sends keep the draft and show inline **Couldn't send** feedback with **Try again**.
 - **3.11.6** — Fixed the app update prompt getting stuck on **Reloading…** in mobile PWAs: reload now forces a fresh navigation without waiting for the service worker, and if reload stalls for 5 seconds the button comes back with a recovery hint.
 - **3.11.5** — Replaced all circular loaders with the thin animated line style (chat list, chat header, incoming messages, Sending preview, and route loading), and replaced the refresh-failure pill with a centered light/dark theme-matched **Couldn't refresh** popover with Dismiss and Retry.

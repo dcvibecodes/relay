@@ -11900,6 +11900,7 @@ test('sidebar refresh uses a header line and centered Connection problem popover
   const barMarkup =
     /<div class="thread-incoming sidebar-sync line-loader" data-sidebar-sync hidden><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…<\/span><\/div>/;
   assert.match(start.text, barMarkup, 'sidebar includes hidden Updating line status');
+  assert.match(start.text, /<div class="app-refresh-line line-loader" data-app-refresh-line hidden><span class="sr-only" data-app-refresh-text role="status" aria-live="polite">Updating…<\/span><\/div>/, 'desktop shell-level single refresh line is rendered hidden');
   assert.doesNotMatch(start.text, /data-sidebar-sync-spinner|data-sidebar-sync-retry|data-sidebar-sync-error/, 'sidebar line has no leftover pill/spinner controls');
   const sideHead = /<header class="pane-head sidebar-head">[\s\S]*?<\/header>/.exec(start.text)[0];
   assert.match(sideHead, barMarkup, 'status line lives in the Relay sidebar header');
@@ -11908,11 +11909,14 @@ test('sidebar refresh uses a header line and centered Connection problem popover
   assert.doesNotMatch(start.text, /<div class="chat-panels">\s*<div class="thread-incoming sidebar-sync/, 'status line is no longer inside chat-panels');
 
   const landing = await client(base).request('/');
-  assert.doesNotMatch(landing.text, /data-sidebar-sync|sidebar-sync/, 'landing page has no sidebar sync bar');
+  assert.doesNotMatch(landing.text, /data-sidebar-sync|sidebar-sync|data-app-refresh-line/, 'landing page has no refresh line');
 
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /var SIDEBAR_REFRESH_TIMEOUT_MS = 10000;/);
   assert.match(js, /function sidebarSyncEl\(\)/);
+  assert.match(js, /function appRefreshLineEl\(\)\s*\{\s*return document\.querySelector\('\.app > \.app-refresh-line'\);\s*\}/s);
+  assert.match(js, /function setAppRefreshLine\(visible\)/);
+  assert.match(js, /function appRefreshLineEl\(\)[\s\S]*?setAppRefreshLine\(true\);\s*\}\s*else\s*\{[\s\S]*?setAppRefreshLine\(false\);/);
   assert.match(js, /return sidebar\.querySelector\(':scope > \.sidebar-head > \[data-sidebar-sync\]'\);/);
   assert.match(js, /function livePath\(\) \{\s*return Boolean\(document\.querySelector\('\.app > \.sidebar'\)\);\s*\}/s, 'live refresh now runs on every app page with the sidebar');
   assert.match(js, /function runLiveRefresh\(force\)[\s\S]*?sideSyncAttempt = startSidebarSyncIndicator\(sideImmediate\);[\s\S]*?if \(chatMatch && !syncAttempt\) syncAttempt = startChatSyncIndicator\(chatMatch\[1\]\);/);
@@ -11951,6 +11955,14 @@ test('sidebar refresh uses a header line and centered Connection problem popover
   assert.match(js, /sideFetchOpts\.signal = sideAbort\.signal;/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.app\s*\{[^}]*position:\s*relative;[^}]*display:\s*flex;/s);
+  assert.match(css, /\.app > \.app-refresh-line\s*\{\s*display:\s*none;\s*\}/);
+  const desktopCss = /@media \(min-width: 721px\) \{([\s\S]*?)\.thread-head \.sync-indicator,\s*\.sidebar-head > \.sidebar-sync\s*\{\s*display:\s*none !important;\s*\}\s*\}/.exec(css);
+  assert.ok(desktopCss, 'desktop media block defines and hides per-header lines');
+  assert.match(desktopCss[1], /\.app > \.app-refresh-line\s*\{[^}]*position:\s*absolute;[^}]*top:\s*58px;[^}]*right:\s*0;[^}]*left:\s*0;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s);
+  assert.match(desktopCss[1], /\.app > \.app-refresh-line::after\s*\{[^}]*width:\s*20%;[^}]*animation:\s*app-refresh-line-slide 1\.05s ease-in-out infinite;/s);
+  assert.match(desktopCss[1], /@keyframes app-refresh-line-slide\s*\{[^}]*translateX\(-100%\);[^}]*\}\s*100%\s*\{[^}]*translateX\(400%\);/s);
+  assert.match(desktopCss[1], /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.app > \.app-refresh-line::after\s*\{[^}]*animation:\s*none;[^}]*left:\s*35%;[^}]*width:\s*30%;/s);
   assert.match(css, /\.chat-tabs\s*\{[^}]*padding:\s*6px 10px;/s, 'tab strip padding is vertically symmetric');
   assert.match(css, /\.sidebar-head\s*\{\s*position:\s*relative;\s*\}/);
   assert.match(css, /\.thread-head \.sync-indicator,\s*\.sidebar-head > \.sidebar-sync\s*\{[^}]*bottom:\s*0;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s);
