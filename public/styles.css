@@ -8208,40 +8208,103 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 
 .chat-panels > .sidebar-sync {
   position: absolute;
+  /* Sit in the tabs' existing bottom padding, just above the divider line. */
+  top: -3px;
+  left: 10px;
+  right: 10px;
+  z-index: 30;
+  display: block;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: color-mix(in srgb, var(--text-3) 14%, transparent);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.chat-panels > .sidebar-sync:not([data-sidebar-sync-error])::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 45%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--text-2) 22%, var(--text-2) 78%, transparent);
+  opacity: 0.9;
+  transform: translateX(-100%);
+  animation: sidebar-sync-line 1.05s ease-in-out infinite;
+}
+
+@keyframes sidebar-sync-line {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(223%); }
+}
+
+.chat-panels > .sidebar-sync:not([data-sidebar-sync-error]) .sync-spinner,
+.chat-panels > .sidebar-sync:not([data-sidebar-sync-error]) .thread-incoming-retry {
+  display: none;
+}
+
+.chat-panels > .sidebar-sync:not([data-sidebar-sync-error]) .thread-incoming-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.chat-panels > .sidebar-sync[data-sidebar-sync-error] {
   top: 8px;
   left: 50%;
+  right: auto;
   transform: translateX(-50%);
-  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   width: max-content;
   max-width: calc(100% - 20px);
+  height: auto;
   min-height: 32px;
   padding: 4px 12px;
-  border: 1px solid var(--line-soft);
+  border: 1px solid var(--send);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--elev) 94%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
-  color: var(--text-3);
+  background: var(--send);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  color: var(--send-ink);
   font-size: 12.5px;
   line-height: 1.4;
   text-align: center;
-  pointer-events: none;
+  overflow: visible;
+  pointer-events: auto;
 }
 
-.chat-panels > .sidebar-sync[data-sidebar-sync-error] {
-  pointer-events: auto;
-  color: var(--text-2);
+.chat-panels > .sidebar-sync[data-sidebar-sync-error] .thread-incoming-retry {
+  border-color: color-mix(in srgb, var(--send-ink) 35%, transparent);
+  color: var(--send-ink);
+}
+
+.chat-panels > .sidebar-sync[data-sidebar-sync-error] .thread-incoming-retry:hover {
+  background: color-mix(in srgb, var(--send-ink) 14%, transparent);
+  border-color: var(--send-ink);
+  color: var(--send-ink);
 }
 
 .sidebar-sync .sync-spinner {
   width: 14px;
   height: 14px;
   flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-panels > .sidebar-sync:not([data-sidebar-sync-error])::after {
+    animation: none;
+    transform: none;
+    left: 25%;
+    width: 50%;
+  }
 }
 
 /* ---------- paginated history + route spinner ---------- */

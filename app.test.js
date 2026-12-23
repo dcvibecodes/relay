@@ -11911,7 +11911,12 @@ test('chat list shows Updating indicator on slow refreshes and Retry on timeout 
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.chat-panels\s*\{[^}]*position:\s*relative;/s);
-  assert.match(css, /\.chat-panels > \.sidebar-sync\s*\{[^}]*position:\s*absolute;[^}]*top:\s*8px;[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);[^}]*z-index:\s*30;[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;[^}]*border-radius:\s*999px;[^}]*color:\s*var\(--text-3\);[^}]*pointer-events:\s*none;/s);
-  assert.match(css, /\.chat-panels > \.sidebar-sync\[data-sidebar-sync-error\]\s*\{[^}]*pointer-events:\s*auto;/s);
+  assert.match(css, /\.chat-panels > \.sidebar-sync\s*\{[^}]*position:\s*absolute;[^}]*top:\s*-3px;[^}]*left:\s*10px;[^}]*right:\s*10px;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /\.chat-panels > \.sidebar-sync:not\(\[data-sidebar-sync-error\]\)::after\s*\{[^}]*width:\s*45%;[^}]*animation:\s*sidebar-sync-line 1\.05s ease-in-out infinite;/s);
+  assert.match(css, /@keyframes sidebar-sync-line\s*\{[^}]*translateX\(-100%\);[^}]*\}\s*100%\s*\{[^}]*translateX\(223%\);/s);
+  assert.match(css, /\.chat-panels > \.sidebar-sync:not\(\[data-sidebar-sync-error\]\) \.thread-incoming-retry\s*\{[^}]*display:\s*none;/s);
+  assert.match(css, /\.chat-panels > \.sidebar-sync\[data-sidebar-sync-error\]\s*\{[^}]*top:\s*8px;[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);[^}]*min-height:\s*32px;[^}]*border:\s*1px solid var\(--send\);[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--send\);[^}]*color:\s*var\(--send-ink\);[^}]*pointer-events:\s*auto;/s);
+  assert.match(css, /\.chat-panels > \.sidebar-sync\[data-sidebar-sync-error\] \.thread-incoming-retry\s*\{[^}]*color:\s*var\(--send-ink\);/s);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.chat-panels > \.sidebar-sync:not\(\[data-sidebar-sync-error\]\)::after\s*\{[^}]*animation:\s*none;/s);
   assert.match(css, /\.sidebar-sync \.sync-spinner\s*\{[^}]*width:\s*14px;[^}]*height:\s*14px;[^}]*flex:\s*none;/s);
 });
