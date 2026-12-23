@@ -54,7 +54,14 @@
   var LIVE_SCROLL_IDLE_MS = 180;
   var requestSeq = 0;
   var HIGHLIGHT_MS = 3200;
-  var unreadHighlight = null;
+  var unreadShownByChat = {};
+  var unreadPendingByChat = {};
+  var unreadActive = new Map();
+  var unreadActiveChatId = null;
+  var unreadPageFocused = true;
+  var unreadAwayChatId = null;
+  var unreadFlushFrame = 0;
+  var unreadTrackingBound = false;
   var activeReply = null;
   var replyBound = false;
   var pendingReactionMessages = new Set();
@@ -571,13 +578,19 @@
           }
           if (xhr.status >= 200 && xhr.status < 300 && data && data.token) {
             stagedToken = data.token;
-            saveStagedAttachment({ token: data.token, filename: data.filename || file.name, size: data.size, kind: data.kind });
+            saveStagedAttachment({
+              token: data.token,
+              filename: data.filename || file.name,
+              size: data.size,
+              storedSize: data.stored_size,
+              kind: data.kind,
+            });
             if (tokenInput) tokenInput.value = data.token;
             if (bar) bar.style.width = '100%';
             if (progress) progress.hidden = true;
             if (name) name.textContent = data.filename || file.name;
             if (kindBox) kindBox.textContent = attachmentKindLabel(data.kind);
-            if (metaBox) metaBox.textContent = attachmentSize(data.size);
+            if (metaBox) metaBox.textContent = attachmentSize(data.stored_size > 0 ? data.stored_size : data.size);
             if (stateBox) stateBox.textContent = form.classList.contains('new-chat-form') ? 'Add a topic above, then press Start chat to attach it.' : 'Add a message below, then press Send to attach it.';
             setAttaching(false);
             attachPickerGuardUntil = 0;
@@ -635,7 +648,7 @@
             tokenInput.value = data.token;
             if (name) name.textContent = data.filename || '';
             if (kindBox) kindBox.textContent = attachmentKindLabel(data.kind);
-            if (metaBox) metaBox.textContent = attachmentSize(data.size);
+            if (metaBox) metaBox.textContent = attachmentSize(saved.storedSize || data.stored_size || data.size);
             if (stateBox) stateBox.textContent = form.classList.contains('new-chat-form') ? 'Add a topic above, then press Start chat to attach it.' : 'Add a message below, then press Send to attach it.';
             label.classList.add('has-file');
             showPending();
@@ -3291,9 +3304,166 @@
     }, remaining);
   }
 
-  function cancelUnreadHighlightSession() {
-    if (unreadHighlight && unreadHighlight.timer) window.clearTimeout(unreadHighlight.timer);
-    unreadHighlight = null;
+  function unreadShownSet(chatId) {
+    var key = String(chatId);
+    if (!unreadShownByChat[key]) unreadShownByChat[key] = new Set();
+    return unreadShownByChat[key];
+  }
+
+  function unreadMessageNode(thread, id) {
+    if (!thread || id === null || id === undefined) return null;
+    return thread.querySelector('.msg[data-message-id="' + String(id) + '"]');
+  }
+
+  function clearUnreadHighlightSession() {
+    unreadActive.forEach(function (entry, id) {
+      if (entry.timer) window.clearTimeout(entry.timer);
+      var thread = document.querySelector('.app > .main .thread');
+      var node = unreadMessageNode(thread, id);
+      if (node) clearMessageHighlight(node, 'is-unread-highlight');
+    });
+    unreadActive.clear();
+    unreadActiveChatId = null;
+  }
+
+  function applyActiveUnreadHighlights(chatId, thread) {
+    if (unreadActiveChatId !== String(chatId) || !thread) return;
+    unreadActive.forEach(function (entry, id) {
+      var node = unreadMessageNode(thread, id);
+      if (node && !node.classList.contains('is-unread-highlight')) {
+        flashMessage(node, 'is-unread-highlight', HIGHLIGHT_MS, entry.startedAt);
+      }
+    });
+  }
+
+  function startUnreadHighlightBatch(chatId, ids, startedAt) {
+    var chatKey = String(chatId);
+    var thread = document.querySelector('.app > .main .thread');
+    if (!thread || currentMainChatId() !== chatKey) return false;
+    var start = typeof startedAt === 'number' ? startedAt : Date.now();
+    var shown = unreadShownSet(chatKey);
+    var fresh = [];
+    ids.forEach(function (id) {
+      var key = String(id);
+      if (!key || shown.has(key) || fresh.indexOf(key) !== -1) return;
+      var node = unreadMessageNode(thread, key);
+      if (!node || node.classList.contains('is-mine') || node.classList.contains('is-deleted')) return;
+      fresh.push(key);
+    });
+    if (!fresh.length) return false;
+    if (unreadActiveChatId && unreadActiveChatId !== chatKey) clearUnreadHighlightSession();
+    unreadActiveChatId = chatKey;
+    var pending = unreadPendingByChat[chatKey];
+    var remaining = Math.max(0, HIGHLIGHT_MS - (Date.now() - start));
+    fresh.forEach(function (id) {
+      shown.add(id);
+      if (pending) {
+        pending.delete(id);
+        if (!pending.size) delete unreadPendingByChat[chatKey];
+      }
+      var node = unreadMessageNode(thread, id);
+      if (!node) return;
+      flashMessage(node, 'is-unread-highlight', HIGHLIGHT_MS, start);
+      var timer = window.setTimeout(function () {
+        var entry = unreadActive.get(id);
+        if (!entry || entry.startedAt !== start) return;
+        unreadActive.delete(id);
+        var currentThread = document.querySelector('.app > .main .thread');
+        var current = unreadMessageNode(currentThread, id);
+        if (current) clearMessageHighlight(current, 'is-unread-highlight');
+      }, remaining);
+      unreadActive.set(id, { startedAt: start, timer: timer });
+    });
+    return true;
+  }
+
+  function queueUnreadHighlight(chatId, ids) {
+    if (!chatId || !ids || !ids.length) return;
+    var chatKey = String(chatId);
+    var shown = unreadShownSet(chatKey);
+    var pending = unreadPendingByChat[chatKey];
+    if (!pending) {
+      pending = new Set();
+      unreadPendingByChat[chatKey] = pending;
+    }
+    ids.forEach(function (id) {
+      var key = String(id);
+      if (key && !shown.has(key)) pending.add(key);
+    });
+    if (!pending.size) delete unreadPendingByChat[chatKey];
+    scheduleUnreadHighlightFlush();
+  }
+
+  function isUnreadMessageVisible(node, thread) {
+    if (!node || !thread) return false;
+    var threadRect = thread.getBoundingClientRect();
+    var rect = node.getBoundingClientRect();
+    return rect.bottom > threadRect.top + 1 && rect.top < threadRect.bottom - 1;
+  }
+
+  function flushPendingUnreadHighlights() {
+    unreadFlushFrame = 0;
+    if (!unreadPageFocused || document.hidden) return;
+    var chatId = currentMainChatId();
+    var thread = document.querySelector('.app > .main .thread');
+    if (!chatId || !thread) return;
+    var pending = unreadPendingByChat[String(chatId)];
+    if (!pending || !pending.size) return;
+    var visible = [];
+    pending.forEach(function (id) {
+      var node = unreadMessageNode(thread, id);
+      if (!node) return;
+      if (node.classList.contains('is-mine') || node.classList.contains('is-deleted')) {
+        pending.delete(id);
+        return;
+      }
+      if (isUnreadMessageVisible(node, thread)) visible.push(id);
+    });
+    if (!pending.size) delete unreadPendingByChat[String(chatId)];
+    if (visible.length) startUnreadHighlightBatch(chatId, visible);
+  }
+
+  function scheduleUnreadHighlightFlush() {
+    if (unreadFlushFrame) return;
+    unreadFlushFrame = window.requestAnimationFrame(function () {
+      unreadFlushFrame = 0;
+      flushPendingUnreadHighlights();
+    });
+  }
+
+  function collectUnseenUnreadIds(thread, chatId, afterId) {
+    var boundary = Number(afterId);
+    if (!thread || !Number.isFinite(boundary)) return [];
+    var shown = unreadShownSet(chatId);
+    var ids = [];
+    thread.querySelectorAll('.msg[data-message-id]').forEach(function (node) {
+      if (node.classList.contains('is-mine') || node.classList.contains('is-deleted')) return;
+      var raw = node.getAttribute('data-message-id') || '';
+      var id = Number(raw);
+      if (!Number.isInteger(id) || id <= boundary) return;
+      if (shown.has(String(raw))) return;
+      ids.push(String(raw));
+    });
+    return ids;
+  }
+
+  function processLiveUnreadHighlights(chatId, unreadAfterId, options) {
+    options = options || {};
+    var thread = document.querySelector('.app > .main .thread');
+    if (!thread || currentMainChatId() !== String(chatId)) return;
+    if (unreadAfterId === undefined || unreadAfterId === null) return;
+    var ids = collectUnseenUnreadIds(thread, chatId, unreadAfterId);
+    if (!ids.length) return;
+    if (options.opening) {
+      startUnreadHighlightBatch(chatId, ids);
+      return;
+    }
+    if (options.away || !unreadPageFocused || document.hidden || unreadAwayChatId === String(chatId)) {
+      queueUnreadHighlight(chatId, ids);
+      return;
+    }
+    if (options.wasNearBottom) return;
+    queueUnreadHighlight(chatId, ids);
   }
 
   function syncUnreadHighlights() {
@@ -3301,41 +3471,54 @@
     var chatId = main ? main.getAttribute('data-chat-id') || '' : '';
     var thread = main ? main.querySelector('.thread') : null;
     if (!chatId || !thread) {
-      cancelUnreadHighlightSession();
+      if (unreadActive.size || unreadActiveChatId) clearUnreadHighlightSession();
       return;
     }
-    if (unreadHighlight && unreadHighlight.chatId !== chatId) cancelUnreadHighlightSession();
+    if (unreadActiveChatId && unreadActiveChatId !== String(chatId)) clearUnreadHighlightSession();
+    if (unreadAwayChatId && unreadAwayChatId !== String(chatId)) unreadAwayChatId = null;
     var marked = Array.prototype.slice.call(thread.querySelectorAll('.msg[data-unread-message]'));
-    if (!unreadHighlight && marked.length) {
-      var ids = {};
-      var startedAt = Date.now();
-      marked.forEach(function (message) {
-        var id = message.getAttribute('data-message-id');
-        if (id) ids[id] = true;
-        message.removeAttribute('data-unread-message');
-      });
-      if (!Object.keys(ids).length) return;
-      var session = { chatId: chatId, ids: ids, startedAt: startedAt, timer: null };
-      session.timer = window.setTimeout(function () {
-        if (!unreadHighlight || unreadHighlight.chatId !== session.chatId || unreadHighlight.startedAt !== session.startedAt) return;
-        var currentThread = document.querySelector('.app > .main .thread');
-        if (currentThread) {
-          Object.keys(session.ids).forEach(function (id) {
-            var message = currentThread.querySelector('.msg[data-message-id="' + id + '"]');
-            if (message) clearMessageHighlight(message, 'is-unread-highlight');
-          });
-        }
-        unreadHighlight = null;
-      }, HIGHLIGHT_MS);
-      unreadHighlight = session;
-    } else if (marked.length) {
-      marked.forEach(function (message) { message.removeAttribute('data-unread-message'); });
-    }
-    if (!unreadHighlight || unreadHighlight.chatId !== chatId) return;
-    Object.keys(unreadHighlight.ids).forEach(function (id) {
-      var message = thread.querySelector('.msg[data-message-id="' + id + '"]');
-      if (message && !message.classList.contains('is-unread-highlight')) {
-        flashMessage(message, 'is-unread-highlight', HIGHLIGHT_MS, unreadHighlight.startedAt);
+    var markedIds = [];
+    var shown = unreadShownSet(chatId);
+    marked.forEach(function (message) {
+      message.removeAttribute('data-unread-message');
+      var id = message.getAttribute('data-message-id');
+      if (id && !shown.has(String(id)) && !message.classList.contains('is-mine') && !message.classList.contains('is-deleted')) {
+        markedIds.push(String(id));
+      }
+    });
+    if (markedIds.length) startUnreadHighlightBatch(chatId, markedIds);
+    if (unreadActiveChatId === String(chatId)) applyActiveUnreadHighlights(chatId, thread);
+    scheduleUnreadHighlightFlush();
+  }
+
+  function setupUnreadHighlightTracking() {
+    if (unreadTrackingBound) return;
+    unreadTrackingBound = true;
+    document.addEventListener(
+      'scroll',
+      function (event) {
+        var target = event.target;
+        if (target && target.classList && target.classList.contains('thread')) scheduleUnreadHighlightFlush();
+      },
+      true,
+    );
+    window.addEventListener('resize', scheduleUnreadHighlightFlush);
+    window.addEventListener('focus', function () {
+      unreadPageFocused = true;
+      scheduleUnreadHighlightFlush();
+    });
+    window.addEventListener('blur', function () {
+      unreadPageFocused = false;
+      var chatId = currentMainChatId();
+      if (chatId) unreadAwayChatId = chatId;
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        var chatId = currentMainChatId();
+        if (chatId) unreadAwayChatId = chatId;
+      } else {
+        unreadPageFocused = true;
+        scheduleUnreadHighlightFlush();
       }
     });
   }
@@ -4051,6 +4234,7 @@
     });
     var main = document.querySelector('.app > .main');
     if (main) main.remove();
+    clearUnreadHighlightSession();
     if (typeof closeOpenPanel === 'function') closeOpenPanel();
     document.body.className = 'view-list';
     syncMobileNavPill();
@@ -4309,6 +4493,292 @@
     });
   }
 
+  function optimisticEsc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+      if (ch === '&') return '&amp;';
+      if (ch === '<') return '&lt;';
+      if (ch === '>') return '&gt;';
+      if (ch === '"') return '&quot;';
+      return '&#39;';
+    });
+  }
+
+  function optimisticEmphasis(text) {
+    return text
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^\s*](?:[^*\n]*[^\s*])?)\*/g, '<em>$1</em>')
+      .replace(/(^|[^A-Za-z0-9_])_([^\s_](?:[^_\n]*[^\s_])?)_(?![A-Za-z0-9_])/g, '$1<em>$2</em>');
+  }
+
+  function optimisticIsWordChar(ch) {
+    if (!ch) return false;
+    try {
+      return /[\p{L}\p{N}_]/u.test(ch);
+    } catch (error) {
+      return /[A-Za-z0-9_]/.test(ch);
+    }
+  }
+
+  function optimisticMentionNames(form) {
+    var names = [];
+    var seen = {};
+    form.querySelectorAll('[data-mention-name]').forEach(function (option) {
+      var name = String(option.getAttribute('data-mention-name') || '').trim();
+      if (!name) return;
+      var key = name.toLowerCase();
+      if (seen[key]) return;
+      seen[key] = true;
+      names.push(name);
+    });
+    return names.sort(function (a, b) {
+      return b.length - a.length || a.localeCompare(b);
+    });
+  }
+
+  function optimisticStashMentions(text, names, stash) {
+    if (!names.length || text.indexOf('@') === -1) return text;
+    var prepared = names.map(function (name) {
+      var escaped = optimisticEsc(name);
+      return { text: escaped, lower: escaped.toLowerCase() };
+    });
+    var out = '';
+    var index = 0;
+    while (index < text.length) {
+      if (text.charAt(index) !== '@' || optimisticIsWordChar(text.charAt(index - 1))) {
+        out += text.charAt(index);
+        index += 1;
+        continue;
+      }
+      var match = null;
+      for (var i = 0; i < prepared.length; i += 1) {
+        var name = prepared[i];
+        var end = index + 1 + name.text.length;
+        if (text.slice(index + 1, end).toLowerCase() !== name.lower) continue;
+        if (optimisticIsWordChar(text.charAt(end))) continue;
+        match = { end: end, label: text.slice(index, end) };
+        break;
+      }
+      if (!match) {
+        out += text.charAt(index);
+        index += 1;
+        continue;
+      }
+      out += stash('<span class="msg-mention">' + match.label + '</span>');
+      index = match.end;
+    }
+    return out;
+  }
+
+  function optimisticInline(text, mentionNames) {
+    var escaped = optimisticEsc(text);
+    var saved = [];
+    var stash = function (html) {
+      var token = '\u0000' + saved.length + '\u0000';
+      saved.push(html);
+      return token;
+    };
+    var out = escaped.replace(/`([^`\n]+)`/g, function (match, code) {
+      return stash('<code>' + code + '</code>');
+    });
+    out = out.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/gi, function (match, label, url) {
+      if (!/^https?:\/\//i.test(url)) return match;
+      return stash('<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + optimisticEmphasis(label) + '</a>');
+    });
+    out = out.replace(/&lt;\/?[A-Za-z][^\n]*?&gt;/g, function (tag) {
+      return stash(tag);
+    });
+    out = out.replace(/\bhttps?:\/\/[^\s]+/gi, function (match) {
+      var url = match;
+      var suffix = '';
+      while (url) {
+        var entity = /(?:&quot;|&#39;)$/.exec(url);
+        if (entity) {
+          suffix = entity[0] + suffix;
+          url = url.slice(0, -entity[0].length);
+          continue;
+        }
+        if (/[.,;:!?]$/.test(url)) {
+          suffix = url.slice(-1) + suffix;
+          url = url.slice(0, -1);
+          continue;
+        }
+        if (url.endsWith(')') && (url.match(/\)/g) || []).length > (url.match(/\(/g) || []).length) {
+          suffix = ')' + suffix;
+          url = url.slice(0, -1);
+          continue;
+        }
+        break;
+      }
+      if (!/^https?:\/\//i.test(url)) return match;
+      return stash('<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>') + suffix;
+    });
+    out = optimisticStashMentions(out, mentionNames, stash);
+    out = optimisticEmphasis(out);
+    for (var i = saved.length - 1; i >= 0; i -= 1) {
+      out = out.split('\u0000' + i + '\u0000').join(saved[i]);
+    }
+    return out;
+  }
+
+  function optimisticRenderBodyHtml(text, mentionNames) {
+    var lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
+    var out = [];
+    var para = [];
+    var list = null;
+    var flushPara = function () {
+      if (!para.length) return;
+      out.push(
+        '<p>' +
+          para
+            .map(function (line) {
+              return optimisticInline(line, mentionNames);
+            })
+            .join('<br>') +
+          '</p>',
+      );
+      para = [];
+    };
+    var flushList = function () {
+      if (!list) return;
+      out.push(
+        '<' +
+          list.tag +
+          '>' +
+          list.items
+            .map(function (item) {
+              return '<li>' + optimisticInline(item, mentionNames) + '</li>';
+            })
+            .join('') +
+          '</' +
+          list.tag +
+          '>',
+      );
+      list = null;
+    };
+    lines.forEach(function (raw) {
+      var line = raw.replace(/\s+$/, '');
+      if (line.trim() === '') {
+        flushPara();
+        flushList();
+        return;
+      }
+      var bullet = /^\s*[-*]\s+(.*)$/.exec(line);
+      var numbered = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+      if (bullet || numbered) {
+        flushPara();
+        var tag = bullet ? 'ul' : 'ol';
+        if (!list || list.tag !== tag) {
+          flushList();
+          list = { tag: tag, items: [] };
+        }
+        list.items.push(bullet ? bullet[1] : numbered[1]);
+        return;
+      }
+      flushList();
+      para.push(line);
+    });
+    flushPara();
+    flushList();
+    return out.join('');
+  }
+
+  function optimisticActionRow(thread) {
+    var lastActions = thread.querySelectorAll('.msg .msg-head-actions');
+    if (!lastActions.length) return null;
+    var actions = lastActions[lastActions.length - 1].cloneNode(true);
+    actions.setAttribute('aria-hidden', 'true');
+    actions.setAttribute('inert', '');
+    actions.querySelectorAll('[data-delete-confirm], input, textarea, select, .msg-react-panel').forEach(function (node) {
+      node.remove();
+    });
+    actions.querySelectorAll('form').forEach(function (formNode) {
+      var span = document.createElement('span');
+      span.className = formNode.className;
+      while (formNode.firstChild) span.appendChild(formNode.firstChild);
+      formNode.parentNode.replaceChild(span, formNode);
+    });
+    actions.querySelectorAll('button').forEach(function (button) {
+      button.disabled = true;
+      button.tabIndex = -1;
+    });
+    actions.querySelectorAll('details').forEach(function (details) {
+      details.removeAttribute('open');
+    });
+    actions.querySelectorAll('summary').forEach(function (summary) {
+      summary.tabIndex = -1;
+      summary.addEventListener('click', function (event) {
+        event.preventDefault();
+      });
+    });
+    [actions].concat(Array.prototype.slice.call(actions.querySelectorAll('*'))).forEach(function (node) {
+      Array.prototype.slice.call(node.attributes || []).forEach(function (attr) {
+        var name = attr.name.toLowerCase();
+        if (name.indexOf('data-') === 0 || name === 'id' || name === 'for' || name === 'href' || name === 'action' || name === 'name' || name === 'value' || name === 'type') {
+          node.removeAttribute(attr.name);
+        }
+      });
+    });
+    return actions;
+  }
+
+  function optimisticDownloadIcon() {
+    var holder = document.createElement('span');
+    holder.innerHTML =
+      '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 11.5 12 16l4.5-4.5M5 20h14"/></svg>';
+    return holder.firstChild;
+  }
+
+  function optimisticAttachmentChip(form, thread) {
+    var tokenInput = form.querySelector('[data-attach-token]');
+    var status = thread.querySelector(':scope > [data-attach-status]:not([hidden])');
+    if (!tokenInput || !tokenInput.value || !status) return null;
+    var kindBox = status.querySelector('[data-attach-kind]');
+    var nameBox = status.querySelector('[data-attach-name]');
+    var metaBox = status.querySelector('[data-attach-meta]');
+    var wrap = document.createElement('div');
+    wrap.className = 'msg-attachments';
+    var chip = document.createElement('span');
+    chip.className = 'msg-attachment';
+    var kind = document.createElement('span');
+    kind.className = 'msg-attachment-kind';
+    kind.textContent = (kindBox && kindBox.textContent.trim()) || 'File';
+    var copy = document.createElement('span');
+    copy.className = 'msg-attachment-copy';
+    var name = document.createElement('span');
+    name.className = 'msg-attachment-name';
+    name.textContent = (nameBox && nameBox.textContent.trim()) || '';
+    var meta = document.createElement('span');
+    meta.className = 'msg-attachment-meta';
+    meta.textContent = (metaBox && metaBox.textContent.trim()) || '';
+    copy.appendChild(name);
+    copy.appendChild(meta);
+    var action = document.createElement('span');
+    action.className = 'msg-attachment-action';
+    action.setAttribute('aria-hidden', 'true');
+    action.appendChild(optimisticDownloadIcon());
+    chip.appendChild(kind);
+    chip.appendChild(copy);
+    chip.appendChild(action);
+    wrap.appendChild(chip);
+    return wrap;
+  }
+
+  function clearOptimisticPreview(form, restorePending) {
+    var thread = document.querySelector('.app > .main .thread');
+    if (!thread) return;
+    var card = thread.querySelector(':scope > [data-optimistic-message]');
+    if (card) card.remove();
+    var status = thread.querySelector(':scope > [data-attach-status][data-optimistic-hidden]');
+    if (status) {
+      status.removeAttribute('data-optimistic-hidden');
+      if (restorePending) {
+        status.hidden = false;
+        thread.classList.add('has-pending-attachment');
+      }
+    }
+    if (restorePending) syncJumpLatest();
+  }
+
   function setupOptimisticSend() {
     document.querySelectorAll('form.composer-row').forEach(function (form) {
       if (form._relayOptimisticBound) return;
@@ -4317,36 +4787,21 @@
         var field = form.querySelector('textarea.composer-input');
         var thread = document.querySelector('.app > .main .thread');
         if (!field || !thread || !field.value.trim()) return;
+        if (form._relaySubmitting || form._attachUploading) return;
         if (thread.querySelector('[data-optimistic-message]')) return;
+        var bodyText = field.value.replace(/\r\n?/g, '\n').trim();
+        if (!bodyText) return;
         var card = document.createElement('article');
         card.className = 'msg is-mine is-sending';
         card.setAttribute('data-optimistic-message', '');
         card.setAttribute('aria-live', 'polite');
-        var body = document.createElement('div');
-        body.className = 'msg-body';
-        field.value.split(/\n{2,}/).forEach(function (part) {
-          var para = document.createElement('p');
-          part.split('\n').forEach(function (line, index) {
-            if (index) para.appendChild(document.createElement('br'));
-            para.appendChild(document.createTextNode(line));
-          });
-          body.appendChild(para);
-        });
-        var state = document.createElement('div');
-        state.className = 'msg-sending-state';
-        var spinner = document.createElement('span');
-        spinner.className = 'sync-spinner';
-        spinner.setAttribute('aria-hidden', 'true');
-        var label = document.createElement('span');
-        label.textContent = 'Sending\u2026';
-        state.appendChild(spinner);
-        state.appendChild(label);
         var head = document.createElement('header');
         head.className = 'msg-head';
         var author = document.createElement('span');
         author.className = 'msg-author';
+        var ownerInput = form.querySelector('[data-owner-name]');
         var mine = thread.querySelectorAll('.msg.is-mine .msg-author');
-        author.textContent = mine.length ? mine[mine.length - 1].textContent : 'You';
+        author.textContent = (ownerInput && ownerInput.value) || (mine.length ? mine[mine.length - 1].textContent : 'You');
         var meta = document.createElement('span');
         meta.className = 'msg-meta';
         var dot = document.createElement('span');
@@ -4356,43 +4811,31 @@
         var now = new Date();
         time.setAttribute('datetime', now.toISOString());
         time.setAttribute('data-local-time', 'message');
-        var pad = function (n) { return String(n).padStart(2, '0'); };
+        var pad = function (n) {
+          return String(n).padStart(2, '0');
+        };
         var clock = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }).format(now).toLowerCase();
         var weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(now);
-        time.textContent = clock + ' \u00b7 ' + pad(now.getMonth() + 1) + '/' + pad(now.getDate()) + '/' + String(now.getFullYear()).slice(-2) + ' \u00b7 ' + weekday;
+        time.textContent =
+          clock + ' \u00b7 ' + pad(now.getMonth() + 1) + '/' + pad(now.getDate()) + '/' + String(now.getFullYear()).slice(-2) + ' \u00b7 ' + weekday;
         meta.appendChild(dot);
         meta.appendChild(time);
+        var state = document.createElement('span');
+        state.className = 'msg-sending-state';
+        var spinner = document.createElement('span');
+        spinner.className = 'sync-spinner';
+        spinner.setAttribute('aria-hidden', 'true');
+        var label = document.createElement('span');
+        label.textContent = 'Sending\u2026';
+        state.appendChild(spinner);
+        state.appendChild(label);
+        meta.appendChild(state);
         head.appendChild(author);
         head.appendChild(meta);
-        var lastActions = thread.querySelectorAll('.msg.is-mine .msg-head-actions');
-        if (lastActions.length) {
-          var actions = lastActions[lastActions.length - 1].cloneNode(true);
-          actions.setAttribute('aria-hidden', 'true');
-          actions.querySelectorAll('form').forEach(function (node) {
-            var span = document.createElement('span');
-            span.className = node.className;
-            while (node.firstChild) span.appendChild(node.firstChild);
-            node.parentNode.replaceChild(span, node);
-          });
-          actions.querySelectorAll('input').forEach(function (node) { node.remove(); });
-          actions.querySelectorAll('button').forEach(function (node) {
-            node.disabled = true;
-            node.removeAttribute('data-reply-trigger');
-            node.removeAttribute('data-delete-trigger');
-            node.removeAttribute('data-delete-confirm');
-            node.tabIndex = -1;
-          });
-          actions.querySelectorAll('details').forEach(function (node) {
-            node.removeAttribute('open');
-            node.querySelectorAll('.msg-react-panel').forEach(function (panel) { panel.remove(); });
-          });
-          actions.querySelectorAll('summary').forEach(function (node) {
-            node.addEventListener('click', function (event) { event.preventDefault(); });
-          });
-          head.appendChild(actions);
-        }
+        var actions = optimisticActionRow(thread);
+        if (actions) head.appendChild(actions);
         card.appendChild(head);
-        var replyBar = document.querySelector('[data-reply-preview]:not([hidden])');
+        var replyBar = document.querySelector('.app > .main [data-reply-preview]:not([hidden])');
         if (replyBar) {
           var quote = document.createElement('span');
           quote.className = 'msg-reply-quote';
@@ -4408,12 +4851,40 @@
           quote.appendChild(qText);
           card.appendChild(quote);
         }
-        meta.appendChild(state);
+        var body = document.createElement('div');
+        body.className = 'msg-body';
+        body.innerHTML = optimisticRenderBodyHtml(bodyText, optimisticMentionNames(form));
         card.appendChild(body);
+        var attachmentChip = optimisticAttachmentChip(form, thread);
+        var status = thread.querySelector(':scope > [data-attach-status]:not([hidden])');
         var loader = thread.querySelector('[data-thread-incoming]');
         if (loader) thread.insertBefore(card, loader);
         else thread.appendChild(card);
+        if (attachmentChip) {
+          card.appendChild(attachmentChip);
+          if (status) {
+            status.hidden = true;
+            status.setAttribute('data-optimistic-hidden', '1');
+          }
+        }
+        card.classList.add('is-collapsible', 'is-collapsed');
+        var overflows = body.scrollHeight > body.clientHeight + 1;
+        card.classList.remove('is-collapsible', 'is-collapsed');
+        if (overflows) {
+          card.classList.add('is-collapsible', 'is-expanded');
+          var toggle = document.createElement('button');
+          toggle.type = 'button';
+          toggle.className = 'msg-toggle';
+          toggle.disabled = true;
+          toggle.tabIndex = -1;
+          toggle.setAttribute('aria-hidden', 'true');
+          toggle.textContent = 'See less';
+          if (attachmentChip) card.insertBefore(toggle, attachmentChip);
+          else card.appendChild(toggle);
+        }
         thread.scrollTop = thread.scrollHeight;
+        threadScrollState.atBottom = true;
+        syncJumpLatest();
       });
     });
   }
@@ -5366,7 +5837,10 @@
     var thread = document.querySelector('.thread');
     if (thread) {
       var status = thread.querySelector(':scope > [data-attach-status]');
-      if (status) status.hidden = true;
+      if (status) {
+        status.hidden = true;
+        status.removeAttribute('data-optimistic-hidden');
+      }
       var error = thread.querySelector(':scope > [data-attach-error]');
       if (error) {
         error.hidden = true;
@@ -6113,6 +6587,7 @@
   }
 
   function lockFormForSubmit(form, keepFocus) {
+    form.setAttribute('data-submitting', '1');
     closeMentionPicker(form);
     form._relayDisabledButtons = [];
     var scope = attachmentScope(form);
@@ -6143,6 +6618,8 @@
 
   function restoreFormSubmit(form) {
     form._relaySubmitting = false;
+    form.removeAttribute('data-submitting');
+    clearOptimisticPreview(form, true);
     if (form._relayBusyButton) {
       clearButtonBusy(form._relayBusyButton);
       form._relayBusyButton = null;
@@ -6176,6 +6653,7 @@
   function releaseFormAfterSend(form) {
     if (!form) return;
     form._relaySubmitting = false;
+    form.removeAttribute('data-submitting');
     if (form._relayBusyButton) {
       clearButtonBusy(form._relayBusyButton);
       form._relayBusyButton.disabled = false;
@@ -6253,6 +6731,8 @@
     var isComposerForm = form.classList.contains('composer-row');
     var isPasteForm = form.classList.contains('paste-form');
     var isNewChatForm = form.classList.contains('new-chat-form');
+    var unreadActionMatch = /^\/chats\/(\d+)\/unread$/.exec(url.pathname);
+    var unreadActionValue = unreadActionMatch && form.querySelector('input[name="unread"]') ? form.querySelector('input[name="unread"]').value : '';
     var keepsKeyboard = isComposerForm || isPasteForm || isNewChatForm;
     var focusedField = keepsKeyboard ? form.querySelector('textarea.composer-input, textarea.topic-input') : null;
     lockFormForSubmit(form, keepsKeyboard);
@@ -6280,7 +6760,10 @@
         statusCode = response.status;
         finalUrl = new URL(response.url || url.href, location.href);
       }
-      if (seq !== requestSeq) return;
+      if (seq !== requestSeq) {
+        if (form.isConnected && isComposerForm) restoreFormSubmit(form);
+        return;
+      }
       var doc = new DOMParser().parseFromString(html, 'text/html');
       if (!doc.querySelector('.app') || !document.querySelector('.app')) {
         if (multipart && method === 'POST' && statusCode >= 400) {
@@ -6296,6 +6779,7 @@
           }
           return;
         }
+        if (isComposerForm) clearOptimisticPreview(form, true);
         window.location.href = finalUrl.href;
         return;
       }
@@ -6318,13 +6802,21 @@
         swapOpts.transferFocus = { selector: '.composer-row .composer-input', value: nextValue };
       }
       swapPage(doc, finalUrl, swapOpts);
+      if (unreadActionMatch && unreadActionValue === '1' && !failed) {
+        var unreadChatKey = unreadActionMatch[1];
+        delete unreadShownByChat[unreadChatKey];
+        delete unreadPendingByChat[unreadChatKey];
+      }
       if (isComposerForm) {
         var composerForm = document.querySelector('.composer-row');
         if (composerForm) {
           releaseFormAfterSend(composerForm);
           if (!failed) {
+            clearOptimisticPreview(composerForm, false);
             resetComposerAttachmentUi(composerForm);
             clearReply();
+          } else {
+            clearOptimisticPreview(composerForm, true);
           }
         }
       } else if (isPasteForm) {
@@ -6480,6 +6972,7 @@
     if (pendingReactionMessages.size > 0) return false;
     if (hasOpenModal()) return false;
     if (document.body.classList.contains('nav-animating')) return false;
+    if (document.querySelector('[data-optimistic-message], form[data-submitting="1"]')) return false;
     if (chatSelection.active || document.body.classList.contains('chat-selection-mode')) return false;
     if (document.body.classList.contains('drawer-open')) return false;
     if (sidebarMenuOpen()) return false;
@@ -7183,11 +7676,16 @@
 
   async function runLiveRefresh(force) {
     if (!document.querySelector('.app') || !livePath()) return;
+    if (document.querySelector('[data-optimistic-message]')) {
+      liveState.pending = true;
+      return;
+    }
     if (!force && !liveRefreshSafe()) return;
     liveState.loading = true;
     var seq = ++requestSeq;
     var syncAttempt = null;
     var refreshOk = false;
+    var liveOpeningChat = false;
     var chatMatch = /^\/chats\/(\d+)$/.exec(location.pathname);
     if (chatSyncState.pendingChatId) {
       var pendingChatId = String(chatSyncState.pendingChatId);
@@ -7197,6 +7695,7 @@
       chatSyncState.pendingIncoming = false;
       chatSyncState.pendingIncomingImmediate = false;
       if (chatMatch && chatMatch[1] === pendingChatId) {
+        liveOpeningChat = true;
         syncAttempt = pendingIncoming
           ? startThreadIncomingIndicator(pendingChatId, pendingImmediate)
           : startChatSyncIndicator(pendingChatId);
@@ -7215,11 +7714,21 @@
         var data = await response.json();
         if (seq !== requestSeq || location.pathname !== '/chats/' + chatId) return;
         if (!data || !data.ok) return;
+        var oldThreadBeforeLive = document.querySelector('.app > .main .thread');
+        var liveWasNearBottom = oldThreadBeforeLive ? threadNearBottom(oldThreadBeforeLive) : true;
         var applied = await applyLiveChatFragments(new URL(location.href), data, chatId, seq);
         if (seq !== requestSeq || location.pathname !== '/chats/' + chatId) return;
         if (applied) {
           refreshOk = true;
           if (data.mainHtml) paneCache['chat-' + chatId] = { html: String(data.mainHtml).trim(), view: 'view-thread' };
+          var liveChatKey = String(chatId);
+          var liveAway = unreadAwayChatId === liveChatKey || !unreadPageFocused || document.hidden;
+          processLiveUnreadHighlights(chatId, data.unreadAfterId, {
+            opening: liveOpeningChat,
+            away: liveAway,
+            wasNearBottom: liveWasNearBottom,
+          });
+          if (unreadAwayChatId === liveChatKey) unreadAwayChatId = null;
         }
       } else if (location.pathname === '/start') {
         var returnTo = location.pathname + location.search;
@@ -7331,6 +7840,7 @@
 
   function setupLiveUpdates() {
     if (!document.querySelector('.app')) return;
+    setupUnreadHighlightTracking();
     openLiveSource(false);
     // A blocked refresh (open menu, draft, hidden tab) retries on its own
     // instead of waiting for a focus or visibility change.
@@ -7495,9 +8005,10 @@
       });
       return;
     }
-    var vw = window.innerWidth;
     var vv = window.visualViewport;
+    var vw = vv ? vv.width : window.innerWidth;
     var vh = vv ? vv.height : window.innerHeight;
+    var vLeft = vv ? vv.offsetLeft : 0;
     var vTop = vv ? vv.offsetTop : 0;
     var margin = 10;
     var pillRect = pill.getBoundingClientRect();
@@ -7505,12 +8016,12 @@
     panel.style.width = panelWidth + 'px';
     var panelHeight = panel.offsetHeight;
     var desiredLeft = pillRect.left + pillRect.width / 2 - panelWidth / 2;
-    var left = Math.max(margin, Math.min(vw - panelWidth - margin, desiredLeft));
+    var left = Math.max(vLeft + margin, Math.min(vLeft + vw - panelWidth - margin, desiredLeft));
     var aboveTop = pillRect.top - 10 - panelHeight;
     var belowTop = pillRect.bottom + 10;
     var top;
     if (aboveTop >= vTop + margin && aboveTop + panelHeight <= vTop + vh - margin) top = aboveTop;
-    else if (belowTop + panelHeight <= vTop + vh - margin) top = belowTop;
+    else if (belowTop >= vTop + margin && belowTop + panelHeight <= vTop + vh - margin) top = belowTop;
     else top = Math.max(vTop + margin, Math.min(vTop + vh - panelHeight - margin, aboveTop));
     var boxLeft = pillRect.left + (pill.clientLeft || 0);
     var boxTop = pillRect.top + (pill.clientTop || 0);

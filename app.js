@@ -1430,7 +1430,14 @@ function createApp(options = {}) {
     if (!staged || staged.owner_id !== req.owner.id || !attachmentFileExists(staged)) {
       return res.status(404).json({ error: 'attachment_invalid' });
     }
-    res.json({ token: staged.token, filename: staged.filename, size: staged.size, kind: staged.kind, chat_id: staged.chat_id });
+    res.json({
+      token: staged.token,
+      filename: staged.filename,
+      size: staged.size,
+      stored_size: staged.stored_size,
+      kind: staged.kind,
+      chat_id: staged.chat_id,
+    });
   });
 
   app.post('/attachments/stage/:token/delete', requireOwner, checkCsrf, (req, res) => {
@@ -1613,12 +1620,14 @@ function createApp(options = {}) {
   app.get('/chats/:id/live', requireOwner, (req, res) => {
     const chat = store.getChat(req.owner.id, Number(req.params.id));
     if (!chat) return res.status(404).json({ ok: false, error: 'chat_not_found' });
+    const unreadAfterId = chat.owner_last_read_message_id ?? 0;
     const markedRead = store.markChatRead(req.owner.id, chat.id);
     if (markedRead) publish('chat', chat.id, originOf(req), req.owner.id);
     const freshChat = store.getChat(req.owner.id, chat.id) || chat;
     res.set('Cache-Control', 'no-store');
     res.json({
       ok: true,
+      unreadAfterId,
       mainHtml: threadPaneFor(req, freshChat, { notice: pageNotice(req.query) }),
       sidebarHtml: sidebarHtmlFor(req, {
         activeId: freshChat.id,

@@ -1015,6 +1015,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     ? ''
     : `<form class="composer-row" ${attachmentFormAttrs(chat.id)} enctype="multipart/form-data" method="post" action="/chats/${chat.id}/messages">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" data-owner-name value="${esc(ownerName)}">
         <input type="hidden" name="client_token" value="${esc(clientToken)}">
         <input type="hidden" name="attachment_token" data-attach-token value="">
         <input type="hidden" name="reply_to_message_id" value="" data-reply-input>

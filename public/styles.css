@@ -535,13 +535,19 @@ svg {
   opacity: 0.65;
 }
 
+.msg.is-sending .msg-head-actions,
+.msg.is-sending .msg-reply-quote {
+  pointer-events: none;
+}
+
 .msg-sending-state {
   display: inline-flex;
+  align-self: center;
   align-items: center;
   gap: 6px;
   margin-left: 8px;
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.5;
   color: var(--text-2);
 }
 

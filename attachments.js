@@ -310,7 +310,14 @@ function parseMultipartBuffer(buffer, boundary) {
         buffer: Buffer.from(data),
       });
     } else if (cd.name) {
-      fields[cd.name] = data.toString('utf8');
+      const value = data.toString('utf8');
+      if (!Object.prototype.hasOwnProperty.call(fields, cd.name)) {
+        fields[cd.name] = value;
+      } else if (Array.isArray(fields[cd.name])) {
+        fields[cd.name].push(value);
+      } else {
+        fields[cd.name] = [fields[cd.name], value];
+      }
     }
     pos = next;
   }

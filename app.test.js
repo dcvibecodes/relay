@@ -10757,7 +10757,9 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(js, /setupMobileNavPill\(\);/g);
   assert.match(js, /syncMobileNavPill\(\);\s*\n\s*if \(typeof window\.relayLocalizeTimes === 'function'\)/, 'initMainDom clears or restores the pill when the view changes');
   assert.match(js, /positionMobileNavNewGroupPanel\(\);/);
-  assert.match(js, /var vv = window\.visualViewport;\s*var vh = vv \? vv\.height : window\.innerHeight;/, 'new group panel positions against the visible viewport, above the keyboard');
+  assert.match(js, /var vv = window\.visualViewport;\s*var vw = vv \? vv\.width : window\.innerWidth;\s*var vh = vv \? vv\.height : window\.innerHeight;\s*var vLeft = vv \? vv\.offsetLeft : 0;\s*var vTop = vv \? vv\.offsetTop : 0;/, 'new group panel positions against the visible viewport, above the keyboard');
+  assert.match(js, /else if \(belowTop >= vTop \+ margin && belowTop \+ panelHeight <= vTop \+ vh - margin\) top = belowTop;/, 'below-placement also checks the visible viewport top edge');
+  assert.match(js, /var left = Math\.max\(vLeft \+ margin, Math\.min\(vLeft \+ vw - panelWidth - margin, desiredLeft\)\);/, 'panel clamps to the visual viewport horizontally');
   assert.match(js, /window\.visualViewport\.addEventListener\('resize', positionMobileNavNewGroupPanel\);/);
   assert.match(js, /window\.visualViewport\.addEventListener\('scroll', positionMobileNavNewGroupPanel\);/);
   assert.match(js, /function setupOptimisticSend\(\)/, 'optimistic sending bubble exists');
@@ -10794,4 +10796,130 @@ test('swiping right closes the phone sidebar menu and lets it slide out', () => 
   assert.match(js, /setupSidebarMenu\(\);\s*setupSidebarMenuSwipe\(\);/);
   assert.match(css, /\.sidebar-menu-view\s*\{[^}]*touch-action:\s*pan-y;[^}]*transition:\s*clip-path 0\.22s ease/s, 'menu view keeps vertical scroll and horizontal swipe pointer events');
   assert.match(css, /\.sidebar-menu-body\s*\{[^}]*touch-action:\s*pan-y;[^}]*\}/s, 'menu scroll body must declare pan-y so horizontal swipes are not cancelled');
+});
+
+test('multipart chat creation keeps every selected participant, and chat settings keeps two of three', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  await makeKey(browser, csrf, 'Sesame');
+
+  const form = new FormData();
+  form.append('csrf', csrf);
+  form.append('topic', 'Turn-based debate from multipart');
+  form.append('mode', 'turn');
+  form.append('participants_submitted', '1');
+  form.append('participants', String(muse.id));
+  form.append('participants', String(instinct.id));
+  form.append('who_starts', String(muse.id));
+  const created = await browser.request('/chats', { method: 'POST', formData: form });
+  assert.equal(created.status, 302, 'two selected participants create a turn-based chat through multipart');
+  assert.match(created.location, /^\/chats\/\d+$/);
+  const chatId = Number(created.location.split('/').pop());
+  const chat = db.prepare('SELECT mode, current_turn_key_id FROM chats WHERE id = ?').get(chatId);
+  assert.equal(chat.mode, 'turn');
+  assert.equal(chat.current_turn_key_id, muse.id);
+  const participants = db.prepare('SELECT key_id FROM chat_participants WHERE chat_id = ? ORDER BY key_id').all(chatId).map((row) => row.key_id);
+  assert.deepEqual(participants, [muse.id, instinct.id], 'both checked participants are stored, and the unchecked third key is not');
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /Turn-based debate from multipart/);
+
+  const changed = await browser.request(`/chats/${chatId}/settings`, {
+    method: 'POST',
+    form: {
+      csrf,
+      mode: 'turn',
+      participants_submitted: '1',
+      participants: [String(instinct.id), String(muse.id)],
+    },
+  });
+  assert.equal(changed.status, 302);
+  assert.equal(changed.location, `/chats/${chatId}/settings?notice=saved`);
+  const afterSettings = db.prepare('SELECT key_id FROM chat_participants WHERE chat_id = ? ORDER BY key_id').all(chatId).map((row) => row.key_id);
+  assert.deepEqual(afterSettings, [muse.id, instinct.id], 'chat settings urlencoded repeated participants also keep both selections');
+});
+
+test('live endpoint reports the read boundary before marking a chat read', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Live unread boundary', mode: 'free', participants_submitted: '1', participants: [String(muse.id)], who_starts: String(muse.id) },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  await browser.request(`/chats/${chatId}`);
+  const ownerMsgId = db.prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id ASC LIMIT 1').get(chatId).id;
+  assert.equal(db.prepare('SELECT owner_last_read_message_id AS id FROM chats WHERE id = ?').get(chatId).id, ownerMsgId);
+  const reply = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Live unread boundary', body: 'Unread reply for the live boundary.' }),
+  });
+  assert.equal(reply.status, 201);
+  const replyId = (await reply.json()).message.id;
+  const live = await browser.request(`/chats/${chatId}/live`, { headers: { Accept: 'application/json' } });
+  assert.equal(live.status, 200);
+  const data = JSON.parse(live.text);
+  assert.equal(data.ok, true);
+  assert.equal(data.unreadAfterId, ownerMsgId, 'live response carries the boundary from before markChatRead');
+  assert.doesNotMatch(data.mainHtml, /data-unread-message/, 'fresh live render is already marked read');
+  assert.equal(db.prepare('SELECT owner_last_read_message_id AS id FROM chats WHERE id = ?').get(chatId).id, replyId);
+  const liveAgain = await browser.request(`/chats/${chatId}/live`, { headers: { Accept: 'application/json' } });
+  assert.equal(JSON.parse(liveAgain.text).unreadAfterId, replyId, 'second live poll has no unread window');
+  assert.match(
+    fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8'),
+    /processLiveUnreadHighlights\(chatId, data\.unreadAfterId, \{/,
+    'client consumes the live read boundary',
+  );
+});
+
+test('optimistic preview, unread highlight state, and multipart field handling are guarded', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const attachments = fs.readFileSync(path.join(__dirname, 'attachments.js'), 'utf8');
+
+  // Multipart repeated fields become arrays, not last-one-wins.
+  assert.match(attachments, /const value = data\.toString\('utf8'\);\s*if \(!Object\.prototype\.hasOwnProperty\.call\(fields, cd\.name\)\) \{\s*fields\[cd\.name\] = value;\s*\} else if \(Array\.isArray\(fields\[cd\.name\]\)\) \{\s*fields\[cd\.name\]\.push\(value\);\s*\} else \{\s*fields\[cd\.name\] = \[fields\[cd\.name\], value\];\s*\}/);
+
+  // Optimistic preview: sanitized actions, markdown preview parity, attachment chip, cleanup, live-refresh guard.
+  assert.match(js, /function optimisticActionRow\(thread\)/);
+  assert.match(js, /actions\.querySelectorAll\('\[data-delete-confirm\], input, textarea, select, \.msg-react-panel'\)\.forEach\(function \(node\) \{\s*node\.remove\(\);/);
+  assert.match(js, /actions\.setAttribute\('aria-hidden', 'true'\);\s*actions\.setAttribute\('inert', ''\);/);
+  assert.match(js, /if \(name\.indexOf\('data-'\) === 0 \|\| name === 'id' \|\| name === 'for' \|\| name === 'href' \|\| name === 'action' \|\| name === 'name' \|\| name === 'value' \|\| name === 'type'\) \{\s*node\.removeAttribute\(attr\.name\);/);
+  assert.match(js, /function optimisticRenderBodyHtml\(text, mentionNames\)/);
+  assert.match(js, /body\.innerHTML = optimisticRenderBodyHtml\(bodyText, optimisticMentionNames\(form\)\);/);
+  assert.match(js, /function optimisticAttachmentChip\(form, thread\)/);
+  assert.match(js, /status\.setAttribute\('data-optimistic-hidden', '1'\);/);
+  assert.match(js, /function clearOptimisticPreview\(form, restorePending\)/);
+  assert.match(js, /if \(isComposerForm\) \{\s*var composerForm = document\.querySelector\('\.composer-row'\);\s*if \(composerForm\) \{\s*releaseFormAfterSend\(composerForm\);\s*if \(!failed\) \{\s*clearOptimisticPreview\(composerForm, false\);/s);
+  assert.match(js, /clearOptimisticPreview\(composerForm, true\);/);
+  assert.match(js, /form\.setAttribute\('data-submitting', '1'\);/);
+  assert.match(js, /if \(document\.querySelector\('\[data-optimistic-message\], form\[data-submitting="1"\]'\)\) return false;/);
+  assert.match(js, /if \(document\.querySelector\('\[data-optimistic-message\]'\)\) \{\s*liveState\.pending = true;\s*return;\s*\}/);
+  assert.match(js, /var overflows = body\.scrollHeight > body\.clientHeight \+ 1;/);
+  assert.match(js, /toggle\.textContent = 'See less';/);
+  assert.match(views, /<input type="hidden" data-owner-name value="\$\{esc\(ownerName\)\}">/);
+  assert.match(css, /\.msg\.is-sending \.msg-head-actions,\s*\.msg\.is-sending \.msg-reply-quote\s*\{\s*pointer-events:\s*none;\s*\}/s);
+  assert.match(css, /\.msg-sending-state\s*\{[^}]*display:\s*inline-flex;[^}]*align-self:\s*center;[^}]*line-height:\s*1\.5;/s, 'inline sending state matches the time meta height on phone');
+
+  // Unread highlight state machine: per-chat shown set, visible pending queue, away return, markup replay, dedupe.
+  assert.match(js, /var unreadShownByChat = \{\};/);
+  assert.match(js, /function startUnreadHighlightBatch\(chatId, ids, startedAt\)/);
+  assert.match(js, /if \(!key \|\| shown\.has\(key\) \|\| fresh\.indexOf\(key\) !== -1\) return;/);
+  assert.match(js, /function queueUnreadHighlight\(chatId, ids\)/);
+  assert.match(js, /function flushPendingUnreadHighlights\(\)/);
+  assert.match(js, /function isUnreadMessageVisible\(node, thread\)/);
+  assert.match(js, /if \(options\.opening\) \{\s*startUnreadHighlightBatch\(chatId, ids\);\s*return;\s*\}\s*if \(options\.away \|\| !unreadPageFocused \|\| document\.hidden \|\| unreadAwayChatId === String\(chatId\)\) \{\s*queueUnreadHighlight\(chatId, ids\);\s*return;\s*\}\s*if \(options\.wasNearBottom\) return;\s*queueUnreadHighlight\(chatId, ids\);/s);
+  assert.match(js, /function setupUnreadHighlightTracking\(\)/);
+  assert.match(js, /window\.addEventListener\('blur', function \(\) \{\s*unreadPageFocused = false;\s*var chatId = currentMainChatId\(\);\s*if \(chatId\) unreadAwayChatId = chatId;/s);
+  assert.match(js, /document\.addEventListener\('visibilitychange', function \(\) \{\s*if \(document\.hidden\) \{\s*var chatId = currentMainChatId\(\);\s*if \(chatId\) unreadAwayChatId = chatId;/s);
+  assert.match(js, /if \(main\) main\.remove\(\);\s*clearUnreadHighlightSession\(\);/);
+  assert.match(js, /if \(unreadActionMatch && unreadActionValue === '1' && !failed\) \{\s*var unreadChatKey = unreadActionMatch\[1\];\s*delete unreadShownByChat\[unreadChatKey\];\s*delete unreadPendingByChat\[unreadChatKey\];/s);
+  assert.match(js, /liveOpeningChat = true;/);
+  assert.match(js, /var liveAway = unreadAwayChatId === liveChatKey \|\| !unreadPageFocused \|\| document\.hidden;/);
+  assert.match(js, /if \(options\.opening\)[\s\S]*?if \(options\.wasNearBottom\) return;/);
+  assert.match(css, /\.msg\.is-unread-highlight::before/);
 });
