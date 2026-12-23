@@ -3491,6 +3491,46 @@ test('attachments stage immediately and the staged token is consumed when the me
   assert.match(JSON.parse(tooBig.text).message, /^File too large\./);
 });
 
+test('chats and new chat support drag-and-drop and clipboard attachment staging', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const start = await browser.request('/start');
+  assert.match(start.text, /class="chat-drop-overlay" data-chat-drop-overlay hidden aria-hidden="true">\s*<div class="chat-drop-card">[\s\S]*?<strong>Drop to attach<\/strong><span>One file per message<\/span>/);
+  assert.match(start.text, /data-attach-multiple="Only one file can be attached to a message\./);
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Drop attachment chat', who_starts: String(muse.id) },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const openPage = await browser.request(`/chats/${chatId}`);
+  assert.match(openPage.text, /<div class="chat-drop-overlay" data-chat-drop-overlay hidden aria-hidden="true">/);
+  assert.match(openPage.text, /data-attach-multiple="Only one file can be attached to a message\./);
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  const closedPage = await browser.request(`/chats/${chatId}`);
+  assert.doesNotMatch(closedPage.text, /data-chat-drop-overlay/, 'closed chats have no attachment drop target');
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function dragEventHasFiles\(event\)/);
+  assert.match(js, /function chatDropAllowed\(form\)/);
+  assert.match(js, /function chatAttachFormForTarget\(target\)/);
+  assert.match(js, /function clipboardFiles\(event\)/);
+  assert.match(js, /function normalizeClipboardFile\(file, form\)/);
+  assert.match(js, /function hideChatDropOverlays\(\)/);
+  assert.match(js, /form\._relayStageFile = stageFile;/);
+  assert.match(js, /dropMain\.addEventListener\('dragenter', function \(event\) \{[\s\S]*?dropOverlay\.hidden = false;/);
+  assert.match(js, /dropMain\.addEventListener\('drop', function \(event\) \{[\s\S]*?stageFile\(files\[0\]\);/);
+  assert.match(js, /document\.addEventListener\('paste', function \(event\) \{[\s\S]*?clipboardFiles\(event\)[\s\S]*?form\._relayStageFile\(file\);/);
+  assert.match(js, /files\.length > 1[\s\S]*?data-attach-multiple/);
+  assert.match(js, /event\.preventDefault\(\);\s*hideChatDropOverlays\(\);/, 'document drop guard prevents navigating to a dropped file');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.chat-drop-overlay\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*8px;[^}]*border:\s*2px dashed var\(--text-3\);[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /\.chat-drop-overlay\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(css, /\.chat-drop-card\s*\{[^}]*border:\s*1px solid var\(--line\);[^}]*background:\s*var\(--elev\);/s);
+});
+
 test('attachment validation rejects oversized images, unsupported files and path traversal names', async (t) => {
   const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
@@ -8003,7 +8043,7 @@ test('new-chat topic and options live in the empty state, composer-first', async
     'icon, line, options, Chat settings pointer and shortcut hint are arranged in the empty state above the composer',
   );
   assert.match(page.text, /<form class="new-chat-form"[^>]*method="post" action="\/chats">\s*<div class="thread thread-empty">/);
-  assert.match(page.text, /<\/footer>\s*<\/form>\s*<\/main>/, 'the form wraps the empty-state options and the topic composer');
+  assert.match(page.text, /<\/footer>\s*<\/form>\s*<div class="chat-drop-overlay" data-chat-drop-overlay hidden[\s\S]*?<\/main>/, 'the form wraps the empty-state options and the topic composer, with the drop overlay inside main');
 
   const emptyHtml = page.text.slice(markAt, footerAt);
   const participantsAt = emptyHtml.indexOf('<fieldset class="participant-picker">');

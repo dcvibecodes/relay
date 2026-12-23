@@ -811,9 +811,16 @@ function attachmentFormAttrs(chatId = '') {
     `data-attach-unsupported="${esc(attachmentErrorText('attachment_type'))}"`,
     `data-attach-too-large="${esc(attachmentErrorText('attachment_too_large'))}"`,
     `data-attach-invalid="${esc(attachmentErrorText('attachment_invalid'))}"`,
+    `data-attach-multiple="${esc(attachmentErrorText('attachment_multiple'))}"`,
   ];
   if (chatId) attrs.push(`data-chat-id="${esc(String(chatId))}"`);
   return attrs.join(' ');
+}
+
+function chatDropOverlay() {
+  return `<div class="chat-drop-overlay" data-chat-drop-overlay hidden aria-hidden="true">
+    <div class="chat-drop-card">${icon('paperclip')}<strong>Drop to attach</strong><span>One file per message</span></div>
+  </div>`;
 }
 
 function threadIncomingLoader() {
@@ -1066,6 +1073,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
       <button type="button" class="jump-latest" data-jump-latest hidden aria-label="Jump to latest" title="Jump to latest">${icon('down')}</button>
     </div>
     <footer class="composer${closed ? ' composer-closed' : ''}">${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${shareBar}${replyBar}${composer}</footer>
+    ${closed ? '' : chatDropOverlay()}
   </main>`;
 }
 
@@ -1161,6 +1169,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
         }
       </footer>
     </form>
+    ${chatDropOverlay()}
   </main>`;
 }
 

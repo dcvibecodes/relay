@@ -5246,6 +5246,59 @@ body.share-sheet-open {
   height: 16px;
 }
 
+/* ---------- chat drag-and-drop / clipboard attachment overlay ---------- */
+
+.chat-drop-overlay {
+  position: absolute;
+  inset: 8px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  border: 2px dashed var(--text-3);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+.chat-drop-overlay[hidden] {
+  display: none;
+}
+
+.chat-drop-card {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 10px;
+  max-width: 100%;
+  padding: 12px 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--elev);
+  color: var(--text);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  font-size: 0.9rem;
+}
+
+.chat-drop-card svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.chat-drop-card strong {
+  font-weight: 600;
+}
+
+.chat-drop-card span {
+  color: var(--text-2);
+  font-size: 0.82rem;
+}
+
 .pending-upload {
   margin-top: auto;
   padding: 10px 12px 12px;

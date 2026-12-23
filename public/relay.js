@@ -398,6 +398,128 @@
     if (bar) bar.style.width = '0%';
   }
 
+  function dragEventHasFiles(event) {
+    var dt = event && event.dataTransfer;
+    if (!dt) return false;
+    var types = dt.types;
+    if (types) {
+      var hasType = typeof types.includes === 'function'
+        ? types.includes('Files')
+        : Array.prototype.indexOf.call(types, 'Files') !== -1;
+      if (hasType) return true;
+    }
+    return Boolean(dt.files && dt.files.length);
+  }
+
+  function mainAttachForm(main) {
+    if (!main || !main.querySelector) return null;
+    var form = main.querySelector('form.new-chat-form') || main.querySelector('form.composer-row');
+    if (!form || form.querySelector('.attach-input') === null) return null;
+    return form;
+  }
+
+  function chatDropAllowed(form) {
+    if (!form || !form.getClientRects || form.getClientRects().length === 0) return false;
+    if (form._attachUploading || form.classList.contains('is-attaching')) return false;
+    if (form.getAttribute('data-submitting') === '1') return false;
+    var body = document.body;
+    if (body && (body.classList.contains('modal-open') || body.classList.contains('drawer-open') || body.classList.contains('share-sheet-open') || body.classList.contains('sidebar-menu-open'))) return false;
+    if (document.querySelector('.modal-backdrop:not([hidden]), .share-sheet-backdrop:not([hidden])')) return false;
+    var main = form.closest('.main');
+    if (main && main.querySelector('.paste-form:not([hidden])')) return false;
+    return true;
+  }
+
+  function chatAttachFormForTarget(target) {
+    if (!target || !target.closest) target = document.body;
+    if (target.closest && target.closest('.paste-form, .modal-backdrop, .share-sheet-backdrop')) return null;
+    var body = document.body;
+    if (body && (body.classList.contains('modal-open') || body.classList.contains('drawer-open') || body.classList.contains('share-sheet-open') || body.classList.contains('sidebar-menu-open'))) return null;
+    if (document.querySelector('.modal-backdrop:not([hidden]), .share-sheet-backdrop:not([hidden])')) return null;
+    var main = target.closest ? target.closest('.main') : null;
+    if (!main) {
+      if (target !== document.body && target !== document.documentElement) return null;
+      var candidates = document.querySelectorAll('.app > .main');
+      for (var i = 0; i < candidates.length; i += 1) {
+        var candidateForm = mainAttachForm(candidates[i]);
+        if (candidateForm && candidateForm._relayStageFile && chatDropAllowed(candidateForm)) {
+          main = candidates[i];
+          break;
+        }
+      }
+      if (!main) return null;
+    }
+    var form = mainAttachForm(main);
+    if (!form || !form._relayStageFile || !chatDropAllowed(form)) return null;
+    return form;
+  }
+
+  function clipboardFiles(event) {
+    var clipboard = event && event.clipboardData;
+    if (!clipboard) return [];
+    var files = [];
+    if (clipboard.items && clipboard.items.length) {
+      for (var i = 0; i < clipboard.items.length; i += 1) {
+        var item = clipboard.items[i];
+        if (!item || item.kind !== 'file' || typeof item.getAsFile !== 'function') continue;
+        var file = item.getAsFile();
+        if (file) files.push(file);
+      }
+    }
+    if (!files.length && clipboard.files && clipboard.files.length) {
+      for (var j = 0; j < clipboard.files.length; j += 1) {
+        if (clipboard.files[j]) files.push(clipboard.files[j]);
+      }
+    }
+    return files;
+  }
+
+  function normalizeClipboardFile(file, form) {
+    if (!file) return null;
+    var allowed = String((form && form.getAttribute('data-attach-extensions')) || '')
+      .split(',')
+      .filter(Boolean);
+    var name = String(file.name || '').trim();
+    var lower = name.toLowerCase();
+    var dot = lower.lastIndexOf('.');
+    var ext = dot >= 0 ? lower.slice(dot) : '';
+    if (ext && (!allowed.length || allowed.indexOf(ext) !== -1)) return file;
+    var type = String(file.type || '').toLowerCase();
+    var extensionsByType = {
+      'image/png': '.png',
+      'image/jpeg': '.jpg',
+      'image/jpg': '.jpg',
+      'image/webp': '.webp',
+      'image/gif': '.gif',
+      'image/heic': '.heic',
+      'image/heif': '.heif',
+      'image/bmp': '.bmp',
+      'application/pdf': '.pdf',
+      'text/plain': '.txt',
+      'text/markdown': '.md',
+      'text/csv': '.csv',
+    };
+    var mapped = extensionsByType[type];
+    if (!mapped) return file;
+    var base = dot > 0 ? name.slice(0, dot) : name;
+    base = base.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '');
+    if (!base) base = /^image\//.test(type) ? 'pasted-image' : 'pasted-file';
+    try {
+      return new File([file], base + mapped, {
+        type: file.type || 'application/octet-stream',
+        lastModified: Date.now(),
+      });
+    } catch (error) {
+      return file;
+    }
+  }
+
+  function hideChatDropOverlays() {
+    document.querySelectorAll('[data-chat-drop-overlay]').forEach(function (overlay) {
+      overlay.hidden = true;
+    });
+  }
+
   function setupAttachmentInputs() {
     if (!window._relayAttachDelegation) {
       window._relayAttachDelegation = true;
@@ -420,6 +542,47 @@
           input.dispatchEvent(new Event('change', { bubbles: true }));
         }
       });
+    }
+    if (!window._relayChatDropPasteDelegation) {
+      window._relayChatDropPasteDelegation = true;
+      document.addEventListener('dragover', function (event) {
+        if (!dragEventHasFiles(event)) return;
+        if (!document.querySelector('.attach-toggle')) return;
+        event.preventDefault();
+        var form = chatAttachFormForTarget(event.target);
+        if (event.dataTransfer) {
+          try { event.dataTransfer.dropEffect = form ? 'copy' : 'none'; } catch (error) { /* ignore */ }
+        }
+      });
+      document.addEventListener('drop', function (event) {
+        if (!dragEventHasFiles(event)) return;
+        if (!document.querySelector('.attach-toggle')) return;
+        event.preventDefault();
+        hideChatDropOverlays();
+      });
+      document.addEventListener('paste', function (event) {
+        var files = clipboardFiles(event);
+        if (!files.length) return;
+        var form = chatAttachFormForTarget(event.target);
+        if (!form || typeof form._relayStageFile !== 'function') return;
+        event.preventDefault();
+        if (files.length > 1) {
+          if (typeof form._relayShowAttachError === 'function') {
+            form._relayShowAttachError(form.getAttribute('data-attach-multiple') || 'Only one file can be attached to a message. Nothing was written.');
+          }
+          return;
+        }
+        var file = normalizeClipboardFile(files[0], form);
+        if (!file) return;
+        if (typeof form._relayShowAttachError === 'function') form._relayShowAttachError('');
+        form._relayStageFile(file);
+      });
+      document.addEventListener('dragleave', function (event) {
+        if (event.relatedTarget) return;
+        if (dragEventHasFiles(event)) hideChatDropOverlays();
+      });
+      window.addEventListener('dragend', hideChatDropOverlays);
+      window.addEventListener('blur', hideChatDropOverlays);
     }
     document.querySelectorAll('.attach-toggle').forEach(function (label) {
       var input = label.querySelector('.attach-input');
@@ -635,6 +798,55 @@
         if (!file) return;
         stageFile(file);
       });
+
+      form._relayStageFile = stageFile;
+      form._relayShowAttachError = showError;
+      if (!form._relayDropBound) {
+        form._relayDropBound = true;
+        var dropMain = form.closest('.main');
+        if (dropMain) {
+          var dropOverlay = dropMain.querySelector('[data-chat-drop-overlay]');
+          var dropDepth = 0;
+          var clearDropVisuals = function () {
+            dropDepth = 0;
+            if (dropOverlay) dropOverlay.hidden = true;
+          };
+          dropMain.addEventListener('dragenter', function (event) {
+            if (!dragEventHasFiles(event) || !chatDropAllowed(form)) return;
+            event.preventDefault();
+            if (dropOverlay && dropOverlay.hidden) dropDepth = 0;
+            dropDepth += 1;
+            if (dropOverlay) dropOverlay.hidden = false;
+          });
+          dropMain.addEventListener('dragover', function (event) {
+            if (!dragEventHasFiles(event) || !chatDropAllowed(form)) return;
+            event.preventDefault();
+            if (event.dataTransfer) {
+              try { event.dataTransfer.dropEffect = 'copy'; } catch (error) { /* ignore */ }
+            }
+            if (dropOverlay) dropOverlay.hidden = false;
+          });
+          dropMain.addEventListener('dragleave', function (event) {
+            if (!dragEventHasFiles(event)) return;
+            dropDepth = Math.max(0, dropDepth - 1);
+            if (event.relatedTarget && dropMain.contains(event.relatedTarget)) return;
+            clearDropVisuals();
+          });
+          dropMain.addEventListener('drop', function (event) {
+            if (!dragEventHasFiles(event)) return;
+            event.preventDefault();
+            clearDropVisuals();
+            if (!chatDropAllowed(form)) return;
+            var files = event.dataTransfer && event.dataTransfer.files ? event.dataTransfer.files : [];
+            if (!files || !files.length) return;
+            if (files.length > 1) {
+              showError(form.getAttribute('data-attach-multiple') || 'Only one file can be attached to a message. Nothing was written.');
+              return;
+            }
+            stageFile(files[0]);
+          });
+        }
+      }
 
       // Recover a staged attachment after reload or PWA restart.
       if (tokenInput && !tokenInput.value) {
