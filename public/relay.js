@@ -2447,6 +2447,73 @@
     });
   }
 
+  function setupSidebarMenuSwipe() {
+    if (setupSidebarMenuSwipe._bound) return;
+    setupSidebarMenuSwipe._bound = true;
+    var swipe = null;
+    var suppressClickUntil = 0;
+    document.addEventListener(
+      'pointerdown',
+      function (event) {
+        if (event.pointerType === 'mouse' || !sidebarMenuOpen()) {
+          swipe = null;
+          return;
+        }
+        var menu = document.querySelector('[data-sidebar-menu]');
+        if (!menu || !menu.classList.contains('open')) {
+          swipe = null;
+          return;
+        }
+        if (!event.target || !event.target.closest || !event.target.closest('[data-sidebar-menu]')) {
+          swipe = null;
+          return;
+        }
+        swipe = { x: event.clientX, y: event.clientY, id: event.pointerId };
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'pointermove',
+      function (event) {
+        if (!swipe || event.pointerId !== swipe.id) return;
+        var dx = event.clientX - swipe.x;
+        var dy = event.clientY - swipe.y;
+        if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) swipe = null;
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'pointerup',
+      function (event) {
+        if (!swipe || event.pointerId !== swipe.id) return;
+        var current = swipe;
+        swipe = null;
+        var dx = event.clientX - current.x;
+        var dy = event.clientY - current.y;
+        if (dx < SWIPE_THRESHOLD || dx <= Math.abs(dy) * 1.2) return;
+        suppressClickUntil = performance.now() + 500;
+        closeSidebarMenu(false);
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'pointercancel',
+      function (event) {
+        if (swipe && event.pointerId === swipe.id) swipe = null;
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'click',
+      function (event) {
+        if (performance.now() >= suppressClickUntil) return;
+        event.preventDefault();
+        event.stopPropagation();
+      },
+      true,
+    );
+  }
+
   function setupSearch() {
     var overlay = document.querySelector('[data-sidebar-search]');
     if (!overlay) return;
@@ -7920,6 +7987,7 @@
     globalsReady = true;
     setupMenus();
     setupSidebarMenu();
+    setupSidebarMenuSwipe();
     setupRowMenuPosition();
     setupSidebar();
     setupShortcuts();

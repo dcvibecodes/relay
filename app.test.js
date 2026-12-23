@@ -10767,3 +10767,21 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(css, /padding:\s*4px 6px;/, 'pill padding is symmetric without a grip');
   assert.match(css, /@media \(max-width: 720px\) and \(prefers-reduced-transparency: reduce\)\s*\{[\s\S]*?backdrop-filter:\s*none;/);
 });
+
+test('swiping right closes the phone sidebar menu and lets it slide out', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(js, /function setupSidebarMenuSwipe\(\)/);
+  const swipeFn = js.slice(js.indexOf('function setupSidebarMenuSwipe()'), js.indexOf('function setupSearch()', js.indexOf('function setupSidebarMenuSwipe()')));
+  assert.match(swipeFn, /if \(event\.pointerType === 'mouse' \|\| !sidebarMenuOpen\(\)\)/);
+  assert.match(swipeFn, /event\.target\.closest\('\[data-sidebar-menu\]'\)/);
+  assert.match(swipeFn, /if \(Math\.abs\(dy\) > 12 && Math\.abs\(dy\) >= Math\.abs\(dx\)\) swipe = null;/);
+  assert.match(swipeFn, /if \(dx < SWIPE_THRESHOLD \|\| dx <= Math\.abs\(dy\) \* 1\.2\) return;/);
+  assert.match(swipeFn, /suppressClickUntil = performance\.now\(\) \+ 500;/);
+  assert.match(swipeFn, /closeSidebarMenu\(false\);/);
+  assert.match(swipeFn, /pointercancel[\s\S]*?swipe = null/);
+  assert.match(swipeFn, /event\.preventDefault\(\);\s*event\.stopPropagation\(\);/);
+  assert.match(js, /setupSidebarMenu\(\);\s*setupSidebarMenuSwipe\(\);/);
+  assert.match(css, /\.sidebar-menu-view\s*\{[^}]*touch-action:\s*pan-y;[^}]*transition:\s*clip-path 0\.22s ease/s, 'menu view keeps vertical scroll and horizontal swipe pointer events');
+  assert.match(css, /\.sidebar-menu-body\s*\{[^}]*touch-action:\s*pan-y;[^}]*\}/s, 'menu scroll body must declare pan-y so horizontal swipes are not cancelled');
+});

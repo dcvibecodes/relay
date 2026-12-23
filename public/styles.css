@@ -3906,6 +3906,7 @@ body.drawer-open .pane-scroll {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+  touch-action: pan-y;
   transition: clip-path 0.22s ease, opacity 0.16s ease, visibility 0s linear 0.22s;
 }
 
@@ -3936,6 +3937,7 @@ body.drawer-open .pane-scroll {
   flex: 1 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 10px 10px calc(18px + env(safe-area-inset-bottom));
   background: var(--surface);
 }
