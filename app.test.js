@@ -10460,3 +10460,63 @@ test('message timestamps show time, US date and weekday locally with a two-line 
   assert.match(timeJs, /var weekdayFormat = new Intl\.DateTimeFormat\('en-US', \{ weekday: 'short' \}\);/);
   assert.match(timeJs, /kind === 'message'\s*\?\s*formatMessageTime\(date\)/);
 });
+
+test('cached chats with unread badges show a bottom incoming loader instead of a stale thread then pop-in', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Incoming loader check',
+      mode: 'free',
+      participants_submitted: '1',
+      participants: [String(muse.id)],
+      who_starts: String(muse.id),
+    },
+  });
+  assert.equal(created.status, 302);
+  const chatId = Number(created.location.split('/').pop());
+  const loaderMarkup =
+    /<div class="thread-incoming" data-thread-incoming hidden><span class="sync-spinner" data-incoming-spinner aria-hidden="true"><\/span><span class="thread-incoming-text" data-incoming-text role="status" aria-live="polite">Loading newer messages…<\/span><button type="button" class="pill pill-quiet thread-incoming-retry" data-incoming-retry hidden>Retry<\/button><\/div>/;
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, loaderMarkup, 'app thread carries the hidden bottom incoming loader after the messages');
+  assert.ok(thread.text.indexOf('data-thread-incoming') > thread.text.indexOf('Incoming loader check'), 'incoming loader sits after the messages');
+  assert.ok(thread.text.indexOf('data-thread-incoming') < thread.text.indexOf('data-attach-status'), 'incoming loader sits before the pending attachment area');
+
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+  const closed = await browser.request(`/chats/${chatId}`);
+  const token = /\/shared\/([A-Za-z0-9_-]+)/.exec(closed.text)[1];
+  const shared = await client(base).request(`/shared/${token}`);
+  assert.equal(shared.status, 200);
+  assert.doesNotMatch(shared.text, /data-thread-incoming|thread-incoming/, 'shared read-only page has no incoming loader');
+  const landing = await client(base).request('/');
+  assert.doesNotMatch(landing.text, /data-thread-incoming|thread-incoming/, 'landing samples have no incoming loader');
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function sidebarUnreadState\(sidebar\)/);
+  assert.match(js, /function markStalePanesFromSidebar\(oldSidebar, newSidebar\)/);
+  assert.match(js, /markStalePanesFromSidebar\(oldSidebar, newSidebar\);\s*var halo = captureSidebarScroll\(oldSidebar\);/s);
+  assert.match(js, /if \(entry\) entry\.stale = true;/);
+  assert.match(js, /if \(panePrefetch\.inFlight\[id\]\) panePrefetch\.staleInFlight\[id\] = true;/);
+  assert.match(js, /if \(panePrefetch\.staleInFlight\[id\]\) \{\s*paneCache\['chat-' \+ id\]\.stale = true;/s);
+  assert.match(js, /var pendingIncoming = Boolean\(entry\.stale\);/);
+  assert.match(js, /chatSyncState\.pendingIncoming = pendingIncoming;\s*chatSyncState\.pendingIncomingImmediate = false;/s);
+  assert.match(js, /if \(pendingIncoming\) runLiveRefresh\(true\);\s*else scheduleLiveRefresh\(0\);\s*\}, push && !pendingIncoming \? 300 : 0\);/s);
+  assert.match(js, /function threadIncomingEl\(chatId\)/);
+  assert.match(js, /function setThreadIncomingState\(node, state\)/);
+  assert.match(js, /function startThreadIncomingIndicator\(chatId, immediate\)/);
+  assert.match(js, /function retryThreadIncoming\(button\)/);
+  assert.match(js, /syncAttempt = pendingIncoming\s*\?\s*startThreadIncomingIndicator\(pendingChatId, pendingImmediate\)\s*:\s*startChatSyncIndicator\(pendingChatId\);/s);
+  assert.match(js, /finishChatSyncIndicator\(syncAttempt, refreshOk\);/);
+  assert.match(js, /setThreadIncomingState\(row, ok \? 'hidden' : 'error'\);/);
+  assert.match(js, /oldThread\.querySelector\(':scope > \[data-thread-incoming\], :scope > \[data-attach-status\], :scope > \[data-attach-error\]'\)/);
+  assert.match(js, /event\.target\.closest\('\[data-incoming-retry\]'\)/);
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.thread > \.thread-incoming\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;[^}]*gap:\s*8px;[^}]*color:\s*var\(--text-3\);/s);
+  assert.match(css, /\.thread-incoming \.sync-spinner\s*\{[^}]*width:\s*14px;[^}]*height:\s*14px;[^}]*flex:\s*none;/s);
+  assert.match(css, /\.thread-incoming-retry\s*\{[^}]*height:\s*28px;[^}]*padding:\s*0 12px;/s);
+});

@@ -41,10 +41,10 @@
   var shareSheetKeepOpen = false;
   var attachPickerGuardUntil = 0;
   var paneCache = {};
-  var panePrefetch = { queue: [], inFlight: {}, failed: {}, active: 0, timer: null, idle: null };
+  var panePrefetch = { queue: [], inFlight: {}, failed: {}, staleInFlight: {}, active: 0, timer: null, idle: null };
   var PANE_PREFETCH_CONCURRENCY = 1;
   var SYNC_INDICATOR_DELAY_MS = 150;
-  var chatSyncState = { pendingChatId: null, attempt: null, timer: null, token: 0 };
+  var chatSyncState = { pendingChatId: null, pendingIncoming: false, pendingIncomingImmediate: false, attempt: null, timer: null, token: 0 };
   var relayAppReady = false;
   var chatRouteSeq = 0;
   var scrollActivity = { threadAt: 0, sidebarAt: 0 };
@@ -4833,8 +4833,13 @@
           return;
         }
         paneCache['chat-' + id] = { html: trimmed, view: 'view-thread' };
+        if (panePrefetch.staleInFlight[id]) {
+          paneCache['chat-' + id].stale = true;
+          delete panePrefetch.staleInFlight[id];
+        }
       })
       .catch(function () {
+        delete panePrefetch.staleInFlight[id];
         panePrefetch.failed[id] = true;
       })
       .then(function () {
@@ -4881,6 +4886,8 @@
 
   function cancelChatSyncIndicator() {
     chatSyncState.pendingChatId = null;
+    chatSyncState.pendingIncoming = false;
+    chatSyncState.pendingIncomingImmediate = false;
     chatSyncState.token += 1;
     if (chatSyncState.timer) {
       window.clearTimeout(chatSyncState.timer);
@@ -4888,7 +4895,98 @@
     }
     var attempt = chatSyncState.attempt;
     chatSyncState.attempt = null;
-    if (attempt && attempt.indicator && attempt.indicator.isConnected) attempt.indicator.hidden = true;
+    if (attempt && attempt.indicator && attempt.indicator.isConnected) {
+      if (attempt.incoming) setThreadIncomingState(attempt.indicator, 'hidden');
+      else attempt.indicator.hidden = true;
+    }
+  }
+
+  function threadIncomingEl(chatId) {
+    var main = document.querySelector('.app > .main[data-chat-id]');
+    if (!main) return null;
+    if (chatId && main.getAttribute('data-chat-id') !== String(chatId)) return null;
+    return main.querySelector('.thread-shell > .thread > [data-thread-incoming]');
+  }
+
+  function setThreadIncomingState(node, state) {
+    if (!node) return;
+    var spinner = node.querySelector('[data-incoming-spinner]');
+    var text = node.querySelector('[data-incoming-text]');
+    var retry = node.querySelector('[data-incoming-retry]');
+    if (state === 'loading') {
+      node.hidden = false;
+      node.removeAttribute('data-incoming-error');
+      if (spinner) spinner.hidden = false;
+      if (text) text.textContent = 'Loading newer messages…';
+      if (retry) retry.hidden = true;
+    } else if (state === 'error') {
+      node.hidden = false;
+      node.setAttribute('data-incoming-error', '');
+      if (spinner) spinner.hidden = true;
+      if (text) text.textContent = "Couldn't load newer messages.";
+      if (retry) retry.hidden = false;
+    } else {
+      node.hidden = true;
+      node.removeAttribute('data-incoming-error');
+      if (spinner) spinner.hidden = false;
+      if (text) text.textContent = 'Loading newer messages…';
+      if (retry) retry.hidden = true;
+    }
+  }
+
+  function revealThreadIncoming(attempt) {
+    if (!attempt || chatSyncState.attempt !== attempt || attempt.token !== chatSyncState.token) return;
+    if (location.pathname !== '/chats/' + attempt.chatId) return;
+    var main = document.querySelector('.app > .main');
+    if (!main || main.getAttribute('data-chat-id') !== attempt.chatId) return;
+    var row = threadIncomingEl(attempt.chatId);
+    if (!row) return;
+    var thread = main.querySelector('.thread');
+    var wasAtBottom = Boolean(thread && (threadScrollState.atBottom || threadNearBottom(thread)));
+    setThreadIncomingState(row, 'loading');
+    attempt.indicator = row;
+    if (thread && wasAtBottom) {
+      thread.scrollTop = thread.scrollHeight;
+      threadScrollState.atBottom = true;
+      suppressTitleAutoHide();
+      syncJumpLatest();
+    }
+  }
+
+  function startThreadIncomingIndicator(chatId, immediate) {
+    if (chatSyncState.timer) {
+      window.clearTimeout(chatSyncState.timer);
+      chatSyncState.timer = null;
+    }
+    chatSyncState.token += 1;
+    var row = threadIncomingEl(chatId);
+    if (!row) return startChatSyncIndicator(chatId);
+    row.setAttribute('data-incoming-chat', String(chatId));
+    var attempt = { chatId: String(chatId), token: chatSyncState.token, indicator: null, incoming: true };
+    chatSyncState.attempt = attempt;
+    if (immediate) {
+      revealThreadIncoming(attempt);
+    } else {
+      setThreadIncomingState(row, 'hidden');
+      chatSyncState.timer = window.setTimeout(function () {
+        chatSyncState.timer = null;
+        revealThreadIncoming(attempt);
+      }, SYNC_INDICATOR_DELAY_MS);
+    }
+    return attempt;
+  }
+
+  function retryThreadIncoming(button) {
+    var row = button.closest ? button.closest('[data-thread-incoming]') : null;
+    var main = row ? row.closest('.main[data-chat-id]') : null;
+    var chatId = main ? main.getAttribute('data-chat-id') : '';
+    if (!row || !chatId || location.pathname !== '/chats/' + chatId) return false;
+    setThreadIncomingState(row, 'loading');
+    chatSyncState.pendingChatId = chatId;
+    chatSyncState.pendingIncoming = true;
+    chatSyncState.pendingIncomingImmediate = true;
+    runLiveRefresh(true);
+    return true;
   }
 
   function startChatSyncIndicator(chatId) {
@@ -4916,13 +5014,18 @@
     return attempt;
   }
 
-  function finishChatSyncIndicator(attempt) {
+  function finishChatSyncIndicator(attempt, ok = true) {
     if (!attempt) return;
     if (chatSyncState.timer && chatSyncState.attempt === attempt) {
       window.clearTimeout(chatSyncState.timer);
       chatSyncState.timer = null;
     }
-    if (attempt.indicator && attempt.indicator.isConnected) attempt.indicator.hidden = true;
+    if (attempt.incoming) {
+      var row = attempt.indicator && attempt.indicator.isConnected ? attempt.indicator : threadIncomingEl(attempt.chatId);
+      if (row) setThreadIncomingState(row, ok ? 'hidden' : 'error');
+    } else if (attempt.indicator && attempt.indicator.isConnected) {
+      attempt.indicator.hidden = true;
+    }
     attempt.indicator = null;
     if (chatSyncState.attempt === attempt) chatSyncState.attempt = null;
   }
@@ -5352,8 +5455,11 @@
     template.innerHTML = entry.html;
     var newMain = template.content.firstElementChild;
     if (!newMain || !newMain.classList || !newMain.classList.contains('main')) return false;
+    var pendingIncoming = Boolean(entry.stale);
     cancelChatSyncIndicator();
     chatSyncState.pendingChatId = chatId;
+    chatSyncState.pendingIncoming = pendingIncoming;
+    chatSyncState.pendingIncomingImmediate = false;
     finishNavAnimation();
     var fromList = document.body.classList.contains('view-list');
     var animate = opts.animateScreen !== false && isPhoneViewport() && !prefersReducedMotion();
@@ -5389,8 +5495,9 @@
     var targetPath = url.pathname;
     window.setTimeout(function () {
       if (location.pathname !== targetPath) return;
-      scheduleLiveRefresh(0);
-    }, push ? 300 : 0);
+      if (pendingIncoming) runLiveRefresh(true);
+      else scheduleLiveRefresh(0);
+    }, push && !pendingIncoming ? 300 : 0);
     return true;
   }
 
@@ -6334,9 +6441,33 @@
     return clone.outerHTML;
   }
 
+  function sidebarUnreadState(sidebar) {
+    var map = {};
+    if (!sidebar) return map;
+    sidebar.querySelectorAll('.chat-row-shell[data-chat-id]').forEach(function (shell) {
+      var id = shell.getAttribute('data-chat-id');
+      if (!id) return;
+      var badge = shell.querySelector('.chat-unread');
+      map[id] = badge ? (badge.textContent || '').trim() || 'new' : '';
+    });
+    return map;
+  }
+
+  function markStalePanesFromSidebar(oldSidebar, newSidebar) {
+    var before = sidebarUnreadState(oldSidebar);
+    var after = sidebarUnreadState(newSidebar);
+    Object.keys(after).forEach(function (id) {
+      if (!after[id] || before[id] === after[id]) return;
+      var entry = paneCache['chat-' + id];
+      if (entry) entry.stale = true;
+      if (panePrefetch.inFlight[id]) panePrefetch.staleInFlight[id] = true;
+    });
+  }
+
   function swapSidebarIntoApp(oldApp, newSidebar) {
     var oldSidebar = oldApp.querySelector(':scope > .sidebar');
     if (!oldSidebar || !newSidebar) return false;
+    markStalePanesFromSidebar(oldSidebar, newSidebar);
     var halo = captureSidebarScroll(oldSidebar);
     oldSidebar.replaceWith(document.importNode(newSidebar, true));
     restoreSidebarScroll(oldApp.querySelector(':scope > .sidebar'), halo);
@@ -6629,7 +6760,7 @@
             break;
           }
         }
-        if (!next) next = oldThread.querySelector(':scope > [data-attach-status], :scope > [data-attach-error]');
+        if (!next) next = oldThread.querySelector(':scope > [data-thread-incoming], :scope > [data-attach-status], :scope > [data-attach-error]');
         oldThread.insertBefore(imported, next || null);
         addedNodes.push(imported);
       });
@@ -6813,11 +6944,20 @@
     liveState.loading = true;
     var seq = ++requestSeq;
     var syncAttempt = null;
+    var refreshOk = false;
     var chatMatch = /^\/chats\/(\d+)$/.exec(location.pathname);
     if (chatSyncState.pendingChatId) {
       var pendingChatId = String(chatSyncState.pendingChatId);
+      var pendingIncoming = chatSyncState.pendingIncoming;
+      var pendingImmediate = chatSyncState.pendingIncomingImmediate;
       chatSyncState.pendingChatId = null;
-      if (chatMatch && chatMatch[1] === pendingChatId) syncAttempt = startChatSyncIndicator(pendingChatId);
+      chatSyncState.pendingIncoming = false;
+      chatSyncState.pendingIncomingImmediate = false;
+      if (chatMatch && chatMatch[1] === pendingChatId) {
+        syncAttempt = pendingIncoming
+          ? startThreadIncomingIndicator(pendingChatId, pendingImmediate)
+          : startChatSyncIndicator(pendingChatId);
+      }
     }
     try {
       if (chatMatch) {
@@ -6834,8 +6974,9 @@
         if (!data || !data.ok) return;
         var applied = await applyLiveChatFragments(new URL(location.href), data, chatId, seq);
         if (seq !== requestSeq || location.pathname !== '/chats/' + chatId) return;
-        if (applied && data.mainHtml) {
-          paneCache['chat-' + chatId] = { html: String(data.mainHtml).trim(), view: 'view-thread' };
+        if (applied) {
+          refreshOk = true;
+          if (data.mainHtml) paneCache['chat-' + chatId] = { html: String(data.mainHtml).trim(), view: 'view-thread' };
         }
       } else if (location.pathname === '/start') {
         var returnTo = location.pathname + location.search;
@@ -6854,7 +6995,7 @@
     } catch (error) {
       /* keep the current view; the next event or focus retries */
     } finally {
-      finishChatSyncIndicator(syncAttempt);
+      finishChatSyncIndicator(syncAttempt, refreshOk);
       finishLoading(seq);
     }
   }
@@ -6999,6 +7140,15 @@
         }
       }, 0);
     });
+    if (!document._relayIncomingRetryBound) {
+      document._relayIncomingRetryBound = true;
+      document.addEventListener('click', function (event) {
+        var retry = event.target && event.target.closest ? event.target.closest('[data-incoming-retry]') : null;
+        if (!retry) return;
+        event.preventDefault();
+        retryThreadIncoming(retry);
+      });
+    }
   }
 
   var SIDEBAR_DEFAULT_WIDTH = 352;

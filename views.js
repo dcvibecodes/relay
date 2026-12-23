@@ -795,6 +795,10 @@ function attachmentFormAttrs(chatId = '') {
   return attrs.join(' ');
 }
 
+function threadIncomingLoader() {
+  return `<div class="thread-incoming" data-thread-incoming hidden><span class="sync-spinner" data-incoming-spinner aria-hidden="true"></span><span class="thread-incoming-text" data-incoming-text role="status" aria-live="polite">Loading newer messages…</span><button type="button" class="pill pill-quiet thread-incoming-retry" data-incoming-retry hidden>Retry</button></div>`;
+}
+
 function pendingAttachmentArea() {
   return `<aside class="pending-upload" data-attach-status hidden aria-label="Pending attachment, not sent yet">
     <div class="pending-upload-head">
@@ -1039,7 +1043,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   return `<main class="main${closeForm ? ' has-thread-close' : ''}" data-chat-id="${esc(String(chat.id))}">
     ${threadHead({ title: chat.title, chat, csrf, storage })}
     <div class="thread-shell">
-      <div class="thread">${pagerLinks}${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messagesHtml}${pendingAttachmentArea()}</div>
+      <div class="thread">${pagerLinks}${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messagesHtml}${threadIncomingLoader()}${pendingAttachmentArea()}</div>
       ${closeForm}
       <button type="button" class="jump-latest" data-jump-latest hidden aria-label="Jump to latest" title="Jump to latest">${icon('down')}</button>
     </div>
