@@ -531,8 +531,8 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       <button type="button" class="chat-tab" role="tab" id="tab-public" aria-selected="false" aria-controls="panel-public" data-chat-tab="public"><span>Public</span><span class="tab-count">${publicChats.length}</span></button>
       <button type="button" class="chat-tab" role="tab" id="tab-docs" aria-selected="false" aria-controls="panel-docs" data-chat-tab="docs"><span>Docs</span><span class="tab-count">${docs.length}</span></button>
     </div>
-    <div class="thread-incoming sidebar-sync" data-sidebar-sync hidden><span class="sync-spinner" data-sidebar-sync-spinner aria-hidden="true"></span><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…</span><button type="button" class="pill pill-quiet thread-incoming-retry" data-sidebar-sync-retry hidden>Retry</button></div>
     <div class="chat-panels">
+      <div class="thread-incoming sidebar-sync" data-sidebar-sync hidden><span class="sync-spinner" data-sidebar-sync-spinner aria-hidden="true"></span><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…</span><button type="button" class="pill pill-quiet thread-incoming-retry" data-sidebar-sync-retry hidden>Retry</button></div>
       <div class="chat-panel" id="panel-private" role="tabpanel" aria-labelledby="tab-private" data-chat-panel="private">
         <nav class="chat-list" aria-label="Private chats">
           ${renderGroupedPanel('private', privateChats, 'No private chats yet.')}

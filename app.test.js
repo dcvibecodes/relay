@@ -11881,7 +11881,8 @@ test('chat list shows Updating indicator on slow refreshes and Retry on timeout 
     /<div class="thread-incoming sidebar-sync" data-sidebar-sync hidden><span class="sync-spinner" data-sidebar-sync-spinner aria-hidden="true"><\/span><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…<\/span><button type="button" class="pill pill-quiet thread-incoming-retry" data-sidebar-sync-retry hidden>Retry<\/button><\/div>/;
   assert.match(start.text, barMarkup, 'sidebar includes hidden Updating / Retry status bar');
   assert.ok(start.text.indexOf('data-sidebar-sync') > start.text.indexOf('class="chat-tabs"'), 'status bar sits below tabs');
-  assert.ok(start.text.indexOf('data-sidebar-sync') < start.text.indexOf('class="chat-panels"'), 'status bar sits above chat panels');
+  assert.match(start.text, /<div class="chat-panels">\s*<div class="thread-incoming sidebar-sync" data-sidebar-sync hidden>/, 'status pill sits inside chat-panels for overlay positioning');
+  assert.ok(start.text.indexOf('data-sidebar-sync') < start.text.indexOf('data-chat-panel="private"'), 'status pill overlays the chat panels, not between tabs and panels');
 
   const landing = await client(base).request('/');
   assert.doesNotMatch(landing.text, /data-sidebar-sync|sidebar-sync/, 'landing page has no sidebar sync bar');
@@ -11909,6 +11910,8 @@ test('chat list shows Updating indicator on slow refreshes and Retry on timeout 
   assert.match(js, /sideFetchOpts\.signal = sideAbort\.signal;/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.sidebar > \.sidebar-sync\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;[^}]*color:\s*var\(--text-3\);/s);
+  assert.match(css, /\.chat-panels\s*\{[^}]*position:\s*relative;/s);
+  assert.match(css, /\.chat-panels > \.sidebar-sync\s*\{[^}]*position:\s*absolute;[^}]*top:\s*8px;[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);[^}]*z-index:\s*30;[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;[^}]*border-radius:\s*999px;[^}]*color:\s*var\(--text-3\);[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /\.chat-panels > \.sidebar-sync\[data-sidebar-sync-error\]\s*\{[^}]*pointer-events:\s*auto;/s);
   assert.match(css, /\.sidebar-sync \.sync-spinner\s*\{[^}]*width:\s*14px;[^}]*height:\s*14px;[^}]*flex:\s*none;/s);
 });

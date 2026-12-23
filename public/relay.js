@@ -5993,7 +5993,7 @@
   function sidebarSyncEl() {
     var sidebar = document.querySelector('.app > .sidebar');
     if (!sidebar) return null;
-    return sidebar.querySelector(':scope > [data-sidebar-sync]');
+    return sidebar.querySelector(':scope > .chat-panels > [data-sidebar-sync]');
   }
 
   function setSidebarSyncState(node, state) {

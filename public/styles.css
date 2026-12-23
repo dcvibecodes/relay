@@ -4147,6 +4147,7 @@ body.drawer-open .pane-scroll {
 }
 
 .chat-panels {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -8205,19 +8206,36 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   }
 }
 
-.sidebar > .sidebar-sync {
-  flex: none;
+.chat-panels > .sidebar-sync {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 20px);
   min-height: 32px;
-  padding: 4px 10px;
-  border-bottom: 1px solid var(--line-soft);
+  padding: 4px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--elev) 94%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
   color: var(--text-3);
   font-size: 12.5px;
   line-height: 1.4;
   text-align: center;
+  pointer-events: none;
+}
+
+.chat-panels > .sidebar-sync[data-sidebar-sync-error] {
+  pointer-events: auto;
+  color: var(--text-2);
 }
 
 .sidebar-sync .sync-spinner {
