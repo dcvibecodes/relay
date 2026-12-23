@@ -7223,8 +7223,11 @@
     return Boolean(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
   }
 
+  var MOBILE_NAV_PILL_HOLD_MS = 350;
+  var MOBILE_NAV_PILL_MOVE_TOLERANCE = 8;
   var mobileNavPillDrag = null;
-  var mobileNavPillResizeBound = false;
+  var mobileNavPillGlobalBound = false;
+  var mobileNavPillSuppressClickUntil = 0;
 
   function mobileNavPillElement() {
     return document.querySelector('.sidebar-head .head-actions[data-mobile-nav-pill="1"]');
@@ -7338,24 +7341,105 @@
     panel.style.transform = 'none';
   }
 
-  function syncMobileNavPill() {
-    if (mobileNavPillDrag && !document.body.contains(mobileNavPillDrag.pill)) {
-      mobileNavPillDrag = null;
-      document.body.classList.remove('mobile-nav-pill-dragging');
+  function cleanupMobileNavPillPress(press, save) {
+    if (!press) return;
+    if (press.timer) {
+      window.clearTimeout(press.timer);
+      press.timer = null;
     }
+    if (mobileNavPillDrag === press) mobileNavPillDrag = null;
+    press.pill.classList.remove('is-dragging');
+    document.body.classList.remove('mobile-nav-pill-dragging');
+    if (press.dragging) {
+      mobileNavPillSuppressClickUntil = performance.now() + 500;
+      if (save && press.moved) saveMobileNavPillPosition(press.pill, press.x, press.y);
+    }
+    try {
+      if (press.pill.hasPointerCapture && press.pill.hasPointerCapture(press.id)) press.pill.releasePointerCapture(press.id);
+    } catch (error) {
+      /* pointer capture is optional */
+    }
+  }
+
+  function cancelMobileNavPillPress(save) {
+    cleanupMobileNavPillPress(mobileNavPillDrag, Boolean(save));
+  }
+
+  function beginMobileNavPillDrag(press) {
+    if (mobileNavPillDrag !== press) return;
+    if (!isPhoneViewport() || !document.body.classList.contains('view-list')) {
+      cancelMobileNavPillPress(false);
+      return;
+    }
+    press.timer = null;
+    press.dragging = true;
+    press.startX = press.lastX;
+    press.startY = press.lastY;
+    var rect = press.pill.getBoundingClientRect();
+    press.originX = rect.left;
+    press.originY = rect.top;
+    press.x = rect.left;
+    press.y = rect.top;
+    press.bounds = mobileNavPillBounds(press.pill);
+    closeOpenPanel();
+    press.pill.classList.add('is-dragging');
+    document.body.classList.add('mobile-nav-pill-dragging');
+    try {
+      press.pill.setPointerCapture(press.id);
+    } catch (error) {
+      /* pointer capture is optional */
+    }
+  }
+
+  function onMobileNavPillPointerMove(event) {
+    var press = mobileNavPillDrag;
+    if (!press || event.pointerId !== press.id) return;
+    if (!isPhoneViewport() || !document.body.classList.contains('view-list')) {
+      cancelMobileNavPillPress(false);
+      return;
+    }
+    press.lastX = event.clientX;
+    press.lastY = event.clientY;
+    var dx = event.clientX - press.startX;
+    var dy = event.clientY - press.startY;
+    if (!press.dragging) {
+      if (Math.abs(dx) + Math.abs(dy) > MOBILE_NAV_PILL_MOVE_TOLERANCE) cancelMobileNavPillPress(false);
+      return;
+    }
+    if (event.cancelable) event.preventDefault();
+    var bounds = press.bounds;
+    press.x = Math.min(bounds.maxX, Math.max(bounds.margin, press.originX + dx));
+    press.y = Math.min(bounds.maxY, Math.max(bounds.margin, press.originY + dy));
+    press.moved = true;
+    setMobileNavPillCoords(press.pill, press.x, press.y);
+  }
+
+  function finishMobileNavPillPress(event) {
+    var press = mobileNavPillDrag;
+    if (!press) return;
+    if (event && event.pointerId !== undefined && event.pointerId !== press.id) return;
+    if (press.dragging && event && event.cancelable) event.preventDefault();
+    cleanupMobileNavPillPress(press, true);
+  }
+
+  function syncMobileNavPill() {
+    if (mobileNavPillDrag && !document.body.contains(mobileNavPillDrag.pill)) cancelMobileNavPillPress(false);
     var pill = mobileNavPillElement();
     if (!pill) {
+      cancelMobileNavPillPress(false);
       document.body.classList.remove('mobile-nav-pill-active');
       return;
     }
     var active = isPhoneViewport() && document.body.classList.contains('view-list');
     if (!active) {
+      cancelMobileNavPillPress(false);
       document.body.classList.remove('mobile-nav-pill-active');
       pill.classList.remove('is-dragging');
       clearMobileNavPillCoords(pill);
       return;
     }
     document.body.classList.add('mobile-nav-pill-active');
+    if (mobileNavPillDrag && mobileNavPillDrag.dragging && mobileNavPillDrag.pill === pill) return;
     var coords = mobileNavPillCoords(pill);
     setMobileNavPillCoords(pill, coords.x, coords.y);
     if (pill.querySelector('[data-new-group-menu][open]')) positionMobileNavNewGroupPanel();
@@ -7382,94 +7466,87 @@
   }
 
   function setupMobileNavPill() {
-    if (!mobileNavPillResizeBound) {
-      mobileNavPillResizeBound = true;
+    if (!mobileNavPillGlobalBound) {
+      mobileNavPillGlobalBound = true;
       window.addEventListener('resize', function () {
+        cancelMobileNavPillPress(false);
         syncMobileNavPill();
         positionMobileNavNewGroupPanel();
       });
       window.addEventListener('orientationchange', function () {
         window.setTimeout(function () {
+          cancelMobileNavPillPress(false);
           syncMobileNavPill();
           positionMobileNavNewGroupPanel();
         }, 60);
       });
+      document.addEventListener('pointermove', onMobileNavPillPointerMove, { passive: false });
+      document.addEventListener('pointerup', finishMobileNavPillPress);
+      document.addEventListener('pointercancel', finishMobileNavPillPress);
+      window.addEventListener('blur', function () {
+        cancelMobileNavPillPress(true);
+      });
     }
     var pill = mobileNavPillElement();
     if (!pill) {
+      cancelMobileNavPillPress(false);
       document.body.classList.remove('mobile-nav-pill-active');
       return;
     }
-    var grip = pill.querySelector('[data-mobile-nav-grip]');
-    if (grip && !grip._relayNavPillBound) {
-      grip._relayNavPillBound = true;
-      grip.addEventListener('pointerdown', function (event) {
-        if (!isPhoneViewport() || !document.body.classList.contains('view-list')) return;
+    if (!pill._relayNavPillBound) {
+      pill._relayNavPillBound = true;
+      pill.addEventListener('pointerdown', function (event) {
+        if (!isPhoneViewport() || !document.body.classList.contains('view-list') || !document.body.classList.contains('mobile-nav-pill-active')) return;
+        if (event.isPrimary === false) return;
         if (event.pointerType === 'mouse' && event.button !== 0) return;
-        event.preventDefault();
-        closeOpenPanel();
+        if (event.target && event.target.closest && event.target.closest('[data-new-group-panel]')) return;
+        if (mobileNavPillDrag) return;
         var rect = pill.getBoundingClientRect();
-        mobileNavPillDrag = {
+        var press = {
           id: event.pointerId,
+          pointerType: event.pointerType || '',
           startX: event.clientX,
           startY: event.clientY,
+          lastX: event.clientX,
+          lastY: event.clientY,
           originX: rect.left,
           originY: rect.top,
           x: rect.left,
           y: rect.top,
           moved: false,
+          dragging: false,
           pill: pill,
-          grip: grip,
+          timer: null,
           bounds: mobileNavPillBounds(pill),
         };
-        pill.classList.add('is-dragging');
-        document.body.classList.add('mobile-nav-pill-dragging');
-        try {
-          grip.setPointerCapture(event.pointerId);
-        } catch (error) {
-          /* pointer capture is optional */
-        }
+        press.timer = window.setTimeout(function () {
+          beginMobileNavPillDrag(press);
+        }, MOBILE_NAV_PILL_HOLD_MS);
+        mobileNavPillDrag = press;
       });
-      grip.addEventListener('pointermove', function (event) {
-        var drag = mobileNavPillDrag;
-        if (!drag || drag.grip !== grip || event.pointerId !== drag.id) return;
-        if (!isPhoneViewport() || !document.body.classList.contains('view-list')) return;
+      pill.addEventListener(
+        'click',
+        function (event) {
+          if (performance.now() >= mobileNavPillSuppressClickUntil) return;
+          mobileNavPillSuppressClickUntil = 0;
+          event.preventDefault();
+          event.stopPropagation();
+          event.stopImmediatePropagation();
+        },
+        true,
+      );
+      pill.addEventListener('contextmenu', function (event) {
+        if (!document.body.classList.contains('mobile-nav-pill-active')) return;
+        if (event.target && event.target.closest && event.target.closest('[data-new-group-panel]')) return;
         event.preventDefault();
-        var dx = event.clientX - drag.startX;
-        var dy = event.clientY - drag.startY;
-        if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
-        drag.moved = true;
-        var bounds = drag.bounds;
-        drag.x = Math.min(bounds.maxX, Math.max(bounds.margin, drag.originX + dx));
-        drag.y = Math.min(bounds.maxY, Math.max(bounds.margin, drag.originY + dy));
-        setMobileNavPillCoords(drag.pill, drag.x, drag.y);
       });
-      function finishDrag(event) {
-        var drag = mobileNavPillDrag;
-        if (!drag || drag.grip !== grip) return;
-        if (event && event.pointerId !== undefined && event.pointerId !== drag.id) return;
-        mobileNavPillDrag = null;
-        drag.pill.classList.remove('is-dragging');
-        document.body.classList.remove('mobile-nav-pill-dragging');
-        if (drag.moved) {
-          if (event && event.cancelable) event.preventDefault();
-          saveMobileNavPillPosition(drag.pill, drag.x, drag.y);
-        }
-        try {
-          if (grip.hasPointerCapture && grip.hasPointerCapture(drag.id)) grip.releasePointerCapture(drag.id);
-        } catch (error) {
-          /* pointer capture is optional */
-        }
-      }
-      grip.addEventListener('pointerup', finishDrag);
-      grip.addEventListener('pointercancel', finishDrag);
-      grip.addEventListener('lostpointercapture', function (event) {
-        if (mobileNavPillDrag && mobileNavPillDrag.grip === grip && event.pointerId === mobileNavPillDrag.id) {
-          finishDrag(event);
-        }
+      pill.addEventListener('dragstart', function (event) {
+        if (document.body.classList.contains('mobile-nav-pill-active')) event.preventDefault();
       });
-      grip.addEventListener('click', function (event) {
-        event.preventDefault();
+      pill.addEventListener('lostpointercapture', function (event) {
+        if (mobileNavPillDrag && mobileNavPillDrag.pill === pill && event.pointerId === mobileNavPillDrag.id) {
+          finishMobileNavPillPress(event);
+        }
       });
     }
     syncMobileNavPill();

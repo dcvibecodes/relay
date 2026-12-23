@@ -258,9 +258,6 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   const navPillAttrs = navPillEnabled
     ? ` data-mobile-nav-pill="1" data-mobile-nav-pill-x="${esc(navPillX)}" data-mobile-nav-pill-y="${esc(navPillY)}" data-csrf="${esc(csrf)}"`
     : '';
-  const navPillGrip = navPillEnabled
-    ? `<button type="button" class="mobile-nav-grip" data-mobile-nav-grip aria-label="Move navigation pill" title="Drag to move"><span class="mobile-nav-grip-dots" aria-hidden="true"></span></button>`
-    : '';
   const renderRows = (items, emptyText = '', showGroupLabel = false) => {
     const rows = items
       .map((chat) => {
@@ -517,7 +514,6 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
         </details>` : ''}
         <button type="button" class="icon-btn groups-toggle-all" data-groups-toggle-all aria-label="Collapse all groups" title="Collapse all groups"><span data-collapse-all-icon>${icon('collapse_all')}</span><span data-expand-all-icon hidden>${icon('expand_all')}</span></button>
         <button type="button" class="icon-btn sidebar-menu-toggle" data-action="open-sidebar-menu" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="sidebar-menu">${icon('menu')}</button>
-        ${navPillGrip}
       </div>
       <div class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert>
         <input id="chat-filter" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
@@ -1316,7 +1312,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
             <span class="notifications-toggle-track" aria-hidden="true"></span>
             <span class="notifications-toggle-label">Show the floating pill on my phone</span>
           </label>
-          <p class="pane-note" id="mobile-nav-pill-hint">Adds a semi-transparent, draggable pill of chat-list shortcuts — Search, New chat, New group, Collapse/expand groups and Menu — near the bottom of the phone chat list, just above the agent status bar, within thumb reach. It applies on phones only: desktop keeps the normal top toolbar, and while the pill is on, those controls leave the top row next to the Relay title and move into the pill. Saved to your account.</p>
+          <p class="pane-note" id="mobile-nav-pill-hint">Adds a semi-transparent, draggable pill of chat-list shortcuts — Search, New chat, New group, Collapse/expand groups and Menu — near the bottom of the phone chat list, just above the agent status bar, within thumb reach. Touch and hold the pill anywhere to drag it. It applies on phones only: desktop keeps the normal top toolbar, and while the pill is on, those controls leave the top row next to the Relay title and move into the pill. Saved to your account.</p>
           <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
         </form>
         <form method="post" action="/settings/mobile-nav-pill/reset" data-mobile-nav-pill-reset>

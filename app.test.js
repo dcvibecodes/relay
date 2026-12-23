@@ -10650,7 +10650,7 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(settings.text, /data-mobile-nav-pill-card/);
   assert.match(settings.text, /<form method="post" action="\/settings\/mobile-nav-pill" data-mobile-nav-pill-form>/);
   assert.match(settings.text, /name="mobile_nav_pill" value="1" data-mobile-nav-pill-toggle aria-describedby="mobile-nav-pill-hint">/, 'toggle is unchecked by default');
-  assert.match(settings.text, /Adds a semi-transparent, draggable pill of chat-list shortcuts[\s\S]*?It applies on phones only: desktop keeps the normal top toolbar/, 'settings hint explains purpose and phone-only behaviour');
+  assert.match(settings.text, /Adds a semi-transparent, draggable pill of chat-list shortcuts[\s\S]*?Touch and hold the pill anywhere to drag it\.[\s\S]*?It applies on phones only: desktop keeps the normal top toolbar/, 'settings hint explains purpose, touch-hold dragging and phone-only behaviour');
   assert.match(settings.text, /<form method="post" action="\/settings\/mobile-nav-pill\/reset" data-mobile-nav-pill-reset>/);
   assert.match(settings.text, /Reset pill position/);
 
@@ -10665,12 +10665,8 @@ test('mobile navigation pill setting and position are stored per account and onl
   const onStart = await browser.request('/start');
   const actions = /<div class="head-actions" data-mobile-nav-pill="1" data-mobile-nav-pill-x="" data-mobile-nav-pill-y="" data-csrf="[^"]+">([\s\S]*?)<div class="search-bar-overlay"/.exec(onStart.text);
   assert.ok(actions, 'enabled pill renders attrs and controls in the head-actions toolbar');
-  const menuButtonAt = actions[1].indexOf('data-action="open-sidebar-menu"');
-  const gripAt = actions[1].indexOf('data-mobile-nav-grip');
-  assert.ok(menuButtonAt > 0 && gripAt > menuButtonAt, 'grip sits on the right-hand side after the Menu button');
-  const gripMarkup = actions[1].slice(actions[1].lastIndexOf('<button', gripAt), actions[1].lastIndexOf('</button>') + 9);
-  assert.match(gripMarkup, /<button type="button" class="mobile-nav-grip" data-mobile-nav-grip aria-label="Move navigation pill" title="Drag to move"><span class="mobile-nav-grip-dots" aria-hidden="true"><\/span><\/button>/, 'grip markup is last in the pill');
-  assert.match(actions[1].slice(actions[1].lastIndexOf('</button>') + 9), /^\s*<\/div>\s*$/, 'nothing follows the grip on the right edge');
+  assert.doesNotMatch(onStart.text, /mobile-nav-grip|data-mobile-nav-grip/, 'no drag handle is rendered; the whole pill is the drag surface');
+  assert.ok(actions[1].indexOf('data-action="open-sidebar-menu"') > actions[1].indexOf('data-groups-toggle-all'), 'Menu stays the last control in the pill');
   assert.match(actions[1], /data-action="open-search"[^>]*aria-label="Search chats"/);
   assert.match(actions[1], /<a class="icon-btn" href="\/new" aria-label="New chat"/);
   assert.match(actions[1], /<details class="menu new-group-menu" data-new-group-menu>[\s\S]*?<summary class="icon-btn new-group-toggle" aria-label="New group"/);
@@ -10740,8 +10736,19 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(js, /function positionMobileNavNewGroupPanel\(\)/);
   assert.match(js, /document\.body\.classList\.add\('mobile-nav-pill-active'\)/);
   assert.match(js, /var active = isPhoneViewport\(\) && document\.body\.classList\.contains\('view-list'\);/);
-  assert.match(js, /grip\.addEventListener\('pointerdown', function \(event\) \{[\s\S]*?grip\.setPointerCapture\(event\.pointerId\);/);
-  assert.match(js, /setMobileNavPillCoords\(drag\.pill, drag\.x, drag\.y\);/);
+  assert.match(js, /var MOBILE_NAV_PILL_HOLD_MS = 350;/);
+  assert.match(js, /var MOBILE_NAV_PILL_MOVE_TOLERANCE = 8;/);
+  assert.match(js, /function beginMobileNavPillDrag\(press\) \{[\s\S]*?press\.pill\.setPointerCapture\(press\.id\);/);
+  assert.match(js, /pill\.addEventListener\('pointerdown', function \(event\) \{[\s\S]*?event\.target\.closest\('\[data-new-group-panel\]'\)[\s\S]*?press\.timer = window\.setTimeout\(function \(\) \{\s*beginMobileNavPillDrag\(press\);\s*\}, MOBILE_NAV_PILL_HOLD_MS\);/);
+  assert.match(js, /document\.addEventListener\('pointermove', onMobileNavPillPointerMove, \{ passive: false \}\);/);
+  assert.match(js, /document\.addEventListener\('pointerup', finishMobileNavPillPress\);/);
+  assert.match(js, /document\.addEventListener\('pointercancel', finishMobileNavPillPress\);/);
+  assert.match(js, /if \(Math\.abs\(dx\) \+ Math\.abs\(dy\) > MOBILE_NAV_PILL_MOVE_TOLERANCE\) cancelMobileNavPillPress\(false\);/);
+  assert.match(js, /setMobileNavPillCoords\(press\.pill, press\.x, press\.y\);/);
+  assert.match(js, /mobileNavPillSuppressClickUntil = performance\.now\(\) \+ 500;/);
+  assert.match(js, /if \(performance\.now\(\) >= mobileNavPillSuppressClickUntil\) return;\s*mobileNavPillSuppressClickUntil = 0;\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*event\.stopImmediatePropagation\(\);/s);
+  assert.match(js, /pill\.addEventListener\('contextmenu', function \(event\) \{[\s\S]*?event\.preventDefault\(\);/);
+  assert.match(js, /pill\.addEventListener\('dragstart', function \(event\) \{[\s\S]*?event\.preventDefault\(\);/);
   assert.match(js, /pill\.style\.transform = 'translate3d\(' \+ Math\.round\(x \* 100\) \/ 100 \+ 'px, ' \+ Math\.round\(y \* 100\) \/ 100 \+ 'px, 0\)';/);
   assert.match(js, /fetch\('\/settings\/mobile-nav-pill\/position', \{[\s\S]*?body: JSON\.stringify\(\{ csrf: csrf, x: normX, y: normY \}\),/);
   assert.match(js, /document\.body\.classList\.toggle\('sidebar-search-open', isOpen\);/);
@@ -10751,12 +10758,12 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(js, /positionMobileNavNewGroupPanel\(\);/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.mobile-nav-grip\s*\{\s*display:\s*none;\s*\}/s);
-  assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*\.nav-snapshot\.sidebar \.head-actions\[data-mobile-nav-pill="1"\]\s*\{[^}]*position:\s*fixed;[^}]*border-radius:\s*999px;[^}]*background:\s*color-mix\(in srgb, var\(--surface\) 52%, transparent\);[^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);[^}]*transform:\s*translate3d\(var\(--mobile-nav-pill-x, 0px\), var\(--mobile-nav-pill-y, 0px\), 0\);/s, 'pill reuses head-actions as a fixed translucent draggable surface');
-  assert.match(css, /\.mobile-nav-grip\s*\{[^}]*touch-action:\s*none;/s);
+  assert.doesNotMatch(css, /\.mobile-nav-grip/, 'grip styles are gone');
+  assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*\.nav-snapshot\.sidebar \.head-actions\[data-mobile-nav-pill="1"\]\s*\{[^}]*position:\s*fixed;[^}]*border-radius:\s*999px;[^}]*background:\s*color-mix\(in srgb, var\(--surface\) 52%, transparent\);[^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);[^}]*transform:\s*translate3d\(var\(--mobile-nav-pill-x, 0px\), var\(--mobile-nav-pill-y, 0px\), 0\);[^}]*touch-action:\s*none;[^}]*user-select:\s*none;[^}]*webkit-touch-callout:\s*none;/s, 'pill reuses head-actions as a fixed translucent touch-hold draggable surface');
+  assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\] \.new-group-panel,[\s\S]*?user-select:\s*text;[^}]*webkit-touch-callout:\s*default;/s, 'new group panel keeps text selection usable inside the pill');
   assert.match(css, /body\.mobile-nav-pill-active\.chat-selection-mode \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*body\.mobile-nav-pill-active\.sidebar-menu-open \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*body\.mobile-nav-pill-active\.sidebar-search-open \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\]\s*\{[^}]*visibility:\s*hidden;/s);
   assert.doesNotMatch(css, /body\.mobile-nav-pill-active \.sidebar\s*\{[^}]*padding-bottom/, 'pill leaves the agent status strip at the bottom without a blank gap below it');
   assert.match(js, /function mobileNavPillDefaultY\(bounds\)\s*\{[\s\S]*?stripTop - 12 - bounds\.height[\s\S]*?\}/s, 'default pill position sits 12px above the agent status strip');
-  assert.match(css, /padding:\s*4px 2px 4px 6px;/, 'pill padding leaves room for the grip on the right');
+  assert.match(css, /padding:\s*4px 6px;/, 'pill padding is symmetric without a grip');
   assert.match(css, /@media \(max-width: 720px\) and \(prefers-reduced-transparency: reduce\)\s*\{[\s\S]*?backdrop-filter:\s*none;/);
 });
