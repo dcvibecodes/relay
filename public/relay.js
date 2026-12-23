@@ -448,8 +448,7 @@
         var thread = pendingThread();
         if (thread) {
           thread.classList.add('has-pending-attachment');
-          if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
-        thread.scrollTop = thread.scrollHeight;
+          thread.scrollTop = thread.scrollHeight;
         }
         syncJumpLatest();
       }
@@ -4354,8 +4353,13 @@
         dot.className = 'msg-dot';
         dot.textContent = '\u00b7';
         var time = document.createElement('time');
-        time.setAttribute('datetime', new Date().toISOString());
+        var now = new Date();
+        time.setAttribute('datetime', now.toISOString());
         time.setAttribute('data-local-time', 'message');
+        var pad = function (n) { return String(n).padStart(2, '0'); };
+        var clock = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }).format(now).toLowerCase();
+        var weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(now);
+        time.textContent = clock + ' \u00b7 ' + pad(now.getMonth() + 1) + '/' + pad(now.getDate()) + '/' + String(now.getFullYear()).slice(-2) + ' \u00b7 ' + weekday;
         meta.appendChild(dot);
         meta.appendChild(time);
         head.appendChild(author);

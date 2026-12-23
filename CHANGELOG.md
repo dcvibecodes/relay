@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.6.2 — 23 December 2026
+
+- **Sending preview time actually renders.** The preview time element had no text and relied on a localize call that never ran for it. It now formats the current time directly, same clock, date and weekday format as landed messages.
+
 ## 3.6.1 — 23 December 2026
 
 - **Optimistic bubble matches the real message.** The sending preview now includes the header with your name and the current time in the same format, and the reply quote when replying. Only the message number and action buttons still arrive with the server message, since they need its ID.
