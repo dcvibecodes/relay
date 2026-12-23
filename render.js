@@ -20,9 +20,20 @@ function asDate(iso) {
   return Number.isNaN(date.getTime()) ? new Date() : date;
 }
 
-/** "1:42 pm" — the time shown in a message header. */
+/** "1:42 pm" — used in chat lists and full moments. */
 function formatClock(iso) {
   return clockFormat.format(asDate(iso)).toLowerCase();
+}
+
+function pad2(value) {
+  return String(value).padStart(2, '0');
+}
+
+/** "3:16 pm · 12/23/26 · Wed" — message header fallback, always UTC until time.js localizes it. */
+function formatMessageTime(iso) {
+  const date = asDate(iso);
+  const numericDate = `${pad2(date.getUTCMonth() + 1)}/${pad2(date.getUTCDate())}/${String(date.getUTCFullYear()).slice(-2)}`;
+  return `${formatClock(date)} · ${numericDate} · ${weekdayFormat.format(date)}`;
 }
 
 function startOfDay(date) {
@@ -326,6 +337,7 @@ module.exports = {
   formatClock,
   formatListTime,
   formatMoment,
+  formatMessageTime,
   renderBody,
   icon,
   reactionIcon,

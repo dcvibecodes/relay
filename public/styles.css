@@ -566,14 +566,52 @@ svg {
 }
 
 .msg-head > .msg-dot,
-.msg-head > time {
+.msg-head > time,
+.msg-meta {
   flex: none;
   white-space: nowrap;
+}
+
+.msg-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
 }
 
 .msg-number {
   flex: none;
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .msg-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 6px;
+    row-gap: 1px;
+  }
+
+  .msg-head > .msg-author {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .msg-head > .msg-head-actions {
+    grid-column: 2;
+    grid-row: 1;
+    margin-left: 0;
+    justify-self: end;
+  }
+
+  .msg-meta {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .msg-meta > .msg-dot:first-child {
+    display: none;
+  }
 }
 
 .msg-body {

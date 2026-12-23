@@ -7,7 +7,7 @@ const VERSION = require('./package.json').version;
 const REPO_URL = 'https://github.com/dcvibecodes/relay';
 const INSTALL_URL = `${REPO_URL}#run-it-locally`;
 
-const { esc, formatClock, formatListTime, formatMoment, renderBody, icon, reactionIcon, layout } = require('./render');
+const { esc, formatListTime, formatMoment, formatMessageTime, renderBody, icon, reactionIcon, layout } = require('./render');
 const { REACTIONS } = require('./reactions');
 const { groups: SHORTCUT_GROUPS } = require('./public/shortcuts');
 const {
@@ -762,9 +762,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
       const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ' data-collapsible' : ''}${unreadAgent ? ' data-unread-message' : ''} data-message-id="${esc(String(message.id ?? index))}">
         <header class="msg-head">
           <span class="msg-author">${esc(name)}</span>
-          <span class="msg-dot">·</span>
-          <time datetime="${esc(message.created_at)}" data-local-time="clock">${esc(formatClock(message.created_at))}</time>
-          ${messageNumber}
+          <span class="msg-meta"><span class="msg-dot">·</span><time datetime="${esc(message.created_at)}" data-local-time="message">${esc(formatMessageTime(message.created_at))}</time>${messageNumber}</span>
           ${actions}
         </header>
         ${replyQuote}

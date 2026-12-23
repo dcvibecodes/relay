@@ -10366,3 +10366,97 @@ test('mention picker, highlight styles and briefing copy are wired', async (t) =
   assert.match(views, /data-mention-picker role="listbox"/);
   assert.match(views, /renderBody\(message\.body, deleted \? \[\] : message\.mentions\)/);
 });
+
+test('message timestamps show time, US date and weekday locally with a two-line phone header', async (t) => {
+  const { formatMessageTime } = require('./render');
+  assert.equal(formatMessageTime('2026-12-23T15:16:00.000Z'), '3:16 pm · 12/23/26 · Wed');
+  assert.equal(formatMessageTime('2026-12-24T04:30:00.000Z'), '4:30 am · 12/24/26 · Thu', 'UTC fallback at the midnight boundary');
+  assert.equal(formatMessageTime('2026-01-05T00:05:00.000Z'), '12:05 am · 01/05/26 · Mon', 'zero-padded US date and three-letter weekday');
+
+  // Client rewrite uses the viewer's local date, not the UTC date, when local and UTC are on different days.
+  const script = `
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const node = {
+      attrs: { datetime: '2026-12-24T04:30:00.000Z', 'data-local-time': 'message' },
+      textContent: '',
+      title: '',
+      getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null; },
+      setAttribute(name, value) { this[name] = value; },
+    };
+    const sandbox = {
+      document: {
+        readyState: 'complete',
+        querySelectorAll(selector) { return selector === 'time[data-local-time]' ? [node] : []; },
+      },
+      console,
+    };
+    sandbox.window = sandbox;
+    vm.runInNewContext(fs.readFileSync('public/time.js', 'utf8'), sandbox);
+    console.log(node.textContent);
+  `;
+  const local = execFileSync(process.execPath, ['-e', script], {
+    cwd: __dirname,
+    env: { ...process.env, TZ: 'America/Los_Angeles' },
+    encoding: 'utf8',
+  }).trim();
+  assert.equal(local, '8:30 pm · 12/23/26 · Wed', 'Los Angeles local date and weekday win over UTC at 04:30Z');
+
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Timestamp check',
+      mode: 'free',
+      participants_submitted: '1',
+      participants: [String(muse.id)],
+      who_starts: String(muse.id),
+    },
+  });
+  assert.equal(created.status, 302);
+  const chatId = Number(created.location.split('/').pop());
+  const posted = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'Timestamp message', client_token: 'timestamp-1' },
+  });
+  assert.equal(posted.status, 302);
+  const midnight = db.prepare("SELECT id FROM messages WHERE chat_id = ? AND body = 'Timestamp message'").get(chatId);
+  db.prepare('UPDATE messages SET created_at = ? WHERE id = ?').run('2026-12-24T04:30:00.000Z', midnight.id);
+
+  const stamp = /<span class="msg-meta"><span class="msg-dot">·<\/span><time datetime="2026-12-24T04:30:00\.000Z" data-local-time="message">4:30 am · 12\/24\/26 · Thu<\/time><span class="msg-dot">·<\/span><span class="msg-number" title="Message #\d+">#\d+<\/span><\/span>/;
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, stamp, 'app message header renders time, date, weekday and #id inside .msg-meta');
+  assert.doesNotMatch(thread.text, /data-local-time="clock"/, 'message headers no longer use the old time-only clock kind');
+  assert.match(thread.text, /<time class="chat-time" datetime="[^"]+" data-local-time="list">/, 'chat list time column keeps its list format');
+
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+  const closed = await browser.request(`/chats/${chatId}`);
+  assert.match(closed.text, stamp, 'closed chat header uses the same timestamp');
+  const token = /\/shared\/([A-Za-z0-9_-]+)/.exec(closed.text)[1];
+  const shared = await client(base).request(`/shared/${token}`);
+  assert.equal(shared.status, 200);
+  assert.match(shared.text, stamp, 'shared read-only page uses the same timestamp');
+
+  const landing = await client(base).request('/');
+  assert.match(landing.text, /<span class="msg-meta">[\s\S]*?<time datetime="[^"]+" data-local-time="message">[^<]+ am · \d{2}\/\d{2}\/\d{2} · [A-Z][a-z]{2}<\/time>/, 'landing samples use the same message timestamp format');
+
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(views, /data-local-time="message"/);
+  assert.doesNotMatch(views, /data-local-time="clock"/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.msg-head > \.msg-dot,\s*\.msg-head > time,\s*\.msg-meta\s*\{[^}]*flex:\s*none;[^}]*white-space:\s*nowrap;/s);
+  assert.match(css, /\.msg-meta\s*\{[^}]*display:\s*inline-flex;[^}]*align-items:\s*baseline;[^}]*gap:\s*6px;/s);
+  assert.match(
+    css,
+    /@media \(max-width: 720px\)\s*\{\s*\.msg-head\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0, 1fr\) auto;\s*align-items:\s*center;\s*column-gap:\s*6px;\s*row-gap:\s*1px;\s*\}\s*\.msg-head > \.msg-author\s*\{\s*grid-column:\s*1;\s*grid-row:\s*1;\s*\}\s*\.msg-head > \.msg-head-actions\s*\{\s*grid-column:\s*2;\s*grid-row:\s*1;\s*margin-left:\s*0;\s*justify-self:\s*end;\s*\}\s*\.msg-meta\s*\{\s*grid-column:\s*1 \/ -1;\s*grid-row:\s*2;\s*\}\s*\.msg-meta > \.msg-dot:first-child\s*\{\s*display:\s*none;\s*\}\s*\}/s,
+    'phone message header is a two-line grid: author + actions, then timestamp and #id',
+  );
+  const timeJs = fs.readFileSync(path.join(__dirname, 'public', 'time.js'), 'utf8');
+  assert.match(timeJs, /function formatMessageTime\(date\)/);
+  assert.match(timeJs, /var weekdayFormat = new Intl\.DateTimeFormat\('en-US', \{ weekday: 'short' \}\);/);
+  assert.match(timeJs, /kind === 'message'\s*\?\s*formatMessageTime\(date\)/);
+});

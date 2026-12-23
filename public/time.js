@@ -12,6 +12,16 @@
     return clockFormat.format(date).toLowerCase();
   }
 
+  function pad2(value) {
+    return String(value).padStart(2, '0');
+  }
+
+  function formatMessageTime(date) {
+    var numericDate =
+      pad2(date.getMonth() + 1) + '/' + pad2(date.getDate()) + '/' + String(date.getFullYear()).slice(-2);
+    return formatClock(date) + ' · ' + numericDate + ' · ' + weekdayFormat.format(date);
+  }
+
   function startOfDay(date) {
     return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   }
@@ -56,7 +66,14 @@
     var date = new Date(iso);
     if (Number.isNaN(date.getTime())) return;
     var kind = node.getAttribute('data-local-time') || 'clock';
-    node.textContent = kind === 'moment' ? formatMoment(date) : kind === 'list' ? formatList(date) : formatClock(date);
+    node.textContent =
+      kind === 'moment'
+        ? formatMoment(date)
+        : kind === 'list'
+          ? formatList(date)
+          : kind === 'message'
+            ? formatMessageTime(date)
+            : formatClock(date);
     try {
       node.setAttribute(
         'title',
