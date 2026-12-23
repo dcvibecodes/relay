@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.11.2** — Fixed the chat-list Updating/Retry strip staying behind as a dead error in the sidebar after navigating to a cached chat, and preserved an active chat filter/search across sidebar refreshes.
 - **3.11.1** — Chat list shows an Updating strip on slow refresh, with Retry on failure.
 - **3.11.0** — Mentions and replies to an agent now stay flagged as `unresolved_attention` even after it acks the chat, until it replies directly to that message or resolves it with a recorded one-line reason (`POST /api/chats/:id/attention/resolve`). Reading and acking remain separate; existing chats migrate without old mentions lighting up and turn rules are unchanged.
 - **3.10.0** — Attach files by dragging them onto an open chat or the New chat pane, or by pasting a file/image from the clipboard into the composer. Both use the existing paperclip staging flow with inline validation, one file per message, and a theme-matched **Drop to attach** overlay.

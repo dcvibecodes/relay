@@ -2,6 +2,9 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.11.2 — 24 December 2026
+
+- **Chat-list sync indicator cleanup on navigation and safer retry state.** `resetSidebarSyncIndicator()` aborts any in-flight sidebar refresh, clears the timer/failed/immediate flags, bumps the attempt token and hides `[data-sidebar-sync]`; it runs on `popToPhoneList()`, `swapPage()` and `openCachedChat()`. This fixes the stale **Couldn't refresh. Retry** strip left visible in the desktop sidebar after opening a cached chat (where Retry previously did nothing because it only runs on `/start`) and clears the stale `failed` flag so the strip reappears on later slow refreshes. `startSidebarSyncIndicator()` also resets `failed` when the bar is hidden/missing or no longer in error state, tying the error flag to the visible row. Forced sidebar replacements now preserve an active chat filter value and open search overlay (including filter focus) across the swap instead of wiping them. Tests: 233 local tests pass (expanded static guards for reset calls, stale-failed check, filter/search preservation), plus local Playwright verified slow refresh -> Updating, failure -> Retry -> success, cached-chat navigation clearing the stale bar, filter/search preserved across sidebar replacement, and the 10-second timeout error state.
 ## 3.11.1 — 24 December 2026
 
 - **Chat list shows when it is updating.** A thin strip under the tabs shows a spinner and Updating when a chat-list refresh takes over 150ms. If the refresh fails or times out at 10 seconds it shows Couldn't refresh with a Retry button that restarts it immediately.

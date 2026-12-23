@@ -11893,6 +11893,13 @@ test('chat list shows Updating indicator on slow refreshes and Retry on timeout 
   assert.match(js, /function startSidebarSyncIndicator\(immediate\)/);
   assert.match(js, /function finishSidebarSyncIndicator\(attempt, ok\)/);
   assert.match(js, /function cancelSidebarSyncIndicator\(attempt\)/);
+  assert.match(js, /function resetSidebarSyncIndicator\(\)/);
+  assert.match(js, /resetSidebarSyncIndicator\(\);\s*resetMobileChatHeaderUi\(\);/);
+  assert.match(js, /resetSidebarSyncIndicator\(\);\s*var wasDrawerOpen = drawerOpen\(\);/);
+  assert.match(js, /resetSidebarSyncIndicator\(\);\s*chatSyncState\.pendingChatId = chatId;/);
+  assert.match(js, /existingRow\.hidden \|\| !existingRow\.hasAttribute\('data-sidebar-sync-error'\)/);
+  assert.match(js, /var filterWasFocused = Boolean\(oldFilter && document\.activeElement === oldFilter\)/);
+  assert.match(js, /if \(searchWasOpen\) setSearchOverlay\(true, \{ focus: filterWasFocused \}\);/);
   assert.match(js, /function retrySidebarSync\(button\)/);
   assert.match(js, /if \(!row \|\| location\.pathname !== '\/start' \|\| isUpdatePending\(\)\) return false;/);
   assert.match(js, /event\.target\.closest\('\[data-sidebar-sync-retry\]'\)/);

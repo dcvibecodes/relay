@@ -4437,6 +4437,7 @@
     dismissEditableFocus();
     clearNavigationSkeleton();
     cancelChatSyncIndicator();
+    resetSidebarSyncIndicator();
     resetMobileChatHeaderUi();
     resetComposerOverlay();
     var sidebar = document.querySelector('.app > .sidebar') || document.querySelector('.sidebar');
@@ -6034,6 +6035,14 @@
       window.clearTimeout(sidebarSyncState.timer);
       sidebarSyncState.timer = null;
     }
+    // A failed flag only applies while the error row is actually on screen.
+    var existingRow = sidebarSyncEl();
+    if (
+      sidebarSyncState.failed &&
+      (!existingRow || existingRow.hidden || !existingRow.hasAttribute('data-sidebar-sync-error'))
+    ) {
+      sidebarSyncState.failed = false;
+    }
     sidebarSyncState.token += 1;
     var attempt = { token: sidebarSyncState.token };
     if (immediate) {
@@ -6067,6 +6076,26 @@
     }
     sidebarSyncState.token += 1;
     sidebarSyncState.failed = false;
+    var row = sidebarSyncEl();
+    if (row) setSidebarSyncState(row, 'hidden');
+  }
+
+  function resetSidebarSyncIndicator() {
+    if (sidebarSyncState.timer) {
+      window.clearTimeout(sidebarSyncState.timer);
+      sidebarSyncState.timer = null;
+    }
+    if (sidebarSyncState.abort) {
+      try {
+        sidebarSyncState.abort.abort();
+      } catch (error) {
+        /* already aborted */
+      }
+      sidebarSyncState.abort = null;
+    }
+    sidebarSyncState.token += 1;
+    sidebarSyncState.failed = false;
+    sidebarSyncState.immediate = false;
     var row = sidebarSyncEl();
     if (row) setSidebarSyncState(row, 'hidden');
   }
@@ -6427,6 +6456,7 @@
       return;
     }
     cancelChatSyncIndicator();
+    resetSidebarSyncIndicator();
     var wasDrawerOpen = drawerOpen();
     var oldFilter = document.getElementById('chat-filter');
     var filterValue = wasDrawerOpen && oldFilter ? oldFilter.value : '';
@@ -6585,6 +6615,7 @@
     if (!newMain || !newMain.classList || !newMain.classList.contains('main')) return false;
     var pendingIncoming = Boolean(entry.stale);
     cancelChatSyncIndicator();
+    resetSidebarSyncIndicator();
     chatSyncState.pendingChatId = chatId;
     chatSyncState.pendingIncoming = pendingIncoming;
     chatSyncState.pendingIncomingImmediate = false;
@@ -7674,9 +7705,23 @@
       liveState.pending = true;
       return false;
     }
+    var oldFilter = oldSidebar.querySelector('#chat-filter');
+    var filterValue = oldFilter ? oldFilter.value : '';
+    var filterWasFocused = Boolean(oldFilter && document.activeElement === oldFilter);
+    var oldSearch = oldSidebar.querySelector('[data-sidebar-search]');
+    var searchWasOpen = Boolean(oldSearch && oldSearch.classList.contains('open'));
     swapSidebarIntoApp(oldApp, newSidebar);
     lastSidebarRawHtml = raw;
     initSidebarDom();
+    if (filterValue.trim() !== '') {
+      var newFilter = document.getElementById('chat-filter');
+      if (newFilter) {
+        newFilter.value = filterValue;
+        newFilter.dispatchEvent(new Event('input', { bubbles: true }));
+        if (filterWasFocused) newFilter.focus({ preventScroll: true });
+      }
+    }
+    if (searchWasOpen) setSearchOverlay(true, { focus: filterWasFocused });
     return true;
   }
 
