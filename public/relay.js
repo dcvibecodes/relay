@@ -7265,6 +7265,16 @@
     return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
   }
 
+  function mobileNavPillDefaultY(bounds) {
+    var strip = document.querySelector('.app > .sidebar .agent-strip-wrap') || document.querySelector('.agent-strip-wrap');
+    var stripTop = strip ? strip.getBoundingClientRect().top : NaN;
+    if (Number.isFinite(stripTop) && stripTop > bounds.margin + bounds.height) {
+      return Math.max(bounds.margin, stripTop - 12 - bounds.height);
+    }
+    var safeBottom = mobileNavPillSafeBottom();
+    return Math.max(bounds.margin, bounds.vh - bounds.height - 18 - safeBottom);
+  }
+
   function mobileNavPillCoords(pill) {
     var bounds = mobileNavPillBounds(pill);
     var saved = readMobileNavPillData(pill);
@@ -7275,10 +7285,9 @@
         bounds: bounds,
       };
     }
-    var safeBottom = mobileNavPillSafeBottom();
     return {
       x: Math.max(bounds.margin, (bounds.vw - bounds.width) / 2),
-      y: Math.max(bounds.margin, bounds.vh - bounds.height - 18 - safeBottom),
+      y: mobileNavPillDefaultY(bounds),
       bounds: bounds,
     };
   }

@@ -10665,7 +10665,12 @@ test('mobile navigation pill setting and position are stored per account and onl
   const onStart = await browser.request('/start');
   const actions = /<div class="head-actions" data-mobile-nav-pill="1" data-mobile-nav-pill-x="" data-mobile-nav-pill-y="" data-csrf="[^"]+">([\s\S]*?)<div class="search-bar-overlay"/.exec(onStart.text);
   assert.ok(actions, 'enabled pill renders attrs and controls in the head-actions toolbar');
-  assert.match(actions[1], /^\s*<button type="button" class="mobile-nav-grip" data-mobile-nav-grip aria-label="Move navigation pill" title="Drag to move"><span class="mobile-nav-grip-dots" aria-hidden="true"><\/span><\/button>/, 'grip is first in the pill');
+  const menuButtonAt = actions[1].indexOf('data-action="open-sidebar-menu"');
+  const gripAt = actions[1].indexOf('data-mobile-nav-grip');
+  assert.ok(menuButtonAt > 0 && gripAt > menuButtonAt, 'grip sits on the right-hand side after the Menu button');
+  const gripMarkup = actions[1].slice(actions[1].lastIndexOf('<button', gripAt), actions[1].lastIndexOf('</button>') + 9);
+  assert.match(gripMarkup, /<button type="button" class="mobile-nav-grip" data-mobile-nav-grip aria-label="Move navigation pill" title="Drag to move"><span class="mobile-nav-grip-dots" aria-hidden="true"><\/span><\/button>/, 'grip markup is last in the pill');
+  assert.match(actions[1].slice(actions[1].lastIndexOf('</button>') + 9), /^\s*<\/div>\s*$/, 'nothing follows the grip on the right edge');
   assert.match(actions[1], /data-action="open-search"[^>]*aria-label="Search chats"/);
   assert.match(actions[1], /<a class="icon-btn" href="\/new" aria-label="New chat"/);
   assert.match(actions[1], /<details class="menu new-group-menu" data-new-group-menu>[\s\S]*?<summary class="icon-btn new-group-toggle" aria-label="New group"/);
@@ -10750,6 +10755,8 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*\.nav-snapshot\.sidebar \.head-actions\[data-mobile-nav-pill="1"\]\s*\{[^}]*position:\s*fixed;[^}]*border-radius:\s*999px;[^}]*background:\s*color-mix\(in srgb, var\(--surface\) 52%, transparent\);[^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);[^}]*transform:\s*translate3d\(var\(--mobile-nav-pill-x, 0px\), var\(--mobile-nav-pill-y, 0px\), 0\);/s, 'pill reuses head-actions as a fixed translucent draggable surface');
   assert.match(css, /\.mobile-nav-grip\s*\{[^}]*touch-action:\s*none;/s);
   assert.match(css, /body\.mobile-nav-pill-active\.chat-selection-mode \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*body\.mobile-nav-pill-active\.sidebar-menu-open \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*body\.mobile-nav-pill-active\.sidebar-search-open \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\]\s*\{[^}]*visibility:\s*hidden;/s);
-  assert.match(css, /body\.mobile-nav-pill-active \.sidebar\s*\{\s*padding-bottom:\s*calc\(80px \+ env\(safe-area-inset-bottom\)\);\s*\}/s);
+  assert.doesNotMatch(css, /body\.mobile-nav-pill-active \.sidebar\s*\{[^}]*padding-bottom/, 'pill leaves the agent status strip at the bottom without a blank gap below it');
+  assert.match(js, /function mobileNavPillDefaultY\(bounds\)\s*\{[\s\S]*?stripTop - 12 - bounds\.height[\s\S]*?\}/s, 'default pill position sits 12px above the agent status strip');
+  assert.match(css, /padding:\s*4px 2px 4px 6px;/, 'pill padding leaves room for the grip on the right');
   assert.match(css, /@media \(max-width: 720px\) and \(prefers-reduced-transparency: reduce\)\s*\{[\s\S]*?backdrop-filter:\s*none;/);
 });

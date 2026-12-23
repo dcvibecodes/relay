@@ -8524,7 +8524,7 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     width: auto;
     height: auto;
     margin: 0;
-    padding: 4px 6px 4px 2px;
+    padding: 4px 2px 4px 6px;
     border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
     border-radius: 999px;
     background: color-mix(in srgb, var(--surface) 52%, transparent);
@@ -8622,10 +8622,6 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-  }
-
-  body.mobile-nav-pill-active .sidebar {
-    padding-bottom: calc(80px + env(safe-area-inset-bottom));
   }
 
   body.mobile-nav-pill-active .sidebar-head .head-actions[data-mobile-nav-pill="1"] .new-group-panel,
