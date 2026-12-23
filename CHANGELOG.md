@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.6.0 — 23 December 2026
+
+- **Optimistic sending bubble.** Pressing Send now shows your message in the thread immediately, in the existing own-message style at reduced opacity, with the existing spinner and a Sending label. The server-rendered message replaces it on the page swap. Plain text only in the preview, no markdown rendering, and a second submit cannot stack a duplicate bubble.
+
 ## 3.5.4 — 23 December 2026
 
 - **New group popover slides above the keyboard.** `positionMobileNavNewGroupPanel()` now measures against `visualViewport` (height plus offsetTop) instead of `window.innerHeight`, and repositions on visualViewport resize and scroll while open. With the pill in the bottom half, tapping the folder name box lifts the panel above the keyboard instead of hiding behind it. The pill itself does not move.

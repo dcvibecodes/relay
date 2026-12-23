@@ -531,6 +531,25 @@ svg {
   background: var(--elev);
 }
 
+.msg.is-sending {
+  opacity: 0.65;
+}
+
+.msg-sending-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+.msg-sending-state .sync-spinner {
+  width: 12px;
+  height: 12px;
+}
+
 .msg.is-deleted {
   background: transparent;
   border: 1px dashed var(--line);

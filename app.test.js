@@ -1431,6 +1431,7 @@ test('markdown messages render in owner, agent, shared and starter display while
   assert.doesNotMatch(starterBubble, /data-copy="<strong>/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.msg\.is-sending \{[^}]*opacity: 0\.65;/s);
   assert.match(css, /\.msg-body em\s*\{\s*font-style:\s*italic;\s*\}/s);
   assert.match(css, /\.msg-body a\s*\{[^}]*text-decoration:\s*underline;/s);
   const starterJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
@@ -10759,6 +10760,9 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(js, /var vv = window\.visualViewport;\s*var vh = vv \? vv\.height : window\.innerHeight;/, 'new group panel positions against the visible viewport, above the keyboard');
   assert.match(js, /window\.visualViewport\.addEventListener\('resize', positionMobileNavNewGroupPanel\);/);
   assert.match(js, /window\.visualViewport\.addEventListener\('scroll', positionMobileNavNewGroupPanel\);/);
+  assert.match(js, /function setupOptimisticSend\(\)/, 'optimistic sending bubble exists');
+  assert.match(js, /card\.className = 'msg is-mine is-sending';/, 'optimistic bubble reuses message styles');
+  assert.match(js, /label\.textContent = 'Sending\\u2026';/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.doesNotMatch(css, /\.mobile-nav-grip/, 'grip styles are gone');

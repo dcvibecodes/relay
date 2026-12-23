@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.6.0** — Your message appears in the thread the moment you press Send, faded with a Sending label until it lands.
 - **3.5.4** — The New group popover from the floating pill now slides above the keyboard instead of hiding behind it.
 - **3.5.3** — On phones, swipe left to right on the open hamburger menu to slide it out and return to the chat list (same gesture as swiping back from a chat or moving between tabs). Leftward and vertical swipes leave the menu open.
 - **3.5.2** — Removed the pill's drag handle: touch and hold anywhere on the pill for a moment, then drag it; quick taps still activate the buttons, and holding on a button no longer triggers it.

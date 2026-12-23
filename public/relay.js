@@ -4309,6 +4309,48 @@
     });
   }
 
+  function setupOptimisticSend() {
+    document.querySelectorAll('form.composer-row').forEach(function (form) {
+      if (form._relayOptimisticBound) return;
+      form._relayOptimisticBound = true;
+      form.addEventListener('submit', function () {
+        var field = form.querySelector('textarea.composer-input');
+        var thread = document.querySelector('.app > .main .thread');
+        if (!field || !thread || !field.value.trim()) return;
+        if (thread.querySelector('[data-optimistic-message]')) return;
+        var card = document.createElement('article');
+        card.className = 'msg is-mine is-sending';
+        card.setAttribute('data-optimistic-message', '');
+        card.setAttribute('aria-live', 'polite');
+        var body = document.createElement('div');
+        body.className = 'msg-body';
+        field.value.split(/\n{2,}/).forEach(function (part) {
+          var para = document.createElement('p');
+          part.split('\n').forEach(function (line, index) {
+            if (index) para.appendChild(document.createElement('br'));
+            para.appendChild(document.createTextNode(line));
+          });
+          body.appendChild(para);
+        });
+        var state = document.createElement('div');
+        state.className = 'msg-sending-state';
+        var spinner = document.createElement('span');
+        spinner.className = 'sync-spinner';
+        spinner.setAttribute('aria-hidden', 'true');
+        var label = document.createElement('span');
+        label.textContent = 'Sending\u2026';
+        state.appendChild(spinner);
+        state.appendChild(label);
+        card.appendChild(body);
+        card.appendChild(state);
+        var loader = thread.querySelector('[data-thread-incoming]');
+        if (loader) thread.insertBefore(card, loader);
+        else thread.appendChild(card);
+        thread.scrollTop = thread.scrollHeight;
+      });
+    });
+  }
+
   function setupSendKeepsKeyboard() {
     document.querySelectorAll('.composer-row .send-btn, .paste-form button[type="submit"]').forEach(function (button) {
       if (button._relaySendBound) return;
@@ -4818,6 +4860,7 @@
     setupAgentStrip();
     setupStatusMore();
     setupSendKeepsKeyboard();
+    setupOptimisticSend();
     setupNotifications();
     setupMobileNavPill();
     syncSidebarUi();
@@ -4871,6 +4914,7 @@
     setupAttachmentInputs();
     setupJumpLatest();
     setupSendKeepsKeyboard();
+    setupOptimisticSend();
     syncShareSheet();
     syncPresence();
     syncUnreadHighlights();
