@@ -10765,6 +10765,7 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(js, /label\.textContent = 'Sending\\u2026';/);
   assert.match(js, /head\.className = 'msg-head';/, 'optimistic bubble carries the message header');
   assert.match(js, /quote\.className = 'msg-reply-quote';/, 'optimistic bubble carries the reply quote');
+  assert.match(js, /cloneNode\(true\)/, 'optimistic bubble clones the action icons');
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.doesNotMatch(css, /\.mobile-nav-grip/, 'grip styles are gone');

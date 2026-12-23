@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.6.3** — Sending preview shows the reply, reaction and delete icons disabled, so the bubble does not grow on landing.
 - **3.6.2** — Fixed the sending preview time not rendering.
 - **3.6.1** — The sending preview now shows your name, time and reply quote, matching the landed message.
 - **3.6.0** — Your message appears in the thread the moment you press Send, faded with a Sending label until it lands.

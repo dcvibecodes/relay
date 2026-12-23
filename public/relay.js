@@ -4364,6 +4364,33 @@
         meta.appendChild(time);
         head.appendChild(author);
         head.appendChild(meta);
+        var lastActions = thread.querySelectorAll('.msg.is-mine .msg-head-actions');
+        if (lastActions.length) {
+          var actions = lastActions[lastActions.length - 1].cloneNode(true);
+          actions.setAttribute('aria-hidden', 'true');
+          actions.querySelectorAll('form').forEach(function (node) {
+            var span = document.createElement('span');
+            span.className = node.className;
+            while (node.firstChild) span.appendChild(node.firstChild);
+            node.parentNode.replaceChild(span, node);
+          });
+          actions.querySelectorAll('input').forEach(function (node) { node.remove(); });
+          actions.querySelectorAll('button').forEach(function (node) {
+            node.disabled = true;
+            node.removeAttribute('data-reply-trigger');
+            node.removeAttribute('data-delete-trigger');
+            node.removeAttribute('data-delete-confirm');
+            node.tabIndex = -1;
+          });
+          actions.querySelectorAll('details').forEach(function (node) {
+            node.removeAttribute('open');
+            node.querySelectorAll('.msg-react-panel').forEach(function (panel) { panel.remove(); });
+          });
+          actions.querySelectorAll('summary').forEach(function (node) {
+            node.addEventListener('click', function (event) { event.preventDefault(); });
+          });
+          head.appendChild(actions);
+        }
         card.appendChild(head);
         var replyBar = document.querySelector('[data-reply-preview]:not([hidden])');
         if (replyBar) {
@@ -4381,8 +4408,8 @@
           quote.appendChild(qText);
           card.appendChild(quote);
         }
+        meta.appendChild(state);
         card.appendChild(body);
-        card.appendChild(state);
         var loader = thread.querySelector('[data-thread-incoming]');
         if (loader) thread.insertBefore(card, loader);
         else thread.appendChild(card);

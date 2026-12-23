@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.6.3 — 23 December 2026
+
+- **Sending preview reserves the action row.** The preview clones the reply, reaction and delete icons from your last message, disabled and faded with the card. Bubble height no longer grows when the server message lands. Only the message number still appears after.
+
 ## 3.6.2 — 23 December 2026
 
 - **Sending preview time actually renders.** The preview time element had no text and relied on a localize call that never ran for it. It now formats the current time directly, same clock, date and weekday format as landed messages.
