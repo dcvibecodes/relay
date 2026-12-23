@@ -2565,7 +2565,16 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
           <button type="button" class="pill pill-primary" data-unpin-retention-confirm data-busy-label="Unpinning…">Unpin and clear</button>
         </div>
       </div>
-    </div>${newChatGroupModal(groups)}${shortenModal({ csrf, returnTo, globalDays: owner ? owner.message_retention_days || null : null })}<div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>${paneCacheMarkup}<div class="skeleton-templates" hidden aria-hidden="true">${skeletonTemplates}</div>`,
+    </div><div class="modal-backdrop" data-update-modal hidden>
+      <div class="modal-card update-card" role="alertdialog" aria-modal="true" aria-labelledby="update-title" aria-describedby="update-desc">
+        <h2 id="update-title">Relay updated</h2>
+        <p id="update-desc">A new version of Relay is ready. Reload to load the latest features and fixes. If you are typing an unsent message, finish it first — reloading clears it.</p>
+        <div class="modal-actions">
+          <button type="button" class="pill pill-quiet" data-update-later>Later</button>
+          <button type="button" class="pill pill-primary" data-update-reload data-busy-label="Reloading…">Reload now</button>
+        </div>
+      </div>
+    </div>${newChatGroupModal(groups)}${shortenModal({ csrf, returnTo, globalDays: owner ? owner.message_retention_days || null : null })}<div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>${paneCacheMarkup}<button type="button" class="pill pill-primary update-ready-pill" data-update-ready hidden>Update ready — Reload</button><div class="skeleton-templates" hidden aria-hidden="true">${skeletonTemplates}</div>`,
   });
 }
 

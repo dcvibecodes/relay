@@ -36,6 +36,8 @@
   var hiddenAt = 0;
   var lastResumeRefreshAt = 0;
   var pageLoadedAt = Date.now();
+  var loadedAssetVersion = '';
+  var updateState = { version: '', dismissed: false, checking: false, reloading: false, bound: false, timer: null };
   var globalsReady = false;
   var shareSheetOpen = false;
   var shareSheetKeepOpen = false;
@@ -4212,6 +4214,10 @@
   function popToPhoneList(opts) {
     opts = opts || {};
     if (!isPhoneViewport() || document.body.classList.contains('view-list')) return false;
+    if (isUpdatePending()) {
+      window.location.href = '/start';
+      return true;
+    }
     dismissEditableFocus();
     clearNavigationSkeleton();
     cancelChatSyncIndicator();
@@ -5979,6 +5985,7 @@
       'data-invite-modal',
       'data-unpin-retention-modal',
       'data-shorten-modal',
+      'data-update-modal',
     ];
     for (var i = 0; i < modalAttrs.length; i += 1) {
       if (node.hasAttribute(modalAttrs[i])) return modalAttrs[i];
@@ -6016,6 +6023,13 @@
     var oldApp = document.querySelector('.app');
     var newApp = doc.querySelector('.app');
     if (!oldApp || !newApp) {
+      window.location.href = finalUrl.href;
+      return;
+    }
+    var incomingMeta = doc.querySelector('meta[name="relay-asset-version"]');
+    var incomingVersion = decodeAssetVersion(incomingMeta ? incomingMeta.getAttribute('content') : '');
+    if (incomingVersion && loadedAssetVersionValue() && incomingVersion !== loadedAssetVersionValue()) {
+      handleServerVersion(incomingVersion);
       window.location.href = finalUrl.href;
       return;
     }
@@ -6163,6 +6177,10 @@
     opts = opts || {};
     var chatId = cachedChatUrl(url);
     if (!chatId) return false;
+    if (isUpdatePending()) {
+      window.location.href = url.href;
+      return true;
+    }
     clearNavigationSkeleton();
     if (!opts.allowSamePath && location.pathname === url.pathname && location.search === url.search) return false;
     var app = document.querySelector('.app');
@@ -6533,6 +6551,14 @@
       window.location.href = finalUrl.href;
       return;
     }
+    var docVersionMeta = doc.querySelector('meta[name="relay-asset-version"]');
+    var docVersion = decodeAssetVersion(docVersionMeta ? docVersionMeta.getAttribute('content') : '');
+    if (docVersion && loadedAssetVersionValue() && docVersion !== loadedAssetVersionValue()) {
+      handleServerVersion(docVersion);
+      if (finalUrl.href === location.href) window.location.reload();
+      else window.location.href = finalUrl.href;
+      return;
+    }
     rememberPaneFromDoc(doc, finalUrl);
     var fromList = document.body.classList.contains('view-list');
     var toList = doc.body.classList.contains('view-list');
@@ -6780,6 +6806,13 @@
           return;
         }
         if (isComposerForm) clearOptimisticPreview(form, true);
+        window.location.href = finalUrl.href;
+        return;
+      }
+      var ajaxVersionMeta = doc.querySelector('meta[name="relay-asset-version"]');
+      var ajaxVersion = decodeAssetVersion(ajaxVersionMeta ? ajaxVersionMeta.getAttribute('content') : '');
+      if (ajaxVersion && loadedAssetVersionValue() && ajaxVersion !== loadedAssetVersionValue()) {
+        handleServerVersion(ajaxVersion);
         window.location.href = finalUrl.href;
         return;
       }
@@ -7591,6 +7624,7 @@
     var oldApp = document.querySelector('.app');
     if (!oldApp) return false;
     if (seq !== undefined && seq !== requestSeq) return false;
+    if (data && data.version && handleServerVersion(data.version)) return false;
     var newMainHtml = String(data.mainHtml || '').trim();
     if (!newMainHtml) return false;
     var cached = paneCache['chat-' + String(chatId)];
@@ -7676,6 +7710,7 @@
 
   async function runLiveRefresh(force) {
     if (!document.querySelector('.app') || !livePath()) return;
+    if (isUpdatePending()) return;
     if (document.querySelector('[data-optimistic-message]')) {
       liveState.pending = true;
       return;
@@ -7714,6 +7749,7 @@
         var data = await response.json();
         if (seq !== requestSeq || location.pathname !== '/chats/' + chatId) return;
         if (!data || !data.ok) return;
+        if (data.version && handleServerVersion(data.version)) return;
         var oldThreadBeforeLive = document.querySelector('.app > .main .thread');
         var liveWasNearBottom = oldThreadBeforeLive ? threadNearBottom(oldThreadBeforeLive) : true;
         var applied = await applyLiveChatFragments(new URL(location.href), data, chatId, seq);
@@ -7739,6 +7775,8 @@
         });
         if (seq !== requestSeq || location.pathname !== '/start') return;
         if (!sideResponse.ok) return;
+        var sideVersion = sideResponse.headers.get('x-relay-version') || '';
+        if (sideVersion && handleServerVersion(sideVersion)) return;
         var sideHtml = await sideResponse.text();
         if (seq !== requestSeq || location.pathname !== '/start') return;
         await replaceSidebarHtml(sideHtml);
@@ -7768,6 +7806,7 @@
     liveState.sse = source;
     source.addEventListener('open', function () {
       if (liveState.sse !== source) return;
+      checkServerVersion();
       if (liveState.connectedOnce && Date.now() - lastResumeRefreshAt > 300) requestResumeRefresh(60);
       liveState.connectedOnce = true;
     });
@@ -7778,6 +7817,7 @@
       } catch (error) {
         return;
       }
+      if (payload && payload.version && handleServerVersion(payload.version)) return;
       if (!payload || (payload.type !== 'chat' && payload.type !== 'keys')) return;
       if (document.hidden) {
         liveState.pending = true;
@@ -8619,6 +8659,7 @@
     setupRowMenuPosition();
     setupSidebar();
     setupShortcuts();
+    setupUpdatePrompt();
     setupShareSheet();
     setupDrawer();
     setupPhoneSwipe();
@@ -8669,6 +8710,202 @@
     } else {
       window.requestAnimationFrame(reveal);
     }
+  }
+
+  function decodeAssetVersion(raw) {
+    var value = String(raw || '');
+    try {
+      return decodeURIComponent(value);
+    } catch (error) {
+      return value;
+    }
+  }
+
+  function loadedAssetVersionValue() {
+    if (loadedAssetVersion) return loadedAssetVersion;
+    var meta = document.querySelector('meta[name="relay-asset-version"]');
+    loadedAssetVersion = decodeAssetVersion(meta ? meta.getAttribute('content') : '');
+    return loadedAssetVersion;
+  }
+
+  function isUpdatePending() {
+    var loaded = loadedAssetVersionValue();
+    return Boolean(updateState.version && loaded && String(updateState.version) !== String(loaded));
+  }
+
+  function handleServerVersion(version) {
+    if (!version) return false;
+    var loaded = loadedAssetVersionValue();
+    if (loaded && String(version) !== String(loaded)) {
+      showUpdatePrompt(String(version));
+      return true;
+    }
+    return false;
+  }
+
+  function showUpdatePrompt(version) {
+    if (!version) return false;
+    var loaded = loadedAssetVersionValue();
+    if (loaded && String(version) === String(loaded)) return false;
+    if (updateState.version && updateState.version !== String(version)) {
+      updateState.dismissed = false;
+      var existing = document.querySelector('[data-update-modal]');
+      if (existing) existing.hidden = true;
+    }
+    updateState.version = String(version);
+    if (updateState.reloading) return true;
+    var modal = document.querySelector('[data-update-modal]');
+    var ready = document.querySelector('[data-update-ready]');
+    if (updateState.dismissed) {
+      if (ready) ready.hidden = false;
+      return true;
+    }
+    if (modal && modal.hidden) {
+      modal.hidden = false;
+      document.body.classList.add('modal-open');
+      if (ready) ready.hidden = true;
+      var reloadBtn = modal.querySelector('[data-update-reload]');
+      if (reloadBtn && !typingInField(document.activeElement)) {
+        try {
+          reloadBtn.focus({ preventScroll: true });
+        } catch (error) {
+          reloadBtn.focus();
+        }
+      }
+    }
+    if (!modal && ready) ready.hidden = false;
+    return true;
+  }
+
+  function dismissUpdatePrompt() {
+    var modal = document.querySelector('[data-update-modal]');
+    if (!modal || modal.hidden) return false;
+    updateState.dismissed = true;
+    modal.hidden = true;
+    var otherOpen = Array.prototype.slice.call(document.querySelectorAll('.modal-backdrop')).some(function (node) {
+      return node !== modal && !node.hidden && node.getClientRects().length > 0;
+    });
+    if (!otherOpen) document.body.classList.remove('modal-open');
+    var ready = document.querySelector('[data-update-ready]');
+    if (ready) ready.hidden = false;
+    return true;
+  }
+
+  function hardReloadApp() {
+    if (updateState.reloading) return;
+    updateState.reloading = true;
+    var version = updateState.version;
+    var modal = document.querySelector('[data-update-modal]');
+    var reloadBtn = modal ? modal.querySelector('[data-update-reload]') : null;
+    if (reloadBtn) {
+      reloadBtn.disabled = true;
+      markButtonBusy(reloadBtn);
+    }
+    var ready = document.querySelector('[data-update-ready]');
+    if (ready) ready.disabled = true;
+    var reloaded = false;
+    var reload = function () {
+      if (reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    };
+    var wait = version ? 650 : 0;
+    var prep;
+    if (version && 'serviceWorker' in navigator) {
+      prep = navigator.serviceWorker
+        .register('/sw.js?v=' + encodeURIComponent(version), { scope: '/' })
+        .then(function (reg) {
+          if (reg && reg.waiting && reg.waiting.postMessage) {
+            try {
+              reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            } catch (error) {
+              /* ignore */
+            }
+          }
+          return new Promise(function (resolve) {
+            var settled = false;
+            var finish = function () {
+              if (settled) return;
+              settled = true;
+              resolve();
+            };
+            navigator.serviceWorker.addEventListener('controllerchange', function onControl() {
+              navigator.serviceWorker.removeEventListener('controllerchange', onControl);
+              finish();
+            });
+            window.setTimeout(finish, wait);
+          });
+        })
+        .catch(function () {
+          return new Promise(function (resolve) {
+            window.setTimeout(resolve, Math.min(wait, 250));
+          });
+        });
+    } else {
+      prep = new Promise(function (resolve) {
+        window.setTimeout(resolve, wait);
+      });
+    }
+    prep.then(reload, reload);
+    window.setTimeout(reload, wait + 400);
+  }
+
+  function checkServerVersion() {
+    if (updateState.checking || updateState.reloading) return;
+    if (!loadedAssetVersionValue()) return;
+    updateState.checking = true;
+    fetch('/api/version', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+      .then(function (response) {
+        return response.ok ? response.json() : null;
+      })
+      .then(function (data) {
+        if (data && data.version) handleServerVersion(data.version);
+      })
+      .catch(function () {
+        /* offline or server briefly unavailable */
+      })
+      .finally(function () {
+        updateState.checking = false;
+      });
+  }
+
+  function setupUpdatePrompt() {
+    if (updateState.bound) return;
+    updateState.bound = true;
+    document.addEventListener('click', function (event) {
+      if (!event.target || !event.target.closest) return;
+      if (event.target.closest('[data-update-later]')) {
+        event.preventDefault();
+        dismissUpdatePrompt();
+        return;
+      }
+      if (event.target.closest('[data-update-reload]') || event.target.closest('[data-update-ready]')) {
+        event.preventDefault();
+        hardReloadApp();
+      }
+    });
+    document.addEventListener(
+      'keydown',
+      function (event) {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        var modal = document.querySelector('[data-update-modal]');
+        if (modal && !modal.hidden) {
+          event.preventDefault();
+          dismissUpdatePrompt();
+        }
+      },
+      true,
+    );
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) checkServerVersion();
+    });
+    window.addEventListener('focus', checkServerVersion);
+    window.addEventListener('pageshow', checkServerVersion);
+    window.addEventListener('online', checkServerVersion);
+    updateState.timer = window.setInterval(function () {
+      if (!document.hidden && document.querySelector('.app') && !updateState.reloading) checkServerVersion();
+    }, 60000);
+    checkServerVersion();
   }
 
   function registerRelayServiceWorker() {

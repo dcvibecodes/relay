@@ -10923,3 +10923,62 @@ test('optimistic preview, unread highlight state, and multipart field handling a
   assert.match(js, /if \(options\.opening\)[\s\S]*?if \(options\.wasNearBottom\) return;/);
   assert.match(css, /\.msg\.is-unread-highlight::before/);
 });
+
+test('version endpoint, live response version, and async app-update prompt are wired', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const pkg = require('./package.json');
+  const version = await browser.request('/api/version');
+  assert.equal(version.status, 200);
+  assert.match(version.headers.get('cache-control') || '', /no-store/);
+  assert.equal(version.headers.get('x-relay-version'), pkg.version);
+  assert.deepEqual(JSON.parse(version.text), { version: pkg.version });
+
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Update prompt room', mode: 'free', participants_submitted: '1', participants: [String(muse.id)], who_starts: String(muse.id) },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const live = await browser.request(`/chats/${chatId}/live`, { headers: { Accept: 'application/json' } });
+  assert.equal(JSON.parse(live.text).version, pkg.version);
+  const sidebar = await browser.request(`/api/owner/sidebar?return_to=%2Fstart`);
+  assert.equal(sidebar.headers.get('x-relay-version'), pkg.version);
+
+  const page = await browser.request('/start');
+  assert.match(page.text, /data-update-modal hidden/);
+  assert.match(page.text, /<h2 id="update-title">Relay updated<\/h2>/);
+  assert.match(page.text, /A new version of Relay is ready\. Reload to load the latest features and fixes\./);
+  assert.match(page.text, /data-update-later>Later<\/button>/);
+  assert.match(page.text, /data-update-reload data-busy-label="Reloading…">Reload now<\/button>/);
+  assert.match(page.text, /class="pill pill-primary update-ready-pill" data-update-ready hidden>Update ready — Reload<\/button>/);
+  const layoutMeta = /<meta name="relay-asset-version" content="([^"]+)">/.exec(page.text);
+  assert.ok(layoutMeta && decodeURIComponent(layoutMeta[1]) === pkg.version);
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function checkServerVersion\(\)/);
+  assert.match(js, /fetch\('\/api\/version', \{ credentials: 'same-origin', cache: 'no-store'/);
+  assert.match(js, /function handleServerVersion\(version\)/);
+  assert.match(js, /function showUpdatePrompt\(version\)/);
+  assert.match(js, /function dismissUpdatePrompt\(\)/);
+  assert.match(js, /function hardReloadApp\(\)/);
+  assert.match(js, /navigator\.serviceWorker\s*\.register\('\/sw\.js\?v=' \+ encodeURIComponent\(version\), \{ scope: '\/' \}\)/);
+  assert.match(js, /window\.location\.reload\(\);/);
+  assert.match(js, /function setupUpdatePrompt\(\)/);
+  assert.match(js, /setupShortcuts\(\);\s*setupUpdatePrompt\(\);/);
+  assert.match(js, /window\.addEventListener\('focus', checkServerVersion\);/);
+  assert.match(js, /window\.addEventListener\('pageshow', checkServerVersion\);/);
+  assert.match(js, /document\.addEventListener\('visibilitychange', function \(\) \{\s*if \(!document\.hidden\) checkServerVersion\(\);\s*\}\);/s);
+  assert.match(js, /if \(payload && payload\.version && handleServerVersion\(payload\.version\)\) return;/);
+  assert.match(js, /source\.addEventListener\('open', function \(\) \{[\s\S]*?checkServerVersion\(\);/);
+  assert.match(js, /if \(data\.version && handleServerVersion\(data\.version\)\) return;/);
+  assert.match(js, /var sideVersion = sideResponse\.headers\.get\('x-relay-version'\) \|\| '';\s*if \(sideVersion && handleServerVersion\(sideVersion\)\) return;/);
+  assert.match(js, /if \(isUpdatePending\(\)\) return;/);
+  assert.match(js, /if \(incomingVersion && loadedAssetVersionValue\(\) && incomingVersion !== loadedAssetVersionValue\(\)\) \{\s*handleServerVersion\(incomingVersion\);\s*window\.location\.href = finalUrl\.href;\s*return;/s);
+  assert.match(js, /var docVersion = decodeAssetVersion\(docVersionMeta \? docVersionMeta\.getAttribute\('content'\) : ''\);\s*if \(docVersion && loadedAssetVersionValue\(\) && docVersion !== loadedAssetVersionValue\(\)\)/s);
+  assert.match(js, /var ajaxVersion = decodeAssetVersion\(ajaxVersionMeta \? ajaxVersionMeta\.getAttribute\('content'\) : ''\);\s*if \(ajaxVersion && loadedAssetVersionValue\(\) && ajaxVersion !== loadedAssetVersionValue\(\)\)/s);
+  assert.match(js, /if \(isUpdatePending\(\)\) \{\s*window\.location\.href = url\.href;\s*return true;\s*\}/s);
+  assert.match(js, /if \(isUpdatePending\(\)\) \{\s*window\.location\.href = '\/start';\s*return true;\s*\}/s);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.update-ready-pill\s*\{[^}]*position:\s*fixed;[^}]*top:\s*calc\(8px \+ env\(safe-area-inset-top\)\);[^}]*z-index:\s*95;/s);
+});

@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.8.0** — Apps now show an in-app **Relay updated** prompt with **Reload now** and **Later** (plus a persistent **Update ready — Reload** pill) when the server version changes. Reloading registers the new service worker and performs a true full reload; push subscriptions stay intact. Detection works while open and on focus/visibility/online/SSE reconnect, and live patching pauses while an update is pending.
 - **3.7.0** — Unread highlights now work when opening a badged chat (including the cached-then-loading path), when a message arrives while you are scrolled up (it highlights once it scrolls into view), and when you return to a backgrounded chat; messages you watch land at the bottom stay unhighlighted, and each message is shown once. The sending preview now renders markdown and attachments, has sanitized non-interactive actions, cleans up reliably on errors, and matches the landed bubble height; turn-based chats with two of several agents selected now create correctly (multipart repeated participants fixed).
 - **3.6.3** — Sending preview shows the reply, reaction and delete icons disabled, so the bubble does not grow on landing.
 - **3.6.2** — Fixed the sending preview time not rendering.

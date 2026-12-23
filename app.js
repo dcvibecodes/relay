@@ -812,7 +812,7 @@ function createApp(options = {}) {
     if (client.timer) clearInterval(client.timer);
   }
   function publish(type, chatId = null, origin = '', ownerId = null) {
-    const frame = `event: update\ndata: ${JSON.stringify({ type, chat_id: chatId ?? null, at: Date.now() })}\n\n`;
+    const frame = `event: update\ndata: ${JSON.stringify({ type, chat_id: chatId ?? null, at: Date.now(), version: pkg.version })}\n\n`;
     for (const client of sseClients) {
       if (ownerId !== null && client.ownerId !== ownerId) continue;
       if (origin && client.id && client.id === origin) continue;
@@ -925,7 +925,13 @@ function createApp(options = {}) {
     if (req.method === 'GET' && !req.path.startsWith('/api/') && !/\.[a-z0-9]+$/i.test(req.path)) {
       res.setHeader('Cache-Control', 'no-cache');
     }
+    res.setHeader('X-Relay-Version', pkg.version);
     next();
+  });
+
+  app.get('/api/version', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ version: pkg.version });
   });
 
   function isMarketingHost(req) {
@@ -1627,6 +1633,7 @@ function createApp(options = {}) {
     res.set('Cache-Control', 'no-store');
     res.json({
       ok: true,
+      version: pkg.version,
       unreadAfterId,
       mainHtml: threadPaneFor(req, freshChat, { notice: pageNotice(req.query) }),
       sidebarHtml: sidebarHtmlFor(req, {
