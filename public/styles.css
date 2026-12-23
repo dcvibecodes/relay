@@ -775,24 +775,6 @@ svg {
   outline: none;
 }
 
-.composer-hint {
-  margin: 6px 2px 0;
-  color: var(--text-3);
-  font-size: 11px;
-  line-height: 1.35;
-  text-align: right;
-}
-
-.composer-row[hidden] ~ .composer-hint {
-  display: none;
-}
-
-@media (max-width: 720px), (hover: none) and (pointer: coarse) {
-  .composer-hint {
-    display: none;
-  }
-}
-
 /* One height for the whole row: input, the quiet paste control, Send. */
 .composer-row .pill {
   height: 36px;

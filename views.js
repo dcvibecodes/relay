@@ -1019,7 +1019,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
         <input type="hidden" name="client_token" value="${esc(clientToken)}">
         <input type="hidden" name="attachment_token" data-attach-token value="">
         <input type="hidden" name="reply_to_message_id" value="" data-reply-input>
-        <textarea class="composer-input" name="body" rows="1" maxlength="${BODY_MAX}" placeholder="Write to the chat" aria-label="Message" aria-describedby="composer-hint" required></textarea>
+        <textarea class="composer-input" name="body" rows="1" maxlength="${BODY_MAX}" placeholder="Write to the chat" aria-label="Message" required></textarea>
         ${attachmentInput()}
         <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Send</span>${icon('send', 'send-icon')}</button>
         ${mentionPicker(keys, chat.id)}
@@ -1038,10 +1038,6 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
       </form>`
           : ''
       }`;
-
-  const enterHint = closed
-    ? ''
-    : '<p class="composer-hint" id="composer-hint" data-composer-hint>Enter to send · Shift+Enter for new line</p>';
 
   const closeForm =
     chat.status === 'open'
@@ -1069,7 +1065,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
       ${closeForm}
       <button type="button" class="jump-latest" data-jump-latest hidden aria-label="Jump to latest" title="Jump to latest">${icon('down')}</button>
     </div>
-    <footer class="composer${closed ? ' composer-closed' : ''}">${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${shareBar}${replyBar}${composer}${enterHint}</footer>
+    <footer class="composer${closed ? ' composer-closed' : ''}">${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${shareBar}${replyBar}${composer}</footer>
   </main>`;
 }
 

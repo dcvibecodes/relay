@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.8.2 — 23 December 2026
+
+- **Removed the composer hint line.** Removed the desktop-only `Enter to send · Shift+Enter for new line` paragraph (`[data-composer-hint]`) and its `aria-describedby` reference from the chat composer footer, along with the `.composer-hint` CSS. The composer keeps its compact height; desktop Enter sends and Shift+Enter adds a new line exactly as before (mobile/touch Enter still adds a newline).
+
 ## 3.8.1 — 23 December 2026
 
 - **Live agent presence stays in sync on every app screen (sidebar and chat footer).** Root cause: `canonicalSidebarHtml()` and `canonicalFooterHtml()` deliberately strip `data-last-seen`, status text, dots and presence dots before diffing so presence-only changes looked like no-ops. A message change could swap the sidebar with fresh presence while the chat footer kept its old `data-last-seen` values, which `syncPresence()` then decayed to stale `Nm` values (sidebar said "now", chat said "4m/6m"). Presence-bearing markup now carries `data-agent-key-id` (sidebar strip chips/sheet rows, turn/free status chips, handover presence dots) and a new owner-only `GET /api/presence` (`Cache-Control: no-store`) returns active keys `{id,name,last_seen_at}`. `public/relay.js` adds `presenceKeyOf()`, `updatePresenceTimes()`, `applyPresenceFromDom()` and `refreshPresence()`: incoming live HTML now reconciles `data-last-seen` in place before canonical no-op checks, and `refreshPresence()` updates statuses from `/api/presence` on SSE `open`/`update`, push messages, visibility/focus/pageshow/online and a 30s visible-only interval. Settings, Keys and New chat sidebars now update live too, and presence updates no longer replace `.sidebar`, `.thread`, `.composer` or `.move-status-row` nodes. Structural sidebar/footer swaps still use the existing canonical diffing.
