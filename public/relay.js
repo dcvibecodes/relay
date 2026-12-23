@@ -31,6 +31,8 @@
   };
   var LIVE_RETRY_MS = 2000;
   var LIVE_POLL_MS = 30000;
+  var PRESENCE_POLL_MS = 30000;
+  var presenceRefreshInFlight = false;
   var livePushBound = false;
   var resumeRefreshTimer = null;
   var hiddenAt = 0;
@@ -4499,6 +4501,70 @@
     });
   }
 
+  function presenceKeyOf(node) {
+    if (!node || !node.getAttribute) return '';
+    var id = node.getAttribute('data-agent-key-id');
+    if (id) return 'id:' + id;
+    var name = node.getAttribute('data-name') || '';
+    var kind = node.getAttribute('data-status-kind') || '';
+    return name ? 'name:' + kind + ':' + name : '';
+  }
+
+  function updatePresenceTimes(times) {
+    if (!times || !times.size) return false;
+    var changed = false;
+    document.querySelectorAll('[data-last-seen]').forEach(function (node) {
+      var key = presenceKeyOf(node);
+      if (!key || !times.has(key)) return;
+      var next = String(times.get(key) || '');
+      if ((node.getAttribute('data-last-seen') || '') !== next) {
+        node.setAttribute('data-last-seen', next);
+        changed = true;
+      }
+    });
+    if (changed) syncPresence();
+    return changed;
+  }
+
+  function applyPresenceFromDom(source) {
+    if (!source || !source.querySelectorAll) return false;
+    var times = new Map();
+    source.querySelectorAll('[data-last-seen]').forEach(function (node) {
+      var key = presenceKeyOf(node);
+      if (!key) return;
+      times.set(key, node.getAttribute('data-last-seen') || '');
+    });
+    return updatePresenceTimes(times);
+  }
+
+  function refreshPresence() {
+    if (!document.querySelector('.app') || document.hidden || presenceRefreshInFlight) return Promise.resolve(false);
+    presenceRefreshInFlight = true;
+    return fetch('/api/presence', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    })
+      .then(function (response) {
+        return response.ok ? response.json() : null;
+      })
+      .then(function (data) {
+        if (!data || !Array.isArray(data.keys)) return false;
+        var times = new Map();
+        data.keys.forEach(function (key) {
+          if (!key || key.id === null || key.id === undefined) return;
+          times.set('id:' + key.id, key.last_seen_at || '');
+        });
+        return updatePresenceTimes(times);
+      })
+      .catch(function () {
+        return false;
+      })
+      .finally(function () {
+        presenceRefreshInFlight = false;
+      });
+  }
+
   function optimisticEsc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
       if (ch === '&') return '&amp;';
@@ -7251,6 +7317,7 @@
     var newSidebar = parseElementFromHtml(html);
     var oldSidebar = oldApp.querySelector(':scope > .sidebar');
     if (!oldSidebar || !newSidebar || !newSidebar.classList || !newSidebar.classList.contains('sidebar')) return false;
+    applyPresenceFromDom(newSidebar);
     if (canonicalSidebarHtml(oldSidebar) === canonicalSidebarHtml(newSidebar)) {
       lastSidebarRawHtml = raw;
       return false;
@@ -7636,6 +7703,7 @@
     if (sideRaw && lastSidebarRawHtml !== sideRaw) {
       newSidebar = parseElementFromHtml(data.sidebarHtml);
       if (oldSidebar && newSidebar && newSidebar.classList && newSidebar.classList.contains('sidebar')) {
+        applyPresenceFromDom(newSidebar);
         sidebarNeeds = canonicalSidebarHtml(oldSidebar) !== canonicalSidebarHtml(newSidebar);
       }
     }
@@ -7657,12 +7725,17 @@
       if (!mainUnchanged) {
         newMain = parseElementFromHtml(data.mainHtml);
         if (!newMain || !newMain.classList || !newMain.classList.contains('main')) return false;
+        applyPresenceFromDom(newMain);
         plan = planThreadPatch(oldMain, newMain);
         threadNeeds = plan.changed;
+      } else {
+        var presenceMain = parseElementFromHtml(data.mainHtml);
+        if (presenceMain && presenceMain.classList && presenceMain.classList.contains('main')) applyPresenceFromDom(presenceMain);
       }
     } else {
       newMain = parseElementFromHtml(data.mainHtml);
       if (!newMain || !newMain.classList || !newMain.classList.contains('main')) return false;
+      applyPresenceFromDom(newMain);
       threadNeeds = true;
     }
     if (!sidebarNeeds && !threadNeeds) {
@@ -7807,6 +7880,7 @@
     source.addEventListener('open', function () {
       if (liveState.sse !== source) return;
       checkServerVersion();
+      refreshPresence();
       if (liveState.connectedOnce && Date.now() - lastResumeRefreshAt > 300) requestResumeRefresh(60);
       liveState.connectedOnce = true;
     });
@@ -7823,6 +7897,7 @@
         liveState.pending = true;
         return;
       }
+      refreshPresence();
       scheduleLiveRefresh(60);
     });
     source.addEventListener('error', function () {
@@ -7875,6 +7950,7 @@
       liveState.pending = true;
       return;
     }
+    refreshPresence();
     requestResumeRefresh(0);
   }
 
@@ -7896,6 +7972,11 @@
       if (!document.querySelector('.app') || !livePath()) return;
       scheduleLiveRefresh(0);
     }, LIVE_POLL_MS);
+    // Presence is tiny and independent of the current screen, so keep it fresh
+    // on every app page (including Settings/Keys/New chat) while visible.
+    window.setInterval(function () {
+      if (!document.hidden) refreshPresence();
+    }, PRESENCE_POLL_MS);
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) {
         hiddenAt = Date.now();
@@ -7904,21 +7985,25 @@
       var wasHidden = hiddenAt;
       hiddenAt = 0;
       if (wasHidden || !liveState.sse || liveState.sse.readyState === 2) openLiveSource(true);
+      refreshPresence();
       requestResumeRefresh(0);
     });
     window.addEventListener('focus', function () {
       if (document.hidden) return;
       if (!liveState.sse || liveState.sse.readyState === 2) openLiveSource(false);
+      refreshPresence();
       requestResumeRefresh(0);
     });
     window.addEventListener('pageshow', function (event) {
       if (!event.persisted && Date.now() - pageLoadedAt < 1500) return;
       if (event.persisted || !liveState.sse || liveState.sse.readyState === 2) openLiveSource(true);
+      refreshPresence();
       requestResumeRefresh(0);
     });
     window.addEventListener('online', function () {
       if (document.hidden) return;
       openLiveSource(true);
+      refreshPresence();
       requestResumeRefresh(0);
     });
     if (!livePushBound && navigator.serviceWorker && typeof navigator.serviceWorker.addEventListener === 'function') {

@@ -225,11 +225,11 @@ function agentStatusStrip(keys = [], now = Date.now()) {
   const grey = entries.filter((entry) => entry.info.state === 'never');
   const named = seen.slice(0, 6);
   const rest = seen.length - named.length;
-  const chip = ({ key, info }) => `<span class="agent-strip-chip" data-strip-agent data-name="${esc(statusName(key.name))}" data-last-seen="${esc(key.last_seen_at || '')}">${statusDot(info.state)}<span data-strip-text>${esc(statusName(key.name))} ${esc(shortAgo(Math.max(0, now - Date.parse(key.last_seen_at))))}</span></span>`;
+  const chip = ({ key, info }) => `<span class="agent-strip-chip" data-strip-agent data-name="${esc(statusName(key.name))}" data-last-seen="${esc(key.last_seen_at || '')}" data-agent-key-id="${esc(key.id)}">${statusDot(info.state)}<span data-strip-text>${esc(statusName(key.name))} ${esc(shortAgo(Math.max(0, now - Date.parse(key.last_seen_at))))}</span></span>`;
   const line = seen.length
     ? named.map(chip).join('') + (rest > 0 ? `<span class="agent-strip-more">+${rest} more</span>` : '')
     : `<span class="agent-strip-empty">${keys.length ? 'No agents have checked in in the last 24 hours.' : 'No agents yet.'}</span>`;
-  const sheetRow = ({ key, info }) => `<div class="agent-sheet-row" data-sheet-agent data-name="${esc(statusName(key.name))}" data-last-seen="${esc(key.last_seen_at || '')}">${statusDot(info.state)}<span class="agent-sheet-name">${esc(statusName(key.name))}</span><span class="agent-sheet-time" data-sheet-time>${esc(info.state === 'connected' ? 'connected' : info.state === 'quiet' ? `last checked ${formatAgo(Math.max(0, now - Date.parse(key.last_seen_at)))}` : 'not checked in in the last 24 hours')}</span></div>`;
+  const sheetRow = ({ key, info }) => `<div class="agent-sheet-row" data-sheet-agent data-name="${esc(statusName(key.name))}" data-last-seen="${esc(key.last_seen_at || '')}" data-agent-key-id="${esc(key.id)}">${statusDot(info.state)}<span class="agent-sheet-name">${esc(statusName(key.name))}</span><span class="agent-sheet-time" data-sheet-time>${esc(info.state === 'connected' ? 'connected' : info.state === 'quiet' ? `last checked ${formatAgo(Math.max(0, now - Date.parse(key.last_seen_at)))}` : 'not checked in in the last 24 hours')}</span></div>`;
   return `<div class="agent-strip-wrap">
       <button type="button" class="agent-strip" data-agent-strip aria-haspopup="true" aria-expanded="false" aria-label="Agent status">${line}</button>
       <div class="agent-sheet" data-agent-sheet hidden role="dialog" aria-label="Agent status">
@@ -1967,7 +1967,7 @@ function presenceInfo(key, now = Date.now()) {
 
 function presenceDot(key, now = Date.now()) {
   const info = presenceInfo(key, now);
-  return `<span class="presence-dot is-${info.state}" data-presence-dot data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" role="img" aria-label="${esc(info.label)}" title="${esc(info.label)}"></span>`;
+  return `<span class="presence-dot is-${info.state}" data-presence-dot data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" role="img" aria-label="${esc(info.label)}" title="${esc(info.label)}" data-agent-key-id="${esc(key && key.id != null ? key.id : '')}"></span>`;
 }
 
 function statusName(name) {
@@ -1989,7 +1989,7 @@ function turnStatusLine({ turn, key, now = Date.now() }) {
   const name = statusName(turn.name);
   const short = shortPresenceTime(info);
   const full = statusFullText({ name, kind: 'turn', info });
-  return `<span class="move-status-chip" data-status-agent data-status-kind="turn" data-name="${esc(name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" title="${esc(full)}" aria-label="${esc(full)}">${statusDot(info.state)}<span data-status-text>${esc(name)}'s turn · ${esc(short)}</span></span>`;
+  return `<span class="move-status-chip" data-status-agent data-status-kind="turn" data-name="${esc(name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" data-agent-key-id="${esc(key && key.id != null ? key.id : '')}" title="${esc(full)}" aria-label="${esc(full)}">${statusDot(info.state)}<span data-status-text>${esc(name)}'s turn · ${esc(short)}</span></span>`;
 }
 function freeStatusLine({ keys, now = Date.now() }) {
   const infos = keys.map((key) => ({ key, info: agentStatusState(key, now) }));
@@ -2000,14 +2000,14 @@ function freeStatusLine({ keys, now = Date.now() }) {
     const name = statusName(key.name);
     const short = shortPresenceTime(info);
     const full = statusFullText({ name, kind: 'free', info });
-    return `<span class="move-status-chip" data-status-agent data-status-kind="free" data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}" title="${esc(full)}" aria-label="${esc(full)}">${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(short)}</span></span>`;
+    return `<span class="move-status-chip" data-status-agent data-status-kind="free" data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}" data-agent-key-id="${esc(key.id)}" title="${esc(full)}" aria-label="${esc(full)}">${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(short)}</span></span>`;
   });
   if (rest > 0) {
     const hidden = infos.slice(6).map(({ key, info }) => {
       const name = statusName(key.name);
       const short = shortPresenceTime(info);
       const full = statusFullText({ name, kind: 'free', info });
-      return `<span class="move-status-chip" data-status-agent data-status-kind="free" data-status-overflow data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}" title="${esc(full)}" aria-label="${esc(full)}" hidden>${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(short)}</span></span>`;
+      return `<span class="move-status-chip" data-status-agent data-status-kind="free" data-status-overflow data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}" data-agent-key-id="${esc(key.id)}" title="${esc(full)}" aria-label="${esc(full)}" hidden>${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(short)}</span></span>`;
     }).join('');
     parts.push(`${hidden}<button type="button" class="move-status-rest" data-status-more aria-expanded="false">+${rest} more</button>`);
   }

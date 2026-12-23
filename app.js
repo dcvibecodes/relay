@@ -1673,6 +1673,18 @@ function createApp(options = {}) {
     res.type('html').send(sidebarHtmlFor(req, { activeId, returnTo }));
   });
 
+  app.get('/api/presence', requireOwner, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      keys: store.listActiveKeys(req.owner.id).map((key) => ({
+        id: key.id,
+        name: key.name,
+        last_seen_at: key.last_seen_at || null,
+      })),
+    });
+  });
+
   app.get('/chats/:id', requireOwner, (req, res) => {
     const chat = store.getChat(req.owner.id, Number(req.params.id));
     if (!chat) {

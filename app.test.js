@@ -5628,6 +5628,68 @@ test('chat status chips cover every presence state and threshold in turn and fre
   assert.match(css, /\.move-status-rest \{[^}]*color: var\(--text-3\);[^}]*white-space: nowrap;/s);
 });
 
+test('presence endpoint and live presence reconciliation keep sidebar and chat status in sync', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+
+  const anon = await client(base).request('/api/presence');
+  assert.equal(anon.status, 302);
+  assert.equal(anon.location, '/login');
+
+  const oldSeen = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+  db.prepare('UPDATE api_keys SET last_seen_at = ? WHERE id = ?').run(oldSeen, muse.id);
+  const presence = await browser.request('/api/presence');
+  assert.equal(presence.status, 200);
+  assert.match(presence.headers.get('cache-control') || '', /no-store/);
+  const data = JSON.parse(presence.text);
+  assert.equal(data.ok, true);
+  const museEntry = data.keys.find((key) => key.id === muse.id);
+  assert.ok(museEntry, 'active key is returned');
+  assert.equal(museEntry.name, 'Muse');
+  assert.equal(museEntry.last_seen_at, oldSeen);
+  const instinctEntry = data.keys.find((key) => key.id === instinct.id);
+  assert.equal(instinctEntry.last_seen_at, null);
+
+  const settings = await browser.request('/settings');
+  assert.match(settings.text, new RegExp(`data-agent-key-id="${muse.id}"`));
+  assert.match(settings.text, /data-strip-agent[^>]*data-agent-key-id=/);
+  assert.match(settings.text, /data-sheet-agent[^>]*data-agent-key-id=/);
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Presence key ids',
+      who_starts: String(muse.id),
+    },
+  });
+  const chatId = created.location.split('/').pop();
+  const page = await browser.request(`/chats/${chatId}`);
+  assert.match(page.text, new RegExp(`data-status-agent[^>]*data-agent-key-id="${muse.id}"`));
+  assert.match(page.text, new RegExp(`data-presence-dot[^>]*data-agent-key-id="${muse.id}"`));
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /var PRESENCE_POLL_MS = 30000;/);
+  assert.match(js, /function presenceKeyOf\(node\)/);
+  assert.match(js, /function updatePresenceTimes\(times\)/);
+  assert.match(js, /function applyPresenceFromDom\(source\)/);
+  assert.match(js, /function refreshPresence\(\)/);
+  assert.match(js, /fetch\('\/api\/presence', \{/);
+  assert.match(js, /if \(changed\) syncPresence\(\);/);
+  const replaceSidebar = /async function replaceSidebarHtml\(html\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(replaceSidebar, /applyPresenceFromDom\(newSidebar\);/);
+  const applyLive = /async function applyLiveChatFragments\(finalUrl, data, chatId, seq\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(applyLive, /applyPresenceFromDom\(newSidebar\);/);
+  assert.match(applyLive, /applyPresenceFromDom\(newMain\);/);
+  assert.match(applyLive, /applyPresenceFromDom\(presenceMain\);/);
+  assert.match(js, /window\.setInterval\(function \(\) \{\s*if \(!document\.hidden\) refreshPresence\(\);\s*\}, PRESENCE_POLL_MS\);/);
+  assert.match(js, /refreshPresence\(\);\s*scheduleLiveRefresh\(60\);/);
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(views, /data-strip-agent[^`]*data-agent-key-id="\$\{esc\(key\.id\)\}"/);
+});
+
 test('long public pages get scroll-to-top, landing footer has Back to top, and chats get jump-to-latest', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
