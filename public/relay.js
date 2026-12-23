@@ -1362,9 +1362,12 @@
     });
     document.addEventListener('keydown', function (event) {
       if (event.key !== 'Escape') return;
-      document.querySelectorAll('details.menu[open], details.chat-row-menu[open]').forEach(function (menu) {
+      var openMenus = document.querySelectorAll('details.menu[open], details.chat-row-menu[open]');
+      if (!openMenus.length) return;
+      openMenus.forEach(function (menu) {
         menu.removeAttribute('open');
       });
+      event._relayMenuClosed = true;
     });
     document.addEventListener(
       'toggle',
@@ -7546,6 +7549,16 @@
           }
           if (drawerOpen()) {
             closeDrawer();
+            return;
+          }
+          if (event._relayMenuClosed) {
+            event.preventDefault();
+            return;
+          }
+          if (chatSelection.active) {
+            event.preventDefault();
+            exitChatSelection();
+            resumePendingLiveRefresh();
             return;
           }
           if (closeOpenPanel()) return;

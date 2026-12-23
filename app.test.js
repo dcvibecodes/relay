@@ -10614,6 +10614,8 @@ test('bulk selection can move chats to a group and the new group popover stays i
   assert.match(js, /event\.target\.closest\('\[data-chat-select-group-id\]'\)/);
   assert.match(js, /var canGroup = chatSelection\.type === 'chats';\s*groupMenu\.hidden = !canGroup;/s);
   assert.match(js, /option\.disabled = count === 0;/);
+  assert.match(js, /var openMenus = document\.querySelectorAll\('details\.menu\[open\], details\.chat-row-menu\[open\]'\);\s*if \(!openMenus\.length\) return;\s*openMenus\.forEach\(function \(menu\) \{\s*menu\.removeAttribute\('open'\);\s*\}\);\s*event\._relayMenuClosed = true;/s, 'Escape closes open menus first and marks the event so selection stays');
+  assert.match(js, /if \(event\._relayMenuClosed\) \{\s*event\.preventDefault\(\);\s*return;\s*\}\s*if \(chatSelection\.active\) \{\s*event\.preventDefault\(\);\s*exitChatSelection\(\);\s*resumePendingLiveRefresh\(\);\s*return;\s*\}/s, 'Escape cancels bulk selection after the popover is closed');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.new-group-menu\s*\{\s*position:\s*static;\s*flex:\s*none;\s*\}/s, 'new group panel anchors to the sidebar header, not the narrow icon');
   assert.match(css, /\.new-group-panel\s*\{\s*right:\s*8px;\s*left:\s*auto;\s*width:\s*272px;/s, 'new group panel stays 8px from the sidebar right edge');

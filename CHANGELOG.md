@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.4.1 — 23 December 2026
+
+- **Escape now cancels bulk selection, one layer at a time.** `setupMenus()` marks `event._relayMenuClosed = true` when its Escape handler closes an open menu, and the Escape shortcut in `setupShortcuts()` now stops there so the same keypress does not cancel selection. When no menu is open, Escape checks `chatSelection.active` before the paste/settings fallbacks and runs `exitChatSelection()` + `resumePendingLiveRefresh()`, matching the bulk bar's Cancel button. So with the Add to group popup open, the first Escape closes the popup (selection stays), and the second Escape cancels the bulk selection and hides the bar; with no popup open, one Escape cancels selection. Docs selections and Delete-confirm state cancel the same way. No server or API changes.
+
 ## 3.4.0 — 23 December 2026
 
 - **New group popover fits inside the sidebar.** `.new-group-menu` is now `position: static` so `.new-group-panel` anchors to the `.sidebar-head` instead of the 41px folder icon, with `right: 8px; left: auto` (still 272px wide, phone `min(272px, calc(100vw - 20px))`). On the default 352px desktop sidebar the panel now spans x 71–343 instead of starting at x −20 and being clipped by the window edge.
