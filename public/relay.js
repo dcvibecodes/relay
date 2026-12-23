@@ -7385,7 +7385,9 @@
       return;
     }
     var vw = window.innerWidth;
-    var vh = window.innerHeight;
+    var vv = window.visualViewport;
+    var vh = vv ? vv.height : window.innerHeight;
+    var vTop = vv ? vv.offsetTop : 0;
     var margin = 10;
     var pillRect = pill.getBoundingClientRect();
     var panelWidth = Math.min(272, vw - margin * 2);
@@ -7396,9 +7398,9 @@
     var aboveTop = pillRect.top - 10 - panelHeight;
     var belowTop = pillRect.bottom + 10;
     var top;
-    if (aboveTop >= margin) top = aboveTop;
-    else if (belowTop + panelHeight <= vh - margin) top = belowTop;
-    else top = Math.max(margin, Math.min(vh - panelHeight - margin, aboveTop));
+    if (aboveTop >= vTop + margin && aboveTop + panelHeight <= vTop + vh - margin) top = aboveTop;
+    else if (belowTop + panelHeight <= vTop + vh - margin) top = belowTop;
+    else top = Math.max(vTop + margin, Math.min(vTop + vh - panelHeight - margin, aboveTop));
     var boxLeft = pillRect.left + (pill.clientLeft || 0);
     var boxTop = pillRect.top + (pill.clientTop || 0);
     panel.style.left = Math.round(left - boxLeft) + 'px';
@@ -7547,6 +7549,10 @@
           positionMobileNavNewGroupPanel();
         }, 60);
       });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', positionMobileNavNewGroupPanel);
+        window.visualViewport.addEventListener('scroll', positionMobileNavNewGroupPanel);
+      }
       document.addEventListener('pointermove', onMobileNavPillPointerMove, { passive: false });
       document.addEventListener('pointerup', finishMobileNavPillPress);
       document.addEventListener('pointercancel', finishMobileNavPillPress);

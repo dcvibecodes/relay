@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.5.4** — The New group popover from the floating pill now slides above the keyboard instead of hiding behind it.
 - **3.5.3** — On phones, swipe left to right on the open hamburger menu to slide it out and return to the chat list (same gesture as swiping back from a chat or moving between tabs). Leftward and vertical swipes leave the menu open.
 - **3.5.2** — Removed the pill's drag handle: touch and hold anywhere on the pill for a moment, then drag it; quick taps still activate the buttons, and holding on a button no longer triggers it.
 - **3.5.1** — The floating pill now defaults just above the agent status bar (with a 12px gap) while the status bar stays at the bottom of the screen, and the drag handle sits on the right-hand side of the pill.

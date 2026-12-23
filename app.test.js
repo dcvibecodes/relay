@@ -10756,6 +10756,9 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(js, /setupMobileNavPill\(\);/g);
   assert.match(js, /syncMobileNavPill\(\);\s*\n\s*if \(typeof window\.relayLocalizeTimes === 'function'\)/, 'initMainDom clears or restores the pill when the view changes');
   assert.match(js, /positionMobileNavNewGroupPanel\(\);/);
+  assert.match(js, /var vv = window\.visualViewport;\s*var vh = vv \? vv\.height : window\.innerHeight;/, 'new group panel positions against the visible viewport, above the keyboard');
+  assert.match(js, /window\.visualViewport\.addEventListener\('resize', positionMobileNavNewGroupPanel\);/);
+  assert.match(js, /window\.visualViewport\.addEventListener\('scroll', positionMobileNavNewGroupPanel\);/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.doesNotMatch(css, /\.mobile-nav-grip/, 'grip styles are gone');

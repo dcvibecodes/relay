@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.5.4 — 23 December 2026
+
+- **New group popover slides above the keyboard.** `positionMobileNavNewGroupPanel()` now measures against `visualViewport` (height plus offsetTop) instead of `window.innerHeight`, and repositions on visualViewport resize and scroll while open. With the pill in the bottom half, tapping the folder name box lifts the panel above the keyboard instead of hiding behind it. The pill itself does not move.
+
 ## 3.5.3 — 23 December 2026
 
 - **Swipe left-to-right closes the phone sidebar menu.** New `setupSidebarMenuSwipe()` (bound once from `setupAppGlobals()` after `setupSidebarMenu()`) handles touch/pen pointer gestures starting inside `[data-sidebar-menu]` while `sidebarMenuOpen()`: pointerdown records the start, pointermove cancels on vertical movement (`|dy| > 12` and `|dy| >= |dx|`), pointerup requires `dx >= SWIPE_THRESHOLD` (40px) and `dx > |dy| * 1.2` (rightward only; left/vertical swipes keep the menu open), suppresses the trailing click for 500ms so a swiped menu row never navigates, then calls `closeSidebarMenu(false)`. Closing removes `.open`, so the existing 0.22s `clip-path`/opacity transition slides the menu out to the right (matching its right-to-left entry), restores the pill/list, and resumes pending live refresh. Mouse pointer events are ignored. CSS adds `touch-action: pan-y` to `.sidebar-menu-view` and `.sidebar-menu-body` so vertical scrolling stays native while horizontal swipes keep delivering pointer events (the scroll body itself needed pan-y, not only the outer view). Settings screen swipe already worked through `setupPhoneSwipe()` and remains covered; Playwright touch-swipe re-verified it still returns to `/start`.
