@@ -2623,7 +2623,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
           <button type="button" class="pill pill-primary" data-update-reload data-busy-label="Reloading…">Reload now</button>
         </div>
       </div>
-    </div>${newChatGroupModal(groups)}${shortenModal({ csrf, returnTo, globalDays: owner ? owner.message_retention_days || null : null })}<div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>${paneCacheMarkup}<button type="button" class="pill pill-primary update-ready-pill" data-update-ready hidden>Update ready — Reload</button><div class="skeleton-templates" hidden aria-hidden="true">${skeletonTemplates}</div>`,
+    </div>${newChatGroupModal(groups)}${shortenModal({ csrf, returnTo, globalDays: owner ? owner.message_retention_days || null : null })}<div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>${paneCacheMarkup}<button type="button" class="pill pill-primary update-ready-pill" data-update-ready data-busy-label="Reloading…" hidden>Update ready — Reload</button><div class="skeleton-templates" hidden aria-hidden="true">${skeletonTemplates}</div>`,
   });
 }
 

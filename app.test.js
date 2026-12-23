@@ -11847,7 +11847,7 @@ test('version endpoint, live response version, and async app-update prompt are w
   assert.match(page.text, /data-update-later>Later<\/button>/);
   assert.match(page.text, /data-update-reload data-busy-label="Reloading…">Reload now<\/button>/);
   assert.match(page.text, /data-update-reload-hint hidden>Reload is taking too long\. Tap <strong>Reload now<\/strong> again, or close and reopen Relay\.<\/p>/);
-  assert.match(page.text, /class="pill pill-primary update-ready-pill" data-update-ready hidden>Update ready — Reload<\/button>/);
+  assert.match(page.text, /class="pill pill-primary update-ready-pill" data-update-ready data-busy-label="Reloading…" hidden>Update ready — Reload<\/button>/);
   const layoutMeta = /<meta name="relay-asset-version" content="([^"]+)">/.exec(page.text);
   assert.ok(layoutMeta && decodeURIComponent(layoutMeta[1]) === pkg.version);
 
@@ -11869,6 +11869,9 @@ test('version endpoint, live response version, and async app-update prompt are w
   assert.match(js, /clearReloadParamFromUrl\(\);\s*loadPaneCache\(\);/);
   assert.match(js, /function resetUpdateReloadState\(\)/);
   assert.match(js, /resetUpdateReloadState\(\);/);
+  const resetReload = /function resetUpdateReloadState\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(resetReload, /ready\.disabled = false;\s*clearButtonBusy\(ready\);/);
+  assert.match(hardReload[1], /ready\.disabled = true;\s*markButtonBusy\(ready\);/);
   assert.match(js, /data-update-reload-hint/);
   const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
   assert.match(sw, /addEventListener\('message', function \(event\) \{\s*if \(event\.data && event\.data\.type === 'SKIP_WAITING'\) \{\s*self\.skipWaiting\(\);\s*\}\s*\}\);/s, 'service worker handles SKIP_WAITING messages');

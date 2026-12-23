@@ -9501,7 +9501,10 @@
       clearButtonBusy(reloadBtn);
     }
     var ready = document.querySelector('[data-update-ready]');
-    if (ready) ready.disabled = false;
+    if (ready) {
+      ready.disabled = false;
+      clearButtonBusy(ready);
+    }
     if (modal && modal.hidden) {
       updateState.dismissed = false;
       showUpdatePrompt(updateState.version);
@@ -9523,7 +9526,10 @@
       markButtonBusy(reloadBtn);
     }
     var ready = document.querySelector('[data-update-ready]');
-    if (ready) ready.disabled = true;
+    if (ready) {
+      ready.disabled = true;
+      markButtonBusy(ready);
+    }
     if (version && 'serviceWorker' in navigator) {
       try {
         navigator.serviceWorker
