@@ -251,7 +251,10 @@ function createStore(db) {
              COALESCE(SUM(CASE WHEN u.id IS NOT NULL AND (
                EXISTS (SELECT 1 FROM message_mentions mm WHERE mm.message_id = u.id AND mm.key_id = cp.key_id)
                OR EXISTS (SELECT 1 FROM messages rm WHERE rm.id = u.reply_to_message_id AND rm.author_key_id = cp.key_id)
-             ) THEN 1 ELSE 0 END), 0) AS attention_count
+             ) THEN 1 ELSE 0 END), 0) AS attention_count,
+             (SELECT COUNT(*) FROM agent_attention att
+               WHERE att.owner_id = c.owner_id AND att.chat_id = cp.chat_id
+                 AND att.key_id = cp.key_id AND att.resolved_at IS NULL) AS unresolved_attention_count
       FROM chat_participants cp
       JOIN chats c ON c.id = cp.chat_id AND c.owner_id = ?
       LEFT JOIN messages u ON u.chat_id = cp.chat_id AND u.owner_id = c.owner_id
@@ -266,7 +269,10 @@ function createStore(db) {
              COALESCE(SUM(CASE WHEN u.id IS NOT NULL AND (
                EXISTS (SELECT 1 FROM message_mentions mm WHERE mm.message_id = u.id AND mm.key_id = cp.key_id)
                OR EXISTS (SELECT 1 FROM messages rm WHERE rm.id = u.reply_to_message_id AND rm.author_key_id = cp.key_id)
-             ) THEN 1 ELSE 0 END), 0) AS attention_count
+             ) THEN 1 ELSE 0 END), 0) AS attention_count,
+             (SELECT COUNT(*) FROM agent_attention att
+               WHERE att.owner_id = c.owner_id AND att.chat_id = cp.chat_id
+                 AND att.key_id = cp.key_id AND att.resolved_at IS NULL) AS unresolved_attention_count
       FROM chat_participants cp
       JOIN chats c ON c.id = cp.chat_id AND c.owner_id = ?
       LEFT JOIN messages u ON u.chat_id = cp.chat_id AND u.owner_id = c.owner_id
@@ -405,6 +411,27 @@ function createStore(db) {
     ),
     deleteMessageMentionsForMessage: db.prepare(
       'DELETE FROM message_mentions WHERE owner_id = ? AND chat_id = ? AND message_id = ?',
+    ),
+    listChatAttentionForKey: db.prepare(
+      'SELECT message_id, source, created_at, resolved_at, resolution, resolution_reason FROM agent_attention WHERE owner_id = ? AND chat_id = ? AND key_id = ? ORDER BY message_id ASC, id ASC',
+    ),
+    getMessageAttention: db.prepare(
+      'SELECT * FROM agent_attention WHERE owner_id = ? AND chat_id = ? AND key_id = ? AND message_id = ?',
+    ),
+    insertMessageAttention: db.prepare(
+      'INSERT OR IGNORE INTO agent_attention (owner_id, chat_id, key_id, message_id, source, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    ),
+    resolveMessageAttention: db.prepare(
+      'UPDATE agent_attention SET resolved_at = ?, resolution = ?, resolution_reason = ? WHERE id = ? AND resolved_at IS NULL',
+    ),
+    resolveMessageAttentionOnReply: db.prepare(
+      "UPDATE agent_attention SET resolved_at = ?, resolution = 'replied', resolution_reason = ? WHERE owner_id = ? AND chat_id = ? AND key_id = ? AND message_id = ? AND resolved_at IS NULL",
+    ),
+    deleteMessageAttentionForMessage: db.prepare(
+      'DELETE FROM agent_attention WHERE owner_id = ? AND chat_id = ? AND message_id = ?',
+    ),
+    deleteChatAttentionForKey: db.prepare(
+      'DELETE FROM agent_attention WHERE owner_id = ? AND chat_id = ? AND key_id = ?',
     ),
     listAttachmentsByChat: db.prepare(
       'SELECT id, owner_id, chat_id, message_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, deleted_at, deleted_by_name, created_at FROM attachments WHERE owner_id = ? AND chat_id = ? ORDER BY id ASC',
@@ -616,7 +643,10 @@ function createStore(db) {
       const currentSet = new Set(current);
       const nextSet = new Set(keyIds);
       for (const keyId of current) {
-        if (!nextSet.has(keyId)) q.deleteChatParticipant.run(chatId, keyId);
+        if (!nextSet.has(keyId)) {
+          q.deleteChatParticipant.run(chatId, keyId);
+          q.deleteChatAttentionForKey.run(ownerId, chatId, keyId);
+        }
       }
       const now = nowIso();
       for (const keyId of keyIds) {
@@ -630,6 +660,7 @@ function createStore(db) {
           last_seen_message_id: Number(row.last_seen_message_id) || 0,
           unread_count: Number(row.unread_count) || 0,
           attention_count: Number(row.attention_count) || 0,
+          unresolved_attention_count: Number(row.unresolved_attention_count) || 0,
         });
       }
       return stats;
@@ -641,8 +672,42 @@ function createStore(db) {
         last_seen_message_id: Number(row.last_seen_message_id) || 0,
         unread_count: Number(row.unread_count) || 0,
         attention_count: Number(row.attention_count) || 0,
+        unresolved_attention_count: Number(row.unresolved_attention_count) || 0,
       };
     },
+    listChatAttentionForKey: (ownerId, chatId, keyId) => q.listChatAttentionForKey.all(ownerId, chatId, keyId),
+    getMessageAttention: (ownerId, chatId, keyId, messageId) =>
+      q.getMessageAttention.get(ownerId, chatId, keyId, messageId) || null,
+    addMessageAttention: (ownerId, chatId, messageId, entries) => {
+      const now = nowIso();
+      let added = 0;
+      for (const entry of entries || []) {
+        if (!entry || entry.keyId == null) continue;
+        added += q.insertMessageAttention.run(ownerId, chatId, entry.keyId, messageId, entry.source || '', now).changes;
+      }
+      return added;
+    },
+    resolveMessageAttention: ({ ownerId, chatId, keyId, messageId, reason }) =>
+      db.transaction(() => {
+        const row = q.getMessageAttention.get(ownerId, chatId, keyId, messageId);
+        if (!row) return null;
+        if (row.resolved_at) return row;
+        q.resolveMessageAttention.run(nowIso(), 'resolved', reason, row.id);
+        return q.getMessageAttention.get(ownerId, chatId, keyId, messageId);
+      })(),
+    resolveMessageAttentionOnReply: ({ ownerId, chatId, keyId, messageId }) =>
+      q.resolveMessageAttentionOnReply.run(
+        nowIso(),
+        'Replied directly to the message.',
+        ownerId,
+        chatId,
+        keyId,
+        messageId,
+      ).changes > 0,
+    deleteMessageAttentionForMessage: (ownerId, chatId, messageId) =>
+      q.deleteMessageAttentionForMessage.run(ownerId, chatId, messageId).changes > 0,
+    deleteChatAttentionForKey: (ownerId, chatId, keyId) =>
+      q.deleteChatAttentionForKey.run(ownerId, chatId, keyId).changes > 0,
     ackChatForKey: ({ ownerId, chatId, keyId, upTo }) =>
       db.transaction(() => {
         const chat = q.getChatForParticipant.get(chatId, ownerId, keyId);
@@ -660,6 +725,7 @@ function createStore(db) {
           latest_message_id: latest,
           unread_count: Number(stat && stat.unread_count) || 0,
           attention_count: Number(stat && stat.attention_count) || 0,
+          unresolved_attention_count: Number(stat && stat.unresolved_attention_count) || 0,
         };
       })(),
     setChatMode: (ownerId, chatId, mode) => q.setChatMode.run(mode === 'free' ? 'free' : 'turn', chatId, ownerId).changes > 0,

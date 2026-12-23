@@ -119,6 +119,20 @@ CREATE TABLE IF NOT EXISTS message_mentions (
   created_at    TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS agent_attention (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id          INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+  chat_id           INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  key_id            INTEGER NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+  message_id        INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  source            TEXT NOT NULL DEFAULT '',
+  created_at        TEXT NOT NULL,
+  resolved_at       TEXT,
+  resolution        TEXT,
+  resolution_reason TEXT,
+  UNIQUE(key_id, message_id)
+);
+
 CREATE TABLE IF NOT EXISTS attachments (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   owner_id    INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
@@ -200,6 +214,8 @@ CREATE INDEX IF NOT EXISTS message_reactions_by_chat ON message_reactions(owner_
 CREATE UNIQUE INDEX IF NOT EXISTS message_reactions_actor ON message_reactions(message_id, actor_kind, COALESCE(actor_key_id, 0));
 CREATE INDEX IF NOT EXISTS message_mentions_by_chat ON message_mentions(owner_id, chat_id, message_id);
 CREATE UNIQUE INDEX IF NOT EXISTS message_mentions_unique ON message_mentions(message_id, key_id);
+CREATE INDEX IF NOT EXISTS agent_attention_by_key_chat ON agent_attention(key_id, chat_id, resolved_at);
+CREATE INDEX IF NOT EXISTS agent_attention_by_chat_message ON agent_attention(owner_id, chat_id, message_id);
 CREATE INDEX IF NOT EXISTS attachments_by_chat ON attachments(chat_id, id);
 CREATE INDEX IF NOT EXISTS attachments_by_owner ON attachments(owner_id, chat_id);
 CREATE INDEX IF NOT EXISTS attachments_by_message ON attachments(message_id, id);

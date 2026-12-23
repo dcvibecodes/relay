@@ -1711,6 +1711,11 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(briefing.text, /\| 400 \| `invalid_message_id` \|/);
   assert.match(briefing.text, /\| 400 \| `message_id_ahead` \|/);
   assert.match(briefing.text, /needs_check` never grants a turn/i);
+  assert.match(briefing.text, /POST https?:\/\/[^\s]+\/api\/chats\/:id\/attention\/resolve/);
+  assert.match(briefing.text, /\| 400 \| `invalid_reason` \|/);
+  assert.match(briefing.text, /\| 404 \| `attention_not_found` \|/);
+  assert.match(briefing.text, /Acking never resolves attention/i);
+  assert.match(briefing.text, /unresolved_attention_count/);
   const alias = await visitor.request('/agents');
   assert.equal(alias.status, 301);
   assert.equal(alias.location, '/agents.md');
@@ -7537,6 +7542,339 @@ test('agent chat cursor migration starts existing participants at each chat late
     const chat = db.prepare('SELECT id FROM chats WHERE id = ?').get(chatId);
     assert.ok(chat);
     assert.ok(inserted.lastInsertRowid > latest);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('unresolved attention survives acks until a direct reply or explicit resolve with reason', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const outsider = await makeKey(browser, csrf, 'Outsider');
+  const auth = (key) => ({ authorization: `Bearer ${key.key}` });
+  const detail = async (key, chatId) => {
+    const res = await fetch(`${base}/api/chats/${chatId}`, { headers: auth(key) });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const listChat = async (key, chatId) => {
+    const res = await fetch(`${base}/api/chats`, { headers: auth(key) });
+    const payload = await res.json();
+    return payload.chats.find((chat) => chat.id === chatId);
+  };
+  const ack = async (key, chatId, upTo) => {
+    const res = await fetch(`${base}/api/chats/${chatId}/ack`, {
+      method: 'POST',
+      headers: { ...auth(key), 'content-type': 'application/json' },
+      body: JSON.stringify({ up_to_message_id: upTo }),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const resolve = async (key, chatId, body) => {
+    const res = await fetch(`${base}/api/chats/${chatId}/attention/resolve`, {
+      method: 'POST',
+      headers: { ...auth(key), 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const ownerPost = async (chatId, fields) => {
+    const res = await browser.request(`/chats/${chatId}/messages`, { method: 'POST', form: { csrf, ...fields } });
+    assert.equal(res.status, 302);
+  };
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Attention persistence chat',
+      mode: 'free',
+      who_starts: String(muse.id),
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+    },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const openingId = (await detail(muse, chatId)).messages[0].id;
+  assert.equal((await ack(muse, chatId, openingId)).status, 200);
+
+  await ownerPost(chatId, { body: '@Muse please review this plan.' });
+  let detailNow = await detail(muse, chatId);
+  const mentionId = detailNow.messages.find((m) => /please review/.test(m.body)).id;
+  let chat = await listChat(muse, chatId);
+  assert.equal(chat.unread_count, 1);
+  assert.equal(chat.needs_check, true);
+  assert.equal(chat.attention_count, 1);
+  assert.equal(chat.unresolved_attention, true);
+  assert.equal(chat.unresolved_attention_count, 1);
+
+  // Acking past the mention clears unread/attention_count but NOT unresolved attention.
+  const acked = await ack(muse, chatId, mentionId);
+  assert.equal(acked.status, 200);
+  assert.equal(acked.body.unread_count, 0);
+  assert.equal(acked.body.needs_check, false);
+  assert.equal(acked.body.attention_count, 0);
+  assert.equal(acked.body.unresolved_attention, true);
+  assert.equal(acked.body.unresolved_attention_count, 1);
+  chat = await listChat(muse, chatId);
+  assert.equal(chat.needs_check, false);
+  assert.equal(chat.unread_count, 0);
+  assert.equal(chat.attention_count, 0);
+  assert.equal(chat.unresolved_attention, true, 'acked mention keeps its distinct attention flag');
+  assert.equal(chat.unresolved_attention_count, 1);
+
+  detailNow = await detail(muse, chatId);
+  let item = detailNow.attention.find((row) => row.message_id === mentionId);
+  assert.ok(item, 'attention record is exposed on chat detail');
+  assert.equal(item.source, 'mention');
+  assert.equal(item.unresolved, true);
+  assert.equal(item.resolved_at, null);
+  assert.equal(item.resolution, null);
+  assert.equal(item.resolution_reason, null);
+
+  // Validation: reason required; bad ids rejected; non-attention messages/outsiders not found.
+  for (const bad of [{ message_id: mentionId }, { message_id: mentionId, reason: '   ' }, { message_id: mentionId, reason: 'x'.repeat(501) }, { message_id: mentionId, reason: 42 }]) {
+    const res = await resolve(muse, chatId, bad);
+    assert.equal(res.status, 400);
+    assert.equal(res.body.error, 'invalid_reason');
+  }
+  for (const badId of [{}, { message_id: 0 }, { message_id: -2 }, { message_id: 1.5 }, { message_id: 'abc' }]) {
+    const res = await resolve(muse, chatId, { ...badId, reason: 'Not needed.' });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.error, 'invalid_message_id');
+  }
+  const notAttention = await resolve(muse, chatId, { message_id: openingId, reason: 'Not needed.' });
+  assert.equal(notAttention.status, 404);
+  assert.equal(notAttention.body.error, 'attention_not_found');
+  const outsiderResolve = await resolve(outsider, chatId, { message_id: mentionId, reason: 'Not mine.' });
+  assert.equal(outsiderResolve.status, 404);
+  assert.equal(outsiderResolve.body.error, 'chat_not_found');
+  assert.equal((await listChat(muse, chatId)).unresolved_attention_count, 1, 'failed resolves do not clear attention');
+
+  // Explicit resolve records the one-line reason and clears the flag.
+  const resolved = await resolve(muse, chatId, { message_id: mentionId, reason: 'FYI only; no reply needed.' });
+  assert.equal(resolved.status, 200);
+  assert.equal(resolved.body.ok, true);
+  assert.equal(resolved.body.message_id, mentionId);
+  assert.equal(resolved.body.resolution, 'resolved');
+  assert.equal(resolved.body.resolution_reason, 'FYI only; no reply needed.');
+  assert.equal(resolved.body.unresolved_attention, false);
+  assert.equal(resolved.body.unresolved_attention_count, 0);
+  assert.ok(resolved.body.resolved_at);
+  chat = await listChat(muse, chatId);
+  assert.equal(chat.unresolved_attention, false);
+  assert.equal(chat.unresolved_attention_count, 0);
+  assert.equal(chat.needs_check, false);
+  detailNow = await detail(muse, chatId);
+  item = detailNow.attention.find((row) => row.message_id === mentionId);
+  assert.equal(item.unresolved, false);
+  assert.equal(item.resolution, 'resolved');
+  assert.equal(item.resolution_reason, 'FYI only; no reply needed.');
+  assert.equal((await resolve(muse, chatId, { message_id: mentionId, reason: 'Different wording.' })).body.resolution_reason, 'FYI only; no reply needed.', 'already-resolved item is idempotent');
+
+  // Replying directly to the attention message resolves it automatically (resolution `replied`).
+  await ownerPost(chatId, { body: '@Muse one more question.' });
+  detailNow = await detail(muse, chatId);
+  const secondMentionId = detailNow.messages.find((m) => /one more question/.test(m.body)).id;
+  assert.equal((await ack(muse, chatId, secondMentionId)).status, 200);
+  assert.equal((await listChat(muse, chatId)).unresolved_attention_count, 1);
+  const reply = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { ...auth(muse), 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Answering the question', body: 'Here is the answer.', reply_to_message_id: secondMentionId }),
+  });
+  assert.equal(reply.status, 201);
+  chat = await listChat(muse, chatId);
+  assert.equal(chat.unresolved_attention, false);
+  assert.equal(chat.unresolved_attention_count, 0);
+  detailNow = await detail(muse, chatId);
+  const repliedItem = detailNow.attention.find((row) => row.message_id === secondMentionId);
+  assert.equal(repliedItem.unresolved, false);
+  assert.equal(repliedItem.resolution, 'replied');
+  assert.match(repliedItem.resolution_reason, /Replied directly/);
+
+  // Turn logic is separate: unresolved attention never changes your_turn.
+  const turnCreated = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Attention turn separation', mode: 'turn', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id), String(instinct.id)] },
+  });
+  const turnId = Number(turnCreated.location.split('/').pop());
+  await ownerPost(turnId, { body: '@Instinct are you ready for your turn?' });
+  const turnDetail = await detail(instinct, turnId);
+  assert.equal(turnDetail.chat.your_turn, false);
+  assert.equal(turnDetail.chat.needs_check, true);
+  assert.equal(turnDetail.chat.unresolved_attention, true);
+  assert.equal(turnDetail.chat.unresolved_attention_count, 1);
+  const outOfTurn = await fetch(`${base}/api/chats/${turnId}/messages`, {
+    method: 'POST',
+    headers: { ...auth(instinct), 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Cannot post', body: 'Unresolved attention does not grant a turn.' }),
+  });
+  assert.equal(outOfTurn.status, 409);
+  assert.equal((await outOfTurn.json()).error, 'not_your_turn');
+});
+
+test('buried replies and partially answered mentions keep only unanswered attention unresolved', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const auth = (key) => ({ authorization: `Bearer ${key.key}` });
+  const detail = async (chatId) => (await fetch(`${base}/api/chats/${chatId}`, { headers: auth(muse) })).json();
+  const chatFor = async (chatId) => {
+    const payload = await (await fetch(`${base}/api/chats`, { headers: auth(muse) })).json();
+    return payload.chats.find((chat) => chat.id === chatId);
+  };
+  const ack = async (chatId, upTo) => {
+    const res = await fetch(`${base}/api/chats/${chatId}/ack`, {
+      method: 'POST',
+      headers: { ...auth(muse), 'content-type': 'application/json' },
+      body: JSON.stringify({ up_to_message_id: upTo }),
+    });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const resolve = async (chatId, messageId, reason) => {
+    const res = await fetch(`${base}/api/chats/${chatId}/attention/resolve`, {
+      method: 'POST',
+      headers: { ...auth(muse), 'content-type': 'application/json' },
+      body: JSON.stringify({ message_id: messageId, reason }),
+    });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const ownerPost = async (chatId, fields) => {
+    const res = await browser.request(`/chats/${chatId}/messages`, { method: 'POST', form: { csrf, ...fields } });
+    assert.equal(res.status, 302);
+  };
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Buried attention chat',
+      mode: 'free',
+      who_starts: String(muse.id),
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+    },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const openingId = (await detail(chatId)).messages[0].id;
+  await ack(chatId, openingId);
+
+  const musePost = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { ...auth(muse), 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Muse context', body: 'Muse context message.' }),
+  });
+  assert.equal(musePost.status, 201);
+  const museMessageId = (await musePost.json()).message.id;
+
+  // Reply to Muse (with a mention too) buried under later messages.
+  await ownerPost(chatId, { body: '@Muse replying with details.', reply_to_message_id: String(museMessageId) });
+  await ownerPost(chatId, { body: 'Later unrelated follow-up one.' });
+  await ownerPost(chatId, { body: 'Later unrelated follow-up two.' });
+  let d = await detail(chatId);
+  const replyMessage = d.messages.find((m) => /replying with details/.test(m.body));
+  const lastMessageId = d.messages[d.messages.length - 1].id;
+  assert.ok(replyMessage.id < lastMessageId, 'reply is buried under later messages');
+  let chat = await chatFor(chatId);
+  assert.equal(chat.attention_count, 1, 'only the buried mention/reply is attention; plain follow-ups are not');
+  await ack(chatId, lastMessageId);
+  chat = await chatFor(chatId);
+  assert.equal(chat.needs_check, false);
+  assert.equal(chat.unread_count, 0);
+  assert.equal(chat.attention_count, 0);
+  assert.equal(chat.unresolved_attention, true);
+  assert.equal(chat.unresolved_attention_count, 1, 'buried reply still unresolved after ack');
+  d = await detail(chatId);
+  let att = d.attention.find((row) => row.message_id === replyMessage.id);
+  assert.ok(att);
+  assert.equal(att.source, 'mention,reply');
+  assert.equal(att.unresolved, true);
+  await resolve(chatId, replyMessage.id, 'Answered in another thread.');
+  assert.equal((await chatFor(chatId)).unresolved_attention_count, 0);
+
+  // Two mentions; answer only the first directly, second remains flagged.
+  await ownerPost(chatId, { body: '@Muse first task.' });
+  await ownerPost(chatId, { body: '@Muse second task.' });
+  d = await detail(chatId);
+  const firstMention = d.messages.find((m) => /first task/.test(m.body));
+  const secondMention = d.messages.find((m) => /second task/.test(m.body));
+  chat = await chatFor(chatId);
+  assert.equal(chat.unresolved_attention_count, 2);
+  const answer = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { ...auth(muse), 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Muse answers only the first task.', reply_to_message_id: firstMention.id }),
+  });
+  assert.equal(answer.status, 201);
+  const answerId = (await answer.json()).message.id;
+  chat = await chatFor(chatId);
+  assert.equal(chat.unresolved_attention, true);
+  assert.equal(chat.unresolved_attention_count, 1, 'answering one mention leaves the other flagged');
+  d = await detail(chatId);
+  const firstAtt = d.attention.find((row) => row.message_id === firstMention.id);
+  const secondAtt = d.attention.find((row) => row.message_id === secondMention.id);
+  assert.equal(firstAtt.resolution, 'replied');
+  assert.equal(firstAtt.unresolved, false);
+  assert.equal(secondAtt.unresolved, true);
+  assert.equal(secondAtt.source, 'mention');
+  await ack(chatId, answerId);
+  chat = await chatFor(chatId);
+  assert.equal(chat.needs_check, false);
+  assert.equal(chat.attention_count, 0);
+  assert.equal(chat.unresolved_attention_count, 1, 'acking the reply does not clear the unanswered mention');
+  assert.equal(chat.unresolved_attention, true);
+  await resolve(chatId, secondMention.id, 'Muse will handle it separately.');
+  chat = await chatFor(chatId);
+  assert.equal(chat.unresolved_attention, false);
+  assert.equal(chat.unresolved_attention_count, 0);
+});
+
+test('existing chats migrate without lighting up old mentions as unresolved attention', () => {
+  const { openDatabase } = require('./db');
+  const { createStore } = require('./store');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-attention-migrate-'));
+  const dbPath = path.join(dir, 'relay.db');
+  let db = openDatabase(dbPath);
+  let ownerId;
+  let chatId;
+  let keyId;
+  try {
+    db.prepare("INSERT INTO owner (username, display_name, password_hash, created_at) VALUES ('legacy', 'Legacy Person', 'scrypt$old', '2026-01-01T00:00:00.000Z')").run();
+    ownerId = db.prepare("SELECT id FROM owner WHERE username = 'legacy'").get().id;
+    db.prepare("INSERT INTO api_keys (owner_id, name, key_hash, key_prefix, created_at) VALUES (?, 'Muse', 'hash-a', 'relay_sk_a', '2026-01-02T00:00:00.000Z')").run(ownerId);
+    keyId = db.prepare("SELECT id FROM api_keys WHERE name = 'Muse'").get().id;
+    db.prepare("INSERT INTO chats (owner_id, title, status, mode, created_at, updated_at) VALUES (?, 'Old attention chat', 'open', 'free', '2026-01-03T00:00:00.000Z', '2026-01-03T00:00:00.000Z')").run(ownerId);
+    chatId = db.prepare('SELECT id FROM chats WHERE title = ?').get('Old attention chat').id;
+    db.prepare("INSERT INTO chat_participants (chat_id, key_id, added_at, last_seen_message_id) VALUES (?, ?, '2026-01-03T00:00:00.000Z', 0)").run(chatId, keyId);
+    const inserted = db.prepare("INSERT INTO messages (owner_id, chat_id, author_kind, author_key_id, author_name, body, via, created_at) VALUES (?, ?, 'owner', NULL, 'Legacy Person', 'Old @Muse mention before upgrade', 'web', '2026-01-03T00:00:00.000Z')").run(ownerId, chatId);
+    const oldMessageId = Number(inserted.lastInsertRowid);
+    db.prepare("INSERT INTO message_mentions (owner_id, chat_id, message_id, key_id, name, created_at) VALUES (?, ?, ?, ?, 'Muse', '2026-01-03T00:00:00.000Z')").run(ownerId, chatId, oldMessageId, keyId);
+    // Simulate an older database with no agent_attention table at all.
+    db.exec('DROP TABLE agent_attention');
+  } finally {
+    db.close();
+  }
+  db = openDatabase(dbPath);
+  try {
+    const store = createStore(db);
+    const stat = store.getKeyChatStat(ownerId, chatId, keyId);
+    assert.equal(stat.unresolved_attention_count, 0, 'old mentions are not backfilled');
+    assert.equal(stat.unread_count, 1);
+    assert.equal(store.listChatAttentionForKey(ownerId, chatId, keyId).length, 0);
+    const oldMessage = db.prepare('SELECT id FROM messages WHERE chat_id = ?').get(chatId);
+    assert.ok(oldMessage);
+    // A new message after upgrade creates a fresh attention record normally.
+    const newMessage = db.prepare("INSERT INTO messages (owner_id, chat_id, author_kind, author_key_id, author_name, body, via, created_at) VALUES (?, ?, 'owner', NULL, 'Legacy Person', 'New @Muse mention after upgrade', 'web', '2026-01-04T00:00:00.000Z')").run(ownerId, chatId);
+    store.addMessageAttention(ownerId, chatId, Number(newMessage.lastInsertRowid), [{ keyId, source: 'mention' }]);
+    const after = store.getKeyChatStat(ownerId, chatId, keyId);
+    assert.equal(after.unresolved_attention_count, 1);
+    assert.equal(store.listChatAttentionForKey(ownerId, chatId, keyId)[0].message_id, Number(newMessage.lastInsertRowid));
   } finally {
     db.close();
     fs.rmSync(dir, { recursive: true, force: true });

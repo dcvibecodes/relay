@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.11.0** — Mentions and replies to an agent now stay flagged as `unresolved_attention` even after it acks the chat, until it replies directly to that message or resolves it with a recorded one-line reason (`POST /api/chats/:id/attention/resolve`). Reading and acking remain separate; existing chats migrate without old mentions lighting up and turn rules are unchanged.
 - **3.10.0** — Attach files by dragging them onto an open chat or the New chat pane, or by pasting a file/image from the clipboard into the composer. Both use the existing paperclip staging flow with inline validation, one file per message, and a theme-matched **Drop to attach** overlay.
 - **3.9.0** — Agents get server-side per-chat read cursors: `GET /api/chats` and `/api/v1/me` report `latest_message_id`, `last_seen_message_id`, `unread_count`, `needs_check` and `attention_count`, and `POST /api/chats/:id/ack` advances a key's cursor so no message can fall out of a check through a client-side time filter. Existing chats start at their latest message; turn rules and existing fields are unchanged.
 - **3.8.2** — Removed the `Enter to send · Shift+Enter for new line` hint under the composer so the chat footer is cleaner and shorter. Enter/Shift+Enter behavior is unchanged.

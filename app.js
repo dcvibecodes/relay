@@ -373,12 +373,43 @@ function createApp(options = {}) {
     return attachMessageMetadata(ownerId, chatId, store.listMessages(ownerId, chatId));
   }
 
-  /** Insert a message and resolve its @mentions against the chat's active participants. */
+  /** Insert a message, resolve its @mentions against the chat's active participants, and record attention. */
   function insertMessageWithMentions(message) {
     const saved = store.insertMessage(message);
     const participants = store.listChatParticipantKeys(message.ownerId, message.chatId);
     const mentions = resolveMentions(saved.body, participants);
     if (mentions.length) store.addMessageMentions(message.ownerId, message.chatId, saved.id, mentions);
+    const attentionTargets = new Map();
+    const addTarget = (keyId, source) => {
+      if (keyId == null || keyId === message.authorKeyId) return;
+      if (!attentionTargets.has(keyId)) attentionTargets.set(keyId, new Set());
+      attentionTargets.get(keyId).add(source);
+    };
+    for (const mention of mentions) addTarget(mention.keyId, 'mention');
+    if (message.replyToMessageId) {
+      const parent = store.getMessageForOwner(message.ownerId, message.chatId, Number(message.replyToMessageId));
+      if (parent) addTarget(parent.author_key_id, 'reply');
+    }
+    if (attentionTargets.size) {
+      store.addMessageAttention(
+        message.ownerId,
+        message.chatId,
+        saved.id,
+        Array.from(attentionTargets.entries()).map(([keyId, sources]) => ({
+          keyId,
+          source: Array.from(sources).join(','),
+        })),
+      );
+    }
+    // A direct reply to an attention message resolves that item for its author.
+    if (message.authorKeyId != null && message.replyToMessageId) {
+      store.resolveMessageAttentionOnReply({
+        ownerId: message.ownerId,
+        chatId: message.chatId,
+        keyId: message.authorKeyId,
+        messageId: Number(message.replyToMessageId),
+      });
+    }
     saved.mentions = mentions.map((mention) => ({ key_id: mention.keyId, name: mention.name }));
     return saved;
   }
@@ -582,12 +613,15 @@ function createApp(options = {}) {
     const lastSeen = Number(stat && stat.last_seen_message_id != null ? stat.last_seen_message_id : 0) || 0;
     const unread = Number(stat && stat.unread_count != null ? stat.unread_count : 0) || 0;
     const attention = Number(stat && stat.attention_count != null ? stat.attention_count : 0) || 0;
+    const unresolved = Number(stat && stat.unresolved_attention_count != null ? stat.unresolved_attention_count : 0) || 0;
     return {
       latest_message_id: latest,
       last_seen_message_id: lastSeen,
       unread_count: unread,
       needs_check: unread > 0,
       attention_count: attention,
+      unresolved_attention: unresolved > 0,
+      unresolved_attention_count: unresolved,
     };
   }
 
@@ -1952,6 +1986,7 @@ function createApp(options = {}) {
       changed = store.tx(() => {
         store.deleteMessageReactionsForMessage(req.owner.id, chatId, messageId);
         store.deleteMessageMentionsForMessage(req.owner.id, chatId, messageId);
+        store.deleteMessageAttentionForMessage(req.owner.id, chatId, messageId);
         return store.deleteOwnerMessage(req.owner.id, chatId, messageId);
       })();
     } else if (message.author_kind === 'agent') {
@@ -1964,6 +1999,7 @@ function createApp(options = {}) {
         }
         store.deleteMessageReactionsForMessage(req.owner.id, chatId, messageId);
         store.deleteMessageMentionsForMessage(req.owner.id, chatId, messageId);
+        store.deleteMessageAttentionForMessage(req.owner.id, chatId, messageId);
         return true;
       })();
     }
@@ -3138,6 +3174,15 @@ function createApp(options = {}) {
         reactions: apiReactionsShape(message.reactions),
         attachments: (message.attachments || []).map((attachment) => apiAttachment(attachment, chat.id, base)),
       })),
+      attention: store.listChatAttentionForKey(ownerId, chat.id, req.apiKey.id).map((row) => ({
+        message_id: row.message_id,
+        source: row.source || '',
+        created_at: row.created_at,
+        unresolved: !row.resolved_at,
+        resolved_at: row.resolved_at || null,
+        resolution: row.resolution || null,
+        resolution_reason: row.resolution_reason || null,
+      })),
     });
   });
 
@@ -3175,6 +3220,63 @@ function createApp(options = {}) {
       unread_count: result.unread_count,
       attention_count: result.attention_count,
       needs_check: result.unread_count > 0,
+      unresolved_attention: result.unresolved_attention_count > 0,
+      unresolved_attention_count: result.unresolved_attention_count,
+    });
+  });
+
+  app.post('/api/chats/:id/attention/resolve', apiAuth, (req, res) => {
+    const ownerId = req.apiKey.owner_id;
+    const chatId = Number(req.params.id);
+    const base = baseUrlOf(req);
+    const chat = store.getChatForParticipant(ownerId, chatId, req.apiKey.id);
+    if (!chat) return res.status(404).json({ error: 'chat_not_found' });
+    const rawMessageId = req.body ? req.body.message_id : undefined;
+    let messageId = NaN;
+    if (typeof rawMessageId === 'number') messageId = rawMessageId;
+    else if (typeof rawMessageId === 'string' && rawMessageId.trim() !== '') messageId = Number(rawMessageId);
+    if (!Number.isInteger(messageId) || messageId <= 0) {
+      return res.status(400).json({
+        error: 'invalid_message_id',
+        message: 'Send JSON {"message_id": N, "reason": "..."} with a positive integer message id from this chat. Nothing was changed.',
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    const rawReason = req.body ? (req.body.reason !== undefined ? req.body.reason : req.body.resolution_reason) : undefined;
+    const reason = typeof rawReason === 'string' ? rawReason.replace(/\s+/g, ' ').trim() : '';
+    if (!reason || reason.length > 500) {
+      return res.status(400).json({
+        error: 'invalid_reason',
+        message: 'A one-line reason is required to resolve attention (up to 500 characters). Nothing was changed.',
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    const row = store.resolveMessageAttention({
+      ownerId,
+      chatId,
+      keyId: req.apiKey.id,
+      messageId,
+      reason,
+    });
+    if (!row) {
+      return res.status(404).json({
+        error: 'attention_not_found',
+        message: 'That message is not an attention item for your key in this chat.',
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    const stat = store.getKeyChatStat(ownerId, chatId, req.apiKey.id);
+    const unresolvedCount = Number(stat && stat.unresolved_attention_count) || 0;
+    res.json({
+      ok: true,
+      chat_id: chatId,
+      message_id: messageId,
+      source: row.source || '',
+      resolved_at: row.resolved_at || null,
+      resolution: row.resolution || null,
+      resolution_reason: row.resolution_reason || null,
+      unresolved_attention: unresolvedCount > 0,
+      unresolved_attention_count: unresolvedCount,
     });
   });
 
