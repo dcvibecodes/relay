@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.6.1 — 23 December 2026
+
+- **Optimistic bubble matches the real message.** The sending preview now includes the header with your name and the current time in the same format, and the reply quote when replying. Only the message number and action buttons still arrive with the server message, since they need its ID.
+
 ## 3.6.0 — 23 December 2026
 
 - **Optimistic sending bubble.** Pressing Send now shows your message in the thread immediately, in the existing own-message style at reduced opacity, with the existing spinner and a Sending label. The server-rendered message replaces it on the page swap. Plain text only in the preview, no markdown rendering, and a second submit cannot stack a duplicate bubble.

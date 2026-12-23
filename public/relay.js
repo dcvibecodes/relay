@@ -448,7 +448,8 @@
         var thread = pendingThread();
         if (thread) {
           thread.classList.add('has-pending-attachment');
-          thread.scrollTop = thread.scrollHeight;
+          if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
+        thread.scrollTop = thread.scrollHeight;
         }
         syncJumpLatest();
       }
@@ -4341,6 +4342,41 @@
         label.textContent = 'Sending\u2026';
         state.appendChild(spinner);
         state.appendChild(label);
+        var head = document.createElement('header');
+        head.className = 'msg-head';
+        var author = document.createElement('span');
+        author.className = 'msg-author';
+        var mine = thread.querySelectorAll('.msg.is-mine .msg-author');
+        author.textContent = mine.length ? mine[mine.length - 1].textContent : 'You';
+        var meta = document.createElement('span');
+        meta.className = 'msg-meta';
+        var dot = document.createElement('span');
+        dot.className = 'msg-dot';
+        dot.textContent = '\u00b7';
+        var time = document.createElement('time');
+        time.setAttribute('datetime', new Date().toISOString());
+        time.setAttribute('data-local-time', 'message');
+        meta.appendChild(dot);
+        meta.appendChild(time);
+        head.appendChild(author);
+        head.appendChild(meta);
+        card.appendChild(head);
+        var replyBar = document.querySelector('[data-reply-preview]:not([hidden])');
+        if (replyBar) {
+          var quote = document.createElement('span');
+          quote.className = 'msg-reply-quote';
+          var qLabel = document.createElement('span');
+          qLabel.className = 'msg-reply-label';
+          var barLabel = replyBar.querySelector('[data-reply-label]');
+          qLabel.textContent = barLabel ? barLabel.textContent : '';
+          var qText = document.createElement('span');
+          qText.className = 'msg-reply-text';
+          var barText = replyBar.querySelector('[data-reply-text]');
+          qText.textContent = barText ? barText.textContent : '';
+          quote.appendChild(qLabel);
+          quote.appendChild(qText);
+          card.appendChild(quote);
+        }
         card.appendChild(body);
         card.appendChild(state);
         var loader = thread.querySelector('[data-thread-incoming]');

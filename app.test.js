@@ -10763,6 +10763,8 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(js, /function setupOptimisticSend\(\)/, 'optimistic sending bubble exists');
   assert.match(js, /card\.className = 'msg is-mine is-sending';/, 'optimistic bubble reuses message styles');
   assert.match(js, /label\.textContent = 'Sending\\u2026';/);
+  assert.match(js, /head\.className = 'msg-head';/, 'optimistic bubble carries the message header');
+  assert.match(js, /quote\.className = 'msg-reply-quote';/, 'optimistic bubble carries the reply quote');
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.doesNotMatch(css, /\.mobile-nav-grip/, 'grip styles are gone');
