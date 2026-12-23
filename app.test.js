@@ -11846,6 +11846,7 @@ test('version endpoint, live response version, and async app-update prompt are w
   assert.match(page.text, /A new version of Relay is ready\. Reload to load the latest features and fixes\./);
   assert.match(page.text, /data-update-later>Later<\/button>/);
   assert.match(page.text, /data-update-reload data-busy-label="Reloading…">Reload now<\/button>/);
+  assert.match(page.text, /data-update-reload-hint hidden>Reload is taking too long\. Tap <strong>Reload now<\/strong> again, or close and reopen Relay\.<\/p>/);
   assert.match(page.text, /class="pill pill-primary update-ready-pill" data-update-ready hidden>Update ready — Reload<\/button>/);
   const layoutMeta = /<meta name="relay-asset-version" content="([^"]+)">/.exec(page.text);
   assert.ok(layoutMeta && decodeURIComponent(layoutMeta[1]) === pkg.version);
@@ -11857,8 +11858,20 @@ test('version endpoint, live response version, and async app-update prompt are w
   assert.match(js, /function showUpdatePrompt\(version\)/);
   assert.match(js, /function dismissUpdatePrompt\(\)/);
   assert.match(js, /function hardReloadApp\(\)/);
-  assert.match(js, /navigator\.serviceWorker\s*\.register\('\/sw\.js\?v=' \+ encodeURIComponent\(version\), \{ scope: '\/' \}\)/);
-  assert.match(js, /window\.location\.reload\(\);/);
+  const hardReload = /function hardReloadApp\(\) \{([\s\S]*?)\n  \}/.exec(js);
+  assert.ok(hardReload, 'hardReloadApp body found');
+  assert.match(hardReload[1], /navigator\.serviceWorker\s*\.register\('\/sw\.js\?v=' \+ encodeURIComponent\(version\), \{ scope: '\/' \}\)/);
+  assert.match(hardReload[1], /next\.searchParams\.set\('_relay_reload', String\(Date\.now\(\)\)\);/);
+  assert.match(hardReload[1], /window\.location\.replace\(target\);/);
+  assert.doesNotMatch(hardReload[1], /controllerchange|window\.location\.reload\(/, 'update reload does not wait on service-worker controllerchange or call reload()');
+  assert.match(js, /var UPDATE_RELOAD_WATCHDOG_MS = 5000;/);
+  assert.match(js, /function clearReloadParamFromUrl\(\)/);
+  assert.match(js, /clearReloadParamFromUrl\(\);\s*loadPaneCache\(\);/);
+  assert.match(js, /function resetUpdateReloadState\(\)/);
+  assert.match(js, /resetUpdateReloadState\(\);/);
+  assert.match(js, /data-update-reload-hint/);
+  const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
+  assert.match(sw, /addEventListener\('message', function \(event\) \{\s*if \(event\.data && event\.data\.type === 'SKIP_WAITING'\) \{\s*self\.skipWaiting\(\);\s*\}\s*\}\);/s, 'service worker handles SKIP_WAITING messages');
   assert.match(js, /function setupUpdatePrompt\(\)/);
   assert.match(js, /setupShortcuts\(\);\s*setupUpdatePrompt\(\);/);
   assert.match(js, /window\.addEventListener\('focus', checkServerVersion\);/);
@@ -11876,6 +11889,7 @@ test('version endpoint, live response version, and async app-update prompt are w
   assert.match(js, /if \(isUpdatePending\(\)\) \{\s*window\.location\.href = '\/start';\s*return true;\s*\}/s);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.update-ready-pill\s*\{[^}]*position:\s*fixed;[^}]*top:\s*calc\(8px \+ env\(safe-area-inset-top\)\);[^}]*z-index:\s*95;/s);
+  assert.match(css, /\.update-card \.update-reload-hint\s*\{[^}]*border:\s*1px solid color-mix\(in srgb, var\(--red\) 28%, var\(--line\)\);/s);
 });
 
 test('chat list shows Updating line and centered Retry popover on timeout or failure', async (t) => {

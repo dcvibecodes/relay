@@ -2617,6 +2617,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
       <div class="modal-card update-card" role="alertdialog" aria-modal="true" aria-labelledby="update-title" aria-describedby="update-desc">
         <h2 id="update-title">Relay updated</h2>
         <p id="update-desc">A new version of Relay is ready. Reload to load the latest features and fixes. If you are typing an unsent message, finish it first — reloading clears it.</p>
+        <p class="update-reload-hint" data-update-reload-hint hidden>Reload is taking too long. Tap <strong>Reload now</strong> again, or close and reopen Relay.</p>
         <div class="modal-actions">
           <button type="button" class="pill pill-quiet" data-update-later>Later</button>
           <button type="button" class="pill pill-primary" data-update-reload data-busy-label="Reloading…">Reload now</button>

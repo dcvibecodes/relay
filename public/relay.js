@@ -39,7 +39,8 @@
   var lastResumeRefreshAt = 0;
   var pageLoadedAt = Date.now();
   var loadedAssetVersion = '';
-  var updateState = { version: '', dismissed: false, checking: false, reloading: false, bound: false, timer: null };
+  var UPDATE_RELOAD_WATCHDOG_MS = 5000;
+  var updateState = { version: '', dismissed: false, checking: false, reloading: false, bound: false, timer: null, reloadWatchdog: null };
   var globalsReady = false;
   var shareSheetOpen = false;
   var shareSheetKeepOpen = false;
@@ -9346,7 +9347,11 @@
     if (updateState.version && updateState.version !== String(version)) {
       updateState.dismissed = false;
       var existing = document.querySelector('[data-update-modal]');
-      if (existing) existing.hidden = true;
+      if (existing) {
+        existing.hidden = true;
+        var oldHint = existing.querySelector('[data-update-reload-hint]');
+        if (oldHint) oldHint.hidden = true;
+      }
     }
     updateState.version = String(version);
     if (updateState.reloading) return true;
@@ -9359,6 +9364,8 @@
     if (modal && modal.hidden) {
       modal.hidden = false;
       document.body.classList.add('modal-open');
+      var hint = modal.querySelector('[data-update-reload-hint]');
+      if (hint) hint.hidden = true;
       if (ready) ready.hidden = true;
       var reloadBtn = modal.querySelector('[data-update-reload]');
       if (reloadBtn && !typingInField(document.activeElement)) {
@@ -9387,63 +9394,98 @@
     return true;
   }
 
+  function clearReloadParamFromUrl() {
+    try {
+      var url = new URL(location.href);
+      if (!url.searchParams.has('_relay_reload')) return;
+      url.searchParams.delete('_relay_reload');
+      var clean = url.pathname + (url.search || '') + url.hash;
+      if (window.history && typeof window.history.replaceState === 'function') {
+        window.history.replaceState(window.history.state, '', clean);
+      }
+    } catch (error) {
+      /* keep the URL if history is unavailable */
+    }
+  }
+
+  function resetUpdateReloadState() {
+    updateState.reloading = false;
+    if (updateState.reloadWatchdog) {
+      window.clearTimeout(updateState.reloadWatchdog);
+      updateState.reloadWatchdog = null;
+    }
+    var modal = document.querySelector('[data-update-modal]');
+    var reloadBtn = modal ? modal.querySelector('[data-update-reload]') : null;
+    if (reloadBtn) {
+      reloadBtn.disabled = false;
+      clearButtonBusy(reloadBtn);
+    }
+    var ready = document.querySelector('[data-update-ready]');
+    if (ready) ready.disabled = false;
+    if (modal && modal.hidden) {
+      updateState.dismissed = false;
+      showUpdatePrompt(updateState.version);
+    }
+    var hint = modal ? modal.querySelector('[data-update-reload-hint]') : null;
+    if (hint) hint.hidden = false;
+  }
+
   function hardReloadApp() {
     if (updateState.reloading) return;
     updateState.reloading = true;
     var version = updateState.version;
     var modal = document.querySelector('[data-update-modal]');
     var reloadBtn = modal ? modal.querySelector('[data-update-reload]') : null;
+    var hint = modal ? modal.querySelector('[data-update-reload-hint]') : null;
+    if (hint) hint.hidden = true;
     if (reloadBtn) {
       reloadBtn.disabled = true;
       markButtonBusy(reloadBtn);
     }
     var ready = document.querySelector('[data-update-ready]');
     if (ready) ready.disabled = true;
-    var reloaded = false;
-    var reload = function () {
-      if (reloaded) return;
-      reloaded = true;
-      window.location.reload();
-    };
-    var wait = version ? 650 : 0;
-    var prep;
     if (version && 'serviceWorker' in navigator) {
-      prep = navigator.serviceWorker
-        .register('/sw.js?v=' + encodeURIComponent(version), { scope: '/' })
-        .then(function (reg) {
-          if (reg && reg.waiting && reg.waiting.postMessage) {
-            try {
-              reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-            } catch (error) {
-              /* ignore */
+      try {
+        navigator.serviceWorker
+          .register('/sw.js?v=' + encodeURIComponent(version), { scope: '/' })
+          .then(function (reg) {
+            if (reg && reg.waiting && reg.waiting.postMessage) {
+              try {
+                reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+              } catch (error) {
+                /* ignore */
+              }
             }
-          }
-          return new Promise(function (resolve) {
-            var settled = false;
-            var finish = function () {
-              if (settled) return;
-              settled = true;
-              resolve();
-            };
-            navigator.serviceWorker.addEventListener('controllerchange', function onControl() {
-              navigator.serviceWorker.removeEventListener('controllerchange', onControl);
-              finish();
-            });
-            window.setTimeout(finish, wait);
+          })
+          .catch(function () {
+            /* navigation still works without the background worker update */
           });
-        })
-        .catch(function () {
-          return new Promise(function (resolve) {
-            window.setTimeout(resolve, Math.min(wait, 250));
-          });
-        });
-    } else {
-      prep = new Promise(function (resolve) {
-        window.setTimeout(resolve, wait);
-      });
+      } catch (error) {
+        /* navigation still works if service workers are unavailable */
+      }
     }
-    prep.then(reload, reload);
-    window.setTimeout(reload, wait + 400);
+    if (updateState.reloadWatchdog) {
+      window.clearTimeout(updateState.reloadWatchdog);
+      updateState.reloadWatchdog = null;
+    }
+    updateState.reloadWatchdog = window.setTimeout(function () {
+      updateState.reloadWatchdog = null;
+      if (!updateState.reloading) return;
+      resetUpdateReloadState();
+    }, UPDATE_RELOAD_WATCHDOG_MS);
+    var target = location.href;
+    try {
+      var next = new URL(location.href);
+      next.searchParams.set('_relay_reload', String(Date.now()));
+      target = next.href;
+    } catch (error) {
+      /* fall back to the current URL */
+    }
+    try {
+      window.location.replace(target);
+    } catch (error) {
+      window.location.href = target;
+    }
   }
 
   function checkServerVersion() {
@@ -9515,6 +9557,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
+    clearReloadParamFromUrl();
     loadPaneCache();
     initAppDom();
     setupScroll();

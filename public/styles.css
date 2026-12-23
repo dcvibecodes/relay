@@ -8796,3 +8796,17 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
   white-space: nowrap;
 }
+
+.update-card .update-reload-hint {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--red) 28%, var(--line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--red) 8%, transparent);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.update-card .update-reload-hint[hidden] {
+  display: none;
+}
