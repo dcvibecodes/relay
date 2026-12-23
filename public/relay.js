@@ -2326,6 +2326,7 @@
     overlay.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
     if (isOpen) overlay.removeAttribute('inert');
     else overlay.setAttribute('inert', '');
+    document.body.classList.toggle('sidebar-search-open', isOpen);
     document.querySelectorAll('.sidebar-head > :not(.search-bar-overlay)').forEach(function (node) {
       if (isOpen) {
         node.setAttribute('inert', '');
@@ -3433,7 +3434,10 @@
       if (tabInput) tabInput.value = activeChatTab === 'public' ? 'public' : 'private';
     };
     menu.addEventListener('toggle', function () {
-      if (!menu.open) return;
+      if (!menu.open) {
+        positionMobileNavNewGroupPanel();
+        return;
+      }
       syncGroupTab();
       if (input) {
         input.value = '';
@@ -3441,8 +3445,10 @@
       }
       if (input) input.focus({ preventScroll: true });
       if (panel) panel.scrollTop = 0;
+      positionMobileNavNewGroupPanel();
       window.setTimeout(function () {
         if (menu.open && input) input.focus({ preventScroll: true });
+        if (menu.open) positionMobileNavNewGroupPanel();
       }, 0);
     });
     if (close) close.addEventListener('click', function () { closeMenu(true); });
@@ -3980,6 +3986,7 @@
     if (main) main.remove();
     if (typeof closeOpenPanel === 'function') closeOpenPanel();
     document.body.className = 'view-list';
+    syncMobileNavPill();
     document.title = 'Relay';
     if (opts.history === 'push') {
       try {
@@ -4745,6 +4752,7 @@
     setupStatusMore();
     setupSendKeepsKeyboard();
     setupNotifications();
+    setupMobileNavPill();
     syncSidebarUi();
     syncShareSheet();
     syncPresence();
@@ -4773,6 +4781,7 @@
     setupSearch();
     setupAgentStrip();
     setupStatusMore();
+    setupMobileNavPill();
     syncSidebarUi();
     syncPresence();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
@@ -4799,6 +4808,7 @@
     syncPresence();
     syncUnreadHighlights();
     syncReplyBar();
+    syncMobileNavPill();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
     setupComposerOverlay();
     revealCreatedKey();
@@ -7211,6 +7221,249 @@
 
   function isPhoneViewport() {
     return Boolean(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
+  }
+
+  var mobileNavPillDrag = null;
+  var mobileNavPillResizeBound = false;
+
+  function mobileNavPillElement() {
+    return document.querySelector('.sidebar-head .head-actions[data-mobile-nav-pill="1"]');
+  }
+
+  function mobileNavPillBounds(pill) {
+    var margin = 10;
+    var width = pill.offsetWidth;
+    var height = pill.offsetHeight;
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    return {
+      margin: margin,
+      width: width,
+      height: height,
+      maxX: Math.max(margin, vw - width - margin),
+      maxY: Math.max(margin, vh - height - margin),
+      vw: vw,
+      vh: vh,
+    };
+  }
+
+  function mobileNavPillSafeBottom() {
+    var probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none';
+    document.body.appendChild(probe);
+    var height = probe.getBoundingClientRect().height || 0;
+    probe.remove();
+    return height;
+  }
+
+  function readMobileNavPillData(pill) {
+    var rawX = pill.getAttribute('data-mobile-nav-pill-x');
+    var rawY = pill.getAttribute('data-mobile-nav-pill-y');
+    var x = rawX === null || rawX === '' ? NaN : Number(rawX);
+    var y = rawY === null || rawY === '' ? NaN : Number(rawY);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
+  }
+
+  function mobileNavPillCoords(pill) {
+    var bounds = mobileNavPillBounds(pill);
+    var saved = readMobileNavPillData(pill);
+    if (saved) {
+      return {
+        x: bounds.margin + saved.x * (bounds.maxX - bounds.margin),
+        y: bounds.margin + saved.y * (bounds.maxY - bounds.margin),
+        bounds: bounds,
+      };
+    }
+    var safeBottom = mobileNavPillSafeBottom();
+    return {
+      x: Math.max(bounds.margin, (bounds.vw - bounds.width) / 2),
+      y: Math.max(bounds.margin, bounds.vh - bounds.height - 18 - safeBottom),
+      bounds: bounds,
+    };
+  }
+
+  function setMobileNavPillCoords(pill, x, y) {
+    // Inline transform keeps dragging on the compositor instead of touching layout
+    // or inherited custom properties on every pointer move.
+    pill.style.transform = 'translate3d(' + Math.round(x * 100) / 100 + 'px, ' + Math.round(y * 100) / 100 + 'px, 0)';
+  }
+
+  function clearMobileNavPillCoords(pill) {
+    pill.style.removeProperty('transform');
+    pill.classList.remove('is-dragging');
+  }
+
+  function positionMobileNavNewGroupPanel() {
+    var pill = mobileNavPillElement();
+    var panel = pill && pill.querySelector('[data-new-group-panel]');
+    if (!pill || !panel) return;
+    var menu = pill.querySelector('[data-new-group-menu]');
+    if (!menu || !menu.open || !document.body.classList.contains('mobile-nav-pill-active')) {
+      ['width', 'left', 'top', 'right', 'bottom', 'transform'].forEach(function (prop) {
+        panel.style.removeProperty(prop);
+      });
+      return;
+    }
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var margin = 10;
+    var pillRect = pill.getBoundingClientRect();
+    var panelWidth = Math.min(272, vw - margin * 2);
+    panel.style.width = panelWidth + 'px';
+    var panelHeight = panel.offsetHeight;
+    var desiredLeft = pillRect.left + pillRect.width / 2 - panelWidth / 2;
+    var left = Math.max(margin, Math.min(vw - panelWidth - margin, desiredLeft));
+    var aboveTop = pillRect.top - 10 - panelHeight;
+    var belowTop = pillRect.bottom + 10;
+    var top;
+    if (aboveTop >= margin) top = aboveTop;
+    else if (belowTop + panelHeight <= vh - margin) top = belowTop;
+    else top = Math.max(margin, Math.min(vh - panelHeight - margin, aboveTop));
+    var boxLeft = pillRect.left + (pill.clientLeft || 0);
+    var boxTop = pillRect.top + (pill.clientTop || 0);
+    panel.style.left = Math.round(left - boxLeft) + 'px';
+    panel.style.top = Math.round(top - boxTop) + 'px';
+    panel.style.right = 'auto';
+    panel.style.bottom = 'auto';
+    panel.style.transform = 'none';
+  }
+
+  function syncMobileNavPill() {
+    if (mobileNavPillDrag && !document.body.contains(mobileNavPillDrag.pill)) {
+      mobileNavPillDrag = null;
+      document.body.classList.remove('mobile-nav-pill-dragging');
+    }
+    var pill = mobileNavPillElement();
+    if (!pill) {
+      document.body.classList.remove('mobile-nav-pill-active');
+      return;
+    }
+    var active = isPhoneViewport() && document.body.classList.contains('view-list');
+    if (!active) {
+      document.body.classList.remove('mobile-nav-pill-active');
+      pill.classList.remove('is-dragging');
+      clearMobileNavPillCoords(pill);
+      return;
+    }
+    document.body.classList.add('mobile-nav-pill-active');
+    var coords = mobileNavPillCoords(pill);
+    setMobileNavPillCoords(pill, coords.x, coords.y);
+    if (pill.querySelector('[data-new-group-menu][open]')) positionMobileNavNewGroupPanel();
+  }
+
+  function saveMobileNavPillPosition(pill, x, y) {
+    var bounds = mobileNavPillBounds(pill);
+    var rangeX = bounds.maxX - bounds.margin;
+    var rangeY = bounds.maxY - bounds.margin;
+    var normX = rangeX > 0 ? Math.min(1, Math.max(0, (x - bounds.margin) / rangeX)) : 0;
+    var normY = rangeY > 0 ? Math.min(1, Math.max(0, (y - bounds.margin) / rangeY)) : 0;
+    normX = Math.round(normX * 10000) / 10000;
+    normY = Math.round(normY * 10000) / 10000;
+    pill.setAttribute('data-mobile-nav-pill-x', String(normX));
+    pill.setAttribute('data-mobile-nav-pill-y', String(normY));
+    var csrf = pill.getAttribute('data-csrf') || '';
+    if (!csrf) return;
+    fetch('/settings/mobile-nav-pill/position', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ csrf: csrf, x: normX, y: normY }),
+    }).catch(function () {});
+  }
+
+  function setupMobileNavPill() {
+    if (!mobileNavPillResizeBound) {
+      mobileNavPillResizeBound = true;
+      window.addEventListener('resize', function () {
+        syncMobileNavPill();
+        positionMobileNavNewGroupPanel();
+      });
+      window.addEventListener('orientationchange', function () {
+        window.setTimeout(function () {
+          syncMobileNavPill();
+          positionMobileNavNewGroupPanel();
+        }, 60);
+      });
+    }
+    var pill = mobileNavPillElement();
+    if (!pill) {
+      document.body.classList.remove('mobile-nav-pill-active');
+      return;
+    }
+    var grip = pill.querySelector('[data-mobile-nav-grip]');
+    if (grip && !grip._relayNavPillBound) {
+      grip._relayNavPillBound = true;
+      grip.addEventListener('pointerdown', function (event) {
+        if (!isPhoneViewport() || !document.body.classList.contains('view-list')) return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        event.preventDefault();
+        closeOpenPanel();
+        var rect = pill.getBoundingClientRect();
+        mobileNavPillDrag = {
+          id: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          originX: rect.left,
+          originY: rect.top,
+          x: rect.left,
+          y: rect.top,
+          moved: false,
+          pill: pill,
+          grip: grip,
+          bounds: mobileNavPillBounds(pill),
+        };
+        pill.classList.add('is-dragging');
+        document.body.classList.add('mobile-nav-pill-dragging');
+        try {
+          grip.setPointerCapture(event.pointerId);
+        } catch (error) {
+          /* pointer capture is optional */
+        }
+      });
+      grip.addEventListener('pointermove', function (event) {
+        var drag = mobileNavPillDrag;
+        if (!drag || drag.grip !== grip || event.pointerId !== drag.id) return;
+        if (!isPhoneViewport() || !document.body.classList.contains('view-list')) return;
+        event.preventDefault();
+        var dx = event.clientX - drag.startX;
+        var dy = event.clientY - drag.startY;
+        if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+        drag.moved = true;
+        var bounds = drag.bounds;
+        drag.x = Math.min(bounds.maxX, Math.max(bounds.margin, drag.originX + dx));
+        drag.y = Math.min(bounds.maxY, Math.max(bounds.margin, drag.originY + dy));
+        setMobileNavPillCoords(drag.pill, drag.x, drag.y);
+      });
+      function finishDrag(event) {
+        var drag = mobileNavPillDrag;
+        if (!drag || drag.grip !== grip) return;
+        if (event && event.pointerId !== undefined && event.pointerId !== drag.id) return;
+        mobileNavPillDrag = null;
+        drag.pill.classList.remove('is-dragging');
+        document.body.classList.remove('mobile-nav-pill-dragging');
+        if (drag.moved) {
+          if (event && event.cancelable) event.preventDefault();
+          saveMobileNavPillPosition(drag.pill, drag.x, drag.y);
+        }
+        try {
+          if (grip.hasPointerCapture && grip.hasPointerCapture(drag.id)) grip.releasePointerCapture(drag.id);
+        } catch (error) {
+          /* pointer capture is optional */
+        }
+      }
+      grip.addEventListener('pointerup', finishDrag);
+      grip.addEventListener('pointercancel', finishDrag);
+      grip.addEventListener('lostpointercapture', function (event) {
+        if (mobileNavPillDrag && mobileNavPillDrag.grip === grip && event.pointerId === mobileNavPillDrag.id) {
+          finishDrag(event);
+        }
+      });
+      grip.addEventListener('click', function (event) {
+        event.preventDefault();
+      });
+    }
+    syncMobileNavPill();
   }
 
   function clampSidebarWidth(value) {

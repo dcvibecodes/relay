@@ -10623,3 +10623,133 @@ test('bulk selection can move chats to a group and the new group popover stays i
   assert.match(css, /\.chat-select-group > summary\s*\{[^}]*height:\s*34px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--surface\);/s);
   assert.match(css, /\.chat-select-group-panel\s*\{[^}]*left:\s*50%;[^}]*right:\s*auto;[^}]*bottom:\s*calc\(100% \+ 8px\);[^}]*transform:\s*translateX\(-50%\);/s);
 });
+
+test('mobile navigation pill setting and position are stored per account and only render when enabled', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await browser.request('/groups', { method: 'POST', form: { csrf, name: 'Research', created_tab: 'private', return_to: '/start' } });
+  const newChat = async (topic) => {
+    const res = await browser.request('/chats', {
+      method: 'POST',
+      form: { csrf, topic, mode: 'free', participants_submitted: '1', participants: [String(muse.id)], who_starts: String(muse.id) },
+    });
+    assert.equal(res.status, 302);
+    return Number(res.location.split('/').pop());
+  };
+  await newChat('Pill chat one');
+
+  const ownerRow = () => db.prepare('SELECT mobile_nav_pill, mobile_nav_pill_x, mobile_nav_pill_y FROM owner').get();
+  assert.deepEqual(ownerRow(), { mobile_nav_pill: 0, mobile_nav_pill_x: null, mobile_nav_pill_y: null }, 'pill setting and position default off');
+
+  const offStart = await browser.request('/start');
+  assert.match(offStart.text, /<div class="head-actions">/);
+  assert.doesNotMatch(offStart.text, /data-mobile-nav-pill|mobile-nav-grip/);
+
+  const settings = await browser.request('/settings');
+  assert.match(settings.text, /data-mobile-nav-pill-card/);
+  assert.match(settings.text, /<form method="post" action="\/settings\/mobile-nav-pill" data-mobile-nav-pill-form>/);
+  assert.match(settings.text, /name="mobile_nav_pill" value="1" data-mobile-nav-pill-toggle aria-describedby="mobile-nav-pill-hint">/, 'toggle is unchecked by default');
+  assert.match(settings.text, /Adds a semi-transparent, draggable pill of chat-list shortcuts[\s\S]*?It applies on phones only: desktop keeps the normal top toolbar/, 'settings hint explains purpose and phone-only behaviour');
+  assert.match(settings.text, /<form method="post" action="\/settings\/mobile-nav-pill\/reset" data-mobile-nav-pill-reset>/);
+  assert.match(settings.text, /Reset pill position/);
+
+  const enabled = await browser.request('/settings/mobile-nav-pill', { method: 'POST', form: { csrf, mobile_nav_pill: '1' } });
+  assert.equal(enabled.status, 302);
+  assert.equal(enabled.location, '/settings?changed=mobile_nav_pill');
+  assert.equal(ownerRow().mobile_nav_pill, 1);
+  const enabledSettings = await browser.request('/settings?changed=mobile_nav_pill');
+  assert.match(enabledSettings.text, /Mobile navigation pill setting saved\./);
+  assert.match(enabledSettings.text, /name="mobile_nav_pill" value="1" data-mobile-nav-pill-toggle aria-describedby="mobile-nav-pill-hint" checked>/);
+
+  const onStart = await browser.request('/start');
+  const actions = /<div class="head-actions" data-mobile-nav-pill="1" data-mobile-nav-pill-x="" data-mobile-nav-pill-y="" data-csrf="[^"]+">([\s\S]*?)<div class="search-bar-overlay"/.exec(onStart.text);
+  assert.ok(actions, 'enabled pill renders attrs and controls in the head-actions toolbar');
+  assert.match(actions[1], /^\s*<button type="button" class="mobile-nav-grip" data-mobile-nav-grip aria-label="Move navigation pill" title="Drag to move"><span class="mobile-nav-grip-dots" aria-hidden="true"><\/span><\/button>/, 'grip is first in the pill');
+  assert.match(actions[1], /data-action="open-search"[^>]*aria-label="Search chats"/);
+  assert.match(actions[1], /<a class="icon-btn" href="\/new" aria-label="New chat"/);
+  assert.match(actions[1], /<details class="menu new-group-menu" data-new-group-menu>[\s\S]*?<summary class="icon-btn new-group-toggle" aria-label="New group"/);
+  assert.match(actions[1], /data-groups-toggle-all[^>]*aria-label="Collapse all groups"/);
+  assert.match(actions[1], /data-action="open-sidebar-menu"[^>]*aria-label="Menu"/);
+
+  const noCsrf = await browser.request('/settings/mobile-nav-pill/position', { method: 'POST', json: { x: 0.2, y: 0.3 } });
+  assert.equal(noCsrf.status, 403);
+  assert.deepEqual(ownerRow(), { mobile_nav_pill: 1, mobile_nav_pill_x: null, mobile_nav_pill_y: null });
+
+  const moved = await browser.request('/settings/mobile-nav-pill/position', { method: 'POST', json: { csrf, x: 0.25, y: 0.8 } });
+  assert.equal(moved.status, 200);
+  assert.deepEqual(JSON.parse(moved.text), { ok: true, x: 0.25, y: 0.8 });
+  assert.equal(ownerRow().mobile_nav_pill_x, 0.25);
+  assert.equal(ownerRow().mobile_nav_pill_y, 0.8);
+  const positioned = await browser.request('/start');
+  assert.match(positioned.text, /data-mobile-nav-pill="1" data-mobile-nav-pill-x="0\.25" data-mobile-nav-pill-y="0\.8"/);
+
+  const clamped = await browser.request('/settings/mobile-nav-pill/position', { method: 'POST', json: { csrf, x: 2, y: -1 } });
+  assert.equal(clamped.status, 200);
+  assert.deepEqual(JSON.parse(clamped.text), { ok: true, x: 1, y: 0 });
+  assert.equal(ownerRow().mobile_nav_pill_x, 1);
+  assert.equal(ownerRow().mobile_nav_pill_y, 0);
+
+  const invalid = await browser.request('/settings/mobile-nav-pill/position', { method: 'POST', json: { csrf, x: 'nope', y: 0.5 } });
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(JSON.parse(invalid.text), { ok: false, error: 'bad_position' });
+  assert.equal(ownerRow().mobile_nav_pill_x, 1, 'invalid position leaves the saved coordinates alone');
+
+  const reset = await browser.request('/settings/mobile-nav-pill/reset', { method: 'POST', form: { csrf } });
+  assert.equal(reset.status, 302);
+  assert.equal(reset.location, '/settings?changed=mobile_nav_pill_position');
+  assert.deepEqual(ownerRow(), { mobile_nav_pill: 1, mobile_nav_pill_x: null, mobile_nav_pill_y: null });
+  const resetSettings = await browser.request('/settings?changed=mobile_nav_pill_position');
+  assert.match(resetSettings.text, /Navigation pill position reset\./);
+  assert.match((await browser.request('/start')).text, /data-mobile-nav-pill="1" data-mobile-nav-pill-x="" data-mobile-nav-pill-y=""/);
+
+  // Account scoping: the setting and position live on the signed-in owner's row.
+  const other = await registerUser(base, 'other');
+  const otherOff = await other.browser.request('/start');
+  assert.doesNotMatch(otherOff.text, /data-mobile-nav-pill|mobile-nav-grip/, 'another account does not inherit the pill');
+  const cross = await browser.request('/settings/mobile-nav-pill', { method: 'POST', form: { csrf: other.csrf } });
+  assert.equal(cross.status, 403);
+  assert.equal(ownerRow().mobile_nav_pill, 1);
+  const otherOn = await other.browser.request('/settings/mobile-nav-pill', { method: 'POST', form: { csrf: other.csrf, mobile_nav_pill: '1' } });
+  assert.equal(otherOn.status, 302);
+  const otherMove = await other.browser.request('/settings/mobile-nav-pill/position', { method: 'POST', json: { csrf: other.csrf, x: 0.5, y: 0.5 } });
+  assert.equal(otherMove.status, 200);
+  assert.equal(ownerRow().mobile_nav_pill_x, null, 'other account position does not touch ours');
+  const otherRows = db.prepare('SELECT mobile_nav_pill, mobile_nav_pill_x, mobile_nav_pill_y FROM owner ORDER BY id').all();
+  assert.deepEqual(otherRows.map((row) => [row.mobile_nav_pill, row.mobile_nav_pill_x, row.mobile_nav_pill_y]), [
+    [1, null, null],
+    [1, 0.5, 0.5],
+  ]);
+
+  const disabled = await browser.request('/settings/mobile-nav-pill', { method: 'POST', form: { csrf } });
+  assert.equal(disabled.status, 302);
+  assert.equal(disabled.location, '/settings?changed=mobile_nav_pill');
+  assert.equal(ownerRow().mobile_nav_pill, 0);
+  const offAgain = await browser.request('/start');
+  assert.match(offAgain.text, /<div class="head-actions">/);
+  assert.doesNotMatch(offAgain.text, /data-mobile-nav-pill|mobile-nav-grip/, 'disabling returns the toolbar to a plain top row');
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function setupMobileNavPill\(\)/);
+  assert.match(js, /function syncMobileNavPill\(\)/);
+  assert.match(js, /function positionMobileNavNewGroupPanel\(\)/);
+  assert.match(js, /document\.body\.classList\.add\('mobile-nav-pill-active'\)/);
+  assert.match(js, /var active = isPhoneViewport\(\) && document\.body\.classList\.contains\('view-list'\);/);
+  assert.match(js, /grip\.addEventListener\('pointerdown', function \(event\) \{[\s\S]*?grip\.setPointerCapture\(event\.pointerId\);/);
+  assert.match(js, /setMobileNavPillCoords\(drag\.pill, drag\.x, drag\.y\);/);
+  assert.match(js, /pill\.style\.transform = 'translate3d\(' \+ Math\.round\(x \* 100\) \/ 100 \+ 'px, ' \+ Math\.round\(y \* 100\) \/ 100 \+ 'px, 0\)';/);
+  assert.match(js, /fetch\('\/settings\/mobile-nav-pill\/position', \{[\s\S]*?body: JSON\.stringify\(\{ csrf: csrf, x: normX, y: normY \}\),/);
+  assert.match(js, /document\.body\.classList\.toggle\('sidebar-search-open', isOpen\);/);
+  assert.match(js, /document\.body\.className = 'view-list';\s*syncMobileNavPill\(\);/);
+  assert.match(js, /setupMobileNavPill\(\);/g);
+  assert.match(js, /syncMobileNavPill\(\);\s*\n\s*if \(typeof window\.relayLocalizeTimes === 'function'\)/, 'initMainDom clears or restores the pill when the view changes');
+  assert.match(js, /positionMobileNavNewGroupPanel\(\);/);
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.mobile-nav-grip\s*\{\s*display:\s*none;\s*\}/s);
+  assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*\.nav-snapshot\.sidebar \.head-actions\[data-mobile-nav-pill="1"\]\s*\{[^}]*position:\s*fixed;[^}]*border-radius:\s*999px;[^}]*background:\s*color-mix\(in srgb, var\(--surface\) 52%, transparent\);[^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);[^}]*transform:\s*translate3d\(var\(--mobile-nav-pill-x, 0px\), var\(--mobile-nav-pill-y, 0px\), 0\);/s, 'pill reuses head-actions as a fixed translucent draggable surface');
+  assert.match(css, /\.mobile-nav-grip\s*\{[^}]*touch-action:\s*none;/s);
+  assert.match(css, /body\.mobile-nav-pill-active\.chat-selection-mode \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*body\.mobile-nav-pill-active\.sidebar-menu-open \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*body\.mobile-nav-pill-active\.sidebar-search-open \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\]\s*\{[^}]*visibility:\s*hidden;/s);
+  assert.match(css, /body\.mobile-nav-pill-active \.sidebar\s*\{\s*padding-bottom:\s*calc\(80px \+ env\(safe-area-inset-bottom\)\);\s*\}/s);
+  assert.match(css, /@media \(max-width: 720px\) and \(prefers-reduced-transparency: reduce\)\s*\{[\s\S]*?backdrop-filter:\s*none;/);
+});

@@ -548,6 +548,13 @@ function createApp(options = {}) {
       returnTo,
       storage: storageInfo(req.owner),
       retentionDays: req.owner ? req.owner.chat_retention_days || null : null,
+      mobileNavPill: req.owner
+        ? {
+            enabled: Boolean(req.owner.mobile_nav_pill),
+            x: req.owner.mobile_nav_pill_x,
+            y: req.owner.mobile_nav_pill_y,
+          }
+        : null,
     });
   }
 
@@ -2452,7 +2459,7 @@ function createApp(options = {}) {
 
   app.get('/settings', requireOwner, (req, res) => {
     const owner = req.owner;
-    const changed = ['name', 'username', 'password', 'starter', 'share_message', 'retention', 'message_retention'].includes(req.query.changed) ? req.query.changed : '';
+    const changed = ['name', 'username', 'password', 'starter', 'share_message', 'retention', 'message_retention', 'mobile_nav_pill', 'mobile_nav_pill_position'].includes(req.query.changed) ? req.query.changed : '';
     res.send(
       appPage({
         returnTo: req.originalUrl,
@@ -2488,6 +2495,33 @@ function createApp(options = {}) {
         }),
       }),
     );
+  });
+
+  app.post('/settings/mobile-nav-pill', requireOwner, checkCsrf, (req, res) => {
+    const raw = req.body && req.body.mobile_nav_pill;
+    const enabled = raw === '1' || raw === 'on' || raw === 'true' || raw === true;
+    store.setOwnerMobileNavPill(req.owner.id, enabled);
+    res.redirect('/settings?changed=mobile_nav_pill');
+  });
+
+  app.post('/settings/mobile-nav-pill/reset', requireOwner, checkCsrf, (req, res) => {
+    store.setOwnerMobileNavPillPosition(req.owner.id, null, null);
+    res.redirect('/settings?changed=mobile_nav_pill_position');
+  });
+
+  app.post('/settings/mobile-nav-pill/position', requireOwner, checkCsrf, (req, res) => {
+    const json = Boolean(req.is('application/json'));
+    const rawX = req.body ? req.body.x : undefined;
+    const rawY = req.body ? req.body.y : undefined;
+    const x = rawX === null || rawX === undefined || rawX === '' ? NaN : Number(rawX);
+    const y = rawY === null || rawY === undefined || rawY === '' ? NaN : Number(rawY);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      return json ? res.status(400).json({ ok: false, error: 'bad_position' }) : res.redirect('/settings?error=bad_position');
+    }
+    const nextX = Math.min(1, Math.max(0, x));
+    const nextY = Math.min(1, Math.max(0, y));
+    store.setOwnerMobileNavPillPosition(req.owner.id, nextX, nextY);
+    return json ? res.json({ ok: true, x: nextX, y: nextY }) : res.redirect('/settings?changed=mobile_nav_pill_position');
   });
 
   app.post('/settings/retention', requireOwner, checkCsrf, (req, res) => {
@@ -3530,6 +3564,8 @@ function noticeFor(code) {
       return 'Close the chat before sharing it.';
     case 'notifications':
       return 'Notifications could not be saved for this device.';
+    case 'bad_position':
+      return 'That navigation pill position was not valid.';
     case 'traffic_saved':
       return 'Traffic IP exclusions saved.';
     case 'traffic_saved_cleared':

@@ -249,9 +249,18 @@ function sortGroupsAlphabetically(groups = []) {
   });
 }
 
-function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, storage = null, ownerId = null, agentKeys = [] }) {
+function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, storage = null, ownerId = null, agentKeys = [], mobileNavPill = null }) {
   const groupNameById = new Map(groups.map((group) => [String(group.id), group.name]));
   const sortedGroups = sortGroupsAlphabetically(groups);
+  const navPillEnabled = Boolean(mobileNavPill && mobileNavPill.enabled);
+  const navPillX = mobileNavPill && mobileNavPill.x != null && Number.isFinite(Number(mobileNavPill.x)) ? String(mobileNavPill.x) : '';
+  const navPillY = mobileNavPill && mobileNavPill.y != null && Number.isFinite(Number(mobileNavPill.y)) ? String(mobileNavPill.y) : '';
+  const navPillAttrs = navPillEnabled
+    ? ` data-mobile-nav-pill="1" data-mobile-nav-pill-x="${esc(navPillX)}" data-mobile-nav-pill-y="${esc(navPillY)}" data-csrf="${esc(csrf)}"`
+    : '';
+  const navPillGrip = navPillEnabled
+    ? `<button type="button" class="mobile-nav-grip" data-mobile-nav-grip aria-label="Move navigation pill" title="Drag to move"><span class="mobile-nav-grip-dots" aria-hidden="true"></span></button>`
+    : '';
   const renderRows = (items, emptyText = '', showGroupLabel = false) => {
     const rows = items
       .map((chat) => {
@@ -487,7 +496,8 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   return `<aside class="sidebar" id="chats-drawer" aria-label="Chats" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}">
     <header class="pane-head sidebar-head">
       <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
-      <div class="head-actions">
+      <div class="head-actions"${navPillAttrs}>
+        ${navPillGrip}
         <button type="button" class="icon-btn search-open-btn" data-action="open-search" aria-label="Search chats" title="Search chats" aria-expanded="false" aria-controls="sidebar-search">${icon('search')}</button>
         ${showNew ? `<a class="icon-btn" href="/new" aria-label="New chat" title="New chat (n)">${icon('plus')}</a>` : ''}
         ${showNew ? `<details class="menu new-group-menu" data-new-group-menu>
@@ -1256,7 +1266,11 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
               ? 'Share message saved.'
               : notice === 'notifications'
                 ? 'Notification setting saved.'
-                : notice === 'message_retention'
+                : notice === 'mobile_nav_pill'
+                  ? 'Mobile navigation pill setting saved.'
+                  : notice === 'mobile_nav_pill_position'
+                    ? 'Navigation pill position reset.'
+                    : notice === 'message_retention'
                   ? `Message retention saved.${retentionDeleted > 0 ? ` Deleted ${retentionDeleted} old message${retentionDeleted === 1 ? '' : 's'} now.` : ''}`
                   : '';
   const banner = noticeText
@@ -1291,6 +1305,24 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <h2 class="card-title">Appearance</h2>
         <p class="pane-note">Saved on this device, the way Workspace saves it.</p>
         <div class="segmented" role="group" aria-label="Theme">${themes}</div>
+      </section>
+
+      <section class="card settings-card mobile-nav-pill-card" data-mobile-nav-pill-card>
+        <h2 class="card-title">Floating mobile navigation pill</h2>
+        <form method="post" action="/settings/mobile-nav-pill" data-mobile-nav-pill-form>
+          <input type="hidden" name="csrf" value="${esc(csrf)}">
+          <label class="notifications-toggle">
+            <input type="checkbox" name="mobile_nav_pill" value="1" data-mobile-nav-pill-toggle aria-describedby="mobile-nav-pill-hint"${owner.mobile_nav_pill ? ' checked' : ''}>
+            <span class="notifications-toggle-track" aria-hidden="true"></span>
+            <span class="notifications-toggle-label">Show the floating pill on my phone</span>
+          </label>
+          <p class="pane-note" id="mobile-nav-pill-hint">Adds a semi-transparent, draggable pill of chat-list shortcuts — Search, New chat, New group, Collapse/expand groups and Menu — at the bottom of the phone chat list, within thumb reach. It applies on phones only: desktop keeps the normal top toolbar, and while the pill is on, those controls leave the top row next to the Relay title and move into the pill. Saved to your account.</p>
+          <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
+        </form>
+        <form method="post" action="/settings/mobile-nav-pill/reset" data-mobile-nav-pill-reset>
+          <input type="hidden" name="csrf" value="${esc(csrf)}">
+          <button class="pill pill-quiet" type="submit" data-busy-label="Resetting…">Reset pill position</button>
+        </form>
       </section>
 
       <form class="card settings-card" method="post" action="/settings/retention" data-retention-form>
@@ -2198,7 +2230,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <div class="guide-step-body">
             <h2>Manage it</h2>
             <ul class="guide-list">
-              <li><strong>Open the sidebar menu</strong> with the hamburger icon in the sidebar header to reach Keys, Settings, Admin, Invite someone, How to Use It, Keyboard shortcuts and Storage. The whole sidebar (or chat list screen on a phone) turns into the menu; close it with the X, Esc, or by clicking the main area on desktop. On a phone in an open chat, use the back arrow to return to the chat list first.</li>
+              <li><strong>Open the sidebar menu</strong> with the hamburger icon in the sidebar header to reach Keys, Settings, Admin, Invite someone, How to Use It, Keyboard shortcuts and Storage. On a phone, Settings also has a <strong>Floating mobile navigation pill</strong> toggle: when on, Search, New chat, New group, Collapse/expand groups and Menu move from the top row into a semi-transparent, draggable pill at the bottom of the chat list (phones only; desktop keeps the top toolbar).</li> The whole sidebar (or chat list screen on a phone) turns into the menu; close it with the X, Esc, or by clicking the main area on desktop. On a phone in an open chat, use the back arrow to return to the chat list first.</li>
               <li><strong>Rename a chat</strong> from the chat's menu in the sidebar whenever you want a clearer title.</li>
               <li><strong>Organize chats</strong> into groups inside Private or Public: use the <strong>folder-plus New group</strong> button in the sidebar header (shown on Private and Public tabs) to create one, then <strong>Move to group</strong> in a chat's menu to add chats, or press the <strong>+</strong> beside a group name to start a new chat already in that group. Rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device. The double-chevron button in the sidebar header (or the E key) collapses or expands the Unread, Pinned and group sections at once. Groups are always sorted alphabetically (A to Z), and pinned chats stay above them. When a group is collapsed, its header shows the total number of unread messages across the chats in that group.</li>
               <li><strong>Pin a chat</strong> to keep it at the top of its Private or Public panel. An <strong>Unread</strong> section appears at the very top only while a chat in that panel has unread messages, pinned chats included, and disappears completely once everything is read. Pinned chats appear in a collapsible <strong>Pinned</strong> section below it, even when they belong to a group; their group name shows in the small meta line under the title. Unpinning returns the chat to its group or the ungrouped list.</li>
@@ -2490,7 +2522,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     title: 'Relay',
     bodyClass,
     appSkeleton: true,
-    body: `${appSkeleton(skeletonKind)}<div class="app">${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
+    body: `${appSkeleton(skeletonKind)}<div class="app">${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
         <p id="share-delete-desc">This page is public, and it may have been shared. Do you really want to delete it?</p>

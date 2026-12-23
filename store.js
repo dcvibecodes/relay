@@ -438,6 +438,8 @@ function createStore(db) {
     deletePushSubscription: db.prepare('DELETE FROM push_subscriptions WHERE owner_id = ? AND endpoint = ?'),
     deleteOwnerPushSubscriptions: db.prepare('DELETE FROM push_subscriptions WHERE owner_id = ?'),
     setOwnerNotificationsEnabled: db.prepare('UPDATE owner SET notifications_enabled = ? WHERE id = ?'),
+    setOwnerMobileNavPill: db.prepare('UPDATE owner SET mobile_nav_pill = ? WHERE id = ?'),
+    setOwnerMobileNavPillPosition: db.prepare('UPDATE owner SET mobile_nav_pill_x = ?, mobile_nav_pill_y = ? WHERE id = ?'),
 
     recordTrafficRow: db.prepare(`
       INSERT INTO traffic_daily (day, bucket, source, count)
@@ -737,6 +739,10 @@ function createStore(db) {
     deleteOwnerPushSubscriptions: (ownerId) => q.deleteOwnerPushSubscriptions.run(ownerId),
     setOwnerNotificationsEnabled: (ownerId, enabled) =>
       q.setOwnerNotificationsEnabled.run(enabled ? 1 : 0, ownerId).changes > 0,
+    setOwnerMobileNavPill: (ownerId, enabled) =>
+      q.setOwnerMobileNavPill.run(enabled ? 1 : 0, ownerId).changes > 0,
+    setOwnerMobileNavPillPosition: (ownerId, x, y) =>
+      q.setOwnerMobileNavPillPosition.run(x == null || y == null ? null : x, x == null || y == null ? null : y, ownerId).changes > 0,
 
     recordTraffic: ({ day, bucket, source }) => {
       const cleanDay = String(day || '').slice(0, 10);
