@@ -49,6 +49,8 @@
   var PANE_PREFETCH_CONCURRENCY = 1;
   var SYNC_INDICATOR_DELAY_MS = 150;
   var chatSyncState = { pendingChatId: null, pendingIncoming: false, pendingIncomingImmediate: false, attempt: null, timer: null, token: 0 };
+  var SIDEBAR_REFRESH_TIMEOUT_MS = 10000;
+  var sidebarSyncState = { timer: null, token: 0, abort: null, failed: false, immediate: false };
   var relayAppReady = false;
   var chatRouteSeq = 0;
   var scrollActivity = { threadAt: 0, sidebarAt: 0 };
@@ -5987,6 +5989,119 @@
     return true;
   }
 
+  function sidebarSyncEl() {
+    var sidebar = document.querySelector('.app > .sidebar');
+    if (!sidebar) return null;
+    return sidebar.querySelector(':scope > [data-sidebar-sync]');
+  }
+
+  function setSidebarSyncState(node, state) {
+    if (!node) return;
+    var spinner = node.querySelector('[data-sidebar-sync-spinner]');
+    var text = node.querySelector('[data-sidebar-sync-text]');
+    var retry = node.querySelector('[data-sidebar-sync-retry]');
+    if (state === 'loading') {
+      node.hidden = false;
+      node.removeAttribute('data-sidebar-sync-error');
+      if (spinner) spinner.hidden = false;
+      if (text) text.textContent = 'Updating…';
+      if (retry) retry.hidden = true;
+    } else if (state === 'error') {
+      node.hidden = false;
+      node.setAttribute('data-sidebar-sync-error', '');
+      if (spinner) spinner.hidden = true;
+      if (text) text.textContent = "Couldn't refresh.";
+      if (retry) retry.hidden = false;
+    } else {
+      node.hidden = true;
+      node.removeAttribute('data-sidebar-sync-error');
+      if (spinner) spinner.hidden = false;
+      if (text) text.textContent = 'Updating…';
+      if (retry) retry.hidden = true;
+    }
+  }
+
+  function revealSidebarSync(attempt) {
+    if (!attempt || attempt.token !== sidebarSyncState.token) return;
+    if (location.pathname !== '/start') return;
+    var row = sidebarSyncEl();
+    if (!row) return;
+    setSidebarSyncState(row, 'loading');
+  }
+
+  function startSidebarSyncIndicator(immediate) {
+    if (sidebarSyncState.timer) {
+      window.clearTimeout(sidebarSyncState.timer);
+      sidebarSyncState.timer = null;
+    }
+    sidebarSyncState.token += 1;
+    var attempt = { token: sidebarSyncState.token };
+    if (immediate) {
+      sidebarSyncState.failed = false;
+      revealSidebarSync(attempt);
+    } else if (!sidebarSyncState.failed) {
+      sidebarSyncState.timer = window.setTimeout(function () {
+        sidebarSyncState.timer = null;
+        revealSidebarSync(attempt);
+      }, SYNC_INDICATOR_DELAY_MS);
+    }
+    return attempt;
+  }
+
+  function finishSidebarSyncIndicator(attempt, ok) {
+    if (!attempt || attempt.token !== sidebarSyncState.token) return;
+    if (sidebarSyncState.timer) {
+      window.clearTimeout(sidebarSyncState.timer);
+      sidebarSyncState.timer = null;
+    }
+    sidebarSyncState.failed = !ok;
+    var row = sidebarSyncEl();
+    if (row) setSidebarSyncState(row, ok ? 'hidden' : 'error');
+  }
+
+  function cancelSidebarSyncIndicator(attempt) {
+    if (attempt && attempt.token !== sidebarSyncState.token) return;
+    if (sidebarSyncState.timer) {
+      window.clearTimeout(sidebarSyncState.timer);
+      sidebarSyncState.timer = null;
+    }
+    sidebarSyncState.token += 1;
+    sidebarSyncState.failed = false;
+    var row = sidebarSyncEl();
+    if (row) setSidebarSyncState(row, 'hidden');
+  }
+
+  function retrySidebarSync(button) {
+    var row = button && button.closest ? button.closest('[data-sidebar-sync]') : sidebarSyncEl();
+    if (!row || location.pathname !== '/start' || isUpdatePending()) return false;
+    setSidebarSyncState(row, 'loading');
+    sidebarSyncState.failed = false;
+    sidebarSyncState.immediate = true;
+    if (resumeRefreshTimer) {
+      window.clearTimeout(resumeRefreshTimer);
+      resumeRefreshTimer = null;
+    }
+    if (liveState.timer) {
+      window.clearTimeout(liveState.timer);
+      liveState.timer = null;
+    }
+    if (sidebarSyncState.abort) {
+      try {
+        sidebarSyncState.abort.abort();
+      } catch (error) {
+        /* already aborted */
+      }
+      sidebarSyncState.abort = null;
+    }
+    if (liveState.loading) {
+      requestSeq += 1;
+      liveState.loading = false;
+    }
+    liveState.pending = false;
+    runLiveRefresh(true);
+    return true;
+  }
+
   function startChatSyncIndicator(chatId) {
     if (chatSyncState.timer) {
       window.clearTimeout(chatSyncState.timer);
@@ -7446,6 +7561,17 @@
     }
     var searchOpenBtn = clone.querySelector('[data-action="open-search"]');
     if (searchOpenBtn) searchOpenBtn.setAttribute('aria-expanded', 'false');
+    var sideSync = clone.querySelector('[data-sidebar-sync]');
+    if (sideSync) {
+      sideSync.setAttribute('hidden', '');
+      sideSync.removeAttribute('data-sidebar-sync-error');
+      var sideSpinner = sideSync.querySelector('[data-sidebar-sync-spinner]');
+      if (sideSpinner) sideSpinner.removeAttribute('hidden');
+      var sideText = sideSync.querySelector('[data-sidebar-sync-text]');
+      if (sideText) sideText.textContent = 'Updating…';
+      var sideRetry = sideSync.querySelector('[data-sidebar-sync-retry]');
+      if (sideRetry) sideRetry.setAttribute('hidden', '');
+    }
     clone.querySelectorAll('[style]').forEach(function (el) {
       el.removeAttribute('style');
     });
@@ -8004,6 +8130,9 @@
     liveState.loading = true;
     var seq = ++requestSeq;
     var syncAttempt = null;
+    var sideSyncAttempt = null;
+    var sideAbort = null;
+    var sideTimeout = null;
     var refreshOk = false;
     var liveOpeningChat = false;
     var chatMatch = /^\/chats\/(\d+)$/.exec(location.pathname);
@@ -8052,24 +8181,50 @@
           if (unreadAwayChatId === liveChatKey) unreadAwayChatId = null;
         }
       } else if (location.pathname === '/start') {
+        var sideImmediate = sidebarSyncState.immediate;
+        sidebarSyncState.immediate = false;
+        sideSyncAttempt = startSidebarSyncIndicator(sideImmediate);
+        if (typeof AbortController === 'function') {
+          sideAbort = new AbortController();
+          sidebarSyncState.abort = sideAbort;
+          sideTimeout = window.setTimeout(function () {
+            try {
+              sideAbort.abort();
+            } catch (error) {
+              /* already aborted */
+            }
+          }, SIDEBAR_REFRESH_TIMEOUT_MS);
+        }
         var returnTo = location.pathname + location.search;
-        var sideResponse = await fetch('/api/owner/sidebar?return_to=' + encodeURIComponent(returnTo), {
+        var sideFetchOpts = {
           credentials: 'same-origin',
           cache: 'no-store',
           headers: { Accept: 'text/html', 'X-Relay-Client': CLIENT_ID },
-        });
+        };
+        if (sideAbort) sideFetchOpts.signal = sideAbort.signal;
+        var sideResponse = await fetch('/api/owner/sidebar?return_to=' + encodeURIComponent(returnTo), sideFetchOpts);
         if (seq !== requestSeq || location.pathname !== '/start') return;
         if (!sideResponse.ok) return;
+        if (sideResponse.redirected && /\/login(?:[?#]|$)/.test(sideResponse.url || '')) return;
         var sideVersion = sideResponse.headers.get('x-relay-version') || '';
         if (sideVersion && handleServerVersion(sideVersion)) return;
         var sideHtml = await sideResponse.text();
         if (seq !== requestSeq || location.pathname !== '/start') return;
+        var parsedSidebar = parseElementFromHtml(sideHtml);
+        if (!parsedSidebar || !parsedSidebar.classList || !parsedSidebar.classList.contains('sidebar')) return;
+        refreshOk = true;
         await replaceSidebarHtml(sideHtml);
         if (seq !== requestSeq || location.pathname !== '/start') return;
       }
     } catch (error) {
       /* keep the current view; the next event or focus retries */
     } finally {
+      if (sideTimeout) window.clearTimeout(sideTimeout);
+      if (sideAbort && sidebarSyncState.abort === sideAbort) sidebarSyncState.abort = null;
+      if (sideSyncAttempt) {
+        if (seq === requestSeq && location.pathname === '/start' && !isUpdatePending()) finishSidebarSyncIndicator(sideSyncAttempt, refreshOk);
+        else cancelSidebarSyncIndicator(sideSyncAttempt);
+      }
       finishChatSyncIndicator(syncAttempt, refreshOk);
       finishLoading(seq);
     }
@@ -8136,6 +8291,14 @@
     if (liveState.timer) {
       window.clearTimeout(liveState.timer);
       liveState.timer = null;
+    }
+    if (sidebarSyncState.abort) {
+      try {
+        sidebarSyncState.abort.abort();
+      } catch (error) {
+        /* already aborted */
+      }
+      sidebarSyncState.abort = null;
     }
     if (liveState.loading) {
       requestSeq += 1;
@@ -8234,9 +8397,16 @@
       document._relayIncomingRetryBound = true;
       document.addEventListener('click', function (event) {
         var retry = event.target && event.target.closest ? event.target.closest('[data-incoming-retry]') : null;
-        if (!retry) return;
-        event.preventDefault();
-        retryThreadIncoming(retry);
+        if (retry) {
+          event.preventDefault();
+          retryThreadIncoming(retry);
+          return;
+        }
+        var sideRetry = event.target && event.target.closest ? event.target.closest('[data-sidebar-sync-retry]') : null;
+        if (sideRetry) {
+          event.preventDefault();
+          retrySidebarSync(sideRetry);
+        }
       });
     }
   }

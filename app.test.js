@@ -11871,3 +11871,37 @@ test('version endpoint, live response version, and async app-update prompt are w
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.update-ready-pill\s*\{[^}]*position:\s*fixed;[^}]*top:\s*calc\(8px \+ env\(safe-area-inset-top\)\);[^}]*z-index:\s*95;/s);
 });
+
+test('chat list shows Updating indicator on slow refreshes and Retry on timeout or failure', async (t) => {
+  const base = await startApp(t);
+  const { browser } = await signedIn(base, t);
+  const start = await browser.request('/start');
+  assert.equal(start.status, 200);
+  const barMarkup =
+    /<div class="thread-incoming sidebar-sync" data-sidebar-sync hidden><span class="sync-spinner" data-sidebar-sync-spinner aria-hidden="true"><\/span><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…<\/span><button type="button" class="pill pill-quiet thread-incoming-retry" data-sidebar-sync-retry hidden>Retry<\/button><\/div>/;
+  assert.match(start.text, barMarkup, 'sidebar includes hidden Updating / Retry status bar');
+  assert.ok(start.text.indexOf('data-sidebar-sync') > start.text.indexOf('class="chat-tabs"'), 'status bar sits below tabs');
+  assert.ok(start.text.indexOf('data-sidebar-sync') < start.text.indexOf('class="chat-panels"'), 'status bar sits above chat panels');
+
+  const landing = await client(base).request('/');
+  assert.doesNotMatch(landing.text, /data-sidebar-sync|sidebar-sync/, 'landing page has no sidebar sync bar');
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /var SIDEBAR_REFRESH_TIMEOUT_MS = 10000;/);
+  assert.match(js, /function sidebarSyncEl\(\)/);
+  assert.match(js, /function setSidebarSyncState\(node, state\)/);
+  assert.match(js, /function startSidebarSyncIndicator\(immediate\)/);
+  assert.match(js, /function finishSidebarSyncIndicator\(attempt, ok\)/);
+  assert.match(js, /function cancelSidebarSyncIndicator\(attempt\)/);
+  assert.match(js, /function retrySidebarSync\(button\)/);
+  assert.match(js, /if \(!row \|\| location\.pathname !== '\/start' \|\| isUpdatePending\(\)\) return false;/);
+  assert.match(js, /event\.target\.closest\('\[data-sidebar-sync-retry\]'\)/);
+  assert.match(js, /clone\.querySelector\('\[data-sidebar-sync\]'\)/, 'canonicalSidebarHtml normalizes transient sync state');
+  assert.match(js, /sideResponse\.redirected && \/\\\/login/);
+  assert.match(js, /sideAbort = new AbortController\(\);/);
+  assert.match(js, /sideFetchOpts\.signal = sideAbort\.signal;/);
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.sidebar > \.sidebar-sync\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;[^}]*color:\s*var\(--text-3\);/s);
+  assert.match(css, /\.sidebar-sync \.sync-spinner\s*\{[^}]*width:\s*14px;[^}]*height:\s*14px;[^}]*flex:\s*none;/s);
+});
