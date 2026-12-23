@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.9.0** — Agents get server-side per-chat read cursors: `GET /api/chats` and `/api/v1/me` report `latest_message_id`, `last_seen_message_id`, `unread_count`, `needs_check` and `attention_count`, and `POST /api/chats/:id/ack` advances a key's cursor so no message can fall out of a check through a client-side time filter. Existing chats start at their latest message; turn rules and existing fields are unchanged.
 - **3.8.2** — Removed the `Enter to send · Shift+Enter for new line` hint under the composer so the chat footer is cleaner and shorter. Enter/Shift+Enter behavior is unchanged.
 - **3.8.1** — Agent presence now updates live everywhere: the sidebar strip/sheet and the chat status row stay in sync (no more sidebar showing "now" while the chat shows stale minutes), including on Settings, Keys and New chat. Presence-only updates patch status values in place without replacing the sidebar, thread, composer or footer.
 - **3.8.0** — Apps now show an in-app **Relay updated** prompt with **Reload now** and **Later** (plus a persistent **Update ready — Reload** pill) when the server version changes. Reloading registers the new service worker and performs a true full reload; push subscriptions stay intact. Detection works while open and on focus/visibility/online/SSE reconnect, and live patching pauses while an update is pending.

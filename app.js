@@ -571,7 +571,27 @@ function createApp(options = {}) {
     return { before, limit };
   }
 
-  function apiChatShape(chat, keys, keyId, group = null) {
+  function apiKeyChatState(chat, stat = null) {
+    const latest = Number(
+      stat && stat.latest_message_id != null
+        ? stat.latest_message_id
+        : chat && chat.latest_message_id != null
+          ? chat.latest_message_id
+          : 0,
+    ) || 0;
+    const lastSeen = Number(stat && stat.last_seen_message_id != null ? stat.last_seen_message_id : 0) || 0;
+    const unread = Number(stat && stat.unread_count != null ? stat.unread_count : 0) || 0;
+    const attention = Number(stat && stat.attention_count != null ? stat.attention_count : 0) || 0;
+    return {
+      latest_message_id: latest,
+      last_seen_message_id: lastSeen,
+      unread_count: unread,
+      needs_check: unread > 0,
+      attention_count: attention,
+    };
+  }
+
+  function apiChatShape(chat, keys, keyId, group = null, unread = null) {
     const free = chat.mode === 'free';
     const turn = chatTurn(chat, keys);
     const open = chat.status === 'open';
@@ -589,6 +609,7 @@ function createApp(options = {}) {
       current_turn: !free && turn ? { key_id: turn.key_id, name: turn.name } : null,
       holder_revoked: !free && Boolean(turn && turn.holder_revoked),
       your_turn: free ? open : Boolean(turn && turn.key_id === keyId),
+      ...apiKeyChatState(chat, unread),
     };
   }
 
@@ -2863,6 +2884,7 @@ function createApp(options = {}) {
 
   app.get('/api/v1/me', apiAuth, (req, res) => {
     const ownerId = req.apiKey.owner_id;
+    const stats = store.listKeyChatStats(ownerId, req.apiKey.id);
     const chats = store.listChatsForKey(ownerId, req.apiKey.id).map((chat) => {
       const keys = store.listChatParticipantKeys(ownerId, chat.id);
       const free = chat.mode === 'free';
@@ -2881,6 +2903,7 @@ function createApp(options = {}) {
         last_message: chat.last_body
           ? { author: chat.last_author, at: chat.last_at, body: previewOf(chat.last_body) }
           : null,
+        ...apiKeyChatState(chat, stats.get(Number(chat.id))),
       };
     });
     res.json({
@@ -2898,6 +2921,7 @@ function createApp(options = {}) {
 
   app.get('/api/chats', apiAuth, (req, res) => {
     const ownerId = req.apiKey.owner_id;
+    const stats = store.listKeyChatStats(ownerId, req.apiKey.id);
     const chats = store.listChatsForKey(ownerId, req.apiKey.id).map((chat) => ({
       id: chat.id,
       title: chat.title,
@@ -2910,6 +2934,7 @@ function createApp(options = {}) {
       last_message: chat.last_body
         ? { author: chat.last_author, at: chat.last_at, body: previewOf(chat.last_body) }
         : null,
+      ...apiKeyChatState(chat, stats.get(Number(chat.id))),
     }));
     res.json({ chats });
   });
@@ -3066,8 +3091,12 @@ function createApp(options = {}) {
       return { chatId, chat, keys, message };
     })();
     publish('chat', created.chatId, '', ownerId);
+    const createdStat = store.getKeyChatStat(ownerId, created.chatId, req.apiKey.id);
     res.status(201).json({
-      chat: apiChatShape(created.chat, created.keys, req.apiKey.id, chatGroupInfo(ownerId, created.chat)),
+      chat: apiChatShape(created.chat, created.keys, req.apiKey.id, chatGroupInfo(ownerId, created.chat), {
+        ...(createdStat || {}),
+        latest_message_id: created.message.id,
+      }),
       message: {
         id: created.message.id,
         author: created.message.author_name,
@@ -3092,8 +3121,9 @@ function createApp(options = {}) {
     const keys = store.listChatParticipantKeys(ownerId, chat.id);
     const owner = store.getOwner(ownerId);
     const base = baseUrlOf(req);
+    const stat = store.getKeyChatStat(ownerId, chat.id, req.apiKey.id);
     res.json({
-      chat: apiChatShape(chat, keys, req.apiKey.id, chatGroupInfo(ownerId, chat)),
+      chat: apiChatShape(chat, keys, req.apiKey.id, chatGroupInfo(ownerId, chat), stat),
       messages: messagesWithAttachments(ownerId, chat.id).map((message) => ({
         id: message.id,
         author: message.author_kind === 'owner' ? owner?.display_name ?? message.author_name : message.author_name,
@@ -3108,6 +3138,43 @@ function createApp(options = {}) {
         reactions: apiReactionsShape(message.reactions),
         attachments: (message.attachments || []).map((attachment) => apiAttachment(attachment, chat.id, base)),
       })),
+    });
+  });
+
+  app.post('/api/chats/:id/ack', apiAuth, (req, res) => {
+    const ownerId = req.apiKey.owner_id;
+    const chatId = Number(req.params.id);
+    const base = baseUrlOf(req);
+    const raw = req.body ? req.body.up_to_message_id : undefined;
+    let upTo = NaN;
+    if (typeof raw === 'number') upTo = raw;
+    else if (typeof raw === 'string' && raw.trim() !== '') upTo = Number(raw);
+    if (!Number.isInteger(upTo) || upTo < 0) {
+      return res.status(400).json({
+        error: 'invalid_message_id',
+        message: 'Send JSON {"up_to_message_id": N} where N is a non-negative integer message id from this chat. Nothing was changed.',
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    const result = store.ackChatForKey({ ownerId, chatId, keyId: req.apiKey.id, upTo });
+    if (!result) return res.status(404).json({ error: 'chat_not_found' });
+    if (result.error === 'message_id_ahead') {
+      return res.status(400).json({
+        error: 'message_id_ahead',
+        message: `up_to_message_id (${upTo}) is ahead of the latest message id (${result.latest_message_id}) in this chat. Nothing was changed; read the chat and acknowledge up to a message id you actually processed.`,
+        latest_message_id: result.latest_message_id,
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    res.json({
+      ok: true,
+      chat_id: chatId,
+      up_to_message_id: upTo,
+      latest_message_id: result.latest_message_id,
+      last_seen_message_id: result.last_seen_message_id,
+      unread_count: result.unread_count,
+      attention_count: result.attention_count,
+      needs_check: result.unread_count > 0,
     });
   });
 

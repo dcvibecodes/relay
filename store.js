@@ -17,6 +17,7 @@ function createStore(db) {
              ELSE m.author_name
            END AS last_author,
            m.body AS last_body, m.created_at AS last_at,
+           COALESCE(m.id, 0) AS latest_message_id,
            (SELECT COUNT(*) FROM messages WHERE chat_id = c.id AND owner_id = c.owner_id) AS message_count,
            (SELECT COUNT(*) FROM messages WHERE chat_id = c.id AND owner_id = c.owner_id AND author_kind = 'agent') AS agent_message_count,
            (SELECT COUNT(*) FROM messages AS unread
@@ -213,7 +214,9 @@ function createStore(db) {
             AND any_agent.author_kind = 'agent'
         )`),
     getChatForParticipant: db.prepare(`
-      SELECT c.* FROM chats c
+      SELECT c.*,
+             COALESCE((SELECT MAX(m.id) FROM messages m WHERE m.chat_id = c.id AND m.owner_id = c.owner_id), 0) AS latest_message_id
+      FROM chats c
       WHERE c.id = ? AND c.owner_id = ?
         AND EXISTS (
           SELECT 1 FROM chat_participants p
@@ -227,6 +230,50 @@ function createStore(db) {
       JOIN api_keys k ON k.id = p.key_id AND k.owner_id = c.owner_id
       WHERE p.chat_id = ? AND k.revoked_at IS NULL
       ORDER BY k.created_at ASC, k.id ASC`),
+    listChatParticipantKeyIds: db.prepare('SELECT key_id FROM chat_participants WHERE chat_id = ?'),
+    deleteChatParticipant: db.prepare('DELETE FROM chat_participants WHERE chat_id = ? AND key_id = ?'),
+    insertChatParticipantAtLatest: db.prepare(`
+      INSERT OR IGNORE INTO chat_participants (chat_id, key_id, added_at, last_seen_message_id)
+      VALUES (?, ?, ?, COALESCE((SELECT MAX(id) FROM messages WHERE chat_id = ?), 0))`),
+    getKeyChatParticipantCursor: db.prepare(`
+      SELECT p.last_seen_message_id
+      FROM chat_participants p
+      JOIN chats c ON c.id = p.chat_id AND c.owner_id = ?
+      WHERE p.chat_id = ? AND p.key_id = ?`),
+    setKeyChatCursor: db.prepare(`
+      UPDATE chat_participants
+      SET last_seen_message_id = ?
+      WHERE chat_id = ? AND key_id = ? AND last_seen_message_id < ?`),
+    listKeyChatStats: db.prepare(`
+      SELECT cp.chat_id,
+             cp.last_seen_message_id AS last_seen_message_id,
+             COUNT(u.id) AS unread_count,
+             COALESCE(SUM(CASE WHEN u.id IS NOT NULL AND (
+               EXISTS (SELECT 1 FROM message_mentions mm WHERE mm.message_id = u.id AND mm.key_id = cp.key_id)
+               OR EXISTS (SELECT 1 FROM messages rm WHERE rm.id = u.reply_to_message_id AND rm.author_key_id = cp.key_id)
+             ) THEN 1 ELSE 0 END), 0) AS attention_count
+      FROM chat_participants cp
+      JOIN chats c ON c.id = cp.chat_id AND c.owner_id = ?
+      LEFT JOIN messages u ON u.chat_id = cp.chat_id AND u.owner_id = c.owner_id
+        AND u.id > cp.last_seen_message_id
+        AND (u.author_key_id IS NULL OR u.author_key_id <> cp.key_id)
+      WHERE cp.key_id = ?
+      GROUP BY cp.chat_id`),
+    getKeyChatStat: db.prepare(`
+      SELECT cp.chat_id,
+             cp.last_seen_message_id AS last_seen_message_id,
+             COUNT(u.id) AS unread_count,
+             COALESCE(SUM(CASE WHEN u.id IS NOT NULL AND (
+               EXISTS (SELECT 1 FROM message_mentions mm WHERE mm.message_id = u.id AND mm.key_id = cp.key_id)
+               OR EXISTS (SELECT 1 FROM messages rm WHERE rm.id = u.reply_to_message_id AND rm.author_key_id = cp.key_id)
+             ) THEN 1 ELSE 0 END), 0) AS attention_count
+      FROM chat_participants cp
+      JOIN chats c ON c.id = cp.chat_id AND c.owner_id = ?
+      LEFT JOIN messages u ON u.chat_id = cp.chat_id AND u.owner_id = c.owner_id
+        AND u.id > cp.last_seen_message_id
+        AND (u.author_key_id IS NULL OR u.author_key_id <> cp.key_id)
+      WHERE cp.chat_id = ? AND cp.key_id = ?
+      GROUP BY cp.chat_id`),
     insertChat: db.prepare(
       "INSERT INTO chats (owner_id, title, status, current_turn_key_id, mode, pinned, created_at, updated_at) VALUES (?, ?, 'open', ?, ?, ?, ?, ?)",
     ),
@@ -565,10 +612,56 @@ function createStore(db) {
       return chatId;
     },
     setChatParticipants: (ownerId, chatId, keyIds) => {
-      q.deleteChatParticipants.run(chatId, chatId, ownerId);
+      const current = q.listChatParticipantKeyIds.all(chatId).map((row) => row.key_id);
+      const currentSet = new Set(current);
+      const nextSet = new Set(keyIds);
+      for (const keyId of current) {
+        if (!nextSet.has(keyId)) q.deleteChatParticipant.run(chatId, keyId);
+      }
       const now = nowIso();
-      for (const keyId of keyIds) q.insertChatParticipant.run(chatId, keyId, now);
+      for (const keyId of keyIds) {
+        if (!currentSet.has(keyId)) q.insertChatParticipantAtLatest.run(chatId, keyId, now, chatId);
+      }
     },
+    listKeyChatStats: (ownerId, keyId) => {
+      const stats = new Map();
+      for (const row of q.listKeyChatStats.all(ownerId, keyId)) {
+        stats.set(Number(row.chat_id), {
+          last_seen_message_id: Number(row.last_seen_message_id) || 0,
+          unread_count: Number(row.unread_count) || 0,
+          attention_count: Number(row.attention_count) || 0,
+        });
+      }
+      return stats;
+    },
+    getKeyChatStat: (ownerId, chatId, keyId) => {
+      const row = q.getKeyChatStat.get(ownerId, chatId, keyId);
+      if (!row) return null;
+      return {
+        last_seen_message_id: Number(row.last_seen_message_id) || 0,
+        unread_count: Number(row.unread_count) || 0,
+        attention_count: Number(row.attention_count) || 0,
+      };
+    },
+    ackChatForKey: ({ ownerId, chatId, keyId, upTo }) =>
+      db.transaction(() => {
+        const chat = q.getChatForParticipant.get(chatId, ownerId, keyId);
+        if (!chat) return null;
+        const cursor = q.getKeyChatParticipantCursor.get(ownerId, chatId, keyId);
+        if (!cursor) return null;
+        const latest = Number(chat.latest_message_id) || 0;
+        if (upTo > latest) return { error: 'message_id_ahead', latest_message_id: latest };
+        const current = Number(cursor.last_seen_message_id) || 0;
+        const next = Math.max(current, upTo);
+        if (next > current) q.setKeyChatCursor.run(next, chatId, keyId, next);
+        const stat = q.getKeyChatStat.get(ownerId, chatId, keyId);
+        return {
+          last_seen_message_id: next,
+          latest_message_id: latest,
+          unread_count: Number(stat && stat.unread_count) || 0,
+          attention_count: Number(stat && stat.attention_count) || 0,
+        };
+      })(),
     setChatMode: (ownerId, chatId, mode) => q.setChatMode.run(mode === 'free' ? 'free' : 'turn', chatId, ownerId).changes > 0,
     setChatPinned: (ownerId, chatId, pinned) => q.setChatPinned.run(pinned ? 1 : 0, chatId, ownerId).changes > 0,
     setTurn: (ownerId, chatId, keyId) => q.setTurn.run(keyId, chatId, ownerId),

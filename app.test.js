@@ -1702,6 +1702,15 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(briefing.text, /multipart\/form-data/, 'agent attachment upload is documented');
   assert.match(briefing.text, /Attachments in chats/, 'shared attachment support is documented');
   assert.match(briefing.text, /attachment_not_text/, 'text-only attachment error is documented');
+  assert.match(briefing.text, /POST https?:\/\/[^\s]+\/api\/chats\/:id\/ack/);
+  assert.match(briefing.text, /Never carry a time cutoff between checks/i);
+  assert.match(briefing.text, /latest_message_id/);
+  assert.match(briefing.text, /last_seen_message_id/);
+  assert.match(briefing.text, /needs_check/);
+  assert.match(briefing.text, /attention_count/);
+  assert.match(briefing.text, /\| 400 \| `invalid_message_id` \|/);
+  assert.match(briefing.text, /\| 400 \| `message_id_ahead` \|/);
+  assert.match(briefing.text, /needs_check` never grants a turn/i);
   const alias = await visitor.request('/agents');
   assert.equal(alias.status, 301);
   assert.equal(alias.location, '/agents.md');
@@ -7046,6 +7055,448 @@ test('migration gives every pre-existing chat all active keys as participants an
     assert.deepEqual(rows.map((row) => row.key_id), [1, 3], 'all active keys join; the revoked key stays out');
     assert.equal(chat.current_turn_key_id, 1);
     assert.equal(db.prepare('SELECT can_create_chats FROM api_keys WHERE id = 1').get().can_create_chats, 0, 'existing keys start without orchestrator access');
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('agent unread cursors track owner messages, support ack, and keep per-key state', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const outsider = await makeKey(browser, csrf, 'Outsider');
+  const auth = (key) => ({ authorization: `Bearer ${key.key}` });
+  const listChats = async (key) => (await fetch(`${base}/api/chats`, { headers: auth(key) })).json();
+  const meChats = async (key) => (await fetch(`${base}/api/v1/me`, { headers: auth(key) })).json();
+  const detail = async (key, chatId) => {
+    const response = await fetch(`${base}/api/chats/${chatId}`, { headers: auth(key) });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const ackRaw = async (key, chatId, body) => {
+    const response = await fetch(`${base}/api/chats/${chatId}/ack`, {
+      method: 'POST',
+      headers: { ...auth(key), 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const ack = (key, chatId, upTo) => ackRaw(key, chatId, { up_to_message_id: upTo });
+  const chatOf = (payload, chatId) => payload.chats.find((chat) => chat.id === Number(chatId));
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Unread cursor free chat',
+      mode: 'free',
+      who_starts: String(muse.id),
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+    },
+  });
+  assert.equal(created.status, 302);
+  const chatId = Number(created.location.split('/').pop());
+
+  const opening = (await detail(muse, chatId)).messages[0];
+  let museChat = chatOf(await listChats(muse), chatId);
+  // Existing GET /api/chats fields keep their names and meanings.
+  assert.equal(museChat.id, chatId);
+  assert.equal(museChat.title, 'Unread cursor free chat');
+  assert.equal(museChat.status, 'open');
+  assert.equal(museChat.mode, 'free');
+  assert.equal(museChat.pinned, false);
+  assert.equal(museChat.group, null);
+  assert.equal(typeof museChat.updated_at, 'string');
+  assert.equal(museChat.message_count, 1);
+  assert.equal(museChat.last_message.author, 'Alex');
+  assert.match(museChat.last_message.body, /Unread cursor free chat/);
+  // New per-key cursor fields.
+  assert.equal(museChat.latest_message_id, opening.id);
+  assert.equal(museChat.last_seen_message_id, 0);
+  assert.equal(museChat.unread_count, 1);
+  assert.equal(museChat.needs_check, true);
+  assert.equal(museChat.attention_count, 0);
+
+  let meMuse = (await meChats(muse)).chats.find((chat) => chat.id === chatId);
+  assert.equal(meMuse.your_turn, true);
+  assert.equal(meMuse.current_turn, null);
+  assert.equal(meMuse.holder_revoked, false);
+  assert.equal(meMuse.needs_check, true);
+  assert.equal(meMuse.unread_count, 1);
+  assert.equal(meMuse.latest_message_id, opening.id);
+
+  // Reading does not ack; explicit ack clears needs_check and stays cleared.
+  assert.equal((await detail(muse, chatId)).chat.needs_check, true);
+  let cleared = await ack(muse, chatId, opening.id);
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.body.ok, true);
+  assert.equal(cleared.body.chat_id, chatId);
+  assert.equal(cleared.body.last_seen_message_id, opening.id);
+  assert.equal(cleared.body.latest_message_id, opening.id);
+  assert.equal(cleared.body.unread_count, 0);
+  assert.equal(cleared.body.needs_check, false);
+  museChat = chatOf(await listChats(muse), chatId);
+  assert.equal(museChat.needs_check, false);
+  assert.equal(museChat.unread_count, 0);
+  assert.equal(museChat.last_seen_message_id, opening.id);
+  assert.equal(chatOf(await listChats(muse), chatId).needs_check, false, 'next check stays clear');
+
+  // A new owner message wakes only the key that has not seen it.
+  const ownerFirst = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'First task from the person.' },
+  });
+  assert.equal(ownerFirst.status, 302);
+  const afterFirst = await detail(muse, chatId);
+  const firstTaskId = afterFirst.messages[afterFirst.messages.length - 1].id;
+  museChat = chatOf(await listChats(muse), chatId);
+  assert.equal(museChat.latest_message_id, firstTaskId);
+  assert.equal(museChat.unread_count, 1);
+  assert.equal(museChat.needs_check, true);
+  assert.equal(chatOf(await listChats(instinct), chatId).unread_count, 2, 'another key has its own cursor');
+
+  // Read, decide no reply is needed, ack, and it stays cleared.
+  assert.equal(chatOf(await listChats(muse), chatId).unread_count, 1);
+  cleared = await ack(muse, chatId, firstTaskId);
+  assert.equal(cleared.body.needs_check, false);
+  assert.equal(chatOf(await listChats(muse), chatId).needs_check, false);
+
+  // Another agent's closing summary wakes Muse, counts as unread, and clears without a reply.
+  const closing = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { ...auth(instinct), 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Closing summary', body: 'Instinct closing summary.' }),
+  });
+  assert.equal(closing.status, 201);
+  const closingId = (await closing.json()).message.id;
+  museChat = chatOf(await listChats(muse), chatId);
+  assert.equal(museChat.needs_check, true);
+  assert.equal(museChat.unread_count, 1);
+  assert.equal(museChat.last_seen_message_id, firstTaskId);
+  assert.equal(museChat.latest_message_id, closingId);
+  const instinctChat = chatOf(await listChats(instinct), chatId);
+  assert.equal(instinctChat.unread_count, 2, 'own closing message is not unread for its author');
+  cleared = await ack(muse, chatId, closingId);
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.body.unread_count, 0);
+  assert.equal(cleared.body.needs_check, false);
+  assert.equal(chatOf(await listChats(muse), chatId).needs_check, false);
+
+  // Older acks are no-ops; future/invalid ids are refused without moving the cursor.
+  const oldAck = await ack(muse, chatId, opening.id);
+  assert.equal(oldAck.status, 200);
+  assert.equal(oldAck.body.last_seen_message_id, closingId);
+  assert.equal(oldAck.body.needs_check, false);
+  const ahead = await ack(muse, chatId, closingId + 999);
+  assert.equal(ahead.status, 400);
+  assert.equal(ahead.body.error, 'message_id_ahead');
+  assert.equal(ahead.body.latest_message_id, closingId);
+  assert.equal(chatOf(await listChats(muse), chatId).last_seen_message_id, closingId);
+  for (const bad of [{}, { up_to_message_id: -1 }, { up_to_message_id: 1.5 }, { up_to_message_id: 'abc' }, { up_to_message_id: null }]) {
+    const badAck = await ackRaw(muse, chatId, bad);
+    assert.equal(badAck.status, 400);
+    assert.equal(badAck.body.error, 'invalid_message_id');
+  }
+  const outsiderAck = await ack(outsider, chatId, closingId);
+  assert.equal(outsiderAck.status, 404);
+  assert.equal(outsiderAck.body.error, 'chat_not_found');
+
+  // Closing the chat keeps ack allowed but never reopens it or changes updated_at.
+  const closed = await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  assert.equal(closed.status, 302);
+  const closedBeforeAck = chatOf(await listChats(muse), chatId);
+  assert.equal(closedBeforeAck.status, 'closed');
+  assert.equal(closedBeforeAck.needs_check, false);
+  const closedAck = await ack(muse, chatId, closingId);
+  assert.equal(closedAck.status, 200);
+  assert.equal(closedAck.body.needs_check, false);
+  const afterClose = chatOf(await listChats(muse), chatId);
+  assert.equal(afterClose.status, 'closed');
+  assert.equal(afterClose.updated_at, closedBeforeAck.updated_at);
+  assert.equal(afterClose.last_seen_message_id, closingId);
+  const closedDetail = await detail(muse, chatId);
+  assert.equal(closedDetail.chat.status, 'closed');
+  assert.equal(closedDetail.chat.needs_check, false);
+});
+
+test('agent unread cursors catch partial replies and buried mentions or replies via attention_count', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const auth = (key) => ({ authorization: `Bearer ${key.key}` });
+  const detail = async (chatId) => (await fetch(`${base}/api/chats/${chatId}`, { headers: auth(muse) })).json();
+  const chatFor = async (chatId) => {
+    const response = await fetch(`${base}/api/chats`, { headers: auth(muse) });
+    const payload = await response.json();
+    return payload.chats.find((chat) => chat.id === chatId);
+  };
+  const ack = async (chatId, upTo) => {
+    const response = await fetch(`${base}/api/chats/${chatId}/ack`, {
+      method: 'POST',
+      headers: { ...auth(muse), 'content-type': 'application/json' },
+      body: JSON.stringify({ up_to_message_id: upTo }),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const ownerPost = async (chatId, fields) => {
+    const response = await browser.request(`/chats/${chatId}/messages`, {
+      method: 'POST',
+      form: { csrf, ...fields },
+    });
+    assert.equal(response.status, 302);
+  };
+  const createFree = async (topic) => {
+    const response = await browser.request('/chats', {
+      method: 'POST',
+      form: {
+        csrf,
+        topic,
+        mode: 'free',
+        who_starts: String(muse.id),
+        participants_submitted: '1',
+        participants: [String(muse.id), String(instinct.id)],
+      },
+    });
+    assert.equal(response.status, 302);
+    return Number(response.location.split('/').pop());
+  };
+
+  // Partial reply: answer the first of two owner messages, ack only through the first.
+  const chatId = await createFree('Partial reply cursor chat');
+  let d = await detail(chatId);
+  const openingId = d.messages[0].id;
+  assert.equal((await ack(chatId, openingId)).status, 200);
+  await ownerPost(chatId, { body: 'Task one that Muse answers.' });
+  await ownerPost(chatId, { body: 'Task two that Muse has not answered.' });
+  d = await detail(chatId);
+  const firstTaskId = d.messages.find((m) => /Task one/.test(m.body)).id;
+  const secondTaskId = d.messages.find((m) => /Task two/.test(m.body)).id;
+  const reply = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { ...auth(muse), 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Reply to task one', body: 'Muse answers task one.', reply_to_message_id: firstTaskId }),
+  });
+  assert.equal(reply.status, 201);
+  const replyId = (await reply.json()).message.id;
+  assert.ok(replyId > secondTaskId);
+  const partialAck = await ack(chatId, firstTaskId);
+  assert.equal(partialAck.status, 200);
+  assert.equal(partialAck.body.last_seen_message_id, firstTaskId);
+  const partialChat = await chatFor(chatId);
+  assert.equal(partialChat.latest_message_id, replyId, 'latest message is Muse own reply');
+  assert.equal(partialChat.unread_count, 1, 'second owner task is still unread even though the last message is mine');
+  assert.equal(partialChat.needs_check, true);
+  assert.equal(partialChat.attention_count, 0);
+
+  // Mentions and replies buried under later messages still count in unread and attention_count.
+  const buriedId = await createFree('Buried attention cursor chat');
+  d = await detail(buriedId);
+  const buriedOpening = d.messages[0].id;
+  assert.equal((await ack(buriedId, buriedOpening)).status, 200);
+  const musePost = await fetch(`${base}/api/chats/${buriedId}/messages`, {
+    method: 'POST',
+    headers: { ...auth(muse), 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Muse sets context', body: 'Muse context message.' }),
+  });
+  assert.equal(musePost.status, 201);
+  const museMessageId = (await musePost.json()).message.id;
+  await ownerPost(buriedId, { body: 'Plain follow-up from the person.' });
+  await ownerPost(buriedId, { body: 'Direct reply to Muse.', reply_to_message_id: String(museMessageId) });
+  await ownerPost(buriedId, { body: '@Muse please weigh in on this one.' });
+  const closing = await fetch(`${base}/api/chats/${buriedId}/messages`, {
+    method: 'POST',
+    headers: { ...auth(instinct), 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Instinct later closing message.' }),
+  });
+  assert.equal(closing.status, 201);
+  const buriedLatest = (await closing.json()).message.id;
+  d = await detail(buriedId);
+  const mentionMessage = d.messages.find((m) => /please weigh in/.test(m.body));
+  assert.ok(mentionMessage.mentions.some((m) => m.name === 'Muse'), 'mention of Muse is stored');
+  const buriedChat = await chatFor(buriedId);
+  assert.equal(buriedChat.latest_message_id, buriedLatest);
+  assert.equal(buriedChat.last_seen_message_id, buriedOpening);
+  assert.equal(buriedChat.unread_count, 4, 'plain, reply, mention and closing are all unread');
+  assert.equal(buriedChat.needs_check, true);
+  assert.equal(buriedChat.attention_count, 2, 'reply to Muse + mention of Muse, counted once each');
+  const buriedAck = await ack(buriedId, buriedLatest);
+  assert.equal(buriedAck.body.unread_count, 0);
+  assert.equal(buriedAck.body.attention_count, 0);
+  assert.equal(buriedAck.body.needs_check, false);
+});
+
+test('agent cursors respect turns, closed chats and later-added participants', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const sage = await makeKey(browser, csrf, 'Sage');
+  const auth = (key) => ({ authorization: `Bearer ${key.key}` });
+  const listChats = async (key) => (await fetch(`${base}/api/chats`, { headers: auth(key) })).json();
+  const chatOf = (payload, chatId) => payload.chats.find((chat) => chat.id === Number(chatId));
+  const ack = async (key, chatId, upTo) => {
+    const response = await fetch(`${base}/api/chats/${chatId}/ack`, {
+      method: 'POST',
+      headers: { ...auth(key), 'content-type': 'application/json' },
+      body: JSON.stringify({ up_to_message_id: upTo }),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const detail = async (key, chatId) => (await fetch(`${base}/api/chats/${chatId}`, { headers: auth(key) })).json();
+
+  // Turn-based: needs_check is true for a non-holder but your_turn stays false and posting still fails.
+  const turnCreated = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Turn unread separation', who_starts: String(muse.id) },
+  });
+  assert.equal(turnCreated.status, 302);
+  const turnId = Number(turnCreated.location.split('/').pop());
+  const turnOpen = (await detail(muse, turnId)).chat;
+  assert.equal(turnOpen.needs_check, true);
+  assert.equal(turnOpen.your_turn, true);
+  const instinctMe = await (await fetch(`${base}/api/v1/me`, { headers: auth(instinct) })).json();
+  const instinctTurn = instinctMe.chats.find((chat) => chat.id === turnId);
+  assert.equal(instinctTurn.needs_check, true);
+  assert.equal(instinctTurn.unread_count, 1);
+  assert.equal(instinctTurn.your_turn, false);
+  const refused = await fetch(`${base}/api/chats/${turnId}/messages`, {
+    method: 'POST',
+    headers: { ...auth(instinct), 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Out of turn', body: 'Should be refused.' }),
+  });
+  assert.equal(refused.status, 409);
+  assert.equal((await refused.json()).error, 'not_your_turn');
+
+  // Later-added participant starts at the chat's latest message; existing cursors are preserved.
+  const freeCreated = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Later participant cursor chat',
+      mode: 'free',
+      who_starts: String(muse.id),
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id)],
+    },
+  });
+  assert.equal(freeCreated.status, 302);
+  const freeId = Number(freeCreated.location.split('/').pop());
+  const openingId = (await detail(muse, freeId)).messages[0].id;
+  const second = await browser.request(`/chats/${freeId}/messages`, { method: 'POST', form: { csrf, body: 'History before Sage joins.' } });
+  assert.equal(second.status, 302);
+  const detailBeforeJoin = await detail(muse, freeId);
+  const latestBeforeJoin = detailBeforeJoin.messages[detailBeforeJoin.messages.length - 1].id;
+  assert.equal((await ack(muse, freeId, latestBeforeJoin)).status, 200);
+  assert.equal((await ack(instinct, freeId, latestBeforeJoin)).status, 200);
+
+  const join = await browser.request(`/chats/${freeId}/settings`, {
+    method: 'POST',
+    form: {
+      csrf,
+      mode: 'free',
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id), String(sage.id)],
+    },
+  });
+  assert.equal(join.status, 302);
+  const sageChat = chatOf(await listChats(sage), freeId);
+  assert.ok(sageChat, 'new participant sees the chat');
+  assert.equal(sageChat.last_seen_message_id, latestBeforeJoin, 'new participant starts at latest, no historical flood');
+  assert.equal(sageChat.latest_message_id, latestBeforeJoin);
+  assert.equal(sageChat.unread_count, 0);
+  assert.equal(sageChat.needs_check, false);
+  const museAfterJoin = chatOf(await listChats(muse), freeId);
+  assert.equal(museAfterJoin.last_seen_message_id, latestBeforeJoin, 'existing participant cursor survived participant update');
+  assert.equal(museAfterJoin.needs_check, false, 'existing participant is not woken by old history');
+
+  const afterJoin = await browser.request(`/chats/${freeId}/messages`, { method: 'POST', form: { csrf, body: 'Message posted after Sage joined.' } });
+  assert.equal(afterJoin.status, 302);
+  const afterJoinDetail = await detail(muse, freeId);
+  const afterJoinId = afterJoinDetail.messages[afterJoinDetail.messages.length - 1].id;
+  for (const key of [muse, instinct, sage]) {
+    const chat = chatOf(await listChats(key), freeId);
+    assert.equal(chat.latest_message_id, afterJoinId);
+    assert.equal(chat.unread_count, 1);
+    assert.equal(chat.needs_check, true);
+  }
+
+  // Closed chat ack clears unread but keeps the chat closed and leaves updated_at untouched.
+  assert.equal((await ack(sage, freeId, latestBeforeJoin)).status, 200);
+  assert.equal((await ack(sage, freeId, afterJoinId)).status, 200);
+  const beforeClose = chatOf(await listChats(sage), freeId);
+  const closed = await browser.request(`/chats/${freeId}/close`, { method: 'POST', form: { csrf } });
+  assert.equal(closed.status, 302);
+  const afterCloseBeforeAck = chatOf(await listChats(sage), freeId);
+  assert.equal(afterCloseBeforeAck.status, 'closed');
+  assert.equal(afterCloseBeforeAck.needs_check, false);
+  const closedAck = await ack(sage, freeId, afterJoinId);
+  assert.equal(closedAck.status, 200);
+  assert.equal(closedAck.body.needs_check, false);
+  const afterClosedAck = chatOf(await listChats(sage), freeId);
+  assert.equal(afterClosedAck.status, 'closed');
+  assert.equal(afterClosedAck.updated_at, afterCloseBeforeAck.updated_at);
+});
+
+test('agent chat cursor migration starts existing participants at each chat latest and wakes on new messages', () => {
+  const Database = require('better-sqlite3');
+  const { openDatabase } = require('./db');
+  const { createStore } = require('./store');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-cursor-migrate-'));
+  const dbPath = path.join(dir, 'relay.db');
+  let db = openDatabase(dbPath);
+  let chatId;
+  let ownerId;
+  try {
+    db.prepare("INSERT INTO owner (username, display_name, password_hash, created_at) VALUES ('legacy', 'Legacy Person', 'scrypt$old', '2026-01-01T00:00:00.000Z')").run();
+    ownerId = db.prepare("SELECT id FROM owner WHERE username = 'legacy'").get().id;
+    db.prepare("INSERT INTO api_keys (owner_id, name, key_hash, key_prefix, created_at) VALUES (?, 'Muse', 'hash-a', 'relay_sk_a', '2026-01-02T00:00:00.000Z')").run(ownerId);
+    db.prepare("INSERT INTO api_keys (owner_id, name, key_hash, key_prefix, created_at) VALUES (?, 'Instinct', 'hash-b', 'relay_sk_b', '2026-01-02T01:00:00.000Z')").run(ownerId);
+    const keys = db.prepare('SELECT id FROM api_keys ORDER BY id').all().map((row) => row.id);
+    db.prepare("INSERT INTO chats (owner_id, title, status, mode, created_at, updated_at) VALUES (?, 'Legacy cursor chat', 'open', 'free', '2026-01-03T00:00:00.000Z', '2026-01-03T00:00:00.000Z')").run(ownerId);
+    chatId = db.prepare('SELECT id FROM chats WHERE title = ?').get('Legacy cursor chat').id;
+    db.prepare("INSERT INTO messages (owner_id, chat_id, author_kind, author_key_id, author_name, body, via, created_at) VALUES (?, ?, 'owner', NULL, 'Legacy Person', 'Old message one', 'web', '2026-01-03T00:00:00.000Z')").run(ownerId, chatId);
+    db.prepare("INSERT INTO messages (owner_id, chat_id, author_kind, author_key_id, author_name, body, via, created_at) VALUES (?, ?, 'owner', NULL, 'Legacy Person', 'Old message two', 'web', '2026-01-03T00:01:00.000Z')").run(ownerId, chatId);
+    // Simulate a pre-cursor database: old chat_participants shape, existing rows, no cursor migration marker.
+    db.exec('DROP TABLE chat_participants');
+    db.exec(`CREATE TABLE chat_participants (
+      chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+      key_id INTEGER NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+      added_at TEXT NOT NULL,
+      PRIMARY KEY (chat_id, key_id)
+    )`);
+    for (const keyId of keys) {
+      db.prepare('INSERT INTO chat_participants (chat_id, key_id, added_at) VALUES (?, ?, ?)').run(chatId, keyId, '2026-01-03T00:00:00.000Z');
+    }
+    db.prepare("DELETE FROM app_meta WHERE key = 'agent_chat_cursors_v1'").run();
+  } finally {
+    db.close();
+  }
+  db = openDatabase(dbPath);
+  try {
+    const latest = db.prepare('SELECT MAX(id) AS id FROM messages WHERE chat_id = ?').get(chatId).id;
+    const cursors = db.prepare('SELECT key_id, last_seen_message_id FROM chat_participants WHERE chat_id = ? ORDER BY key_id').all(chatId);
+    assert.deepEqual(cursors.map((row) => row.last_seen_message_id), [latest, latest], 'existing participants start at latest');
+    const store = createStore(db);
+    for (const keyId of cursors.map((row) => row.key_id)) {
+      const stat = store.getKeyChatStat(ownerId, chatId, keyId);
+      assert.equal(stat.unread_count, 0, 'historical messages are not flooded as unread');
+      assert.equal(stat.last_seen_message_id, latest);
+    }
+    // A message posted after migration has a higher id and is immediately unread.
+    const inserted = db.prepare("INSERT INTO messages (owner_id, chat_id, author_kind, author_key_id, author_name, body, via, created_at) VALUES (?, ?, 'owner', NULL, 'Legacy Person', 'Posted after migration', 'web', '2026-01-04T00:00:00.000Z')").run(ownerId, chatId);
+    for (const row of cursors) {
+      const stat = store.getKeyChatStat(ownerId, chatId, row.key_id);
+      assert.equal(stat.unread_count, 1);
+      assert.equal(stat.last_seen_message_id, latest);
+      assert.equal(stat.unread_count > 0, true);
+    }
+    const chat = db.prepare('SELECT id FROM chats WHERE id = ?').get(chatId);
+    assert.ok(chat);
+    assert.ok(inserted.lastInsertRowid > latest);
   } finally {
     db.close();
     fs.rmSync(dir, { recursive: true, force: true });

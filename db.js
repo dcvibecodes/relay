@@ -164,6 +164,7 @@ CREATE TABLE IF NOT EXISTS chat_participants (
   chat_id  INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
   key_id   INTEGER NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
   added_at TEXT NOT NULL,
+  last_seen_message_id INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (chat_id, key_id)
 );
 
@@ -378,6 +379,32 @@ function migrateColumns(db) {
     ).run(new Date().toISOString());
     db.prepare(
       "INSERT INTO app_meta (key, value) VALUES ('chat_participants_v1', '1') ON CONFLICT(key) DO UPDATE SET value = '1'",
+    ).run();
+  }
+
+  const participantColumns = new Set(
+    db.prepare('PRAGMA table_info(chat_participants)').all().map((row) => row.name),
+  );
+  if (!participantColumns.has('last_seen_message_id')) {
+    db.exec('ALTER TABLE chat_participants ADD COLUMN last_seen_message_id INTEGER NOT NULL DEFAULT 0');
+  }
+  // One-time cursor initialisation: existing participants start at their chat's
+  // latest message so old history is not unread, and anything posted after this
+  // point has a higher id and wakes them. New chats and participants start at 0
+  // or the latest id respectively (see store.createChat/setChatParticipants).
+  const agentCursorsMigrated = db
+    .prepare("SELECT 1 AS found FROM app_meta WHERE key = 'agent_chat_cursors_v1'")
+    .get();
+  if (!agentCursorsMigrated) {
+    db.exec(
+      `UPDATE chat_participants
+       SET last_seen_message_id = COALESCE(
+         (SELECT MAX(m.id) FROM messages m WHERE m.chat_id = chat_participants.chat_id),
+         0
+       )`,
+    );
+    db.prepare(
+      "INSERT INTO app_meta (key, value) VALUES ('agent_chat_cursors_v1', '1') ON CONFLICT(key) DO UPDATE SET value = '1'",
     ).run();
   }
 }
