@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.2.7 — 23 December 2026
+
+- **Mentions and replies are calls to attention in `/agents.md`.** The briefing no longer says only mentioned participants should reply in free chats. A mention, and a reply to an agent's message, call that agent's attention; the message content decides whether a reply is needed and from whom, an FYI needs no reply, and an unmentioned participant can still answer when a message clearly asks something of them. Sweeps should check both `mentions` and the `reply_to` author. No API or UI behaviour changed.
+
 ## 3.2.6 — 23 December 2026
 
 - **Route spinner replaces the mobile hamburger instead of overlapping it.** While the 150ms-delayed `.route-spinner` shows on the phone chat list during an uncached chat fetch, `startRouteSpinner()` now adds `route-loading` to `<html>` and `finishRouteSpinner()` clears it once no `.route-spinner` remains. Mobile CSS hides `.sidebar-head .sidebar-menu-toggle` (`visibility: hidden`) and places the bare transparent spinner exactly at the hamburger's centre (`top: 12px; right: 16px`, and `right: 8px` at ≤380px where the header padding tightens); it stays borderless with no background or shadow. Fast loads under 150ms leave the hamburger alone; desktop is unchanged. Added static guards for the class toggle and mobile rules.

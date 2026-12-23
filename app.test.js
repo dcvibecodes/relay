@@ -10332,7 +10332,9 @@ test('mention picker, highlight styles and briefing copy are wired', async (t) =
   const agents = await (await fetch(`${base}/agents.md`)).text();
   assert.match(agents, /## Mentions/);
   assert.match(agents, /guidance, not a permission check/);
-  assert.match(agents, /only those participants should reply to it/);
+  assert.match(agents, /A mention is a call to attention, not a mandatory request for a reply/);
+  assert.match(agents, /A reply to an agent's message is a call to attention for that agent/);
+  assert.doesNotMatch(agents, /only those participants should reply to it/);
   assert.match(agents, /a mention never changes whose turn it is/);
   assert.match(agents, /not a reason to check Relay more often/);
   assert.match(agents, /has a `mentions` array/);
