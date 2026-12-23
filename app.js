@@ -2227,6 +2227,27 @@ function createApp(options = {}) {
     res.redirect('/start');
   });
 
+  app.post('/chats/bulk-group', requireOwner, checkCsrf, (req, res) => {
+    const returnTo = req.body && req.body.return_to;
+    let groupId = null;
+    const rawGroupId = String((req.body && req.body.group_id) || '').trim();
+    if (rawGroupId !== '') {
+      const requested = Number(rawGroupId);
+      const group = Number.isInteger(requested) ? store.getChatGroup(req.owner.id, requested) : null;
+      if (!group) return redirectWithQuery(res, returnTo, 'error', 'group_missing', '/start');
+      groupId = group.id;
+    }
+    const raw = req.body && req.body.chat_ids;
+    const ids = (Array.isArray(raw) ? raw : raw !== undefined ? [raw] : [])
+      .map(Number)
+      .filter((id) => Number.isInteger(id) && id > 0);
+    for (const id of [...new Set(ids)]) {
+      if (!store.getChat(req.owner.id, id)) continue;
+      if (store.setChatGroup(req.owner.id, id, groupId)) publish('chat', id, originOf(req), req.owner.id);
+    }
+    res.redirect(safeReturnPath(returnTo, '/start'));
+  });
+
   app.post('/groups', requireOwner, checkCsrf, (req, res) => {
     const returnTo = req.body && req.body.return_to;
     const name = cleanGroupName(req.body && req.body.name);

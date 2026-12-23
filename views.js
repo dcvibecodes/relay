@@ -548,7 +548,22 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       </div>
     </div>
     <div class="chat-select-actions" data-chat-select-actions hidden>
-      <p class="chat-select-warning" data-chat-select-warning hidden>Includes a shared chat — its public link will stop working.</p>
+      <p class="chat-select-warning" data-chat-select-warning hidden>Includes a shared chat — deleting it will stop its public link.</p>
+      <details class="menu chat-select-group" data-chat-select-group hidden>
+        <summary class="chat-select-group-toggle" data-chat-select-group-toggle>${icon('folder')}<span>Add to group</span></summary>
+        <div class="menu-panel menu-panel-up chat-select-group-panel" data-chat-select-group-panel>
+          ${
+            sortedGroups.length
+              ? `<button type="button" class="menu-item chat-select-group-option" data-chat-select-group-id="">${icon('folder')}<span>No group</span></button><div class="menu-divider" aria-hidden="true"></div>${sortedGroups
+                  .map(
+                    (group) =>
+                      `<button type="button" class="menu-item chat-select-group-option" data-chat-select-group-id="${group.id}" data-busy-label="Moving…">${icon('folder')}<span>${esc(group.name)}</span></button>`,
+                  )
+                  .join('')}`
+              : '<p class="list-empty chat-select-group-empty">No groups yet. Create one with New group.</p>'
+          }
+        </div>
+      </details>
       <button type="button" class="chat-select-delete" data-chat-select-delete disabled>Delete</button>
     </div>
     <form class="chat-select-form" data-chat-select-form method="post" hidden>

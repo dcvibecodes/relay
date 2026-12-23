@@ -3998,6 +3998,7 @@ body.drawer-open .pane-scroll {
 
 /* New group popover in the sidebar header */
 .new-group-menu {
+  position: static;
   flex: none;
 }
 
@@ -4015,6 +4016,8 @@ body.drawer-open .pane-scroll {
 }
 
 .new-group-panel {
+  right: 8px;
+  left: auto;
   width: 272px;
   min-width: 0;
   max-width: calc(100vw - 20px);
@@ -7364,6 +7367,73 @@ body.chat-selection-mode .chat-list {
   font-size: 12px;
   line-height: 1.35;
   text-align: center;
+}
+
+.chat-select-group {
+  flex: none;
+}
+
+.chat-select-group[hidden] {
+  display: none;
+}
+
+.chat-select-group > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chat-select-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.chat-select-group > summary svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.chat-select-group > summary:hover,
+.chat-select-group > summary:focus-visible,
+.chat-select-group[open] > summary {
+  border-color: var(--text-3);
+  background: var(--bg);
+}
+
+.chat-select-group-panel {
+  left: 50%;
+  right: auto;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  min-width: 180px;
+  max-width: min(240px, calc(100vw - 24px));
+  max-height: min(60dvh, 280px);
+  overflow-y: auto;
+}
+
+.chat-select-group-option:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.chat-select-group-empty {
+  padding: 8px 10px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  white-space: normal;
 }
 
 .chat-select-delete {

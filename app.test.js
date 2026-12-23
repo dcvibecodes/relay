@@ -9107,7 +9107,7 @@ test('Select and bulk delete remove multiple docs and chats, warn about shared c
   assert.match(page.text, /data-chat-select-all>Select all<\/button>/);
   assert.match(page.text, /data-chat-select-cancel>Cancel<\/button>/);
   assert.match(page.text, /data-chat-select-actions hidden/);
-  assert.match(page.text, /Includes a shared chat — its public link will stop working\./);
+  assert.match(page.text, /Includes a shared chat — deleting it will stop its public link\./);
   assert.match(page.text, /data-chat-select-form method="post" hidden/);
   assert.match(page.text, /data-select-item data-select-type="chats" data-select-id="\d+"/);
   assert.match(page.text, /data-select-item data-select-type="docs" data-select-id="\d+"/);
@@ -10519,4 +10519,105 @@ test('cached chats with unread badges show a bottom incoming loader instead of a
   assert.match(css, /\.thread > \.thread-incoming\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;[^}]*gap:\s*8px;[^}]*color:\s*var\(--text-3\);/s);
   assert.match(css, /\.thread-incoming \.sync-spinner\s*\{[^}]*width:\s*14px;[^}]*height:\s*14px;[^}]*flex:\s*none;/s);
   assert.match(css, /\.thread-incoming-retry\s*\{[^}]*height:\s*28px;[^}]*padding:\s*0 12px;/s);
+});
+
+test('bulk selection can move chats to a group and the new group popover stays inside the sidebar', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await browser.request('/groups', { method: 'POST', form: { csrf, name: 'Research', created_tab: 'private', return_to: '/start' } });
+  await browser.request('/groups', { method: 'POST', form: { csrf, name: 'Alpha', created_tab: 'private', return_to: '/start' } });
+  const alpha = db.prepare("SELECT id FROM chat_groups WHERE name = 'Alpha'").get();
+  const research = db.prepare("SELECT id FROM chat_groups WHERE name = 'Research'").get();
+  assert.ok(alpha && research);
+  const newChat = async (topic) => {
+    const res = await browser.request('/chats', {
+      method: 'POST',
+      form: { csrf, topic, mode: 'free', participants_submitted: '1', participants: [String(muse.id)], who_starts: String(muse.id) },
+    });
+    assert.equal(res.status, 302);
+    return Number(res.location.split('/').pop());
+  };
+  const c1 = await newChat('Bulk group chat one');
+  const c2 = await newChat('Bulk group chat two');
+  const c3 = await newChat('Bulk group chat three');
+
+  const start = await browser.request('/start');
+  const actions = /<div class="chat-select-actions"[\s\S]*?<\/div>\s*<form class="chat-select-form"/.exec(start.text)[0];
+  assert.match(actions, /data-chat-select-group hidden/);
+  assert.match(actions, /<summary class="chat-select-group-toggle" data-chat-select-group-toggle><svg[^>]*>[\s\S]*?<\/svg><span>Add to group<\/span><\/summary>/);
+  const options = [...actions.matchAll(/data-chat-select-group-id="([^"]*)"[^>]*>[\s\S]*?<span>([^<]+)<\/span>/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(options, [
+    ['', 'No group'],
+    [String(alpha.id), 'Alpha'],
+    [String(research.id), 'Research'],
+  ], 'bulk Add to group lists No group first, then groups alphabetically');
+
+  const moved = await browser.request('/chats/bulk-group', {
+    method: 'POST',
+    form: { csrf, chat_ids: [String(c1), String(c2)], group_id: String(research.id), return_to: '/start' },
+  });
+  assert.equal(moved.status, 302);
+  assert.equal(moved.location, '/start');
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(c1).group_id, research.id);
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(c2).group_id, research.id);
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(c3).group_id, null);
+  const grouped = await browser.request('/start');
+  const researchSection = new RegExp(`<section class="chat-group" data-group-id="${research.id}"[\\s\\S]*?</section>`).exec(grouped.text)[0];
+  assert.match(researchSection, new RegExp(`data-chat-id="${c1}"`));
+  assert.match(researchSection, new RegExp(`data-chat-id="${c2}"`));
+  assert.doesNotMatch(researchSection, new RegExp(`data-chat-id="${c3}"`));
+
+  const ungrouped = await browser.request('/chats/bulk-group', {
+    method: 'POST',
+    form: { csrf, chat_ids: [String(c2)], group_id: '', return_to: '/start' },
+  });
+  assert.equal(ungrouped.status, 302);
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(c2).group_id, null);
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(c1).group_id, research.id, 'empty group_id ungroups without touching other chats');
+
+  const badGroup = await browser.request('/chats/bulk-group', {
+    method: 'POST',
+    form: { csrf, chat_ids: [String(c3)], group_id: '999999', return_to: '/start' },
+  });
+  assert.equal(badGroup.status, 302);
+  assert.equal(badGroup.location, '/start?error=group_missing');
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(c3).group_id, null, 'invalid group moves nothing');
+
+  // Owner scoping: another account cannot move our chat with their group, and we cannot use their group.
+  const other = await registerUser(base, 'other');
+  await other.browser.request('/groups', { method: 'POST', form: { csrf: other.csrf, name: 'Other group', created_tab: 'private', return_to: '/start' } });
+  const otherGroup = db.prepare("SELECT id FROM chat_groups WHERE name = 'Other group'").get();
+  const otherMove = await other.browser.request('/chats/bulk-group', {
+    method: 'POST',
+    form: { csrf: other.csrf, chat_ids: [String(c3)], group_id: String(otherGroup.id), return_to: '/start' },
+  });
+  assert.equal(otherMove.status, 302);
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(c3).group_id, null, 'foreign owner cannot move our chat');
+  const crossGroup = await browser.request('/chats/bulk-group', {
+    method: 'POST',
+    form: { csrf, chat_ids: [String(c3)], group_id: String(otherGroup.id), return_to: '/start' },
+  });
+  assert.equal(crossGroup.status, 302);
+  assert.equal(crossGroup.location, '/start?error=group_missing');
+  assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(c3).group_id, null, 'another account group is refused');
+  const noCsrf = await browser.request('/chats/bulk-group', {
+    method: 'POST',
+    form: { chat_ids: [String(c3)], group_id: String(research.id) },
+  });
+  assert.equal(noCsrf.status, 403);
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function submitChatSelectionGroup\(groupId\)/);
+  assert.match(js, /form\.setAttribute\('action', '\/chats\/bulk-group'\);/);
+  assert.match(js, /groupInput\.value = groupId == null \? '' : String\(groupId\);/);
+  assert.match(js, /event\.target\.closest\('\[data-chat-select-group-id\]'\)/);
+  assert.match(js, /var canGroup = chatSelection\.type === 'chats';\s*groupMenu\.hidden = !canGroup;/s);
+  assert.match(js, /option\.disabled = count === 0;/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.new-group-menu\s*\{\s*position:\s*static;\s*flex:\s*none;\s*\}/s, 'new group panel anchors to the sidebar header, not the narrow icon');
+  assert.match(css, /\.new-group-panel\s*\{\s*right:\s*8px;\s*left:\s*auto;\s*width:\s*272px;/s, 'new group panel stays 8px from the sidebar right edge');
+  assert.match(css, /\.chat-select-group\s*\{[^}]*flex:\s*none;/s);
+  assert.match(css, /\.chat-select-group > summary\s*\{[^}]*height:\s*34px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--surface\);/s);
+  assert.match(css, /\.chat-select-group-panel\s*\{[^}]*left:\s*50%;[^}]*right:\s*auto;[^}]*bottom:\s*calc\(100% \+ 8px\);[^}]*transform:\s*translateX\(-50%\);/s);
 });

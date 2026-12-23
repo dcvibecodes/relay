@@ -3579,11 +3579,17 @@
     var selectAllButton = document.querySelector('[data-chat-select-all]');
     var deleteButton = document.querySelector('[data-chat-select-delete]');
     var warning = document.querySelector('[data-chat-select-warning]');
+    var groupMenu = document.querySelector('[data-chat-select-group]');
+    var groupOptions = document.querySelectorAll('[data-chat-select-group-id]');
     if (!chatSelection.active) {
       document.body.classList.remove('chat-selection-mode');
       if (bar) bar.hidden = true;
       if (actions) actions.hidden = true;
       if (warning) warning.hidden = true;
+      if (groupMenu) {
+        groupMenu.hidden = true;
+        groupMenu.removeAttribute('open');
+      }
       document.querySelectorAll('.chat-row-shell.is-picked, .doc-row-shell.is-picked').forEach(function (row) {
         row.classList.remove('is-picked');
         row.removeAttribute('aria-selected');
@@ -3597,6 +3603,14 @@
     var count = chatSelection.ids.size;
     if (countNode) countNode.textContent = count + ' selected';
     if (deleteButton) deleteButton.disabled = count === 0;
+    if (groupMenu) {
+      var canGroup = chatSelection.type === 'chats';
+      groupMenu.hidden = !canGroup;
+      if (!canGroup) groupMenu.removeAttribute('open');
+    }
+    groupOptions.forEach(function (option) {
+      option.disabled = count === 0;
+    });
     var rows = selectionRows(chatSelection.type);
     var visible = visibleSelectionRows(chatSelection.type);
     var allSelected = visible.length > 0 && visible.every(function (row) {
@@ -3640,6 +3654,37 @@
     else chatSelection.ids.add(id);
     resetChatSelectionDelete();
     syncChatSelectionUi();
+  }
+
+  function submitChatSelectionGroup(groupId) {
+    if (!chatSelection.active || chatSelection.type !== 'chats' || chatSelection.ids.size === 0) return;
+    var ids = Array.from(chatSelection.ids);
+    var form = document.querySelector('[data-chat-select-form]');
+    if (!form) return;
+    resetChatSelectionDelete();
+    form.setAttribute('action', '/chats/bulk-group');
+    form.querySelectorAll('input[data-bulk-id]').forEach(function (input) {
+      input.remove();
+    });
+    var groupInput = form.querySelector('input[name="group_id"]');
+    if (!groupInput) {
+      groupInput = document.createElement('input');
+      groupInput.type = 'hidden';
+      groupInput.name = 'group_id';
+      form.appendChild(groupInput);
+    }
+    groupInput.value = groupId == null ? '' : String(groupId);
+    ids.forEach(function (id) {
+      var input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'chat_ids';
+      input.value = id;
+      input.setAttribute('data-bulk-id', '1');
+      form.appendChild(input);
+    });
+    exitChatSelection();
+    if (typeof form.requestSubmit === 'function') form.requestSubmit();
+    else form.submit();
   }
 
   function setupChatSelection() {
@@ -3702,6 +3747,13 @@
     }
     if (chatSelectionBound) return;
     chatSelectionBound = true;
+    document.addEventListener('click', function (event) {
+      if (!chatSelection.active || chatSelection.type !== 'chats') return;
+      var option = event.target && event.target.closest ? event.target.closest('[data-chat-select-group-id]') : null;
+      if (!option || option.disabled) return;
+      event.preventDefault();
+      submitChatSelectionGroup(option.getAttribute('data-chat-select-group-id') || '');
+    });
     document.addEventListener('click', function (event) {
       var selectItem = event.target && event.target.closest ? event.target.closest('[data-select-item]') : null;
       if (!selectItem) return;
