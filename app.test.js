@@ -4595,7 +4595,7 @@ test('chat pane prefetch is lightweight, idle and non-blocking; catch-up spinner
   assert.match(js, /navigator\.serviceWorker\.register\(url, \{ scope: '\/' \}\)/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.thread-head\s*\{\s*position:\s*relative;\s*\}/);
-  assert.match(css, /\.thread-head \.sync-indicator\s*\{[^}]*position:\s*absolute;[^}]*right:\s*0;[^}]*bottom:\s*0;[^}]*left:\s*0;[^}]*display:\s*block;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /\.thread-head \.sync-indicator,\s*\.sidebar-head > \.sidebar-sync\s*\{[^}]*position:\s*absolute;[^}]*right:\s*0;[^}]*bottom:\s*0;[^}]*left:\s*0;[^}]*display:\s*block;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s);
   assert.match(css, /\.line-loader\s*\{[^}]*width:\s*24px;[^}]*height:\s*2px;[^}]*overflow:\s*hidden;[^}]*background:\s*color-mix\(in srgb, var\(--text-3\) 14%, transparent\);/s);
   assert.match(css, /\.line-loader::after\s*\{[^}]*width:\s*45%;[^}]*animation:\s*line-loader-slide 1\.05s ease-in-out infinite;/s);
   assert.match(css, /@keyframes line-loader-slide\s*\{[^}]*translateX\(-100%\);[^}]*\}\s*100%\s*\{[^}]*translateX\(223%\);/s);
@@ -11404,7 +11404,7 @@ test('cached chats with unread badges show a bottom incoming loader instead of a
   assert.match(js, /function startThreadIncomingIndicator\(chatId, immediate\)/);
   assert.match(js, /function retryThreadIncoming\(button\)/);
   assert.match(js, /syncAttempt = pendingIncoming\s*\?\s*startThreadIncomingIndicator\(pendingChatId, pendingImmediate\)\s*:\s*startChatSyncIndicator\(pendingChatId\);/s);
-  assert.match(js, /finishChatSyncIndicator\(syncAttempt, refreshOk\);/);
+  assert.match(js, /finishChatSyncIndicator\(syncAttempt, finalOk\);/);
   assert.match(js, /setThreadIncomingState\(row, ok \? 'hidden' : 'error'\);/);
   assert.match(js, /oldThread\.querySelector\(':scope > \[data-thread-incoming\], :scope > \[data-attach-status\], :scope > \[data-attach-error\]'\)/);
   assert.match(js, /event\.target\.closest\('\[data-incoming-retry\]'\)/);
@@ -11892,7 +11892,7 @@ test('version endpoint, live response version, and async app-update prompt are w
   assert.match(css, /\.update-card \.update-reload-hint\s*\{[^}]*border:\s*1px solid color-mix\(in srgb, var\(--red\) 28%, var\(--line\)\);/s);
 });
 
-test('chat list shows Updating line and centered Retry popover on timeout or failure', async (t) => {
+test('sidebar refresh uses a header line and centered Connection problem popover everywhere', async (t) => {
   const base = await startApp(t);
   const { browser } = await signedIn(base, t);
   const start = await browser.request('/start');
@@ -11901,9 +11901,11 @@ test('chat list shows Updating line and centered Retry popover on timeout or fai
     /<div class="thread-incoming sidebar-sync line-loader" data-sidebar-sync hidden><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…<\/span><\/div>/;
   assert.match(start.text, barMarkup, 'sidebar includes hidden Updating line status');
   assert.doesNotMatch(start.text, /data-sidebar-sync-spinner|data-sidebar-sync-retry|data-sidebar-sync-error/, 'sidebar line has no leftover pill/spinner controls');
-  assert.ok(start.text.indexOf('data-sidebar-sync') > start.text.indexOf('class="chat-tabs"'), 'status line sits below tabs');
-  assert.match(start.text, /<div class="chat-panels">\s*<div class="thread-incoming sidebar-sync line-loader" data-sidebar-sync hidden>/, 'status line sits inside chat-panels for overlay positioning');
-  assert.ok(start.text.indexOf('data-sidebar-sync') < start.text.indexOf('data-chat-panel="private"'), 'status line overlays the chat panels, not between tabs and panels');
+  const sideHead = /<header class="pane-head sidebar-head">[\s\S]*?<\/header>/.exec(start.text)[0];
+  assert.match(sideHead, barMarkup, 'status line lives in the Relay sidebar header');
+  assert.ok(sideHead.indexOf('data-sidebar-sync') > sideHead.indexOf('data-sidebar-search'), 'status line sits after the search overlay in sidebar head');
+  assert.ok(start.text.indexOf('data-sidebar-sync') < start.text.indexOf('class="chat-tabs"'), 'status line sits above the tabs, along the Relay header border');
+  assert.doesNotMatch(start.text, /<div class="chat-panels">\s*<div class="thread-incoming sidebar-sync/, 'status line is no longer inside chat-panels');
 
   const landing = await client(base).request('/');
   assert.doesNotMatch(landing.text, /data-sidebar-sync|sidebar-sync/, 'landing page has no sidebar sync bar');
@@ -11911,6 +11913,9 @@ test('chat list shows Updating line and centered Retry popover on timeout or fai
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /var SIDEBAR_REFRESH_TIMEOUT_MS = 10000;/);
   assert.match(js, /function sidebarSyncEl\(\)/);
+  assert.match(js, /return sidebar\.querySelector\(':scope > \.sidebar-head > \[data-sidebar-sync\]'\);/);
+  assert.match(js, /function livePath\(\) \{\s*return Boolean\(document\.querySelector\('\.app > \.sidebar'\)\);\s*\}/s, 'live refresh now runs on every app page with the sidebar');
+  assert.match(js, /function runLiveRefresh\(force\)[\s\S]*?sideSyncAttempt = startSidebarSyncIndicator\(sideImmediate\);[\s\S]*?if \(chatMatch && !syncAttempt\) syncAttempt = startChatSyncIndicator\(chatMatch\[1\]\);/);
   assert.match(js, /function setSidebarSyncState\(node, state\)/);
   assert.match(js, /function startSidebarSyncIndicator\(immediate\)/);
   assert.match(js, /function finishSidebarSyncIndicator\(attempt, ok\)/);
@@ -11926,18 +11931,19 @@ test('chat list shows Updating line and centered Retry popover on timeout or fai
   assert.match(js, /function dismissSidebarSyncPopover\(restoreFocus\)/);
   assert.match(js, /backdrop\.className = 'modal-backdrop sidebar-sync-backdrop';/);
   assert.match(js, /data-sidebar-sync-popover/);
-  assert.match(js, /role="alertdialog" aria-modal="true" aria-labelledby="sidebar-sync-title" aria-describedby="sidebar-sync-desc"/);
-  assert.match(js, /<h2 id="sidebar-sync-title">Couldn\\'t refresh<\/h2>/);
-  assert.match(js, /Relay couldn\\'t update your chat list\. Check your connection and try again\./);
+  assert.match(js, /<h2 id="sidebar-sync-title">Connection problem<\/h2>/);
+  assert.match(js, /<h2 id="sidebar-sync-title">Connection problem<\/h2>/);
+  assert.match(js, /Relay can\\'t connect right now\. Messages may not send until the connection is back\./);
   assert.match(js, /data-sidebar-sync-dismiss>Dismiss</);
-  assert.match(js, /data-sidebar-sync-retry>Retry</);
+  assert.match(js, /data-sidebar-sync-retry>Try again</);
   assert.match(js, /if \(sidebarSyncState\.failed && !sidebarSyncPopoverOpen\(\)\) \{/);
   assert.match(js, /finishSidebarSyncIndicator\(attempt, ok\)[\s\S]*?if \(ok\) closeSidebarSyncPopover\(false\);\s*else openSidebarSyncPopover\(\);/);
   assert.match(js, /if \(dismissSidebarSyncPopover\(true\)\) \{/);
   assert.match(js, /var filterWasFocused = Boolean\(oldFilter && document\.activeElement === oldFilter\)/);
   assert.match(js, /if \(searchWasOpen\) setSearchOverlay\(true, \{ focus: filterWasFocused \}\);/);
   assert.match(js, /function retrySidebarSync\(button\)/);
-  assert.match(js, /if \(!row \|\| location\.pathname !== '\/start' \|\| isUpdatePending\(\)\) return false;/);
+  assert.match(js, /if \(!row \|\| isUpdatePending\(\)\) return false;/, 'sidebar retry works on every app page');
+  assert.match(js, /if \(!document\.querySelector\('\.app > \.sidebar'\)\) return false;\s*var backdrop = ensureSidebarSyncPopover\(\);/);
   assert.match(js, /event\.target\.closest\('\[data-sidebar-sync-retry\]'\)/);
   assert.match(js, /clone\.querySelector\('\[data-sidebar-sync\]'\)/, 'canonicalSidebarHtml normalizes transient sync state');
   assert.match(js, /sideResponse\.redirected && \/\\\/login/);
@@ -11945,9 +11951,11 @@ test('chat list shows Updating line and centered Retry popover on timeout or fai
   assert.match(js, /sideFetchOpts\.signal = sideAbort\.signal;/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.chat-panels\s*\{[^}]*position:\s*relative;/s);
-  assert.match(css, /\.chat-panels > \.sidebar-sync\s*\{[^}]*position:\s*absolute;[^}]*top:\s*-3px;[^}]*left:\s*10px;[^}]*right:\s*10px;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s);
-  assert.match(css, /\.chat-panels > \.sidebar-sync \.thread-incoming-text\s*\{[^}]*clip-path:\s*inset\(50%\);/s);
+  assert.match(css, /\.chat-tabs\s*\{[^}]*padding:\s*6px 10px;/s, 'tab strip padding is vertically symmetric');
+  assert.match(css, /\.sidebar-head\s*\{\s*position:\s*relative;\s*\}/);
+  assert.match(css, /\.thread-head \.sync-indicator,\s*\.sidebar-head > \.sidebar-sync\s*\{[^}]*bottom:\s*0;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /\.sidebar-head > \.sidebar-sync \.thread-incoming-text\s*\{[^}]*clip-path:\s*inset\(50%\);/s);
+  assert.doesNotMatch(css, /\.chat-panels > \.sidebar-sync/);
   assert.match(css, /\.sidebar-sync-backdrop\s*\{[^}]*z-index:\s*130;[^}]*background:\s*rgba\(44, 36, 27, 0\.24\);/s);
   assert.match(css, /\.sidebar-sync-popover\s*\{[^}]*width:\s*min\(100%, 380px\);[^}]*border-color:\s*color-mix\(in srgb, var\(--text\) 18%, var\(--line\)\);[^}]*box-shadow:\s*0 24px 60px rgba\(44, 36, 27, 0\.24\);/s);
   assert.match(css, /\.sidebar-sync-popover-icon\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--red\) 12%, transparent\);[^}]*color:\s*var\(--red\);/s);
@@ -11955,4 +11963,22 @@ test('chat list shows Updating line and centered Retry popover on timeout or fai
   assert.match(css, /:root\[data-theme="dark"\] \.sidebar-sync-popover\s*\{[^}]*box-shadow:\s*0 24px 70px rgba\(0, 0, 0, 0\.62\);/s);
   assert.match(css, /@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\) \.sidebar-sync-backdrop\s*\{[^}]*background:\s*rgba\(0, 0, 0, 0\.56\);/s);
   assert.doesNotMatch(css, /data-sidebar-sync-error|sidebar-sync-line|\.sidebar-sync \.sync-spinner/);
+});
+
+test('composer send failures show inline feedback with draft preservation and Try again', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(js, /function hideSendFailure\(\)/);
+  assert.match(js, /function showSendFailure\(form\)/);
+  assert.match(js, /text\.textContent = "Couldn't send\. Check your connection and try again\.";/);
+  assert.match(js, /button\.textContent = 'Try again';/);
+  assert.match(js, /banner\.setAttribute\('data-send-error', ''\);/);
+  assert.match(js, /banner\.setAttribute\('role', 'alert'\);/);
+  assert.match(js, /button\.addEventListener\('click', function \(\) \{[\s\S]*?if \(typeof targetForm\.requestSubmit === 'function'\) targetForm\.requestSubmit\(\);/);
+  const submitAjax = /async function submitFormAjax\(form, url, submitter\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(submitAjax, /if \(isComposerForm \|\| isPasteForm\) hideSendFailure\(\);/);
+  assert.match(submitAjax, /if \(isComposerForm \|\| isPasteForm\) \{\s*showSendFailure\(form\);\s*return;\s*\}/s, 'offline message send shows inline error instead of native form fallback');
+  assert.ok(submitAjax.indexOf('showSendFailure(form)') < submitAjax.indexOf('HTMLFormElement.prototype.submit.call(form)'));
+  assert.match(css, /\.composer \.send-error\s*\{[^}]*display:\s*flex;[^}]*border-color:\s*color-mix\(in srgb, var\(--red\) 30%, var\(--line\)\);/s);
+  assert.match(css, /\.composer \.send-error \.send-retry\s*\{[^}]*height:\s*30px;/s);
 });

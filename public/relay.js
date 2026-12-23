@@ -2559,7 +2559,7 @@
     if (isOpen) overlay.removeAttribute('inert');
     else overlay.setAttribute('inert', '');
     document.body.classList.toggle('sidebar-search-open', isOpen);
-    document.querySelectorAll('.sidebar-head > :not(.search-bar-overlay)').forEach(function (node) {
+    document.querySelectorAll('.sidebar-head > :not(.search-bar-overlay):not([data-sidebar-sync])').forEach(function (node) {
       if (isOpen) {
         node.setAttribute('inert', '');
         node.setAttribute('aria-hidden', 'true');
@@ -2752,7 +2752,7 @@
     overlay.classList.remove('open');
     overlay.setAttribute('aria-hidden', 'true');
     overlay.setAttribute('inert', '');
-    document.querySelectorAll('.sidebar-head > :not(.search-bar-overlay)').forEach(function (node) {
+    document.querySelectorAll('.sidebar-head > :not(.search-bar-overlay):not([data-sidebar-sync])').forEach(function (node) {
       node.removeAttribute('inert');
       node.removeAttribute('aria-hidden');
     });
@@ -5067,6 +5067,44 @@
     if (restorePending) syncJumpLatest();
   }
 
+  function hideSendFailure() {
+    document.querySelectorAll('[data-send-error]').forEach(function (node) {
+      node.hidden = true;
+    });
+  }
+
+  function showSendFailure(form) {
+    if (!form || !form.closest) return;
+    var composer = form.closest('.composer');
+    if (!composer) return;
+    var banner = composer.querySelector('[data-send-error]');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.className = 'banner send-error';
+      banner.setAttribute('data-send-error', '');
+      banner.setAttribute('role', 'alert');
+      var text = document.createElement('span');
+      text.textContent = "Couldn't send. Check your connection and try again.";
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'pill pill-quiet send-retry';
+      button.setAttribute('data-send-retry', '');
+      button.textContent = 'Try again';
+      banner.appendChild(text);
+      banner.appendChild(button);
+      composer.insertBefore(banner, composer.firstChild);
+      button.addEventListener('click', function () {
+        var targetForm = banner._relayForm || composer.querySelector('.composer-row:not([hidden])') || composer.querySelector('.composer-row');
+        banner.hidden = true;
+        if (!targetForm) return;
+        if (typeof targetForm.requestSubmit === 'function') targetForm.requestSubmit();
+        else targetForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+    }
+    banner._relayForm = form;
+    banner.hidden = false;
+  }
+
   function setupOptimisticSend() {
     document.querySelectorAll('form.composer-row').forEach(function (form) {
       if (form._relayOptimisticBound) return;
@@ -5994,7 +6032,7 @@
   function sidebarSyncEl() {
     var sidebar = document.querySelector('.app > .sidebar');
     if (!sidebar) return null;
-    return sidebar.querySelector(':scope > .chat-panels > [data-sidebar-sync]');
+    return sidebar.querySelector(':scope > .sidebar-head > [data-sidebar-sync]');
   }
 
   function setSidebarSyncState(node, state) {
@@ -6011,7 +6049,6 @@
 
   function revealSidebarSync(attempt) {
     if (!attempt || attempt.token !== sidebarSyncState.token) return;
-    if (location.pathname !== '/start') return;
     var row = sidebarSyncEl();
     if (!row) return;
     setSidebarSyncState(row, 'loading');
@@ -6029,13 +6066,13 @@
         '<div class="sidebar-sync-popover-head">' +
           '<span class="sidebar-sync-popover-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.6 3.2 17.1A1.8 1.8 0 0 0 4.8 19.8h14.4a1.8 1.8 0 0 0 1.6-2.7L13.7 4.6a1.95 1.95 0 0 0-3.4 0Z"/><path d="M12 9v4.3"/><circle cx="12" cy="16.5" r=".9" fill="currentColor" stroke="none"/></svg></span>' +
           '<div>' +
-            '<h2 id="sidebar-sync-title">Couldn\'t refresh</h2>' +
-            '<p id="sidebar-sync-desc">Relay couldn\'t update your chat list. Check your connection and try again.</p>' +
+            '<h2 id="sidebar-sync-title">Connection problem</h2>' +
+            '<p id="sidebar-sync-desc">Relay can\'t connect right now. Messages may not send until the connection is back.</p>' +
           '</div>' +
         '</div>' +
         '<div class="modal-actions">' +
           '<button type="button" class="pill pill-quiet" data-sidebar-sync-dismiss>Dismiss</button>' +
-          '<button type="button" class="pill pill-primary" data-sidebar-sync-retry>Retry</button>' +
+          '<button type="button" class="pill pill-primary" data-sidebar-sync-retry>Try again</button>' +
         '</div>' +
       '</div>';
     document.body.appendChild(backdrop);
@@ -6081,7 +6118,7 @@
   }
 
   function openSidebarSyncPopover() {
-    if (location.pathname !== '/start') return false;
+    if (!document.querySelector('.app > .sidebar')) return false;
     var backdrop = ensureSidebarSyncPopover();
     if (!backdrop || !backdrop.hidden) return false;
     backdrop._relayTrigger = document.activeElement;
@@ -6196,7 +6233,7 @@
 
   function retrySidebarSync(button) {
     var row = sidebarSyncEl();
-    if (!row || location.pathname !== '/start' || isUpdatePending()) return false;
+    if (!row || isUpdatePending()) return false;
     closeSidebarSyncPopover(false);
     setSidebarSyncState(row, 'loading');
     sidebarSyncState.failed = false;
@@ -7271,6 +7308,7 @@
     var unreadActionValue = unreadActionMatch && form.querySelector('input[name="unread"]') ? form.querySelector('input[name="unread"]').value : '';
     var keepsKeyboard = isComposerForm || isPasteForm || isNewChatForm;
     var focusedField = keepsKeyboard ? form.querySelector('textarea.composer-input, textarea.topic-input') : null;
+    if (isComposerForm || isPasteForm) hideSendFailure();
     lockFormForSubmit(form, keepsKeyboard);
     var savedDraft = form._relayDraftValue;
     var seq = ++requestSeq;
@@ -7388,6 +7426,10 @@
     } catch (error) {
       restoreFormSubmit(form);
       if (submitter) submitter.disabled = false;
+      if (isComposerForm || isPasteForm) {
+        showSendFailure(form);
+        return;
+      }
       HTMLFormElement.prototype.submit.call(form);
     } finally {
       finishLoading(seq);
@@ -7490,8 +7532,7 @@
   }
 
   function livePath() {
-    var path = location.pathname;
-    return path === '/start' || /^\/chats\/\d+$/.test(path);
+    return Boolean(document.querySelector('.app > .sidebar'));
   }
 
   function hasOpenModal() {
@@ -8255,11 +8296,13 @@
     if (!force && !liveRefreshSafe()) return;
     liveState.loading = true;
     var seq = ++requestSeq;
+    var refreshPath = location.pathname + location.search;
     var syncAttempt = null;
     var sideSyncAttempt = null;
     var sideAbort = null;
     var sideTimeout = null;
     var refreshOk = false;
+    var refreshFailed = false;
     var liveOpeningChat = false;
     var chatMatch = /^\/chats\/(\d+)$/.exec(location.pathname);
     if (chatSyncState.pendingChatId) {
@@ -8276,6 +8319,10 @@
           : startChatSyncIndicator(pendingChatId);
       }
     }
+    var sideImmediate = sidebarSyncState.immediate;
+    sidebarSyncState.immediate = false;
+    sideSyncAttempt = startSidebarSyncIndicator(sideImmediate);
+    if (chatMatch && !syncAttempt) syncAttempt = startChatSyncIndicator(chatMatch[1]);
     try {
       if (chatMatch) {
         var chatId = chatMatch[1];
@@ -8285,10 +8332,16 @@
           headers: { Accept: 'application/json', 'X-Relay-Client': CLIENT_ID },
         });
         if (seq !== requestSeq || location.pathname !== '/chats/' + chatId) return;
-        if (!response.ok) return;
+        if (!response.ok) {
+          refreshFailed = true;
+          return;
+        }
         var data = await response.json();
         if (seq !== requestSeq || location.pathname !== '/chats/' + chatId) return;
-        if (!data || !data.ok) return;
+        if (!data || !data.ok) {
+          refreshFailed = true;
+          return;
+        }
         if (data.version && handleServerVersion(data.version)) return;
         var oldThreadBeforeLive = document.querySelector('.app > .main .thread');
         var liveWasNearBottom = oldThreadBeforeLive ? threadNearBottom(oldThreadBeforeLive) : true;
@@ -8306,10 +8359,7 @@
           });
           if (unreadAwayChatId === liveChatKey) unreadAwayChatId = null;
         }
-      } else if (location.pathname === '/start') {
-        var sideImmediate = sidebarSyncState.immediate;
-        sidebarSyncState.immediate = false;
-        sideSyncAttempt = startSidebarSyncIndicator(sideImmediate);
+      } else {
         if (typeof AbortController === 'function') {
           sideAbort = new AbortController();
           sidebarSyncState.abort = sideAbort;
@@ -8329,29 +8379,40 @@
         };
         if (sideAbort) sideFetchOpts.signal = sideAbort.signal;
         var sideResponse = await fetch('/api/owner/sidebar?return_to=' + encodeURIComponent(returnTo), sideFetchOpts);
-        if (seq !== requestSeq || location.pathname !== '/start') return;
-        if (!sideResponse.ok) return;
+        if (seq !== requestSeq || location.pathname + location.search !== refreshPath) return;
+        if (!sideResponse.ok) {
+          refreshFailed = true;
+          return;
+        }
         if (sideResponse.redirected && /\/login(?:[?#]|$)/.test(sideResponse.url || '')) return;
         var sideVersion = sideResponse.headers.get('x-relay-version') || '';
         if (sideVersion && handleServerVersion(sideVersion)) return;
         var sideHtml = await sideResponse.text();
-        if (seq !== requestSeq || location.pathname !== '/start') return;
+        if (seq !== requestSeq || location.pathname + location.search !== refreshPath) return;
         var parsedSidebar = parseElementFromHtml(sideHtml);
-        if (!parsedSidebar || !parsedSidebar.classList || !parsedSidebar.classList.contains('sidebar')) return;
+        if (!parsedSidebar || !parsedSidebar.classList || !parsedSidebar.classList.contains('sidebar')) {
+          refreshFailed = true;
+          return;
+        }
         refreshOk = true;
         await replaceSidebarHtml(sideHtml);
-        if (seq !== requestSeq || location.pathname !== '/start') return;
+        if (seq !== requestSeq || location.pathname + location.search !== refreshPath) return;
       }
     } catch (error) {
-      /* keep the current view; the next event or focus retries */
+      if (seq === requestSeq && location.pathname + location.search === refreshPath && !isUpdatePending()) refreshFailed = true;
     } finally {
       if (sideTimeout) window.clearTimeout(sideTimeout);
       if (sideAbort && sidebarSyncState.abort === sideAbort) sidebarSyncState.abort = null;
+      var sameRefreshLocation = seq === requestSeq && location.pathname + location.search === refreshPath && !isUpdatePending();
+      var finalOk = refreshOk || !refreshFailed;
       if (sideSyncAttempt) {
-        if (seq === requestSeq && location.pathname === '/start' && !isUpdatePending()) finishSidebarSyncIndicator(sideSyncAttempt, refreshOk);
+        if (sameRefreshLocation) finishSidebarSyncIndicator(sideSyncAttempt, finalOk);
         else cancelSidebarSyncIndicator(sideSyncAttempt);
       }
-      finishChatSyncIndicator(syncAttempt, refreshOk);
+      if (syncAttempt) {
+        if (sameRefreshLocation) finishChatSyncIndicator(syncAttempt, finalOk);
+        else cancelChatSyncIndicator();
+      }
       finishLoading(seq);
     }
   }

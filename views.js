@@ -519,6 +519,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
         <input id="chat-filter" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
         <button type="button" class="icon-btn search-close-btn" data-action="close-search" aria-label="Close search" title="Close search">${icon('close')}</button>
       </div>
+      <div class="thread-incoming sidebar-sync line-loader" data-sidebar-sync hidden><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…</span></div>
     </header>
     ${sidebarMenu({ csrf, storage })}
     <div class="chat-select-bar" data-chat-select-bar hidden>
@@ -532,7 +533,6 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       <button type="button" class="chat-tab" role="tab" id="tab-docs" aria-selected="false" aria-controls="panel-docs" data-chat-tab="docs"><span>Docs</span><span class="tab-count">${docs.length}</span></button>
     </div>
     <div class="chat-panels">
-      <div class="thread-incoming sidebar-sync line-loader" data-sidebar-sync hidden><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…</span></div>
       <div class="chat-panel" id="panel-private" role="tabpanel" aria-labelledby="tab-private" data-chat-panel="private">
         <nav class="chat-list" aria-label="Private chats">
           ${renderGroupedPanel('private', privateChats, 'No private chats yet.')}
