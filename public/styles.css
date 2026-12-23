@@ -551,9 +551,8 @@ svg {
   color: var(--text-2);
 }
 
-.msg-sending-state .sync-spinner {
-  width: 12px;
-  height: 12px;
+.msg-sending-state .line-loader {
+  width: 14px;
 }
 
 .msg.is-deleted {
@@ -8140,37 +8139,63 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   .app-skeleton.nav-skeleton { transition: none; }
 }
 
-/* ---------- cached-chat catch-up spinner ---------- */
-.thread-head .sync-indicator {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+/* ---------- thin line loaders ---------- */
+.line-loader {
+  position: relative;
+  display: inline-block;
   flex: none;
   width: 24px;
-  height: 41px;
-  color: var(--text-3);
+  height: 2px;
+  border-radius: 2px;
+  overflow: hidden;
+  vertical-align: middle;
+  background: color-mix(in srgb, var(--text-3) 14%, transparent);
 }
 
-.sync-spinner {
-  display: block;
-  width: 16px;
-  height: 16px;
-  border: 2px solid color-mix(in srgb, var(--text) 18%, transparent);
-  border-top-color: var(--text-2);
-  border-radius: 50%;
-  animation: sync-spin 0.8s linear infinite;
+.line-loader::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 45%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--text-2) 22%, var(--text-2) 78%, transparent);
+  opacity: 0.9;
+  transform: translateX(-100%);
+  animation: line-loader-slide 1.05s ease-in-out infinite;
 }
 
-@keyframes sync-spin {
-  to { transform: rotate(360deg); }
-}
-
-@media (max-width: 720px) {
-  .thread-head .sync-indicator { height: 44px; }
+@keyframes line-loader-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(223%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sync-spinner { animation: none; }
+  .line-loader::after {
+    animation: none;
+    transform: none;
+    left: 25%;
+    width: 50%;
+  }
+}
+
+.thread-head {
+  position: relative;
+}
+
+.thread-head .sync-indicator {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  display: block;
+  width: auto;
+  height: 2px;
+  border-radius: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .thread > .thread-incoming {
@@ -8188,10 +8213,8 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   text-align: center;
 }
 
-.thread-incoming .sync-spinner {
-  width: 14px;
-  height: 14px;
-  flex: none;
+.thread-incoming .line-loader {
+  width: 24px;
 }
 
 .thread-incoming-retry {
@@ -8214,38 +8237,14 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   right: 10px;
   z-index: 30;
   display: block;
+  width: auto;
   height: 2px;
   border-radius: 0 0 2px 2px;
-  background: color-mix(in srgb, var(--text-3) 14%, transparent);
   overflow: hidden;
   pointer-events: none;
 }
 
-.chat-panels > .sidebar-sync:not([data-sidebar-sync-error])::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 45%;
-  border-radius: 2px;
-  background: linear-gradient(90deg, transparent, var(--text-2) 22%, var(--text-2) 78%, transparent);
-  opacity: 0.9;
-  transform: translateX(-100%);
-  animation: sidebar-sync-line 1.05s ease-in-out infinite;
-}
-
-@keyframes sidebar-sync-line {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(223%); }
-}
-
-.chat-panels > .sidebar-sync:not([data-sidebar-sync-error]) .sync-spinner,
-.chat-panels > .sidebar-sync:not([data-sidebar-sync-error]) .thread-incoming-retry {
-  display: none;
-}
-
-.chat-panels > .sidebar-sync:not([data-sidebar-sync-error]) .thread-incoming-text {
+.chat-panels > .sidebar-sync .thread-incoming-text {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -8255,55 +8254,70 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   white-space: nowrap;
 }
 
-.chat-panels > .sidebar-sync[data-sidebar-sync-error] {
-  top: 8px;
-  left: 50%;
-  right: auto;
-  transform: translateX(-50%);
+.sidebar-sync-backdrop {
+  z-index: 130;
+  background: rgba(44, 36, 27, 0.24);
+}
+
+.sidebar-sync-popover {
+  width: min(100%, 380px);
+  border-color: color-mix(in srgb, var(--text) 18%, var(--line));
+  box-shadow: 0 24px 60px rgba(44, 36, 27, 0.24);
+}
+
+.sidebar-sync-popover-head {
   display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.sidebar-sync-popover-icon {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  width: max-content;
-  max-width: calc(100% - 20px);
-  height: auto;
-  min-height: 32px;
-  padding: 4px 12px;
-  border: 1px solid var(--send);
-  border-radius: 999px;
-  background: var(--send);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
-  color: var(--send-ink);
-  font-size: 12.5px;
-  line-height: 1.4;
-  text-align: center;
-  overflow: visible;
-  pointer-events: auto;
-}
-
-.chat-panels > .sidebar-sync[data-sidebar-sync-error] .thread-incoming-retry {
-  border-color: color-mix(in srgb, var(--send-ink) 35%, transparent);
-  color: var(--send-ink);
-}
-
-.chat-panels > .sidebar-sync[data-sidebar-sync-error] .thread-incoming-retry:hover {
-  background: color-mix(in srgb, var(--send-ink) 14%, transparent);
-  border-color: var(--send-ink);
-  color: var(--send-ink);
-}
-
-.sidebar-sync .sync-spinner {
-  width: 14px;
-  height: 14px;
   flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .chat-panels > .sidebar-sync:not([data-sidebar-sync-error])::after {
-    animation: none;
-    transform: none;
-    left: 25%;
-    width: 50%;
+.sidebar-sync-popover-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.sidebar-sync-popover h2 {
+  margin: 0 0 6px;
+  font-family: var(--sans);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.sidebar-sync-popover p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+:root[data-theme="dark"] .sidebar-sync-backdrop {
+  background: rgba(0, 0, 0, 0.56);
+}
+
+:root[data-theme="dark"] .sidebar-sync-popover {
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.62);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sidebar-sync-backdrop {
+    background: rgba(0, 0, 0, 0.56);
+  }
+
+  :root:not([data-theme="light"]) .sidebar-sync-popover {
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.62);
   }
 }
 
@@ -8339,38 +8353,18 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   pointer-events: none;
 }
 
-.route-spinner {
+.route-loader {
   position: fixed;
-  top: 10px;
-  right: 12px;
+  top: env(safe-area-inset-top, 0px);
+  right: 0;
+  left: 0;
   z-index: 1200;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
+  display: block;
+  width: auto;
+  height: 2px;
+  border-radius: 0;
+  overflow: hidden;
   pointer-events: none;
-}
-
-/* On phones the route spinner replaces the sidebar hamburger while it shows. */
-@media (max-width: 720px) {
-  .route-spinner {
-    top: 12px;
-    right: 16px;
-  }
-
-  html.route-loading .sidebar-head .sidebar-menu-toggle {
-    visibility: hidden;
-  }
-}
-
-@media (max-width: 380px) {
-  .route-spinner {
-    right: 8px;
-  }
 }
 
 /* ---------- mobile chat title scroll-linked hide + keyboard compact mode ---------- */

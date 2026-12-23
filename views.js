@@ -532,7 +532,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       <button type="button" class="chat-tab" role="tab" id="tab-docs" aria-selected="false" aria-controls="panel-docs" data-chat-tab="docs"><span>Docs</span><span class="tab-count">${docs.length}</span></button>
     </div>
     <div class="chat-panels">
-      <div class="thread-incoming sidebar-sync" data-sidebar-sync hidden><span class="sync-spinner" data-sidebar-sync-spinner aria-hidden="true"></span><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…</span><button type="button" class="pill pill-quiet thread-incoming-retry" data-sidebar-sync-retry hidden>Retry</button></div>
+      <div class="thread-incoming sidebar-sync line-loader" data-sidebar-sync hidden><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…</span></div>
       <div class="chat-panel" id="panel-private" role="tabpanel" aria-labelledby="tab-private" data-chat-panel="private">
         <nav class="chat-list" aria-label="Private chats">
           ${renderGroupedPanel('private', privateChats, 'No private chats yet.')}
@@ -594,7 +594,7 @@ function threadHead({ title, chat, csrf, back = 'none', storage = null }) {
         : '';
   const syncIndicator =
     chat && chat.id
-      ? `<span class="sync-indicator" data-sync-indicator role="status" aria-live="polite" hidden><span class="sync-spinner" aria-hidden="true"></span><span class="sr-only">Updating chat…</span></span>`
+      ? `<span class="sync-indicator line-loader" data-sync-indicator role="status" aria-live="polite" hidden><span class="sr-only">Updating chat…</span></span>`
       : '';
   return `<header class="pane-head thread-head">
     ${backLink || (chat && chat.id ? `<a class="icon-btn only-mobile" href="/start" aria-label="Back to chats">${icon('back')}</a>` : '')}
@@ -825,7 +825,7 @@ function chatDropOverlay() {
 }
 
 function threadIncomingLoader() {
-  return `<div class="thread-incoming" data-thread-incoming hidden><span class="sync-spinner" data-incoming-spinner aria-hidden="true"></span><span class="thread-incoming-text" data-incoming-text role="status" aria-live="polite">Loading newer messages…</span><button type="button" class="pill pill-quiet thread-incoming-retry" data-incoming-retry hidden>Retry</button></div>`;
+  return `<div class="thread-incoming" data-thread-incoming hidden><span class="line-loader" data-incoming-spinner aria-hidden="true"></span><span class="thread-incoming-text" data-incoming-text role="status" aria-live="polite">Loading newer messages…</span><button type="button" class="pill pill-quiet thread-incoming-retry" data-incoming-retry hidden>Retry</button></div>`;
 }
 
 function pendingAttachmentArea() {

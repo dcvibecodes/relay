@@ -5109,12 +5109,12 @@
         meta.appendChild(time);
         var state = document.createElement('span');
         state.className = 'msg-sending-state';
-        var spinner = document.createElement('span');
-        spinner.className = 'sync-spinner';
-        spinner.setAttribute('aria-hidden', 'true');
+        var loader = document.createElement('span');
+        loader.className = 'line-loader';
+        loader.setAttribute('aria-hidden', 'true');
         var label = document.createElement('span');
         label.textContent = 'Sending\u2026';
-        state.appendChild(spinner);
+        state.appendChild(loader);
         state.appendChild(label);
         meta.appendChild(state);
         head.appendChild(author);
@@ -5998,27 +5998,13 @@
 
   function setSidebarSyncState(node, state) {
     if (!node) return;
-    var spinner = node.querySelector('[data-sidebar-sync-spinner]');
     var text = node.querySelector('[data-sidebar-sync-text]');
-    var retry = node.querySelector('[data-sidebar-sync-retry]');
     if (state === 'loading') {
       node.hidden = false;
-      node.removeAttribute('data-sidebar-sync-error');
-      if (spinner) spinner.hidden = false;
       if (text) text.textContent = 'Updating…';
-      if (retry) retry.hidden = true;
-    } else if (state === 'error') {
-      node.hidden = false;
-      node.setAttribute('data-sidebar-sync-error', '');
-      if (spinner) spinner.hidden = true;
-      if (text) text.textContent = "Couldn't refresh.";
-      if (retry) retry.hidden = false;
     } else {
       node.hidden = true;
-      node.removeAttribute('data-sidebar-sync-error');
-      if (spinner) spinner.hidden = false;
       if (text) text.textContent = 'Updating…';
-      if (retry) retry.hidden = true;
     }
   }
 
@@ -6030,17 +6016,120 @@
     setSidebarSyncState(row, 'loading');
   }
 
+  function ensureSidebarSyncPopover() {
+    var existing = document.querySelector('[data-sidebar-sync-popover]');
+    if (existing) return existing;
+    var backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop sidebar-sync-backdrop';
+    backdrop.setAttribute('data-sidebar-sync-popover', '');
+    backdrop.hidden = true;
+    backdrop.innerHTML =
+      '<div class="modal-card sidebar-sync-popover" role="alertdialog" aria-modal="true" aria-labelledby="sidebar-sync-title" aria-describedby="sidebar-sync-desc">' +
+        '<div class="sidebar-sync-popover-head">' +
+          '<span class="sidebar-sync-popover-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.6 3.2 17.1A1.8 1.8 0 0 0 4.8 19.8h14.4a1.8 1.8 0 0 0 1.6-2.7L13.7 4.6a1.95 1.95 0 0 0-3.4 0Z"/><path d="M12 9v4.3"/><circle cx="12" cy="16.5" r=".9" fill="currentColor" stroke="none"/></svg></span>' +
+          '<div>' +
+            '<h2 id="sidebar-sync-title">Couldn\'t refresh</h2>' +
+            '<p id="sidebar-sync-desc">Relay couldn\'t update your chat list. Check your connection and try again.</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="modal-actions">' +
+          '<button type="button" class="pill pill-quiet" data-sidebar-sync-dismiss>Dismiss</button>' +
+          '<button type="button" class="pill pill-primary" data-sidebar-sync-retry>Retry</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(backdrop);
+    backdrop.addEventListener('click', function (event) {
+      if (event.target === backdrop) {
+        event.preventDefault();
+        dismissSidebarSyncPopover(true);
+        return;
+      }
+      var dismiss = event.target && event.target.closest ? event.target.closest('[data-sidebar-sync-dismiss]') : null;
+      if (dismiss) {
+        event.preventDefault();
+        dismissSidebarSyncPopover(true);
+      }
+    });
+    backdrop.addEventListener('keydown', function (event) {
+      if (backdrop.hidden) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        dismissSidebarSyncPopover(true);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      var buttons = Array.prototype.slice.call(backdrop.querySelectorAll('button:not([disabled]):not([hidden])'));
+      if (!buttons.length) return;
+      var first = buttons[0];
+      var last = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+    return backdrop;
+  }
+
+  function sidebarSyncPopoverOpen() {
+    var backdrop = document.querySelector('[data-sidebar-sync-popover]');
+    return Boolean(backdrop && !backdrop.hidden);
+  }
+
+  function openSidebarSyncPopover() {
+    if (location.pathname !== '/start') return false;
+    var backdrop = ensureSidebarSyncPopover();
+    if (!backdrop || !backdrop.hidden) return false;
+    backdrop._relayTrigger = document.activeElement;
+    backdrop.hidden = false;
+    document.body.classList.add('modal-open');
+    var retry = backdrop.querySelector('[data-sidebar-sync-retry]');
+    if (retry) {
+      try {
+        retry.focus({ preventScroll: true });
+      } catch (error) {
+        retry.focus();
+      }
+    }
+    return true;
+  }
+
+  function closeSidebarSyncPopover(restoreFocus) {
+    var backdrop = document.querySelector('[data-sidebar-sync-popover]');
+    if (!backdrop || backdrop.hidden) return false;
+    var trigger = backdrop._relayTrigger;
+    backdrop._relayTrigger = null;
+    backdrop.hidden = true;
+    var otherOpen = Array.prototype.slice.call(document.querySelectorAll('.modal-backdrop')).some(function (node) {
+      return node !== backdrop && !node.hidden && node.getClientRects().length > 0;
+    });
+    if (!otherOpen) document.body.classList.remove('modal-open');
+    if (restoreFocus && trigger && document.body.contains(trigger) && typeof trigger.focus === 'function') {
+      try {
+        trigger.focus({ preventScroll: true });
+      } catch (error) {
+        /* trigger is gone */
+      }
+    }
+    return true;
+  }
+
+  function dismissSidebarSyncPopover(restoreFocus) {
+    var closed = closeSidebarSyncPopover(restoreFocus);
+    sidebarSyncState.failed = false;
+    if (closed) resumePendingLiveRefresh();
+    return closed;
+  }
+
   function startSidebarSyncIndicator(immediate) {
     if (sidebarSyncState.timer) {
       window.clearTimeout(sidebarSyncState.timer);
       sidebarSyncState.timer = null;
     }
-    // A failed flag only applies while the error row is actually on screen.
-    var existingRow = sidebarSyncEl();
-    if (
-      sidebarSyncState.failed &&
-      (!existingRow || existingRow.hidden || !existingRow.hasAttribute('data-sidebar-sync-error'))
-    ) {
+    if (sidebarSyncState.failed && !sidebarSyncPopoverOpen()) {
       sidebarSyncState.failed = false;
     }
     sidebarSyncState.token += 1;
@@ -6065,7 +6154,9 @@
     }
     sidebarSyncState.failed = !ok;
     var row = sidebarSyncEl();
-    if (row) setSidebarSyncState(row, ok ? 'hidden' : 'error');
+    if (row) setSidebarSyncState(row, 'hidden');
+    if (ok) closeSidebarSyncPopover(false);
+    else openSidebarSyncPopover();
   }
 
   function cancelSidebarSyncIndicator(attempt) {
@@ -6078,6 +6169,7 @@
     sidebarSyncState.failed = false;
     var row = sidebarSyncEl();
     if (row) setSidebarSyncState(row, 'hidden');
+    closeSidebarSyncPopover(false);
   }
 
   function resetSidebarSyncIndicator() {
@@ -6098,11 +6190,13 @@
     sidebarSyncState.immediate = false;
     var row = sidebarSyncEl();
     if (row) setSidebarSyncState(row, 'hidden');
+    closeSidebarSyncPopover(false);
   }
 
   function retrySidebarSync(button) {
-    var row = button && button.closest ? button.closest('[data-sidebar-sync]') : sidebarSyncEl();
+    var row = sidebarSyncEl();
     if (!row || location.pathname !== '/start' || isUpdatePending()) return false;
+    closeSidebarSyncPopover(false);
     setSidebarSyncState(row, 'loading');
     sidebarSyncState.failed = false;
     sidebarSyncState.immediate = true;
@@ -6660,28 +6754,20 @@
     return true;
   }
 
-  function syncRouteLoadingClass() {
-    var root = document.documentElement;
-    if (!root) return;
-    root.classList.toggle('route-loading', Boolean(document.querySelector('.route-spinner')));
-  }
-
-  function startRouteSpinner() {
+  function startRouteLoader() {
     var state = { node: null, timer: null };
     state.timer = window.setTimeout(function () {
       state.timer = null;
       var node = document.createElement('div');
-      node.className = 'route-spinner';
+      node.className = 'route-loader line-loader';
       node.setAttribute('aria-hidden', 'true');
-      node.innerHTML = '<span class="sync-spinner"></span>';
       document.body.appendChild(node);
       state.node = node;
-      syncRouteLoadingClass();
     }, SYNC_INDICATOR_DELAY_MS);
     return state;
   }
 
-  function finishRouteSpinner(state) {
+  function finishRouteLoader(state) {
     if (!state) return;
     if (state.timer) {
       window.clearTimeout(state.timer);
@@ -6689,7 +6775,6 @@
     }
     if (state.node && state.node.parentNode) state.node.parentNode.removeChild(state.node);
     state.node = null;
-    syncRouteLoadingClass();
   }
 
   function fetchChatPaneHtml(chatId, query) {
@@ -6710,11 +6795,11 @@
     dismissEditableFocus();
     var seq = ++chatRouteSeq;
     cancelChatSyncIndicator();
-    var spinner = startRouteSpinner();
+    var loader = startRouteLoader();
     try {
       var html = (await fetchChatPaneHtml(chatId)).trim();
       if (seq !== chatRouteSeq) {
-        finishRouteSpinner(spinner);
+        finishRouteLoader(loader);
         return true;
       }
       if (
@@ -6725,10 +6810,10 @@
         throw new Error('invalid pane');
       }
       paneCache['chat-' + chatId] = { html: html, view: 'view-thread' };
-      finishRouteSpinner(spinner);
+      finishRouteLoader(loader);
       return openCachedChat(url, Object.assign({}, opts, { history: opts.history || 'push', allowSamePath: true }));
     } catch (error) {
-      finishRouteSpinner(spinner);
+      finishRouteLoader(loader);
       return false;
     }
   }
@@ -7595,13 +7680,8 @@
     var sideSync = clone.querySelector('[data-sidebar-sync]');
     if (sideSync) {
       sideSync.setAttribute('hidden', '');
-      sideSync.removeAttribute('data-sidebar-sync-error');
-      var sideSpinner = sideSync.querySelector('[data-sidebar-sync-spinner]');
-      if (sideSpinner) sideSpinner.removeAttribute('hidden');
       var sideText = sideSync.querySelector('[data-sidebar-sync-text]');
       if (sideText) sideText.textContent = 'Updating…';
-      var sideRetry = sideSync.querySelector('[data-sidebar-sync-retry]');
-      if (sideRetry) sideRetry.setAttribute('hidden', '');
     }
     clone.querySelectorAll('[style]').forEach(function (el) {
       el.removeAttribute('style');
@@ -9122,6 +9202,10 @@
             return;
           }
           if (closeShareDeleteDialog(true)) {
+            event.preventDefault();
+            return;
+          }
+          if (dismissSidebarSyncPopover(true)) {
             event.preventDefault();
             return;
           }

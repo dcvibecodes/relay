@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.11.5** — Replaced all circular loaders with the thin animated line style (chat list, chat header, incoming messages, Sending preview, and route loading), and replaced the refresh-failure pill with a centered light/dark theme-matched **Couldn't refresh** popover with Dismiss and Retry.
 - **3.11.4** — Refined chat-list sync feedback: a thin animated line in the existing tab divider space while updating (no extra height or row), and the **Couldn't refresh. Retry** pill only on failure with a high-contrast background so it stands out over pinned group headers.
 - **3.11.3** — The chat-list Updating/Retry pill now floats over the top of the list instead of pushing chat rows down and up while refreshes start and finish.
 - **3.11.2** — Fixed the chat-list Updating/Retry strip staying behind as a dead error in the sidebar after navigating to a cached chat, and preserved an active chat filter/search across sidebar refreshes.
