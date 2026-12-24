@@ -11731,19 +11731,24 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.equal(noCsrf.status, 403);
   assert.deepEqual(ownerRow(), { mobile_nav_pill: 1, mobile_nav_pill_x: null, mobile_nav_pill_y: null });
 
-  const moved = await browser.request('/settings/mobile-nav-pill/position', { method: 'POST', json: { csrf, x: 0.25, y: 0.8 } });
+  const moved = await browser.request('/settings/mobile-nav-pill/position', { method: 'POST', json: { csrf, x: 0.25, y: -64 } });
   assert.equal(moved.status, 200);
-  assert.deepEqual(JSON.parse(moved.text), { ok: true, x: 0.25, y: 0.8 });
+  assert.deepEqual(JSON.parse(moved.text), { ok: true, x: 0.25, y: -64 });
   assert.equal(ownerRow().mobile_nav_pill_x, 0.25);
-  assert.equal(ownerRow().mobile_nav_pill_y, 0.8);
+  assert.equal(ownerRow().mobile_nav_pill_y, -64, 'negative y stores the bottom gap in pixels');
   const positioned = await browser.request('/start');
-  assert.match(positioned.text, /data-mobile-nav-pill="1" data-mobile-nav-pill-x="0\.25" data-mobile-nav-pill-y="0\.8"/);
+  assert.match(positioned.text, /data-mobile-nav-pill="1" data-mobile-nav-pill-x="0\.25" data-mobile-nav-pill-y="-64"/);
 
-  const clamped = await browser.request('/settings/mobile-nav-pill/position', { method: 'POST', json: { csrf, x: 2, y: -1 } });
+  const topAnchored = await browser.request('/settings/mobile-nav-pill/position', { method: 'POST', json: { csrf, x: 0.25, y: 180 } });
+  assert.equal(topAnchored.status, 200);
+  assert.deepEqual(JSON.parse(topAnchored.text), { ok: true, x: 0.25, y: 180 });
+  assert.equal(ownerRow().mobile_nav_pill_y, 180, 'positive y above 1 stores a top-anchored pixel offset');
+
+  const clamped = await browser.request('/settings/mobile-nav-pill/position', { method: 'POST', json: { csrf, x: 2, y: -200000 } });
   assert.equal(clamped.status, 200);
-  assert.deepEqual(JSON.parse(clamped.text), { ok: true, x: 1, y: 0 });
+  assert.deepEqual(JSON.parse(clamped.text), { ok: true, x: 1, y: -100000 });
   assert.equal(ownerRow().mobile_nav_pill_x, 1);
-  assert.equal(ownerRow().mobile_nav_pill_y, 0);
+  assert.equal(ownerRow().mobile_nav_pill_y, -100000);
 
   const invalid = await browser.request('/settings/mobile-nav-pill/position', { method: 'POST', json: { csrf, x: 'nope', y: 0.5 } });
   assert.equal(invalid.status, 400);
@@ -11767,13 +11772,13 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.equal(ownerRow().mobile_nav_pill, 1);
   const otherOn = await other.browser.request('/settings/mobile-nav-pill', { method: 'POST', form: { csrf: other.csrf, mobile_nav_pill: '1' } });
   assert.equal(otherOn.status, 302);
-  const otherMove = await other.browser.request('/settings/mobile-nav-pill/position', { method: 'POST', json: { csrf: other.csrf, x: 0.5, y: 0.5 } });
+  const otherMove = await other.browser.request('/settings/mobile-nav-pill/position', { method: 'POST', json: { csrf: other.csrf, x: 0.5, y: -24 } });
   assert.equal(otherMove.status, 200);
   assert.equal(ownerRow().mobile_nav_pill_x, null, 'other account position does not touch ours');
   const otherRows = db.prepare('SELECT mobile_nav_pill, mobile_nav_pill_x, mobile_nav_pill_y FROM owner ORDER BY id').all();
   assert.deepEqual(otherRows.map((row) => [row.mobile_nav_pill, row.mobile_nav_pill_x, row.mobile_nav_pill_y]), [
     [1, null, null],
-    [1, 0.5, 0.5],
+    [1, 0.5, -24],
   ]);
 
   const disabled = await browser.request('/settings/mobile-nav-pill', { method: 'POST', form: { csrf } });
@@ -11804,7 +11809,11 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(js, /pill\.addEventListener\('contextmenu', function \(event\) \{[\s\S]*?event\.preventDefault\(\);/);
   assert.match(js, /pill\.addEventListener\('dragstart', function \(event\) \{[\s\S]*?event\.preventDefault\(\);/);
   assert.match(js, /pill\.style\.transform = 'translate3d\(' \+ Math\.round\(x \* 100\) \/ 100 \+ 'px, ' \+ Math\.round\(y \* 100\) \/ 100 \+ 'px, 0\)';/);
-  assert.match(js, /fetch\('\/settings\/mobile-nav-pill\/position', \{[\s\S]*?body: JSON\.stringify\(\{ csrf: csrf, x: normX, y: normY \}\),/);
+  assert.match(js, /fetch\('\/settings\/mobile-nav-pill\/position', \{[\s\S]*?body: JSON\.stringify\(\{ csrf: csrf, x: normX, y: storedY \}\),/);
+  assert.match(js, /function readMobileNavPillData\(pill\) \{[\s\S]*?if \(y < 0\) return \{ x: x, bottomGap: Math\.min\(100000, -y\), legacy: false \};[\s\S]*?if \(y > 1\) return \{ x: x, top: Math\.min\(100000, y\), legacy: false \};[\s\S]*?return \{ x: x, legacyY: clampMobileNavPillNumber\(y, 0, 1\), legacy: true \};/, 'pill y stores bottom-anchored gaps as negatives, top offsets above 1, and keeps legacy 0–1 data readable');
+  assert.match(js, /if \(saved\.bottomGap !== undefined\) savedY = bounds\.vh - bounds\.height - saved\.bottomGap;\s*else if \(saved\.top !== undefined\) savedY = saved\.top;\s*else savedY = bounds\.margin \+ saved\.legacyY \* \(bounds\.maxY - bounds\.margin\);/, 'saved pill position is resolved against the current viewport without rescaling bottom/top anchors');
+  assert.match(js, /function mobileNavPillStorageY\(y, bounds\) \{[\s\S]*?var bottomAnchored = clampedY \+ bounds\.height \/ 2 > bounds\.vh \/ 2;[\s\S]*?var bottomGap = Math\.max\(bounds\.margin, bounds\.vh - \(clampedY \+ bounds\.height\)\);\s*return -Math\.round\(bottomGap \* 100\) \/ 100;/, 'pill in the lower half is stored as a pixel gap from the bottom edge');
+  assert.match(js, /if \(coords\.upgradeLegacy\) saveMobileNavPillPosition\(pill, coords\.x, coords\.y\);/, 'legacy normalized pill positions auto-upgrade once on open');
   assert.match(js, /document\.body\.classList\.toggle\('sidebar-search-open', isOpen\);/);
   assert.match(js, /document\.body\.className = 'view-list';\s*syncMobileNavPill\(\);/);
   assert.match(js, /setupMobileNavPill\(\);/g);

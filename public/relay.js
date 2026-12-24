@@ -8836,13 +8836,20 @@
     return height;
   }
 
+  function clampMobileNavPillNumber(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+  }
+
   function readMobileNavPillData(pill) {
     var rawX = pill.getAttribute('data-mobile-nav-pill-x');
     var rawY = pill.getAttribute('data-mobile-nav-pill-y');
     var x = rawX === null || rawX === '' ? NaN : Number(rawX);
     var y = rawY === null || rawY === '' ? NaN : Number(rawY);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-    return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
+    x = clampMobileNavPillNumber(x, 0, 1);
+    if (y < 0) return { x: x, bottomGap: Math.min(100000, -y), legacy: false };
+    if (y > 1) return { x: x, top: Math.min(100000, y), legacy: false };
+    return { x: x, legacyY: clampMobileNavPillNumber(y, 0, 1), legacy: true };
   }
 
   function mobileNavPillDefaultY(bounds) {
@@ -8859,16 +8866,22 @@
     var bounds = mobileNavPillBounds(pill);
     var saved = readMobileNavPillData(pill);
     if (saved) {
+      var savedY;
+      if (saved.bottomGap !== undefined) savedY = bounds.vh - bounds.height - saved.bottomGap;
+      else if (saved.top !== undefined) savedY = saved.top;
+      else savedY = bounds.margin + saved.legacyY * (bounds.maxY - bounds.margin);
       return {
         x: bounds.margin + saved.x * (bounds.maxX - bounds.margin),
-        y: bounds.margin + saved.y * (bounds.maxY - bounds.margin),
+        y: clampMobileNavPillNumber(savedY, bounds.margin, bounds.maxY),
         bounds: bounds,
+        upgradeLegacy: saved.legacy,
       };
     }
     return {
       x: Math.max(bounds.margin, (bounds.vw - bounds.width) / 2),
       y: mobileNavPillDefaultY(bounds),
       bounds: bounds,
+      upgradeLegacy: false,
     };
   }
 
@@ -9022,26 +9035,35 @@
     if (mobileNavPillDrag && mobileNavPillDrag.dragging && mobileNavPillDrag.pill === pill) return;
     var coords = mobileNavPillCoords(pill);
     setMobileNavPillCoords(pill, coords.x, coords.y);
+    if (coords.upgradeLegacy) saveMobileNavPillPosition(pill, coords.x, coords.y);
     if (pill.querySelector('[data-new-group-menu][open]')) positionMobileNavNewGroupPanel();
+  }
+
+  function mobileNavPillStorageY(y, bounds) {
+    var clampedY = clampMobileNavPillNumber(y, bounds.margin, bounds.maxY);
+    var bottomAnchored = clampedY + bounds.height / 2 > bounds.vh / 2;
+    if (bottomAnchored) {
+      var bottomGap = Math.max(bounds.margin, bounds.vh - (clampedY + bounds.height));
+      return -Math.round(bottomGap * 100) / 100;
+    }
+    return Math.round(clampedY * 100) / 100;
   }
 
   function saveMobileNavPillPosition(pill, x, y) {
     var bounds = mobileNavPillBounds(pill);
     var rangeX = bounds.maxX - bounds.margin;
-    var rangeY = bounds.maxY - bounds.margin;
-    var normX = rangeX > 0 ? Math.min(1, Math.max(0, (x - bounds.margin) / rangeX)) : 0;
-    var normY = rangeY > 0 ? Math.min(1, Math.max(0, (y - bounds.margin) / rangeY)) : 0;
+    var normX = rangeX > 0 ? clampMobileNavPillNumber((x - bounds.margin) / rangeX, 0, 1) : 0;
     normX = Math.round(normX * 10000) / 10000;
-    normY = Math.round(normY * 10000) / 10000;
+    var storedY = mobileNavPillStorageY(y, bounds);
     pill.setAttribute('data-mobile-nav-pill-x', String(normX));
-    pill.setAttribute('data-mobile-nav-pill-y', String(normY));
+    pill.setAttribute('data-mobile-nav-pill-y', String(storedY));
     var csrf = pill.getAttribute('data-csrf') || '';
     if (!csrf) return;
     fetch('/settings/mobile-nav-pill/position', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ csrf: csrf, x: normX, y: normY }),
+      body: JSON.stringify({ csrf: csrf, x: normX, y: storedY }),
     }).catch(function () {});
   }
 

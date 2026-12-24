@@ -2654,7 +2654,7 @@ function createApp(options = {}) {
       return json ? res.status(400).json({ ok: false, error: 'bad_position' }) : res.redirect('/settings?error=bad_position');
     }
     const nextX = Math.min(1, Math.max(0, x));
-    const nextY = Math.min(1, Math.max(0, y));
+    const nextY = Math.min(100000, Math.max(-100000, y));
     store.setOwnerMobileNavPillPosition(req.owner.id, nextX, nextY);
     return json ? res.json({ ok: true, x: nextX, y: nextY }) : res.redirect('/settings?changed=mobile_nav_pill_position');
   });

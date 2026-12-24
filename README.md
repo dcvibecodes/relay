@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.11.13** — The mobile navigation pill now remembers its vertical spot relative to the top or bottom edge instead of a fraction of the viewport height, so it no longer drifts upward when the phone’s browser toolbar changes the visible height on reopen.
 - **3.11.12** — Reaction chips are clean round bubbles again: removed the three-dot thought-bubble trail while keeping bubbles attached to the message’s top-right edge.
 - **3.11.11** — Search results for message matches now open the chat at that message, load the right page in long chats, expand collapsed long messages, and highlight every matching message on the loaded page.
 - **3.11.10** — Sidebar search now finds words anywhere in a chat history (via `/api/chats/search`), not only the title and latest message; active reply footers also stay untouched across live refresh.
