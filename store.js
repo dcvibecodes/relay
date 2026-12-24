@@ -308,7 +308,10 @@ function createStore(db) {
       WHERE cp.chat_id = ? AND cp.key_id = ?
       GROUP BY cp.chat_id`),
     insertChat: db.prepare(
-      "INSERT INTO chats (owner_id, title, status, current_turn_key_id, mode, pinned, created_at, updated_at) VALUES (?, ?, 'open', ?, ?, ?, ?, ?)",
+      "INSERT INTO chats (owner_id, title, status, current_turn_key_id, mode, pinned, client_token, created_at, updated_at) VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?)",
+    ),
+    getChatByClientToken: db.prepare(
+      'SELECT * FROM chats WHERE owner_id = ? AND client_token = ? LIMIT 1',
     ),
     insertChatParticipant: db.prepare(
       'INSERT OR IGNORE INTO chat_participants (chat_id, key_id, added_at) VALUES (?, ?, ?)',
@@ -388,6 +391,9 @@ function createStore(db) {
     getMessageForOwner: db.prepare('SELECT * FROM messages WHERE id = ? AND chat_id = ? AND owner_id = ?'),
     getMessageByClientToken: db.prepare(
       'SELECT * FROM messages WHERE owner_id = ? AND chat_id = ? AND client_token = ? LIMIT 1',
+    ),
+    getOwnerMessageByClientToken: db.prepare(
+      'SELECT * FROM messages WHERE owner_id = ? AND client_token = ? ORDER BY id ASC LIMIT 1',
     ),
     deleteOwnerMessage: db.prepare(
       "DELETE FROM messages WHERE id = ? AND chat_id = ? AND owner_id = ? AND author_kind = 'owner'",
@@ -663,16 +669,18 @@ function createStore(db) {
     markChatUnread: (ownerId, chatId) => q.markChatUnread.run(chatId, ownerId).changes > 0,
     getChatForParticipant: (ownerId, id, keyId) => q.getChatForParticipant.get(id, ownerId, keyId) || null,
     listChatParticipantKeys: (ownerId, chatId) => q.listChatParticipantKeys.all(ownerId, chatId),
-    createChat: ({ ownerId, title, turnKeyId, mode = 'turn', participantKeyIds = [] }) => {
+    createChat: ({ ownerId, title, turnKeyId, mode = 'turn', participantKeyIds = [], clientToken = null }) => {
       const now = nowIso();
       const cleanMode = mode === 'free' ? 'free' : 'turn';
-      const info = q.insertChat.run(ownerId, title, turnKeyId ?? null, cleanMode, 0, now, now);
+      const info = q.insertChat.run(ownerId, title, turnKeyId ?? null, cleanMode, 0, clientToken, now, now);
       const chatId = Number(info.lastInsertRowid);
       for (const keyId of participantKeyIds) {
         q.insertChatParticipant.run(chatId, keyId, now);
       }
       return chatId;
     },
+    getChatByClientToken: (ownerId, clientToken) =>
+      q.getChatByClientToken.get(ownerId, clientToken) || null,
     setChatParticipants: (ownerId, chatId, keyIds) => {
       const current = q.listChatParticipantKeyIds.all(chatId).map((row) => row.key_id);
       const currentSet = new Set(current);
@@ -817,6 +825,8 @@ function createStore(db) {
     },
     getMessageByClientToken: (ownerId, chatId, clientToken) =>
       q.getMessageByClientToken.get(ownerId, chatId, clientToken) || null,
+    getOwnerMessageByClientToken: (ownerId, clientToken) =>
+      q.getOwnerMessageByClientToken.get(ownerId, clientToken) || null,
     deleteOwnerMessage: (ownerId, chatId, messageId) =>
       q.deleteOwnerMessage.run(messageId, chatId, ownerId).changes > 0,
     getMessageForOwner: (ownerId, chatId, messageId) =>

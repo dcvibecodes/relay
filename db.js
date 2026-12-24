@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS chats (
   message_retention_days INTEGER,
   title_owner_set INTEGER NOT NULL DEFAULT 0,
   group_id            INTEGER REFERENCES chat_groups(id) ON DELETE SET NULL,
+  client_token        TEXT,
   owner_last_read_message_id INTEGER NOT NULL DEFAULT 0,
   owner_prev_read_message_id INTEGER NOT NULL DEFAULT 0,
   created_at          TEXT NOT NULL,
@@ -358,6 +359,9 @@ function migrateColumns(db) {
   }
   if (!chatColumns.has('title_owner_set')) {
     db.exec('ALTER TABLE chats ADD COLUMN title_owner_set INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!chatColumns.has('client_token')) {
+    db.exec('ALTER TABLE chats ADD COLUMN client_token TEXT');
   }
 
   const messageColumns = new Set(db.prepare('PRAGMA table_info(messages)').all().map((row) => row.name));
@@ -659,6 +663,9 @@ function openDatabase(file) {
   db.exec(INDEXES);
   db.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS messages_client_token ON messages(chat_id, client_token) WHERE client_token IS NOT NULL',
+  );
+  db.exec(
+    'CREATE UNIQUE INDEX IF NOT EXISTS chats_client_token ON chats(owner_id, client_token) WHERE client_token IS NOT NULL',
   );
   return db;
 }

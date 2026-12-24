@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.11.17** — Sends now survive closing or backgrounding the app much more reliably: message, paste and new-chat posts use keepalive/beacon and per-send tokens, resume/focus no longer cancels a pending send, and reopening reconciles with the server so a landed message shows once with a clean composer and cleared reply bar, while a true failure restores the draft with Try again.
 - **3.11.16** — Removed obsolete draft-snapshot and unreachable empty-state focus code; new-chat pages always show the topic card and Start chat footer, and live refresh keeps preserving open forms and pending uploads.
 - **3.11.15** — Chat row menus now measure their real height before opening: they flip upward when needed, re-fit when Move to group expands, and scroll inside the chat list instead of clipping under the bottom edge.
 - **3.11.14** — Open chat menus now layer above the floating mobile navigation pill, so the pill no longer covers menu rows near the bottom of the phone chat list.

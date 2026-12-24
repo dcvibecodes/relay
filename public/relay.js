@@ -5795,6 +5795,7 @@
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
     if (!chatThreadEl()) updateChatComposerOpen(false);
     setupComposerOverlay();
+    schedulePendingSendReconcile(0);
     revealCreatedKey();
   }
 
@@ -5845,6 +5846,7 @@
     syncMobileNavPill();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
     setupComposerOverlay();
+    schedulePendingSendReconcile(0);
     revealCreatedKey();
   }
 
@@ -6312,6 +6314,10 @@
   function retrySidebarSync(button) {
     var row = sidebarSyncEl();
     if (!row || isUpdatePending()) return false;
+    if (activeFormSubmission()) {
+      liveState.pending = true;
+      return false;
+    }
     closeSidebarSyncPopover(false);
     setSidebarSyncState(row, 'loading');
     sidebarSyncState.failed = false;
@@ -6502,9 +6508,11 @@
     var oldWho = oldPaste.querySelector('.paste-who');
     var newWho = newPaste.querySelector('.paste-who');
     if (oldWho && newWho) oldWho.replaceWith(document.importNode(newWho, true));
-    var oldCsrf = oldPaste.querySelector('input[name="csrf"]');
-    var newCsrf = newPaste.querySelector('input[name="csrf"]');
-    if (oldCsrf && newCsrf) oldCsrf.value = newCsrf.value;
+    ['csrf', 'client_token'].forEach(function (name) {
+      var oldInput = oldPaste.querySelector('input[name="' + name + '"]');
+      var newInput = newPaste.querySelector('input[name="' + name + '"]');
+      if (oldInput && newInput) oldInput.value = newInput.value;
+    });
     var action = newPaste.getAttribute('action');
     if (action) oldPaste.setAttribute('action', action);
   }
@@ -7233,6 +7241,310 @@
     button.removeAttribute('aria-busy');
   }
 
+  var PENDING_SEND_PREFIX = 'relay-pending-sends:';
+  var pendingSendReconcileTimer = null;
+  var pendingSendReconcilePromises = {};
+
+  function freshClientToken() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    } catch (error) {
+      /* fall through to the timestamp/random token */
+    }
+    return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  }
+
+  function formClientToken(form) {
+    var input = form ? form.querySelector('input[name="client_token"]') : null;
+    return input ? input.value : '';
+  }
+
+  function ensureFormClientToken(form) {
+    var input = form ? form.querySelector('input[name="client_token"]') : null;
+    if (!input) {
+      input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'client_token';
+      form.appendChild(input);
+    }
+    if (!input.value) input.value = freshClientToken();
+    return input;
+  }
+
+  function sendKindForForm(form) {
+    if (!form || !form.classList) return '';
+    if (form.classList.contains('composer-row')) return 'message';
+    if (form.classList.contains('paste-form')) return 'paste';
+    if (form.classList.contains('new-chat-form')) return 'chat';
+    return '';
+  }
+
+  function pendingSendStorageKey() {
+    var sidebar = document.querySelector('.app > .sidebar') || document.querySelector('.sidebar');
+    var ownerId = sidebar ? sidebar.getAttribute('data-owner-id') || '' : '';
+    return PENDING_SEND_PREFIX + (ownerId || 'default');
+  }
+
+  function readPendingSends() {
+    try {
+      var raw = window.localStorage.getItem(pendingSendStorageKey());
+      var parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter(function (item) { return item && item.token; }) : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function writePendingSends(list) {
+    try {
+      if (!list || !list.length) window.localStorage.removeItem(pendingSendStorageKey());
+      else window.localStorage.setItem(pendingSendStorageKey(), JSON.stringify(list));
+    } catch (error) {
+      /* private mode or storage full: the live request still works */
+    }
+  }
+
+  function savePendingSend(record) {
+    if (!record || !record.token) return;
+    var list = readPendingSends().filter(function (item) { return item.token !== record.token; });
+    list.push(record);
+    writePendingSends(list);
+  }
+
+  function removePendingSend(token) {
+    if (!token) return;
+    var list = readPendingSends();
+    var next = list.filter(function (item) { return item.token !== token; });
+    if (next.length !== list.length) writePendingSends(next);
+  }
+
+  function findPendingSend(token) {
+    if (!token) return null;
+    var list = readPendingSends();
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i].token === token) return list[i];
+    }
+    return null;
+  }
+
+  function activeFormSubmission() {
+    return Boolean(document.querySelector('.app form[data-submitting="1"], .app [data-optimistic-message]'));
+  }
+
+  function replySnapshot() {
+    if (!activeReply) return null;
+    return { id: activeReply.id, author: activeReply.author, excerpt: activeReply.excerpt };
+  }
+
+  function restoreReplySnapshot(snapshot, chatId) {
+    if (!snapshot || activeReply) return;
+    activeReply = {
+      chatId: String(chatId || currentMainChatId()),
+      id: snapshot.id || '',
+      author: snapshot.author || '',
+      excerpt: snapshot.excerpt || '',
+    };
+    syncReplyBar();
+  }
+
+  function sentBodyMatches(field, record) {
+    if (!field || !record) return false;
+    var current = String(field.value || '').replace(/\r\n?/g, '\n').trim();
+    var sent = String(record.body || '').replace(/\r\n?/g, '\n').trim();
+    return current !== '' && current === sent;
+  }
+
+  function clearSentDraftIfUnchanged(form, record) {
+    var field = form ? form.querySelector('textarea.composer-input, textarea.topic-input') : null;
+    if (!field || !sentBodyMatches(field, record)) return;
+    field.value = '';
+    grow(field);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function applySentReconciliation(record, data, form) {
+    removePendingSend(record.token);
+    if (form && form.isConnected) {
+      if (form._relayPending && form._relayPending.token === record.token) {
+        form._relayPending = null;
+        form._relayPendingBody = null;
+        form._relayBeaconSent = false;
+      }
+      clearOptimisticPreview(form, false);
+      releaseFormAfterSend(form);
+      clearSentDraftIfUnchanged(form, record);
+      if (record.reply && activeReply && activeReply.id === record.reply.id && activeReply.author === record.reply.author) {
+        activeReply = null;
+        syncReplyBar();
+      }
+      resetComposerAttachmentUi(form);
+      var tokenInput = ensureFormClientToken(form);
+      tokenInput.value = freshClientToken();
+    }
+    if (record.kind === 'chat' && data && data.chat_id) {
+      var newChatForm = document.querySelector('.new-chat-form');
+      if (location.pathname === '/new' || newChatForm) {
+        navigateTo('/chats/' + data.chat_id);
+        return;
+      }
+    }
+    if (data && data.chat_id && currentMainChatId() === String(data.chat_id)) {
+      runLiveRefresh(true);
+    }
+  }
+
+  function restoreFailedSend(record, form) {
+    if (!form || !form.isConnected) {
+      savePendingSend(record);
+      return;
+    }
+    if (form._relayPending && form._relayPending.token === record.token) {
+      form._relayPending = null;
+      form._relayPendingBody = null;
+      form._relayBeaconSent = false;
+    }
+    var field = form.querySelector('textarea.composer-input, textarea.topic-input');
+    var fieldWasEmpty = !field || field.value === '';
+    restoreFormSubmit(form);
+    if (field && field.value === '' && record.body !== undefined && record.body !== null) {
+      field.value = record.body;
+      grow(field);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    var tokenInput = ensureFormClientToken(form);
+    if (record.token) tokenInput.value = record.token;
+    if (fieldWasEmpty) restoreReplySnapshot(record.reply, record.chatId);
+    showSendFailure(form);
+    if (field && field.value.trim() === '') removePendingSend(record.token);
+    else {
+      record.body = field.value;
+      savePendingSend(record);
+    }
+  }
+
+  function reconcilePendingRecord(record, form) {
+    if (!record || !record.token) return Promise.resolve('none');
+    if (pendingSendReconcilePromises[record.token]) return pendingSendReconcilePromises[record.token];
+    var promise = (async function () {
+      try {
+        var response = await fetch(
+          '/api/send-status?kind=' + encodeURIComponent(record.kind || 'message') + '&client_token=' + encodeURIComponent(record.token),
+          { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } },
+        );
+        if (!response.ok) throw new Error('status_failed');
+        var data = await response.json();
+        if (!data || !data.ok) throw new Error('status_failed');
+        if (data.sent) {
+          applySentReconciliation(record, data, form);
+          return 'sent';
+        }
+        restoreFailedSend(record, form);
+        return 'failed';
+      } catch (error) {
+        restoreFailedSend(record, form);
+        return 'unknown';
+      }
+    })();
+    pendingSendReconcilePromises[record.token] = promise;
+    promise.then(
+      function () { delete pendingSendReconcilePromises[record.token]; },
+      function () { delete pendingSendReconcilePromises[record.token]; },
+    );
+    return promise;
+  }
+
+  function runPendingSendReconcile() {
+    pendingSendReconcileTimer = null;
+    var records = readPendingSends();
+    if (!records.length) return;
+    var pathMatch = /^\/chats\/(\d+)$/.exec(location.pathname);
+    var chatId = currentMainChatId() || (pathMatch ? pathMatch[1] : '');
+    var nextWait = null;
+    records.forEach(function (record) {
+      var form = null;
+      if (record.kind === 'chat') {
+        form = document.querySelector('.new-chat-form');
+      } else if (chatId && String(record.chatId) === String(chatId)) {
+        form = document.querySelector(record.kind === 'paste' ? '.paste-form' : '.composer-row');
+      }
+      if (!form) return;
+      var age = Date.now() - Number(record.createdAt || 0);
+      if (form.getAttribute('data-submitting') === '1' && age < 1500) {
+        var wait = 1550 - age;
+        nextWait = nextWait === null ? wait : Math.min(nextWait, wait);
+        return;
+      }
+      reconcilePendingRecord(record, form);
+    });
+    if (nextWait !== null) {
+      pendingSendReconcileTimer = window.setTimeout(runPendingSendReconcile, Math.max(0, nextWait));
+    }
+  }
+
+  function schedulePendingSendReconcile(delay) {
+    if (pendingSendReconcileTimer) window.clearTimeout(pendingSendReconcileTimer);
+    pendingSendReconcileTimer = window.setTimeout(runPendingSendReconcile, typeof delay === 'number' ? delay : 0);
+  }
+
+  function queuePendingBeacon() {
+    if (!navigator.sendBeacon) return;
+    document.querySelectorAll('.app form[data-submitting="1"]').forEach(function (form) {
+      var pending = form._relayPending;
+      var bodyInfo = form._relayPendingBody;
+      if (!pending || !bodyInfo || form._relayBeaconSent || pending.hasFile) return;
+      var payload = bodyInfo.body;
+      if (!payload) return;
+      if (payload instanceof URLSearchParams) {
+        var text = payload.toString();
+        if (text.length > 60000) return;
+        payload = new Blob([text], { type: 'application/x-www-form-urlencoded' });
+      }
+      try {
+        if (navigator.sendBeacon(bodyInfo.url, payload)) {
+          form._relayBeaconSent = true;
+          pending.beaconSent = true;
+        }
+      } catch (error) {
+        /* keepalive fetch is still the primary path */
+      }
+    });
+  }
+
+  function updatePendingSendDraft(event) {
+    var target = event.target;
+    var form = target && target.closest ? target.closest('form') : null;
+    if (!form) return;
+    var kind = sendKindForForm(form);
+    if (!kind) return;
+    var token = formClientToken(form);
+    if (!token) return;
+    var record = findPendingSend(token);
+    if (!record || form.getAttribute('data-submitting') === '1') return;
+    var field = form.querySelector('textarea.composer-input, textarea.topic-input');
+    if (!field || field.value.trim() === '') {
+      removePendingSend(token);
+      return;
+    }
+    record.body = field.value;
+    if (record.kind === 'message' || record.kind === 'paste') record.reply = replySnapshot();
+    savePendingSend(record);
+  }
+
+  function setupPendingSendRecovery() {
+    if (window._relayPendingSendRecoveryBound) return;
+    window._relayPendingSendRecoveryBound = true;
+    window.addEventListener('pagehide', queuePendingBeacon);
+    window.addEventListener('pageshow', function () { schedulePendingSendReconcile(0); });
+    window.addEventListener('focus', function () { schedulePendingSendReconcile(0); });
+    window.addEventListener('online', function () { schedulePendingSendReconcile(0); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) queuePendingBeacon();
+      else schedulePendingSendReconcile(0);
+    });
+    document.addEventListener('input', updatePendingSendDraft, true);
+    schedulePendingSendReconcile(0);
+  }
+
   function lockFormForSubmit(form, keepFocus) {
     form.setAttribute('data-submitting', '1');
     closeMentionPicker(form);
@@ -7289,9 +7601,11 @@
     if (form._relayDraftValue !== undefined) {
       var field = form.querySelector('textarea.composer-input, textarea.topic-input');
       if (field) {
+        if (field.value === '') {
+          field.value = form._relayDraftValue;
+          grow(field);
+        }
         field.readOnly = false;
-        field.value = form._relayDraftValue;
-        grow(field);
       }
       delete form._relayDraftValue;
     }
@@ -7365,6 +7679,26 @@
     var method = String(form.getAttribute('method') || 'GET').toUpperCase();
     var headers = { Accept: 'text/html', 'X-Relay-Client': CLIENT_ID };
     var multipart = String(form.getAttribute('enctype') || '').toLowerCase() === 'multipart/form-data';
+    var isComposerForm = form.classList.contains('composer-row');
+    var isPasteForm = form.classList.contains('paste-form');
+    var isNewChatForm = form.classList.contains('new-chat-form');
+    var sendKind = sendKindForForm(form);
+    var pendingRecord = null;
+    if (sendKind) {
+      var fieldSnapshot = form.querySelector('textarea.composer-input, textarea.topic-input');
+      var actionMatch = /^\/chats\/(\d+)\//.exec(url.pathname);
+      pendingRecord = {
+        token: ensureFormClientToken(form).value,
+        kind: sendKind,
+        chatId: sendKind === 'chat' ? null : actionMatch ? actionMatch[1] : currentMainChatId(),
+        body: fieldSnapshot ? fieldSnapshot.value : '',
+        reply: sendKind === 'message' || sendKind === 'paste' ? replySnapshot() : null,
+        attachmentToken: ((form.querySelector('[data-attach-token]') || {}).value || ''),
+        createdAt: Date.now(),
+        hasFile: false,
+        beaconSent: false,
+      };
+    }
     var body = null;
     if (method !== 'GET') body = multipart ? new FormData(form) : new URLSearchParams(new FormData(form));
     var hasAttachment = Boolean(form.querySelector('.attach-input:not(:disabled)'));
@@ -7374,48 +7708,102 @@
         if (input.files && input.files.length > 0) fileSelected = true;
       });
     }
-    if (fileSelected) setAttachmentProgress(form, 0);
-    var isComposerForm = form.classList.contains('composer-row');
-    var isPasteForm = form.classList.contains('paste-form');
-    var isNewChatForm = form.classList.contains('new-chat-form');
+    if (fileSelected) {
+      if (pendingRecord) pendingRecord.hasFile = true;
+      setAttachmentProgress(form, 0);
+    }
     var unreadActionMatch = /^\/chats\/(\d+)\/unread$/.exec(url.pathname);
     var unreadActionValue = unreadActionMatch && form.querySelector('input[name="unread"]') ? form.querySelector('input[name="unread"]').value : '';
     var keepsKeyboard = isComposerForm || isPasteForm || isNewChatForm;
     var focusedField = keepsKeyboard ? form.querySelector('textarea.composer-input, textarea.topic-input') : null;
+    if (pendingRecord) {
+      savePendingSend(pendingRecord);
+      form._relayPending = pendingRecord;
+      form._relayPendingBody = { body: body, url: url.href, method: method };
+      form._relayBeaconSent = false;
+    }
     if (isComposerForm || isPasteForm) hideSendFailure();
     lockFormForSubmit(form, keepsKeyboard);
+    if (isComposerForm || isPasteForm) {
+      activeReply = null;
+      syncReplyBar();
+    }
     var savedDraft = form._relayDraftValue;
     var seq = ++requestSeq;
-    liveState.loading = true;
     try {
       var html;
       var finalUrl;
       var statusCode = 200;
+      var canKeepalive = typeof fetch === 'function' && !fileSelected && (body instanceof URLSearchParams ? body.toString().length <= 60000 : true);
       if (multipart) {
-        var xhrResult = await sendMultipartXhr(form, body, url);
-        html = xhrResult.html;
-        statusCode = xhrResult.status;
-        finalUrl = xhrResult.finalUrl;
+        if (canKeepalive) {
+          try {
+            var keepResponse = await fetch(url.href, {
+              method: method,
+              body: body,
+              headers: headers,
+              credentials: 'same-origin',
+              redirect: 'follow',
+              keepalive: true,
+            });
+            html = await keepResponse.text();
+            statusCode = keepResponse.status;
+            finalUrl = new URL(keepResponse.url || url.href, location.href);
+          } catch (keepError) {
+            var keepFallback = await sendMultipartXhr(form, body, url);
+            html = keepFallback.html;
+            statusCode = keepFallback.status;
+            finalUrl = keepFallback.finalUrl;
+          }
+        } else {
+          var xhrResult = await sendMultipartXhr(form, body, url);
+          html = xhrResult.html;
+          statusCode = xhrResult.status;
+          finalUrl = xhrResult.finalUrl;
+        }
+      } else if (canKeepalive) {
+        try {
+          var response = await fetch(url.href, {
+            method: method,
+            body: body,
+            headers: headers,
+            credentials: 'same-origin',
+            redirect: 'follow',
+            keepalive: true,
+          });
+          html = await response.text();
+          statusCode = response.status;
+          finalUrl = new URL(response.url || url.href, location.href);
+        } catch (keepError) {
+          var keepFallback = await sendMultipartXhr(form, body, url);
+          html = keepFallback.html;
+          statusCode = keepFallback.status;
+          finalUrl = keepFallback.finalUrl;
+        }
       } else {
-        var response = await fetch(url.href, {
-          method: method,
-          body: body,
-          headers: headers,
-          credentials: 'same-origin',
-          redirect: 'follow',
-        });
-        html = await response.text();
-        statusCode = response.status;
-        finalUrl = new URL(response.url || url.href, location.href);
+        var fallback = await sendMultipartXhr(form, body, url);
+        html = fallback.html;
+        statusCode = fallback.status;
+        finalUrl = fallback.finalUrl;
       }
       if (seq !== requestSeq) {
-        if (form.isConnected && isComposerForm) restoreFormSubmit(form);
+        if (pendingRecord) {
+          await reconcilePendingRecord(pendingRecord, form.isConnected ? form : null);
+        } else if (form.isConnected && isComposerForm) {
+          restoreFormSubmit(form);
+        }
         return;
       }
       var doc = new DOMParser().parseFromString(html, 'text/html');
       if (!doc.querySelector('.app') || !document.querySelector('.app')) {
         if (multipart && method === 'POST' && statusCode >= 400) {
+          if (pendingRecord) {
+            removePendingSend(pendingRecord.token);
+            form._relayPending = null;
+            form._relayPendingBody = null;
+          }
           restoreFormSubmit(form);
+          if (pendingRecord) restoreReplySnapshot(pendingRecord.reply, pendingRecord.chatId);
           var scope = attachmentScope(form);
           var errorBox = scope && scope.querySelector('[data-attach-error]');
           if (errorBox) {
@@ -7426,6 +7814,10 @@
             errorBox.hidden = false;
           }
           return;
+        }
+        if (pendingRecord) {
+          removePendingSend(pendingRecord.token);
+          form._relayPending = null;
         }
         if (isComposerForm) clearOptimisticPreview(form, true);
         window.location.href = finalUrl.href;
@@ -7469,7 +7861,14 @@
           if (!failed) {
             clearOptimisticPreview(composerForm, false);
             resetComposerAttachmentUi(composerForm);
-            clearReply();
+            if (pendingRecord) {
+              clearSentDraftIfUnchanged(composerForm, pendingRecord);
+              removePendingSend(pendingRecord.token);
+              if (composerForm._relayPending && composerForm._relayPending.token === pendingRecord.token) {
+                composerForm._relayPending = null;
+                composerForm._relayPendingBody = null;
+              }
+            }
           } else {
             clearOptimisticPreview(composerForm, true);
           }
@@ -7486,27 +7885,52 @@
             if (pasteToggle) pasteToggle.setAttribute('aria-expanded', 'true');
             var pasteField = pasteForm.querySelector('textarea');
             if (pasteField) grow(pasteField);
-            clearReply();
+            if (pendingRecord) {
+              clearSentDraftIfUnchanged(pasteForm, pendingRecord);
+              removePendingSend(pendingRecord.token);
+              if (pasteForm._relayPending && pasteForm._relayPending.token === pendingRecord.token) {
+                pasteForm._relayPending = null;
+                pasteForm._relayPendingBody = null;
+              }
+            }
+          }
+        }
+      } else if (isNewChatForm && pendingRecord) {
+        if (!failed) {
+          removePendingSend(pendingRecord.token);
+        }
+        if (form._relayPending && form._relayPending.token === pendingRecord.token) form._relayPending = null;
+      }
+      if (failed) {
+        var failedField = document.querySelector('.composer-row .composer-input, .paste-form .composer-input, .topic-input');
+        var failedFieldEmpty = !failedField || failedField.value === '';
+        if (failed && savedDraft !== undefined && failedField && failedField.value === '') {
+          failedField.value = savedDraft;
+          failedField.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        if (pendingRecord) {
+          if (failedFieldEmpty) restoreReplySnapshot(pendingRecord.reply, pendingRecord.chatId);
+          removePendingSend(pendingRecord.token);
+          if (form._relayPending && form._relayPending.token === pendingRecord.token) {
+            form._relayPending = null;
+            form._relayPendingBody = null;
           }
         }
       }
-      if (failed && savedDraft !== undefined) {
-        var field = document.querySelector('.composer-row .composer-input, .paste-form .composer-input, .topic-input');
-        if (field) {
-          field.value = savedDraft;
-          field.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      }
     } catch (error) {
-      restoreFormSubmit(form);
       if (submitter) submitter.disabled = false;
+      if (pendingRecord) {
+        await reconcilePendingRecord(pendingRecord, form.isConnected ? form : null);
+        return;
+      }
+      restoreFormSubmit(form);
       if (isComposerForm || isPasteForm) {
         showSendFailure(form);
         return;
       }
       HTMLFormElement.prototype.submit.call(form);
     } finally {
-      finishLoading(seq);
+      if (seq === requestSeq) finishLoading(seq);
     }
   }
 
@@ -8548,6 +8972,11 @@
 
   function runResumeRefresh() {
     if (!document.querySelector('.app') || document.hidden || !livePath()) return;
+    if (activeFormSubmission()) {
+      liveState.pending = true;
+      schedulePendingSendReconcile(0);
+      return;
+    }
     if (sidebarMenuOpen()) {
       liveState.pending = true;
       return;
@@ -9423,6 +9852,7 @@
     setupTabSwipe();
     setupNavigation();
     setupReply();
+    setupPendingSendRecovery();
     setupVisualViewport();
     setupScrollActivity();
     window.setInterval(syncPresence, 15000);

@@ -578,6 +578,7 @@ function createApp(options = {}) {
       baseUrl,
       starterOptions: starterOptionsFor(req.owner, baseUrl, chat.mode, chat.id),
       clientToken: clientToken || generateToken(),
+      pasteClientToken: generateToken(),
       shareToken: share ? share.token : '',
       shareNote: shareMessageText(req.owner),
       csrf: req.csrf,
@@ -1561,6 +1562,7 @@ function createApp(options = {}) {
         main: newChatPane({
           keys: store.listActiveKeys(req.owner.id),
           csrf: req.csrf,
+          clientToken: generateToken(),
           notice,
           storage,
           ownerId: req.owner.id,
@@ -1580,6 +1582,11 @@ function createApp(options = {}) {
   });
 
   app.post('/chats', requireOwner, multipartUpload, checkCsrfWithUpload, async (req, res) => {
+    const clientToken = String((req.body && req.body.client_token) || '').trim().slice(0, 120) || null;
+    if (clientToken) {
+      const existing = store.getChatByClientToken(req.owner.id, clientToken);
+      if (existing) return res.redirect(`/chats/${existing.id}`);
+    }
     const rawGroupId = String(req.body && req.body.group_id !== undefined ? req.body.group_id : '').trim();
     let selectedGroup = null;
     if (rawGroupId !== '') {
@@ -1632,6 +1639,10 @@ function createApp(options = {}) {
     let created;
     try {
       created = store.tx(() => {
+        if (clientToken) {
+          const duplicate = store.getChatByClientToken(req.owner.id, clientToken);
+          if (duplicate) return { duplicate: true, id: duplicate.id };
+        }
         if (selectedGroup && !store.getChatGroup(req.owner.id, selectedGroup.id)) return { error: 'group_missing' };
         const added = textBytes(topic) + (file ? file.storedSize : 0);
         if (!canStore(req.owner, added)) return { error: 'storage_limit' };
@@ -1641,6 +1652,7 @@ function createApp(options = {}) {
           turnKeyId: mode === 'turn' && start ? start.id : null,
           mode,
           participantKeyIds: participantKeys.map((key) => key.id),
+          clientToken,
         });
         if (selectedGroup && !store.setChatGroup(req.owner.id, id, selectedGroup.id)) {
           throw new Error('could not assign chat group');
@@ -1684,6 +1696,10 @@ function createApp(options = {}) {
       return res.redirect(errorTarget(created.error, '/start'));
     }
     const chatId = created.id;
+    if (created.duplicate) {
+      if (savedName) removeAttachmentFile(savedName);
+      return res.redirect(`/chats/${chatId}`);
+    }
     publish('chat', chatId, originOf(req), req.owner.id);
     res.redirect(`/chats/${chatId}`);
   });
@@ -1758,6 +1774,27 @@ function createApp(options = {}) {
       matched_message_id: chat.matched_message_id === null || chat.matched_message_id === undefined ? null : Number(chat.matched_message_id),
     }));
     res.json({ ok: true, chats });
+  });
+
+  app.get('/api/send-status', requireOwner, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const kind = String((req.query && req.query.kind) || 'message').trim();
+    const token = String((req.query && req.query.client_token) || '').trim().slice(0, 120);
+    if (!['message', 'paste', 'chat'].includes(kind) || !token) {
+      return res.status(400).json({ ok: false, error: 'bad_request' });
+    }
+    if (kind === 'chat') {
+      const chat = store.getChatByClientToken(req.owner.id, token);
+      return res.json({ ok: true, sent: Boolean(chat), kind, chat_id: chat ? chat.id : null, message_id: null });
+    }
+    const message = store.getOwnerMessageByClientToken(req.owner.id, token);
+    return res.json({
+      ok: true,
+      sent: Boolean(message),
+      kind,
+      chat_id: message ? message.chat_id : null,
+      message_id: message ? message.id : null,
+    });
   });
 
   app.get('/api/owner/sidebar', requireOwner, (req, res) => {
@@ -1890,8 +1927,11 @@ function createApp(options = {}) {
 
   app.post('/chats/:id/messages', requireOwner, multipartUpload, checkCsrfWithUpload, async (req, res) => {
     const chatId = Number(req.params.id);
-    const body = cleanBody(req.body.body);
     const clientToken = String(req.body.client_token || '').trim().slice(0, 120) || null;
+    if (clientToken && store.getMessageByClientToken(req.owner.id, chatId, clientToken)) {
+      return res.redirect(`/chats/${chatId}#bottom`);
+    }
+    const body = cleanBody(req.body.body);
     const stagedToken = String(req.body.attachment_token || '').trim();
     const uploaded = stagedToken ? { file: null } : uploadedAttachment(req);
     if (uploaded.error) return res.redirect(`/chats/${chatId}?error=${uploaded.error}`);
@@ -2105,11 +2145,18 @@ function createApp(options = {}) {
 
   app.post('/chats/:id/paste', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
+    const clientToken = String((req.body && req.body.client_token) || '').trim().slice(0, 120) || null;
+    if (clientToken && store.getMessageByClientToken(req.owner.id, chatId, clientToken)) {
+      return res.redirect(`/chats/${chatId}#bottom`);
+    }
     const body = cleanBody(req.body.body);
     const keyId = Number(req.body.key_id);
     const result = store.tx(() => {
       const chat = store.getChat(req.owner.id, chatId);
       if (!chat) return { status: 404, error: 'chat_not_found' };
+      if (clientToken && store.getMessageByClientToken(req.owner.id, chatId, clientToken)) {
+        return { status: 201, duplicate: true };
+      }
       if (chat.status !== 'open') return { status: 409, error: 'chat_closed' };
       const keys = store.listChatParticipantKeys(req.owner.id, chatId);
       const free = chat.mode === 'free';
@@ -2132,12 +2179,16 @@ function createApp(options = {}) {
         authorName: key.name,
         body,
         via: 'paste',
+        clientToken,
         replyToMessageId: reply.id,
       });
       if (!free) store.setTurn(req.owner.id, chatId, nextKeyId(keys, key.id));
       store.touchChat(req.owner.id, chatId);
       return { status: 201, keyName: key.name, chatTitle: chat.title };
     })();
+    if (result.status === 201 && result.duplicate) {
+      return res.redirect(`/chats/${chatId}#bottom`);
+    }
     if (result.status === 201) {
       publish('chat', chatId, originOf(req), req.owner.id);
       notifyOwner(req.owner.id, {

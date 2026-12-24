@@ -372,6 +372,70 @@ test('the owner message form is locked to one send per page token, even when sub
   );
 });
 
+test('paste and new-chat sends dedupe by client token and send-status reports landed posts', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+
+  // Paste route: duplicate token files exactly one agent message and does not advance/notify twice.
+  const chat = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Paste dedupe room', mode: 'free', participants_submitted: '1', participants: [String(muse.id)], who_starts: String(muse.id) },
+  });
+  const chatId = Number(chat.location.split('/').pop());
+  const page = await browser.request(`/chats/${chatId}`);
+  assert.match(page.text, /<form class="paste-form"[^>]*>[\s\S]*?name="client_token" value="[A-Za-z0-9_-]+"/);
+  const pasteBody = { csrf, key_id: String(muse.id), body: 'Pasted reply exactly once', client_token: 'paste-token-1', reply_to_message_id: '' };
+  const p1 = await browser.request(`/chats/${chatId}/paste`, { method: 'POST', form: pasteBody });
+  const p2 = await browser.request(`/chats/${chatId}/paste`, { method: 'POST', form: pasteBody });
+  assert.equal(p1.location, `/chats/${chatId}#bottom`);
+  assert.equal(p2.location, `/chats/${chatId}#bottom`);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE chat_id = ? AND body = 'Pasted reply exactly once'").get(chatId).n, 1, 'paste retry with the same token does not duplicate');
+  const pasted = db.prepare("SELECT id FROM messages WHERE chat_id = ? AND body = 'Pasted reply exactly once'").get(chatId);
+  const statusPaste = JSON.parse((await browser.request('/api/send-status?kind=paste&client_token=paste-token-1')).text);
+  assert.deepEqual(statusPaste, { ok: true, sent: true, kind: 'paste', chat_id: chatId, message_id: pasted.id });
+  assert.deepEqual(JSON.parse((await browser.request('/api/send-status?kind=paste&client_token=unknown-token')).text), { ok: true, sent: false, kind: 'paste', chat_id: null, message_id: null });
+
+  // New chat: duplicate token redirects to the same chat and creates only one chat/opening message.
+  const fresh = await browser.request('/new');
+  assert.match(fresh.text, /<form class="new-chat-form"[\s\S]*?name="client_token" value="[A-Za-z0-9_-]+"/);
+  const chatForm = { csrf, topic: 'Deduped new chat', mode: 'free', participants_submitted: '1', participants: [String(muse.id)], who_starts: String(muse.id), client_token: 'new-chat-token-1' };
+  const c1 = await browser.request('/chats', { method: 'POST', form: chatForm });
+  const c2 = await browser.request('/chats', { method: 'POST', form: chatForm });
+  assert.equal(c1.status, 302);
+  assert.equal(c1.location, c2.location);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM chats WHERE title = 'Deduped new chat'").get().n, 1, 'new-chat retry with the same token does not create a second chat');
+  const chatId2 = Number(c1.location.split('/').pop());
+  const statusChat = JSON.parse((await browser.request('/api/send-status?kind=chat&client_token=new-chat-token-1')).text);
+  assert.deepEqual(statusChat, { ok: true, sent: true, kind: 'chat', chat_id: chatId2, message_id: null });
+  assert.deepEqual(JSON.parse((await browser.request('/api/send-status?kind=chat&client_token=no-such-chat-token')).text), { ok: true, sent: false, kind: 'chat', chat_id: null, message_id: null });
+
+  // Message duplicate check runs before staged-attachment validation so a retry after a consumed stage still succeeds once.
+  const stage = await browser.request('/attachments/stage', { method: 'POST', formData: uploadForm({ csrf, chat_id: String(chatId) }, { filename: 'retry.txt', mime: 'text/plain', buffer: TXT_BYTES }) });
+  assert.equal(stage.status, 200);
+  const staged = JSON.parse(stage.text);
+  const messageForm = { csrf, body: 'Message with staged attachment retry', client_token: 'message-staged-retry', attachment_token: staged.token };
+  const m1 = await browser.request(`/chats/${chatId}/messages`, { method: 'POST', form: messageForm });
+  const m2 = await browser.request(`/chats/${chatId}/messages`, { method: 'POST', form: messageForm });
+  assert.equal(m1.location, `/chats/${chatId}#bottom`);
+  assert.equal(m2.location, `/chats/${chatId}#bottom`);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE chat_id = ? AND body = 'Message with staged attachment retry'").get(chatId).n, 1);
+  const messageStatus = JSON.parse((await browser.request('/api/send-status?kind=message&client_token=message-staged-retry')).text);
+  assert.equal(messageStatus.sent, true);
+  assert.equal(messageStatus.chat_id, chatId);
+
+  // Owner isolation and validation.
+  const other = await registerUser(base, 'other');
+  const otherStatus = JSON.parse((await other.browser.request('/api/send-status?kind=paste&client_token=paste-token-1')).text);
+  assert.equal(otherStatus.sent, false, 'another owner cannot see our send token');
+  assert.equal((await browser.request('/api/send-status?kind=message')).status, 400);
+  assert.equal((await browser.request('/api/send-status?kind=nope&client_token=x')).status, 400);
+  const signedOut = await client(base).request('/api/send-status?kind=message&client_token=x');
+  assert.equal(signedOut.status, 302);
+  assert.equal(signedOut.location, '/login');
+});
+
 test('the owner can delete agent messages, leaving a tombstone visible to agents and removing attachments', async (t) => {
   const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
@@ -4649,7 +4713,7 @@ test('reply composer reveal and phone keyboard viewport are wired', async (t) =>
   assert.match(js, /var keyboardOpen = layoutHeight - vv\.height > 90;/);
   assert.match(js, /vv\.addEventListener\('resize', schedule\)/);
   assert.match(js, /vv\.addEventListener\('scroll', schedule\)/);
-  assert.match(js, /setupReply\(\);\s*setupVisualViewport\(\);/);
+  assert.match(js, /setupReply\(\);\s*setupPendingSendRecovery\(\);\s*setupVisualViewport\(\);/);
   assert.match(js, /function threadNearBottom\(thread\)/);
   assert.match(js, /function syncThreadScrollState\(\)/);
   assert.match(js, /var pinThread = Boolean\(thread && \(threadScrollState\.atBottom \|\| threadScrollState\.composerFocusPin\)\);/);
@@ -5575,7 +5639,7 @@ test('Keys page tabs keep Step 3 on Generate Key and list saved keys on Generate
 
   const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /function revealCreatedKey\(\) \{\s*var card = document\.querySelector\('\[data-created-key\]'\);[\s\S]*?card\.scrollIntoView\(\{ block: 'center', inline: 'nearest', behavior: 'auto' \}\);/s);
-  assert.match(relayJs, /setupComposerOverlay\(\);\s*revealCreatedKey\(\);/);
+  assert.match(relayJs, /setupComposerOverlay\(\);\s*schedulePendingSendReconcile\(0\);\s*revealCreatedKey\(\);/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.admin-tabs,\s*\.keys-tabs\s*\{/);
   assert.match(css, /\.admin-tab,\s*\.keys-tab\s*\{/);
@@ -12194,4 +12258,26 @@ test('composer send failures show inline feedback with draft preservation and Tr
   assert.ok(submitAjax.indexOf('showSendFailure(form)') < submitAjax.indexOf('HTMLFormElement.prototype.submit.call(form)'));
   assert.match(css, /\.composer \.send-error\s*\{[^}]*display:\s*flex;[^}]*border-color:\s*color-mix\(in srgb, var\(--red\) 30%, var\(--line\)\);/s);
   assert.match(css, /\.composer \.send-error \.send-retry\s*\{[^}]*height:\s*30px;/s);
+});
+
+
+test('sends use keepalive/beacon, pending markers, reconciliation and optimistic reply clearing', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const submit = /async function submitFormAjax\(form, url, submitter\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(submit, /keepalive: true/, 'small form posts use fetch keepalive');
+  assert.match(submit, /reconcilePendingRecord\(pendingRecord/, 'uncertain/cancelled sends reconcile by token instead of restoring the draft');
+  assert.match(js, /function queuePendingBeacon\(\) \{[\s\S]*?navigator\.sendBeacon\(bodyInfo\.url, payload\)/s, 'pending sends queue a same-token sendBeacon fallback on pagehide/hidden');
+  assert.match(js, /relay-pending-sends:/);
+  assert.match(js, /function reconcilePendingRecord\(record, form\)/);
+  assert.match(js, /\/api\/send-status\?kind=/);
+  assert.match(js, /function updatePendingSendDraft\(event\) \{[\s\S]*?form\.getAttribute\('data-submitting'\) === '1'\) return;/s, 'typing after Send does not overwrite the pending sent body');
+  assert.match(js, /function clearSentDraftIfUnchanged\(form, record\)/);
+  const runResume = /function runResumeRefresh\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(runResume, /if \(activeFormSubmission\(\)\) \{\s*liveState\.pending = true;\s*schedulePendingSendReconcile\(0\);\s*return;\s*\}/s, 'resume/focus never cancels an active send');
+  assert.doesNotMatch(submit, /liveState\.loading = true/, 'send does not share live refresh loading cancellation');
+  assert.match(submit, /activeReply = null;\s*syncReplyBar\(\);/, 'reply bar clears optimistically once the form body is captured');
+  assert.match(js, /function restoreReplySnapshot\(snapshot, chatId\)/);
+  assert.match(js, /function applySentReconciliation\(record, data, form\)/);
+  const pasteSync = /function syncPasteForm\(oldPaste, newPaste\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(pasteSync, /\['csrf', 'client_token'\]\.forEach/, 'paste token rotates after a successful response');
 });

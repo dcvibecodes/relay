@@ -951,7 +951,7 @@ function threadMessageItems({ chat, messages, ownerName = '', csrf = '', baseUrl
   });
 }
 
-function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, hasOlder = false, oldestId = null, showLatestLink = false, searchMatchIds = null }) {
+function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', pasteClientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, hasOlder = false, oldestId = null, showLatestLink = false, searchMatchIds = null }) {
   const closed = chat.status !== 'open';
   const base = String(baseUrl || '').replace(/\/+$/, '');
   const shareHref = closed && shareToken ? `${base}/shared/${shareToken}` : '';
@@ -1040,6 +1040,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
         pasteAvailable
           ? `<form class="paste-form" id="paste-reply-form" method="post" action="/chats/${chat.id}/paste" hidden>
         <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" name="client_token" value="${esc(pasteClientToken)}">
         <input type="hidden" name="reply_to_message_id" value="" data-reply-input>
         ${agentPicker(keys, turn ? turn.key_id : null)}
         <textarea class="composer-input" name="body" rows="3" maxlength="${BODY_MAX}" placeholder="Paste the agent's reply" aria-label="Agent reply" required></textarea>
@@ -1091,7 +1092,7 @@ function participantRail(choicesHtml) {
   </div>`;
 }
 
-function newChatPane({ keys, csrf, notice = '', storage = null, ownerId = null, group = null }) {
+function newChatPane({ keys, csrf, clientToken = '', notice = '', storage = null, ownerId = null, group = null }) {
   const optionsCard = `<div class="new-chat-options" role="group" aria-label="New chat options">
         <input type="hidden" name="participants_submitted" value="1">
         <fieldset class="participant-picker">
@@ -1147,6 +1148,7 @@ function newChatPane({ keys, csrf, notice = '', storage = null, ownerId = null, 
       <footer class="composer">
         ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}
         <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" name="client_token" value="${esc(clientToken)}">
         ${group ? `<input type="hidden" name="group_id" value="${group.id}">` : ''}
         <input type="hidden" name="attachment_token" data-attach-token value="">
         ${pendingAttachmentArea()}
