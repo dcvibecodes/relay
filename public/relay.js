@@ -69,6 +69,7 @@
   var unreadAwayChatId = null;
   var unreadFlushFrame = 0;
   var unreadTrackingBound = false;
+  var pendingPushOpen = null;
   var activeReply = null;
   var replyBound = false;
   var pendingReactionMessages = new Set();
@@ -3833,12 +3834,99 @@
     return ids;
   }
 
+  function highlightPushMessageIfNeeded(chatId, messageId) {
+    if (!messageId || currentMainChatId() !== String(chatId)) return false;
+    var thread = document.querySelector('.app > .main .thread');
+    var node = unreadMessageNode(thread, messageId);
+    if (!node || node.classList.contains('is-mine') || node.classList.contains('is-deleted')) return false;
+    var shown = unreadShownSet(chatId);
+    if (shown.has(String(messageId))) return false;
+    return startUnreadHighlightBatch(chatId, [String(messageId)]);
+  }
+
+  function notificationMessageFromUrl(rawUrl) {
+    try {
+      var url = new URL(rawUrl || location.href, location.href);
+      var match = /^\/chats\/(\d+)$/.exec(url.pathname);
+      if (!match) return null;
+      var raw = url.searchParams.get('notify');
+      var messageId = raw && /^\d+$/.test(raw) ? raw : '';
+      return { chatId: match[1], messageId: messageId };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function clearNotificationParamFromUrl() {
+    try {
+      var url = new URL(location.href);
+      if (!url.searchParams.has('notify')) return null;
+      var entry = notificationMessageFromUrl(url.href);
+      url.searchParams.delete('notify');
+      var clean = url.pathname + (url.search || '') + url.hash;
+      if (window.history && typeof window.history.replaceState === 'function') {
+        window.history.replaceState(window.history.state, '', clean);
+      }
+      document.querySelectorAll('input[name="return_to"]').forEach(function (input) {
+        var value = input.value || '';
+        if (value.indexOf('notify=') === -1) return;
+        try {
+          var target = new URL(value, location.origin);
+          target.searchParams.delete('notify');
+          input.value = target.pathname + (target.search || '') + target.hash;
+        } catch (error) {
+          /* leave unusual return paths untouched */
+        }
+      });
+      return entry;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function applyNotificationEntryFallback() {
+    var entry = pendingPushOpen;
+    if (!entry || !entry.fromUrl) return;
+    if (currentMainChatId() !== String(entry.chatId)) {
+      pendingPushOpen = null;
+      return;
+    }
+    pendingPushOpen = null;
+    if (entry.messageId) highlightPushMessageIfNeeded(entry.chatId, entry.messageId);
+  }
+
+  function handlePushOpen(data) {
+    if (!data || !data.open) return false;
+    var target = notificationMessageFromUrl(data.url || location.href);
+    if (!target) return false;
+    if (currentMainChatId() !== String(target.chatId)) return false;
+    pendingPushOpen = {
+      chatId: String(target.chatId),
+      messageId: data.messageId !== undefined && data.messageId !== null ? String(data.messageId) : target.messageId,
+      fromUrl: false,
+      createdAt: Date.now(),
+    };
+    if (pendingPushOpen.messageId) highlightPushMessageIfNeeded(pendingPushOpen.chatId, pendingPushOpen.messageId);
+    return true;
+  }
+
   function processLiveUnreadHighlights(chatId, unreadAfterId, options) {
     options = options || {};
     var thread = document.querySelector('.app > .main .thread');
     if (!thread || currentMainChatId() !== String(chatId)) return;
     if (unreadAfterId === undefined || unreadAfterId === null) return;
     var ids = collectUnseenUnreadIds(thread, chatId, unreadAfterId);
+    var pushEntry = pendingPushOpen && String(pendingPushOpen.chatId) === String(chatId) ? pendingPushOpen : null;
+    if (pushEntry) {
+      if (document.hidden || !unreadPageFocused) {
+        if (ids.length) queueUnreadHighlight(chatId, ids);
+        return;
+      }
+      pendingPushOpen = null;
+      if (ids.length) startUnreadHighlightBatch(chatId, ids);
+      if (pushEntry.messageId) highlightPushMessageIfNeeded(chatId, pushEntry.messageId);
+      return;
+    }
     if (!ids.length) return;
     if (options.opening) {
       startUnreadHighlightBatch(chatId, ids);
@@ -3862,6 +3950,7 @@
     }
     if (unreadActiveChatId && unreadActiveChatId !== String(chatId)) clearUnreadHighlightSession();
     if (unreadAwayChatId && unreadAwayChatId !== String(chatId)) unreadAwayChatId = null;
+    if (pendingPushOpen && String(pendingPushOpen.chatId) !== String(chatId)) pendingPushOpen = null;
     var marked = Array.prototype.slice.call(thread.querySelectorAll('.msg[data-unread-message]'));
     var markedIds = [];
     var shown = unreadShownSet(chatId);
@@ -5796,6 +5885,7 @@
     if (!chatThreadEl()) updateChatComposerOpen(false);
     setupComposerOverlay();
     schedulePendingSendReconcile(0);
+    applyNotificationEntryFallback();
     revealCreatedKey();
   }
 
@@ -9014,6 +9104,7 @@
   function handleLivePushMessage(event) {
     var data = event && event.data;
     if (!data || data.type !== 'relay-push') return;
+    if (data.open) handlePushOpen(data);
     if (document.hidden) {
       liveState.pending = true;
       return;
@@ -10154,6 +10245,15 @@
 
   document.addEventListener('DOMContentLoaded', function () {
     clearReloadParamFromUrl();
+    var notificationEntry = clearNotificationParamFromUrl();
+    if (notificationEntry) {
+      pendingPushOpen = {
+        chatId: String(notificationEntry.chatId),
+        messageId: notificationEntry.messageId || '',
+        fromUrl: true,
+        createdAt: Date.now(),
+      };
+    }
     loadPaneCache();
     initAppDom();
     setupScroll();

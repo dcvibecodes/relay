@@ -4915,8 +4915,9 @@ test('PWA resume, push messages and list-back refresh chat-list unread badges wi
   assert.match(js, /data\.type !== 'relay-push'/);
   const popToPhoneList = /function popToPhoneList\(opts\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(popToPhoneList, /syncPresence\(\);\s*requestResumeRefresh\(0\);/);
-  assert.match(sw, /client\.postMessage\(\{ type: 'relay-push', chatId: data\.chatId \?\? null, url: url \}\)/);
-  assert.match(sw, /client\.postMessage\(\{ type: 'relay-push', url: url \}\)/);
+  assert.match(sw, /client\.postMessage\(\{ type: 'relay-push', chatId: data\.chatId \?\? null, messageId: data\.messageId \?\? null, url: url \}\)/);
+  assert.match(sw, /var openMessage = \{ type: 'relay-push', url: url, chatId: chatId, messageId: messageId, open: true \};/);
+  assert.match(sw, /if \(clientUrl\.pathname === target\.pathname && !clientUrl\.search\) return;/);
 });
 
 test('New group icon sits in the sidebar header with a compact keyboard popover and hides on Docs', async (t) => {
@@ -6217,6 +6218,7 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
     body: JSON.stringify({ title: 'Push on reply', body: 'Muse answered.' }),
   });
   assert.equal(reply.status, 201);
+  const replyMessage = (await reply.json()).message;
   const replyPush = await waitForPush(1);
   assert.match(replyPush.headers.authorization, /^vapid t=[^,]+, k=/);
   assert.equal(replyPush.headers['content-encoding'], 'aes128gcm');
@@ -6224,8 +6226,9 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
   const replyPayload = decryptPush(replyPush.body);
   assert.equal(replyPayload.title, 'New reply from Muse');
   assert.match(replyPayload.body, /Muse answered\./);
-  assert.equal(replyPayload.url, `/chats/${chatId}`);
+  assert.equal(replyPayload.url, `/chats/${chatId}?notify=${replyMessage.id}`);
   assert.equal(replyPayload.chatId, chatId);
+  assert.equal(replyPayload.messageId, replyMessage.id);
   assert.equal(replyPayload.tag, `relay-chat-${chatId}`);
 
   const second = await fetch(`${base}/api/chats/${chatId}/messages`, {
@@ -6234,10 +6237,13 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
     body: JSON.stringify({ body: 'Instinct answered too.' }),
   });
   assert.equal(second.status, 201);
+  const secondMessage = (await second.json()).message;
   const secondPush = await waitForPush(2);
   assert.equal(secondPush.headers.topic, replyPush.headers.topic, 'bursts for one chat share the collapse topic');
   const secondPayload = decryptPush(secondPush.body);
   assert.equal(secondPayload.title, 'New reply from Instinct');
+  assert.equal(secondPayload.url, `/chats/${chatId}?notify=${secondMessage.id}`);
+  assert.equal(secondPayload.messageId, secondMessage.id);
   assert.equal(secondPayload.tag, `relay-chat-${chatId}`);
 
   // Free chats notify the owner the same way on an agent reply.
@@ -6259,10 +6265,13 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
     body: JSON.stringify({ title: 'Free mode reply', body: 'Free mode reply.' }),
   });
   assert.equal(freeReply.status, 201);
+  const freeMessage = (await freeReply.json()).message;
   const freePush = await waitForPush(3);
   const freePayload = decryptPush(freePush.body);
   assert.equal(freePayload.title, 'New reply from Muse');
   assert.match(freePayload.body, /Free mode reply\./);
+  assert.equal(freePayload.url, `/chats/${freeChatId}?notify=${freeMessage.id}`);
+  assert.equal(freePayload.messageId, freeMessage.id);
   assert.equal(freePayload.tag, `relay-chat-${freeChatId}`);
 
   const disableB = await browser.request('/settings/notifications', {
@@ -12128,7 +12137,7 @@ test('version endpoint, live response version, and async app-update prompt are w
   assert.doesNotMatch(hardReload[1], /controllerchange|window\.location\.reload\(/, 'update reload does not wait on service-worker controllerchange or call reload()');
   assert.match(js, /var UPDATE_RELOAD_WATCHDOG_MS = 5000;/);
   assert.match(js, /function clearReloadParamFromUrl\(\)/);
-  assert.match(js, /clearReloadParamFromUrl\(\);\s*loadPaneCache\(\);/);
+  assert.match(js, /clearReloadParamFromUrl\(\);\s*var notificationEntry = clearNotificationParamFromUrl\(\);\s*if \(notificationEntry\) \{[\s\S]*?\}\s*loadPaneCache\(\);/);
   assert.match(js, /function resetUpdateReloadState\(\)/);
   assert.match(js, /resetUpdateReloadState\(\);/);
   const resetReload = /function resetUpdateReloadState\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
@@ -12280,4 +12289,31 @@ test('sends use keepalive/beacon, pending markers, reconciliation and optimistic
   assert.match(js, /function applySentReconciliation\(record, data, form\)/);
   const pasteSync = /function syncPasteForm\(oldPaste, newPaste\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(pasteSync, /\['csrf', 'client_token'\]\.forEach/, 'paste token rotates after a successful response');
+});
+
+
+test('notification entry carries message id and highlights the new message once', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.match(app, /url: `\/chats\/\$\{chatId\}\?notify=\$\{result\.message\.id\}`/);
+  assert.match(app, /url: `\/chats\/\$\{chatId\}\?notify=\$\{result\.messageId\}`/);
+  assert.match(sw, /data: \{ url: url, chatId: data\.chatId \?\? null, messageId: data\.messageId \?\? null \}/);
+  assert.match(sw, /var openMessage = \{ type: 'relay-push', url: url, chatId: chatId, messageId: messageId, open: true \};/);
+  assert.match(sw, /if \(clientUrl\.pathname === target\.pathname && !clientUrl\.search\) return;/);
+  assert.match(js, /function notificationMessageFromUrl\(rawUrl\)/);
+  assert.match(js, /function clearNotificationParamFromUrl\(\)/);
+  assert.match(js, /url\.searchParams\.delete\('notify'\);/);
+  assert.match(js, /function applyNotificationEntryFallback\(\)/);
+  assert.match(js, /applyNotificationEntryFallback\(\);/);
+  assert.match(js, /function handlePushOpen\(data\)/);
+  assert.match(js, /if \(data\.open\) handlePushOpen\(data\);/);
+  assert.match(js, /function highlightPushMessageIfNeeded\(chatId, messageId\) \{[\s\S]*?node\.classList\.contains\('is-mine'\) \|\| node\.classList\.contains\('is-deleted'\)\) return false;[\s\S]*?if \(shown\.has\(String\(messageId\)\)\) return false;[\s\S]*?startUnreadHighlightBatch\(chatId, \[String\(messageId\)\]\);/s, 'notification fallback skips own/deleted/already-shown messages and uses the same highlight batch');
+  const liveUnread = /function processLiveUnreadHighlights\(chatId, unreadAfterId, options\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(liveUnread, /var pushEntry = pendingPushOpen && String\(pendingPushOpen\.chatId\) === String\(chatId\) \? pendingPushOpen : null;/);
+  assert.match(liveUnread, /if \(options\.opening \|\| pushEntry\)|if \(pushEntry\)/);
+  assert.ok(liveUnread.indexOf('pushEntry') < liveUnread.indexOf('options.wasNearBottom'), 'notification open highlights even when the thread was near the bottom');
+  const domReady = /document\.addEventListener\('DOMContentLoaded', function \(\) \{([\s\S]*?)\n  \}\);/s.exec(js)[1];
+  assert.match(domReady, /var notificationEntry = clearNotificationParamFromUrl\(\);/);
+  assert.match(domReady, /pendingPushOpen = \{\s*chatId: String\(notificationEntry\.chatId\),\s*messageId: notificationEntry\.messageId \|\| '',\s*fromUrl: true,/s);
 });

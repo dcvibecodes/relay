@@ -130,7 +130,7 @@ self.addEventListener('push', function (event) {
       }
       windows.forEach(function (client) {
         try {
-          client.postMessage({ type: 'relay-push', chatId: data.chatId ?? null, url: url });
+          client.postMessage({ type: 'relay-push', chatId: data.chatId ?? null, messageId: data.messageId ?? null, url: url });
         } catch (error) {
           /* ignore closed clients */
         }
@@ -139,7 +139,7 @@ self.addEventListener('push', function (event) {
       await self.registration.showNotification(title, {
         body: body,
         tag: tag,
-        data: { url: url },
+        data: { url: url, chatId: data.chatId ?? null, messageId: data.messageId ?? null },
         icon: '/icon-dark-192.png',
         badge: '/icon-dark-32.png',
       });
@@ -149,36 +149,44 @@ self.addEventListener('push', function (event) {
 
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();
-  var url = (event.notification.data && event.notification.data.url) || '/start';
-  var target = new URL(url, self.location.origin).href;
+  var data = event.notification.data || {};
+  var url = data.url || '/start';
+  var target = new URL(url, self.location.origin);
+  var targetHref = target.href;
+  var pathMatch = /^\/chats\/(\d+)$/.exec(target.pathname);
+  var chatId = data.chatId ?? (pathMatch ? Number(pathMatch[1]) : null);
+  var messageId = data.messageId ?? (target.searchParams.get('notify') ? Number(target.searchParams.get('notify')) : null);
+  var openMessage = { type: 'relay-push', url: url, chatId: chatId, messageId: messageId, open: true };
   event.waitUntil(
     (async function () {
       var windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (var i = 0; i < windows.length; i += 1) {
         var client = windows[i];
         try {
-          if (new URL(client.url).origin !== self.location.origin) continue;
+          var clientUrl = new URL(client.url);
+          if (clientUrl.origin !== self.location.origin) continue;
           await client.focus();
           try {
-            client.postMessage({ type: 'relay-push', url: url });
+            client.postMessage(openMessage);
           } catch (error) {
             /* ignore closed clients */
           }
+          if (clientUrl.pathname === target.pathname && !clientUrl.search) return;
           if (typeof client.navigate === 'function') {
             try {
-              await client.navigate(target);
+              await client.navigate(targetHref);
               return;
             } catch (error) {
               /* fall through to opening a window */
             }
           }
-          if (client.url !== target) await self.clients.openWindow(target);
+          if (client.url !== targetHref) await self.clients.openWindow(targetHref);
           return;
         } catch (error) {
           /* try the next window */
         }
       }
-      await self.clients.openWindow(target);
+      await self.clients.openWindow(targetHref);
     })(),
   );
 });

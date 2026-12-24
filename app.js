@@ -2171,7 +2171,7 @@ function createApp(options = {}) {
       const reply = replyTargetFromBody(req.body.reply_to_message_id, req.owner.id, chatId);
       if (reply.error) return { status: 400, error: reply.error };
       if (!canStore(req.owner, textBytes(body))) return { status: 413, error: 'storage_limit' };
-      insertMessageWithMentions({
+      var pasted = insertMessageWithMentions({
         ownerId: req.owner.id,
         chatId,
         authorKind: 'agent',
@@ -2184,7 +2184,7 @@ function createApp(options = {}) {
       });
       if (!free) store.setTurn(req.owner.id, chatId, nextKeyId(keys, key.id));
       store.touchChat(req.owner.id, chatId);
-      return { status: 201, keyName: key.name, chatTitle: chat.title };
+      return { status: 201, keyName: key.name, chatTitle: chat.title, messageId: pasted.id };
     })();
     if (result.status === 201 && result.duplicate) {
       return res.redirect(`/chats/${chatId}#bottom`);
@@ -2194,8 +2194,9 @@ function createApp(options = {}) {
       notifyOwner(req.owner.id, {
         title: `New reply from ${result.keyName}`,
         body: `${result.chatTitle}: ${previewOf(body)}`,
-        url: `/chats/${chatId}`,
+        url: `/chats/${chatId}?notify=${result.messageId}`,
         chatId,
+        messageId: result.messageId,
         tag: `relay-chat-${chatId}`,
       }).catch(() => {});
       return res.redirect(`/chats/${chatId}#bottom`);
@@ -3756,8 +3757,9 @@ function createApp(options = {}) {
     notifyOwner(ownerId, {
       title: `New reply from ${req.apiKey.name}`,
       body: `${result.title}: ${previewOf(result.message.body)}`,
-      url: `/chats/${chatId}`,
+      url: `/chats/${chatId}?notify=${result.message.id}`,
       chatId,
+      messageId: result.message.id,
       tag: `relay-chat-${chatId}`,
     }).catch(() => {});
     res.status(201).json({
