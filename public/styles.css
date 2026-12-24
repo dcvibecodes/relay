@@ -4902,39 +4902,6 @@ body.share-sheet-open {
   line-height: 1;
 }
 
-.msg > .msg-reactions::before,
-.msg > .msg-reactions::after,
-.msg-reactions > .msg-reactions-summary::before {
-  content: '';
-  position: absolute;
-  border-radius: 50%;
-  background: var(--reaction-bubble-bg);
-  border: 1px solid var(--reaction-bubble-border);
-  box-shadow: var(--reaction-bubble-shadow);
-  pointer-events: none;
-}
-
-.msg > .msg-reactions::before {
-  top: 20px;
-  right: 30px;
-  width: 7px;
-  height: 7px;
-}
-
-.msg > .msg-reactions::after {
-  top: 24px;
-  right: 36px;
-  width: 5px;
-  height: 5px;
-}
-
-.msg-reactions > .msg-reactions-summary::before {
-  top: 26px;
-  right: 42px;
-  width: 3px;
-  height: 3px;
-}
-
 .msg-reactions > .msg-reactions-summary {
   position: relative;
   display: flex;

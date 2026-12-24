@@ -642,14 +642,13 @@ renderer; copy, search, previews, notifications and API responses keep the raw t
   `reply_to_message_id` to `POST /api/chats/:id/messages`. After the reply arrow, a
   smiley SVG button opens a small pop-up with three built-in flat SVG icons: golden-yellow
   thumbs up, golden-yellow thumbs down and a red heart. Used reactions appear as small round
-  bubbles with those icons overlapping the message's top-right edge (no count, half inside) with a
-  diagonal three-dot thought-bubble trail (7px, 5px, 3px) into that message. The original
-  10px spacing between messages is kept, so adding or removing a reaction never shifts
-  the layout; the bubble slightly overlaps the previous message while its bottom and
-  trail clearly belong to the correct one. One bubble is shown per
+  bubbles with those icons overlapping the message's top-right edge (no count, half inside).
+  The original 10px spacing between messages is kept, so adding or removing a reaction never shifts
+  the layout; the bubble slightly overlaps the previous message while clearly belonging to
+  the message below it. One bubble is shown per
   reaction type, with the names of who reacted in the tooltip and accessibility label.
   Clicking or tapping the reaction bubbles opens a compact popover listing each reaction icon and
-  everyone who chose it; more than 3 names collapse behind an expandable "+N more" button. Dark mode brightens the bubble/trail/popover fill and border so
+  everyone who chose it; more than 3 names collapse behind an expandable "+N more" button. Dark mode brightens the bubble/popover fill and border so
   they remain visible against the dark message background. Choosing
   another replaces the owner's reaction and choosing it again removes it; the bubbles and
   picker active state update immediately with a pending pulse while a lightweight JSON

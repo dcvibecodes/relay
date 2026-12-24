@@ -2962,9 +2962,10 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.match(howTo.text, /<strong>React to a message<\/strong> with the smiley icon beside it/);
   assert.match(howTo.text, /Choose another to replace your reaction, or choose the same one again to remove it/);
   assert.match(howTo.text, /click or tap the bubbles to see who chose each reaction/);
-  assert.match(howTo.text, /overlapping the top-right edge of the message, with a trail pointing into it/);
+  assert.match(howTo.text, /overlapping the top-right edge of the message; click or tap the bubbles to see who chose each reaction/);
+  assert.doesNotMatch(howTo.text, /trail pointing into it/);
 
-  // Flat reaction icons sit in round iMessage-style bubbles overlapping the message edge with a trail into it; clicking them lists who reacted with what.
+  // Flat reaction icons sit in round bubbles overlapping the message edge; clicking them lists who reacted with what.
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.doesNotMatch(css, /\.msg\.has-reactions/);
@@ -2973,10 +2974,7 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.match(css, /\.thread \{\s*flex:\s*1 1 auto;\s*display:\s*flex;\s*flex-direction:\s*column;\s*overflow-y:\s*auto;\s*padding:\s*18px 24px 16px;/s);
   assert.match(css, /\.agent-start\s*\{\s*margin:\s*2px 0 12px;/s);
   assert.match(css, /\.shared-thread\s*\{[^}]*padding:\s*18px 16px 16px;/s);
-  assert.match(css, /\.msg > \.msg-reactions::before,\s*\.msg > \.msg-reactions::after,\s*\.msg-reactions > \.msg-reactions-summary::before\s*\{[^}]*border-radius:\s*50%;[^}]*background:\s*var\(--reaction-bubble-bg\);[^}]*border:\s*1px solid var\(--reaction-bubble-border\);[^}]*box-shadow:\s*var\(--reaction-bubble-shadow\);[^}]*pointer-events:\s*none;/s);
-  assert.match(css, /\.msg > \.msg-reactions::before\s*\{[^}]*top:\s*20px;[^}]*right:\s*30px;[^}]*width:\s*7px;[^}]*height:\s*7px;[^}]*\}/s);
-  assert.match(css, /\.msg > \.msg-reactions::after\s*\{[^}]*top:\s*24px;[^}]*right:\s*36px;[^}]*width:\s*5px;[^}]*height:\s*5px;[^}]*\}/s);
-  assert.match(css, /\.msg-reactions > \.msg-reactions-summary::before\s*\{[^}]*top:\s*26px;[^}]*right:\s*42px;[^}]*width:\s*3px;[^}]*height:\s*3px;[^}]*\}/s);
+  assert.doesNotMatch(css, /\.msg > \.msg-reactions::before|\.msg > \.msg-reactions::after|\.msg-reactions > \.msg-reactions-summary::before/, 'reaction bubbles render cleanly without the three-dot trail');
   assert.match(css, /\.msg-reaction-chip\s*\{[^}]*width:\s*30px;[^}]*height:\s*30px;[^}]*border:\s*1px solid var\(--reaction-bubble-border\);[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--reaction-bubble-bg\);[^}]*box-shadow:\s*var\(--reaction-bubble-shadow\);/s);
   assert.match(css, /\.msg-reaction-people\s*\{[^}]*border:\s*1px solid var\(--reaction-bubble-border\);[^}]*background:\s*var\(--reaction-bubble-bg\);/s);
   assert.equal((css.match(/--reaction-bubble-bg:\s*#2b2b2b;/g) || []).length, 2, 'both dark-theme blocks brighten the reaction bubble fill');
