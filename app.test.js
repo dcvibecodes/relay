@@ -1712,7 +1712,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.doesNotMatch(guide.text, /New group<\/strong> or <strong>Move to group<\/strong> in a chat's menu/);
   assert.match(guide.text, /Select and delete in bulk<\/strong> from any chat or document menu/);
   assert.match(guide.text, /Delete a message<\/strong> with the trash icon beside it, then <strong>Confirm<\/strong>\. Agent messages stay as a tombstone/);
-  assert.match(guide.text, /Shorten a chat<\/strong> from its three-dot menu: delete messages older than 30 days, 60 days, 6 months or 1 year in one sweep/);
+  assert.match(guide.text, /Shorten a chat<\/strong> from its three-dot menu: delete messages older than 7 days, 30 days, 60 days, 6 months or 1 year in one sweep/);
   assert.match(guide.text, /each chat can inherit it, override it, or turn it off\./);
   assert.match(guide.text, /href="https:\/\/x\.com\/dancanvell"[^>]*>@dancanvell/);
   assert.doesNotMatch(guide.text, /name="csrf"/);
@@ -9132,6 +9132,160 @@ test('chat retention clears over-age chats, exempts pinned and public, warns on 
   assert.equal(db.prepare('SELECT chat_retention_days FROM owner WHERE id = ?').get(ownerId).chat_retention_days, null);
 });
 
+test('7-day retention option appears everywhere and is enforced for chats, messages and one-time shortening', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const ownerId = db.prepare('SELECT id FROM owner').get().id;
+  const old8 = new Date(Date.now() - 8 * 86400000).toISOString();
+  const sixDays = new Date(Date.now() - 6 * 86400000).toISOString();
+
+  // 7 days appears in Chat retention, Message retention, Chat settings override and Shorten chat.
+  const settings = await browser.request('/settings');
+  const chatRetentionCard = /<form class="card settings-card" method="post" action="\/settings\/retention"[\s\S]*?<\/form>/.exec(settings.text)[0];
+  const messageRetentionCard = /<form class="card settings-card" method="post" action="\/settings\/message-retention"[\s\S]*?<\/form>/.exec(settings.text)[0];
+  assert.match(chatRetentionCard, /<option value="7"[^>]*>7 days<\/option>/);
+  assert.match(messageRetentionCard, /<option value="7"[^>]*>7 days<\/option>/);
+  const created = await browser.request('/chats', { method: 'POST', form: { csrf, topic: 'Seven day rule', who_starts: String(muse.id) } });
+  const chatId = Number(created.location.split('/').pop());
+  const chatSettings = await browser.request(`/chats/${chatId}/settings`);
+  assert.match(chatSettings.text, /<option value="7">7 days<\/option>/);
+  const start = await browser.request('/start');
+  assert.equal((start.text.match(/<option value="7">7 days<\/option>/g) || []).length, 2, 'both one-time and automatic Shorten chat selects offer 7 days');
+
+  // Chat retention 7 clears an 8-day inactive chat and keeps a 6-day one.
+  const mkClosed = (title, updated) => {
+    const info = db.prepare("INSERT INTO chats (owner_id, title, status, mode, pinned, created_at, updated_at) VALUES (?, ?, 'closed', 'turn', 0, ?, ?)").run(ownerId, title, updated, updated);
+    return Number(info.lastInsertRowid);
+  };
+  const oldChat = mkClosed('Eight day chat', old8);
+  const sixChat = mkClosed('Six day chat', sixDays);
+  const askChat = await browser.request('/settings/retention', { method: 'POST', form: { csrf, retention_days: '7' } });
+  assert.equal(askChat.location, '/settings?retention=7');
+  const pendingChat = await browser.request('/settings?retention=7');
+  assert.match(pendingChat.text, /1 chat inactive for over 7 days will be cleared/);
+  const applyChat = await browser.request('/settings/retention', { method: 'POST', form: { csrf, retention_days: '7', confirm_clear: '1' } });
+  assert.equal(applyChat.location, '/settings?changed=retention');
+  assert.equal(Boolean(db.prepare('SELECT id FROM chats WHERE id = ?').get(oldChat)), false);
+  assert.equal(Boolean(db.prepare('SELECT id FROM chats WHERE id = ?').get(sixChat)), true);
+  assert.equal(db.prepare('SELECT chat_retention_days FROM owner WHERE id = ?').get(ownerId).chat_retention_days, 7);
+
+  const addMsg = (chat, body, at) => {
+    db.prepare("INSERT INTO messages (owner_id, chat_id, author_kind, author_name, body, via, created_at) VALUES (?, ?, 'owner', 'Alex', ?, 'web', ?)").run(ownerId, chat, body, at);
+  };
+  // Global message retention 7 deletes 8-day messages and keeps 6-day messages.
+  addMsg(chatId, 'seven-global-old', old8);
+  addMsg(chatId, 'seven-global-fresh', sixDays);
+  const askMsg = await browser.request('/settings/message-retention', { method: 'POST', form: { csrf, message_retention_days: '7' } });
+  assert.equal(askMsg.location, '/settings?message_retention=7');
+  const pendingMsg = await browser.request('/settings?message_retention=7');
+  assert.match(pendingMsg.text, /1 message older than 7 days will be deleted from chats using the global setting/);
+  const applyMsg = await browser.request('/settings/message-retention', { method: 'POST', form: { csrf, message_retention_days: '7', confirm_clear: '1' } });
+  assert.equal(applyMsg.location, '/settings?changed=message_retention&deleted=1');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'seven-global-old'").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'seven-global-fresh'").get().n, 1);
+  assert.equal(db.prepare('SELECT message_retention_days FROM owner WHERE id = ?').get(ownerId).message_retention_days, 7);
+
+  // Per-chat automatic override 7 prunes immediately.
+  addMsg(chatId, 'seven-override-old', old8);
+  const override = await browser.request(`/chats/${chatId}/message-retention`, { method: 'POST', form: { csrf, message_retention_days: '7', return_to: `/chats/${chatId}/settings` } });
+  assert.equal(override.location, `/chats/${chatId}/settings?notice=message_retention_saved&deleted=1`);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'seven-override-old'").get().n, 0);
+
+  // One-time Shorten chat accepts 7 days and deletes older messages.
+  addMsg(chatId, 'seven-shorten-old', old8);
+  addMsg(chatId, 'seven-shorten-fresh', sixDays);
+  const shortened = await browser.request(`/chats/${chatId}/shorten`, { method: 'POST', form: { csrf, days: '7', return_to: `/chats/${chatId}` } });
+  assert.equal(shortened.location, `/chats/${chatId}?shortened=7&deleted=1`);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'seven-shorten-old'").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'seven-shorten-fresh'").get().n, 1);
+});
+
+test('public chats are excluded from automatic message retention; counts, per-chat auto save and public view respect it', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const ownerId = db.prepare('SELECT id FROM owner').get().id;
+  const old8 = new Date(Date.now() - 8 * 86400000).toISOString();
+  const sixDays = new Date(Date.now() - 6 * 86400000).toISOString();
+  const newChat = async (topic) => {
+    const res = await browser.request('/chats', { method: 'POST', form: { csrf, topic, who_starts: String(muse.id) } });
+    return Number(res.location.split('/').pop());
+  };
+  const privateChat = await newChat('Private retention chat');
+  const publicChat = await newChat('Public retention chat');
+  await browser.request(`/chats/${publicChat}/close`, { method: 'POST', form: { csrf } });
+  const shared = await browser.request(`/chats/${publicChat}/share`, { method: 'POST', form: { csrf } });
+  assert.equal(shared.status, 302);
+  const token = db.prepare('SELECT token FROM chat_shares WHERE chat_id = ?').get(publicChat).token;
+  const addMsg = (chat, body, at) => {
+    const info = db.prepare("INSERT INTO messages (owner_id, chat_id, author_kind, author_name, body, via, created_at) VALUES (?, ?, 'owner', 'Alex', ?, 'web', ?)").run(ownerId, chat, body, at);
+    return Number(info.lastInsertRowid);
+  };
+  addMsg(privateChat, 'private-old-8', old8);
+  addMsg(privateChat, 'private-fresh-6', sixDays);
+  const publicOldId = addMsg(publicChat, 'public-old-8', old8);
+  addMsg(publicChat, 'public-fresh-6', sixDays);
+  db.prepare("INSERT INTO message_reactions (owner_id, chat_id, message_id, actor_kind, actor_name, reaction, created_at, updated_at) VALUES (?, ?, ?, 'owner', 'Alex', 'heart', ?, ?)").run(ownerId, publicChat, publicOldId, old8, old8);
+
+  // Settings counts and confirmation counts ignore public chats.
+  const settings = await browser.request('/settings');
+  assert.match(settings.text, /Applies to private chats, including pinned ones\. Public chats are never shortened automatically and keep their messages, attachments, reactions and public read-only link\./);
+  assert.match(settings.text, /value="7" data-old-count="1"/, 'only the private old message is counted at 7 days');
+  assert.match(settings.text, /value="30" data-old-count="0"/);
+  const ask = await browser.request('/settings/message-retention', { method: 'POST', form: { csrf, message_retention_days: '7' } });
+  assert.equal(ask.location, '/settings?message_retention=7');
+  const pending = await browser.request('/settings?message_retention=7');
+  assert.match(pending.text, /1 message older than 7 days will be deleted from chats using the global setting\. Public chats and chats with their own override are not affected\./);
+
+  const applied = await browser.request('/settings/message-retention', { method: 'POST', form: { csrf, message_retention_days: '7', confirm_clear: '1' } });
+  assert.equal(applied.location, '/settings?changed=message_retention&deleted=1');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'private-old-8'").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'private-fresh-6'").get().n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'public-old-8'").get().n, 1, 'public old message survives global retention');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'public-fresh-6'").get().n, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM message_reactions WHERE message_id = ?').get(publicOldId).n, 1, 'reaction on public message stays');
+  const publicPage = await browser.request(`/shared/${token}`);
+  assert.equal(publicPage.status, 200);
+  assert.match(publicPage.text, /public-old-8/, 'public read-only view keeps the old message');
+
+  // Per-chat automatic retention override on a public chat records the value but deletes nothing.
+  const publicShortenInfo = JSON.parse((await browser.request(`/chats/${publicChat}/shorten`)).text);
+  assert.equal(publicShortenInfo.is_public, true);
+  assert.equal(publicShortenInfo.counts['7'], 1);
+  const jsonOverride = await browser.request(`/chats/${publicChat}/message-retention`, {
+    method: 'POST',
+    headers: { accept: 'application/json' },
+    form: { csrf, message_retention_days: '7' },
+  });
+  assert.equal(jsonOverride.status, 200);
+  const overrideBody = JSON.parse(jsonOverride.text);
+  assert.equal(overrideBody.ok, true);
+  assert.equal(overrideBody.public_excluded, true);
+  assert.equal(overrideBody.deleted, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'public-old-8'").get().n, 1, 'per-chat auto save does not prune a public chat');
+  const publicSettings = await browser.request(`/chats/${publicChat}/settings`);
+  assert.match(publicSettings.text, /data-public-chat="1"/);
+  assert.match(publicSettings.text, /Public chats are excluded from automatic message retention, so messages in this chat are never deleted automatically\./);
+  assert.match(publicSettings.text, /data-chat-public-retention-note/);
+
+  // Manual one-time Shorten chat remains an explicit option and works on the public chat.
+  const manual = await browser.request(`/chats/${publicChat}/shorten`, { method: 'POST', form: { csrf, days: '7', return_to: `/chats/${publicChat}` } });
+  assert.equal(manual.location, `/chats/${publicChat}?shortened=7&deleted=1`);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'public-old-8'").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'public-fresh-6'").get().n, 1);
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(views, /function chatSettingsPane\(\{[^}]*isPublic = false/);
+  assert.match(views, /data-shorten-public-note hidden/);
+  assert.match(js, /modal\._relayPublic = Boolean\(data\.is_public\);/);
+  assert.match(js, /form\.getAttribute\('data-public-chat'\) === '1'/);
+  assert.match(js, /Public chats and chats with their own override are not affected\./);
+});
+
 test('jump to latest is centred as a bare glyph', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.jump-latest,\s*\.main\.has-thread-close \.jump-latest\s*\{[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);[^}]*background:\s*transparent;[^}]*border:\s*0;[^}]*box-shadow:\s*none;/s);
@@ -10804,7 +10958,7 @@ test('automatic message retention supports global default, per-chat override, co
   // Settings global card counts only chats that inherit the global setting.
   const settings = await browser.request('/settings');
   assert.match(settings.text, /<h2 class="card-title">Message retention<\/h2>/);
-  assert.match(settings.text, /Applies to every chat, including pinned and public chats\. A chat can override this in <strong>Chat settings<\/strong> or <strong>Shorten chat<\/strong>/);
+  assert.match(settings.text, /Applies to private chats, including pinned ones\. Public chats are never shortened automatically and keep their messages, attachments, reactions and public read-only link\. A chat can override this in <strong>Chat settings<\/strong> or <strong>Shorten chat<\/strong>/);
   assert.match(settings.text, /value="30" data-old-count="2"/);
   assert.match(settings.text, /value="60" data-old-count="1"/);
 
@@ -10818,7 +10972,7 @@ test('automatic message retention supports global default, per-chat override, co
   assert.equal(countBodies(chatB, 'old-'), 2);
   const pending = await browser.request('/settings?message_retention=30');
   assert.match(pending.text, /data-message-retention-modal/);
-  assert.match(pending.text, /2 messages older than 30 days will be deleted from chats using the global setting\. Chats with their own override are not affected\./);
+  assert.match(pending.text, /2 messages older than 30 days will be deleted from chats using the global setting\. Public chats and chats with their own override are not affected\./);
 
   const applied = await browser.request('/settings/message-retention', {
     method: 'POST',

@@ -2061,7 +2061,7 @@
         if (!select.value || oldCount < 1) return;
         event.preventDefault();
         var desc = modal.querySelector('[data-message-retention-desc]');
-        if (desc) desc.textContent = oldCount + (oldCount === 1 ? ' message' : ' messages') + ' older than ' + option.textContent + ' will be deleted from chats using the global setting. Chats with their own override are not affected.';
+        if (desc) desc.textContent = oldCount + (oldCount === 1 ? ' message' : ' messages') + ' older than ' + option.textContent + ' will be deleted from chats using the global setting. Public chats and chats with their own override are not affected.';
         var days = modal.querySelector('[data-message-retention-confirm-days]');
         if (days) days.value = select.value;
         modal.hidden = false;
@@ -2115,7 +2115,9 @@
       var option = select.options[select.selectedIndex];
       text = 'Overridden for this chat: ' + (option ? option.textContent : value) + '. The Settings default (' + globalLabel + ') does not apply here.';
     }
-    hint.textContent = text + ' Saving a period also deletes older messages now.';
+    hint.textContent = text + (modal._relayPublic
+      ? ' Public chats are excluded from automatic message retention, so messages here are never deleted automatically.'
+      : ' Saving a period also deletes older messages now.');
   }
 
   function setShortenStatus(modal, text, isError) {
@@ -2184,7 +2186,10 @@
     link.href = '/settings';
     link.textContent = 'Change global setting';
     hint.appendChild(link);
-    hint.appendChild(document.createTextNode('. Saving a period also deletes older messages in this chat now and keeps clearing them automatically.'));
+    var isPublic = form.getAttribute('data-public-chat') === '1' || Boolean(data.public_excluded);
+    hint.appendChild(document.createTextNode(isPublic
+      ? '. Public chats are excluded from automatic message retention, so messages in this chat are never deleted automatically.'
+      : '. Saving a period also deletes older messages in this chat now and keeps clearing them automatically.'));
   }
 
   function closeShortenModal(modal, restoreFocus) {
@@ -2214,6 +2219,9 @@
     modal._relayCountError = false;
     modal._relayAutoTouched = false;
     modal._relayNeedsRefresh = false;
+    modal._relayPublic = false;
+    var publicNote = modal.querySelector('[data-shorten-public-note]');
+    if (publicNote) publicNote.hidden = true;
     clearShortenSavedLabel(modal);
     setShortenStatus(modal, '', false);
     var titleNode = modal.querySelector('[data-shorten-chat-title]');
@@ -2244,6 +2252,9 @@
         if (modal._relayChatId !== chatId) return;
         modal._relayCounts = data.counts || {};
         modal._relayCountError = false;
+        modal._relayPublic = Boolean(data.is_public);
+        var publicNote = modal.querySelector('[data-shorten-public-note]');
+        if (publicNote) publicNote.hidden = !modal._relayPublic;
         if (data.title && titleNode) titleNode.textContent = data.title;
         if (autoSelect && !modal._relayAutoTouched) {
           var value = data.message_retention_days === null || data.message_retention_days === undefined ? 'inherit' : String(data.message_retention_days);

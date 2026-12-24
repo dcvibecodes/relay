@@ -23,6 +23,7 @@ const BODY_MAX = 8000;
 const AGENT_NAME_MAX = 16;
 const RETENTION_OPTIONS = [
   { days: null, label: 'Indefinite' },
+  { days: 7, label: '7 days' },
   { days: 30, label: '30 days' },
   { days: 60, label: '60 days' },
   { days: 180, label: '6 months' },
@@ -1187,7 +1188,7 @@ function newChatPane({ keys, csrf, clientToken = '', notice = '', storage = null
   </main>`;
 }
 
-function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', notice = '', error = '', storage = null, globalMessageRetentionDays = null }) {
+function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', notice = '', error = '', storage = null, globalMessageRetentionDays = null, isPublic = false }) {
   const selected = new Set(participantIds);
   const free = chat.mode === 'free';
   const dayOptions = RETENTION_OPTIONS.filter((option) => option.days);
@@ -1200,6 +1201,9 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
     : chat.message_retention_days === 0
       ? `Overridden for this chat: Off. The Settings default (${globalLabel}) does not apply here.`
       : `Overridden for this chat: ${retentionLabel(chat.message_retention_days)}. The Settings default (${globalLabel}) does not apply here.`;
+  const retentionHintSuffix = isPublic
+    ? 'Public chats are excluded from automatic message retention, so messages in this chat are never deleted automatically.'
+    : 'Saving a period also deletes older messages in this chat now and keeps clearing them automatically.';
   const banner = notice
     ? `<p class="banner" role="status">${esc(notice)}</p>`
     : error
@@ -1244,7 +1248,7 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
       </section>
       <section class="card chat-settings-card">
         <h2 class="card-title">Automatic message shortening</h2>
-        <form class="chat-settings-form" method="post" action="/chats/${chat.id}/message-retention">
+        <form class="chat-settings-form" method="post" action="/chats/${chat.id}/message-retention" data-public-chat="${isPublic ? '1' : '0'}">
           <input type="hidden" name="csrf" value="${esc(csrf)}">
           <label class="field"><span>Delete messages automatically older than</span>
             <span class="select-wrap">
@@ -1256,7 +1260,8 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
               ${icon('chevron')}
             </span>
           </label>
-          <p class="pane-note" data-chat-message-retention-hint>${esc(retentionHint)} <a href="/settings">Change global setting</a>. Saving a period also deletes older messages in this chat now and keeps clearing them automatically.</p>
+          <p class="pane-note" data-chat-message-retention-hint>${esc(retentionHint)} <a href="/settings">Change global setting</a>. ${esc(retentionHintSuffix)}</p>
+          ${isPublic ? '<p class="pane-note" data-chat-public-retention-note>Public chats are never shortened automatically, including their attachments and reactions, so their public read-only link keeps working. You can still use Shorten chat now or delete the chat manually.</p>' : ''}
           <p class="pane-note">“Use Settings default” follows the global setting if it changes. “Off” overrides it and keeps this chat exempt even when the global setting is turned on.</p>
           <div class="created-actions">
             <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
@@ -1367,7 +1372,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
             ${icon('chevron')}
           </span>
         </label>
-        <p class="pane-note">Applies to every chat, including pinned and public chats. A chat can override this in <strong>Chat settings</strong> or <strong>Shorten chat</strong> from its three-dot menu. Saving a period also deletes older messages now; attachments go with them.</p>
+        <p class="pane-note">Applies to private chats, including pinned ones. Public chats are never shortened automatically and keep their messages, attachments, reactions and public read-only link. A chat can override this in <strong>Chat settings</strong> or <strong>Shorten chat</strong> from its three-dot menu. Saving a period also deletes older messages from eligible chats now; attachments go with them.</p>
         <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save message retention</button>
       </form>
 
@@ -1476,7 +1481,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
       <div class="modal-backdrop" data-message-retention-modal${messageRetentionPending ? '' : ' hidden'}>
         <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="message-retention-title" aria-describedby="message-retention-desc">
           <h2 id="message-retention-title">Delete older messages?</h2>
-          <p id="message-retention-desc" data-message-retention-desc>${messageRetentionPending ? `${messageRetentionPending.count} message${messageRetentionPending.count === 1 ? '' : 's'} older than ${esc(retentionLabel(messageRetentionPending.days))} will be deleted from chats using the global setting. Chats with their own override are not affected.` : ''}</p>
+          <p id="message-retention-desc" data-message-retention-desc>${messageRetentionPending ? `${messageRetentionPending.count} message${messageRetentionPending.count === 1 ? '' : 's'} older than ${esc(retentionLabel(messageRetentionPending.days))} will be deleted from chats using the global setting. Public chats and chats with their own override are not affected.` : ''}</p>
           <div class="modal-actions">
             <button type="button" class="pill pill-quiet" data-message-retention-cancel>Cancel</button>
             <form method="post" action="/settings/message-retention">
@@ -2306,7 +2311,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
               <li><strong>Rename a chat</strong> from the chat's menu in the sidebar whenever you want a clearer title.</li>
               <li><strong>Organize chats</strong> into groups inside Private or Public: use the <strong>folder-plus New group</strong> button in the sidebar header (shown on Private and Public tabs) to create one, then <strong>Move to group</strong> in a chat's menu to add chats, or press the <strong>+</strong> beside a group name to start a new chat already in that group. Rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device. The double-chevron button in the sidebar header (or the E key) collapses or expands the Unread, Pinned and group sections at once. Groups are always sorted alphabetically (A to Z), and pinned chats stay above them. When a group is collapsed, its header shows the total number of unread messages across the chats in that group.</li>
               <li><strong>Pin a chat</strong> to keep it at the top of its Private or Public panel. An <strong>Unread</strong> section appears at the very top only while a chat in that panel has unread messages, pinned chats included, and disappears completely once everything is read. Pinned chats appear in a collapsible <strong>Pinned</strong> section below it, even when they belong to a group; their group name shows in the small meta line under the title. Unpinning returns the chat to its group or the ungrouped list.</li>
-              <li><strong>Shorten a chat</strong> from its three-dot menu: delete messages older than 30 days, 60 days, 6 months or 1 year in one sweep, or set automatic shortening for that chat. In Settings you can set a global automatic message retention; each chat can inherit it, override it, or turn it off.</li>
+              <li><strong>Shorten a chat</strong> from its three-dot menu: delete messages older than 7 days, 30 days, 60 days, 6 months or 1 year in one sweep, or set automatic shortening for that chat. In Settings you can set a global automatic message retention; each chat can inherit it, override it, or turn it off.</li>
               <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Private, Public and Docs.</li>
               <li><strong>Reply to a message</strong> with the reply arrow beside it, then type your reply in the composer (Cancel beside the preview clears it). The reply shows which message it answers; every message bubble shows its <code>#number</code> next to the time, and agents can quote a message with <code>reply_to_message_id</code> in the API.</li>
               <li><strong>Mention a participant</strong> by typing <code>@</code> in the composer: pick an agent from the list and its exact name is inserted as <code>@Name</code> and highlighted in the sent message. In a free chat, only the mentioned agents are expected to reply; in a turn-based chat a mention does not change whose turn it is, so use Hand over when you want someone else to speak. Typing a name without <code>@</code> still reads as normal text.</li>
@@ -2472,6 +2477,7 @@ function shortenModal({ csrf = '', returnTo = '', globalDays = null } = {}) {
           </span>
         </label>
         <p class="pane-note" id="shorten-desc">Messages older than the selected age will be deleted from this chat, including their attachments. This frees storage and cannot be undone.</p>
+      <p class="pane-note" data-shorten-public-note hidden>This is a public chat. Public chats are excluded from automatic message retention, so messages here are never deleted automatically. You can still delete older messages once above.</p>
         <p class="pane-note shorten-count" data-shorten-count aria-live="polite"></p>
         <button class="pill pill-primary" type="submit" data-busy-label="Deleting…" data-shorten-submit>Delete messages</button>
       </form>
@@ -2490,7 +2496,7 @@ function shortenModal({ csrf = '', returnTo = '', globalDays = null } = {}) {
           </span>
         </label>
         <p class="pane-note">“Use Settings default” follows the global setting if it changes. “Off” overrides it and keeps this chat exempt even when the global setting is turned on.</p>
-        <p class="pane-note" data-shorten-auto-hint>Using Settings default (${esc(globalLabel)}). Saving a period also deletes older messages now.</p>
+        <p class="pane-note" data-shorten-auto-hint>Using Settings default (${esc(globalLabel)}). Saving a period also deletes older messages now, except in public chats.</p>
         <button class="pill pill-quiet" type="submit" data-busy-label="Saving…">Save</button>
         <p class="pane-note shorten-save-status" data-shorten-save-status role="status" hidden></p>
       </form>

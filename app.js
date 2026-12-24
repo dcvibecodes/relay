@@ -858,6 +858,7 @@ function createApp(options = {}) {
     let deleted = 0;
     for (const owner of owners) {
       for (const chat of store.listChats(owner.id)) {
+        if (chat.share_token) continue;
         const days = effectiveMessageRetention(owner.message_retention_days, chat.message_retention_days);
         if (!days) continue;
         deleted += pruneChatMessages(owner.id, chat.id, days);
@@ -1912,6 +1913,7 @@ function createApp(options = {}) {
       counts,
       message_retention_days: chat.message_retention_days ?? null,
       global_days: RETENTION_DAYS.includes(req.owner.message_retention_days) ? req.owner.message_retention_days : null,
+      is_public: Boolean(store.getShare(req.owner.id, chat.id)),
     });
   });
 
@@ -1952,7 +1954,8 @@ function createApp(options = {}) {
     }
     const ownerDays = RETENTION_DAYS.includes(req.owner.message_retention_days) ? req.owner.message_retention_days : null;
     const effective = effectiveMessageRetention(ownerDays, value);
-    const deleted = effective ? pruneChatMessages(req.owner.id, chatId, effective, originOf(req)) : 0;
+    const isPublic = Boolean(store.getShare(req.owner.id, chatId));
+    const deleted = effective && !isPublic ? pruneChatMessages(req.owner.id, chatId, effective, originOf(req)) : 0;
     if (!deleted) publish('chat', chatId, originOf(req), req.owner.id);
     if (wantsJson) {
       const counts = {};
@@ -1964,6 +1967,7 @@ function createApp(options = {}) {
         message_retention_days: value,
         global_days: ownerDays,
         deleted,
+        public_excluded: isPublic,
         counts,
       });
     }
@@ -2339,6 +2343,7 @@ function createApp(options = {}) {
           error,
           storage: storageInfo(req.owner),
           globalMessageRetentionDays: req.owner.message_retention_days || null,
+          isPublic: Boolean(store.getShare(req.owner.id, chat.id)),
         }),
         skeleton: 'settings',
       }),

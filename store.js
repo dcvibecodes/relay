@@ -63,7 +63,8 @@ function createStore(db) {
       SELECT COUNT(*) AS n
       FROM messages m
       JOIN chats c ON c.id = m.chat_id AND c.owner_id = m.owner_id
-      WHERE m.owner_id = ? AND c.message_retention_days IS NULL AND m.created_at < ?`),
+      WHERE m.owner_id = ? AND c.message_retention_days IS NULL AND m.created_at < ?
+        AND NOT EXISTS (SELECT 1 FROM chat_shares s WHERE s.chat_id = c.id)`),
     listOldMessageAttachmentNames: db.prepare(`
       SELECT a.stored_name
       FROM attachments a
