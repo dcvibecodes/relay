@@ -4084,7 +4084,7 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.doc-row-shell \.doc-row\s*\{\s*padding-right:\s*90px;[\s\S]*?\.doc-download\s*\{[^}]*right:\s*48px;/s);
   assert.match(css, /\.msg-attachment\.is-deleted\s*\{[^}]*border-style:\s*dashed;[^}]*opacity:\s*0\.72;/s);
   assert.doesNotMatch(css, /\.msg\.is-doc-target\s*\{[^}]*outline/s, 'document target highlight has no hard outline');
-  assert.match(css, /\.msg\.is-doc-target::before,\s*\.msg\.is-unread-highlight::before\s*\{\s*animation:\s*msg-highlight-fade 3\.2s ease-out var\(--highlight-delay, 0ms\) both;\s*\}/s);
+  assert.match(css, /\.msg\.is-doc-target::before,\s*\.msg\.is-search-target::before,\s*\.msg\.is-unread-highlight::before\s*\{\s*animation:\s*msg-highlight-fade 3\.2s ease-out var\(--highlight-delay, 0ms\) both;\s*\}/s);
   assert.match(css, /@keyframes msg-highlight-fade\s*\{/);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /var CHAT_TAB_ORDER = \['private', 'public', 'docs'\];/);
@@ -4194,6 +4194,7 @@ test('full-history chat search matches older messages, escapes wildcards, exclud
   const general = await create('General purpose chat');
   await postOwner(general.id, 'Older line mentions quality clearly.', 'quality-old');
   await postOwner(general.id, 'Latest line has no matching keyword.', 'quality-latest');
+  const oldMatchId = db.prepare("SELECT id FROM messages WHERE client_token = 'quality-old'").get().id;
   const brief = await create('Daily reminders brief');
   await postOwner(brief.id, 'Latest line mentions quality too.', 'quality-brief');
   const titleMatch = await create('Quality review');
@@ -4207,6 +4208,7 @@ test('full-history chat search matches older messages, escapes wildcards, exclud
   assert.equal(payload.ok, true);
   const ids = payload.chats.map((chat) => Number(chat.id));
   assert.ok(ids.includes(general.id), 'older message match returns the chat even when the latest message does not match');
+  assert.equal(Number(payload.chats.find((chat) => Number(chat.id) === general.id).matched_message_id), Number(oldMatchId), 'search returns the newest matching message id');
   assert.ok(ids.includes(brief.id), 'latest message match returns the chat');
   assert.ok(ids.includes(titleMatch.id), 'title match returns the chat');
   assert.ok(!ids.includes(unrelated.id), 'unrelated chat is excluded');
@@ -4240,13 +4242,91 @@ test('full-history chat search matches older messages, escapes wildcards, exclud
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /function requestServerSearch\(query, seq\)/);
   assert.match(js, /fetch\('\/api\/chats\/search\?q=' \+ encodeURIComponent\(query\), opts\)/);
-  assert.match(js, /function renderResults\(query, serverIds\)/);
+  assert.match(js, /function renderResults\(query, serverMatches\)/);
   assert.match(js, /clone\.querySelectorAll\('\[data-reply-input\]'\)\.forEach\(function \(input\) \{\s*input\.setAttribute\('value', ''\);\s*\}\);/);
   const store = fs.readFileSync(path.join(__dirname, 'store.js'), 'utf8');
   assert.match(store, /searchChats: db\.prepare\(/);
   assert.match(store, /m\.deleted_at IS NULL/);
   const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   assert.match(app, /app\.get\('\/api\/chats\/search', requireOwner/);
+  assert.match(app, /matched_message_id:/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.msg\.is-doc-target::before,\s*\.msg\.is-search-target::before,\s*\.msg\.is-unread-highlight::before/);
+});
+
+test('search jump loads the page around an old match, highlights loaded matches, keeps read state and supports Back to latest in long chats', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Long searchable chat', mode: 'free', who_starts: String(muse.id) },
+  });
+  assert.equal(created.status, 302);
+  const chatId = Number(created.location.split('/').pop());
+  const ownerId = db.prepare('SELECT owner_id FROM chats WHERE id = ?').get(chatId).owner_id;
+  const insert = db.prepare(
+    'INSERT INTO messages (owner_id, chat_id, author_kind, author_key_id, author_name, body, via, client_token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  const seq = [];
+  const baseTime = Date.parse('2026-12-24T01:00:00.000Z');
+  for (let i = 1; i <= 70; i += 1) {
+    const body =
+      i === 5 ? 'quality early match outside target page' :
+      i === 40 ? 'quality older match on target page' :
+      i === 55 ? 'quality newest match target' :
+      `ordinary message ${i} without the keyword`;
+    const info = insert.run(ownerId, chatId, 'owner', null, 'Alex', body, 'web', `long-search-${i}`, new Date(baseTime + i * 60000).toISOString());
+    seq.push(Number(info.lastInsertRowid));
+  }
+  const earlyId = seq[4];
+  const olderMatchId = seq[39];
+  const targetId = seq[54];
+  const latestMessageId = seq[69];
+  db.prepare('UPDATE chats SET owner_last_read_message_id = 0 WHERE id = ?').run(chatId);
+
+  const search = JSON.parse((await browser.request('/api/chats/search?q=quality')).text);
+  const hit = search.chats.find((chat) => Number(chat.id) === chatId);
+  assert.ok(hit, 'long chat appears in search results');
+  assert.equal(Number(hit.matched_message_id), targetId, 'newest matching message is targeted');
+
+  const targetRes = await browser.request(`/chats/${chatId}?message=${targetId}&q=quality#message-${targetId}`);
+  assert.equal(targetRes.status, 200);
+  const articles = Array.from(targetRes.text.matchAll(/<article[^>]*data-message-id="(\d+)"[^>]*>/g)).map((m) => ({
+    id: Number(m[1]),
+    tag: m[0],
+  }));
+  const byId = new Map(articles.map((a) => [a.id, a.tag]));
+  assert.ok(byId.has(targetId), 'target message is loaded');
+  assert.match(byId.get(targetId), /data-search-match="1"/, 'newest match is marked');
+  assert.ok(byId.has(olderMatchId), 'older match inside the loaded page is loaded');
+  assert.match(byId.get(olderMatchId), /data-search-match="1"/, 'older loaded match is marked');
+  assert.ok(!byId.has(earlyId), 'older match outside the 50-message target page is not loaded');
+  assert.ok(!byId.has(latestMessageId), 'newer messages after the target are not loaded');
+  assert.match(targetRes.text, new RegExp(`data-load-latest>Back to latest messages</a>|class="load-earlier" href="/chats/${chatId}" data-load-latest>Back to latest messages</a>`));
+  assert.match(targetRes.text, new RegExp(`data-load-earlier data-chat-id="${chatId}" data-before="${seq[5]}"`));
+  assert.equal(
+    db.prepare('SELECT owner_last_read_message_id AS id FROM chats WHERE id = ?').get(chatId).id,
+    0,
+    'search jump does not mark unread messages read',
+  );
+
+  const live = JSON.parse((await browser.request(`/chats/${chatId}/live?message=${targetId}&q=quality&return_to=${encodeURIComponent(`/chats/${chatId}?message=${targetId}&q=quality`)}`)).text);
+  assert.equal(live.ok, true);
+  assert.ok(live.mainHtml.includes(`data-message-id="${targetId}"`), 'live refresh keeps the target page');
+  assert.match(live.mainHtml, /data-search-match="1"/, 'live target page keeps search match markers');
+  assert.equal(
+    db.prepare('SELECT owner_last_read_message_id AS id FROM chats WHERE id = ?').get(chatId).id,
+    0,
+    'live refresh on a search target page does not mark messages read',
+  );
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function expandTargetMessage\(message\)/);
+  assert.match(js, /var isSearchJump = Boolean\(searchTarget && searchTarget === match\[1\] && thread\.querySelector\('\.msg\[data-search-match\]'\)\);/);
+  assert.match(js, /flashMessage\(node, 'is-search-target', HIGHLIGHT_MS\);/);
+  assert.match(js, /\?message=' \+ encodeURIComponent\(idText\) \+ '&q=' \+ encodeURIComponent\(query\) \+ '#message-'/);
 });
 
 test('deleting a chat or an owner message removes attachment rows and files from disk', async (t) => {
@@ -9623,7 +9703,7 @@ test('warm message highlight, send glide, smooth scroll and delete FLIP hooks ar
   assert.match(css, /\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{[^}]*-webkit-mask-image:\s*linear-gradient\(to bottom, #000 calc\(100% - 3em\), transparent\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 calc\(100% - 3em\), transparent\);[^}]*\}/s);
   assert.doesNotMatch(css, /\.msg\.is-collapsible\.is-collapsed \.msg-body::after\s*\{/s, 'collapsed fade uses a transparent mask, not a solid surface-colour gradient');
   assert.doesNotMatch(css, /\.msg\.is-mine\.is-collapsible\.is-collapsed \.msg-body::after/s);
-  assert.match(css, /\.msg\.is-doc-target::before,\s*\.msg\.is-unread-highlight::before\s*\{\s*animation:\s*msg-highlight-fade 3\.2s ease-out var\(--highlight-delay, 0ms\) both;\s*\}/s);
+  assert.match(css, /\.msg\.is-doc-target::before,\s*\.msg\.is-search-target::before,\s*\.msg\.is-unread-highlight::before\s*\{\s*animation:\s*msg-highlight-fade 3\.2s ease-out var\(--highlight-delay, 0ms\) both;\s*\}/s);
   assert.match(css, /@keyframes msg-highlight-fade\s*\{\s*0% \{ opacity: 0; \}\s*8% \{ opacity: 1; \}\s*42% \{ opacity: 1; \}\s*100% \{ opacity: 0; \}\s*\}/s);
   assert.doesNotMatch(css, /\.msg\.is-doc-target\s*\{[^}]*outline/s);
   assert.match(css, /\.msg\.is-entering\s*\{\s*opacity:\s*0;\s*\}/s);

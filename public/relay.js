@@ -978,12 +978,16 @@
     lists.forEach(function (list) {
       Array.prototype.slice.call(list.querySelectorAll('.chat-row-shell')).forEach(function (shell, index) {
         var title = shell.querySelector('.chat-title');
+        var chatId = shell.getAttribute('data-chat-id') || '';
+        var link = shell.querySelector('a.chat-row');
         records.push({
           shell: shell,
           parent: shell.parentNode,
           index: index,
           order: (order += 1),
-          chatId: shell.getAttribute('data-chat-id') || '',
+          chatId: chatId,
+          link: link,
+          originalHref: link ? link.getAttribute('href') || '/chats/' + chatId : '/chats/' + chatId,
           title: title ? title.textContent : '',
           notes: shell.getAttribute('data-search') || '',
         });
@@ -1023,6 +1027,23 @@
       }
     }
 
+    function restoreRecordHref(record) {
+      if (record.link) record.link.setAttribute('href', record.originalHref);
+    }
+
+    function applyRecordSearchTarget(record, query, matchedId) {
+      if (!record.link) return;
+      if (matchedId === null || matchedId === undefined || matchedId === '' || !query) {
+        restoreRecordHref(record);
+        return;
+      }
+      var idText = String(matchedId);
+      record.link.setAttribute(
+        'href',
+        '/chats/' + encodeURIComponent(record.chatId) + '?message=' + encodeURIComponent(idText) + '&q=' + encodeURIComponent(query) + '#message-' + encodeURIComponent(idText),
+      );
+    }
+
     function restoreAll() {
       searchSeq += 1;
       if (searchTimer) {
@@ -1039,6 +1060,7 @@
       }
       searchPending = false;
       records.forEach(function (record) {
+        restoreRecordHref(record);
         record.shell.style.display = '';
       });
       recordsByParent.forEach(function (parentRecords, parent) {
@@ -1073,8 +1095,9 @@
         });
     }
 
-    function renderResults(query, serverIds) {
+    function renderResults(query, serverMatches) {
       records.forEach(function (record) {
+        restoreRecordHref(record);
         record.shell.style.display = 'none';
       });
       var ranked = rankLocal(query);
@@ -1087,9 +1110,13 @@
         seen[key] = true;
         ordered.push(record);
       });
-      (serverIds || []).forEach(function (id) {
+      (serverMatches || []).forEach(function (hit) {
+        var id = hit && typeof hit === 'object' ? hit.id : hit;
         var record = recordsById[String(id)];
         if (!record) return;
+        if (hit && typeof hit === 'object' && hit.matched_message_id !== null && hit.matched_message_id !== undefined) {
+          applyRecordSearchTarget(record, query, hit.matched_message_id);
+        }
         var key = record.chatId || 'r' + record.order;
         if (seen[key]) return;
         seen[key] = true;
@@ -1124,17 +1151,23 @@
           if (!input.isConnected || seq !== searchSeq || input.value.trim() !== query) return;
           searchPending = false;
           if (searchAbort === controller) searchAbort = null;
-          var ids =
+          var matches =
             data && Array.isArray(data.chats)
               ? data.chats
-                  .map(function (chat) {
-                    return chat && chat.id;
+                  .filter(function (chat) {
+                    return chat && chat.id !== null && chat.id !== undefined && chat.id !== '';
                   })
-                  .filter(function (id) {
-                    return id !== null && id !== undefined && id !== '';
+                  .map(function (chat) {
+                    return {
+                      id: chat.id,
+                      matched_message_id:
+                        chat.matched_message_id === null || chat.matched_message_id === undefined
+                          ? null
+                          : chat.matched_message_id,
+                    };
                   })
               : [];
-          renderResults(query, ids);
+          renderResults(query, matches);
         })
         .catch(function () {
           if (!input.isConnected || seq !== searchSeq) return;
@@ -4359,6 +4392,26 @@
     }, true);
   }
 
+  function expandTargetMessage(message) {
+    if (!message || !message.classList || !message.classList.contains('is-collapsed')) return false;
+    var key = message.getAttribute('data-message-id') || '';
+    if (key) {
+      expandedMessageIds[key] = true;
+      delete collapsedMessageIds[key];
+      saveExpandedMessageIds();
+      saveCollapsedMessageIds();
+    }
+    message.classList.remove('is-collapsed');
+    message.classList.add('is-expanded');
+    var toggle = message.querySelector('[data-msg-toggle]');
+    if (toggle) {
+      toggle.textContent = 'See less';
+      toggle.setAttribute('aria-expanded', 'true');
+    }
+    message._relayCollapse = null;
+    return true;
+  }
+
   function scrollToTargetMessage(url) {
     var targetUrl;
     try {
@@ -4369,12 +4422,29 @@
     var match = /^#message-(\d+)$/.exec(targetUrl.hash || '');
     if (!match) return false;
     var thread = document.querySelector('.thread');
-    var message = thread ? thread.querySelector('[data-message-id="' + match[1] + '"]') : null;
+    var message = thread ? thread.querySelector('.msg[data-message-id="' + match[1] + '"]') : null;
     if (!thread || !message) return false;
+    var searchTarget = targetUrl.searchParams.get('q') ? String(targetUrl.searchParams.get('message') || '') : '';
+    var isSearchJump = Boolean(searchTarget && searchTarget === match[1] && thread.querySelector('.msg[data-search-match]'));
+    if (isSearchJump) expandTargetMessage(message);
     var threadRect = thread.getBoundingClientRect();
     var messageRect = message.getBoundingClientRect();
     var top = thread.scrollTop + (messageRect.top - threadRect.top) - Math.max(0, (threadRect.height - messageRect.height) / 2);
     thread.scrollTop = Math.max(0, top);
+    if (isSearchJump) {
+      thread.querySelectorAll('.msg.is-search-target').forEach(function (node) {
+        clearMessageHighlight(node, 'is-search-target');
+      });
+      var matches = thread.querySelectorAll('.msg[data-search-match]');
+      if (matches.length) {
+        Array.prototype.forEach.call(matches, function (node) {
+          flashMessage(node, 'is-search-target', HIGHLIGHT_MS);
+        });
+      } else {
+        flashMessage(message, 'is-doc-target', HIGHLIGHT_MS);
+      }
+      return true;
+    }
     document.querySelectorAll('.thread .msg.is-doc-target').forEach(function (node) {
       if (node !== message) clearMessageHighlight(node, 'is-doc-target');
     });
@@ -7977,7 +8047,7 @@
     var nodes = [clone].concat(Array.prototype.slice.call(clone.querySelectorAll('*')));
     nodes.forEach(function (el) {
       if (!el.classList) return;
-      ['is-expanded', 'is-collapsed', 'is-collapsible', 'is-doc-target', 'is-unread-highlight', 'is-entering', 'is-reacting'].forEach(function (cls) {
+      ['is-expanded', 'is-collapsed', 'is-collapsible', 'is-doc-target', 'is-search-target', 'is-unread-highlight', 'is-entering', 'is-reacting'].forEach(function (cls) {
         el.classList.remove(cls);
       });
       if (el.hasAttribute && el.hasAttribute('style')) el.removeAttribute('style');
@@ -8177,7 +8247,7 @@
     });
     plan.updates.forEach(function (item) {
       var imported = document.importNode(item.newNode, true);
-      ['is-expanded', 'is-collapsed', 'is-doc-target', 'is-unread-highlight', 'is-reacting'].forEach(function (cls) {
+      ['is-expanded', 'is-collapsed', 'is-doc-target', 'is-search-target', 'is-unread-highlight', 'is-reacting'].forEach(function (cls) {
         if (item.oldNode.classList.contains(cls)) imported.classList.add(cls);
       });
       if (item.oldNode.parentNode) item.oldNode.replaceWith(imported);
@@ -8474,7 +8544,7 @@
         if (seq !== requestSeq || location.pathname !== '/chats/' + chatId) return;
         if (applied) {
           refreshOk = true;
-          if (data.mainHtml) paneCache['chat-' + chatId] = { html: String(data.mainHtml).trim(), view: 'view-thread' };
+          if (data.mainHtml && !location.search) paneCache['chat-' + chatId] = { html: String(data.mainHtml).trim(), view: 'view-thread' };
           var liveChatKey = String(chatId);
           var liveAway = unreadAwayChatId === liveChatKey || !unreadPageFocused || document.hidden;
           processLiveUnreadHighlights(chatId, data.unreadAfterId, {

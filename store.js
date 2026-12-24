@@ -189,6 +189,7 @@ function createStore(db) {
       WHERE c.status = 'closed' AND o.is_admin = 1 AND c.listed = 1
       ORDER BY s.created_at DESC, c.id DESC`),
     getChat: db.prepare('SELECT * FROM chats WHERE id = ? AND owner_id = ?'),
+    latestMessageId: db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE owner_id = ? AND chat_id = ?'),
     markChatRead: db.prepare(`
       UPDATE chats
       SET owner_prev_read_message_id = CASE
@@ -657,6 +658,7 @@ function createStore(db) {
       })(),
     setChatGroup: (ownerId, chatId, groupId) => q.setChatGroup.run(groupId ?? null, chatId, ownerId).changes > 0,
     getChat: (ownerId, id) => q.getChat.get(id, ownerId) || null,
+    latestMessageId: (ownerId, chatId) => Number(q.latestMessageId.get(ownerId, chatId).id) || 0,
     markChatRead: (ownerId, chatId) => q.markChatRead.run(chatId, ownerId).changes > 0,
     markChatUnread: (ownerId, chatId) => q.markChatUnread.run(chatId, ownerId).changes > 0,
     getChatForParticipant: (ownerId, id, keyId) => q.getChatForParticipant.get(id, ownerId, keyId) || null,

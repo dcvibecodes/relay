@@ -540,11 +540,34 @@ function createApp(options = {}) {
     return chat && chat.mode !== 'free' ? resolveTurn(chat, keys) : null;
   }
 
-  function threadPaneFor(req, chat, { notice = '', clientToken = null, before = null, limit = PAGE_MESSAGE_LIMIT, showLatestLink = false } = {}) {
+  function searchJumpFor(req, chat) {
+    const rawMessage = Array.isArray(req.query.message) ? '' : req.query.message;
+    const targetId = Number(rawMessage);
+    if (!Number.isSafeInteger(targetId) || targetId <= 0) return null;
+    const message = store.getMessageForOwner(req.owner.id, chat.id, targetId);
+    if (!message || message.deleted_at) return null;
+    const rawQuery = Array.isArray(req.query.q) ? '' : req.query.q;
+    return { id: message.id, query: String(rawQuery ?? '').trim().slice(0, 200) };
+  }
+
+  function threadPaneFor(req, chat, { notice = '', clientToken = null, before = null, limit = PAGE_MESSAGE_LIMIT, showLatestLink = false, aroundMessageId = null, searchQuery = '' } = {}) {
     const keys = store.listChatParticipantKeys(req.owner.id, chat.id);
     const share = store.getShare(req.owner.id, chat.id);
     const baseUrl = baseUrlOf(req);
-    const page = messagePageWithAttachments(req.owner.id, chat.id, { before, limit });
+    const targetId = aroundMessageId ? Number(aroundMessageId) : null;
+    const page = messagePageWithAttachments(req.owner.id, chat.id, {
+      before: targetId ? targetId + 1 : before,
+      limit,
+    });
+    const latestId = store.latestMessageId(req.owner.id, chat.id);
+    const showLatest = Boolean(showLatestLink || (targetId && Number(page.newestId || 0) < latestId));
+    let searchMatchIds = null;
+    if (targetId && searchQuery) {
+      const needle = searchQuery.toLowerCase();
+      searchMatchIds = page.messages
+        .filter((message) => !message.deleted_at && String(message.body || '').toLowerCase().indexOf(needle) !== -1)
+        .map((message) => String(message.id));
+    }
     return threadPane({
       chat,
       messages: page.messages,
@@ -562,7 +585,8 @@ function createApp(options = {}) {
       storage: storageInfo(req.owner),
       hasOlder: page.hasOlder,
       oldestId: page.oldestId,
-      showLatestLink,
+      showLatestLink: showLatest,
+      searchMatchIds,
     });
   }
 
@@ -1681,8 +1705,9 @@ function createApp(options = {}) {
   app.get('/chats/:id/live', requireOwner, (req, res) => {
     const chat = store.getChat(req.owner.id, Number(req.params.id));
     if (!chat) return res.status(404).json({ ok: false, error: 'chat_not_found' });
+    const jump = searchJumpFor(req, chat);
     const unreadAfterId = chat.owner_last_read_message_id ?? 0;
-    const markedRead = store.markChatRead(req.owner.id, chat.id);
+    const markedRead = jump ? false : store.markChatRead(req.owner.id, chat.id);
     if (markedRead) publish('chat', chat.id, originOf(req), req.owner.id);
     const freshChat = store.getChat(req.owner.id, chat.id) || chat;
     res.set('Cache-Control', 'no-store');
@@ -1690,7 +1715,11 @@ function createApp(options = {}) {
       ok: true,
       version: pkg.version,
       unreadAfterId,
-      mainHtml: threadPaneFor(req, freshChat, { notice: pageNotice(req.query) }),
+      mainHtml: threadPaneFor(req, freshChat, {
+        notice: pageNotice(req.query),
+        aroundMessageId: jump ? jump.id : null,
+        searchQuery: jump ? jump.query : '',
+      }),
       sidebarHtml: sidebarHtmlFor(req, {
         activeId: freshChat.id,
         returnTo: safeReturnTo(req.query.return_to, `/chats/${freshChat.id}`),
@@ -1725,9 +1754,11 @@ function createApp(options = {}) {
     const raw = Array.isArray(req.query.q) ? '' : req.query.q;
     const query = String(raw ?? '').trim().slice(0, 200);
     if (!query) return res.json({ ok: true, chats: [] });
-    const chats = store
-      .searchChats(req.owner.id, query)
-      .map((chat) => ({ id: chat.id, title: chat.title }));
+    const chats = store.searchChats(req.owner.id, query).map((chat) => ({
+      id: chat.id,
+      title: chat.title,
+      matched_message_id: chat.matched_message_id === null || chat.matched_message_id === undefined ? null : Number(chat.matched_message_id),
+    }));
     res.json({ ok: true, chats });
   });
 
@@ -1757,7 +1788,8 @@ function createApp(options = {}) {
       return res.status(404).send(errorPage({ status: '404', title: 'Not found', message: 'That chat does not exist.' }));
     }
     const { before, limit } = parsePageQuery(req.query);
-    if (!before) {
+    const jump = before ? null : searchJumpFor(req, chat);
+    if (!before && !jump) {
       const markedRead = store.markChatRead(req.owner.id, chat.id);
       if (markedRead) publish('chat', chat.id, originOf(req), req.owner.id);
     }
@@ -1775,7 +1807,14 @@ function createApp(options = {}) {
         chatStatus: chat.status,
         csrf: req.csrf,
         storage: storageInfo(req.owner),
-        main: threadPaneFor(req, chat, { notice: pageNotice(req.query), before, limit, showLatestLink: Boolean(before) }),
+        main: threadPaneFor(req, chat, {
+          notice: pageNotice(req.query),
+          before,
+          limit,
+          showLatestLink: Boolean(before),
+          aroundMessageId: jump ? jump.id : null,
+          searchQuery: jump ? jump.query : '',
+        }),
       }),
     );
   });

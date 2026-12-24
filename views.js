@@ -738,8 +738,9 @@ function mentionPicker(keys = [], chatId = '') {
     .join('')}</div>`;
 }
 
-function messageList({ messages, ownerName = '', afterFirst = '', chatId = null, csrf = '', allowOwnerDelete = false, allowReactions = false, attachmentLinks = false, collapsible = false, unreadAfterId = null }) {
+function messageList({ messages, ownerName = '', afterFirst = '', chatId = null, csrf = '', allowOwnerDelete = false, allowReactions = false, attachmentLinks = false, collapsible = false, unreadAfterId = null, searchMatchIds = null }) {
   if (messages.length === 0) return '';
+  const searchMatches = searchMatchIds ? new Set(Array.from(searchMatchIds).map(String)) : null;
   return messages
     .map((message, index) => {
       const mine = message.author_kind === 'owner';
@@ -781,7 +782,9 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
       const messageNumber = hasNumber
         ? `<span class="msg-dot">·</span><span class="msg-number" title="Message #${esc(String(message.id))}">#${esc(String(message.id))}</span>`
         : '';
-      const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ' data-collapsible' : ''}${unreadAgent ? ' data-unread-message' : ''} data-message-id="${esc(String(message.id ?? index))}">
+      const messageIdKey = String(message.id ?? index);
+      const searchMatch = Boolean(searchMatches && !deleted && searchMatches.has(messageIdKey));
+      const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ' data-collapsible' : ''}${unreadAgent ? ' data-unread-message' : ''}${searchMatch ? ' data-search-match="1"' : ''} data-message-id="${esc(messageIdKey)}">
         <header class="msg-head">
           <span class="msg-author">${esc(name)}</span>
           <span class="msg-meta"><span class="msg-dot">·</span><time datetime="${esc(message.created_at)}" data-local-time="message">${esc(formatMessageTime(message.created_at))}</time>${messageNumber}</span>
@@ -930,7 +933,7 @@ function starterBubbleHtml({ chat, messages, starterOptions = null, baseUrl = ''
       </aside>`;
 }
 
-function threadMessageItems({ chat, messages, ownerName = '', csrf = '', baseUrl = '', starterOptions = null, unreadAfterId = null, includeStarter = true }) {
+function threadMessageItems({ chat, messages, ownerName = '', csrf = '', baseUrl = '', starterOptions = null, unreadAfterId = null, includeStarter = true, searchMatchIds = null }) {
   const closed = chat.status !== 'open';
   const starterBubble = includeStarter ? starterBubbleHtml({ chat, messages, starterOptions, baseUrl }) : '';
   return messageList({
@@ -944,10 +947,11 @@ function threadMessageItems({ chat, messages, ownerName = '', csrf = '', baseUrl
     attachmentLinks: true,
     collapsible: true,
     unreadAfterId,
+    searchMatchIds,
   });
 }
 
-function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, hasOlder = false, oldestId = null, showLatestLink = false }) {
+function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, hasOlder = false, oldestId = null, showLatestLink = false, searchMatchIds = null }) {
   const closed = chat.status !== 'open';
   const base = String(baseUrl || '').replace(/\/+$/, '');
   const shareHref = closed && shareToken ? `${base}/shared/${shareToken}` : '';
@@ -1065,6 +1069,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     starterOptions,
     unreadAfterId,
     includeStarter: !hasOlder,
+    searchMatchIds,
   });
   return `<main class="main${closeForm ? ' has-thread-close' : ''}" data-chat-id="${esc(String(chat.id))}">
     ${threadHead({ title: chat.title, chat, csrf, storage })}

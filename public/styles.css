@@ -7572,6 +7572,7 @@ body.chat-selection-mode .chat-list {
 }
 
 .msg.is-doc-target::before,
+.msg.is-search-target::before,
 .msg.is-unread-highlight::before {
   animation: msg-highlight-fade 3.2s ease-out var(--highlight-delay, 0ms) both;
 }
@@ -7593,6 +7594,7 @@ body.chat-selection-mode .chat-list {
 
 @media (prefers-reduced-motion: reduce) {
   .msg.is-doc-target::before,
+  .msg.is-search-target::before,
   .msg.is-unread-highlight::before {
     animation: none;
     opacity: 1;
