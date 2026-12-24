@@ -536,7 +536,7 @@ svg {
   opacity: 0.65;
 }
 
-.msg.is-send-morphing .msg-body {
+.msg.is-send-morphing {
   opacity: 0;
 }
 
@@ -550,6 +550,29 @@ svg {
   border: 0;
   background: transparent;
   pointer-events: none;
+}
+
+.send-glide-card {
+  position: fixed;
+  z-index: 60;
+  box-sizing: border-box;
+  border-style: solid;
+  pointer-events: none;
+}
+
+.msg.send-glide-shell {
+  position: fixed;
+  z-index: 61;
+  box-sizing: border-box;
+  margin: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.msg.send-glide-shell .msg-body {
+  visibility: hidden;
 }
 
 .send-glide-text {

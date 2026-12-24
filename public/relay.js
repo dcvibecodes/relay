@@ -5233,6 +5233,14 @@
     return {
       rawText: field.value || '',
       rect: { left: rect.left + bl + pl, top: rect.top + bt + pt, width: width, height: height },
+      fieldRect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+      fieldStyle: {
+        backgroundColor: cs.backgroundColor,
+        borderColor: cs.borderTopColor || cs.borderColor,
+        borderWidth: cs.borderTopWidth || '0px',
+        borderRadius: cs.borderTopLeftRadius || cs.borderRadius || '0px',
+        boxShadow: cs.boxShadow === 'none' ? 'none' : cs.boxShadow,
+      },
       overflowY: field.scrollHeight > field.clientHeight + 1,
       scrollTop: field.scrollTop || 0,
       fontFamily: cs.fontFamily,
@@ -5252,7 +5260,7 @@
     glide.done = true;
     if (glide.raf) window.cancelAnimationFrame(glide.raf);
     if (glide.timer) window.clearTimeout(glide.timer);
-    ['anim', 'cloneFade', 'bodyAnim', 'realBodyAnim', 'snippetAnim', 'cardAnim'].forEach(function (key) {
+    ['anim', 'cloneFade', 'bodyAnim', 'realBodyAnim', 'snippetAnim', 'cardAnim', 'realCardAnim', 'shellAnim', 'bgAnim', 'bgFade'].forEach(function (key) {
       if (!glide[key]) return;
       try {
         glide[key].cancel();
@@ -5262,6 +5270,8 @@
     });
     if (glide.clone && glide.clone.parentNode) glide.clone.remove();
     if (glide.snippetClone && glide.snippetClone.parentNode) glide.snippetClone.remove();
+    if (glide.cardClone && glide.cardClone.parentNode) glide.cardClone.remove();
+    if (glide.shellClone && glide.shellClone.parentNode) glide.shellClone.remove();
     if (glide.card && glide.card.isConnected) glide.card.classList.remove('is-send-morphing');
     if (glide.waitingReal && glide.waitingReal.isConnected) glide.waitingReal.classList.remove('is-send-morphing');
     delete sendGlides[token];
@@ -5271,19 +5281,48 @@
     finishSendGlide(token);
   }
 
+  function revealSendGlideCard(glide, node, targetOpacity) {
+    if (!node || !node.animate) return null;
+    var elapsed = Math.max(0, Date.now() - glide.startedAt);
+    var progress = Math.min(1, Math.max(0, elapsed / SEND_GLIDE_MS));
+    var remaining = Math.max(60, SEND_GLIDE_MS - elapsed);
+    var fadeStart = 0.72;
+    var local = progress < fadeStart ? (fadeStart - progress) / (1 - progress) : 0;
+    local = Math.max(0, Math.min(0.95, local));
+    var frames = local > 0
+      ? [
+          { opacity: 0, offset: 0 },
+          { opacity: 0, offset: local },
+          { opacity: targetOpacity, offset: 1 },
+        ]
+      : [
+          { opacity: 0, offset: 0 },
+          { opacity: targetOpacity, offset: 1 },
+        ];
+    return node.animate(frames, { duration: remaining, easing: 'linear', fill: 'both' });
+  }
+
   function transferSendGlideToReal(token, real) {
     var glide = sendGlides[token];
-    if (!glide || glide.done || !real || glide.fallback) return;
+    if (!glide || glide.done || !real || glide.fallback || glide.waitingReal) return;
     if (!glide.clone) {
       finishSendGlide(token);
       return;
+    }
+    if (glide.cardAnim) {
+      try {
+        glide.cardAnim.cancel();
+      } catch (error) {
+        /* ignore */
+      }
+      glide.cardAnim = null;
     }
     glide.waitingReal = real;
     real.classList.add('is-send-morphing');
     real.classList.remove('is-entering');
     if (real.getAnimations) {
       real.getAnimations().forEach(function (animation) {
-        if (animation !== glide.realBodyAnim) {
+        if (animation !== glide.realCardAnim) {
           try {
             animation.cancel();
           } catch (error) {
@@ -5292,27 +5331,21 @@
         }
       });
     }
-    if (glide.bodyAnim) {
-      try {
-        glide.bodyAnim.cancel();
-      } catch (error) {
-        /* ignore */
-      }
-      glide.bodyAnim = null;
+    glide.realCardAnim = revealSendGlideCard(glide, real, 1);
+    if (glide.realCardAnim) {
+      glide.realCardAnim.onfinish = function () {
+        finishSendGlide(token);
+      };
     }
-    glide.realBody = real.querySelector('.msg-body');
-    if (glide.realBody && glide.realBody.animate) {
-      var elapsed = Math.max(0, Date.now() - glide.startedAt);
-      var remaining = Math.max(60, SEND_GLIDE_MS - elapsed);
-      glide.realBodyAnim = glide.realBody.animate(
-        [
-          { opacity: 0, offset: 0 },
-          { opacity: 0, offset: 0.74 },
-          { opacity: 1, offset: 1 },
-        ],
-        { duration: remaining, easing: 'linear', fill: 'both' },
-      );
-    }
+  }
+
+  function adoptSendGlidesInThread(thread) {
+    if (!thread || !thread.querySelectorAll) return;
+    Array.prototype.forEach.call(thread.querySelectorAll('.msg[data-client-token]'), function (real) {
+      var token = real.getAttribute('data-client-token') || '';
+      if (!token || !sendGlides[token]) return;
+      transferSendGlideToReal(token, real);
+    });
   }
 
   function runSendGlideFallback(glide, dest, bodyCs) {
@@ -5382,6 +5415,91 @@
       runSendGlideFallback(glide, dest, bodyCs);
       return;
     }
+    var cardRect = glide.card.getBoundingClientRect();
+    var cardCs = window.getComputedStyle(glide.card);
+    if (!glide.card.animate || cardRect.width < 2 || cardRect.height < 2) {
+      finishSendGlide(glide.token);
+      return;
+    }
+    var cardBorderColor = cardCs.borderTopColor || cardCs.borderColor || source.fieldStyle.borderColor;
+    var cardBorderWidth = cardCs.borderTopWidth || '0px';
+    var cardRadius = cardCs.borderTopLeftRadius || cardCs.borderRadius || '14px';
+    var cardShadow = cardCs.boxShadow === 'none' ? 'none' : cardCs.boxShadow;
+
+    var cardClone = document.createElement('div');
+    cardClone.className = 'send-glide send-glide-card';
+    cardClone.setAttribute('aria-hidden', 'true');
+    cardClone.style.left = source.fieldRect.left + 'px';
+    cardClone.style.top = source.fieldRect.top + 'px';
+    cardClone.style.width = source.fieldRect.width + 'px';
+    cardClone.style.height = source.fieldRect.height + 'px';
+    cardClone.style.borderStyle = 'solid';
+    cardClone.style.borderWidth = source.fieldStyle.borderWidth;
+    cardClone.style.borderColor = source.fieldStyle.borderColor;
+    cardClone.style.borderRadius = source.fieldStyle.borderRadius;
+    cardClone.style.backgroundColor = source.fieldStyle.backgroundColor;
+    cardClone.style.boxShadow = source.fieldStyle.boxShadow;
+    document.body.appendChild(cardClone);
+    glide.cardClone = cardClone;
+    glide.bgAnim = cardClone.animate(
+      [
+        {
+          left: source.fieldRect.left + 'px',
+          top: source.fieldRect.top + 'px',
+          width: source.fieldRect.width + 'px',
+          height: source.fieldRect.height + 'px',
+          borderRadius: source.fieldStyle.borderRadius,
+          backgroundColor: source.fieldStyle.backgroundColor,
+          borderColor: source.fieldStyle.borderColor,
+          borderWidth: source.fieldStyle.borderWidth,
+          boxShadow: source.fieldStyle.boxShadow,
+        },
+        {
+          left: cardRect.left + 'px',
+          top: cardRect.top + 'px',
+          width: cardRect.width + 'px',
+          height: cardRect.height + 'px',
+          borderRadius: cardRadius,
+          backgroundColor: cardCs.backgroundColor,
+          borderColor: cardBorderColor,
+          borderWidth: cardBorderWidth,
+          boxShadow: cardShadow,
+        },
+      ],
+      { duration: SEND_GLIDE_MS, easing: SEND_GLIDE_EASING, fill: 'both' },
+    );
+    glide.bgFade = cardClone.animate(
+      [
+        { opacity: 1, offset: 0 },
+        { opacity: 0.65, offset: 0.72 },
+        { opacity: 0, offset: 1 },
+      ],
+      { duration: SEND_GLIDE_MS, easing: 'linear', fill: 'both' },
+    );
+
+    var shell = glide.card.cloneNode(true);
+    shell.removeAttribute('data-optimistic-message');
+    shell.removeAttribute('data-send-token');
+    shell.removeAttribute('aria-live');
+    shell.className = 'msg is-mine is-sending send-glide-shell';
+    shell.setAttribute('aria-hidden', 'true');
+    shell.inert = true;
+    shell.style.left = cardRect.left + 'px';
+    shell.style.top = cardRect.top + 'px';
+    shell.style.width = cardRect.width + 'px';
+    shell.style.height = cardRect.height + 'px';
+    document.body.appendChild(shell);
+    glide.shellClone = shell;
+    glide.shellAnim = shell.animate(
+      [
+        { opacity: 0, offset: 0 },
+        { opacity: 0, offset: 0.22 },
+        { opacity: 0.65, offset: 0.72 },
+        { opacity: 0, offset: 1 },
+      ],
+      { duration: SEND_GLIDE_MS, easing: 'linear', fill: 'both' },
+    );
+
     var clone = document.createElement('div');
     clone.className = 'send-glide send-glide-text';
     clone.setAttribute('aria-hidden', 'true');
@@ -5399,10 +5517,6 @@
     clone.style.color = source.color;
     document.body.appendChild(clone);
     glide.clone = clone;
-    if (!clone.animate) {
-      finishSendGlide(glide.token);
-      return;
-    }
     glide.anim = clone.animate(
       [
         {
@@ -5429,20 +5543,14 @@
     glide.cloneFade = clone.animate(
       [
         { opacity: 1, offset: 0 },
-        { opacity: 1, offset: 0.74 },
+        { opacity: 1, offset: 0.72 },
         { opacity: 0, offset: 1 },
       ],
       { duration: SEND_GLIDE_MS, easing: 'linear', fill: 'both' },
     );
-    glide.bodyAnim = glide.body.animate(
-      [
-        { opacity: 0, offset: 0 },
-        { opacity: 0, offset: 0.74 },
-        { opacity: 1, offset: 1 },
-      ],
-      { duration: SEND_GLIDE_MS, easing: 'linear', fill: 'both' },
-    );
+    glide.cardAnim = revealSendGlideCard(glide, glide.card, 0.65);
     glide.anim.onfinish = function () {
+      if (glide.waitingReal && glide.realCardAnim) return;
       finishSendGlide(glide.token);
     };
     glide.timer = window.setTimeout(function () {
@@ -5508,6 +5616,7 @@
       }
     }
     if (restorePending) syncJumpLatest();
+    else adoptSendGlidesInThread(thread);
   }
 
   function hideSendFailure() {
@@ -6919,6 +7028,7 @@
       : [];
     var oldHadPendingClass = Boolean(oldThreadEl && oldThreadEl.classList.contains('has-pending-attachment'));
     if (oldShell && newShell) oldShell.replaceWith(document.importNode(newShell, true));
+    adoptSendGlidesInThread(oldMain.querySelector('.thread'));
     if (newHasComposer && oldPendingNodes.length) {
       var newThreadEl = oldMain.querySelector('.thread');
       if (newThreadEl) {
@@ -8740,7 +8850,7 @@
     var nodes = [clone].concat(Array.prototype.slice.call(clone.querySelectorAll('*')));
     nodes.forEach(function (el) {
       if (!el.classList) return;
-      ['is-expanded', 'is-collapsed', 'is-collapsible', 'is-doc-target', 'is-search-target', 'is-unread-highlight', 'is-entering', 'is-reacting'].forEach(function (cls) {
+      ['is-expanded', 'is-collapsed', 'is-collapsible', 'is-doc-target', 'is-search-target', 'is-unread-highlight', 'is-entering', 'is-send-morphing', 'is-reacting'].forEach(function (cls) {
         el.classList.remove(cls);
       });
       if (el.hasAttribute && el.hasAttribute('style')) el.removeAttribute('style');

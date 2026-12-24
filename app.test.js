@@ -12339,8 +12339,22 @@ test('message send glide uses a 260ms composer-to-bubble morph on desktop and ph
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  assert.match(css, /\.msg\.is-send-morphing \.msg-body\s*\{\s*opacity:\s*0;\s*\}/);
+  assert.match(css, /\.msg\.is-send-morphing\s*\{\s*opacity:\s*0;\s*\}/, 'the whole optimistic card hides while the full-card glide runs');
   assert.match(css, /\.send-glide\s*\{[^}]*position:\s*fixed;[^}]*z-index:\s*60;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /\.send-glide-card\s*\{[^}]*position:\s*fixed;[^}]*box-sizing:\s*border-box;/s);
+  assert.match(css, /\.msg\.send-glide-shell\s*\{[^}]*position:\s*fixed;[^}]*background:\s*transparent !important;/s);
+  assert.match(css, /\.msg\.send-glide-shell \.msg-body\s*\{\s*visibility:\s*hidden;\s*\}/);
+  assert.match(js, /var cardClone = document\.createElement\('div'\);\s*cardClone\.className = 'send-glide send-glide-card';/);
+  assert.match(js, /var shell = glide\.card\.cloneNode\(true\);\s*shell\.removeAttribute\('data-optimistic-message'\);/);
+  assert.match(js, /function revealSendGlideCard\(glide, node, targetOpacity\)/);
+  assert.match(js, /glide\.realCardAnim = revealSendGlideCard\(glide, real, 1\);/);
+  assert.match(js, /if \(glide\.realCardAnim\) \{\s*glide\.realCardAnim\.onfinish = function \(\) \{\s*finishSendGlide\(token\);\s*\};\s*\}/, 'early-response reveal finishes when its own fade ends');
+  assert.match(js, /glide\.anim\.onfinish = function \(\) \{\s*if \(glide\.waitingReal && glide\.realCardAnim\) return;\s*finishSendGlide\(glide\.token\);\s*\};/, 'text-clone completion never cuts short a late real-card fade');
+  assert.match(js, /if \(!glide \|\| glide\.done \|\| !real \|\| glide\.fallback \|\| glide\.waitingReal\) return;/);
+  assert.match(js, /function adoptSendGlidesInThread\(thread\)/);
+  assert.match(js, /adoptSendGlidesInThread\(oldMain\.querySelector\('\.thread'\)\);/, 'thread-shell replacement adopts active glides onto the real message');
+  assert.match(js, /else adoptSendGlidesInThread\(thread\);/, 'successful send cleanup also adopts any active glide');
+  assert.match(js, /'is-unread-highlight', 'is-entering', 'is-send-morphing', 'is-reacting'/, 'live-refresh diff ignores the temporary morphed card class');
   assert.match(css, /\.send-glide-text\s*\{[^}]*white-space:\s*pre-wrap;[^}]*overflow-wrap:\s*anywhere;/s);
   assert.match(js, /var SEND_GLIDE_MS = 260;/);
   assert.match(js, /var SEND_GLIDE_EASING = 'cubic-bezier\(0\.22, 1, 0\.36, 1\)';/);
