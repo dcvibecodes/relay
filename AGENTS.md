@@ -52,6 +52,7 @@ unless explicitly asked.
   key; the post-key note tells the user to store the key under `Relay - <display name>`
   and then paste the agent line. Tests compare the Keys and guide setup text, tab active
   state, step ordering, one-time key display, form-row markup and mobile CSS rules.
+- **Agent key rename (3.11.22).** Owner-only `POST /keys/:id/rename` (`requireOwner` + CSRF) updates an active, owner-scoped key's display name and leaves its key id and token unchanged. Create and rename share `cleanAgentName`/`agentNameProblem` in `app.js`: trim/collapse spaces, max `AGENT_NAME_MAX` (16), allowed Unicode letters/numbers plus spaces and `. _ ( ) + - &`, required, case-insensitive duplicate check against active keys excluding the key being edited (revoked names reusable), and reserved exact names `DC`, `system`, `deleted`, `Relay`, `owner`, `you`, `admin`, plus the owner's display name/username. Do not relax reserved blocking or allow `@`/path punctuation (names with spaces and parentheses like `DeepSeek (4.1F)` must stay valid and mention-resolvable). `store.renameKey` updates `api_keys.name` and inserts `api_key_renames(owner_id, key_id, old_name, new_name, renamed_at)` in one transaction; Generated Keys shows `Renamed from <old_name> on <time>` and active rows render `[data-key-rename-trigger]` + hidden `.key-rename-form[action="/keys/:id/rename"]` (reuse `.field`/`.pill`; mobile stacks with `flex-wrap: nowrap`; `setupKeyRename()` focuses/selects, cancels/Escapes, hides `.key-actions` via `.is-renaming`, and `liveRefreshSafe()` blocks while open). Historical `messages.author_name`, reply quotes, stored `message_mentions.name`, reactions and tombstones stay as posted; new messages/mentions/participants/status bars/chat-list strip/sheet/pickers and `/api/me`, `/api/v1/me`, `/api/agents` use the new name immediately; old-name mentions no longer resolve while new-name mentions resolve and notify. `syncComposerForm()` must update the existing `[data-mention-picker]` children in place (not replace the picker node) so its click/keyboard handlers stay bound after live refresh. `/agents.md` states display name can change, identity is key id/token, never sign a name in the body, and old mentions stay stored.
 - **Two-step destructive controls say “Delete” → “Confirm”** (never “Confirm delete?”).
   The confirm button uses `data-delete-confirm` and `data-busy-label="Deleting…"`. On
   click it shows “Deleting…”, disables, and dims until the request completes. Shared-chat
@@ -206,6 +207,17 @@ unless explicitly asked.
   schedule: the waiting line shows only the last check time. Busy-label targeting in
   `markButtonBusy` ignores `.presence-dot` so a button with a dot cannot have its label
   written inside the dot.
+- **Status order (3.11.21).** Both the sidebar `agentStatusStrip()` and the in-chat
+  `freeStatusLine()` sort keys with `sortStatusKeys()` in `views.js`: `last_seen_at`
+  descending, invalid/never last, key id ascending as tie-break (never-seen keys stay
+  grey `24h+` chips at the end of the chat bar; the sidebar strip keeps hiding them in
+  the sheet). `syncPresenceOrder()` at the end of `syncPresence()` in
+  `public/relay.js` re-sorts `.move-status` free rows and `[data-agent-strip]` chips
+  with the matching `compareStatusChipNodes()` after live presence updates; it keeps
+  only the first six chips visible when `[data-status-more]` exists, updates
+  `data-status-overflow`/`hidden` while preserving expanded state, and moves chips
+  before the overflow button. Do not revert to fixed participant order or skip the
+  live re-sort.
 - **Web push.** `push.js` is dependency-free (Node crypto VAPID ES256 + RFC 8291
   aes128gcm; `push.test.js` pins the RFC 8291 Appendix A known-answer vector).
   VAPID keys live in `app_meta` unless env overrides; `RELAY_VAPID_SUBJECT` defaults to

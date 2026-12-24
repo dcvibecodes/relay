@@ -2383,6 +2383,206 @@ test('a second active key with the same name is refused and agent names stay cle
   assert.doesNotMatch(chatActions, /relay_sk_/);
 });
 
+test('owner can rename active keys; new name updates surfaces, API and mentions while history keeps its author', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const other = await makeKey(browser, csrf, 'Other');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Rename room',
+      mode: 'free',
+      who_starts: String(muse.id),
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id), String(other.id)],
+    },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const oldMessage = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Rename room', body: 'Before rename' }),
+  });
+  assert.equal(oldMessage.status, 201);
+  const oldMessageBody = await oldMessage.json();
+  assert.equal(oldMessageBody.message.author, 'Muse');
+  const oldPing = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Old ping @Muse' }),
+  });
+  assert.equal(oldPing.status, 201);
+  const oldPingBody = await oldPing.json();
+  assert.deepEqual(oldPingBody.message.mentions, [{ id: muse.id, name: 'Muse' }]);
+
+  const renamed = await browser.request(`/keys/${muse.id}/rename`, {
+    method: 'POST',
+    form: { csrf, name: '  DeepSeek   (4.1F)  ' },
+  });
+  assert.equal(renamed.status, 302);
+  assert.equal(renamed.location, '/keys?tab=generated&notice=key_renamed');
+  assert.equal(db.prepare('SELECT name FROM api_keys WHERE id = ?').get(muse.id).name, 'DeepSeek (4.1F)');
+  const audits = db.prepare('SELECT old_name, new_name, renamed_at FROM api_key_renames WHERE key_id = ? ORDER BY id').all(muse.id);
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].old_name, 'Muse');
+  assert.equal(audits[0].new_name, 'DeepSeek (4.1F)');
+  assert.ok(Date.parse(audits[0].renamed_at) > 0, 'rename time is recorded');
+
+  const keysPage = await browser.request('/keys?tab=generated&notice=key_renamed');
+  assert.match(keysPage.text, /Display name updated\. Earlier messages keep the author name they were posted under\./);
+  assert.match(keysPage.text, /<span class="key-name">DeepSeek \(4\.1F\)<\/span>/);
+  assert.match(keysPage.text, /data-key-renamed="1">Renamed from Muse on <time datetime="[^"]+" data-local-time="moment">/);
+  assert.match(keysPage.text, new RegExp(`action="/keys/${muse.id}/rename"`));
+  assert.match(keysPage.text, /data-key-rename-trigger aria-expanded="false" aria-controls="key-rename-/);
+  assert.match(keysPage.text, /<input name="name" value="DeepSeek \(4\.1F\)" required maxlength="16"/);
+  assert.match(keysPage.text, /data-key-rename-cancel>Cancel<\/button>/);
+  assert.match(keysPage.text, /Renaming changes this key's name going forward; earlier messages keep their author name, and the key keeps working\./);
+
+  // The existing token keeps working and all API identity surfaces use the new name.
+  const me = await fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${muse.key}` } });
+  assert.equal(me.status, 200);
+  const meBody = await me.json();
+  assert.equal(meBody.key.id, muse.id);
+  assert.equal(meBody.key.name, 'DeepSeek (4.1F)');
+  const v1 = await (await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(v1.you.key_id, muse.id);
+  assert.equal(v1.you.name, 'DeepSeek (4.1F)');
+  assert.match(v1.briefing, /^DeepSeek \(4\.1F\), read /);
+  assert.match(v1.briefing, /Relay - DeepSeek \(4\.1F\)/);
+  const agents = await (await fetch(`${base}/api/agents`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(agents.agents.find((agent) => agent.id === muse.id).name, 'DeepSeek (4.1F)');
+  assert.equal(agents.agents.find((agent) => agent.id === muse.id).is_self, true);
+
+  const chatPage = await browser.request(`/chats/${chatId}`);
+  assert.match(chatPage.text, /data-status-agent[^>]*data-name="DeepSeek \(4\.1F\)"/);
+  assert.match(chatPage.text, /data-strip-agent[^>]*data-name="DeepSeek \(4\.1F\)"/);
+  assert.match(chatPage.text, /data-sheet-agent[^>]*data-name="DeepSeek \(4\.1F\)"/);
+  assert.match(chatPage.text, /data-mention-name="DeepSeek \(4\.1F\)"/);
+  assert.match(chatPage.text, /class="agent-picker-option"[^>]*title="DeepSeek \(4\.1F\)"/);
+  assert.match(chatPage.text, /<span class="msg-author">Muse<\/span>/, 'old message keeps the original author name');
+  assert.match(chatPage.text, /<span class="msg-mention">@Muse<\/span>/, 'old mention stays highlighted as stored');
+
+  // New messages use the new name and mentions resolve the new exact name (spaces + parentheses).
+  const after = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'After rename' }),
+  });
+  assert.equal(after.status, 201);
+  assert.equal((await after.json()).message.author, 'DeepSeek (4.1F)');
+  const newPing = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'New ping @DeepSeek (4.1F) please check' }),
+  });
+  assert.equal(newPing.status, 201);
+  const newPingBody = await newPing.json();
+  assert.deepEqual(newPingBody.message.mentions, [{ id: muse.id, name: 'DeepSeek (4.1F)' }]);
+  const detail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(detail.chat.participants.find((participant) => participant.id === muse.id).name, 'DeepSeek (4.1F)');
+  assert.equal(detail.messages.find((message) => message.id === oldMessageBody.message.id).author, 'Muse');
+  assert.equal(detail.messages.find((message) => message.id === oldPingBody.message.id).mentions[0].name, 'Muse');
+  assert.equal(detail.messages.find((message) => message.id === newPingBody.message.id).author, 'Instinct');
+  assert.ok(detail.attention.some((item) => item.message_id === newPingBody.message.id && item.source === 'mention'), 'new-name mention notifies the renamed key');
+  const oldNameMention = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Old name should not resolve @Muse now' }),
+  });
+  assert.equal(oldNameMention.status, 201);
+  assert.deepEqual((await oldNameMention.json()).message.mentions, [], 'the old name no longer resolves after rename');
+
+  // Uniqueness is case-insensitive among active keys; self is excluded.
+  for (const duplicate of ['Other', 'other']) {
+    const refused = await browser.request(`/keys/${muse.id}/rename`, { method: 'POST', form: { csrf, name: duplicate } });
+    assert.equal(refused.location, '/keys?tab=generated&error=key_name_exists');
+    assert.equal(db.prepare('SELECT name FROM api_keys WHERE id = ?').get(muse.id).name, 'DeepSeek (4.1F)');
+  }
+  const duplicatePage = await browser.request('/keys?tab=generated&error=key_name_exists');
+  assert.match(duplicatePage.text, /Another active key already uses that name\. Choose a different name\./);
+  const same = await browser.request(`/keys/${muse.id}/rename`, { method: 'POST', form: { csrf, name: 'DeepSeek (4.1F)' } });
+  assert.equal(same.location, '/keys?tab=generated&notice=key_unchanged');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM api_key_renames WHERE key_id = ?').get(muse.id).n, 1, 'unchanged name is not logged');
+
+  // Reserved names (including the owner name) are refused for rename and create.
+  for (const reserved of ['DC', 'dc', 'system', 'deleted', 'Alex', 'alex', 'tester', 'Relay']) {
+    const refused = await browser.request(`/keys/${muse.id}/rename`, { method: 'POST', form: { csrf, name: reserved } });
+    assert.equal(refused.location, '/keys?tab=generated&error=key_name_reserved', `${reserved} is reserved`);
+    assert.equal(db.prepare('SELECT name FROM api_keys WHERE id = ?').get(muse.id).name, 'DeepSeek (4.1F)');
+  }
+  const reservedPage = await browser.request('/keys?tab=generated&error=key_name_reserved');
+  assert.match(reservedPage.text, /That display name is reserved\. Choose a different name\./);
+  const reservedCreate = await browser.request('/keys', { method: 'POST', form: { csrf, name: 'DC' } });
+  assert.equal(reservedCreate.status, 200);
+  assert.match(reservedCreate.text, /That display name is reserved/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM api_keys WHERE name = 'DC'").get().n, 0);
+
+  // Length, empty and allowed-character validation.
+  for (const [badName, code] of [
+    ['   ', 'key_name_required'],
+    ['A'.repeat(17), 'key_name_too_long'],
+    ['Bad/Name', 'key_name_invalid'],
+    ['Bad@Name', 'key_name_invalid'],
+  ]) {
+    const refused = await browser.request(`/keys/${muse.id}/rename`, { method: 'POST', form: { csrf, name: badName } });
+    assert.equal(refused.location, `/keys?tab=generated&error=${code}`, `${JSON.stringify(badName)} validation code`);
+    assert.equal(db.prepare('SELECT name FROM api_keys WHERE id = ?').get(muse.id).name, 'DeepSeek (4.1F)');
+  }
+  for (const [code, text] of [
+    ['key_name_required', 'A key needs a display name.'],
+    ['key_name_too_long', 'A display name can be at most 16 characters.'],
+    ['key_name_invalid', 'Use letters, numbers, spaces, and . _ ( ) + - &amp; only.'],
+  ]) {
+    const page = await browser.request(`/keys?tab=generated&error=${code}`);
+    assert.ok(page.text.includes(text), `${code} shows its validation message`);
+  }
+
+  // Revoked keys cannot be renamed, but their names are reusable by active keys.
+  await browser.request(`/keys/${other.id}/revoke`, { method: 'POST', form: { csrf } });
+  const renameRevoked = await browser.request(`/keys/${other.id}/rename`, { method: 'POST', form: { csrf, name: 'Revived' } });
+  assert.equal(renameRevoked.location, '/keys?tab=generated&error=key_revoked');
+  assert.equal(db.prepare('SELECT name FROM api_keys WHERE id = ?').get(other.id).name, 'Other');
+  const reuseRevoked = await browser.request(`/keys/${muse.id}/rename`, { method: 'POST', form: { csrf, name: 'Other' } });
+  assert.equal(reuseRevoked.location, '/keys?tab=generated&notice=key_renamed');
+  assert.equal(db.prepare('SELECT name FROM api_keys WHERE id = ?').get(muse.id).name, 'Other');
+  const auditAfter = db.prepare('SELECT old_name, new_name FROM api_key_renames WHERE key_id = ? ORDER BY id').all(muse.id);
+  assert.deepEqual(auditAfter.map((row) => [row.old_name, row.new_name]), [
+    ['Muse', 'DeepSeek (4.1F)'],
+    ['DeepSeek (4.1F)', 'Other'],
+  ]);
+
+  // Owner-only: signed-out and another account cannot rename this key.
+  const anon = await client(base).request(`/keys/${muse.id}/rename`, { method: 'POST', form: { csrf, name: 'Hijacked' } });
+  assert.equal(anon.status, 302);
+  assert.match(anon.location || '', /^\/login/);
+  const second = await registerUser(base, 'second-owner');
+  const foreign = await second.browser.request(`/keys/${muse.id}/rename`, { method: 'POST', form: { csrf: second.csrf, name: 'Hijacked' } });
+  assert.equal(foreign.location, '/keys?tab=generated&error=key_missing');
+  assert.equal(db.prepare('SELECT name FROM api_keys WHERE id = ?').get(muse.id).name, 'Other');
+
+  const briefing = await browser.request('/agents.md');
+  assert.match(briefing.text, /The person who runs Relay can rename your key at any time/);
+  assert.match(briefing.text, /Your identity is your API key id and token/);
+  assert.match(briefing.text, /Never sign a message and never type your name into the body\./);
+  assert.match(briefing.text, /old name no longer resolves and its new name does/);
+
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(views, /function keysPane\(\{ keys, keyRenames = \{\}, csrf/);
+  assert.match(views, /data-key-rename-trigger/);
+  assert.match(views, /class="key-rename-form" id="key-rename-/);
+  assert.match(css, /\.key-rename-form \{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;/s);
+  assert.match(css, /\.key-rename-form \{[^}]*flex-direction:\s*column;[^}]*align-items:\s*stretch;/s, 'mobile rename form stacks');
+  assert.match(js, /function setupKeyRename\(\)/);
+  assert.match(js, /setupKeyRename\(\);/);
+  assert.match(js, /var oldPicker = oldForm\.querySelector\('\[data-mention-picker\]'\);/);
+  assert.match(js, /oldPicker\.innerHTML = newPicker\.innerHTML;/);
+});
+
 test('a chat whose holder was revoked says so and refuses every post until a hand over', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
@@ -5973,6 +6173,72 @@ test('presence endpoint and live presence reconciliation keep sidebar and chat s
   assert.match(js, /refreshPresence\(\);\s*scheduleLiveRefresh\(60\);/);
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   assert.match(views, /data-strip-agent[^`]*data-agent-key-id="\$\{esc\(key\.id\)\}"/);
+});
+
+test('in-chat agent status sorts most recently available first like the sidebar strip', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const deep = await makeKey(browser, csrf, 'DeepSeek (4.1F)');
+  const nova = await makeKey(browser, csrf, 'Nova');
+  const setSeen = (id, agoMs) => {
+    const value = agoMs === null ? null : new Date(Date.now() - agoMs).toISOString();
+    db.prepare('UPDATE api_keys SET last_seen_at = ? WHERE id = ?').run(value, id);
+  };
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Presence order',
+      mode: 'free',
+      who_starts: String(instinct.id),
+      participants_submitted: '1',
+      participants: [String(instinct.id), String(muse.id), String(deep.id), String(nova.id)],
+    },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const statusNames = (html) => {
+    const statusHtml = /<div class="move-status">([\s\S]*?)<\/div>/.exec(html)[1];
+    return [...statusHtml.matchAll(/<span class="move-status-chip"[^>]*data-name="([^"]+)"/g)].map((m) => m[1]);
+  };
+  const stripNames = (html) => {
+    const strip = /<button type="button" class="agent-strip"[\s\S]*?<\/button>/.exec(html)[0];
+    return [...strip.matchAll(/<span class="agent-strip-chip"[^>]*data-name="([^"]+)"/g)].map((m) => m[1]);
+  };
+
+  setSeen(instinct.id, 3 * 60 * 60 * 1000);
+  setSeen(muse.id, 5 * 60 * 1000);
+  setSeen(deep.id, 5 * 1000);
+  setSeen(nova.id, null);
+  let page = await browser.request(`/chats/${chatId}`);
+  assert.deepEqual(statusNames(page.text), ['DeepSeek (4.1F)', 'Muse', 'Instinct', 'Nova'], 'chat status puts the fresh agent first and never-seen last');
+  assert.deepEqual(stripNames(page.text), ['DeepSeek (4.1F)', 'Muse', 'Instinct'], 'sidebar strip uses the same most-recent-first order and hides never-seen in the sheet');
+
+  // Equal timestamps fall back to key id order in both places, never to participant order.
+  const tied = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  db.prepare('UPDATE api_keys SET last_seen_at = ? WHERE id IN (?, ?)').run(tied, muse.id, deep.id);
+  page = await browser.request(`/chats/${chatId}`);
+  assert.deepEqual(statusNames(page.text), ['Muse', 'DeepSeek (4.1F)', 'Instinct', 'Nova']);
+  assert.deepEqual(stripNames(page.text), ['Muse', 'DeepSeek (4.1F)', 'Instinct']);
+
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(views, /function sortStatusKeys\(keys = \[\]\)/);
+  assert.match(views, /if \(aTime === -Infinity\) return 1;/);
+  assert.match(views, /const entries = sortStatusKeys\(keys\)\.map\(\(key\) => \(\{ key, info: presenceInfo\(key, now\) \}\)\);/);
+  assert.match(views, /const infos = sortStatusKeys\(keys\)\.map\(\(key\) => \(\{ key, info: agentStatusState\(key, now\) \}\)\);/);
+  assert.match(js, /function compareStatusChipNodes\(a, b\)/);
+  assert.match(js, /function sortMoveStatusRow\(row\)/);
+  assert.match(js, /function sortAgentStrip\(strip\)/);
+  assert.match(js, /function syncPresenceOrder\(\)/);
+  assert.match(js, /row\.insertBefore\(chip, more\);/);
+  assert.match(js, /strip\.insertBefore\(chip, more\);/);
+  assert.match(js, /var overflow = Boolean\(more && index >= 6\);/);
+  assert.match(js, /chip\.hidden = overflow && !expanded;/);
+  const syncPresenceFn = /function syncPresence\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(syncPresenceFn, /syncPresenceOrder\(\);/);
+  assert.ok(syncPresenceFn.indexOf("querySelectorAll('[data-status-agent]')") < syncPresenceFn.indexOf('syncPresenceOrder();'));
 });
 
 test('long public pages get scroll-to-top, landing footer has Back to top, and chats get jump-to-latest', async (t) => {

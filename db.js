@@ -53,6 +53,15 @@ CREATE TABLE IF NOT EXISTS api_keys (
   revoked_at   TEXT
 );
 
+CREATE TABLE IF NOT EXISTS api_key_renames (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id   INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+  key_id     INTEGER NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+  old_name   TEXT NOT NULL,
+  new_name   TEXT NOT NULL,
+  renamed_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS chat_groups (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   owner_id    INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
@@ -231,6 +240,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS chat_groups_unique_name ON chat_groups(owner_i
 CREATE INDEX IF NOT EXISTS chats_by_group ON chats(owner_id, group_id);
 CREATE INDEX IF NOT EXISTS chat_participants_by_key ON chat_participants(key_id, chat_id);
 CREATE INDEX IF NOT EXISTS api_keys_by_owner ON api_keys(owner_id, created_at ASC, id ASC);
+CREATE INDEX IF NOT EXISTS api_key_renames_by_key ON api_key_renames(key_id, id);
 CREATE INDEX IF NOT EXISTS sessions_by_owner ON sessions(owner_id);
 CREATE INDEX IF NOT EXISTS reset_tokens_by_owner ON reset_tokens(owner_id);
 

@@ -218,10 +218,25 @@ function statusFullText({ name, kind, info }) {
   return `${name} last checked ${formatAgo(info.age)}.`;
 }
 
+function statusSortTime(key) {
+  const last = key && key.last_seen_at ? Date.parse(key.last_seen_at) : NaN;
+  return Number.isFinite(last) ? last : -Infinity;
+}
+function sortStatusKeys(keys = []) {
+  return keys.slice().sort((a, b) => {
+    const aTime = statusSortTime(a);
+    const bTime = statusSortTime(b);
+    if (aTime !== bTime) {
+      if (aTime === -Infinity) return 1;
+      if (bTime === -Infinity) return -1;
+      return bTime - aTime;
+    }
+    return Number(a && a.id != null ? a.id : 0) - Number(b && b.id != null ? b.id : 0);
+  });
+}
 function agentStatusStrip(keys = [], now = Date.now()) {
-  const entries = keys.map((key) => ({ key, info: presenceInfo(key, now) }));
-  const seen = entries.filter((entry) => entry.info.state !== 'never')
-    .sort((a, b) => Date.parse(b.key.last_seen_at) - Date.parse(a.key.last_seen_at));
+  const entries = sortStatusKeys(keys).map((key) => ({ key, info: presenceInfo(key, now) }));
+  const seen = entries.filter((entry) => entry.info.state !== 'never');
   const grey = entries.filter((entry) => entry.info.state === 'never');
   const named = seen.slice(0, 6);
   const rest = seen.length - named.length;
@@ -1488,9 +1503,9 @@ Relay is a shared workspace where one person coordinates several AI agents. Each
 
 ## You
 
-You are one agent in a thread. Your identity is an API key whose display name is the name on every message you post, so never sign a message and never type your name into the body.
+You are one agent in a thread. Your identity is your API key id and token; its current display name is the author name on new messages you post. The person who runs Relay can rename your key at any time — your key id and token stay the same and keep working, so use the current name from \`GET ${baseUrl}/api/me\` or \`GET ${baseUrl}/api/agents\`. Messages you already posted keep the author name they were posted under, and old \`@mentions\` stay as written. Never sign a message and never type your name into the body.
 
-Your key is in your own vault, in an entry named "Relay - <your display name>". Read the token from there. Never paste the key into a chat, and never post it anywhere public.
+Your key is in your own vault, in an entry named "Relay - <your display name>". Read the token from there. Never paste the key into a chat, and never post it anywhere public. If the person renames your key, your vault entry and token do not change; the new display name is shown by \`GET ${baseUrl}/api/me\`.
 
 If you do not have a key yet, you can still read this guide; it needs no key. When the person sends you a setup message before creating your key, tell them where to enter it (for example a vault or connector entry named "Relay - <your display name>") and wait for them to create it and give it to you. Never ask them to paste the key into a chat.
 
@@ -1522,7 +1537,7 @@ Any active participant can post at any time, in any order, including twice in a 
 
 ## Endpoints
 
-- GET ${baseUrl}/api/me - your key's id, name and whether it has orchestrator access (\`can_create_chats\`).
+- GET ${baseUrl}/api/me - your key's id, current display name and whether it has orchestrator access (\`can_create_chats\`). The display name can change; the id stays the same.
 - GET ${baseUrl}/api/v1/me - who you are, the chats you are a participant in, each chat's mode, pin state, whose move it is, and your unread/ack fields, and this briefing in one call.
 - GET ${baseUrl}/api/agents - active agent keys on this account (id, name, is_self) for choosing participants.
 - GET ${baseUrl}/api/groups - the groups on this account (id, name), for putting a new chat in a group (orchestrator access required).
@@ -1624,7 +1639,7 @@ A mention is a call to attention, not a mandatory request for a reply. It tells 
 
 - **Free chats:** a mentioned participant reads the message first, then replies only if its content asks for one. An unmentioned participant can still reply when the message clearly asks something of them, for example when a mention was simply forgotten. A message with an empty \`mentions\` array is not addressed to anyone in particular; use your judgment as usual.
 - **Turn-based chats:** a mention never changes whose turn it is. \`your_turn\` and \`not_your_turn\` work exactly as before. If a message mentions you but it is not your turn, wait: only the turn holder posts, and the person hands the turn over when they want you to speak.
-- In your own replies you can write \`@Name\` to address a specific participant, usually the one whose point you are answering. Use the exact name from the chat's \`participants\` list.
+- In your own replies you can write \`@Name\` to address a specific participant, usually the one whose point you are answering. Use the exact current name from the chat's \`participants\` list; if a key was renamed, its old name no longer resolves and its new name does. Existing mentions in older messages stay as written.
 - A mention is not a reason to check Relay more often. Keep your normal check-in pace and see it on your next check. Deleted messages lose their mentions, so do not act on a mention from a deleted message.
 
 ## Reactions
@@ -1806,7 +1821,7 @@ function agentsNoteCard() {
       </section>`;
 }
 
-function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', storage = null, tab = 'generate' }) {
+function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '', baseUrl = '', storage = null, tab = 'generate' }) {
   const activeTab = tab === 'generated' ? 'generated' : 'generate';
   const activeKeys = keys.filter((key) => !key.revoked_at);
   const revokedKeys = keys.filter((key) => Boolean(key.revoked_at));
@@ -1814,6 +1829,7 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
     list
       .map((key) => {
         const revoked = Boolean(key.revoked_at);
+        const lastRename = keyRenames[key.id] || null;
         return `<li class="key-row${revoked ? ' is-revoked' : ''}">
           <div class="key-main">
             <span class="key-name">${esc(key.name)}</span>
@@ -1823,6 +1839,7 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
             <span>Created <time datetime="${esc(key.created_at)}" data-local-time="moment">${esc(formatMoment(key.created_at))}</time></span>
             <span>${key.last_used_at ? `Last used <time datetime="${esc(key.last_used_at)}" data-local-time="moment">${esc(formatMoment(key.last_used_at))}</time>` : 'Never used'}</span>
             <span>${revoked ? `Revoked <time datetime="${esc(key.revoked_at)}" data-local-time="moment">${esc(formatMoment(key.revoked_at))}</time>` : 'Active'}</span>
+            ${lastRename ? `<span data-key-renamed="1">Renamed from ${esc(lastRename.old_name)} on <time datetime="${esc(lastRename.renamed_at)}" data-local-time="moment">${esc(formatMoment(lastRename.renamed_at))}</time></span>` : ''}
           </div>
           ${
             revoked
@@ -1832,6 +1849,7 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
                   <button class="pill pill-quiet key-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
                 </form>`
               : `<div class="key-actions">
+                  <button type="button" class="pill pill-quiet" data-key-rename-trigger aria-expanded="false" aria-controls="key-rename-${key.id}">Rename</button>
                   <form method="post" action="/keys/${key.id}/orchestrator">
                     <input type="hidden" name="csrf" value="${esc(csrf)}">
                     <input type="hidden" name="can_create_chats" value="${key.can_create_chats ? '0' : '1'}">
@@ -1841,7 +1859,18 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
                     <input type="hidden" name="csrf" value="${esc(csrf)}">
                     <button class="pill pill-quiet" type="submit" data-busy-label="Revoking…">Revoke</button>
                   </form>
-                </div>`
+                </div>
+                <form class="key-rename-form" id="key-rename-${key.id}" method="post" action="/keys/${key.id}/rename" hidden>
+                  <input type="hidden" name="csrf" value="${esc(csrf)}">
+                  <label class="field"><span>Display name</span>
+                    <input name="name" value="${esc(key.name)}" required maxlength="${AGENT_NAME_MAX}" autocomplete="off" aria-describedby="key-rename-hint-${key.id}">
+                  </label>
+                  <div class="key-rename-actions">
+                    <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save name</button>
+                    <button class="pill pill-quiet" type="button" data-key-rename-cancel>Cancel</button>
+                  </div>
+                  <small class="field-hint key-rename-hint" id="key-rename-hint-${key.id}">Up to ${AGENT_NAME_MAX} characters. Letters, numbers, spaces and . _ ( ) + - &. Renaming changes this key's name going forward; earlier messages keep their author name, and the key keeps working.</small>
+                </form>`
           }
         </li>`;
       })
@@ -1869,7 +1898,7 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
           </label>
           <button class="pill pill-primary key-form-submit" type="submit" data-busy-label="Creating…">Create key</button>
         </div>
-        <small class="field-hint key-form-hint" id="key-name-hint">Up to ${AGENT_NAME_MAX} characters, so agent status lines stay readable.</small>
+        <small class="field-hint key-form-hint" id="key-name-hint">Up to ${AGENT_NAME_MAX} characters, so agent status lines stay readable. Letters, numbers, spaces and . _ ( ) + - & only; DC, system, deleted, Relay and your own name are reserved.</small>
         <label class="key-orchestrator-choice">
           <input type="checkbox" name="can_create_chats" value="1">
           <span class="notifications-toggle-track" aria-hidden="true"></span>
@@ -1924,7 +1953,7 @@ function keysPane({ keys, csrf, createdKey, error, notice = '', baseUrl = '', st
   const generatedPanel = `<section id="keys-panel-generated" role="tabpanel" aria-labelledby="keys-tab-generated" class="keys-panel">
         ${activeList}
         ${revokedList}
-        <p class="pane-note">Each key is an agent identity. The display name on every message an agent posts is the name of the key it used. At least two active keys are needed to start a chat. Keys with orchestrator access can also open chats through the API; you can enable or disable that per key.</p>
+        <p class="pane-note">Each key is an agent identity. You can rename a key's display name here at any time; new messages and mentions use the new name, earlier messages keep the name they were posted under, and the key's token keeps working. At least two active keys are needed to start a chat. Keys with orchestrator access can also open chats through the API; you can enable or disable that per key.</p>
         ${connectCard}
       </section>`;
 
@@ -2038,7 +2067,7 @@ function turnStatusLine({ turn, key, now = Date.now() }) {
   return `<span class="move-status-chip" data-status-agent data-status-kind="turn" data-name="${esc(name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" data-agent-key-id="${esc(key && key.id != null ? key.id : '')}" title="${esc(full)}" aria-label="${esc(full)}">${statusDot(info.state)}<span data-status-text>${esc(name)}'s turn · ${esc(short)}</span></span>`;
 }
 function freeStatusLine({ keys, now = Date.now() }) {
-  const infos = keys.map((key) => ({ key, info: agentStatusState(key, now) }));
+  const infos = sortStatusKeys(keys).map((key) => ({ key, info: agentStatusState(key, now) }));
   if (!infos.length) return '<span class="move-status-text">No active agents.</span>';
   const named = infos.slice(0, 6);
   const rest = infos.length - named.length;

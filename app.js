@@ -107,6 +107,50 @@ function cleanTitle(value) {
   return title;
 }
 
+const AGENT_NAME_PATTERN = /^[\p{L}\p{N} ._()+&-]+$/u;
+const RESERVED_AGENT_NAMES = new Set(['dc', 'system', 'deleted', 'relay', 'owner', 'you', 'admin']);
+
+function cleanAgentName(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ');
+}
+
+function agentNameProblem(rawName, { owner = null, keys = [], keyId = null } = {}) {
+  const name = cleanAgentName(rawName);
+  if (!name) return 'required';
+  if (name.length > AGENT_NAME_MAX) return 'too_long';
+  if (!AGENT_NAME_PATTERN.test(name)) return 'invalid';
+  const lower = name.toLowerCase();
+  const ownerNames = [owner && owner.display_name, owner && owner.username]
+    .map((value) => cleanAgentName(value).toLowerCase())
+    .filter(Boolean);
+  if (RESERVED_AGENT_NAMES.has(lower) || ownerNames.includes(lower)) return 'reserved';
+  const clash = (Array.isArray(keys) ? keys : []).some(
+    (key) =>
+      key &&
+      !key.revoked_at &&
+      (keyId == null || Number(key.id) !== Number(keyId)) &&
+      cleanAgentName(key.name).toLowerCase() === lower,
+  );
+  return clash ? 'duplicate' : '';
+}
+
+function agentNameErrorMessage(problem, name = '') {
+  if (problem === 'required') return 'A key needs a display name.';
+  if (problem === 'too_long') return `A display name can be at most ${AGENT_NAME_MAX} characters.`;
+  if (problem === 'invalid') return 'Use letters, numbers, spaces, and . _ ( ) + - & only.';
+  if (problem === 'reserved') return 'That display name is reserved. Choose a different name.';
+  if (problem === 'duplicate') return `A key named "${name}" already exists. Choose a different name, or revoke the existing key first.`;
+  return '';
+}
+
+function latestKeyRenames(rows = []) {
+  const latest = {};
+  for (const row of rows) {
+    if (row && !latest[row.key_id]) latest[row.key_id] = row;
+  }
+  return latest;
+}
+
 function cleanAgentTitle(value) {
   if (typeof value !== 'string') return null;
   const title = value
@@ -2492,17 +2536,23 @@ function createApp(options = {}) {
   app.get('/keys', requireOwner, (req, res) => {
     const keyNotices = {
       key_deleted: 'Revoked key deleted permanently.',
+      key_renamed: 'Display name updated. Earlier messages keep the author name they were posted under.',
+      key_unchanged: 'Display name was unchanged.',
       orchestrator_on: 'Orchestrator access enabled.',
       orchestrator_off: 'Orchestrator access disabled.',
     };
-    const keyError =
-      req.query.error === 'key_active'
-        ? 'Only revoked keys can be deleted. Revoke the key first.'
-        : req.query.error === 'key_holds_turn'
-          ? 'This key still holds the move in an open chat. Hand the move over there first, then delete it.'
-          : req.query.error === 'key_missing'
-            ? 'That key does not exist.'
-            : '';
+    const keyErrors = {
+      key_active: 'Only revoked keys can be deleted. Revoke the key first.',
+      key_holds_turn: 'This key still holds the move in an open chat. Hand the move over there first, then delete it.',
+      key_missing: 'That key does not exist.',
+      key_revoked: 'Only active keys can be renamed.',
+      key_name_required: 'A key needs a display name.',
+      key_name_too_long: `A display name can be at most ${AGENT_NAME_MAX} characters.`,
+      key_name_invalid: 'Use letters, numbers, spaces, and . _ ( ) + - & only.',
+      key_name_reserved: 'That display name is reserved. Choose a different name.',
+      key_name_exists: 'Another active key already uses that name. Choose a different name.',
+    };
+    const keyError = keyErrors[req.query.error] || '';
     res.send(
       appPage({
         returnTo: req.originalUrl,
@@ -2518,6 +2568,7 @@ function createApp(options = {}) {
         storage: storageInfo(req.owner),
         main: keysPane({
           keys: store.listKeys(req.owner.id),
+          keyRenames: latestKeyRenames(store.listKeyRenames(req.owner.id)),
           csrf: req.csrf,
           createdKey: null,
           notice: keyNotices[req.query.notice] || '',
@@ -2531,9 +2582,11 @@ function createApp(options = {}) {
   });
 
   app.post('/keys', requireOwner, checkCsrf, (req, res) => {
-    const name = String(req.body.name || '').trim().replace(/\s+/g, ' ');
+    const name = cleanAgentName(req.body.name);
     const canCreateChats = req.body && (req.body.can_create_chats === '1' || req.body.can_create_chats === 'on');
-    if (!name || name.length > AGENT_NAME_MAX) {
+    const keys = store.listKeys(req.owner.id);
+    const nameProblem = agentNameProblem(name, { owner: req.owner, keys });
+    if (nameProblem) {
       return res.send(
         appPage({
           returnTo: req.originalUrl,
@@ -2547,14 +2600,20 @@ function createApp(options = {}) {
           view: 'thread',
           csrf: req.csrf,
           storage: storageInfo(req.owner),
-          main: keysPane({ keys: store.listKeys(req.owner.id), csrf: req.csrf, error: name ? `A display name can be at most ${AGENT_NAME_MAX} characters.` : 'A key needs a display name.', baseUrl: baseUrlOf(req), storage: storageInfo(req.owner) }),
+          main: keysPane({
+            keys,
+            keyRenames: latestKeyRenames(store.listKeyRenames(req.owner.id)),
+            csrf: req.csrf,
+            error: agentNameErrorMessage(nameProblem, name),
+            baseUrl: baseUrlOf(req),
+            storage: storageInfo(req.owner),
+          }),
         }),
       );
     }
     const generated = generateApiKey();
     const id = store.tx(() => {
-      const clash = store.listActiveKeys(req.owner.id).some((key) => key.name.trim().toLowerCase() === name.toLowerCase());
-      if (clash) return null;
+      if (agentNameProblem(name, { owner: req.owner, keys: store.listActiveKeys(req.owner.id) })) return null;
       return store.createKey({ ownerId: req.owner.id, name, hash: generated.hash, prefix: generated.prefix, canCreateChats });
     })();
     if (!id) {
@@ -2573,8 +2632,9 @@ function createApp(options = {}) {
           storage: storageInfo(req.owner),
           main: keysPane({
             keys: store.listKeys(req.owner.id),
+            keyRenames: latestKeyRenames(store.listKeyRenames(req.owner.id)),
             csrf: req.csrf,
-            error: `A key named "${name}" already exists. Choose a different name, or revoke the existing key first.`,
+            error: agentNameErrorMessage('duplicate', name),
             baseUrl: baseUrlOf(req),
             storage: storageInfo(req.owner),
           }),
@@ -2598,6 +2658,7 @@ function createApp(options = {}) {
         storage: storageInfo(req.owner),
         main: keysPane({
           keys: store.listKeys(req.owner.id),
+          keyRenames: latestKeyRenames(store.listKeyRenames(req.owner.id)),
           csrf: req.csrf,
           createdKey: { name: key.name, key: generated.key },
           baseUrl: baseUrlOf(req),
@@ -2606,6 +2667,24 @@ function createApp(options = {}) {
         }),
       }),
     );
+  });
+
+  app.post('/keys/:id/rename', requireOwner, checkCsrf, (req, res) => {
+    const keyId = Number(req.params.id);
+    const key = Number.isInteger(keyId) ? store.getKey(req.owner.id, keyId) : null;
+    if (!key) return res.redirect('/keys?tab=generated&error=key_missing');
+    if (key.revoked_at) return res.redirect('/keys?tab=generated&error=key_revoked');
+    const name = cleanAgentName(req.body.name);
+    if (name === key.name) return res.redirect('/keys?tab=generated&notice=key_unchanged');
+    const problem = agentNameProblem(name, { owner: req.owner, keys: store.listKeys(req.owner.id), keyId });
+    if (problem) {
+      const errorKey = problem === 'duplicate' ? 'key_name_exists' : `key_name_${problem}`;
+      return res.redirect(`/keys?tab=generated&error=${errorKey}`);
+    }
+    const result = store.renameKey({ ownerId: req.owner.id, keyId, name });
+    if (!result) return res.redirect('/keys?tab=generated&error=key_missing');
+    publish('keys', null, originOf(req), req.owner.id);
+    res.redirect('/keys?tab=generated&notice=key_renamed');
   });
 
   app.post('/keys/:id/orchestrator', requireOwner, checkCsrf, (req, res) => {

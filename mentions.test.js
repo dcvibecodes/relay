@@ -11,6 +11,7 @@ const participants = [
   { id: 3, name: 'Team Muse' },
   { id: 4, name: 'Muse Bot' },
   { id: 5, name: 'A&B' },
+  { id: 6, name: 'DeepSeek (4.1F)' },
 ];
 
 test('mentions resolve case-insensitively with word boundaries and canonical names', () => {
@@ -31,6 +32,18 @@ test('names with spaces and shared prefixes match the longest participant name f
     { keyId: 3, name: 'Team Muse' },
     { keyId: 1, name: 'Muse' },
   ]);
+});
+
+test('names with parentheses and version dots resolve and render exactly', () => {
+  assert.deepEqual(resolveMentions('Hey @DeepSeek (4.1F), check this', participants), [
+    { keyId: 6, name: 'DeepSeek (4.1F)' },
+  ]);
+  assert.deepEqual(resolveMentions('@DeepSeek (4.1F) and @Instinct', participants), [
+    { keyId: 6, name: 'DeepSeek (4.1F)' },
+    { keyId: 2, name: 'Instinct' },
+  ]);
+  assert.deepEqual(resolveMentions('@DeepSeek (4.1F)2 is not a mention', participants), []);
+  assert.equal(renderBody('Hi @DeepSeek (4.1F)!', [{ name: 'DeepSeek (4.1F)' }]), '<p>Hi <span class="msg-mention">@DeepSeek (4.1F)</span>!</p>');
 });
 
 test('mentions keep first-appearance order, appear once each, and handle literal punctuation', () => {

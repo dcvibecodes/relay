@@ -106,6 +106,15 @@ function createStore(db) {
     setKeyCanCreateChats: db.prepare(
       'UPDATE api_keys SET can_create_chats = ? WHERE id = ? AND owner_id = ? AND revoked_at IS NULL',
     ),
+    renameKey: db.prepare(
+      'UPDATE api_keys SET name = ? WHERE id = ? AND owner_id = ? AND revoked_at IS NULL',
+    ),
+    insertKeyRename: db.prepare(
+      'INSERT INTO api_key_renames (owner_id, key_id, old_name, new_name, renamed_at) VALUES (?, ?, ?, ?, ?)',
+    ),
+    listKeyRenames: db.prepare(
+      'SELECT id, owner_id, key_id, old_name, new_name, renamed_at FROM api_key_renames WHERE owner_id = ? ORDER BY id DESC',
+    ),
     touchKey: db.prepare('UPDATE api_keys SET last_used_at = ?, last_seen_at = ? WHERE id = ?'),
     revokeKey: db.prepare(
       'UPDATE api_keys SET revoked_at = ? WHERE id = ? AND owner_id = ? AND revoked_at IS NULL',
@@ -636,6 +645,18 @@ function createStore(db) {
     },
     setKeyCanCreateChats: (ownerId, keyId, canCreateChats) =>
       q.setKeyCanCreateChats.run(canCreateChats ? 1 : 0, keyId, ownerId).changes > 0,
+    listKeyRenames: (ownerId) => q.listKeyRenames.all(ownerId),
+    renameKey: ({ ownerId, keyId, name }) =>
+      db.transaction(() => {
+        const key = q.getKey.get(keyId, ownerId);
+        if (!key || key.revoked_at) return null;
+        if (key.name === name) return { key, changed: false };
+        const renamedAt = nowIso();
+        const info = q.renameKey.run(name, keyId, ownerId);
+        if (!info.changes) return null;
+        q.insertKeyRename.run(ownerId, keyId, key.name, name, renamedAt);
+        return { key: q.getKey.get(keyId, ownerId), changed: true, oldName: key.name, renamedAt };
+      })(),
 
     listChats: (ownerId) => q.listChats.all(ownerId),
     searchChats: (ownerId, query, limit = 50) => {

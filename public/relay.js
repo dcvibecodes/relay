@@ -272,6 +272,25 @@
     if (typeof field.setSelectionRange === 'function') field.setSelectionRange(position, position);
   }
 
+  function bindMentionPickerOptions(picker) {
+    if (!picker || picker._relayMentionPickerBound) return;
+    picker._relayMentionPickerBound = true;
+    // iOS Safari does not reliably honor pointerdown preventDefault for focus
+    // (WebKit bugs 316402 and 322721); preventing the compatibility mousedown
+    // keeps the textarea focused so the keyboard stays open through the tap.
+    picker.addEventListener('mousedown', function (event) {
+      var option = event.target && event.target.closest ? event.target.closest('[data-mention-name]') : null;
+      if (!option) return;
+      event.preventDefault();
+    });
+    picker.addEventListener('click', function (event) {
+      var option = event.target && event.target.closest ? event.target.closest('[data-mention-name]') : null;
+      if (!option) return;
+      event.preventDefault();
+      selectMentionOption(option);
+    });
+  }
+
   function setupComposer(field) {
     grow(field);
     if (field._relayComposerBound) return;
@@ -288,20 +307,7 @@
     if (!form) return;
     var picker = form.querySelector('[data-mention-picker]');
     if (picker) {
-      // iOS Safari does not reliably honor pointerdown preventDefault for focus
-      // (WebKit bugs 316402 and 322721); preventing the compatibility mousedown
-      // keeps the textarea focused so the keyboard stays open through the tap.
-      picker.addEventListener('mousedown', function (event) {
-        var option = event.target && event.target.closest ? event.target.closest('[data-mention-name]') : null;
-        if (!option) return;
-        event.preventDefault();
-      });
-      picker.addEventListener('click', function (event) {
-        var option = event.target && event.target.closest ? event.target.closest('[data-mention-name]') : null;
-        if (!option) return;
-        event.preventDefault();
-        selectMentionOption(option);
-      });
+      bindMentionPickerOptions(picker);
       field.addEventListener('click', function () {
         syncMentionPicker(field);
       });
@@ -2643,6 +2649,54 @@
     });
   }
 
+  function setupKeyRename() {
+    document.querySelectorAll('[data-key-rename-trigger]').forEach(function (button) {
+      if (button._relayKeyRenameBound) return;
+      button._relayKeyRenameBound = true;
+      button.addEventListener('click', function () {
+        var row = button.closest('.key-row');
+        var form = row ? row.querySelector('.key-rename-form') : null;
+        if (!form) return;
+        row.classList.add('is-renaming');
+        form.hidden = false;
+        button.setAttribute('aria-expanded', 'true');
+        var input = form.querySelector('input[name="name"]');
+        if (input) {
+          input.focus();
+          input.select();
+          revealRenameForm(form, input);
+        }
+      });
+    });
+    document.querySelectorAll('.key-rename-form').forEach(function (form) {
+      if (form._relayKeyRenameBound) return;
+      form._relayKeyRenameBound = true;
+      var row = form.closest('.key-row');
+      var trigger = row ? row.querySelector('[data-key-rename-trigger]') : null;
+      var input = form.querySelector('input[name="name"]');
+      var cancel = form.querySelector('[data-key-rename-cancel]');
+      var close = function () {
+        form.hidden = true;
+        if (row) row.classList.remove('is-renaming');
+        if (trigger) {
+          trigger.setAttribute('aria-expanded', 'false');
+          trigger.focus({ preventScroll: true });
+        }
+        if (input) input.value = input.defaultValue;
+      };
+      if (cancel) cancel.addEventListener('click', close);
+      if (input) {
+        input.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+          }
+        });
+      }
+    });
+  }
+
   function positionRowMenu(menu) {
     if (!menu || !menu.classList || !menu.classList.contains('chat-row-menu') || !menu.open) return;
     var shell = menu.closest('.chat-row-shell, .chat-group-head');
@@ -4808,6 +4862,81 @@
     return days + (days === 1 ? ' day ago' : ' days ago');
   }
 
+  function statusChipTime(node) {
+    var lastText = node.getAttribute('data-last-seen') || '';
+    var last = lastText ? Date.parse(lastText) : NaN;
+    return Number.isFinite(last) ? last : -Infinity;
+  }
+
+  function compareStatusChipNodes(a, b) {
+    var aTime = statusChipTime(a);
+    var bTime = statusChipTime(b);
+    if (aTime !== bTime) {
+      if (aTime === -Infinity) return 1;
+      if (bTime === -Infinity) return -1;
+      return bTime - aTime;
+    }
+    var aId = Number(a.getAttribute('data-agent-key-id') || 0);
+    var bId = Number(b.getAttribute('data-agent-key-id') || 0);
+    return aId - bId;
+  }
+
+  function sortMoveStatusRow(row) {
+    var chips = [];
+    Array.prototype.forEach.call(row.children, function (child) {
+      if (child.hasAttribute && child.hasAttribute('data-status-agent')) chips.push(child);
+    });
+    if (chips.length < 2) return;
+    var sorted = chips.slice().sort(compareStatusChipNodes);
+    var more = null;
+    Array.prototype.forEach.call(row.children, function (child) {
+      if (child.hasAttribute && child.hasAttribute('data-status-more')) more = child;
+    });
+    var expanded = Boolean(more && more.getAttribute('aria-expanded') === 'true');
+    sorted.forEach(function (chip, index) {
+      var overflow = Boolean(more && index >= 6);
+      if (overflow) chip.setAttribute('data-status-overflow', '');
+      else chip.removeAttribute('data-status-overflow');
+      chip.hidden = overflow && !expanded;
+    });
+    var changed = sorted.some(function (chip, index) {
+      return chip !== chips[index];
+    });
+    if (!changed) return;
+    sorted.forEach(function (chip) {
+      row.insertBefore(chip, more);
+    });
+  }
+
+  function sortAgentStrip(strip) {
+    var chips = [];
+    Array.prototype.forEach.call(strip.children, function (child) {
+      if (child.hasAttribute && child.hasAttribute('data-strip-agent')) chips.push(child);
+    });
+    if (chips.length < 2) return;
+    var sorted = chips.slice().sort(compareStatusChipNodes);
+    var changed = sorted.some(function (chip, index) {
+      return chip !== chips[index];
+    });
+    if (!changed) return;
+    var more = null;
+    Array.prototype.forEach.call(strip.children, function (child) {
+      if (child.classList && child.classList.contains('agent-strip-more')) more = child;
+    });
+    sorted.forEach(function (chip) {
+      strip.insertBefore(chip, more);
+    });
+  }
+
+  function syncPresenceOrder() {
+    document.querySelectorAll('.move-status').forEach(function (row) {
+      sortMoveStatusRow(row);
+    });
+    document.querySelectorAll('[data-agent-strip]').forEach(function (strip) {
+      sortAgentStrip(strip);
+    });
+  }
+
   function syncPresence() {
     var now = Date.now();
     document.querySelectorAll('[data-status-agent]').forEach(function (line) {
@@ -4879,6 +5008,7 @@
       dot.setAttribute('title', label);
       dot.setAttribute('aria-label', label);
     });
+    syncPresenceOrder();
   }
 
   function presenceKeyOf(node) {
@@ -6262,6 +6392,7 @@
     setupNewChatGroupChooser();
     setupNewGroupMenu();
     setupChatRename();
+    setupKeyRename();
     setupParticipantRails();
     setupParticipantSelectAll();
     setupChatOptions();
@@ -6326,6 +6457,7 @@
     setupTextSize();
     setupCopy();
     setupDeleteConfirm();
+    setupKeyRename();
     setupParticipantRails();
     setupParticipantSelectAll();
     setupChatOptions();
@@ -6968,6 +7100,26 @@
     if (oldToken && newToken && (!oldToken.value || newToken.value)) oldToken.value = newToken.value;
     var action = newForm.getAttribute('action');
     if (action) oldForm.setAttribute('action', action);
+    var oldPicker = oldForm.querySelector('[data-mention-picker]');
+    var newPicker = newForm.querySelector('[data-mention-picker]');
+    if (!oldPicker && newPicker) {
+      var importedPicker = document.importNode(newPicker, true);
+      oldForm.appendChild(importedPicker);
+      bindMentionPickerOptions(importedPicker);
+      oldForm._relayMention = null;
+    } else if (oldPicker && !newPicker) {
+      oldPicker.innerHTML = '';
+      oldPicker.hidden = true;
+      oldForm._relayMention = null;
+      var noPickerField = oldForm.querySelector('.composer-input');
+      if (noPickerField) noPickerField.removeAttribute('aria-activedescendant');
+    } else if (oldPicker && newPicker && oldPicker.innerHTML !== newPicker.innerHTML) {
+      oldPicker.innerHTML = newPicker.innerHTML;
+      oldPicker.hidden = true;
+      oldForm._relayMention = null;
+      var changedField = oldForm.querySelector('.composer-input');
+      if (changedField) changedField.removeAttribute('aria-activedescendant');
+    }
   }
 
   function resetComposerAttachmentUi(form) {
@@ -8556,7 +8708,7 @@
     if (document.body.classList.contains('drawer-open')) return false;
     if (sidebarMenuOpen()) return false;
     if (shareSheetOpen || document.body.classList.contains('share-sheet-open')) return false;
-    if (document.querySelector('.chat-row-shell.is-renaming, .chat-group.is-renaming, .chat-rename-form:not([hidden]), .chat-group-rename-form:not([hidden])')) return false;
+    if (document.querySelector('.chat-row-shell.is-renaming, .chat-group.is-renaming, .chat-rename-form:not([hidden]), .chat-group-rename-form:not([hidden]), .key-row.is-renaming, .key-rename-form:not([hidden])')) return false;
     if (document.querySelector('[data-delete-confirm]:not([hidden])')) return false;
     if (document.querySelector('[data-agent-sheet]:not([hidden])')) return false;
     if (document.querySelector('.paste-form:not([hidden])')) return false;
