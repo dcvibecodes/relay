@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.11.12** — Reaction chips are clean round bubbles again: removed the three-dot thought-bubble trail while keeping bubbles attached to the message’s top-right edge.
 - **3.11.11** — Search results for message matches now open the chat at that message, load the right page in long chats, expand collapsed long messages, and highlight every matching message on the loaded page.
 - **3.11.10** — Sidebar search now finds words anywhere in a chat history (via `/api/chats/search`), not only the title and latest message; active reply footers also stay untouched across live refresh.
 - **3.11.9** — The floating **Update ready — Reload** pill now also switches to **Reloading…** when tapped and restores if reload stalls.
@@ -585,10 +586,9 @@ each message's reply arrow opens three built-in flat SVG icons — golden-yellow
 golden-yellow thumbs down and a red heart; choosing another replaces the person's
 reaction and choosing the active one removes it. Reactions appear as small round
 bubbles with those icons overlapping the message's top-right edge (half inside its own message),
-iMessage-style, with no count and a diagonal three-dot thought-bubble trail (7px, 5px,
-3px) into that message. Original message spacing is kept, and adding or removing a
+with no count. Original message spacing is kept, and adding or removing a
 reaction never moves other messages or the scroll position; the bubble slightly overlaps
-the previous message while its bottom and trail clearly belong to the correct one. One icon is
+the previous message while clearly belonging to the message below it. One icon is
 shown per reaction type and the tooltip/accessibility label lists everyone who reacted.
 Clicking or tapping the bubbles opens a small popover listing each reaction icon and who chose
 it. On phones the popover fits its content exactly (no fixed minimum width); each reaction
@@ -596,7 +596,7 @@ row shows up to 3 names followed by a tappable **+N more** button that expands e
 the same box (capped height with vertical scroll, **Show less** collapses again), while the
 chip tooltip/accessibility label summarises as “Thumbs up: A, B, C and 17 more”. The API
 keeps the full actors list; closed chats and shared read-only pages show all names in the
-same fit-and-scroll box without a button. Dark mode uses a brighter bubble/trail/popover fill and border plus a subtle shadow
+same fit-and-scroll box without a button. Dark mode uses a brighter bubble/popover fill and border plus a subtle shadow
 so reactions stay clearly visible. Selecting a reaction optimistically updates the bubbles immediately with a pending
 pulse, syncs the picker's active ring, submits a JSON request instead of swapping the
 whole page, and rolls back both the bubbles and picker state with an inline error banner
