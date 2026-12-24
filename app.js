@@ -1561,8 +1561,6 @@ function createApp(options = {}) {
         main: newChatPane({
           keys: store.listActiveKeys(req.owner.id),
           csrf: req.csrf,
-          hasChats: chats.length > 0,
-          openingNew: true,
           notice,
           storage,
           ownerId: req.owner.id,

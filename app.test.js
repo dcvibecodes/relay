@@ -8680,25 +8680,15 @@ test('participant rails scroll sideways with arrows and Select all checks every 
   assert.match(relayJs, /control\.indeterminate = false/);
 });
 
-test('live refresh keeps unsaved new-chat participant choices, mode, who starts, setup open state and rail scroll', () => {
+test('live refresh keeps unsaved new-chat choices because list refresh only swaps the sidebar', () => {
   const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  const capture = /function captureDraft\(\) \{([\s\S]*?)\n  \}/.exec(relayJs)[1];
-  const restore = /function restoreDraft\(draft\) \{([\s\S]*?)\n  \}/.exec(relayJs)[1];
-  assert.match(capture, /input\[name="participants"\]/);
-  assert.match(capture, /participants\.push\(\{ value: box\.value, checked: box\.checked \}\)/);
-  assert.match(capture, /input\[name="mode"\]:checked/);
-  assert.match(capture, /getElementById\('who-starts'\)/);
-  assert.match(capture, /newChatForm\.classList\.contains\('setup-open'\)/);
-  assert.match(capture, /setupOpen: Boolean\(newChatForm/);
-  assert.match(capture, /railScroll\.push\(list\.scrollLeft\)/);
-  assert.match(restore, /box\.checked = draft\.participants\[i\]\.checked/);
-  assert.match(restore, /input\.checked = input\.value === draft\.mode/);
-  assert.match(restore, /whoStarts\.value = draft\.whoStarts/);
-  assert.match(restore, /newChatForm\._relayDraftRestored = true/);
-  assert.match(restore, /draft\.setupOpen/);
-  assert.match(restore, /newChatForm\.classList\.add\('setup-open'\)/);
-  assert.match(restore, /setupToggle\.setAttribute\('aria-expanded', 'true'\)/);
-  assert.match(restore, /list\.scrollLeft = draft\.railScroll\[index\]/);
+  assert.doesNotMatch(relayJs, /function captureDraft\(\)|function restoreDraft\(draft\)|function restoreFocus\(draft\)|preserveDraft/, 'removed dead draft snapshot/restore code from the old whole-page live refresh');
+  const swapSidebar = /function swapSidebarIntoApp\(oldApp, newSidebar\) \{([\s\S]*?)\n  \}/.exec(relayJs)[1];
+  assert.match(swapSidebar, /oldSidebar\.replaceWith\(document\.importNode\(newSidebar, true\)\);/);
+  assert.doesNotMatch(swapSidebar, /\.main|newChatForm|composer-row/, 'only the sidebar is replaced; the new-chat form and chat composer DOM stay intact');
+  const replaceSidebar = /async function replaceSidebarHtml\(html\) \{([\s\S]*?)\n  \}/.exec(relayJs)[1];
+  assert.match(replaceSidebar, /swapSidebarIntoApp\(oldApp, newSidebar\);/);
+  assert.doesNotMatch(replaceSidebar, /\.main|newChatForm|composer-row/, 'sidebar live refresh leaves unsaved main-pane form state untouched');
   assert.match(relayJs, /window\.addEventListener\('focus', function \(\) \{[\s\S]*?scheduleLiveRefresh\(0\)/, 'focus refresh still runs and must preserve the form state');
 });
 
@@ -8714,7 +8704,8 @@ test('new-chat setup selections are remembered per owner in localStorage', async
   assert.match(relayJs, /window\.localStorage\.getItem\(storageKey\)/);
   assert.match(relayJs, /window\.localStorage\.setItem\(storageKey, JSON\.stringify\(\{/);
   assert.match(relayJs, /participants: checked,[\s\S]*?mode: mode \? mode\.value : 'turn',[\s\S]*?whoStarts: select\.value \|\| ''/);
-  assert.match(relayJs, /if \(!form\._relayDraftRestored\) \{[\s\S]*?window\.localStorage\.getItem\(storageKey\)/);
+  assert.match(relayJs, /var stored = null;\s*try \{\s*var raw = window\.localStorage\.getItem\(storageKey\);/);
+  assert.doesNotMatch(relayJs, /_relayDraftRestored/);
   assert.match(relayJs, /Array\.isArray\(stored\.participants\)/);
   assert.match(relayJs, /boxes\.forEach\(function \(box\) \{ box\.checked = savedIds\.indexOf\(box\.value\) !== -1; \}\);/);
   assert.match(relayJs, /input\.checked = input\.value === stored\.mode/);
@@ -8822,8 +8813,11 @@ test('no rubber-band scroll and attachment survives live refresh', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /attachPickerGuardUntil/);
   assert.match(js, /data-attach-status\]:not\(\[hidden\]\)/);
-  assert.match(js, /attachment: attachment/);
-  assert.match(js, /draft\.attachment\.token/);
+  assert.doesNotMatch(js, /attachment: attachment|draft\.attachment\.token/, 'removed dead captureDraft attachment snapshot code');
+  const patchThreadMain = /function patchThreadMain\(oldMain, newMain, finalUrl, opts\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(patchThreadMain, /var oldPendingNodes = oldThreadEl\s*\? Array\.prototype\.slice\.call\(oldThreadEl\.querySelectorAll\(':scope > \[data-attach-status\], :scope > \[data-attach-error\]'\)\)/s);
+  assert.match(patchThreadMain, /newPendingNodes\[p\]\.replaceWith\(oldPendingNodes\[p\]\);/, 'live fragment refresh carries the pending upload DOM node into the fresh thread');
+  assert.match(js, /var topic = document\.querySelector\('\.topic-input'\);\s*if \(topic && topic\.value\.trim\(\) !== ''\) return false;/, 'unsent topic drafts block live refresh instead of relying on a snapshot');
 });
 
 test('staging a second file replaces the first, status validates, no invisible orphans', async (t) => {
@@ -9249,8 +9243,7 @@ test('phone screen transitions respect prefers-reduced-motion and desktop stays 
   const loadWithStatus = /async function loadWithStatus\(url, opts = \{\}\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(loadWithStatus, /var animateScreen = opts\.animateScreen !== false;/);
   assert.match(loadWithStatus, /await loadPage\(url, Object\.assign\(\{\}, opts, \{ animateScreen: animateScreen \}\)\);/);
-  assert.match(js, /function captureDraft\(\)[\s\S]*?topic-input/, 'topic text and composer drafts still use the existing captureDraft path');
-  assert.match(js, /function restoreDraft\(draft\)[\s\S]*?draft\.attachment\.token/, 'staged attachments still restore after live refresh');
+  assert.doesNotMatch(js, /function captureDraft\(\)|function restoreDraft\(draft\)|function restoreFocus\(draft\)/, 'dead whole-page draft snapshot code is gone; fragment refreshes preserve live DOM nodes instead');
   const navCssIndex = css.indexOf('.nav-snapshot');
   const phoneMediaIndex = css.lastIndexOf('@media (max-width: 720px)', navCssIndex);
   assert.ok(phoneMediaIndex > 0, 'snapshot transition styles live inside the phone breakpoint');
@@ -9777,7 +9770,8 @@ test('long messages collapse with See more / See less inside chats, while shared
   assert.match(js, /toggle\.setAttribute\('aria-expanded', 'false'\);/);
   assert.match(js, /expandedMessageIds\[key\] = true;/);
   assert.match(js, /window\.addEventListener\('resize'/);
-  assert.match(js, /setupMessageCollapse\(\);\s*setupStarterCollapse\(\);\s*setupFocus\(\);/);
+  assert.match(js, /setupMessageCollapse\(\);\s*setupStarterCollapse\(\);\s*setupSearch\(\);/);
+  assert.doesNotMatch(js, /setupFocus\(\)|data-action="focus-topic"/, 'removed the unreachable focus-topic button handler');
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{\s*max-height:\s*60em;\s*overflow:\s*hidden;\s*-webkit-mask-image:\s*linear-gradient\(to bottom, #000 calc\(100% - 3em\), transparent\);\s*mask-image:\s*linear-gradient\(to bottom, #000 calc\(100% - 3em\), transparent\);\s*\}/s, 'desktop limit is much higher and fades via transparent mask');

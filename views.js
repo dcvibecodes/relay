@@ -1091,7 +1091,7 @@ function participantRail(choicesHtml) {
   </div>`;
 }
 
-function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice = '', storage = null, ownerId = null, group = null }) {
+function newChatPane({ keys, csrf, notice = '', storage = null, ownerId = null, group = null }) {
   const optionsCard = `<div class="new-chat-options" role="group" aria-label="New chat options">
         <input type="hidden" name="participants_submitted" value="1">
         <fieldset class="participant-picker">
@@ -1127,8 +1127,7 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
       </div>
       <p class="new-chat-options-note">Change participants and mode later in <strong>Chat settings</strong>, from the three-dot menu beside the chat in the chat list.</p>`;
 
-  const empty = openingNew
-    ? `<div class="empty-state new-chat-setup">
+  const empty = `<div class="empty-state new-chat-setup">
         <span class="mark empty-mark" aria-hidden="true">${markSvg()}</span>
         <p class="empty-line" data-new-chat-heading>What should they talk about?</p>
         ${group ? `<p class="new-chat-group" data-new-chat-group>${icon('folder')}<span>Group: <strong>${esc(group.name)}</strong></span></p>` : ''}
@@ -1139,32 +1138,21 @@ function newChatPane({ keys, csrf, hasChats = false, openingNew = false, notice 
         <button type="button" class="chat-setup-row" data-chat-setup-toggle aria-expanded="false"><span>Chat setup</span><span class="chat-setup-value"><span data-chat-setup-value></span>${icon('chevron')}</span></button>
         ${optionsCard}
         <button type="button" class="shortcut-hint" data-action="open-shortcuts">Press ? for shortcuts</button>
-      </div>`
-    : hasChats
-      ? `<div class="empty-state">
-        <span class="mark empty-mark" aria-hidden="true">${markSvg()}</span>
-        <p class="empty-line">Pick a chat to read it.</p>
-      </div>`
-      : `<div class="empty-state">
-        <span class="mark empty-mark" aria-hidden="true">${markSvg()}</span>
-        <p class="empty-line">You and your agents, one turn at a time.</p>
-        <button class="pill pill-primary" type="button" data-action="focus-topic">New chat</button>
       </div>`;
 
   return `<main class="main">
     ${threadHead({ title: 'New chat', csrf, storage })}
     <form class="new-chat-form" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/chats">
-      <div class="thread thread-empty">${empty}${openingNew ? '' : pendingAttachmentArea()}</div>
+      <div class="thread thread-empty">${empty}</div>
       <footer class="composer">
         ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         ${group ? `<input type="hidden" name="group_id" value="${group.id}">` : ''}
         <input type="hidden" name="attachment_token" data-attach-token value="">
-        ${openingNew ? pendingAttachmentArea() : ''}
-        <div class="composer-row${openingNew ? ' composer-row-end' : '' }">
-          ${openingNew ? '' : `<textarea class="composer-input" name="topic" id="topic" rows="1" maxlength="${BODY_MAX}" placeholder="Write the topic" aria-label="Topic" required></textarea>`}
+        ${pendingAttachmentArea()}
+        <div class="composer-row composer-row-end">
           ${attachmentInput()}
-          <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">${openingNew ? 'Start chat' : 'Send'}</span>${icon('send', 'send-icon')}</button>
+          <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Start chat</span>${icon('send', 'send-icon')}</button>
         </div>
         ${
           keys.length === 0

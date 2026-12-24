@@ -2425,16 +2425,14 @@
       }
     };
     var stored = null;
-    if (!form._relayDraftRestored) {
-      try {
-        var raw = window.localStorage.getItem(storageKey);
-        if (raw) {
-          var parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object') stored = parsed;
-        }
-      } catch (error) {
-        stored = null;
+    try {
+      var raw = window.localStorage.getItem(storageKey);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') stored = parsed;
       }
+    } catch (error) {
+      stored = null;
     }
     var syncSummary = function () {
       var mode = modeInputs.filter(function (input) { return input.checked; })[0];
@@ -2701,17 +2699,6 @@
       true,
     );
     window.addEventListener('resize', positionOpenRowMenus);
-  }
-
-  function setupFocus() {
-    document.querySelectorAll('[data-action="focus-topic"]').forEach(function (button) {
-      if (button._relayFocusBound) return;
-      button._relayFocusBound = true;
-      button.addEventListener('click', function () {
-        var field = document.querySelector('.composer-input');
-        if (field) field.focus();
-      });
-    });
   }
 
   function dismissEditableFocus(scope) {
@@ -4707,149 +4694,6 @@
     });
   }
 
-  function fieldSelector(field) {
-    if (field.closest('.paste-form')) return '.paste-form .composer-input';
-    if (field.id === 'topic') return '#topic';
-    return '.composer-row .composer-input';
-  }
-
-  function captureDraft() {
-    var fields = [];
-    document.querySelectorAll('.composer-input, .topic-input').forEach(function (field) {
-      fields.push({
-        selector: fieldSelector(field),
-        value: field.value,
-        focused: field === document.activeElement,
-        start: typeof field.selectionStart === 'number' ? field.selectionStart : null,
-        end: typeof field.selectionEnd === 'number' ? field.selectionEnd : null,
-      });
-    });
-    var paste = document.querySelector('.paste-form');
-    var newChatForm = document.querySelector('.new-chat-form');
-    var participants = [];
-    document.querySelectorAll('.new-chat-form input[name="participants"]').forEach(function (box) {
-      participants.push({ value: box.value, checked: box.checked });
-    });
-    var mode = document.querySelector('.new-chat-form input[name="mode"]:checked');
-    var whoStarts = document.getElementById('who-starts');
-    var railScroll = [];
-    document.querySelectorAll('.new-chat-form [data-participant-list]').forEach(function (list) {
-      railScroll.push(list.scrollLeft);
-    });
-    var attachStatus = document.querySelector('[data-attach-status]:not([hidden])');
-    var attachToken = document.querySelector('[data-attach-token]');
-    var attachment = null;
-    if (attachStatus && attachToken && attachToken.value) {
-      var nameBox = document.querySelector('[data-attach-name]');
-      var kindBox2 = document.querySelector('[data-attach-kind]');
-      var metaBox2 = document.querySelector('[data-attach-meta]');
-      var stateBox2 = document.querySelector('[data-attach-state]');
-      attachment = {
-        token: attachToken.value,
-        name: nameBox ? nameBox.textContent : '',
-        kind: kindBox2 ? kindBox2.textContent : 'File',
-        meta: metaBox2 ? metaBox2.textContent : '',
-        state: stateBox2 ? stateBox2.textContent : '',
-      };
-    }
-    return {
-      attachment: attachment,
-      fields: fields,
-      pasteOpen: Boolean(paste && !paste.hidden),
-      participants: participants,
-      mode: mode ? mode.value : '',
-      whoStarts: whoStarts ? whoStarts.value : '',
-      setupOpen: Boolean(newChatForm && newChatForm.classList.contains('setup-open')),
-      railScroll: railScroll,
-    };
-  }
-
-  function restoreDraft(draft) {
-    if (draft.attachment && draft.attachment.token) {
-      var tokenInput2 = document.querySelector('.composer-row [data-attach-token]') || document.querySelector('[data-attach-token]');
-      var status2 = document.querySelector('[data-attach-status]');
-      if (tokenInput2 && status2) {
-        tokenInput2.value = draft.attachment.token;
-        status2.hidden = false;
-        var n2 = document.querySelector('[data-attach-name]');
-        var k2 = document.querySelector('[data-attach-kind]');
-        var m2 = document.querySelector('[data-attach-meta]');
-        var s2 = document.querySelector('[data-attach-state]');
-        if (n2) n2.textContent = draft.attachment.name || '';
-        if (k2) k2.textContent = draft.attachment.kind || 'File';
-        if (m2) m2.textContent = draft.attachment.meta || '';
-        if (s2) s2.textContent = draft.attachment.state || '';
-        var thread2 = status2.closest ? status2.closest('.thread') : null;
-        if (thread2) thread2.classList.add('has-pending-attachment');
-      }
-    }
-    draft.fields.forEach(function (item) {
-      var field = document.querySelector(item.selector);
-      if (field) field.value = item.value;
-    });
-    if (draft.participants && draft.participants.length) {
-      document.querySelectorAll('.new-chat-form input[name="participants"]').forEach(function (box) {
-        for (var i = 0; i < draft.participants.length; i += 1) {
-          if (draft.participants[i].value === box.value) {
-            box.checked = draft.participants[i].checked;
-            break;
-          }
-        }
-      });
-    }
-    if (draft.mode) {
-      document.querySelectorAll('.new-chat-form input[name="mode"]').forEach(function (input) {
-        input.checked = input.value === draft.mode;
-      });
-    }
-    if (draft.whoStarts) {
-      var whoStarts = document.getElementById('who-starts');
-      if (whoStarts) whoStarts.value = draft.whoStarts;
-    }
-    if (draft.railScroll && draft.railScroll.length) {
-      document.querySelectorAll('.new-chat-form [data-participant-list]').forEach(function (list, index) {
-        if (typeof draft.railScroll[index] !== 'number') return;
-        var previous = list.style.scrollBehavior;
-        list.style.scrollBehavior = 'auto';
-        list.scrollLeft = draft.railScroll[index];
-        list.style.scrollBehavior = previous;
-      });
-    }
-    var newChatForm = document.querySelector('.new-chat-form');
-    if (newChatForm) {
-      newChatForm._relayDraftRestored = true;
-      if (draft.setupOpen) {
-        newChatForm.classList.add('setup-open');
-        var setupToggle = newChatForm.querySelector('[data-chat-setup-toggle]');
-        if (setupToggle) setupToggle.setAttribute('aria-expanded', 'true');
-      }
-    }
-    if (draft.pasteOpen) {
-      var paste = document.querySelector('.paste-form');
-      if (paste) paste.hidden = false;
-      var row = document.querySelector('.composer-row');
-      if (row) row.hidden = true;
-    }
-  }
-
-  function restoreFocus(draft) {
-    for (var i = 0; i < draft.fields.length; i += 1) {
-      var item = draft.fields[i];
-      if (!item.focused) continue;
-      var field = document.querySelector(item.selector);
-      if (!field) return;
-      field.focus({ preventScroll: true });
-      if (item.start !== null && typeof field.setSelectionRange === 'function') {
-        try {
-          field.setSelectionRange(item.start, item.end);
-        } catch (error) {
-          /* not a text control */
-        }
-      }
-      return;
-    }
-  }
-
   function formatAgo(ms) {
     var seconds = Math.max(0, Math.floor(ms / 1000));
     if (seconds < 60) return 'less than a minute ago';
@@ -5933,7 +5777,6 @@
     setupShortenChat();
     setupMessageCollapse();
     setupStarterCollapse();
-    setupFocus();
     setupSearch();
     setupSearchLanding();
     setupAttachmentInputs();
@@ -5991,7 +5834,6 @@
     setupChatOptions();
     setupMessageCollapse();
     setupStarterCollapse();
-    setupFocus();
     setupAttachmentInputs();
     setupJumpLatest();
     setupSendKeepsKeyboard();
@@ -6852,7 +6694,6 @@
       });
     }
     var transfer = opts.transferFocus || null;
-    var draft = opts.preserveDraft && !preserveThread ? captureDraft() : null;
     var oldThread = document.querySelector('.thread');
     var oldScroll = oldThread
       ? {
@@ -6902,7 +6743,6 @@
       oldApp.classList.remove('drawer-open');
       restoreSidebarScroll(document.querySelector('.app > .sidebar'), sidebarScroll);
     }
-    if (draft) restoreDraft(draft);
     initAppDom();
     if (transferredField) {
       grow(transferredField);
@@ -6945,8 +6785,6 @@
     if (opts.layoutBefore) animateLayoutSnapshot(opts.layoutBefore);
     if (transfer) {
       /* focus already moved to the new composer before the old screen was removed */
-    } else if (draft) {
-      restoreFocus(draft);
     } else if (!preserveThread && !wasDrawerOpen && window.location.hash !== '#search') {
       var auto = document.querySelector('.app [autofocus]');
       if (auto) auto.focus({ preventScroll: true });
@@ -8507,7 +8345,7 @@
       lastSidebarRawHtml = sideRaw;
     }
     if (threadNeeds) {
-      if (preserveThread && plan) applyThreadPlan(oldMain, newMain, plan, { preserveScroll: true, preserveDraft: true });
+      if (preserveThread && plan) applyThreadPlan(oldMain, newMain, plan, { preserveScroll: true });
       else {
         oldMain.replaceWith(document.importNode(newMain, true));
         var replacedThread = document.querySelector('.app > .main .thread');
