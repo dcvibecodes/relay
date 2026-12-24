@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.11.19** — Tapping Send when writing a message now animates the text smoothly out of the composer into its new bubble (~0.26s): short one-line messages glide from the composer text rect to the bubble body while the composer collapses empty, long/multi-line messages use a no-stretch lift/fade fallback, reply/attachment shells stay height-stable, and reduced motion skips the animation.
 - **3.11.18** — Opening a chat from a push notification now highlights the new message for the same few seconds as opening a badged chat from the list, including when the app was already open or backgrounded on that chat; the notification message id is cleaned from the URL so a plain refresh does not highlight again.
 - **3.11.17** — Sends now survive closing or backgrounding the app much more reliably: message, paste and new-chat posts use keepalive/beacon and per-send tokens, resume/focus no longer cancels a pending send, and reopening reconciles with the server so a landed message shows once with a clean composer and cleared reply bar, while a true failure restores the draft with Try again.
 - **3.11.16** — Removed obsolete draft-snapshot and unreachable empty-state focus code; new-chat pages always show the topic card and Start chat footer, and live refresh keeps preserving open forms and pending uploads.

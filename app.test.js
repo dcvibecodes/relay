@@ -12317,3 +12317,42 @@ test('notification entry carries message id and highlights the new message once'
   assert.match(domReady, /var notificationEntry = clearNotificationParamFromUrl\(\);/);
   assert.match(domReady, /pendingPushOpen = \{\s*chatId: String\(notificationEntry\.chatId\),\s*messageId: notificationEntry\.messageId \|\| '',\s*fromUrl: true,/s);
 });
+
+
+test('message send glide uses a 260ms composer-to-bubble morph on desktop and phone with safe fallbacks', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', { method: 'POST', form: { csrf, topic: 'Glide token room', mode: 'free', who_starts: String(muse.id) } });
+  const chatId = Number(created.location.split('/').pop());
+  const posted = await browser.request(`/chats/${chatId}/messages`, { method: 'POST', form: { csrf, body: 'Own glide message', client_token: 'glide-owner-token', reply_to_message_id: '' } });
+  assert.equal(posted.status, 302);
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.match(thread.text, /data-client-token="glide-owner-token"/);
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+  const closed = await browser.request(`/chats/${chatId}`);
+  const token = new RegExp(`/shared/([A-Za-z0-9_-]+)`).exec(closed.text)[1];
+  const shared = await client(base).request(`/shared/${token}`);
+  assert.doesNotMatch(shared.text, /data-client-token=/, 'shared pages do not expose owner send tokens');
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(css, /\.msg\.is-send-morphing \.msg-body\s*\{\s*opacity:\s*0;\s*\}/);
+  assert.match(css, /\.send-glide\s*\{[^}]*position:\s*fixed;[^}]*z-index:\s*60;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /\.send-glide-text\s*\{[^}]*white-space:\s*pre-wrap;[^}]*overflow-wrap:\s*anywhere;/s);
+  assert.match(js, /var SEND_GLIDE_MS = 260;/);
+  assert.match(js, /var SEND_GLIDE_EASING = 'cubic-bezier\(0\.22, 1, 0\.36, 1\)';/);
+  assert.match(js, /function captureSendSource\(field\)/);
+  assert.match(js, /function beginSendGlide\(form, card, body, token, source\) \{[\s\S]*?if \(!source \|\| !token \|\| prefersReducedMotion\(\)\) return;/s, 'reduced motion skips the glide clone');
+  assert.match(js, /function runSendGlide\(glide\) \{[\s\S]*?syncComposerOverlaySpace\(true\);/s, 'phone composer overlay space is settled before measuring the destination');
+  assert.match(js, /function runSendGlideFallback\(glide, dest, bodyCs\)/);
+  assert.match(js, /translateY\(-14px\)', opacity: 0/, 'long/multi-line fallback lifts/fades without vertical scaling or reflow');
+  assert.match(js, /function transferSendGlideToReal\(token, real\)/);
+  assert.match(js, /function shouldSkipSendEnteringMessage\(message\)/);
+  assert.match(js, /if \(glideSource\) beginSendGlide\(form, card, body, sendToken, glideSource\);/);
+  const clearPreview = /function clearOptimisticPreview\(form, restorePending\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(clearPreview, /if \(restorePending\) \{\s*cancelSendGlide\(sendToken\);\s*\} else if \(sendGlides\[sendToken\]\)/, 'failure cancels the glide; early success transfers it to the real message');
+  assert.match(clearPreview, /transferSendGlideToReal\(sendToken, real\);/);
+});

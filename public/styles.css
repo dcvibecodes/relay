@@ -536,6 +536,37 @@ svg {
   opacity: 0.65;
 }
 
+.msg.is-send-morphing .msg-body {
+  opacity: 0;
+}
+
+.send-glide {
+  position: fixed;
+  z-index: 60;
+  display: block;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.send-glide-text {
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.send-glide-snippet {
+  overflow: hidden;
+}
+
+.send-glide-snippet > div {
+  display: block;
+  width: 100%;
+}
+
 .msg.is-sending .msg-head-actions,
 .msg.is-sending .msg-reply-quote {
   pointer-events: none;

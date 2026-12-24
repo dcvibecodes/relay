@@ -349,7 +349,7 @@ function createStore(db) {
       ORDER BY m.id ASC`),
     listMessagesLatest: db.prepare(`
       SELECT m.id, m.owner_id, m.chat_id, m.author_kind, m.author_key_id, m.author_name, m.body, m.via,
-             m.deleted_at, m.reply_to_message_id, m.created_at,
+             m.client_token, m.deleted_at, m.reply_to_message_id, m.created_at,
              p.id AS reply_id,
              p.author_kind AS reply_author_kind,
              p.author_name AS reply_author_name,
@@ -364,7 +364,7 @@ function createStore(db) {
       LIMIT ?`),
     listMessagesBefore: db.prepare(`
       SELECT m.id, m.owner_id, m.chat_id, m.author_kind, m.author_key_id, m.author_name, m.body, m.via,
-             m.deleted_at, m.reply_to_message_id, m.created_at,
+             m.client_token, m.deleted_at, m.reply_to_message_id, m.created_at,
              p.id AS reply_id,
              p.author_kind AS reply_author_kind,
              p.author_name AS reply_author_name,

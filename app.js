@@ -1758,6 +1758,7 @@ function createApp(options = {}) {
       starterOptions: starterOptionsFor(req.owner, baseUrl, chat.mode, chat.id),
       unreadAfterId: chat.owner_last_read_message_id ?? 0,
       includeStarter: !page.hasOlder,
+      sendTokens: true,
     });
     res.set('Cache-Control', 'no-store');
     res.json({ ok: true, html, hasOlder: page.hasOlder, oldestId: page.oldestId });

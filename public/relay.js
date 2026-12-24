@@ -70,6 +70,10 @@
   var unreadFlushFrame = 0;
   var unreadTrackingBound = false;
   var pendingPushOpen = null;
+  var sendGlides = {};
+  var recentSendTokens = {};
+  var SEND_GLIDE_MS = 260;
+  var SEND_GLIDE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
   var activeReply = null;
   var replyBound = false;
   var pendingReactionMessages = new Set();
@@ -4082,8 +4086,18 @@
     });
   }
 
+  function shouldSkipSendEnteringMessage(message) {
+    if (!message || !message.getAttribute) return false;
+    var token = message.getAttribute('data-client-token') || '';
+    if (!token) return false;
+    if (sendGlides[token]) return true;
+    var startedAt = recentSendTokens[token];
+    return Boolean(startedAt && Date.now() - startedAt < 2500);
+  }
+
   function animateEnteringMessage(message) {
     if (!message || prefersReducedMotion()) return;
+    if (shouldSkipSendEnteringMessage(message)) return;
     message.classList.add('is-entering');
     if (!message.animate) {
       message.classList.remove('is-entering');
@@ -5201,11 +5215,290 @@
     return wrap;
   }
 
+  function captureSendSource(field) {
+    if (!field) return null;
+    var rect = field.getBoundingClientRect();
+    var cs = window.getComputedStyle(field);
+    var bl = parseFloat(cs.borderLeftWidth) || 0;
+    var br = parseFloat(cs.borderRightWidth) || 0;
+    var bt = parseFloat(cs.borderTopWidth) || 0;
+    var bb = parseFloat(cs.borderBottomWidth) || 0;
+    var pl = parseFloat(cs.paddingLeft) || 0;
+    var pr = parseFloat(cs.paddingRight) || 0;
+    var pt = parseFloat(cs.paddingTop) || 0;
+    var pb = parseFloat(cs.paddingBottom) || 0;
+    var width = Math.max(1, rect.width - bl - br - pl - pr);
+    var height = Math.max(1, rect.height - bt - bb - pt - pb);
+    var lineHeightPx = parseFloat(cs.lineHeight) || Math.round((parseFloat(cs.fontSize) || 14) * 1.4);
+    return {
+      rawText: field.value || '',
+      rect: { left: rect.left + bl + pl, top: rect.top + bt + pt, width: width, height: height },
+      overflowY: field.scrollHeight > field.clientHeight + 1,
+      scrollTop: field.scrollTop || 0,
+      fontFamily: cs.fontFamily,
+      fontSize: cs.fontSize,
+      fontWeight: cs.fontWeight,
+      fontStyle: cs.fontStyle,
+      lineHeight: cs.lineHeight,
+      lineHeightPx: lineHeightPx,
+      letterSpacing: cs.letterSpacing,
+      color: cs.color,
+    };
+  }
+
+  function finishSendGlide(token) {
+    var glide = sendGlides[token];
+    if (!glide) return;
+    glide.done = true;
+    if (glide.raf) window.cancelAnimationFrame(glide.raf);
+    if (glide.timer) window.clearTimeout(glide.timer);
+    ['anim', 'cloneFade', 'bodyAnim', 'realBodyAnim', 'snippetAnim', 'cardAnim'].forEach(function (key) {
+      if (!glide[key]) return;
+      try {
+        glide[key].cancel();
+      } catch (error) {
+        /* already finished */
+      }
+    });
+    if (glide.clone && glide.clone.parentNode) glide.clone.remove();
+    if (glide.snippetClone && glide.snippetClone.parentNode) glide.snippetClone.remove();
+    if (glide.card && glide.card.isConnected) glide.card.classList.remove('is-send-morphing');
+    if (glide.waitingReal && glide.waitingReal.isConnected) glide.waitingReal.classList.remove('is-send-morphing');
+    delete sendGlides[token];
+  }
+
+  function cancelSendGlide(token) {
+    finishSendGlide(token);
+  }
+
+  function transferSendGlideToReal(token, real) {
+    var glide = sendGlides[token];
+    if (!glide || glide.done || !real || glide.fallback) return;
+    if (!glide.clone) {
+      finishSendGlide(token);
+      return;
+    }
+    glide.waitingReal = real;
+    real.classList.add('is-send-morphing');
+    real.classList.remove('is-entering');
+    if (real.getAnimations) {
+      real.getAnimations().forEach(function (animation) {
+        if (animation !== glide.realBodyAnim) {
+          try {
+            animation.cancel();
+          } catch (error) {
+            /* ignore */
+          }
+        }
+      });
+    }
+    if (glide.bodyAnim) {
+      try {
+        glide.bodyAnim.cancel();
+      } catch (error) {
+        /* ignore */
+      }
+      glide.bodyAnim = null;
+    }
+    glide.realBody = real.querySelector('.msg-body');
+    if (glide.realBody && glide.realBody.animate) {
+      var elapsed = Math.max(0, Date.now() - glide.startedAt);
+      var remaining = Math.max(60, SEND_GLIDE_MS - elapsed);
+      glide.realBodyAnim = glide.realBody.animate(
+        [
+          { opacity: 0, offset: 0 },
+          { opacity: 0, offset: 0.74 },
+          { opacity: 1, offset: 1 },
+        ],
+        { duration: remaining, easing: 'linear', fill: 'both' },
+      );
+    }
+  }
+
+  function runSendGlideFallback(glide, dest, bodyCs) {
+    var source = glide.source;
+    glide.fallback = true;
+    var clone = document.createElement('div');
+    clone.className = 'send-glide send-glide-snippet';
+    clone.setAttribute('aria-hidden', 'true');
+    clone.style.left = source.rect.left + 'px';
+    clone.style.top = source.rect.top + 'px';
+    clone.style.width = source.rect.width + 'px';
+    clone.style.height = source.rect.height + 'px';
+    var inner = document.createElement('div');
+    inner.textContent = source.rawText;
+    inner.style.whiteSpace = 'pre-wrap';
+    inner.style.overflowWrap = 'anywhere';
+    inner.style.fontFamily = source.fontFamily;
+    inner.style.fontSize = source.fontSize;
+    inner.style.fontWeight = source.fontWeight;
+    inner.style.fontStyle = source.fontStyle;
+    inner.style.lineHeight = source.lineHeight;
+    inner.style.letterSpacing = source.letterSpacing;
+    inner.style.color = source.color;
+    inner.style.transform = 'translateY(' + -Math.max(0, source.scrollTop) + 'px)';
+    clone.appendChild(inner);
+    document.body.appendChild(clone);
+    glide.snippetClone = clone;
+    glide.card.classList.remove('is-send-morphing');
+    if (clone.animate) {
+      glide.snippetAnim = clone.animate(
+        [
+          { transform: 'translateY(0)', opacity: 1 },
+          { transform: 'translateY(-14px)', opacity: 0 },
+        ],
+        { duration: 200, easing: SEND_GLIDE_EASING, fill: 'both' },
+      );
+    }
+    if (glide.card.animate) {
+      glide.cardAnim = glide.card.animate(
+        [
+          { opacity: 0, transform: 'translateY(10px)' },
+          { opacity: 0.65, transform: 'none' },
+        ],
+        { duration: 240, easing: SEND_GLIDE_EASING },
+      );
+    }
+    glide.timer = window.setTimeout(function () {
+      finishSendGlide(glide.token);
+    }, 300);
+  }
+
+  function runSendGlide(glide) {
+    if (!glide || glide.done) return;
+    if (!glide.card || !glide.card.isConnected || !glide.body || !glide.body.isConnected) {
+      finishSendGlide(glide.token);
+      return;
+    }
+    if (typeof syncComposerOverlaySpace === 'function') syncComposerOverlaySpace(true);
+    var dest = glide.body.getBoundingClientRect();
+    var source = glide.source;
+    var bodyCs = window.getComputedStyle(glide.body);
+    var bodyLine = parseFloat(bodyCs.lineHeight) || (parseFloat(bodyCs.fontSize) || 14) * 1.5;
+    var sourceSingle = !source.overflowY && source.rawText.indexOf('\n') === -1 && source.rect.height <= source.lineHeightPx * 1.6;
+    var destSingle = dest.width > 20 && dest.height > 0 && dest.height <= bodyLine * 1.6;
+    glide.startedAt = Date.now();
+    if (!sourceSingle || !destSingle) {
+      runSendGlideFallback(glide, dest, bodyCs);
+      return;
+    }
+    var clone = document.createElement('div');
+    clone.className = 'send-glide send-glide-text';
+    clone.setAttribute('aria-hidden', 'true');
+    clone.textContent = source.rawText;
+    clone.style.left = source.rect.left + 'px';
+    clone.style.top = source.rect.top + 'px';
+    clone.style.width = source.rect.width + 'px';
+    clone.style.height = source.rect.height + 'px';
+    clone.style.fontFamily = source.fontFamily;
+    clone.style.fontSize = source.fontSize;
+    clone.style.fontWeight = source.fontWeight;
+    clone.style.fontStyle = source.fontStyle;
+    clone.style.lineHeight = source.lineHeight;
+    clone.style.letterSpacing = source.letterSpacing;
+    clone.style.color = source.color;
+    document.body.appendChild(clone);
+    glide.clone = clone;
+    if (!clone.animate) {
+      finishSendGlide(glide.token);
+      return;
+    }
+    glide.anim = clone.animate(
+      [
+        {
+          left: source.rect.left + 'px',
+          top: source.rect.top + 'px',
+          width: source.rect.width + 'px',
+          height: source.rect.height + 'px',
+          fontSize: source.fontSize,
+          lineHeight: source.lineHeight,
+          color: source.color,
+        },
+        {
+          left: dest.left + 'px',
+          top: dest.top + 'px',
+          width: dest.width + 'px',
+          height: dest.height + 'px',
+          fontSize: bodyCs.fontSize,
+          lineHeight: bodyCs.lineHeight,
+          color: bodyCs.color,
+        },
+      ],
+      { duration: SEND_GLIDE_MS, easing: SEND_GLIDE_EASING, fill: 'both' },
+    );
+    glide.cloneFade = clone.animate(
+      [
+        { opacity: 1, offset: 0 },
+        { opacity: 1, offset: 0.74 },
+        { opacity: 0, offset: 1 },
+      ],
+      { duration: SEND_GLIDE_MS, easing: 'linear', fill: 'both' },
+    );
+    glide.bodyAnim = glide.body.animate(
+      [
+        { opacity: 0, offset: 0 },
+        { opacity: 0, offset: 0.74 },
+        { opacity: 1, offset: 1 },
+      ],
+      { duration: SEND_GLIDE_MS, easing: 'linear', fill: 'both' },
+    );
+    glide.anim.onfinish = function () {
+      finishSendGlide(glide.token);
+    };
+    glide.timer = window.setTimeout(function () {
+      finishSendGlide(glide.token);
+    }, SEND_GLIDE_MS + 80);
+  }
+
+  function beginSendGlide(form, card, body, token, source) {
+    if (!source || !token || prefersReducedMotion()) return;
+    if (source.rect.width < 2 || source.rect.height < 2) return;
+    var now = Date.now();
+    Object.keys(recentSendTokens).forEach(function (key) {
+      if (now - recentSendTokens[key] > 5000) delete recentSendTokens[key];
+    });
+    if (sendGlides[token]) finishSendGlide(token);
+    recentSendTokens[String(token)] = now;
+    var glide = {
+      token: String(token),
+      form: form,
+      card: card,
+      body: body,
+      source: source,
+      startedAt: now,
+      raf: 0,
+      timer: null,
+      done: false,
+      fallback: false,
+      waitingReal: null,
+    };
+    sendGlides[glide.token] = glide;
+    card.classList.add('is-send-morphing');
+    glide.raf = window.requestAnimationFrame(function () {
+      glide.raf = 0;
+      runSendGlide(glide);
+    });
+  }
+
   function clearOptimisticPreview(form, restorePending) {
     var thread = document.querySelector('.app > .main .thread');
     if (!thread) return;
     var card = thread.querySelector(':scope > [data-optimistic-message]');
-    if (card) card.remove();
+    var sendToken = card ? card.getAttribute('data-send-token') || '' : '';
+    if (card) {
+      if (sendToken) {
+        if (restorePending) {
+          cancelSendGlide(sendToken);
+        } else if (sendGlides[sendToken]) {
+          var real = null;
+          Array.prototype.forEach.call(thread.querySelectorAll('.msg[data-client-token]'), function (candidate) {
+            if (!real && candidate.getAttribute('data-client-token') === sendToken) real = candidate;
+          });
+          if (real) transferSendGlideToReal(sendToken, real);
+        }
+      }
+      card.remove();
+    }
     var status = thread.querySelector(':scope > [data-attach-status][data-optimistic-hidden]');
     if (status) {
       status.removeAttribute('data-optimistic-hidden');
@@ -5267,6 +5560,7 @@
         if (thread.querySelector('[data-optimistic-message]')) return;
         var bodyText = field.value.replace(/\r\n?/g, '\n').trim();
         if (!bodyText) return;
+        var glideSource = prefersReducedMotion() ? null : captureSendSource(field);
         var card = document.createElement('article');
         card.className = 'msg is-mine is-sending';
         card.setAttribute('data-optimistic-message', '');
@@ -5361,6 +5655,9 @@
         thread.scrollTop = thread.scrollHeight;
         threadScrollState.atBottom = true;
         syncJumpLatest();
+        var sendToken = ensureFormClientToken(form).value;
+        card.setAttribute('data-send-token', sendToken);
+        if (glideSource) beginSendGlide(form, card, body, sendToken, glideSource);
       });
     });
   }
