@@ -4119,6 +4119,10 @@ test('sidebar tabs swipe left/right like Workspace with wrap and slide animation
   assert.match(css, /@keyframes tab-swipe-right\s*\{\s*from\s*\{\s*opacity:\s*0\.55;\s*transform:\s*translateX\(-18px\);\s*\}\s*to\s*\{\s*opacity:\s*1;\s*transform:\s*none;\s*\}\s*\}/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.chat-panels\.tab-swipe-left,\s*\.chat-panels\.tab-swipe-right\s*\{\s*animation:\s*none;\s*\}\s*\}/);
   assert.match(css, /\.chat-row-popover \.menu-item\.is-danger\s*\{[^}]*color:\s*var\(--text-3\);[^}]*\}/s);
+  // Open menus sit above the floating mobile navigation pill (z-index 50) so
+  // the pill never covers a menu row, and below modal backdrops (120).
+  assert.match(css, /\.chat-row-popover \{[^}]*z-index:\s*60;[^}]*\}/s);
+  assert.match(css, /\.menu-panel \{[^}]*z-index:\s*60;[^}]*\}/s);
   assert.match(css, /\.chat-row-popover \.menu-item\.is-danger:hover,\s*\.chat-row-popover \.menu-item\.is-danger:focus-visible\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--red\) 12%, transparent\);[^}]*color:\s*var\(--red\);[^}]*\}/s);
   assert.match(css, /\.chat-row-popover \.menu-item\.is-confirm\s*\{[^}]*color:\s*var\(--red\);[^}]*background:\s*color-mix\(in srgb, var\(--red\) 14%, transparent\);[^}]*\}/s);
   assert.match(css, /\.msg-delete-btn\s*\{[^}]*color:\s*var\(--text-3\);[^}]*opacity:\s*0\.6;[^}]*\}/s);

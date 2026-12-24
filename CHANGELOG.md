@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 3.11.14 — 24 December 2026
+
+- **Open chat menus now sit above the floating mobile navigation pill.** The chat row menu (`.chat-row-popover`, was z-index 40) and the shared `.menu-panel` (was 20) both layered below the pill (50), so a menu opened near the bottom of the phone chat list had its middle rows covered by the pill and untappable. Both are now z-index 60, above the pill and still below modal backdrops (120) and the connection-problem popover (130). No markup or behaviour change; test guards assert both layers.
+
 ## 3.11.13 — 24 December 2026
 
 - **Mobile navigation pill no longer drifts upward when the phone viewport height changes between opens.** The saved pill position previously stored `y` as a 0–1 fraction of the viewport travel range and recalculated `y = margin + savedY * (maxY - margin)` on every open; mobile browser address/toolbar chrome changes `window.innerHeight`, so a pill left near the bottom mapped to a smaller pixel `y` and appeared higher. `readMobileNavPillData()` now treats negative `y` as a pixel gap above the bottom edge and positive `y` above 1 as a pixel offset from the top, keeping legacy 0–1 normalized data readable. `mobileNavPillStorageY()` saves the lower half of the screen as `-bottomGap` and the upper half as top pixels (`margin=10px`), and `mobileNavPillCoords()` resolves/clamps against the current viewport. Legacy normalized positions auto-upgrade once on the next list open (`coords.upgradeLegacy` → `saveMobileNavPillPosition()`). `POST /settings/mobile-nav-pill/position` accepts signed pixel `y` values clamped to ±100000 while keeping x normalized 0–1. 236 local tests pass; Playwright verified dragging to bottom stores `y=-10`, reopening at 744px and 924px keeps the 10px bottom gap, top-anchored positions stay at the same pixel offset, and a legacy `y=0.9` position auto-upgrades and stays stable.
