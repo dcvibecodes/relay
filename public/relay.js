@@ -983,6 +983,7 @@
           parent: shell.parentNode,
           index: index,
           order: (order += 1),
+          chatId: shell.getAttribute('data-chat-id') || '',
           title: title ? title.textContent : '',
           notes: shell.getAttribute('data-search') || '',
         });
@@ -993,7 +994,15 @@
       if (!recordsByParent.has(record.parent)) recordsByParent.set(record.parent, []);
       recordsByParent.get(record.parent).push(record);
     });
+    var recordsById = {};
+    records.forEach(function (record) {
+      if (record.chatId) recordsById[record.chatId] = record;
+    });
     var searchMode = false;
+    var searchSeq = 0;
+    var searchTimer = null;
+    var searchAbort = null;
+    var searchPending = false;
 
     function setSearchMode(on) {
       var next = Boolean(on);
@@ -1015,6 +1024,20 @@
     }
 
     function restoreAll() {
+      searchSeq += 1;
+      if (searchTimer) {
+        window.clearTimeout(searchTimer);
+        searchTimer = null;
+      }
+      if (searchAbort) {
+        try {
+          searchAbort.abort();
+        } catch (error) {
+          /* already aborted */
+        }
+        searchAbort = null;
+      }
+      searchPending = false;
       records.forEach(function (record) {
         record.shell.style.display = '';
       });
@@ -1032,44 +1055,124 @@
       setSearchMode(false);
     }
 
+    function rankLocal(query) {
+      if (window.RelayFuzzy && typeof window.RelayFuzzy.rank === 'function') {
+        return window.RelayFuzzy.rank(records, query, {
+          tieBreak: function (a, b) {
+            return a.order - b.order;
+          },
+        });
+      }
+      var needle = query.toLowerCase();
+      return records
+        .filter(function (record) {
+          return (record.title + ' ' + record.notes).toLowerCase().indexOf(needle) !== -1;
+        })
+        .map(function (record) {
+          return { reminder: record, score: 1 };
+        });
+    }
+
+    function renderResults(query, serverIds) {
+      records.forEach(function (record) {
+        record.shell.style.display = 'none';
+      });
+      var ranked = rankLocal(query);
+      var ordered = [];
+      var seen = {};
+      ranked.forEach(function (entry) {
+        var record = entry.reminder;
+        var key = record.chatId || 'r' + record.order;
+        if (seen[key]) return;
+        seen[key] = true;
+        ordered.push(record);
+      });
+      (serverIds || []).forEach(function (id) {
+        var record = recordsById[String(id)];
+        if (!record) return;
+        var key = record.chatId || 'r' + record.order;
+        if (seen[key]) return;
+        seen[key] = true;
+        ordered.push(record);
+      });
+      ordered.forEach(function (record) {
+        record.shell.style.display = '';
+        searchList.appendChild(record.shell);
+      });
+      if (searchEmpty) searchEmpty.hidden = ordered.length > 0 || searchPending;
+    }
+
+    function requestServerSearch(query, seq) {
+      if (typeof fetch !== 'function') {
+        searchPending = false;
+        renderResults(query, []);
+        return;
+      }
+      var controller = typeof AbortController === 'function' ? new AbortController() : null;
+      searchAbort = controller;
+      var opts = {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json', 'X-Relay-Client': CLIENT_ID },
+      };
+      if (controller) opts.signal = controller.signal;
+      fetch('/api/chats/search?q=' + encodeURIComponent(query), opts)
+        .then(function (response) {
+          return response.ok ? response.json() : null;
+        })
+        .then(function (data) {
+          if (!input.isConnected || seq !== searchSeq || input.value.trim() !== query) return;
+          searchPending = false;
+          if (searchAbort === controller) searchAbort = null;
+          var ids =
+            data && Array.isArray(data.chats)
+              ? data.chats
+                  .map(function (chat) {
+                    return chat && chat.id;
+                  })
+                  .filter(function (id) {
+                    return id !== null && id !== undefined && id !== '';
+                  })
+              : [];
+          renderResults(query, ids);
+        })
+        .catch(function () {
+          if (!input.isConnected || seq !== searchSeq) return;
+          searchPending = false;
+          if (searchAbort === controller) searchAbort = null;
+          if (input.value.trim() === query) renderResults(query, []);
+        });
+    }
+
     function applyFilter() {
       var query = input.value.trim();
+      searchSeq += 1;
+      var seq = searchSeq;
+      if (searchTimer) {
+        window.clearTimeout(searchTimer);
+        searchTimer = null;
+      }
+      if (searchAbort) {
+        try {
+          searchAbort.abort();
+        } catch (error) {
+          /* already aborted */
+        }
+        searchAbort = null;
+      }
       if (!query) {
         restoreAll();
         return;
       }
       if (!searchList) return;
       setSearchMode(true);
-      records.forEach(function (record) {
-        record.shell.style.display = 'none';
-      });
-      if (!records.length) {
-        if (searchEmpty) searchEmpty.hidden = false;
-        return;
-      }
-      var ranked = [];
-      if (window.RelayFuzzy && typeof window.RelayFuzzy.rank === 'function') {
-        ranked = window.RelayFuzzy.rank(records, query, {
-          tieBreak: function (a, b) {
-            return a.order - b.order;
-          },
-        });
-      } else {
-        var needle = query.toLowerCase();
-        ranked = records
-          .filter(function (record) {
-            return (record.title + ' ' + record.notes).toLowerCase().indexOf(needle) !== -1;
-          })
-          .map(function (record) {
-            return { reminder: record, score: 1 };
-          });
-      }
-      ranked.forEach(function (entry) {
-        var record = entry.reminder;
-        record.shell.style.display = '';
-        searchList.appendChild(record.shell);
-      });
-      if (searchEmpty) searchEmpty.hidden = ranked.length > 0;
+      searchPending = true;
+      renderResults(query, []);
+      searchTimer = window.setTimeout(function () {
+        searchTimer = null;
+        if (!input.isConnected || seq !== searchSeq || input.value.trim() !== query) return;
+        requestServerSearch(query, seq);
+      }, 140);
     }
 
     input.addEventListener('input', applyFilter);
@@ -7893,6 +7996,9 @@
     var clone = footer.cloneNode(true);
     clone.querySelectorAll('[data-reply-preview]').forEach(function (el) {
       el.remove();
+    });
+    clone.querySelectorAll('[data-reply-input]').forEach(function (input) {
+      input.setAttribute('value', '');
     });
     clone.querySelectorAll('input[name="client_token"]').forEach(function (input) {
       input.setAttribute('value', '__token__');

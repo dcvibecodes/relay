@@ -4169,6 +4169,86 @@ test('sidebar search finds a chat when the query is just its chat number', async
   assert.equal(rankedFirst[0].reminder.id, String(firstId));
 });
 
+test('full-history chat search matches older messages, escapes wildcards, excludes deleted messages and leaks nothing across owners', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+
+  const create = async (topic) => {
+    const res = await browser.request('/chats', {
+      method: 'POST',
+      form: { csrf, topic, mode: 'free', who_starts: String(muse.id) },
+    });
+    assert.equal(res.status, 302);
+    return { id: Number(res.location.split('/').pop()), topic };
+  };
+  const postOwner = async (chatId, body, token) => {
+    const res = await browser.request(`/chats/${chatId}/messages`, {
+      method: 'POST',
+      form: { csrf, body, client_token: token },
+    });
+    assert.equal(res.status, 302);
+  };
+
+  const general = await create('General purpose chat');
+  await postOwner(general.id, 'Older line mentions quality clearly.', 'quality-old');
+  await postOwner(general.id, 'Latest line has no matching keyword.', 'quality-latest');
+  const brief = await create('Daily reminders brief');
+  await postOwner(brief.id, 'Latest line mentions quality too.', 'quality-brief');
+  const titleMatch = await create('Quality review');
+  const unrelated = await create('Unrelated topic');
+  await postOwner(unrelated.id, 'Nothing relevant here.', 'unrelated-latest');
+
+  const searchRes = await browser.request('/api/chats/search?q=quality');
+  assert.equal(searchRes.status, 200);
+  assert.match(searchRes.headers.get('cache-control') || '', /no-store/);
+  const payload = JSON.parse(searchRes.text);
+  assert.equal(payload.ok, true);
+  const ids = payload.chats.map((chat) => Number(chat.id));
+  assert.ok(ids.includes(general.id), 'older message match returns the chat even when the latest message does not match');
+  assert.ok(ids.includes(brief.id), 'latest message match returns the chat');
+  assert.ok(ids.includes(titleMatch.id), 'title match returns the chat');
+  assert.ok(!ids.includes(unrelated.id), 'unrelated chat is excluded');
+  assert.equal(ids[0], titleMatch.id, 'title matches rank above body matches');
+
+  const empty = JSON.parse((await browser.request('/api/chats/search?q=')).text);
+  assert.deepEqual(empty.chats, []);
+
+  const percent = await create('Percent room');
+  await postOwner(percent.id, 'Discount 100% today.', 'percent-yes');
+  const plain = await create('Plain room');
+  await postOwner(plain.id, 'Discount 100 today.', 'percent-no');
+  const percentIds = JSON.parse((await browser.request('/api/chats/search?q=%25')).text).chats.map((chat) => Number(chat.id));
+  assert.ok(percentIds.includes(percent.id), 'literal % is matched');
+  assert.ok(!percentIds.includes(plain.id), '% wildcard is escaped, not treated as match-all');
+
+  const now = new Date().toISOString();
+  db.prepare(
+    "INSERT INTO messages (owner_id, chat_id, author_kind, author_key_id, author_name, body, via, client_token, deleted_at, created_at) VALUES (1, ?, 'agent', ?, 'Muse', 'secretgoneword', 'api', 'deleted-term', ?, ?)",
+  ).run(unrelated.id, muse.id, now, now);
+  const deletedIds = JSON.parse((await browser.request('/api/chats/search?q=secretgoneword')).text).chats;
+  assert.deepEqual(deletedIds, [], 'soft-deleted/tombstoned messages are not searchable');
+
+  const signedOut = await client(base).request('/api/chats/search?q=quality');
+  assert.equal(signedOut.status, 302);
+  assert.equal(signedOut.location, '/login');
+  const other = await registerUser(base, 'otherowner');
+  const otherSearch = JSON.parse((await other.browser.request('/api/chats/search?q=quality')).text);
+  assert.deepEqual(otherSearch.chats, [], 'search is owner-scoped');
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function requestServerSearch\(query, seq\)/);
+  assert.match(js, /fetch\('\/api\/chats\/search\?q=' \+ encodeURIComponent\(query\), opts\)/);
+  assert.match(js, /function renderResults\(query, serverIds\)/);
+  assert.match(js, /clone\.querySelectorAll\('\[data-reply-input\]'\)\.forEach\(function \(input\) \{\s*input\.setAttribute\('value', ''\);\s*\}\);/);
+  const store = fs.readFileSync(path.join(__dirname, 'store.js'), 'utf8');
+  assert.match(store, /searchChats: db\.prepare\(/);
+  assert.match(store, /m\.deleted_at IS NULL/);
+  const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.match(app, /app\.get\('\/api\/chats\/search', requireOwner/);
+});
+
 test('deleting a chat or an owner message removes attachment rows and files from disk', async (t) => {
   const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
@@ -4320,6 +4400,8 @@ test('live refresh preserves DOM during scrolling and skips no-op updates', () =
   assert.match(js, /function canonicalSidebarHtml\(sidebar\)/);
   assert.match(js, /function canonicalMessageHtml\(message\)/);
   assert.match(js, /function canonicalFooterHtml\(footer\)/);
+  const canonFooter = /function canonicalFooterHtml\(footer\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(canonFooter, /clone\.querySelectorAll\('\[data-reply-input\]'\)\.forEach\(function \(input\) \{\s*input\.setAttribute\('value', ''\);\s*\}\);/s, 'active reply selection does not count as a footer change');
   assert.match(js, /function planThreadPatch\(oldMain, newMain\)/);
   assert.match(js, /function applyThreadPlan\(oldMain, newMain, plan, opts\)/);
   assert.match(js, /if \(!mainUnchanged\) \{/);

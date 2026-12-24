@@ -133,6 +133,32 @@ function createStore(db) {
     listChats: db.prepare(`${chatSelect}
       WHERE c.owner_id = ?
       ORDER BY c.pinned DESC, c.updated_at DESC, c.id DESC`),
+    searchChats: db.prepare(`
+      SELECT c.id, c.title,
+             CASE
+               WHEN c.title LIKE ? ESCAPE '\\' THEN 0
+               WHEN CAST(c.id AS TEXT) = ? THEN 1
+               ELSE 2
+             END AS rank_group,
+             (SELECT MAX(m.id) FROM messages m
+               WHERE m.chat_id = c.id AND m.owner_id = c.owner_id
+                 AND m.deleted_at IS NULL
+                 AND m.body LIKE ? ESCAPE '\\') AS matched_message_id,
+             c.updated_at
+      FROM chats c
+      WHERE c.owner_id = ?
+        AND (
+          c.title LIKE ? ESCAPE '\\'
+          OR CAST(c.id AS TEXT) = ?
+          OR EXISTS (
+            SELECT 1 FROM messages m
+            WHERE m.chat_id = c.id AND m.owner_id = c.owner_id
+              AND m.deleted_at IS NULL
+              AND m.body LIKE ? ESCAPE '\\'
+          )
+        )
+      ORDER BY rank_group ASC, matched_message_id DESC, c.updated_at DESC, c.id DESC
+      LIMIT ?`),
     listChatsForKey: db.prepare(`${chatSelect}
       WHERE c.owner_id = ?
         AND EXISTS (
@@ -605,6 +631,13 @@ function createStore(db) {
       q.setKeyCanCreateChats.run(canCreateChats ? 1 : 0, keyId, ownerId).changes > 0,
 
     listChats: (ownerId) => q.listChats.all(ownerId),
+    searchChats: (ownerId, query, limit = 50) => {
+      const raw = String(query || '').trim();
+      if (!raw) return [];
+      const pattern = `%${raw.replace(/[\\%_]/g, '\\$&')}%`;
+      const capped = Math.max(1, Math.min(100, Number(limit) || 50));
+      return q.searchChats.all(pattern, raw, pattern, ownerId, pattern, raw, pattern, capped);
+    },
     listChatsForKey: (ownerId, keyId) => q.listChatsForKey.all(ownerId, keyId),
     listChatGroups: (ownerId) => q.listChatGroups.all(ownerId),
     getChatGroup: (ownerId, id) => q.getChatGroup.get(id, ownerId) || null,

@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.11.10** — Sidebar search now finds words anywhere in a chat history (via `/api/chats/search`), not only the title and latest message; active reply footers also stay untouched across live refresh.
 - **3.11.9** — The floating **Update ready — Reload** pill now also switches to **Reloading…** when tapped and restores if reload stalls.
 - **3.11.8** — On desktop, refresh now shows one continuous 2px line across the full header row (sidebar + chat pane) with a single left-to-right animation; phone keeps the per-header line.
 - **3.11.7** — Refresh line now sits on the Relay header border (above the tabs) with centered tab labels; refresh feedback and the **Connection problem / Try again** popup work on every app page; offline message sends keep the draft and show inline **Couldn't send** feedback with **Try again**.

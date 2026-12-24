@@ -1720,6 +1720,17 @@ function createApp(options = {}) {
     res.json({ ok: true, html, hasOlder: page.hasOlder, oldestId: page.oldestId });
   });
 
+  app.get('/api/chats/search', requireOwner, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const raw = Array.isArray(req.query.q) ? '' : req.query.q;
+    const query = String(raw ?? '').trim().slice(0, 200);
+    if (!query) return res.json({ ok: true, chats: [] });
+    const chats = store
+      .searchChats(req.owner.id, query)
+      .map((chat) => ({ id: chat.id, title: chat.title }));
+    res.json({ ok: true, chats });
+  });
+
   app.get('/api/owner/sidebar', requireOwner, (req, res) => {
     const returnTo = safeReturnTo(req.query.return_to, '/start');
     const activeMatch = /^\/chats\/(\d+)/.exec(returnTo);
