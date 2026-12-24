@@ -2582,6 +2582,7 @@ svg {
   border-radius: 10px;
   background: var(--elev);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
+  overscroll-behavior: contain;
 }
 
 .chat-row-menu.opens-up .chat-row-popover {

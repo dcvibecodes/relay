@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.11.15** — Chat row menus now measure their real height before opening: they flip upward when needed, re-fit when Move to group expands, and scroll inside the chat list instead of clipping under the bottom edge.
 - **3.11.14** — Open chat menus now layer above the floating mobile navigation pill, so the pill no longer covers menu rows near the bottom of the phone chat list.
 - **3.11.13** — The mobile navigation pill now remembers its vertical spot relative to the top or bottom edge instead of a fraction of the viewport height, so it no longer drifts upward when the phone’s browser toolbar changes the visible height on reopen.
 - **3.11.12** — Reaction chips are clean round bubbles again: removed the three-dot thought-bubble trail while keeping bubbles attached to the message’s top-right edge.

@@ -2640,23 +2640,67 @@
     });
   }
 
+  function positionRowMenu(menu) {
+    if (!menu || !menu.classList || !menu.classList.contains('chat-row-menu') || !menu.open) return;
+    var shell = menu.closest('.chat-row-shell, .chat-group-head');
+    var list = menu.closest('.chat-list');
+    var popover = menu.querySelector('.chat-row-popover');
+    if (!shell || !list || !popover) return;
+    var rowRect = shell.getBoundingClientRect();
+    var listRect = list.getBoundingClientRect();
+    popover.style.removeProperty('max-height');
+    popover.style.removeProperty('overflow-y');
+    var menuHeight = popover.offsetHeight;
+    var spaceBelow = Math.max(0, listRect.bottom - rowRect.bottom + 2);
+    var spaceAbove = Math.max(0, rowRect.top - listRect.top + 2);
+    var opensUp = spaceBelow < menuHeight && spaceAbove > spaceBelow;
+    menu.classList.toggle('opens-up', opensUp);
+    var available = Math.floor(opensUp ? spaceAbove : spaceBelow);
+    if (menuHeight > available) {
+      popover.style.maxHeight = Math.max(0, available) + 'px';
+      popover.style.overflowY = 'auto';
+    }
+  }
+
+  function positionOpenRowMenus() {
+    document.querySelectorAll('details.chat-row-menu[open]').forEach(positionRowMenu);
+  }
+
   function setupRowMenuPosition() {
     document.addEventListener(
       'toggle',
       function (event) {
-        var menu = event.target;
-        if (!menu || !menu.classList || !menu.classList.contains('chat-row-menu') || !menu.open) return;
-        var shell = menu.closest('.chat-row-shell, .chat-group-head');
-        var list = menu.closest('.chat-list');
-        if (!shell || !list) return;
-        var rowRect = shell.getBoundingClientRect();
-        var listRect = list.getBoundingClientRect();
-        var spaceBelow = listRect.bottom - rowRect.bottom;
-        var spaceAbove = rowRect.top - listRect.top;
-        menu.classList.toggle('opens-up', spaceBelow < 168 && spaceAbove > spaceBelow);
+        var target = event.target;
+        if (!target || !target.matches) return;
+        if (target.matches('details.chat-row-menu')) {
+          if (target.open) {
+            positionRowMenu(target);
+          } else {
+            var popover = target.querySelector('.chat-row-popover');
+            if (popover) {
+              popover.style.removeProperty('max-height');
+              popover.style.removeProperty('overflow-y');
+            }
+          }
+          return;
+        }
+        if (target.matches('.chat-move-menu')) {
+          var parent = target.closest('details.chat-row-menu');
+          if (parent && parent.open) positionRowMenu(parent);
+        }
       },
       true,
     );
+    document.addEventListener(
+      'scroll',
+      function (event) {
+        var target = event.target;
+        if (target && target.closest && target.closest('.chat-row-popover')) return;
+        positionOpenRowMenus();
+      },
+      true,
+    );
+    window.addEventListener('resize', positionOpenRowMenus);
   }
 
   function setupFocus() {

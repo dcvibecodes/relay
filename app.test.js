@@ -11846,6 +11846,37 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(css, /@media \(max-width: 720px\) and \(prefers-reduced-transparency: reduce\)\s*\{[\s\S]*?backdrop-filter:\s*none;/);
 });
 
+test('sidebar row menus layer above the mobile pill, flip by measured height, and scroll when space is short', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(css, /\.chat-row-popover \{[^}]*z-index:\s*60;[^}]*overscroll-behavior:\s*contain;[^}]*\}/s, 'row popovers stay above the pill and contain their own scroll');
+  assert.match(css, /\.menu-panel \{[^}]*z-index:\s*60;[^}]*\}/s, 'shared menu panels stay above the pill and below modals');
+  assert.match(js, /function positionRowMenu\(menu\) \{[\s\S]*?popover\.style\.removeProperty\('max-height'\);[\s\S]*?var menuHeight = popover\.offsetHeight;[\s\S]*?var spaceBelow = Math\.max\(0, listRect\.bottom - rowRect\.bottom \+ 2\);[\s\S]*?var spaceAbove = Math\.max\(0, rowRect\.top - listRect\.top \+ 2\);[\s\S]*?var opensUp = spaceBelow < menuHeight && spaceAbove > spaceBelow;[\s\S]*?menu\.classList\.toggle\('opens-up', opensUp\);[\s\S]*?var available = Math\.floor\(opensUp \? spaceAbove : spaceBelow\);[\s\S]*?popover\.style\.maxHeight = Math\.max\(0, available\) \+ 'px';[\s\S]*?popover\.style\.overflowY = 'auto';/s, 'row menus flip using their measured height and cap/scroll to the available list space');
+  assert.doesNotMatch(js, /spaceBelow < 168/, 'removed the undersized fixed flip threshold');
+  assert.match(js, /if \(target\.matches\('\.chat-move-menu'\)\) \{\s*var parent = target\.closest\('details\.chat-row-menu'\);\s*if \(parent && parent\.open\) positionRowMenu\(parent\);/s, 'expanding or collapsing Move to group repositions the parent menu');
+  assert.match(js, /document\.addEventListener\(\s*'scroll',[\s\S]*?target\.closest\('\.chat-row-popover'\)[\s\S]*?positionOpenRowMenus\(\);/s, 'scrolling the chat list repositions open menus without fighting menu-internal scrolling');
+  assert.match(js, /window\.addEventListener\('resize', positionOpenRowMenus\);/);
+});
+
+test('release metadata stays in sync across package files, changelog and README', () => {
+  const pkg = require('./package.json');
+  const lock = JSON.parse(fs.readFileSync(path.join(__dirname, 'package-lock.json'), 'utf8'));
+  assert.equal(lock.version, pkg.version, 'package-lock top-level version matches package.json');
+  assert.equal(lock.packages[''].version, pkg.version, 'package-lock root package version matches package.json');
+  const changelog = fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8');
+  const changelogFirst = /^## (\d+\.\d+\.\d+) — /m.exec(changelog);
+  assert.ok(changelogFirst, 'CHANGELOG has a dated release heading');
+  assert.equal(changelogFirst[1], pkg.version, 'newest CHANGELOG entry matches package.json version');
+  const readme = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
+  const whatsNewStart = readme.indexOf("## What's New");
+  assert.ok(whatsNewStart >= 0, 'README has a What\'s New section');
+  const whatsNewEnd = readme.indexOf('\n## ', whatsNewStart + 1);
+  const whatsNew = readme.slice(whatsNewStart, whatsNewEnd === -1 ? undefined : whatsNewEnd);
+  const readmeFirst = /^- \*\*(\d+\.\d+\.\d+)\*\* — /m.exec(whatsNew);
+  assert.ok(readmeFirst, 'README What\'s New has a release bullet');
+  assert.equal(readmeFirst[1], pkg.version, 'newest README What\'s New bullet matches package.json version');
+});
+
 test('swiping right closes the phone sidebar menu and lets it slide out', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
