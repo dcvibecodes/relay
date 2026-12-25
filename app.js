@@ -22,7 +22,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, nextKeyIdAfterRemoval, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, chatSettingsPane, keysPane, threadPane, threadMessageItems, sidebar, reactionChips, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, chatSettingsPane, keysPane, threadPane, threadMessageItems, sidebar, reactionChips, replyExcerpt, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
 const { esc } = require('./render');
 const {
   MAX_UPLOAD_BYTES,
@@ -34,7 +34,7 @@ const {
 const { optimizeUploadedFile } = require('./compression');
 const { getVapidKeys, sendPush, fromB64u, isAllowedPushEndpoint } = require('./push');
 const { parseTrafficExclusions, isExcludedIp } = require('./traffic-filter');
-const { REACTION_KEYS, isValidReaction } = require('./reactions');
+const { REACTIONS, REACTION_KEYS, REACTION_BY_KEY, isValidReaction } = require('./reactions');
 const { resolveMentions } = require('./mentions');
 const { createActiveChatPresence } = require('./active-chat');
 
@@ -474,6 +474,80 @@ function createApp(options = {}) {
       oldestId: page.oldestId,
       newestId: page.newestId,
     };
+  }
+
+  function copyIsoTime(value) {
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) ? date.toISOString() : String(value || '');
+  }
+
+  function copyAttachmentLines(attachments = []) {
+    return (attachments || [])
+      .map((attachment) => `[Attachment: ${attachment.filename}${attachment.deleted_at ? ' (deleted)' : ''}]`)
+      .join('\n');
+  }
+
+  /** Exact clipboard text for one message: raw markdown body first, then attachment filename lines. */
+  function copyMessageText(message) {
+    const body = String(message.body ?? '');
+    const parts = [];
+    if (body.trim() !== '') parts.push(body);
+    const attachments = copyAttachmentLines(message.attachments || []);
+    if (attachments) parts.push(attachments);
+    return parts.join('\n\n');
+  }
+
+  function copyReplyLine(message, ownerName = '') {
+    if (!message || !message.reply_to_message_id || !message.reply_id) return '';
+    const replyAuthor =
+      message.reply_author_kind === 'owner' ? ownerName || message.reply_author_name || '' : message.reply_author_name || '';
+    const deleted = message.reply_deleted_at ? ' (deleted)' : '';
+    return `Replying to ${replyAuthor}${deleted}: ${replyExcerpt(message.reply_body)}`;
+  }
+
+  function copyReactionsLine(rows = []) {
+    const byKey = new Map();
+    for (const row of rows || []) {
+      if (!REACTION_BY_KEY[row.reaction]) continue;
+      if (!byKey.has(row.reaction)) byKey.set(row.reaction, []);
+      const name = row.display_name || row.actor_name || '';
+      if (name) byKey.get(row.reaction).push(name);
+    }
+    const parts = [];
+    for (const reaction of REACTIONS) {
+      const actors = byKey.get(reaction.key);
+      if (actors && actors.length) parts.push(`${reaction.label}: ${actors.join(', ')}`);
+    }
+    return parts.length ? `Reactions: ${parts.join('; ')}` : '';
+  }
+
+  /** Full markdown transcript for a chat: title, participants, then every message in order. */
+  function copyChatText({ chat, messages, keys = [], ownerName = '' }) {
+    const participants = [ownerName ? `${ownerName} (you)` : 'You'];
+    for (const key of keys || []) {
+      if (key && key.name) participants.push(key.name);
+    }
+    const header = `# ${String(chat.title || 'Chat')}\n\nParticipants: ${participants.join(', ')}`;
+    const blocks = (messages || []).map((message) => {
+      const mine = message.author_kind === 'owner';
+      const name = mine && ownerName ? ownerName : message.author_name || '';
+      const deleted = Boolean(message.deleted_at);
+      let block = `**${name}** · ${copyIsoTime(message.created_at)}${deleted ? ' · deleted' : ''}`;
+      const replyLine = copyReplyLine(message, ownerName);
+      if (replyLine) block += `\n${replyLine}`;
+      const body = String(message.body ?? '');
+      if (body.trim() !== '') block += `\n\n${body}`;
+      const extras = [];
+      const attachmentLines = copyAttachmentLines(message.attachments || []);
+      if (attachmentLines) extras.push(attachmentLines);
+      if (!deleted) {
+        const reactions = copyReactionsLine(message.reactions || []);
+        if (reactions) extras.push(reactions);
+      }
+      if (extras.length) block += `\n\n${extras.join('\n')}`;
+      return block;
+    });
+    return blocks.length ? `${header}\n\n---\n\n${blocks.join('\n\n---\n\n')}` : header;
   }
 
   function apiReactionsShape(rows = []) {
@@ -1834,6 +1908,32 @@ function createApp(options = {}) {
     });
     res.set('Cache-Control', 'no-store');
     res.json({ ok: true, html, hasOlder: page.hasOlder, oldestId: page.oldestId });
+  });
+
+  app.get('/chats/:id/messages/:messageId/copy', requireOwner, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const chatId = Number(req.params.id);
+    const messageId = Number(req.params.messageId);
+    const message =
+      Number.isSafeInteger(chatId) && Number.isSafeInteger(messageId)
+        ? store.getMessageForOwner(req.owner.id, chatId, messageId)
+        : null;
+    if (!message) return res.status(404).json({ ok: false, error: 'message_not_found' });
+    if (message.deleted_at) return res.status(404).json({ ok: false, error: 'message_deleted' });
+    const attachments = store.listMessageAttachments(req.owner.id, chatId, messageId);
+    const text = copyMessageText({ ...message, attachments });
+    if (!text) return res.status(404).json({ ok: false, error: 'message_empty' });
+    res.json({ ok: true, text });
+  });
+
+  app.get('/chats/:id/copy', requireOwner, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const chat = store.getChat(req.owner.id, Number(req.params.id));
+    if (!chat) return res.status(404).json({ ok: false, error: 'chat_not_found' });
+    const messages = attachMessageMetadata(req.owner.id, chat.id, store.listMessages(req.owner.id, chat.id));
+    const keys = store.listChatParticipantKeys(req.owner.id, chat.id);
+    const text = copyChatText({ chat, messages, keys, ownerName: req.owner.display_name });
+    res.json({ ok: true, text });
   });
 
   app.get('/api/chats/search', requireOwner, (req, res) => {

@@ -1408,6 +1408,246 @@
     });
   }
 
+  var copyActionsBound = false;
+  var copyAnnounceTimer = 0;
+  var copyFeedbackTimer = 0;
+
+  function copyAnnouncer() {
+    var region = document.querySelector('[data-copy-announcer]');
+    if (!region) {
+      region = document.createElement('span');
+      region.className = 'sr-only';
+      region.setAttribute('data-copy-announcer', '');
+      region.setAttribute('role', 'status');
+      region.setAttribute('aria-live', 'polite');
+      region.setAttribute('aria-atomic', 'true');
+      (document.querySelector('.app') || document.body).appendChild(region);
+    }
+    return region;
+  }
+
+  function announceCopy(text) {
+    var region = copyAnnouncer();
+    if (copyAnnounceTimer) window.clearTimeout(copyAnnounceTimer);
+    region.textContent = '';
+    copyAnnounceTimer = window.setTimeout(function () {
+      copyAnnounceTimer = 0;
+      var current = document.querySelector('[data-copy-announcer]');
+      if (current) current.textContent = text;
+    }, 30);
+  }
+
+  function showCopyFeedback(text, isError) {
+    var host = document.querySelector('.app > .main > .composer');
+    if (!host) host = document.querySelector('.app > .main') || document.querySelector('.app') || document.body;
+    var box = host.querySelector(':scope > [data-copy-feedback]');
+    if (!box) {
+      box = document.createElement('p');
+      box.className = 'banner copy-feedback';
+      box.setAttribute('data-copy-feedback', '');
+      host.insertBefore(box, host.firstChild);
+    }
+    box.classList.toggle('is-error', Boolean(isError));
+    box.setAttribute('role', isError ? 'alert' : 'status');
+    box.setAttribute('aria-live', isError ? 'assertive' : 'polite');
+    box.setAttribute('aria-atomic', 'true');
+    box.textContent = text;
+    if (copyFeedbackTimer) window.clearTimeout(copyFeedbackTimer);
+    copyFeedbackTimer = window.setTimeout(function () {
+      copyFeedbackTimer = 0;
+      if (box && box.parentNode) box.remove();
+    }, isError ? 3600 : 2200);
+  }
+
+  function legacyCopyText(text) {
+    var active = document.activeElement;
+    var selection = null;
+    if (active && typeof active.selectionStart === 'number' && typeof active.selectionEnd === 'number') {
+      try {
+        selection = [active.selectionStart, active.selectionEnd];
+      } catch (error) {
+        selection = null;
+      }
+    }
+    var area = document.createElement('textarea');
+    area.value = String(text ?? '');
+    area.setAttribute('readonly', '');
+    area.setAttribute('aria-hidden', 'true');
+    area.tabIndex = -1;
+    area.className = 'copy-fallback';
+    document.body.appendChild(area);
+    var ok = false;
+    try {
+      area.focus({ preventScroll: true });
+      area.select();
+      ok = document.execCommand('copy');
+    } catch (error) {
+      ok = false;
+    }
+    area.remove();
+    if (active && active.isConnected && typeof active.focus === 'function') {
+      try {
+        active.focus({ preventScroll: true });
+        if (selection && typeof active.setSelectionRange === 'function') active.setSelectionRange(selection[0], selection[1]);
+      } catch (error) {
+        /* focus restore is best-effort */
+      }
+    }
+    return ok;
+  }
+
+  function writeClipboardText(text) {
+    var fallback = function () {
+      if (legacyCopyText(text)) return Promise.resolve();
+      return Promise.reject(new Error('copy_failed'));
+    };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        return Promise.resolve(navigator.clipboard.writeText(text)).catch(fallback);
+      } catch (error) {
+        return fallback();
+      }
+    }
+    return fallback();
+  }
+
+  /**
+   * Copy fetched text while the click's user gesture is still active.
+   * ClipboardItem accepts a promise, so navigator.clipboard.write() is called
+   * synchronously before any await; if that path is unavailable/rejected we
+   * fall back to fetch-then-write and finally a legacy textarea copy.
+   */
+  function copyFetchedText(textPromise) {
+    var promise = Promise.resolve(textPromise);
+    if (navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof window.ClipboardItem === 'function') {
+      try {
+        var blobPromise = promise.then(function (text) {
+          return new Blob([String(text ?? '')], { type: 'text/plain' });
+        });
+        blobPromise.catch(function () {});
+        var clipboardWrite = navigator.clipboard.write([new window.ClipboardItem({ 'text/plain': blobPromise })]);
+        return Promise.resolve(clipboardWrite).catch(function (error) {
+          return promise.then(writeClipboardText).catch(function () {
+            throw error || new Error('copy_failed');
+          });
+        });
+      } catch (error) {
+        /* fall through to fetch-then-write */
+      }
+    }
+    return promise.then(writeClipboardText);
+  }
+
+  function fetchCopyText(url) {
+    return fetch(url, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json', 'X-Relay-Client': CLIENT_ID },
+    }).then(function (response) {
+      return response.json().then(
+        function (data) {
+          if (!response.ok || !data || data.ok !== true || typeof data.text !== 'string' || data.text === '') {
+            throw new Error((data && data.error) || 'copy_failed');
+          }
+          return data.text;
+        },
+        function () {
+          throw new Error('copy_failed');
+        },
+      );
+    });
+  }
+
+  function handleCopyMessage(button) {
+    var chatId = currentMainChatId();
+    var messageId = button.getAttribute('data-copy-message') || '';
+    if (!chatId || !messageId || button.classList.contains('is-copying')) return;
+    if (button._relayCopyTimer) {
+      window.clearTimeout(button._relayCopyTimer);
+      button._relayCopyTimer = null;
+    }
+    button.classList.remove('is-copied', 'is-copy-error');
+    button.classList.add('is-copying');
+    var textPromise = fetchCopyText('/chats/' + encodeURIComponent(chatId) + '/messages/' + encodeURIComponent(messageId) + '/copy');
+    copyFetchedText(textPromise).then(
+      function () {
+        button.classList.remove('is-copying');
+        button.classList.add('is-copied');
+        button._relayCopyTimer = window.setTimeout(function () {
+          button.classList.remove('is-copied');
+          button._relayCopyTimer = null;
+        }, 1600);
+        announceCopy('Message copied');
+      },
+      function () {
+        button.classList.remove('is-copying', 'is-copied');
+        button.classList.add('is-copy-error');
+        button._relayCopyTimer = window.setTimeout(function () {
+          button.classList.remove('is-copy-error');
+          button._relayCopyTimer = null;
+        }, 1600);
+        showCopyFeedback("Couldn't copy message. Try again.", true);
+      },
+    );
+  }
+
+  function handleCopyChat(button) {
+    var menu = button.closest ? button.closest('details.menu') : null;
+    var focusWasInMenu = Boolean(menu && document.activeElement && menu.contains(document.activeElement));
+    if (menu) menu.removeAttribute('open');
+    if (focusWasInMenu) {
+      var summary = menu.querySelector(':scope > summary');
+      if (summary && typeof summary.focus === 'function') summary.focus({ preventScroll: true });
+    }
+    var chatId = button.getAttribute('data-copy-chat') || currentMainChatId();
+    if (!chatId || button.classList.contains('is-copying')) return;
+    button.classList.add('is-copying');
+    var textPromise = fetchCopyText('/chats/' + encodeURIComponent(chatId) + '/copy');
+    copyFetchedText(textPromise).then(
+      function () {
+        button.classList.remove('is-copying');
+        showCopyFeedback('Chat copied', false);
+      },
+      function () {
+        button.classList.remove('is-copying');
+        showCopyFeedback("Couldn't copy chat. Try again.", true);
+      },
+    );
+  }
+
+  function setupCopyActions() {
+    if (copyActionsBound) return;
+    copyActionsBound = true;
+    document.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+      var copyMessage = target.closest('[data-copy-message]');
+      if (copyMessage) {
+        event.preventDefault();
+        handleCopyMessage(copyMessage);
+        return;
+      }
+      var copyChat = target.closest('[data-copy-chat]');
+      if (copyChat) {
+        event.preventDefault();
+        handleCopyChat(copyChat);
+      }
+    });
+    document.addEventListener(
+      'pointerdown',
+      function (event) {
+        var target = event.target;
+        var control = target && target.closest ? target.closest('[data-copy-message], [data-copy-chat]') : null;
+        if (!control) return;
+        var active = document.activeElement;
+        if (active && active !== control && active.matches && active.matches('textarea, input, [contenteditable="true"]')) {
+          event.preventDefault();
+        }
+      },
+      { capture: true, passive: false },
+    );
+  }
+
   function setupCopy() {
     document.querySelectorAll('[data-copy]').forEach(function (button) {
       if (button._relayCopyBound) return;
@@ -1417,18 +1657,24 @@
       var timer = null;
       button.addEventListener('click', function () {
         var value = button.getAttribute('data-copy') || '';
-        var done = function () {
-          if (label) label.textContent = 'Copied';
-          button.classList.add('is-copied');
+        var finish = function (ok) {
+          if (label) label.textContent = ok ? 'Copied' : 'Copy failed';
+          if (ok) button.classList.add('is-copied');
+          else button.classList.remove('is-copied');
           if (timer) window.clearTimeout(timer);
           timer = window.setTimeout(function () {
             if (label) label.textContent = original;
             button.classList.remove('is-copied');
           }, 1600);
         };
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(value).then(done, function () {});
-        }
+        writeClipboardText(value).then(
+          function () {
+            finish(true);
+          },
+          function () {
+            finish(false);
+          },
+        );
       });
     });
   }
@@ -5975,7 +6221,7 @@
     var actions = lastActions[lastActions.length - 1].cloneNode(true);
     actions.setAttribute('aria-hidden', 'true');
     actions.setAttribute('inert', '');
-    actions.querySelectorAll('[data-delete-confirm], input, textarea, select, .msg-react-panel').forEach(function (node) {
+    actions.querySelectorAll('[data-delete-confirm], [data-copy-message], input, textarea, select, .msg-react-panel').forEach(function (node) {
       node.remove();
     });
     actions.querySelectorAll('form').forEach(function (formNode) {
@@ -11366,6 +11612,7 @@
     setupPendingSendRecovery();
     setupVisualViewport();
     setupScrollActivity();
+    setupCopyActions();
     setupIncomingReveal();
     setupActiveChatPresence();
     window.setInterval(syncPresence, 15000);

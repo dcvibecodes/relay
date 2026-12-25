@@ -4880,9 +4880,14 @@ body.share-sheet-open {
 .msg-head-actions {
   display: inline-flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 2px;
   margin: 0 0 0 auto;
   align-self: center;
+}
+
+.msg-head-actions > * {
+  flex: none;
 }
 
 .msg-delete-form {
@@ -4893,7 +4898,8 @@ body.share-sheet-open {
   align-self: center;
 }
 
-.msg-reply-btn {
+.msg-reply-btn,
+.msg-copy-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -4907,15 +4913,32 @@ body.share-sheet-open {
 }
 
 .msg-reply-btn:hover,
-.msg-reply-btn:focus-visible {
+.msg-reply-btn:focus-visible,
+.msg-copy-btn:hover,
+.msg-copy-btn:focus-visible {
   color: var(--text);
   background: var(--bg);
   opacity: 1;
 }
 
-.msg-reply-btn svg {
+.msg-reply-btn svg,
+.msg-copy-btn svg {
   width: 18px;
   height: 18px;
+}
+
+.msg-copy-btn.is-copied {
+  opacity: 1;
+}
+
+.msg-copy-btn.is-copying {
+  opacity: 0.4;
+}
+
+.msg-copy-btn.is-copy-error {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  opacity: 1;
 }
 
 /* ---------- message reactions ---------- */
@@ -5336,6 +5359,7 @@ body.share-sheet-open {
 
 @media (max-width: 720px) {
   .msg-reply-btn,
+  .msg-copy-btn,
   .msg-react-btn {
     width: 38px;
     height: 38px;
@@ -7850,7 +7874,7 @@ body.chat-selection-mode .chat-list {
 .chat-actions-toggle:focus-visible,
 .chat-actions[open] > .chat-actions-toggle { color: var(--text); background: var(--bg); }
 .chat-actions-panel { min-width: 200px; max-height: min(60dvh, 360px); overflow-y: auto; right: 0; left: auto; }
-.chat-actions-panel { width: min(360px, calc(100vw - 24px)); min-width: 0; max-width: none; }
+.chat-actions-panel { width: min(360px, calc(100vw - 26px)); min-width: 0; max-width: none; }
 .chat-glance-group { display: flex; flex-direction: column; }
 .chat-glance-row { cursor: default; }
 .chat-glance-row:hover { background: transparent; color: var(--text-2); }
@@ -8979,4 +9003,52 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 
 .update-card .update-reload-hint[hidden] {
   display: none;
+}
+
+
+/* ---------- copy message / copy chat feedback ---------- */
+
+.copy-fallback {
+  position: fixed;
+  top: 0;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.composer > .copy-feedback,
+.app > .main[data-chat-id] > .composer > .copy-feedback {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  z-index: 6;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  margin: 0;
+  padding: 8px 12px;
+  transform: translateX(-50%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  pointer-events: none;
+  text-align: center;
+}
+
+.composer > .copy-feedback.is-error,
+.app > .main[data-chat-id] > .composer > .copy-feedback.is-error {
+  border-color: color-mix(in srgb, var(--red) 30%, var(--line));
+  background: color-mix(in srgb, var(--red) 9%, var(--surface));
+  color: var(--text);
+}
+
+.app > .main > .copy-feedback {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 90;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  margin: 0;
+  transform: translateX(-50%);
+  pointer-events: none;
 }

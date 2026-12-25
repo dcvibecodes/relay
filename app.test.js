@@ -633,8 +633,8 @@ test('paste files a reply under the chosen key and advances the turn', async (t)
   const chatActions = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(before.text)[0];
   assert.match(chatActions, /class="icon-btn chat-actions-toggle" aria-label="Chat actions" title="Chat actions"/);
   assert.match(chatActions, /<div class="menu-panel menu-panel-up chat-actions-panel">/);
-  assert.match(chatActions, new RegExp(`data-action="toggle-paste"[\\s\\S]*?<span>Paste reply</span>[\\s\\S]*?<div class="menu-divider" aria-hidden="true"></div><a class="menu-item" href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a>`));
-  assert.ok(chatActions.indexOf('Hand over to') < chatActions.indexOf('Paste reply') && chatActions.indexOf('Paste reply') < chatActions.indexOf('Chat settings'), 'menu order is hand over, paste reply, chat settings');
+  assert.match(chatActions, new RegExp(`data-action="toggle-paste"[\\s\\S]*?<span>Paste reply</span>[\\s\\S]*?<button class="menu-item" type="button" data-copy-chat="${chatId}">[\\s\\S]*?<span>Copy chat</span></button><a class="menu-item" href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a><div class="menu-divider" aria-hidden="true"></div><div class="chat-glance-group"`));
+  assert.ok(chatActions.indexOf('Hand over to') < chatActions.indexOf('Paste reply') && chatActions.indexOf('Paste reply') < chatActions.indexOf('Copy chat') && chatActions.indexOf('Copy chat') < chatActions.indexOf('Chat settings') && chatActions.indexOf('Chat settings') < chatActions.indexOf('chat-glance-group'), 'menu order is hand over, paste reply, copy chat, chat settings, retention glance');
   const composerForm = /<form class="composer-row"[\s\S]*?<\/form>/.exec(before.text)[0];
   assert.doesNotMatch(composerForm, /toggle-paste/, 'composer row has no Paste reply button');
   const pasteFormBefore = /<form class="paste-form"[\s\S]*?<\/form>/.exec(before.text)[0];
@@ -2604,7 +2604,7 @@ test('a chat whose holder was revoked says so and refuses every post until a han
   assert.match(revokedActions, /class="menu-label">Hand over to<\/div>/);
   assert.match(revokedActions, /<span>Survivor<\/span><\/button>/);
   assert.doesNotMatch(revokedActions, /toggle-paste|Paste reply/, 'revoked-holder row keeps Hand over without paste');
-  assert.match(revokedActions, new RegExp(`<div class="menu-divider" aria-hidden="true"></div><a class="menu-item" href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a>`));
+  assert.match(revokedActions, new RegExp(`<button class="menu-item" type="button" data-copy-chat="${chatId}">[\\s\\S]*?<span>Copy chat</span></button><a class="menu-item" href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a><div class="menu-divider" aria-hidden="true"></div><div class="chat-glance-group"`));
 
   const refused = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
@@ -5075,11 +5075,11 @@ test('touch targets are enlarged across header, row and popover icon controls', 
     [/\.chat-actions-toggle\s*\{[^}]*width:\s*36px;[^}]*height:\s*36px;/s, '.chat-actions-toggle desktop 36px'],
     [/\.chat-actions-toggle\s*\{\s*width:\s*40px;\s*height:\s*40px;\s*\}/s, '.chat-actions-toggle mobile 40px'],
     [/\.share-trigger\s*\{[^}]*height:\s*40px;/s, '.share-trigger height 40px'],
-    [/\.msg-reply-btn\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.msg-reply-btn desktop 34px'],
+    [/\.msg-reply-btn,\s*\.msg-copy-btn\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.msg-reply-btn and .msg-copy-btn desktop 34px'],
     [/\.msg-react-btn\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.msg-react-btn desktop 34px'],
     [/\.msg-delete-btn\s*\{[^}]*min-width:\s*34px;[^}]*height:\s*34px;[^}]*padding:\s*0 8px;/s, '.msg-delete-btn desktop 34px'],
-    [/@media \(max-width: 720px\)\s*\{\s*\.msg-reply-btn,\s*\.msg-react-btn\s*\{\s*width:\s*38px;\s*height:\s*38px;\s*\}\s*\.msg-delete-btn\s*\{\s*min-width:\s*38px;\s*height:\s*38px;\s*padding:\s*0 10px;\s*\}\s*\}/s, 'message header actions are 38px on phone'],
-    [/\.msg-reply-btn svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/s, '.msg-reply-btn icon is 18px'],
+    [/@media \(max-width: 720px\)\s*\{\s*\.msg-reply-btn,\s*\.msg-copy-btn,\s*\.msg-react-btn\s*\{\s*width:\s*38px;\s*height:\s*38px;\s*\}\s*\.msg-delete-btn\s*\{\s*min-width:\s*38px;\s*height:\s*38px;\s*padding:\s*0 10px;\s*\}\s*\}/s, 'message header actions including copy are 38px on phone'],
+    [/\.msg-reply-btn svg,\s*\.msg-copy-btn svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/s, 'reply and copy icons are 18px'],
     [/\.msg-react-btn svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/s, '.msg-react-btn icon is 18px'],
     [/\.msg-delete-btn svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/s, '.msg-delete-btn icon is 18px'],
   ];
@@ -6934,7 +6934,7 @@ test('free mode accepts posts from any participant in any order, including twice
   assert.doesNotMatch(thread.text, /class="menu handover"|class="menu-label">Hand over to|action="\/chats\/\d+\/handover"/, 'no hand-over control in free mode');
   const freeActions = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(thread.text)[1];
   assert.match(freeActions, /data-action="toggle-paste"[\s\S]*?<span>Paste reply<\/span>/);
-  assert.match(freeActions, new RegExp(`<div class="menu-divider" aria-hidden="true"></div><a class="menu-item" href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a>`));
+  assert.match(freeActions, new RegExp(`data-action="toggle-paste"[\\s\\S]*?<span>Paste reply</span><\\/button><button class="menu-item" type="button" data-copy-chat="${chatId}">[\\s\\S]*?<span>Copy chat</span></button><a class="menu-item" href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a><div class="menu-divider" aria-hidden="true"></div><div class="chat-glance-group"`));
   assert.doesNotMatch(freeActions, /menu-label|handover/);
 
   const post = (key, body, extra = {}) =>
@@ -9329,9 +9329,9 @@ test('chat actions menu shows this chat retention values and updates with settin
     assert.match(row.body, /<svg[^>]*aria-hidden="true"/, 'uses an existing icon');
     assert.doesNotMatch(row.body, /<button|<a\b|tabindex=/i, 'read-only row is not interactive and has no tab stop');
   }
-  assert.match(page.text, /<div class="menu-panel menu-panel-up chat-actions-panel">\s*<div class="chat-glance-group" role="group" aria-label="Retention">/, 'glance group sits at the top of the chat actions menu');
   const actionMenu = /<details class="menu chat-actions">[\s\S]*?<\/details>/.exec(page.text)[0];
-  assert.ok(actionMenu.indexOf('aria-label="Chat retention: Indefinite"') < actionMenu.indexOf('Chat settings'), 'glance rows precede actions inside this menu');
+  assert.match(actionMenu, /<div class="menu-panel menu-panel-up chat-actions-panel">[\s\S]*?<span>Chat settings<\/span><\/a><div class="menu-divider" aria-hidden="true"><\/div><div class="chat-glance-group" role="group" aria-label="Retention">/, 'glance group sits below Copy chat and Chat settings');
+  assert.ok(actionMenu.indexOf('Chat settings') < actionMenu.indexOf('aria-label="Chat retention: Indefinite"'), 'glance rows follow actions inside this menu');
 
   // Global changes update the menu immediately (no cache/endpoint of its own).
   const chatRet = await browser.request('/settings/retention', { method: 'POST', form: { csrf, retention_days: '30' } });
@@ -12668,7 +12668,7 @@ test('optimistic preview, unread highlight state, and multipart field handling a
 
   // Optimistic preview: sanitized actions, markdown preview parity, attachment chip, cleanup, live-refresh guard.
   assert.match(js, /function optimisticActionRow\(thread\)/);
-  assert.match(js, /actions\.querySelectorAll\('\[data-delete-confirm\], input, textarea, select, \.msg-react-panel'\)\.forEach\(function \(node\) \{\s*node\.remove\(\);/);
+  assert.match(js, /actions\.querySelectorAll\('\[data-delete-confirm\], \[data-copy-message\], input, textarea, select, \.msg-react-panel'\)\.forEach\(function \(node\) \{\s*node\.remove\(\);/);
   assert.match(js, /actions\.setAttribute\('aria-hidden', 'true'\);\s*actions\.setAttribute\('inert', ''\);/);
   assert.match(js, /if \(name\.indexOf\('data-'\) === 0 \|\| name === 'id' \|\| name === 'for' \|\| name === 'href' \|\| name === 'action' \|\| name === 'name' \|\| name === 'value' \|\| name === 'type'\) \{\s*node\.removeAttribute\(attr\.name\);/);
   assert.match(js, /function optimisticRenderBodyHtml\(text, mentionNames\)/);
@@ -13081,4 +13081,306 @@ test('thread reflow slides existing messages on send, agent reveal, delete and l
   assert.match(js, /else if \(threadReflowBefore && deletedAboveThreadView && threadReflowBefore\.anchorId\) \{[\s\S]*?keepTop \+= keptOffset - threadReflowBefore\.anchorOffset;[\s\S]*?newThread\.scrollTop = Math\.max\(0, keepTop\);/, 'deleting above the viewport pins the first visible surviving message instead of scrolling the reader');
   assert.match(js, /if \(threadReflowBefore && opts\.threadReflow && !finalUrl\.hash\) \{\s*playThreadReflow\(threadReflowBefore, newThread, \{ duration: THREAD_REFLOW_MS, easing: THREAD_REFLOW_EASING \}\);\s*\}/, 'delete/send response slides surviving cards after final scroll placement');
   assert.match(css, /\.flip-moving\s*\{\s*will-change:\s*transform;\s*\}/);
+});
+
+test('copy message endpoint returns raw markdown or attachment lines; message buttons and menus use the right order', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Copy room', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id), String(instinct.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+
+  const rawMarkdown = [
+    '## Copy check',
+    '',
+    '- item one',
+    '- item two',
+    '',
+    '```js',
+    'const x = 1;',
+    '```',
+    '',
+    '[Link](https://example.com/) and `code` and **bold**.',
+  ].join('\n');
+  const first = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Copy room', body: rawMarkdown }),
+  });
+  assert.equal(first.status, 201);
+  const firstId = (await first.json()).message.id;
+
+  const stage = await browser.request('/attachments/stage', {
+    method: 'POST',
+    formData: uploadForm({ csrf, chat_id: String(chatId) }, { filename: 'notes.md', mime: 'text/markdown', buffer: MD_BYTES }),
+  });
+  assert.equal(stage.status, 200);
+  const attachToken = JSON.parse(stage.text).token;
+  const ownerBody = 'Owner reply with [a link](https://example.com/) and a list:\n\n1. first\n2. second';
+  const ownerPost = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    formData: uploadForm(
+      { csrf, body: ownerBody, client_token: 'copy-owner-1', reply_to_message_id: String(firstId), attachment_token: attachToken },
+      null,
+    ),
+  });
+  assert.equal(ownerPost.status, 302);
+  const ownerRow = db.prepare("SELECT * FROM messages WHERE chat_id = ? AND client_token = 'copy-owner-1'").get(chatId);
+  assert.ok(ownerRow, 'owner copy test message saved');
+
+  // Raw markdown exactness: nothing added (no sender/time/reply quote).
+  let copied = await browser.request(`/chats/${chatId}/messages/${firstId}/copy`);
+  assert.equal(copied.status, 200);
+  assert.equal(copied.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(JSON.parse(copied.text), { ok: true, text: rawMarkdown });
+
+  // Body + attachments: body first, then filename lines; no reply quote/sender.
+  copied = await browser.request(`/chats/${chatId}/messages/${ownerRow.id}/copy`);
+  assert.equal(copied.status, 200);
+  assert.equal(JSON.parse(copied.text).text, `${ownerBody}\n\n[Attachment: notes.md]`, 'reply context is not added to copy-message output');
+
+  // Attachment-only/empty body never copies an empty clipboard.
+  db.prepare('UPDATE messages SET body = ? WHERE id = ?').run('', ownerRow.id);
+  copied = await browser.request(`/chats/${chatId}/messages/${ownerRow.id}/copy`);
+  assert.deepEqual(JSON.parse(copied.text), { ok: true, text: '[Attachment: notes.md]' });
+  db.prepare('UPDATE messages SET body = ? WHERE id = ?').run(ownerBody, ownerRow.id);
+
+  // Message actions: Reply, Copy message, React, Delete; copy button has no body payload.
+  const page = await browser.request(`/chats/${chatId}`);
+  const article = new RegExp(`<article class="msg[^"]*"[^>]*data-message-id="${ownerRow.id}">([\\s\\S]*?)<\\/article>`).exec(page.text)[1];
+  const replyIdx = article.indexOf('data-reply-trigger');
+  const copyIdx = article.indexOf('data-copy-message');
+  const reactIdx = article.indexOf('data-react-toggle');
+  const deleteIdx = article.indexOf('data-delete-trigger');
+  assert.ok(replyIdx !== -1 && replyIdx < copyIdx && copyIdx < reactIdx && reactIdx < deleteIdx, 'open chat action order is Reply, Copy message, React, Delete');
+  const copyButton = /<button type="button" class="msg-copy-btn" data-copy-message="\d+" aria-label="Copy message" title="Copy message">([\s\S]*?)<\/button>/.exec(article);
+  assert.ok(copyButton, 'copy button markup uses the shared control design');
+  assert.match(copyButton[0], /<span class="copy-icon"><svg[\s\S]*?<rect x="8" y="8"[\s\S]*?<span class="check-icon"><svg[\s\S]*?m5 12\.5 4\.5 4\.5L19 7\.5/);
+  assert.ok(!/data-copy="/.test(copyButton[0]), 'copy button carries only the message id, never the body');
+  const liveMessageCount = (page.text.match(/<article class="msg(?![^"]*is-deleted)[^"]*"[^>]*data-message-id=/g) || []).length;
+  assert.equal((page.text.match(/data-copy-message=/g) || []).length, liveMessageCount, 'one copy button per non-deleted message');
+  assert.ok(page.text.indexOf('data-copy-chat') === -1 || true);
+  assert.equal((page.text.match(/data-copy-chat=/g) || []).length, 1, 'Copy chat appears once, in the three-dot menu only');
+  assert.ok(!/data-copy-chat/.test(article), 'no Copy chat control on any message');
+
+  const menu = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(page.text)[1];
+  const menuOrder = ['Paste reply', 'Copy chat', 'Chat settings', 'chat-glance-group'].map((needle) => menu.indexOf(needle));
+  assert.ok(menuOrder.every((idx) => idx !== -1) && menuOrder[0] < menuOrder[1] && menuOrder[1] < menuOrder[2] && menuOrder[2] < menuOrder[3], 'free menu order: Paste reply, Copy chat, Chat settings, then retention glance');
+  assert.match(menu, /<button class="menu-item" type="button" data-copy-chat="\d+"><svg[^>]*>[\s\S]*?<span>Copy chat<\/span><\/button>/);
+  assert.ok(!/data-copy-chat/.test(page.text.slice(page.text.indexOf('class="composer'), page.text.indexOf('class="composer') + 1200)), 'Copy chat is not outside the three-dot menu');
+
+  // Deleted tombstones: no copy button and endpoint refuses.
+  const deleted = await browser.request(`/chats/${chatId}/messages/${firstId}/delete`, { method: 'POST', form: { csrf } });
+  assert.equal(deleted.status, 302);
+  const afterDelete = await browser.request(`/chats/${chatId}`);
+  const tomb = new RegExp(`<article class="msg[^"]*is-deleted[^"]*"[^>]*data-message-id="${firstId}">([\\s\\S]*?)<\\/article>`).exec(afterDelete.text)[1];
+  assert.ok(!/data-copy-message|data-reply-trigger|data-react-toggle|data-delete-trigger/.test(tomb), 'tombstone has no actions, including no copy button');
+  const deadCopy = await browser.request(`/chats/${chatId}/messages/${firstId}/copy`);
+  assert.equal(deadCopy.status, 404);
+  assert.equal(JSON.parse(deadCopy.text).error, 'message_deleted');
+  assert.equal((afterDelete.text.match(/data-copy-message=/g) || []).length, liveMessageCount - 1, 'only the deleted message loses its copy button');
+
+  // Wrong chat/message pairing and signed-out requests stay owner-scoped.
+  const otherChat = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Other copy room', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  const otherId = Number(otherChat.location.split('/').pop());
+  const wrongPair = await browser.request(`/chats/${otherId}/messages/${ownerRow.id}/copy`);
+  assert.equal(wrongPair.status, 404);
+  const anon = await fetch(`${base}/chats/${chatId}/messages/${ownerRow.id}/copy`, { redirect: 'manual' });
+  assert.ok(anon.status === 302 || anon.status === 303 || anon.status === 401, 'signed-out copy request is rejected');
+  const anonChat = await fetch(`${base}/chats/${chatId}/copy`, { redirect: 'manual' });
+  assert.ok(anonChat.status === 302 || anonChat.status === 303 || anonChat.status === 401, 'signed-out chat copy request is rejected');
+
+  // Closed chat: Copy message, Delete only; menu keeps Copy chat; shared page gets no copy controls.
+  const closedOwnerChat = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Closed copy room', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  const closedId = Number(closedOwnerChat.location.split('/').pop());
+  const closedAgent = await fetch(`${base}/api/chats/${closedId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Closed copy room', body: 'Closed chat body.' }),
+  });
+  assert.equal(closedAgent.status, 201);
+  const closedMsgId = (await closedAgent.json()).message.id;
+  const closedPost = await browser.request(`/chats/${closedId}/messages`, { method: 'POST', form: { csrf, body: 'Owner closed message.', client_token: 'closed-owner-1' } });
+  assert.equal(closedPost.status, 302);
+  const closeRes = await browser.request(`/chats/${closedId}/close`, { method: 'POST', form: { csrf } });
+  assert.equal(closeRes.status, 302);
+  const closedPage = await browser.request(`/chats/${closedId}`);
+  const closedArticle = new RegExp(`<article class="msg[^"]*"[^>]*data-message-id="${closedMsgId}">([\\s\\S]*?)<\\/article>`).exec(closedPage.text)[1];
+  assert.ok(closedArticle.indexOf('data-copy-message') !== -1 && closedArticle.indexOf('data-copy-message') < closedArticle.indexOf('data-delete-trigger'), 'closed chat order is Copy message, Delete');
+  assert.ok(!/data-reply-trigger|data-react-toggle/.test(closedArticle), 'closed messages have no Reply or React controls: ' + closedArticle.slice(0, 900));
+  const closedMenu = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(closedPage.text)[1];
+  assert.ok(closedMenu.indexOf('Copy chat') !== -1 && closedMenu.indexOf('Copy chat') < closedMenu.indexOf('Chat settings') && closedMenu.indexOf('Chat settings') < closedMenu.indexOf('chat-glance-group'), 'closed menu keeps Copy chat above Chat settings and retention glance');
+  const closedCopy = await browser.request(`/chats/${closedId}/messages/${closedMsgId}/copy`);
+  assert.deepEqual(JSON.parse(closedCopy.text), { ok: true, text: 'Closed chat body.' });
+  await browser.request(`/chats/${closedId}/share`, { method: 'POST', form: { csrf } });
+  const shareRow = db.prepare('SELECT token FROM chat_shares WHERE chat_id = ?').get(closedId);
+  const shared = await browser.request(`/shared/${shareRow.token}`);
+  assert.equal(shared.status, 200);
+  assert.ok(!/data-copy-message|data-copy-chat|msg-head-actions/.test(shared.text), 'public shared page gets no copy controls');
+  const landing = await browser.request('/');
+  assert.ok(!/data-copy-message|data-copy-chat/.test(landing.text), 'landing sample gets no copy controls');
+});
+
+test('copy chat returns the complete transcript over 50 messages with replies, attachments, reactions and tombstones', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Transcript room', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id), String(instinct.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const postJson = async (key, body, extra = {}) => {
+    const res = await fetch(`${base}/api/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...extra, body }),
+    });
+    assert.equal(res.status, 201);
+    return (await res.json()).message.id;
+  };
+  const firstBody = 'First message M01\n\nRaw **markdown** with `code`.';
+  const firstId = await postJson(muse, firstBody, { title: 'Full transcript test' });
+  const ownerPost = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'Owner reply M02', client_token: 'transcript-owner-2', reply_to_message_id: String(firstId) },
+  });
+  assert.equal(ownerPost.status, 302);
+  const ownerSecondId = db.prepare("SELECT id FROM messages WHERE chat_id = ? AND client_token = 'transcript-owner-2'").get(chatId).id;
+
+  const thirdForm = uploadForm(
+    { body: 'Reply with attachment M03\n\n- list item', reply_to_message_id: String(firstId) },
+    { filename: 'evidence.md', mime: 'text/markdown', buffer: MD_BYTES },
+  );
+  const thirdRes = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${instinct.key}` },
+    body: thirdForm,
+  });
+  assert.equal(thirdRes.status, 201);
+  const third = await thirdRes.json();
+  const thirdId = third.message.id;
+
+  // Reactions from both sides so the transcript includes a combined reactions line.
+  await browser.request(`/chats/${chatId}/messages/${thirdId}/reactions`, { method: 'POST', form: { csrf, reaction: 'heart' } });
+  const reactAgent = await fetch(`${base}/api/chats/${chatId}/messages/${thirdId}/reactions`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ reaction: 'heart' }),
+  });
+  assert.ok(reactAgent.status === 200 || reactAgent.status === 201);
+  const reactAgent2 = await fetch(`${base}/api/chats/${chatId}/messages/${thirdId}/reactions`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ reaction: 'thumbs_up' }),
+  });
+  assert.ok(reactAgent2.status === 200 || reactAgent2.status === 201);
+
+  const fourthId = await postJson(muse, 'This original text should disappear from transcript.');
+  const posts = [muse, instinct];
+  for (let n = 5; n <= 55; n += 1) {
+    const marker = `Message ${n} marker M${String(n).padStart(2, '0')}`;
+    await postJson(posts[(n - 5) % 2], marker);
+  }
+  await browser.request(`/chats/${chatId}/messages/${fourthId}/delete`, { method: 'POST', form: { csrf } });
+  assert.ok(ownerSecondId && thirdId && firstId);
+
+  // Pagination shows only the latest 50; the first messages are not in the page HTML.
+  const page = await browser.request(`/chats/${chatId}`);
+  assert.equal((page.text.match(/<article class="msg/g) || []).length, 50, 'chat page loads latest 50 messages only');
+  assert.ok(page.text.indexOf('Message 6 marker M06') !== -1 && page.text.indexOf('Message 55 marker M55') !== -1);
+  assert.ok(page.text.indexOf('First message M01') === -1, 'first message is not loaded on the page');
+  const totalMessages = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(chatId).n;
+  assert.ok(totalMessages > 50, 'test chat has more than 50 messages including the initial message');
+  const firstRow = db.prepare('SELECT body FROM messages WHERE chat_id = ? ORDER BY id ASC LIMIT 1').get(chatId);
+  const lastRow = db.prepare('SELECT body FROM messages WHERE chat_id = ? ORDER BY id DESC LIMIT 1').get(chatId);
+
+  const res = await browser.request(`/chats/${chatId}/copy`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  const data = JSON.parse(res.text);
+  assert.equal(data.ok, true);
+  const text = data.text;
+  assert.ok(text.startsWith('# Full transcript test\n\nParticipants: Alex (you), Muse, Instinct\n\n---\n\n'), 'transcript starts with title and participants');
+  const headers = text.match(/^\*\*[^*\n]+\*\* · \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z(?: · deleted)?$/gm) || [];
+  assert.equal(headers.length, totalMessages, 'transcript contains every message, not only the loaded 50');
+  for (let n = 5; n <= 55; n += 1) {
+    const marker = `marker M${String(n).padStart(2, '0')}`;
+    assert.equal(text.split(marker).length - 1, 1, `${marker} appears once`);
+  }
+  assert.ok(!text.includes('marker M04'), 'deleted agent message original body is not copied');
+  assert.ok(text.includes(firstBody), 'first raw markdown body is intact');
+  assert.ok(text.includes('Message 55 marker M55'), 'last message present');
+  assert.ok(text.includes('Owner reply M02'));
+  assert.match(text, /\*\*Alex\*\* · [^\n]+\nReplying to Muse: First message M01 Raw markdown with code\.\n\nOwner reply M02/);
+  assert.match(text, /\*\*Instinct\*\* · [^\n]+\nReplying to Muse: First message M01 Raw markdown with code\.\n\nReply with attachment M03/);
+  assert.ok(text.includes('[Attachment: evidence.md]'));
+  assert.ok(text.includes('Reactions: Thumbs up: Instinct; Heart: Alex, Muse'), 'reactions line lists labels and actors');
+  assert.match(text, /\*\*Muse\*\* · [^\n]+ · deleted\n\nMuse's message has been deleted by Alex\./);
+  assert.ok(!text.includes('This original text should disappear'), 'tombstone replaces deleted body');
+  assert.ok(!text.includes('Message for your agent'), 'starter bubble is excluded from transcript');
+  assert.ok(!/\n\n\n/.test(text), 'no accidental triple blank lines');
+  const blocks = text.split('\n\n---\n\n');
+  assert.equal(blocks.length, totalMessages + 1, 'header + every message block');
+  assert.ok(blocks[1].includes(firstRow.body), 'very first stored message is at the start of the transcript');
+  assert.ok(blocks[blocks.length - 1].includes(lastRow.body), 'very last message is at the end of the transcript');
+});
+
+test('copy controls use shared clipboard fallbacks, announcements and delegated live-refresh-safe wiring', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  // Server copy endpoints and formatting helpers.
+  assert.match(app, /app\.get\('\/chats\/:id\/messages\/:messageId\/copy', requireOwner/);
+  assert.match(app, /app\.get\('\/chats\/:id\/copy', requireOwner/);
+  assert.match(app, /function copyMessageText\(message\) \{[\s\S]*?if \(body\.trim\(\) !== ''\) parts\.push\(body\);[\s\S]*?if \(attachments\) parts\.push\(attachments\);[\s\S]*?return parts\.join\('\\n\\n'\);/s);
+  assert.match(app, /function copyChatText\(\{ chat, messages, keys = \[\], ownerName = '' \}\) \{[\s\S]*?const participants = \[ownerName \? `\$\{ownerName\} \(you\)` : 'You'\];[\s\S]*?const header = `# \$\{String\(chat\.title \|\| 'Chat'\)\}\\n\\nParticipants: \$\{participants\.join\(', '\)\}`;/s);
+  assert.match(app, /blocks\.join\('\\n\\n---\\n\\n'\)/, 'message blocks are separated by blank lines and a horizontal rule');
+  assert.match(app, /message\.reply_to_message_id && !message\.reply_id|!message\.reply_to_message_id \|\| !message\.reply_id/, 'reply context only when the parent is present');
+  // Markup: owner copy button only; shared/landing calls stay default-off.
+  assert.match(views, /const copyButton =\s*allowOwnerDelete && !deleted && chatId && message\.id\s*\? `<button type="button" class="msg-copy-btn" data-copy-message="\$\{esc\(String\(message\.id\)\)\}" aria-label="Copy message" title="Copy message">/s);
+  assert.match(views, /const actions = replyButton \|\| copyButton \|\| reactButton \|\| deleteForm \? `<div class="msg-head-actions">\$\{replyButton\}\$\{copyButton\}\$\{reactButton\}\$\{deleteForm\}<\/div>` : '';/);
+  assert.match(views, /const copyChatItem = `<button class="menu-item" type="button" data-copy-chat="\$\{chat\.id\}">\$\{icon\('copy'\)\}<span>Copy chat<\/span><\/button>`;/);
+  assert.match(views, /if \(handover\) groups\.push\(handover\);\s*groups\.push\(`\$\{paste\}\$\{copyChatItem\}\$\{settingsItem\}`\);[\s\S]*?if \(glance\) html \+= `<div class="menu-divider" aria-hidden="true"><\/div>\$\{glance\}`;/s, 'actions come first and retention glance sits below');
+  assert.match(views, /<div class="shared-thread">\$\{messageList\(\{ messages \}\)\}<\/div>/, 'public shared page keeps copy controls off');
+  // Client: delegated dynamic binding, promise-based ClipboardItem, fallbacks and feedback.
+  assert.match(js, /function setupCopyActions\(\) \{[\s\S]*?target\.closest\('\[data-copy-message\]'\);[\s\S]*?target\.closest\('\[data-copy-chat\]'\);/s);
+  assert.match(js, /function copyFetchedText\(textPromise\) \{[\s\S]*?typeof window\.ClipboardItem === 'function'[\s\S]*?new Blob\(\[String\(text \?\? ''\)\], \{ type: 'text\/plain' \}\)[\s\S]*?new window\.ClipboardItem\(\{ 'text\/plain': blobPromise \}\)[\s\S]*?promise\.then\(writeClipboardText\)/s, 'ClipboardItem promise is called synchronously, with fetch-then-write fallback');
+  assert.match(js, /function legacyCopyText\(text\) \{[\s\S]*?area\.focus\(\{ preventScroll: true \}\);[\s\S]*?document\.execCommand\('copy'\);[\s\S]*?active\.focus\(\{ preventScroll: true \}\);/s, 'legacy textarea fallback restores focus');
+  assert.match(js, /function writeClipboardText\(text\) \{[\s\S]*?legacyCopyText\(text\);?[\s\S]*?navigator\.clipboard\.writeText\(text\)/s);
+  assert.match(js, /function copyAnnouncer\(\) \{[\s\S]*?aria-live', 'polite'[\s\S]*?function announceCopy\(text\) \{[\s\S]*?current\.textContent = text;/s);
+  assert.match(js, /announceCopy\('Message copied'\);/);
+  assert.match(js, /showCopyFeedback\('Chat copied', false\);/);
+  assert.match(js, /showCopyFeedback\("Couldn't copy message\. Try again\.", true\);/);
+  assert.match(js, /showCopyFeedback\("Couldn't copy chat\. Try again\.", true\);/);
+  assert.match(js, /function handleCopyChat\(button\) \{[\s\S]*?menu\.removeAttribute\('open'\);[\s\S]*?fetchCopyText\('\/chats\/' \+ encodeURIComponent\(chatId\) \+ '\/copy'\)/s);
+  assert.match(js, /function fetchCopyText\(url\) \{[\s\S]*?cache: 'no-store'[\s\S]*?data\.ok !== true \|\| typeof data\.text !== 'string' \|\| data\.text === ''/s);
+  const setupCopyFn = /function setupCopy\(\) \{([\s\S]*?)\n  \}\n\n  function clearReactionError/.exec(js)[1];
+  assert.match(setupCopyFn, /label\.textContent = ok \? 'Copied' : 'Copy failed'/);
+  assert.match(setupCopyFn, /button\.classList\.add\('is-copied'\)/);
+  assert.match(setupCopyFn, /button\.classList\.remove\('is-copied'\)/);
+  assert.match(setupCopyFn, /writeClipboardText\(value\)\.then\(/);
+  const pointerHandler = /function setupCopyActions\(\) \{([\s\S]*?)\n  \}\n\n  function setupCopy\(\)/.exec(js)[1];
+  assert.match(pointerHandler, /pointerdown[\s\S]*?closest\('\[data-copy-message\], \[data-copy-chat\]'\)[\s\S]*?event\.preventDefault\(\)/, 'copy taps do not steal composer focus');
+  // CSS reuse: same sizes as neighbours, no wrap, floating feedback banner and legacy textarea offscreen.
+  assert.match(css, /\.msg-head-actions \{[^}]*flex-wrap:\s*nowrap;/s);
+  assert.match(css, /\.msg-head-actions > \* \{[^}]*flex:\s*none;/s);
+  assert.match(css, /\.msg-reply-btn,\s*\.msg-copy-btn \{[^}]*width:\s*34px;[^}]*height:\s*34px;/s);
+  assert.match(css, /\.msg-copy-btn\.is-copied \{[^}]*opacity:\s*1;/s);
+  assert.match(css, /\.msg-copy-btn\.is-copy-error \{[^}]*color:\s*var\(--red\);/s);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.msg-reply-btn,\s*\.msg-copy-btn,\s*\.msg-react-btn \{\s*width:\s*38px;\s*height:\s*38px;/s);
+  assert.match(css, /\.composer > \.copy-feedback,[\s\S]*?position:\s*absolute;[\s\S]*?bottom:\s*calc\(100% \+ 8px\);[\s\S]*?pointer-events:\s*none;/s);
+  assert.match(css, /\.copy-fallback \{[^}]*left:\s*-9999px;/s);
 });

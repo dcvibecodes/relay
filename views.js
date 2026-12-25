@@ -754,7 +754,7 @@ function mentionPicker(keys = [], chatId = '') {
     .join('')}</div>`;
 }
 
-function messageList({ messages, ownerName = '', afterFirst = '', chatId = null, csrf = '', allowOwnerDelete = false, allowReactions = false, attachmentLinks = false, collapsible = false, unreadAfterId = null, searchMatchIds = null, sendTokens = false }) {
+function messageList({ messages, ownerName = '', afterFirst = '', chatId = null, csrf = '', allowReply = false, allowOwnerDelete = false, allowReactions = false, attachmentLinks = false, collapsible = false, unreadAfterId = null, searchMatchIds = null, sendTokens = false }) {
   if (messages.length === 0) return '';
   const searchMatches = searchMatchIds ? new Set(Array.from(searchMatchIds).map(String)) : null;
   return messages
@@ -780,8 +780,12 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
           ? `<a class="msg-reply-quote" href="#message-${esc(String(message.reply_id))}" data-reply-jump="${esc(String(message.reply_id))}" aria-label="Replying to ${esc(replyAuthor)}: ${esc(replyText)}"><span class="msg-reply-label">Replying to ${esc(replyAuthor)}</span><span class="msg-reply-text">${esc(replyText)}</span></a>`
           : '';
       const replyButton =
-        allowOwnerDelete && !deleted && chatId && message.id
+        allowReply && !deleted && chatId && message.id
           ? `<button type="button" class="msg-reply-btn" data-reply-trigger data-reply-to="${esc(String(message.id))}" data-reply-author="${esc(name)}" data-reply-excerpt="${esc(replyExcerpt(message.body))}" aria-label="Reply to ${esc(name)}" title="Reply to ${esc(name)}">${icon('reply')}</button>`
+          : '';
+      const copyButton =
+        allowOwnerDelete && !deleted && chatId && message.id
+          ? `<button type="button" class="msg-copy-btn" data-copy-message="${esc(String(message.id))}" aria-label="Copy message" title="Copy message"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span></button>`
           : '';
       const reactButton = allowReactions && !deleted ? reactionPicker(message, chatId, csrf, ownerName) : '';
       const deleteForm =
@@ -792,7 +796,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
               <button class="msg-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
             </form>`
           : '';
-      const actions = replyButton || reactButton || deleteForm ? `<div class="msg-head-actions">${replyButton}${reactButton}${deleteForm}</div>` : '';
+      const actions = replyButton || copyButton || reactButton || deleteForm ? `<div class="msg-head-actions">${replyButton}${copyButton}${reactButton}${deleteForm}</div>` : '';
       const reactionsHtml = !deleted ? reactionChips(message.reactions, { interactive: Boolean(allowReactions) }) : '';
       const hasNumber = message.id !== undefined && message.id !== null && message.id !== '';
       const messageNumber = hasNumber
@@ -993,6 +997,7 @@ function threadMessageItems({ chat, messages, ownerName = '', csrf = '', baseUrl
     afterFirst: starterBubble,
     chatId: chat.id,
     csrf,
+    allowReply: !closed,
     allowOwnerDelete: true,
     allowReactions: !closed,
     attachmentLinks: true,
@@ -1043,15 +1048,16 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     ? `<button class="menu-item" type="button" data-action="toggle-paste" aria-controls="paste-reply-form" aria-expanded="false">${icon('paste')}<span>Paste reply</span></button>`
     : '';
   const turnKey = turn && turn.key_id ? keys.find((key) => key.id === turn.key_id) || null : null;
+  const copyChatItem = `<button class="menu-item" type="button" data-copy-chat="${chat.id}">${icon('copy')}<span>Copy chat</span></button>`;
   const settingsItem = `<a class="menu-item" href="/chats/${chat.id}/settings">${icon('settings')}<span>Chat settings</span></a>`;
   const glanceGroup = retentionGlanceGroup({ chat, shareToken, chatRetentionDays, messageRetentionDays });
   const actionItems = (handover = '', paste = pasteItem, glance = glanceGroup) => {
     const groups = [];
-    if (glance) groups.push(glance);
     if (handover) groups.push(handover);
-    if (paste) groups.push(paste);
-    groups.push(settingsItem);
-    return groups.join('<div class="menu-divider" aria-hidden="true"></div>');
+    groups.push(`${paste}${copyChatItem}${settingsItem}`);
+    let html = groups.join('<div class="menu-divider" aria-hidden="true"></div>');
+    if (glance) html += `<div class="menu-divider" aria-hidden="true"></div>${glance}`;
+    return html;
   };
   const statusRow = (status, actions = '') =>
     `<div class="move-status-row"><div class="move-status">${status}</div>${chatActionsMenu(actions)}</div>`;
@@ -2983,6 +2989,7 @@ module.exports = {
   shareMessageText,
   DEFAULT_STARTER_MESSAGE,
   STARTER_OPTIONS,
+  replyExcerpt,
   renderStarterMessage,
   starterTemplates,
   starterOptionsFor,
