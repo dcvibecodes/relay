@@ -4808,6 +4808,29 @@ test('End chat uses the exact maskable hand shape in app colors at 50% opacity, 
   assert.doesNotMatch(css, /url\('\/hand\.png'\)/, 'unversioned hand mask would serve a stale cached icon');
 });
 
+test('5.0.8: phone keyboard padding/status row + Invest More-style status bar color sync', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const theme = fs.readFileSync(path.join(__dirname, 'public', 'theme.js'), 'utf8');
+  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+  const manifest = fs.readFileSync(path.join(__dirname, 'public', 'manifest.webmanifest'), 'utf8');
+  assert.match(css, /:root \{[\s\S]*?--safe-bottom: env\(safe-area-inset-bottom, 0px\);[\s\S]*?\}/s);
+  assert.match(css, /\.glass-composer-main \.composer\s*\{[^}]*padding:\s*0 24px calc\(8px \+ var\(--safe-bottom\)\);/s);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer\s*\{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ var\(--safe-bottom\)\);\s*padding-left:\s*12px;\s*\}/s);
+  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer,\s*html\.chat-composer-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*4px;\s*\}/s, 'keyboard open removes the home-indicator safe padding');
+  assert.doesNotMatch(css, /html\.(?:chat-composer-open|keyboard-open) \.glass-composer-main \.composer \.move-line[\s\S]{0,120}display:\s*none;/, 'status row remains visible with keyboard open');
+  assert.match(render, /<meta name="theme-color" content="#f5efe6">/);
+  assert.match(render, /<meta name="apple-mobile-web-app-status-bar-style" content="default">/);
+  assert.match(theme, /function syncThemeColor\(\) \{[\s\S]*?var dark = explicit\s*\? explicit === 'dark'\s*: Boolean\(window\.matchMedia && window\.matchMedia\('\(prefers-color-scheme: dark\)'\)\.matches\);[\s\S]*?meta\.setAttribute\('content', dark \? '#000000' : '#f5efe6'\);/s);
+  assert.match(theme, /syncThemeColor\(\);\s*try \{\s*var darkQuery = window\.matchMedia\('\(prefers-color-scheme: dark\)'\);/s);
+  assert.match(js, /function syncThemeColor\(\) \{[\s\S]*?meta\.setAttribute\('content', dark \? '#000000' : '#f5efe6'\);/s);
+  assert.match(js, /if \(choice === 'auto'\) delete document\.documentElement\.dataset\.theme;\s*else document\.documentElement\.dataset\.theme = choice;\s*syncThemeColor\(\);/s);
+  assert.match(manifest, /"theme_color": "#f5efe6"/);
+  // Contrast audit: muted text colours meet readable contrast on bg/surface/elevated.
+  assert.match(css, /--text-3: #7d6c5b;/);
+  assert.match(css, /--text-3: #858585;/);
+});
+
 test('5.0.7: New chat footer row alignment/width and scroll-behind status-bar veil', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
@@ -4824,11 +4847,10 @@ test('5.0.7: New chat footer row alignment/width and scroll-behind status-bar ve
   assert.match(css, /\.new-chat-options \{[^}]*max-width:\s*880px;/s);
   assert.match(css, /form\.setup-collapsible \.chat-setup-row \{[^}]*max-width:\s*880px;/s);
   assert.match(css, /\.app::before \{[^}]*height:\s*calc\(var\(--safe-top\) \+ 16px\);[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 calc\(100% - 16px\), transparent 100%\);/s, 'scroll content blurs behind the full safe strip and fades below it');
-  assert.match(render, /apple-mobile-web-app-status-bar-style" content="black-translucent/);
-  assert.match(render, /\$\{safeArea \? '\\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">' : ''\}/);
-  assert.match(render, /theme-color" content="#faf6ee" media="\(prefers-color-scheme: light\)"/);
-  assert.match(render, /theme-color" content="#000000" media="\(prefers-color-scheme: dark\)"/);
-  assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer \{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ env\(safe-area-inset-bottom, 0px\)\);\s*padding-left:\s*12px;\s*\}/s);
+  assert.match(render, /apple-mobile-web-app-status-bar-style" content="default"/);
+  assert.match(render, /<meta name="theme-color" content="#f5efe6">/);
+  assert.doesNotMatch(render, /theme-color" content="#faf6ee" media=|content="black-translucent"/);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer \{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ var\(--safe-bottom\)\);\s*padding-left:\s*12px;\s*\}/s);
 });
 
 test('5.0.6: floating composer on desktop, Quick new glass composer, bare New chat topic card and clean safe top', () => {
@@ -4838,7 +4860,7 @@ test('5.0.6: floating composer on desktop, Quick new glass composer, bare New ch
   assert.match(views, /<main class="main\$\{closeForm \? ' has-thread-close' : ''\} glass-composer-main" data-chat-id=/);
   assert.match(views, /<main class="main quick-new-main glass-composer-main">/);
   assert.match(views, /<div class="topic-card-actions">\s*\$\{attachmentInput\(\)\}\s*<button class="pill pill-primary send-btn"/s);
-  assert.match(css, /\.glass-composer-main \.composer\s*\{[^}]*padding:\s*0 24px calc\(8px \+ env\(safe-area-inset-bottom, 0px\)\);/s, 'desktop glass composer bottom padding matches phone');
+  assert.match(css, /\.glass-composer-main \.composer\s*\{[^}]*padding:\s*0 24px calc\(8px \+ var\(--safe-bottom\)\);/s, 'desktop glass composer bottom padding matches phone');
   assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary \.send-label\s*\{\s*display:\s*none;\s*\}/s);
   assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary \.send-icon\s*\{\s*display:\s*block;/s);
   assert.match(css, /\.topic-card-actions \.send-btn \{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;/s);
@@ -4870,8 +4892,8 @@ test('floating glass chat composer works on mobile and desktop with measured thr
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\/\* ---------- floating glass chat composer \(3\.0\.8; all screens in 5\.0\.6\) ---------- \*\//);
   assert.match(css, /\.glass-composer-main\s*\{[^}]*--composer-space:[^}]*--glass-bg:\s*color-mix\(in srgb, var\(--surface\) 76%, transparent\);[^}]*--glass-border:[^}]*--glass-shadow:/s);
-  assert.match(css, /\.glass-composer-main \.composer\s*\{[^}]*position:\s*absolute;[^}]*padding:\s*0 24px calc\(8px \+ env\(safe-area-inset-bottom, 0px\)\);[^}]*border-top:\s*0;[^}]*background:\s*transparent;[^}]*pointer-events:\s*none;/s);
-  assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer\s*\{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ env\(safe-area-inset-bottom, 0px\)\);\s*padding-left:\s*12px;\s*\}/s);
+  assert.match(css, /\.glass-composer-main \.composer\s*\{[^}]*position:\s*absolute;[^}]*padding:\s*0 24px calc\(8px \+ var\(--safe-bottom\)\);[^}]*border-top:\s*0;[^}]*background:\s*transparent;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer\s*\{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ var\(--safe-bottom\)\);\s*padding-left:\s*12px;\s*\}/s);
   assert.match(css, /\.glass-composer-main \.composer > \*\s*\{\s*pointer-events:\s*auto;\s*\}/);
   assert.match(css, /\.glass-composer-main \.composer-row\s*\{[^}]*background:\s*transparent;/s);
   assert.match(css, /\.glass-composer-main \.composer-row \.composer-input\s*\{[^}]*border-radius:\s*22px;[^}]*background:\s*var\(--glass-bg\);[^}]*-webkit-backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
@@ -4924,8 +4946,8 @@ test('chat and new-chat headers are hidden on desktop and mobile; first message 
   assert.match(headerless, /\.app > \.main\[data-chat-id\] > \.thread-head > \.head-actions,\s*\.app > \.main\.new-chat-main > \.thread-head > \.head-actions,\s*\.app > \.main\.quick-new-main > \.thread-head > \.head-actions\s*\{[^}]*position:\s*static;[^}]*height:\s*0;[^}]*margin:\s*0;[^}]*padding:\s*0;/s);
   assert.match(headerless, /\.app > \.main\[data-chat-id\] > \.thread-head \.sync-indicator\s*\{\s*top:\s*var\(--safe-top\);\s*bottom:\s*auto;\s*z-index:\s*48;\s*\}/s);
   assert.match(headerless, /@media \(min-width: 721px\) \{[\s\S]*?\.sidebar-toggle\s*\{[^}]*position:\s*absolute;[^}]*top:\s*10px;[^}]*left:\s*10px;[^}]*width:\s*32px;[^}]*height:\s*32px;[^}]*pointer-events:\s*auto;/s, 'desktop floating sidebar toggle sits top-left of chat pane');
-  const keyboard = /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?html\.chat-composer-open \.glass-composer-main \.composer \.move-line,\s*html\.keyboard-open \.glass-composer-main \.composer \.move-line\s*\{\s*display:\s*none;\s*\}/s;
-  assert.match(css, keyboard);
+  assert.doesNotMatch(css, /html\.(?:chat-composer-open|keyboard-open) \.glass-composer-main \.composer \.move-line[\s\S]{0,120}display:\s*none;/, 'agent status row stays visible when keyboard/composer is open');
+  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer,\s*html\.chat-composer-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*4px;\s*\}/s, 'phone keyboard drops home-indicator safe padding under the composer');
   assert.doesNotMatch(css, /--chat-title-space|--chat-title-offset|--chat-title-full-height|--chat-status-offset|--chat-status-progress|--chat-icon-offset|chat-status-hidden|chat-title-hidden|chat-header-instant/, 'scroll-hide style hooks are removed');
   assert.doesNotMatch(css, /\.app > \.main\[data-chat-id\] > \.thread-shell > \.thread\s*\{\s*padding-top:/s, 'thread keeps normal top padding with no title-bar reservation');
   assert.match(css, /\.glass-composer-main \.thread-close-form\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 6px\);\s*\}/s);

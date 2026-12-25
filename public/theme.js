@@ -74,6 +74,14 @@
   } catch (error) {
     stored = null;
   }
+  function syncThemeColor() {
+    var explicit = document.documentElement.dataset.theme;
+    var dark = explicit
+      ? explicit === 'dark'
+      : Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', dark ? '#000000' : '#f5efe6');
+  }
   // ?theme=dark|light opens a link in a given theme without changing the stored choice.
   var fromLink = null;
   try {
@@ -83,10 +91,18 @@
   }
   if (fromLink === 'light' || fromLink === 'dark') {
     document.documentElement.dataset.theme = fromLink;
+    syncThemeColor();
     return;
   }
   if (stored === 'system') stored = 'auto';
   if (stored === 'light' || stored === 'dark') {
     document.documentElement.dataset.theme = stored;
+  }
+  syncThemeColor();
+  try {
+    var darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', syncThemeColor);
+  } catch (error) {
+    /* optional system-theme listener */
   }
 })();

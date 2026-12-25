@@ -1590,6 +1590,15 @@
     });
   }
 
+  function syncThemeColor() {
+    var explicit = document.documentElement.dataset.theme;
+    var dark = explicit
+      ? explicit === 'dark'
+      : Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', dark ? '#000000' : '#f5efe6');
+  }
+
   function applyTheme(choice) {
     try {
       if (choice === 'auto') window.localStorage.removeItem('relay-theme');
@@ -1599,6 +1608,7 @@
     }
     if (choice === 'auto') delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = choice;
+    syncThemeColor();
     applyThemeLabel();
     syncThemeChoice(choice);
   }

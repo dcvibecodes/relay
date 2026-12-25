@@ -11,7 +11,7 @@
   --line-edge: #ede5d8;
   --text: #2c241b;
   --text-2: #6b5c4c;
-  --text-3: #9a8a7a;
+  --text-3: #7d6c5b;
   --send: #111111;
   --send-ink: #faf6ee;
   --ok: #1f8a4c;
@@ -35,6 +35,7 @@
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "DejaVu Serif", serif;
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "DejaVu Sans", Arial, sans-serif;
   --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 :root[data-theme="dark"] {
@@ -48,7 +49,7 @@
   --line-edge: #1e1e1e;
   --text: #e4e4e4;
   --text-2: #a0a0a0;
-  --text-3: #737373;
+  --text-3: #858585;
   --send: #f5f5f5;
   --send-ink: #101010;
   --ok: #57c98a;
@@ -81,7 +82,7 @@
     --line-edge: #1e1e1e;
     --text: #e4e4e4;
     --text-2: #a0a0a0;
-    --text-3: #737373;
+    --text-3: #858585;
     --send: #f5f5f5;
     --send-ink: #101010;
     --ok: #57c98a;
@@ -8762,10 +8763,6 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     top: var(--safe-top);
   }
 
-  html.chat-composer-open .glass-composer-main .composer .move-line,
-  html.keyboard-open .glass-composer-main .composer .move-line {
-    display: none;
-  }
 }
 
 /* ---------- floating glass chat composer (3.0.8; all screens in 5.0.6) ---------- */
@@ -8797,7 +8794,7 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   bottom: 0;
   left: 0;
   display: block;
-  padding: 0 24px calc(8px + env(safe-area-inset-bottom, 0px));
+  padding: 0 24px calc(8px + var(--safe-bottom));
   border-top: 0;
   background: transparent;
   pointer-events: none;
@@ -8806,7 +8803,7 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 @media (max-width: 720px) {
   .glass-composer-main .composer {
     padding-right: 12px;
-    padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(4px + var(--safe-bottom));
     padding-left: 12px;
   }
 }
@@ -8989,6 +8986,14 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   .glass-composer-main {
     --glass-bg: var(--surface);
   }
+}
+
+/* When the phone keyboard covers the home indicator, drop its safe-area
+   padding so the composer sits close to the keyboard like ChatGPT, but keep
+   the agent status row visible. */
+html.keyboard-open .glass-composer-main .composer,
+html.chat-composer-open .glass-composer-main .composer {
+  padding-bottom: 4px;
 }
 
 .settings-actions {
