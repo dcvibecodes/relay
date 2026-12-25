@@ -540,6 +540,19 @@ svg {
   opacity: 0;
 }
 
+.msg.is-reveal-pending {
+  pointer-events: none;
+}
+
+.msg.is-reveal-pending.is-reveal-clip {
+  clip-path: inset(0 0 100% 0);
+  -webkit-clip-path: inset(0 0 100% 0);
+}
+
+.msg.is-reveal-pending.is-reveal-fade {
+  opacity: 0;
+}
+
 .send-glide {
   position: fixed;
   z-index: 60;

@@ -28,6 +28,7 @@
     timer: null,
     loading: false,
     pending: false,
+    pendingAway: false,
   };
   var LIVE_RETRY_MS = 2000;
   var LIVE_POLL_MS = 30000;
@@ -70,6 +71,25 @@
   var unreadFlushFrame = 0;
   var unreadTrackingBound = false;
   var pendingPushOpen = null;
+  var incomingReveal = {
+    active: false,
+    pending: null,
+    thread: null,
+    chatId: '',
+    queue: [],
+    durations: {},
+    pendingIds: {},
+    currentId: null,
+    anim: null,
+    timer: 0,
+    startedAt: 0,
+    internalScroll: false,
+    internalTop: null,
+    bound: false,
+  };
+  var REVEAL_MIN_MS = 300;
+  var REVEAL_MAX_MS = 850;
+  var REVEAL_BATCH_CAP_MS = 1800;
   var ACTIVE_CHAT_HEARTBEAT_MS = 20000;
   var activeChatPresence = { timer: 0, lastKey: '', lastSentAt: 0, sentAny: false, windowFocused: typeof document.hasFocus === 'function' ? document.hasFocus() : true, bound: false };
   var sendGlides = {};
@@ -4291,6 +4311,359 @@
     animation.oncancel = cleanup;
   }
 
+  function isRevealableAgentMessage(node) {
+    return Boolean(
+      node &&
+        node.classList &&
+        node.classList.contains('msg') &&
+        !node.classList.contains('is-mine') &&
+        !node.classList.contains('is-deleted') &&
+        node.hasAttribute &&
+        node.hasAttribute('data-message-id'),
+    );
+  }
+
+  function revealNodeById(thread, id) {
+    if (!thread || id === null || id === undefined) return null;
+    var safe = String(id).replace(/["\\]/g, '');
+    return thread.querySelector(':scope > .msg[data-message-id="' + safe + '"]');
+  }
+
+  function incomingRevealMode() {
+    if (prefersReducedMotion()) return 'none';
+    if (typeof Element === 'undefined' || !Element.prototype || typeof Element.prototype.animate !== 'function') return 'none';
+    try {
+      if (window.CSS && typeof window.CSS.supports === 'function' && window.CSS.supports('clip-path', 'inset(0 0 0 0)')) return 'clip';
+    } catch (error) {
+      /* fall through to the fade fallback */
+    }
+    return 'fade';
+  }
+
+  function markRevealNode(node, mode) {
+    if (!node) return;
+    node.classList.add('is-reveal-pending');
+    node.classList.toggle('is-reveal-clip', mode === 'clip');
+    node.classList.toggle('is-reveal-fade', mode === 'fade');
+    node.inert = true;
+    node.setAttribute('inert', '');
+  }
+
+  function cleanupRevealNode(node) {
+    if (!node || !node.classList) return;
+    node.classList.remove('is-reveal-pending', 'is-reveal-clip', 'is-reveal-fade');
+    node.removeAttribute('inert');
+    try {
+      node.inert = false;
+    } catch (error) {
+      /* older browsers */
+    }
+  }
+
+  function setRevealThreadScroll(thread, top) {
+    incomingReveal.internalScroll = true;
+    incomingReveal.internalTop = top;
+    thread.scrollTop = top;
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () {
+        incomingReveal.internalScroll = false;
+      });
+    });
+  }
+
+  function anchorIncomingReveal(thread, node) {
+    if (!thread || !node || !thread.isConnected) return;
+    var threadTop = thread.getBoundingClientRect().top;
+    var nodeTop = node.getBoundingClientRect().top;
+    var paddingTop = parseFloat(window.getComputedStyle(thread).paddingTop) || 0;
+    var target = thread.scrollTop + (nodeTop - threadTop) - paddingTop;
+    var maxScroll = Math.max(0, thread.scrollHeight - thread.clientHeight);
+    setRevealThreadScroll(thread, Math.max(0, Math.min(maxScroll, target)));
+    threadScrollState.atBottom = threadNearBottom(thread);
+    threadScrollState.initialized = true;
+    suppressTitleAutoHide();
+    syncJumpLatest();
+  }
+
+  function calculateRevealDurations(thread, ids, capMs) {
+    var raw = ids.map(function (id) {
+      var node = revealNodeById(thread, id);
+      var height = node ? node.getBoundingClientRect().height : 180;
+      return Math.max(REVEAL_MIN_MS, Math.min(REVEAL_MAX_MS, Math.round(height * 1.1 + 100)));
+    });
+    var total = raw.reduce(function (sum, value) {
+      return sum + value;
+    }, 0);
+    var cap = Math.max(300, capMs || REVEAL_BATCH_CAP_MS);
+    var factor = total > cap ? cap / total : 1;
+    var out = {};
+    ids.forEach(function (id, index) {
+      out[id] = Math.max(160, Math.round(raw[index] * factor));
+    });
+    return out;
+  }
+
+  function finishIncomingRevealInstant() {
+    if (incomingReveal.timer) {
+      window.clearTimeout(incomingReveal.timer);
+      incomingReveal.timer = 0;
+    }
+    if (incomingReveal.anim) {
+      try {
+        incomingReveal.anim.cancel();
+      } catch (error) {
+        /* already finished */
+      }
+      incomingReveal.anim = null;
+    }
+    var thread = incomingReveal.thread;
+    if (thread && thread.isConnected) {
+      Object.keys(incomingReveal.pendingIds || {}).forEach(function (id) {
+        cleanupRevealNode(revealNodeById(thread, id));
+      });
+      if (incomingReveal.currentId !== null && incomingReveal.currentId !== undefined) {
+        cleanupRevealNode(revealNodeById(thread, incomingReveal.currentId));
+      }
+    }
+    incomingReveal.active = false;
+    incomingReveal.pending = null;
+    incomingReveal.thread = null;
+    incomingReveal.chatId = '';
+    incomingReveal.queue = [];
+    incomingReveal.durations = {};
+    incomingReveal.pendingIds = {};
+    incomingReveal.currentId = null;
+    incomingReveal.anim = null;
+    incomingReveal.timer = 0;
+    incomingReveal.internalScroll = false;
+    incomingReveal.internalTop = null;
+    if (thread && thread.isConnected) {
+      threadScrollState.atBottom = threadNearBottom(thread);
+      syncJumpLatest();
+    }
+  }
+
+  function revealNextIncoming() {
+    if (!incomingReveal.active || incomingReveal.currentId !== null) return;
+    var thread = incomingReveal.thread;
+    if (!thread || !thread.isConnected || currentMainChatId() !== String(incomingReveal.chatId)) {
+      finishIncomingRevealInstant();
+      return;
+    }
+    var nextId = null;
+    while (incomingReveal.queue.length) {
+      var candidate = incomingReveal.queue.shift();
+      if (!incomingReveal.pendingIds[candidate]) continue;
+      var candidateNode = revealNodeById(thread, candidate);
+      if (!candidateNode || !isRevealableAgentMessage(candidateNode)) {
+        delete incomingReveal.pendingIds[candidate];
+        continue;
+      }
+      nextId = candidate;
+      break;
+    }
+    if (nextId === null) {
+      finishIncomingRevealInstant();
+      return;
+    }
+    incomingReveal.currentId = nextId;
+    var node = revealNodeById(thread, nextId);
+    var mode = incomingRevealMode();
+    var duration = incomingReveal.durations[nextId] || 360;
+    delete incomingReveal.durations[nextId];
+    if (!node || mode === 'none' || typeof node.animate !== 'function') {
+      cleanupRevealNode(node);
+      delete incomingReveal.pendingIds[nextId];
+      incomingReveal.currentId = null;
+      revealNextIncoming();
+      return;
+    }
+    var animation = null;
+    try {
+      animation =
+        mode === 'clip'
+          ? node.animate(
+              [{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0 0)' }],
+              { duration: duration, easing: 'linear', fill: 'both' },
+            )
+          : node.animate(
+              [{ opacity: 0 }, { opacity: 1 }],
+              { duration: duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' },
+            );
+    } catch (error) {
+      animation = null;
+    }
+    if (!animation) {
+      cleanupRevealNode(node);
+      delete incomingReveal.pendingIds[nextId];
+      incomingReveal.currentId = null;
+      revealNextIncoming();
+      return;
+    }
+    incomingReveal.anim = animation;
+    var advance = function () {
+      if (incomingReveal.currentId !== nextId) return;
+      if (incomingReveal.timer) {
+        window.clearTimeout(incomingReveal.timer);
+        incomingReveal.timer = 0;
+      }
+      var finishedAnimation = incomingReveal.anim;
+      incomingReveal.anim = null;
+      if (finishedAnimation) {
+        try {
+          finishedAnimation.cancel();
+        } catch (error) {
+          /* already finished */
+        }
+      }
+      cleanupRevealNode(node);
+      delete incomingReveal.pendingIds[nextId];
+      incomingReveal.currentId = null;
+      revealNextIncoming();
+    };
+    animation.onfinish = advance;
+    incomingReveal.timer = window.setTimeout(advance, duration + 140);
+  }
+
+  function appendIncomingReveal(thread, ids) {
+    if (!incomingReveal.active || incomingReveal.thread !== thread) return false;
+    var valid = ids
+      .map(String)
+      .filter(function (id) {
+        return !incomingReveal.pendingIds[id] && isRevealableAgentMessage(revealNodeById(thread, id));
+      })
+      .sort(function (a, b) {
+        return Number(a) - Number(b);
+      });
+    if (!valid.length) return false;
+    var mode = incomingRevealMode();
+    if (mode === 'none') return false;
+    valid.forEach(function (id) {
+      markRevealNode(revealNodeById(thread, id), mode);
+      incomingReveal.pendingIds[id] = true;
+    });
+    var remaining = Math.max(320, REVEAL_BATCH_CAP_MS - (Date.now() - incomingReveal.startedAt));
+    var durations = calculateRevealDurations(thread, valid, remaining);
+    valid.forEach(function (id) {
+      incomingReveal.durations[id] = durations[id];
+      incomingReveal.queue.push(id);
+    });
+    if (incomingReveal.currentId === null) revealNextIncoming();
+    return true;
+  }
+
+  function startIncomingReveal(thread, ids) {
+    if (!thread || !thread.isConnected) return false;
+    var valid = ids
+      .map(String)
+      .filter(function (id) {
+        return isRevealableAgentMessage(revealNodeById(thread, id));
+      })
+      .sort(function (a, b) {
+        return Number(a) - Number(b);
+      });
+    if (!valid.length) return false;
+    if (incomingReveal.active && incomingReveal.thread === thread) return appendIncomingReveal(thread, valid);
+    if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
+    var first = revealNodeById(thread, valid[0]);
+    if (!first) return false;
+    var mode = incomingRevealMode();
+    anchorIncomingReveal(thread, first);
+    if (mode === 'none') {
+      threadScrollState.atBottom = threadNearBottom(thread);
+      syncJumpLatest();
+      return true;
+    }
+    incomingReveal.active = true;
+    incomingReveal.thread = thread;
+    incomingReveal.chatId = currentMainChatId();
+    incomingReveal.startedAt = Date.now();
+    incomingReveal.queue = [];
+    incomingReveal.durations = {};
+    incomingReveal.pendingIds = {};
+    incomingReveal.currentId = null;
+    incomingReveal.anim = null;
+    incomingReveal.timer = 0;
+    valid.forEach(function (id) {
+      markRevealNode(revealNodeById(thread, id), mode);
+      incomingReveal.pendingIds[id] = true;
+    });
+    var durations = calculateRevealDurations(thread, valid, REVEAL_BATCH_CAP_MS);
+    valid.forEach(function (id) {
+      incomingReveal.durations[id] = durations[id];
+      incomingReveal.queue.push(id);
+    });
+    revealNextIncoming();
+    return true;
+  }
+
+  function commitPendingIncomingReveal() {
+    var pending = incomingReveal.pending;
+    incomingReveal.pending = null;
+    if (!pending) return false;
+    var thread = pending.thread && pending.thread.isConnected ? pending.thread : document.querySelector('.app > .main .thread');
+    if (!thread || currentMainChatId() !== String(pending.chatId)) return false;
+    if (pending.append) return appendIncomingReveal(thread, pending.ids);
+    return startIncomingReveal(thread, pending.ids);
+  }
+
+  function incomingRevealOwnsMessage(node) {
+    var id = node && node.getAttribute ? node.getAttribute('data-message-id') : '';
+    if (!id) return false;
+    if (incomingReveal.pending && incomingReveal.pending.ids && incomingReveal.pending.ids.indexOf(String(id)) !== -1) return true;
+    return Boolean(incomingReveal.active && incomingReveal.pendingIds[String(id)]);
+  }
+
+  function handleIncomingRevealUpdates(thread, updatedIds) {
+    if (!incomingReveal.active || incomingReveal.thread !== thread || !updatedIds || !updatedIds.length) return;
+    var advance = false;
+    updatedIds.forEach(function (rawId) {
+      var id = String(rawId);
+      if (!incomingReveal.pendingIds[id] && incomingReveal.currentId !== id) return;
+      var node = revealNodeById(thread, id);
+      if (incomingReveal.currentId === id) {
+        if (incomingReveal.timer) {
+          window.clearTimeout(incomingReveal.timer);
+          incomingReveal.timer = 0;
+        }
+        if (incomingReveal.anim) {
+          try {
+            incomingReveal.anim.cancel();
+          } catch (error) {
+            /* ignore */
+          }
+          incomingReveal.anim = null;
+        }
+        cleanupRevealNode(node);
+        delete incomingReveal.pendingIds[id];
+        incomingReveal.currentId = null;
+        advance = true;
+      } else {
+        var index = incomingReveal.queue.indexOf(id);
+        if (index !== -1) incomingReveal.queue.splice(index, 1);
+        cleanupRevealNode(node);
+        delete incomingReveal.pendingIds[id];
+      }
+    });
+    if (advance) revealNextIncoming();
+  }
+
+  function cancelIncomingRevealForManualScroll() {
+    if (!incomingReveal.active) return;
+    finishIncomingRevealInstant();
+  }
+
+  function setupIncomingReveal() {
+    if (incomingReveal.bound) return;
+    incomingReveal.bound = true;
+    window.addEventListener('blur', function () {
+      if (incomingReveal.active) finishIncomingRevealInstant();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden && incomingReveal.active) finishIncomingRevealInstant();
+    });
+  }
+
   function groupStorageKey() {
     var sidebar = document.querySelector('.sidebar');
     var owner = sidebar ? sidebar.getAttribute('data-owner-id') || '' : '';
@@ -4942,6 +5315,7 @@
     document.querySelectorAll('.modal-backdrop input[name="return_to"]').forEach(function (input) {
       input.value = '/start';
     });
+    if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
     var main = document.querySelector('.app > .main');
     if (main) main.remove();
     clearUnreadHighlightSession();
@@ -6017,6 +6391,7 @@
           if (attachmentChip) card.insertBefore(toggle, attachmentChip);
           else card.appendChild(toggle);
         }
+        if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
         thread.scrollTop = thread.scrollHeight;
         threadScrollState.atBottom = true;
         syncJumpLatest();
@@ -6250,7 +6625,7 @@
         toggle.setAttribute('aria-expanded', 'false');
       }
     });
-    if (saved && collapseThread && collapseThread.isConnected) {
+    if (saved && collapseThread && collapseThread.isConnected && !incomingReveal.pending && !incomingReveal.active) {
       if (saved.nearBottom) collapseThread.scrollTop = collapseThread.scrollHeight;
       else collapseThread.scrollTop = saved.top;
     }
@@ -7455,6 +7830,7 @@
   }
 
   function swapPage(doc, finalUrl, opts) {
+    if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
     if (!(opts && opts.keepEditableFocus)) dismissEditableFocus();
     finishNavAnimation();
     var oldApp = document.querySelector('.app');
@@ -7636,6 +8012,7 @@
     var push = animate && fromList;
     var snapshot = push ? screenSnapshot('.sidebar', 20) : null;
     dismissEditableFocus();
+    if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
     var oldMain = app.querySelector(':scope > .main');
     app.classList.remove('drawer-open');
     shareSheetOpen = false;
@@ -8900,6 +9277,7 @@
     }
     if (document.hidden || liveState.loading) {
       liveState.pending = true;
+      if (document.hidden) liveState.pendingAway = true;
       return;
     }
     if (liveState.timer) window.clearTimeout(liveState.timer);
@@ -8915,6 +9293,15 @@
     var now = Date.now();
     var thread = target.closest('.thread');
     if (thread) {
+      if (incomingReveal.active) {
+        var internalScroll =
+          event.type === 'scroll' &&
+          incomingReveal.internalScroll &&
+          incomingReveal.internalTop !== null &&
+          Math.abs(thread.scrollTop - incomingReveal.internalTop) < 1;
+        if (internalScroll) return;
+        cancelIncomingRevealForManualScroll();
+      }
       scrollActivity.threadAt = now;
       threadScrollState.atBottom = threadNearBottom(thread);
       threadScrollState.composerFocusPin = false;
@@ -9331,6 +9718,10 @@
     }
     var oldThread = oldMain.querySelector('.thread-shell > .thread');
     if (!oldThread) return;
+    var deferIncomingReveal =
+      Boolean(opts && opts.deferIncomingReveal) ||
+      Boolean(incomingReveal.pending) ||
+      Boolean(incomingReveal.active && incomingReveal.thread === oldThread);
     var oldScroll = {
       top: oldThread.scrollTop,
       nearBottom: oldThread.scrollHeight - oldThread.scrollTop - oldThread.clientHeight < 80,
@@ -9421,24 +9812,31 @@
     if (plan.footerChanged) {
       patchThreadFooter(oldMain, oldMain.querySelector(':scope > .composer'), newMain.querySelector(':scope > .composer'), opts || {});
     }
-    if (plan.additions.length && oldScroll.nearBottom && !isThreadScrollActive()) {
-      oldThread.scrollTop = oldThread.scrollHeight;
-      threadScrollState.atBottom = true;
-    } else if (anchorInfo && !isThreadScrollActive()) {
-      var anchor = oldThread.querySelector('.msg[data-message-id="' + anchorInfo.id + '"]');
-      if (anchor) {
-        var nowTop = oldThread.getBoundingClientRect().top;
-        var nowOffset = anchor.getBoundingClientRect().top - nowTop;
-        oldThread.scrollTop += nowOffset - anchorInfo.offset;
+    if (!deferIncomingReveal) {
+      if (plan.additions.length && oldScroll.nearBottom && !isThreadScrollActive()) {
+        oldThread.scrollTop = oldThread.scrollHeight;
+        threadScrollState.atBottom = true;
+      } else if (anchorInfo && !isThreadScrollActive()) {
+        var anchor = oldThread.querySelector('.msg[data-message-id="' + anchorInfo.id + '"]');
+        if (anchor) {
+          var nowTop = oldThread.getBoundingClientRect().top;
+          var nowOffset = anchor.getBoundingClientRect().top - nowTop;
+          oldThread.scrollTop += nowOffset - anchorInfo.offset;
+        }
+        threadScrollState.atBottom = threadNearBottom(oldThread);
+      } else if (!isThreadScrollActive()) {
+        oldThread.scrollTop = oldScroll.top;
+        threadScrollState.atBottom = threadNearBottom(oldThread);
       }
-      threadScrollState.atBottom = threadNearBottom(oldThread);
-    } else if (!isThreadScrollActive()) {
-      oldThread.scrollTop = oldScroll.top;
-      threadScrollState.atBottom = threadNearBottom(oldThread);
     }
     threadScrollState.initialized = true;
     suppressTitleAutoHide();
-    if (addedNodes.length) addedNodes.forEach(animateEnteringMessage);
+    if (addedNodes.length) {
+      addedNodes.forEach(function (node) {
+        if (deferIncomingReveal && incomingRevealOwnsMessage(node)) return;
+        animateEnteringMessage(node);
+      });
+    }
   }
 
   function captureThreadScrollSnapshot() {
@@ -9494,6 +9892,7 @@
   }
 
   async function applyLiveChatFragments(finalUrl, data, chatId, seq) {
+    var opts = arguments[4] || null;
     var oldApp = document.querySelector('.app');
     if (!oldApp) return false;
     if (seq !== undefined && seq !== requestSeq) return false;
@@ -9562,6 +9961,48 @@
       return false;
     }
     var scrollSnapshot = preserveThread ? captureThreadScrollSnapshot() : null;
+    var oldThreadForReveal = oldMain.querySelector('.thread-shell > .thread');
+    var revealIds = [];
+    var revealAppend = false;
+    var updatedIds = [];
+    if (preserveThread && plan) {
+      updatedIds = plan.updates
+        .map(function (item) {
+          return item.oldNode.getAttribute('data-message-id');
+        })
+        .filter(Boolean);
+      if (plan.additions.length) {
+        revealIds = plan.additions
+          .filter(isRevealableAgentMessage)
+          .map(function (node) {
+            return node.getAttribute('data-message-id');
+          })
+          .filter(Boolean)
+          .sort(function (a, b) {
+            return Number(a) - Number(b);
+          });
+        if (revealIds.length) {
+          var skipReveal = Boolean(opts && opts.skipReveal);
+          if (skipReveal || document.hidden || !unreadPageFocused) {
+            revealIds = [];
+          } else if (
+            incomingReveal.active &&
+            incomingReveal.thread === oldThreadForReveal &&
+            String(incomingReveal.chatId) === String(chatId)
+          ) {
+            revealAppend = true;
+          } else if (!(scrollSnapshot && scrollSnapshot.nearBottom && !isThreadScrollActive())) {
+            revealIds = [];
+          }
+        }
+      }
+    }
+    var revealOwnsScroll = false;
+    if (revealIds.length) {
+      revealOwnsScroll = true;
+      incomingReveal.pending = { chatId: String(chatId), thread: oldThreadForReveal, ids: revealIds, append: revealAppend };
+    }
+    if (!preserveThread && incomingReveal.active) finishIncomingRevealInstant();
     if (sidebarNeeds && newSidebar) {
       swapSidebarIntoApp(oldApp, newSidebar);
       lastSidebarRawHtml = sideRaw;
@@ -9569,8 +10010,10 @@
       lastSidebarRawHtml = sideRaw;
     }
     if (threadNeeds) {
-      if (preserveThread && plan) applyThreadPlan(oldMain, newMain, plan, { preserveScroll: true });
-      else {
+      if (preserveThread && plan) {
+        applyThreadPlan(oldMain, newMain, plan, { preserveScroll: true, deferIncomingReveal: revealOwnsScroll });
+      } else {
+        if (incomingReveal.active) finishIncomingRevealInstant();
         oldMain.replaceWith(document.importNode(newMain, true));
         var replacedThread = document.querySelector('.app > .main .thread');
         if (replacedThread) replacedThread.scrollTop = replacedThread.scrollHeight;
@@ -9578,8 +10021,13 @@
     }
     if (threadNeeds) initAppDom();
     else initSidebarDom();
+    if (incomingReveal.pending) commitPendingIncomingReveal();
+    if (incomingReveal.active && incomingReveal.thread === oldThreadForReveal && updatedIds.length) {
+      handleIncomingRevealUpdates(oldThreadForReveal, updatedIds);
+    }
+    var revealStillOwns = revealOwnsScroll || Boolean(incomingReveal.active && incomingReveal.thread === oldThreadForReveal);
     if (preserveThread) {
-      restoreThreadScrollSnapshot(scrollSnapshot);
+      if (!revealStillOwns) restoreThreadScrollSnapshot(scrollSnapshot);
       syncJumpLatest();
       syncPresence();
       if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
@@ -9646,10 +10094,12 @@
         if (data.version && handleServerVersion(data.version)) return;
         var oldThreadBeforeLive = document.querySelector('.app > .main .thread');
         var liveWasNearBottom = oldThreadBeforeLive ? threadNearBottom(oldThreadBeforeLive) : true;
-        var applied = await applyLiveChatFragments(new URL(location.href), data, chatId, seq);
+        var skipRevealForRefresh = Boolean(liveState.pendingAway || !unreadPageFocused || document.hidden);
+        var applied = await applyLiveChatFragments(new URL(location.href), data, chatId, seq, { skipReveal: skipRevealForRefresh });
         if (seq !== requestSeq || location.pathname !== '/chats/' + chatId) return;
         if (applied) {
           refreshOk = true;
+          liveState.pendingAway = false;
           if (data.mainHtml && !location.search) paneCache['chat-' + chatId] = { html: String(data.mainHtml).trim(), view: 'view-thread' };
           var liveChatKey = String(chatId);
           var liveAway = unreadAwayChatId === liveChatKey || !unreadPageFocused || document.hidden;
@@ -9751,6 +10201,7 @@
       if (payload.type === 'retention') invalidateChatPaneCache();
       if (document.hidden) {
         liveState.pending = true;
+        liveState.pendingAway = true;
         return;
       }
       if (payload.type !== 'retention') refreshPresence();
@@ -10657,6 +11108,7 @@
     setupPendingSendRecovery();
     setupVisualViewport();
     setupScrollActivity();
+    setupIncomingReveal();
     setupActiveChatPresence();
     window.setInterval(syncPresence, 15000);
     document.addEventListener('click', function (event) {

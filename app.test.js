@@ -12988,3 +12988,35 @@ test('message send glide uses a 260ms composer-to-bubble morph on desktop and ph
   assert.match(clearPreview, /if \(restorePending\) \{\s*cancelSendGlide\(sendToken\);\s*\} else if \(sendGlides\[sendToken\]\)/, 'failure cancels the glide; early success transfers it to the real message');
   assert.match(clearPreview, /transferSendGlideToReal\(sendToken, real\);/);
 });
+
+test('incoming agent replies reveal top-anchored as a queue rather than landing at the bottom', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(js, /var incomingReveal = \{/);
+  assert.match(js, /function isRevealableAgentMessage\(node\) \{[\s\S]*?!node\.classList\.contains\('is-mine'\)[\s\S]*?!node\.classList\.contains\('is-deleted'\)[\s\S]*?data-message-id/s);
+  assert.match(js, /function incomingRevealMode\(\) \{\s*if \(prefersReducedMotion\(\)\) return 'none';/s);
+  assert.match(js, /function anchorIncomingReveal\(thread, node\) \{[\s\S]*?var target = thread\.scrollTop \+ \(nodeTop - threadTop\) - paddingTop;[\s\S]*?var maxScroll = Math\.max\(0, thread\.scrollHeight - thread\.clientHeight\);[\s\S]*?setRevealThreadScroll\(thread, Math\.max\(0, Math\.min\(maxScroll, target\)\)\);/s, 'anchor first reply near thread top and clamp to scroll range (no spacer)');
+  assert.match(js, /function calculateRevealDurations\(thread, ids, capMs\) \{[\s\S]*?REVEAL_MIN_MS[\s\S]*?REVEAL_MAX_MS[\s\S]*?REVEAL_BATCH_CAP_MS/s);
+  assert.match(js, /function revealNextIncoming\(\) \{[\s\S]*?clipPath: 'inset\(0 0 100% 0\)'[\s\S]*?clipPath: 'inset\(0 0 0 0\)'[\s\S]*?opacity: 0[\s\S]*?opacity: 1/s, 'clip reveal with fade fallback');
+  assert.match(js, /function appendIncomingReveal\(thread, ids\) \{[\s\S]*?incomingReveal\.queue\.push\(id\);/s, 'mid-reveal arrivals join the queue');
+  assert.match(js, /function startIncomingReveal\(thread, ids\) \{[\s\S]*?if \(incomingReveal\.active && incomingReveal\.thread === thread\) return appendIncomingReveal\(thread, valid\);[\s\S]*?anchorIncomingReveal\(thread, first\);/s, 'new batch anchors first agent message; active batch appends without re-anchoring');
+  assert.match(js, /function markRevealNode\(node, mode\) \{[\s\S]*?node\.inert = true;[\s\S]*?node\.setAttribute\('inert', ''\);/s);
+  assert.match(js, /function finishIncomingRevealInstant\(\)/);
+  assert.match(js, /function handleIncomingRevealUpdates\(thread, updatedIds\) \{[\s\S]*?incomingReveal\.currentId = null;[\s\S]*?revealNextIncoming\(\);/s, 'updated revealing card finishes instantly and advances');
+  assert.match(js, /function noteScrollActivity\(event\) \{[\s\S]*?cancelIncomingRevealForManualScroll\(\);/s, 'manual scroll cancels reveal');
+  assert.match(js, /function setupMessageCollapse\(\) \{[\s\S]*?!incomingReveal\.pending && !incomingReveal\.active/s, 'collapse setup never pulls to bottom during reveal');
+  assert.match(js, /if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);\s*thread\.scrollTop = thread\.scrollHeight;/s, 'own send finishes any reveal before its unchanged bottom scroll');
+  assert.match(js, /var revealIds = \[\];[\s\S]*?if \(skipReveal \|\| document\.hidden \|\| !unreadPageFocused\) \{[\s\S]*?revealIds = \[\];[\s\S]*?else if \(!\(scrollSnapshot && scrollSnapshot\.nearBottom && !isThreadScrollActive\(\)\)\) \{\s*revealIds = \[\];/s, 'away/unfocused/not-near-bottom updates do not queue a reveal');
+  assert.match(js, /incomingReveal\.pending = \{ chatId: String\(chatId\), thread: oldThreadForReveal, ids: revealIds, append: revealAppend \};/);
+  assert.match(js, /applyThreadPlan\(oldMain, newMain, plan, \{ preserveScroll: true, deferIncomingReveal: revealOwnsScroll \}\);/);
+  assert.match(js, /if \(incomingReveal\.pending\) commitPendingIncomingReveal\(\);/);
+  assert.match(js, /if \(!revealStillOwns\) restoreThreadScrollSnapshot\(scrollSnapshot\);/);
+  assert.match(js, /var skipRevealForRefresh = Boolean\(liveState\.pendingAway \|\| !unreadPageFocused \|\| document\.hidden\);/);
+  assert.match(js, /applyLiveChatFragments\(new URL\(location\.href\), data, chatId, seq, \{ skipReveal: skipRevealForRefresh \}\);/);
+  assert.match(js, /liveState\.pendingAway = false;/);
+  assert.match(js, /function setupIncomingReveal\(\) \{[\s\S]*?window\.addEventListener\('blur'[\s\S]*?document\.addEventListener\('visibilitychange'/s);
+  assert.match(js, /if \(deferIncomingReveal && incomingRevealOwnsMessage\(node\)\) return;\s*animateEnteringMessage\(node\);/s);
+  assert.match(css, /\.msg\.is-reveal-pending \{\s*pointer-events: none;\s*\}/s);
+  assert.match(css, /\.msg\.is-reveal-pending\.is-reveal-clip \{\s*clip-path: inset\(0 0 100% 0\);\s*-webkit-clip-path: inset\(0 0 100% 0\);\s*\}/s);
+  assert.match(css, /\.msg\.is-reveal-pending\.is-reveal-fade \{\s*opacity: 0;\s*\}/s);
+});

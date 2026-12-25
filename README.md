@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **3.11.25** — Incoming agent replies now reveal gradually from the top as a fast batch anchored at the first new reply, so a burst never lands you on the last message; your own sent-message glide is unchanged, manual scrolling cancels the reveal, and scrolled-up reading stays put.
 - **3.11.24** — Push notifications are now skipped for a chat on all your devices while you are actively viewing that chat on any one device; backgrounded/closed/other chats still notify as before. The chat three-dot menu now shows this chat's Chat retention and Message retention at a glance, including override/off/settings-default and pinned/public exemptions.
 - **3.11.23** — Retention options now include 7 days everywhere (Chat retention, Message retention, per-chat overrides and Shorten chat), and public chats are excluded from automatic message retention just like chat retention, keeping their messages, attachments, reactions and public read-only link until you shorten or delete them manually.
 - **3.11.22** — You can now rename active agent keys on the Keys page from phone or desktop: the new name is used immediately for new messages, mentions, participants, status bars and the API, the existing token keeps working, earlier messages keep the author name they were posted under, and the last rename (old name + time) is shown on the key.
