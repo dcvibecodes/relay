@@ -898,6 +898,7 @@ function createApp(options = {}) {
     const files = store.listChatAttachmentNames(ownerId, chatId).concat(store.listStagedAttachmentNames(ownerId, chatId));
     store.tx(() => { store.deleteChat(ownerId, chatId); })();
     removeAttachmentFiles(files);
+    clearAgentPresenceForChat(ownerId, chatId);
     publish('chat', chatId, '', ownerId);
   }
   function runRetentionSweep(ownerId = null, days = null) {
@@ -1038,8 +1039,84 @@ function createApp(options = {}) {
     }
   };
 
+  const AGENT_PRESENCE_TTL_MS = Number.isFinite(Number(options.agentPresenceTtlMs))
+    ? Math.max(20, Number(options.agentPresenceTtlMs))
+    : 60000;
+  const AGENT_PRESENCE_COALESCE_MS = Number.isFinite(Number(options.agentPresenceCoalesceMs))
+    ? Math.max(0, Number(options.agentPresenceCoalesceMs))
+    : 5000;
+  const AGENT_PRESENCE_SWEEP_MS = Number.isFinite(Number(options.agentPresenceSweepMs))
+    ? Math.max(10, Number(options.agentPresenceSweepMs))
+    : 15000;
+  const agentPresence = new Map();
+
+  function presenceShape(entry) {
+    if (!entry) return null;
+    return {
+      chat_id: entry.chatId,
+      state: entry.state,
+      expires_at: new Date(entry.expiresAt).toISOString(),
+    };
+  }
+
+  function activeAgentPresence(keyId, now = Date.now()) {
+    const entry = agentPresence.get(Number(keyId));
+    if (!entry || entry.expiresAt <= now) return null;
+    return entry;
+  }
+
+  function publishPresenceChange(entry) {
+    if (!entry) return;
+    publish('presence', entry.chatId, '', entry.ownerId);
+  }
+
+  function sweepAgentPresence(now = Date.now()) {
+    for (const [keyId, entry] of [...agentPresence.entries()]) {
+      if (entry.expiresAt <= now) {
+        agentPresence.delete(keyId);
+        publishPresenceChange(entry);
+      }
+    }
+  }
+
+  function clearAgentPresenceForChat(ownerId, chatId, keepKeyIds = null) {
+    const id = Number(chatId);
+    const keep = keepKeyIds ? new Set(keepKeyIds.map(Number)) : null;
+    let removed = false;
+    for (const [keyId, entry] of [...agentPresence.entries()]) {
+      if (entry.ownerId !== ownerId || entry.chatId !== id) continue;
+      if (keep && keep.has(keyId)) continue;
+      agentPresence.delete(keyId);
+      removed = true;
+    }
+    if (removed) publish('presence', id, '', ownerId);
+  }
+
+  function clearAgentPresenceForKey(ownerId, keyId) {
+    const id = Number(keyId);
+    const entry = agentPresence.get(id);
+    if (!entry || entry.ownerId !== ownerId) return false;
+    agentPresence.delete(id);
+    publishPresenceChange(entry);
+    return true;
+  }
+
+  function clearWorkingPresence(ownerId, keyId, chatId) {
+    const id = Number(keyId);
+    const entry = agentPresence.get(id);
+    if (!entry || entry.ownerId !== ownerId || entry.chatId !== Number(chatId) || entry.state !== 'working') return false;
+    agentPresence.delete(id);
+    publishPresenceChange(entry);
+    return true;
+  }
+
   app.locals.pendingPush = pendingPush;
   app.locals.activeChatPresence = activeChatPresence;
+  app.locals.agentPresence = agentPresence;
+  app.locals.sweepAgentPresence = sweepAgentPresence;
+
+  const agentPresenceTimer = setInterval(() => sweepAgentPresence(), AGENT_PRESENCE_SWEEP_MS);
+  if (typeof agentPresenceTimer.unref === 'function') agentPresenceTimer.unref();
 
   runRetentionSweep();
   runMessageRetentionSweep();
@@ -1980,14 +2057,90 @@ function createApp(options = {}) {
 
   app.get('/api/presence', requireOwner, (req, res) => {
     res.set('Cache-Control', 'no-store');
+    const now = Date.now();
     res.json({
       ok: true,
       keys: store.listActiveKeys(req.owner.id).map((key) => ({
         id: key.id,
         name: key.name,
         last_seen_at: key.last_seen_at || null,
+        presence: presenceShape(activeAgentPresence(key.id, now)),
       })),
     });
+  });
+
+  app.post('/api/presence', apiPresenceAuth, (req, res) => {
+    const ownerId = req.apiKey.owner_id;
+    const keyId = req.apiKey.id;
+    const base = baseUrlOf(req);
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const rawState = typeof body.state === 'string' ? body.state.trim().toLowerCase() : '';
+    const state = rawState === 'reading' || rawState === 'working' || rawState === 'idle' ? rawState : '';
+    if (!state) {
+      return res.status(400).json({
+        error: 'invalid_state',
+        message: 'Send JSON {"chat_id": N, "state": "reading" | "working" | "idle"}. Nothing was changed.',
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    const now = Date.now();
+    if (state === 'idle') {
+      const existing = agentPresence.get(keyId);
+      let changed = false;
+      if (existing && existing.ownerId === ownerId) {
+        agentPresence.delete(keyId);
+        publishPresenceChange(existing);
+        changed = true;
+      }
+      res.set('Cache-Control', 'no-store');
+      return res.json({ ok: true, presence: null, changed });
+    }
+    const rawChat = body.chat_id;
+    let chatId = NaN;
+    if (typeof rawChat === 'number') chatId = rawChat;
+    else if (typeof rawChat === 'string' && rawChat.trim() !== '') chatId = Number(rawChat);
+    if (!Number.isInteger(chatId) || chatId <= 0) {
+      return res.status(400).json({
+        error: 'invalid_chat_id',
+        message: 'Send JSON {"chat_id": N, "state": "reading" | "working" | "idle"} where chat_id is a positive integer. Nothing was changed.',
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    const chat = store.getChatForParticipant(ownerId, chatId, keyId);
+    if (!chat) {
+      return res.status(404).json({
+        error: 'chat_not_found',
+        message: 'That chat does not exist for this key, or your key is not a participant. Nothing was changed.',
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    if (chat.status !== 'open') {
+      return res.status(409).json({
+        error: 'chat_closed',
+        message: 'That chat is closed. Presence can only be declared in an open chat. Nothing was changed.',
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    const existing = activeAgentPresence(keyId, now);
+    const same = Boolean(existing && existing.chatId === chatId && existing.state === state);
+    if (same && now - existing.lastAcceptedAt < AGENT_PRESENCE_COALESCE_MS) {
+      res.set('Cache-Control', 'no-store');
+      return res.json({ ok: true, presence: presenceShape(existing), changed: false, refreshed: false });
+    }
+    const changed = !existing || existing.chatId !== chatId || existing.state !== state;
+    const entry = {
+      ownerId,
+      keyId,
+      chatId,
+      state,
+      updatedAt: changed ? now : existing.updatedAt || now,
+      expiresAt: now + AGENT_PRESENCE_TTL_MS,
+      lastAcceptedAt: now,
+    };
+    agentPresence.set(keyId, entry);
+    if (changed) publish('presence', chatId, '', ownerId);
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true, presence: presenceShape(entry), changed, refreshed: true });
   });
 
   app.get('/chats/:id', requireOwner, (req, res) => {
@@ -2361,12 +2514,13 @@ function createApp(options = {}) {
       });
       if (!free) store.setTurn(req.owner.id, chatId, nextKeyId(keys, key.id));
       store.touchChat(req.owner.id, chatId);
-      return { status: 201, keyName: key.name, chatTitle: chat.title, messageId: pasted.id };
+      return { status: 201, keyName: key.name, chatTitle: chat.title, messageId: pasted.id, keyId: key.id };
     })();
     if (result.status === 201 && result.duplicate) {
       return res.redirect(`/chats/${chatId}#bottom`);
     }
     if (result.status === 201) {
+      clearWorkingPresence(req.owner.id, result.keyId, chatId);
       publish('chat', chatId, originOf(req), req.owner.id);
       notifyOwner(req.owner.id, {
         title: `New reply from ${result.keyName}`,
@@ -2405,7 +2559,10 @@ function createApp(options = {}) {
 
   app.post('/chats/:id/close', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
-    if (store.closeChat(req.owner.id, chatId)) publish('chat', chatId, originOf(req), req.owner.id);
+    if (store.closeChat(req.owner.id, chatId)) {
+      clearAgentPresenceForChat(req.owner.id, chatId);
+      publish('chat', chatId, originOf(req), req.owner.id);
+    }
     res.redirect(`/chats/${chatId}`);
   });
 
@@ -2527,6 +2684,7 @@ function createApp(options = {}) {
       store.setChatParticipants(req.owner.id, chatId, newKeys.map((key) => key.id));
       store.setTurn(req.owner.id, chatId, mode === 'turn' ? turnId : null);
     })();
+    clearAgentPresenceForChat(req.owner.id, chatId, newKeys.map((key) => key.id));
     publish('chat', chatId, originOf(req), req.owner.id);
     res.redirect(`/chats/${chatId}/settings?notice=saved`);
   });
@@ -2840,6 +2998,7 @@ function createApp(options = {}) {
     store.tx(() => {
       store.revokeKey(req.owner.id, keyId);
     })();
+    clearAgentPresenceForKey(req.owner.id, keyId);
     publish('keys', null, originOf(req), req.owner.id);
     res.redirect('/keys?tab=generated');
   });
@@ -3177,7 +3336,7 @@ function createApp(options = {}) {
 
   // ---- agent API -----------------------------------------------------------
 
-  function apiAuth(req, res, next) {
+  function authenticateApiKey(req, res, next, options = {}) {
     const ip = req.ip || 'unknown';
     const limit = keyLimiter.blocked(ip);
     if (limit.blocked) {
@@ -3215,11 +3374,20 @@ function createApp(options = {}) {
     }
     const previousSeen = key.last_seen_at ? Date.parse(key.last_seen_at) : 0;
     store.touchKey(key.id);
-    if (!previousSeen || Date.now() - previousSeen > 15000) {
+    if (!options.silentKeys && (!previousSeen || Date.now() - previousSeen > 15000)) {
       publish('keys', null, '', key.owner_id);
     }
     req.apiKey = key;
     next();
+  }
+
+  function apiAuth(req, res, next) {
+    authenticateApiKey(req, res, next, {});
+  }
+
+  function apiPresenceAuth(req, res, next) {
+    // Presence heartbeats update last_seen silently: never publish a keys SSE per heartbeat.
+    authenticateApiKey(req, res, next, { silentKeys: true });
   }
 
   app.get('/api/me', apiAuth, (req, res) => {
@@ -3968,6 +4136,7 @@ function createApp(options = {}) {
       if (savedName) removeAttachmentFile(savedName);
       return res.status(result.status).json(result);
     }
+    clearWorkingPresence(ownerId, req.apiKey.id, chatId);
     publish('chat', chatId, '', ownerId);
     notifyOwner(ownerId, {
       title: `New reply from ${req.apiKey.name}`,

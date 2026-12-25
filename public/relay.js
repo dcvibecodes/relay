@@ -34,6 +34,7 @@
   var LIVE_POLL_MS = 30000;
   var PRESENCE_POLL_MS = 30000;
   var presenceRefreshInFlight = false;
+  var presenceRefreshAgain = false;
   var livePushBound = false;
   var resumeRefreshTimer = null;
   var hiddenAt = 0;
@@ -87,6 +88,16 @@
     startedAt: 0,
     bound: false,
   };
+  var readingLocks = {};
+  var READING_TRUE_BOTTOM_PX = 2;
+  var readingAnnounceTimer = 0;
+  var soundPrefs = { send: true, receive: true };
+  var soundPrefsLoaded = false;
+  var soundEngine = { ctx: null, master: null, sendVoice: null, failed: false, bound: false, lastReceivedAt: 0 };
+  var soundSentTokens = {};
+  var SOUND_RECEIVED_COOLDOWN_MS = 2000;
+  var declaredPresence = new Map();
+  var presenceExpiryTimer = 0;
   var REVEAL_MIN_MS = 300;
   var REVEAL_MAX_MS = 850;
   var REVEAL_BATCH_CAP_MS = 1800;
@@ -3649,7 +3660,8 @@
   function syncThreadScrollState() {
     var thread = document.querySelector('.app > .main .thread');
     if (!thread) return;
-    threadScrollState.atBottom = threadNearBottom(thread);
+    var lockActive = Boolean(readingLockForChat(currentMainChatId()) && !chatIsClosedNow());
+    threadScrollState.atBottom = lockActive ? threadAtTrueBottom(thread) : threadNearBottom(thread);
     threadScrollState.initialized = true;
   }
 
@@ -3805,10 +3817,12 @@
         ? Boolean(forceOpen && thread && mobile)
         : Boolean(thread && mobile && isComposerField(document.activeElement));
     if (root.classList.contains('chat-composer-open') === open) return;
-    var wasAtBottom = Boolean(thread && (threadScrollState.atBottom || threadNearBottom(thread)));
-    var snapshot = thread && !wasAtBottom && !mobile ? captureThreadScrollSnapshot() : null;
+    var lockActive = Boolean(thread && readingLockForChat(currentMainChatId()) && !chatIsClosedNow());
+    var wasAtBottom = Boolean(thread && !lockActive && (threadScrollState.atBottom || threadNearBottom(thread)));
+    var snapshot = thread && (lockActive || (!wasAtBottom && !mobile)) ? captureThreadScrollSnapshot(lockActive) : null;
     if (!open) flashChatHeaderInstant();
     root.classList.toggle('chat-composer-open', open);
+    if (lockActive && snapshot && thread && thread.isConnected) restoreThreadScrollSnapshot(snapshot, true);
     suppressTitleAutoHide();
     if (thread && thread.isConnected && !mobile) {
       if (wasAtBottom) {
@@ -3889,8 +3903,9 @@
     }
     var height = Math.ceil(composer.getBoundingClientRect().height);
     var value = height + 'px';
-    var wasAtBottom = Boolean(thread && (threadScrollState.atBottom || threadNearBottom(thread)));
-    var snapshot = thread && !wasAtBottom ? captureThreadScrollSnapshot() : null;
+    var lockActive = Boolean(thread && readingLockForChat(currentMainChatId()) && !chatIsClosedNow());
+    var wasAtBottom = Boolean(thread && !lockActive && (threadScrollState.atBottom || threadNearBottom(thread)));
+    var snapshot = thread && (lockActive || !wasAtBottom) ? captureThreadScrollSnapshot(lockActive) : null;
     var activeReflow = captureActiveThreadReflow(thread);
     if (main.style.getPropertyValue('--composer-space') !== value) {
       main.style.setProperty('--composer-space', value);
@@ -3898,7 +3913,7 @@
     var chatId = currentMainChatId();
     var prev = composerOverlayMetrics;
     var usablePrev = Boolean(prev && prev.chatId === chatId && prev.thread === thread);
-    var trackBottom = Boolean(forceBottom || composerBottomTrackingActive());
+    var trackBottom = Boolean(!lockActive && (forceBottom || composerBottomTrackingActive()));
     if (thread && thread.isConnected) {
       suppressTitleAutoHide();
       if (wasAtBottom) {
@@ -3954,9 +3969,10 @@
     if (!root || !document.querySelector('.app')) return;
     var thread = document.querySelector('.app > .main .thread');
     if (thread && !threadScrollState.initialized) syncThreadScrollState();
-    var pinThread = Boolean(thread && (threadScrollState.atBottom || threadScrollState.composerFocusPin));
-    var bottomTracking = Boolean(thread && !pinThread && composerBottomTrackingActive());
-    var anchor = thread && !pinThread && !bottomTracking ? captureThreadScrollSnapshot() : null;
+    var lockActive = Boolean(thread && readingLockForChat(currentMainChatId()) && !chatIsClosedNow());
+    var pinThread = Boolean(thread && !lockActive && (threadScrollState.atBottom || threadScrollState.composerFocusPin));
+    var bottomTracking = Boolean(thread && !lockActive && !pinThread && composerBottomTrackingActive());
+    var anchor = thread && (lockActive || (!pinThread && !bottomTracking)) ? captureThreadScrollSnapshot(lockActive) : null;
     if (!vv) {
       root.classList.remove('keyboard-open');
       root.style.removeProperty('--relay-visual-height');
@@ -5819,7 +5835,17 @@
     return Number.isFinite(last) ? last : -Infinity;
   }
 
+  function presenceChipRank(node) {
+    var state = node.getAttribute('data-presence-state') || '';
+    if (state === 'working' || state === 'working-elsewhere') return 0;
+    if (state === 'reading' || state === 'reading-elsewhere') return 1;
+    return 2;
+  }
+
   function compareStatusChipNodes(a, b) {
+    var aRank = presenceChipRank(a);
+    var bRank = presenceChipRank(b);
+    if (aRank !== bRank) return aRank - bRank;
     var aTime = statusChipTime(a);
     var bTime = statusChipTime(b);
     if (aTime !== bTime) {
@@ -5834,10 +5860,12 @@
 
   function sortMoveStatusRow(row) {
     var chips = [];
+    var emptyChips = [];
     Array.prototype.forEach.call(row.children, function (child) {
-      if (child.hasAttribute && child.hasAttribute('data-status-agent')) chips.push(child);
+      if (!child.hasAttribute || !child.hasAttribute('data-status-agent')) return;
+      if (child.hasAttribute('data-status-empty')) emptyChips.push(child);
+      else chips.push(child);
     });
-    if (chips.length < 2) return;
     var sorted = chips.slice().sort(compareStatusChipNodes);
     var more = null;
     Array.prototype.forEach.call(row.children, function (child) {
@@ -5850,11 +5878,16 @@
       else chip.removeAttribute('data-status-overflow');
       chip.hidden = overflow && !expanded;
     });
-    var changed = sorted.some(function (chip, index) {
-      return chip !== chips[index];
+    emptyChips.forEach(function (chip) {
+      chip.hidden = true;
+      chip.removeAttribute('data-status-overflow');
+    });
+    var order = sorted.concat(emptyChips);
+    var changed = order.some(function (chip, index) {
+      return chip !== chips.concat(emptyChips)[index];
     });
     if (!changed) return;
-    sorted.forEach(function (chip) {
+    order.forEach(function (chip) {
       row.insertBefore(chip, more);
     });
   }
@@ -5888,11 +5921,102 @@
     });
   }
 
+  function presenceChatTitle(chatId) {
+    var safe = String(chatId).replace(/["\\]/g, '');
+    var title = document.querySelector('.sidebar .chat-row-shell[data-chat-id="' + safe + '"] .chat-title');
+    return title ? String(title.textContent || '').trim() : '';
+  }
+
+  function updateWorkingDots(line, on) {
+    var dots = line.querySelector('[data-working-dots]');
+    if (!on) {
+      if (dots) dots.remove();
+      return;
+    }
+    if (dots) return;
+    dots = document.createElement('span');
+    dots.className = 'presence-working-dots';
+    dots.setAttribute('data-working-dots', '');
+    dots.setAttribute('aria-hidden', 'true');
+    for (var i = 0; i < 3; i += 1) dots.appendChild(document.createElement('span'));
+    line.appendChild(dots);
+  }
+
+  function expireDeclaredPresence(now) {
+    var changed = false;
+    declaredPresence.forEach(function (entry, key) {
+      if (!(entry.expiresAt > now)) {
+        declaredPresence.delete(key);
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
+  function schedulePresenceExpirySync() {
+    if (presenceExpiryTimer) {
+      window.clearTimeout(presenceExpiryTimer);
+      presenceExpiryTimer = 0;
+    }
+    var soonest = Infinity;
+    declaredPresence.forEach(function (entry) {
+      if (entry.expiresAt < soonest) soonest = entry.expiresAt;
+    });
+    if (!Number.isFinite(soonest)) return;
+    var delay = Math.max(20, Math.min(2147483647, soonest - Date.now() + 25));
+    presenceExpiryTimer = window.setTimeout(function () {
+      presenceExpiryTimer = 0;
+      syncPresence();
+    }, delay);
+  }
+
   function syncPresence() {
     var now = Date.now();
+    if (expireDeclaredPresence(now)) schedulePresenceExpirySync();
+    var currentChatId = currentMainChatId();
     document.querySelectorAll('[data-status-agent]').forEach(function (line) {
       var name = line.getAttribute('data-name') || '';
       var kind = line.getAttribute('data-status-kind') || 'free';
+      var keyId = line.getAttribute('data-agent-key-id') || '';
+      var presence = keyId ? declaredPresence.get('id:' + keyId) : null;
+      if (presence && !(presence.expiresAt > now)) presence = null;
+      var textNode = line.querySelector('[data-status-text]');
+      var dot = line.querySelector('[data-status-dot]');
+      if (presence) {
+        var here = Boolean(currentChatId && String(presence.chatId) === String(currentChatId));
+        var working = presence.state === 'working';
+        var pText;
+        var pFull;
+        if (here) {
+          pText = name + ' is ' + presence.state;
+          pFull = name + ' is ' + presence.state + '.';
+          line.setAttribute('data-presence-state', presence.state);
+        } else {
+          var chatTitle = presenceChatTitle(presence.chatId);
+          pText = name + ' · in chat ' + presence.chatId;
+          pFull = name + ' is in chat ' + presence.chatId + (chatTitle ? ': ' + chatTitle : '') + '.';
+          line.setAttribute('data-presence-state', working ? 'working-elsewhere' : 'reading-elsewhere');
+        }
+        if (textNode && textNode.textContent !== pText) textNode.textContent = pText;
+        if (dot) dot.className = 'status-dot is-connected';
+        updateWorkingDots(line, working);
+        line.hidden = false;
+        line.removeAttribute('data-status-empty');
+        if (line.getAttribute('title') !== pFull) line.setAttribute('title', pFull);
+        if (line.getAttribute('aria-label') !== pFull) line.setAttribute('aria-label', pFull);
+        return;
+      }
+      if (kind === 'turn-extra') {
+        line.hidden = true;
+        line.setAttribute('data-status-empty', '');
+        line.removeAttribute('data-presence-state');
+        updateWorkingDots(line, false);
+        if (textNode) textNode.textContent = '';
+        return;
+      }
+      line.removeAttribute('data-presence-state');
+      line.removeAttribute('data-status-empty');
+      updateWorkingDots(line, false);
       var lastText = line.getAttribute('data-last-seen') || '';
       var last = lastText ? Date.parse(lastText) : NaN;
       var age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
@@ -5914,9 +6038,7 @@
         full = kind === 'turn' ? name + "'s turn, last checked " + formatAgo(age) + '.' : name + ' last checked ' + formatAgo(age) + '.';
       }
       var text = kind === 'turn' ? name + "'s turn · " + short : name + ' ' + short;
-      var textNode = line.querySelector('[data-status-text]');
       if (textNode && textNode.textContent !== text) textNode.textContent = text;
-      var dot = line.querySelector('[data-status-dot]');
       if (dot) dot.className = 'status-dot is-' + state;
       if (line.getAttribute('title') !== full) line.setAttribute('title', full);
       if (line.getAttribute('aria-label') !== full) line.setAttribute('aria-label', full);
@@ -5999,7 +6121,11 @@
   }
 
   function refreshPresence() {
-    if (!document.querySelector('.app') || document.hidden || presenceRefreshInFlight) return Promise.resolve(false);
+    if (!document.querySelector('.app') || document.hidden) return Promise.resolve(false);
+    if (presenceRefreshInFlight) {
+      presenceRefreshAgain = true;
+      return Promise.resolve(false);
+    }
     presenceRefreshInFlight = true;
     return fetch('/api/presence', {
       credentials: 'same-origin',
@@ -6011,18 +6137,36 @@
       })
       .then(function (data) {
         if (!data || !Array.isArray(data.keys)) return false;
+        var now = Date.now();
         var times = new Map();
+        var presence = new Map();
         data.keys.forEach(function (key) {
           if (!key || key.id === null || key.id === undefined) return;
-          times.set('id:' + key.id, key.last_seen_at || '');
+          var mapKey = 'id:' + key.id;
+          times.set(mapKey, key.last_seen_at || '');
+          var entry = key.presence;
+          if (entry && entry.chat_id !== null && entry.chat_id !== undefined && (entry.state === 'reading' || entry.state === 'working')) {
+            var expires = Date.parse(entry.expires_at || '');
+            if (Number.isFinite(expires) && expires > now) {
+              presence.set(mapKey, { chatId: entry.chat_id, state: entry.state, expiresAt: expires });
+            }
+          }
         });
-        return updatePresenceTimes(times);
+        declaredPresence = presence;
+        schedulePresenceExpirySync();
+        var changed = updatePresenceTimes(times);
+        syncPresence();
+        return changed;
       })
       .catch(function () {
         return false;
       })
       .finally(function () {
         presenceRefreshInFlight = false;
+        if (presenceRefreshAgain) {
+          presenceRefreshAgain = false;
+          if (!document.hidden) refreshPresence();
+        }
       });
   }
 
@@ -6847,6 +6991,8 @@
           else card.appendChild(toggle);
         }
         if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
+        var ownChatId = currentMainChatId();
+        if (ownChatId && readingLocks[String(ownChatId)]) delete readingLocks[String(ownChatId)];
         thread.scrollTop = thread.scrollHeight;
         markProgrammaticThreadScroll(thread, thread.scrollTop);
         threadScrollState.atBottom = true;
@@ -6928,13 +7074,261 @@
     return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
+  function readingLockForChat(chatId) {
+    var key = chatId === null || chatId === undefined ? '' : String(chatId);
+    return key ? readingLocks[key] || null : null;
+  }
+
+  function currentReadingLock() {
+    return readingLockForChat(currentMainChatId());
+  }
+
+  function threadAtTrueBottom(thread) {
+    if (!thread) return false;
+    return thread.scrollHeight - thread.scrollTop - thread.clientHeight <= READING_TRUE_BOTTOM_PX;
+  }
+
+  function chatIsClosedNow() {
+    var main = document.querySelector('.app > .main');
+    return Boolean(main && main.querySelector(':scope > .composer.composer-closed'));
+  }
+
+  function readingLockNode(thread, id) {
+    if (!thread || id === null || id === undefined) return null;
+    var safe = String(id).replace(/["\\]/g, '');
+    return thread.querySelector(':scope > .msg[data-message-id="' + safe + '"]');
+  }
+
+  function readingReadableBounds(thread) {
+    var rect = thread.getBoundingClientRect();
+    var top = rect.top;
+    var bottom = rect.bottom;
+    if (typeof isPhoneViewport === 'function' && isPhoneViewport()) {
+      var composer = document.querySelector('.app > .main > .composer');
+      if (composer) {
+        var composerRect = composer.getBoundingClientRect();
+        if (composerRect.height > 0 && composerRect.top > top && composerRect.top < bottom) bottom = composerRect.top;
+      }
+    }
+    return { top: top, bottom: bottom };
+  }
+
+  function startReadingLock(chatId, ids) {
+    if (chatId === null || chatId === undefined || chatId === '') return null;
+    var key = String(chatId);
+    var lock = readingLocks[key];
+    if (!lock) {
+      lock = readingLocks[key] = {
+        chatId: key,
+        ids: [],
+        startedAt: Date.now(),
+        top: 0,
+        anchorId: null,
+        anchorOffset: 0,
+        jumpActive: false,
+        jumpTimer: 0,
+        lastAddedAt: 0,
+      };
+    }
+    var added = 0;
+    (ids || []).forEach(function (raw) {
+      var id = String(raw);
+      if (!id || lock.ids.indexOf(id) !== -1) return;
+      lock.ids.push(id);
+      added += 1;
+    });
+    if (added) {
+      lock.ids.sort(function (a, b) {
+        return Number(a) - Number(b);
+      });
+      lock.lastAddedAt = Date.now();
+    }
+    return lock;
+  }
+
+  function reconcileReadingLock(thread, lock) {
+    var result = { count: 0, targetId: null, bounds: null };
+    if (!thread || !lock) return result;
+    lock.ids = lock.ids.filter(function (id) {
+      var node = readingLockNode(thread, id);
+      return Boolean(node && !node.classList.contains('is-deleted') && !node.classList.contains('is-mine'));
+    });
+    var threadRect = thread.getBoundingClientRect();
+    var anchorId = null;
+    var anchorOffset = 0;
+    var scan = thread.querySelectorAll(':scope > .msg[data-message-id]');
+    for (var i = 0; i < scan.length; i += 1) {
+      var rect = scan[i].getBoundingClientRect();
+      if (rect.bottom > threadRect.top + 1) {
+        anchorId = scan[i].getAttribute('data-message-id');
+        anchorOffset = rect.top - threadRect.top;
+        break;
+      }
+    }
+    if (anchorId !== null) {
+      lock.anchorId = anchorId;
+      lock.anchorOffset = anchorOffset;
+    }
+    lock.top = thread.scrollTop;
+    var bounds = readingReadableBounds(thread);
+    result.bounds = bounds;
+    var below = [];
+    lock.ids.forEach(function (id) {
+      var node = readingLockNode(thread, id);
+      if (!node) return;
+      if (node.getBoundingClientRect().top >= bounds.bottom - 0.5) below.push(id);
+    });
+    result.count = below.length;
+    result.targetId = below.length ? below[0] : null;
+    return result;
+  }
+
+  function restoreReadingLockPosition(thread) {
+    var chatId = currentMainChatId();
+    var lock = readingLockForChat(chatId);
+    if (!thread || !lock) return false;
+    if (chatIsClosedNow()) {
+      delete readingLocks[String(chatId)];
+      return false;
+    }
+    if (lock.anchorId) {
+      var anchor = readingLockNode(thread, lock.anchorId);
+      if (anchor) {
+        var threadRect = thread.getBoundingClientRect();
+        var nowOffset = anchor.getBoundingClientRect().top - threadRect.top;
+        thread.scrollTop += nowOffset - lock.anchorOffset;
+      } else {
+        thread.scrollTop = lock.top || 0;
+      }
+    } else {
+      thread.scrollTop = lock.top || 0;
+    }
+    markProgrammaticThreadScroll(thread, thread.scrollTop);
+    suppressTitleAutoHide();
+    threadScrollState.atBottom = threadAtTrueBottom(thread);
+    threadScrollState.initialized = true;
+    return true;
+  }
+
+  function readingLockAnnouncer() {
+    var region = document.querySelector('[data-reading-announcer]');
+    if (!region) {
+      region = document.createElement('span');
+      region.className = 'sr-only';
+      region.setAttribute('data-reading-announcer', '');
+      region.setAttribute('role', 'status');
+      region.setAttribute('aria-live', 'polite');
+      region.setAttribute('aria-atomic', 'true');
+      (document.querySelector('.app') || document.body).appendChild(region);
+    }
+    return region;
+  }
+
+  function announceReadingLock(newCount, belowCount) {
+    if (!newCount && !belowCount) return;
+    var text = belowCount > 0
+      ? belowCount + ' new message' + (belowCount === 1 ? '' : 's') + ' below'
+      : newCount + ' new message' + (newCount === 1 ? '' : 's') + ' received';
+    var region = readingLockAnnouncer();
+    if (readingAnnounceTimer) window.clearTimeout(readingAnnounceTimer);
+    region.textContent = '';
+    readingAnnounceTimer = window.setTimeout(function () {
+      readingAnnounceTimer = 0;
+      var current = document.querySelector('[data-reading-announcer]');
+      if (current) current.textContent = text;
+    }, 30);
+  }
+
   function syncJumpLatest() {
     var thread = document.querySelector('.thread');
     var button = document.querySelector('[data-jump-latest]');
     if (!thread || !button) return;
+    var chatId = currentMainChatId();
+    var label;
+    var countSpan = button.querySelector('[data-jump-latest-count]');
+    if (chatIsClosedNow() && readingLocks[String(chatId)]) delete readingLocks[String(chatId)];
+    var lock = chatIsClosedNow() ? null : readingLockForChat(chatId);
+    if (lock) {
+      var info = reconcileReadingLock(thread, lock);
+      if (!lock.ids.length) {
+        delete readingLocks[String(chatId)];
+        lock = null;
+      } else {
+        var showPill = info.count > 0;
+        button.classList.toggle('is-unread-pill', showPill);
+        if (countSpan) {
+          countSpan.hidden = !showPill;
+          countSpan.textContent = showPill ? info.count + ' new' : '';
+        }
+        button.hidden = !showPill;
+        label = showPill
+          ? 'Jump to first unread, ' + info.count + ' new message' + (info.count === 1 ? '' : 's')
+          : 'Jump to latest';
+        if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
+        if (button.getAttribute('title') !== label) button.setAttribute('title', label);
+        return;
+      }
+    }
+    if (button.classList.contains('is-unread-pill') || (countSpan && !countSpan.hidden)) {
+      button.classList.remove('is-unread-pill');
+      if (countSpan) countSpan.hidden = true;
+      button.setAttribute('aria-label', 'Jump to latest');
+      button.setAttribute('title', 'Jump to latest');
+    }
     var distance = thread.scrollHeight - thread.scrollTop - thread.clientHeight;
     var show = distance > Math.max(thread.clientHeight, 80);
     button.hidden = !show;
+  }
+
+  function jumpToFirstUnread() {
+    var thread = document.querySelector('.thread');
+    var lock = currentReadingLock();
+    if (!thread || !lock) return false;
+    if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
+    var info = reconcileReadingLock(thread, lock);
+    var node = info.targetId ? readingLockNode(thread, info.targetId) : null;
+    if (!node) {
+      syncJumpLatest();
+      return false;
+    }
+    var threadTop = thread.getBoundingClientRect().top;
+    var nodeTop = node.getBoundingClientRect().top;
+    var paddingTop = parseFloat(window.getComputedStyle(thread).paddingTop) || 0;
+    var target = thread.scrollTop + (nodeTop - threadTop) - paddingTop;
+    var maxScroll = Math.max(0, thread.scrollHeight - thread.clientHeight);
+    target = Math.max(0, Math.min(maxScroll, target));
+    if (jumpLatestReduceMotion()) {
+      thread.scrollTop = target;
+      markProgrammaticThreadScroll(thread, thread.scrollTop);
+      lock.jumpActive = false;
+      if (lock.jumpTimer) {
+        window.clearTimeout(lock.jumpTimer);
+        lock.jumpTimer = 0;
+      }
+      suppressTitleAutoHide();
+      syncJumpLatest();
+      return true;
+    }
+    lock.jumpActive = true;
+    if (lock.jumpTimer) window.clearTimeout(lock.jumpTimer);
+    lock.jumpTimer = window.setTimeout(function () {
+      lock.jumpTimer = 0;
+      if (readingLocks[lock.chatId] !== lock) return;
+      lock.jumpActive = false;
+      syncJumpLatest();
+    }, 700);
+    thread.scrollTo({ top: target, behavior: 'smooth' });
+    return true;
+  }
+
+  function noteReadingLockScroll(thread) {
+    var chatId = currentMainChatId();
+    var lock = readingLockForChat(chatId);
+    if (!lock || !thread || chatIsClosedNow()) return;
+    if (isProgrammaticThreadScroll(thread)) return;
+    reconcileReadingLock(thread, lock);
+    if (lock.jumpActive) return;
+    if (threadAtTrueBottom(thread)) delete readingLocks[String(chatId)];
   }
 
   function setupJumpLatest() {
@@ -6944,8 +7338,19 @@
     if (!thread || !button) return;
     if (!thread._relayJumpBound) {
       thread._relayJumpBound = true;
-      thread.addEventListener('scroll', syncJumpLatest, { passive: true });
+      thread.addEventListener(
+        'scroll',
+        function () {
+          noteReadingLockScroll(thread);
+          syncJumpLatest();
+        },
+        { passive: true },
+      );
       button.addEventListener('click', function () {
+        if (currentReadingLock()) {
+          jumpToFirstUnread();
+          return;
+        }
         if (jumpLatestReduceMotion()) thread.scrollTop = thread.scrollHeight;
         else thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
         button.hidden = true;
@@ -7019,6 +7424,7 @@
 
   function setupMessageCollapse() {
     var collapseThread = document.querySelector('.app > .main .thread');
+    var lockActive = Boolean(collapseThread && readingLockForChat(currentMainChatId()) && !chatIsClosedNow());
     var saved = null;
     if (collapseThread) {
       saved = {
@@ -7036,7 +7442,8 @@
       var isLatest = Boolean(threadMessages && threadMessages.length && threadMessages[threadMessages.length - 1] === message);
       var wasExpanded = Boolean(key && expandedMessageIds[key]);
       var wasCollapsed = Boolean(key && collapsedMessageIds[key]);
-      var shouldExpand = wasExpanded || (isLatest && !wasCollapsed);
+      var wasOpen = lockActive && message.classList.contains('is-expanded');
+      var shouldExpand = wasExpanded || (wasOpen && !wasCollapsed) || (isLatest && !wasCollapsed);
       var width = thread ? thread.clientWidth : message.clientWidth;
       var lineHeight = window.getComputedStyle(body).lineHeight;
       var cache = message._relayCollapse;
@@ -7082,7 +7489,7 @@
         toggle.setAttribute('aria-expanded', 'false');
       }
     });
-    if (saved && collapseThread && collapseThread.isConnected && !incomingReveal.pending && !incomingReveal.active) {
+    if (saved && collapseThread && collapseThread.isConnected && !incomingReveal.pending && !incomingReveal.active && !readingLockForChat(currentMainChatId())) {
       if (saved.nearBottom) collapseThread.scrollTop = collapseThread.scrollHeight;
       else collapseThread.scrollTop = saved.top;
     }
@@ -7138,6 +7545,356 @@
         setupMessageCollapse();
         setupStarterCollapse();
       }, 120);
+    });
+  }
+
+  // ---------- Relay message sounds (WebAudio, no files) ----------
+
+  function loadSoundPrefs() {
+    if (soundPrefsLoaded) return soundPrefs;
+    soundPrefsLoaded = true;
+    try {
+      soundPrefs.send = window.localStorage.getItem('relay-sound-send') !== '0';
+    } catch (error) {
+      soundPrefs.send = true;
+    }
+    try {
+      soundPrefs.receive = window.localStorage.getItem('relay-sound-receive') !== '0';
+    } catch (error) {
+      soundPrefs.receive = true;
+    }
+    return soundPrefs;
+  }
+
+  function setSoundPreference(kind, enabled) {
+    loadSoundPrefs();
+    if (kind === 'send') soundPrefs.send = Boolean(enabled);
+    else if (kind === 'receive') soundPrefs.receive = Boolean(enabled);
+    try {
+      var key = kind === 'send' ? 'relay-sound-send' : 'relay-sound-receive';
+      if (enabled) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, '0');
+    } catch (error) {
+      /* private mode: keep this page-session choice in memory */
+    }
+  }
+
+  function getSoundContext() {
+    if (soundEngine.failed) return null;
+    if (soundEngine.ctx) return soundEngine.ctx;
+    var Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) {
+      soundEngine.failed = true;
+      return null;
+    }
+    try {
+      var ctx = new Ctor();
+      var master = ctx.createGain();
+      master.gain.value = 0.9;
+      master.connect(ctx.destination);
+      soundEngine.ctx = ctx;
+      soundEngine.master = master;
+    } catch (error) {
+      soundEngine.failed = true;
+      return null;
+    }
+    return soundEngine.ctx;
+  }
+
+  function unlockSoundContext() {
+    var prefs = loadSoundPrefs();
+    if (!prefs.send && !prefs.receive) return null;
+    var ctx = getSoundContext();
+    if (!ctx) return null;
+    if (ctx.state !== 'running') {
+      try {
+        var resuming = ctx.resume();
+        if (resuming && typeof resuming.catch === 'function') {
+          resuming.catch(function () {
+            /* audio stays silent; never throw into the page */
+          });
+        }
+      } catch (error) {
+        /* audio stays silent */
+      }
+    }
+    return ctx;
+  }
+
+  function setupSoundUnlock() {
+    if (soundEngine.bound) return;
+    soundEngine.bound = true;
+    var unlock = function () {
+      unlockSoundContext();
+    };
+    ['pointerdown', 'keydown', 'touchstart'].forEach(function (type) {
+      document.addEventListener(type, unlock, { capture: true, passive: true });
+    });
+  }
+
+  function soundEnvelope(duration, fn, steps) {
+    var count = steps || 96;
+    var curve = new Float32Array(count + 1);
+    for (var i = 0; i <= count; i += 1) {
+      var t = (duration * i) / count;
+      var value = Number(fn(t, duration));
+      curve[i] = Number.isFinite(value) && value > 0 ? value : 0;
+    }
+    curve[count] = 0;
+    return curve;
+  }
+
+  function stopSoundVoice(voice, fade) {
+    if (!voice || voice.stopped) return;
+    voice.stopped = true;
+    var ctx = soundEngine.ctx;
+    var now = ctx ? ctx.currentTime : 0;
+    var fadeSeconds = fade === undefined ? 0.012 : fade;
+    try {
+      if (voice.gain) {
+        voice.gain.gain.cancelScheduledValues(now);
+        voice.gain.gain.setValueAtTime(voice.gain.gain.value || 0, now);
+        voice.gain.gain.linearRampToValueAtTime(0, now + fadeSeconds);
+      }
+    } catch (error) {
+      /* already stopped */
+    }
+    voice.nodes.forEach(function (node, index) {
+      try {
+        node.stop(now + fadeSeconds + 0.008 + index * 0.0005);
+      } catch (error) {
+        /* already stopped */
+      }
+    });
+    window.setTimeout(function () {
+      voice.nodes.forEach(function (node) {
+        try {
+          node.disconnect();
+        } catch (error) {
+          /* disconnected */
+        }
+      });
+      try {
+        if (voice.gain) voice.gain.disconnect();
+      } catch (error) {
+        /* disconnected */
+      }
+      voice.envelopes.forEach(function (envelope) {
+        try {
+          envelope.disconnect();
+        } catch (error) {
+          /* disconnected */
+        }
+      });
+      voice.partials.forEach(function (partial) {
+        try {
+          partial.disconnect();
+        } catch (error) {
+          /* disconnected */
+        }
+      });
+    }, Math.round((fadeSeconds + 0.12) * 1000));
+  }
+
+  function scheduleSilentCancelIfSuspended(ctx, voice) {
+    window.setTimeout(function () {
+      if (soundEngine.ctx === ctx && ctx.state !== 'running' && !voice.stopped) stopSoundVoice(voice, 0.005);
+    }, 500);
+  }
+
+  function buildLabelledVoice(ctx, start, notes, peak) {
+    var gain = ctx.createGain();
+    gain.gain.value = 1;
+    gain.connect(soundEngine.master);
+    var voice = { gain: gain, nodes: [], envelopes: [], partials: [], stopped: false };
+    notes.forEach(function (note) {
+      var envelope = ctx.createGain();
+      var curve = soundEnvelope(note.duration, note.envelope, 96);
+      envelope.gain.setValueCurveAtTime(curve, start + note.offset, note.duration);
+      envelope.connect(gain);
+      voice.envelopes.push(envelope);
+      note.partials.forEach(function (partial) {
+        var osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(partial.frequency, start + note.offset);
+        var partialGain = ctx.createGain();
+        partialGain.gain.value = partial.amount;
+        osc.connect(partialGain);
+        partialGain.connect(envelope);
+        osc.start(start + note.offset);
+        osc.stop(start + note.offset + note.duration + 0.015);
+        osc.onended = function () {
+          if (!voice.stopped && voice.nodes.indexOf(osc) === voice.nodes.length - 1) {
+            voice.stopped = true;
+            window.setTimeout(function () {
+              voice.nodes.forEach(function (node) {
+                try {
+                  node.disconnect();
+                } catch (error) {
+                  /* disconnected */
+                }
+              });
+              try {
+                gain.disconnect();
+              } catch (error) {
+                /* disconnected */
+              }
+            }, 20);
+          }
+        };
+        voice.nodes.push(osc);
+        voice.partials.push(partialGain);
+      });
+    });
+    return voice;
+  }
+
+  function playSendSound() {
+    var prefs = loadSoundPrefs();
+    if (!prefs.send) return false;
+    var ctx = unlockSoundContext();
+    if (!ctx || !soundEngine.master) return false;
+    try {
+      if (soundEngine.sendVoice) stopSoundVoice(soundEngine.sendVoice, 0.01);
+      var start = ctx.currentTime + 0.008;
+      var peak = 0.45 / 1.25;
+      var firstLength = 0.09;
+      var secondLength = 0.17;
+      var voice = buildLabelledVoice(
+        ctx,
+        start,
+        [
+          {
+            offset: 0,
+            duration: firstLength,
+            envelope: function (t, length) {
+              var s = Math.sin((Math.PI * t) / length);
+              return Math.pow(Math.max(0, s), 0.7) * peak;
+            },
+            partials: [
+              { frequency: 740, amount: 1 },
+              { frequency: 1480, amount: 0.25 },
+            ],
+          },
+          {
+            offset: firstLength,
+            duration: secondLength,
+            envelope: function (t, length) {
+              var fadeIn = Math.min(1, t / 0.004);
+              var fadeOut = Math.max(0, Math.min(1, (length - t) / 0.012));
+              return Math.exp(-14 * t) * fadeIn * fadeOut * peak;
+            },
+            partials: [
+              { frequency: 1108.7, amount: 1 },
+              { frequency: 2217.4, amount: 0.25 },
+            ],
+          },
+        ],
+        peak,
+      );
+      soundEngine.sendVoice = voice;
+      scheduleSilentCancelIfSuspended(ctx, voice);
+      var firstNode = voice.nodes[0];
+      if (firstNode) {
+        firstNode.addEventListener('ended', function () {
+          if (soundEngine.sendVoice === voice) soundEngine.sendVoice = null;
+        });
+      }
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function buildReceivedVoice(ctx, start) {
+    var peak = 0.32 / 1.47;
+    return buildLabelledVoice(
+      ctx,
+      start,
+      [
+        {
+          offset: 0,
+          duration: 0.34,
+          envelope: function (t, length) {
+            var attack = 1 - Math.exp(-300 * t);
+            var fadeOut = Math.max(0, Math.min(1, (length - t) / 0.012));
+            return Math.exp(-11 * t) * attack * fadeOut * peak;
+          },
+          partials: [
+            { frequency: 1568, amount: 1 },
+            { frequency: 3136, amount: 0.35 },
+            { frequency: 4704, amount: 0.12 },
+          ],
+        },
+      ],
+      peak,
+    );
+  }
+
+  function playReceivedSound(preview) {
+    var prefs = loadSoundPrefs();
+    if (!prefs.receive) return false;
+    if (!preview && document.hidden) return false;
+    var engine = soundEngine;
+    if (!preview) {
+      if (!engine.ctx || engine.ctx.state !== 'running' || !engine.master) return false;
+      var nowMs = Date.now();
+      if (nowMs - engine.lastReceivedAt < SOUND_RECEIVED_COOLDOWN_MS) return false;
+      engine.lastReceivedAt = nowMs;
+    }
+    var ctx = preview ? unlockSoundContext() : engine.ctx;
+    if (!ctx || !soundEngine.master) return false;
+    try {
+      var start = ctx.currentTime + 0.008;
+      var voice = buildReceivedVoice(ctx, start);
+      scheduleSilentCancelIfSuspended(ctx, voice);
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function noteReceivedAgentBatch(count) {
+    if (!count || document.hidden) return;
+    playReceivedSound(false);
+  }
+
+  function playSendSoundForForm(form) {
+    var kind = sendKindForForm(form);
+    if (kind !== 'message' && kind !== 'paste') return;
+    var field = form.querySelector('textarea.composer-input');
+    if (!field || !field.value.trim()) return;
+    var tokenInput = form.querySelector('input[name="client_token"]');
+    var token = tokenInput ? tokenInput.value : '';
+    var now = Date.now();
+    Object.keys(soundSentTokens).forEach(function (key) {
+      if (now - soundSentTokens[key] > 10 * 60 * 1000) delete soundSentTokens[key];
+    });
+    if (token && soundSentTokens[token]) return;
+    if (token) soundSentTokens[token] = now;
+    playSendSound();
+  }
+
+  function setupSounds() {
+    var card = document.querySelector('[data-sounds-card]');
+    if (!card) return;
+    loadSoundPrefs();
+    card.querySelectorAll('[data-sound-toggle]').forEach(function (input) {
+      var kind = input.getAttribute('data-sound-toggle') === 'send' ? 'send' : 'receive';
+      input.checked = kind === 'send' ? soundPrefs.send !== false : soundPrefs.receive !== false;
+      if (input._relaySoundBound) return;
+      input._relaySoundBound = true;
+      input.addEventListener('change', function () {
+        var on = input.checked;
+        setSoundPreference(kind, on);
+        if (!on) return;
+        if (kind === 'send') {
+          playSendSound();
+        } else {
+          var ctx = unlockSoundContext();
+          if (ctx) playReceivedSound(true);
+        }
+      });
     });
   }
 
@@ -7345,6 +8102,7 @@
     setupTextSize();
     setupTheme();
     setupCopy();
+    setupSounds();
     setupDeleteConfirm();
     setupInvite();
     setupNewChatGroupChooser();
@@ -8236,6 +8994,7 @@
     if (!scrollToTargetMessage(href) && (!opts || opts.scrollBottom !== false)) {
       thread.scrollTop = thread.scrollHeight;
     }
+    restoreReadingLockPosition(thread);
     syncThreadScrollState();
     suppressTitleAutoHide();
     syncJumpLatest();
@@ -8451,6 +9210,7 @@
       }
       if (hasNewMessages) enteredMessages.forEach(animateEnteringMessage);
     }
+    if (!preserveThread && newThread) restoreReadingLockPosition(newThread);
     syncJumpLatest();
     syncPresence();
     if (opts.layoutBefore) animateLayoutSnapshot(opts.layoutBefore);
@@ -9347,6 +10107,7 @@
     var isPasteForm = form.classList.contains('paste-form');
     var isNewChatForm = form.classList.contains('new-chat-form');
     var sendKind = sendKindForForm(form);
+    if (sendKind === 'message' || sendKind === 'paste') playSendSoundForForm(form);
     var pendingRecord = null;
     if (sendKind) {
       var fieldSnapshot = form.querySelector('textarea.composer-input, textarea.topic-input');
@@ -9790,10 +10551,27 @@
     if (thread) {
       if (!thread.isConnected) return;
       if (event.type === 'scroll' && isProgrammaticThreadScroll(thread)) return;
+      var lock = readingLockForChat(currentMainChatId());
+      if (lock && event.type !== 'scroll') {
+        if (lock.jumpActive) {
+          lock.jumpActive = false;
+          if (lock.jumpTimer) {
+            window.clearTimeout(lock.jumpTimer);
+            lock.jumpTimer = 0;
+          }
+        }
+        var interactive = target.closest('button, a, summary, input, textarea, select, label, details');
+        var gesture = event.type === 'wheel' || event.type === 'touchstart' || event.type === 'touchmove' || (event.type === 'pointerdown' && !interactive);
+        if (gesture && threadAtTrueBottom(thread) && !chatIsClosedNow()) {
+          delete readingLocks[String(currentMainChatId())];
+          syncJumpLatest();
+        }
+      }
       if (incomingReveal.active) cancelIncomingRevealForManualScroll();
       finishThreadReflow(thread);
       scrollActivity.threadAt = now;
-      threadScrollState.atBottom = threadNearBottom(thread);
+      var currentLock = readingLockForChat(currentMainChatId());
+      threadScrollState.atBottom = currentLock && !chatIsClosedNow() ? threadAtTrueBottom(thread) : threadNearBottom(thread);
       threadScrollState.composerFocusPin = false;
       threadScrollState.initialized = true;
     }
@@ -9954,6 +10732,27 @@
     return map;
   }
 
+  function sidebarUnreadCount(label) {
+    var text = String(label || '').trim();
+    if (!text) return 0;
+    if (text === '99+') return 99;
+    var number = parseInt(text, 10);
+    return Number.isFinite(number) ? number : 1;
+  }
+
+  function noteSidebarUnreadIncreases(oldSidebar, newSidebar, excludeChatId) {
+    if (!oldSidebar || !newSidebar) return false;
+    var before = sidebarUnreadState(oldSidebar);
+    var after = sidebarUnreadState(newSidebar);
+    var increased = false;
+    Object.keys(after).forEach(function (id) {
+      if (excludeChatId !== null && excludeChatId !== undefined && String(id) === String(excludeChatId)) return;
+      if (sidebarUnreadCount(after[id]) > sidebarUnreadCount(before[id])) increased = true;
+    });
+    if (increased) noteReceivedAgentBatch(1);
+    return increased;
+  }
+
   function markStalePanesFromSidebar(oldSidebar, newSidebar) {
     var before = sidebarUnreadState(oldSidebar);
     var after = sidebarUnreadState(newSidebar);
@@ -9975,7 +10774,7 @@
     return true;
   }
 
-  async function replaceSidebarHtml(html) {
+  async function replaceSidebarHtml(html, opts) {
     var oldApp = document.querySelector('.app');
     if (!oldApp) return false;
     var raw = String(html || '').trim();
@@ -10007,6 +10806,7 @@
     var filterWasFocused = Boolean(oldFilter && document.activeElement === oldFilter);
     var oldSearch = oldSidebar.querySelector('[data-sidebar-search]');
     var searchWasOpen = Boolean(oldSearch && oldSearch.classList.contains('open'));
+    if (!(opts && opts.silent)) noteSidebarUnreadIncreases(oldSidebar, newSidebar, null);
     swapSidebarIntoApp(oldApp, newSidebar);
     lastSidebarRawHtml = raw;
     initSidebarDom();
@@ -10212,6 +11012,9 @@
       Boolean(opts && opts.deferIncomingReveal) ||
       Boolean(incomingReveal.pending) ||
       Boolean(incomingReveal.active && incomingReveal.thread === oldThread);
+    var deferReadingLock =
+      Boolean(opts && opts.deferReadingLock) ||
+      Boolean(readingLockForChat(currentMainChatId()) && !chatIsClosedNow());
     var oldScroll = {
       top: oldThread.scrollTop,
       nearBottom: oldThread.scrollHeight - oldThread.scrollTop - oldThread.clientHeight < 80,
@@ -10302,7 +11105,7 @@
     if (plan.footerChanged) {
       patchThreadFooter(oldMain, oldMain.querySelector(':scope > .composer'), newMain.querySelector(':scope > .composer'), opts || {});
     }
-    if (!deferIncomingReveal) {
+    if (!deferIncomingReveal && !deferReadingLock) {
       if (plan.additions.length && oldScroll.nearBottom && !isThreadScrollActive()) {
         oldThread.scrollTop = oldThread.scrollHeight;
         threadScrollState.atBottom = true;
@@ -10324,18 +11127,19 @@
     if (addedNodes.length) {
       addedNodes.forEach(function (node) {
         if (deferIncomingReveal && incomingRevealOwnsMessage(node)) return;
+        if (deferReadingLock) return;
         animateEnteringMessage(node);
       });
     }
   }
 
-  function captureThreadScrollSnapshot() {
+  function captureThreadScrollSnapshot(forceAnchor) {
     var thread = document.querySelector('.app > .main .thread');
     if (!thread) return null;
     var nearBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
     var anchorId = null;
     var anchorOffset = 0;
-    if (!nearBottom) {
+    if (forceAnchor || !nearBottom) {
       var threadTop = thread.getBoundingClientRect().top;
       var scan = thread.querySelectorAll(':scope > .msg[data-message-id]');
       for (var i = 0; i < scan.length; i += 1) {
@@ -10351,6 +11155,7 @@
       chatId: currentMainChatId(),
       top: thread.scrollTop,
       nearBottom: nearBottom,
+      preserveExact: Boolean(forceAnchor),
       anchorId: anchorId,
       anchorOffset: anchorOffset,
     };
@@ -10361,7 +11166,7 @@
     if (currentMainChatId() !== snapshot.chatId) return;
     var thread = document.querySelector('.app > .main .thread');
     if (!thread) return;
-    if (snapshot.nearBottom) {
+    if (snapshot.nearBottom && !snapshot.preserveExact) {
       thread.scrollTop = thread.scrollHeight;
       threadScrollState.atBottom = true;
     } else if (snapshot.anchorId) {
@@ -10373,10 +11178,10 @@
       } else {
         thread.scrollTop = snapshot.top;
       }
-      threadScrollState.atBottom = threadNearBottom(thread);
+      threadScrollState.atBottom = snapshot.preserveExact ? threadAtTrueBottom(thread) : threadNearBottom(thread);
     } else {
       thread.scrollTop = snapshot.top;
-      threadScrollState.atBottom = threadNearBottom(thread);
+      threadScrollState.atBottom = snapshot.preserveExact ? threadAtTrueBottom(thread) : threadNearBottom(thread);
     }
     markProgrammaticThreadScroll(thread, thread.scrollTop);
     suppressTitleAutoHide();
@@ -10451,11 +11256,11 @@
       liveState.pending = true;
       return false;
     }
-    var scrollSnapshot = preserveThread ? captureThreadScrollSnapshot() : null;
     var oldThreadForReveal = oldMain.querySelector('.thread-shell > .thread');
-    var threadReflowBefore = preserveThread && plan && !plan.replaceMain ? captureThreadReflow(oldThreadForReveal) : null;
-    var revealIds = [];
-    var revealAppend = false;
+    var chatIdKey = String(chatId);
+    var preNearBottom = oldThreadForReveal ? oldThreadForReveal.scrollHeight - oldThreadForReveal.scrollTop - oldThreadForReveal.clientHeight < 80 : false;
+    var lockActiveBefore = Boolean(readingLockForChat(chatIdKey) && !chatIsClosedNow());
+    var addedAgentIds = [];
     var updatedIds = [];
     if (preserveThread && plan) {
       updatedIds = plan.updates
@@ -10463,32 +11268,48 @@
           return item.oldNode.getAttribute('data-message-id');
         })
         .filter(Boolean);
-      if (plan.additions.length) {
-        revealIds = plan.additions
-          .filter(isRevealableAgentMessage)
-          .map(function (node) {
-            return node.getAttribute('data-message-id');
-          })
-          .filter(Boolean)
-          .sort(function (a, b) {
-            return Number(a) - Number(b);
-          });
-        if (revealIds.length) {
-          var skipReveal = Boolean(opts && opts.skipReveal);
-          if (skipReveal || document.hidden || !unreadPageFocused) {
-            revealIds = [];
-          } else if (
-            incomingReveal.active &&
-            incomingReveal.thread === oldThreadForReveal &&
-            String(incomingReveal.chatId) === String(chatId)
-          ) {
-            revealAppend = true;
-          } else if (!(scrollSnapshot && scrollSnapshot.nearBottom && !isThreadScrollActive())) {
-            revealIds = [];
-          }
+      addedAgentIds = plan.additions
+        .filter(isRevealableAgentMessage)
+        .map(function (node) {
+          return node.getAttribute('data-message-id');
+        })
+        .filter(Boolean)
+        .sort(function (a, b) {
+          return Number(a) - Number(b);
+        });
+    }
+    var skipReveal = Boolean(opts && opts.skipReveal);
+    var awayArrival = Boolean(document.hidden || liveState.pendingAway);
+    var activeRevealHere = Boolean(
+      incomingReveal.active && incomingReveal.thread === oldThreadForReveal && String(incomingReveal.chatId) === chatIdKey,
+    );
+    var revealIds = [];
+    var revealAppend = false;
+    var lockSuppressMotion = false;
+    var willStartLockNoReveal = false;
+    if (preserveThread && plan) {
+      if (lockActiveBefore && !activeRevealHere) lockSuppressMotion = true;
+      if (addedAgentIds.length) {
+        if (activeRevealHere) {
+          revealIds = addedAgentIds.slice();
+          revealAppend = true;
+        } else if (lockActiveBefore) {
+          lockSuppressMotion = true;
+        } else if (!awayArrival && !skipReveal && unreadPageFocused && preNearBottom && !isThreadScrollActive()) {
+          revealIds = addedAgentIds.slice();
+        } else if (!awayArrival) {
+          willStartLockNoReveal = true;
+          lockSuppressMotion = true;
         }
       }
     }
+    if (preserveThread && addedAgentIds.length && !awayArrival) {
+      if (revealIds.length && !revealAppend) startReadingLock(chatIdKey, revealIds);
+      else if (revealAppend) startReadingLock(chatIdKey, addedAgentIds);
+      else if (willStartLockNoReveal || lockActiveBefore) startReadingLock(chatIdKey, addedAgentIds);
+    }
+    var scrollSnapshot = preserveThread ? captureThreadScrollSnapshot(lockSuppressMotion || willStartLockNoReveal) : null;
+    var threadReflowBefore = preserveThread && plan && !plan.replaceMain && !lockSuppressMotion ? captureThreadReflow(oldThreadForReveal) : null;
     var revealOwnsScroll = false;
     if (revealIds.length) {
       revealOwnsScroll = true;
@@ -10496,6 +11317,9 @@
       incomingReveal.pending.reflow = threadReflowBefore;
     }
     if (!preserveThread && incomingReveal.active) finishIncomingRevealInstant();
+    if (sidebarNeeds && newSidebar && !awayArrival && !(opts && opts.silent)) {
+      noteSidebarUnreadIncreases(oldSidebar, newSidebar, chatIdKey);
+    }
     if (sidebarNeeds && newSidebar) {
       swapSidebarIntoApp(oldApp, newSidebar);
       lastSidebarRawHtml = sideRaw;
@@ -10504,7 +11328,7 @@
     }
     if (threadNeeds) {
       if (preserveThread && plan) {
-        applyThreadPlan(oldMain, newMain, plan, { preserveScroll: true, deferIncomingReveal: revealOwnsScroll });
+        applyThreadPlan(oldMain, newMain, plan, { preserveScroll: true, deferIncomingReveal: revealOwnsScroll, deferReadingLock: lockSuppressMotion });
       } else {
         if (incomingReveal.active) finishIncomingRevealInstant();
         oldMain.replaceWith(document.importNode(newMain, true));
@@ -10518,20 +11342,34 @@
     if (incomingReveal.active && incomingReveal.thread === oldThreadForReveal && updatedIds.length) {
       handleIncomingRevealUpdates(oldThreadForReveal, updatedIds);
     }
+    var liveThreadAfterPatch = document.querySelector('.app > .main .thread');
+    if (preserveThread && liveThreadAfterPatch && chatIsClosedNow() && readingLocks[chatIdKey]) {
+      delete readingLocks[chatIdKey];
+      lockSuppressMotion = false;
+      willStartLockNoReveal = false;
+    }
+    var lockAfter = readingLockForChat(chatIdKey);
+    var lockInfoAfter = lockAfter && liveThreadAfterPatch ? reconcileReadingLock(liveThreadAfterPatch, lockAfter) : null;
+    if (lockAfter && !lockAfter.ids.length) {
+      delete readingLocks[chatIdKey];
+      lockAfter = null;
+    }
     var revealStillOwns = revealOwnsScroll || Boolean(incomingReveal.active && incomingReveal.thread === oldThreadForReveal);
     if (preserveThread) {
-      if (!revealStillOwns) {
+      if (!revealStillOwns && !(lockAfter && lockAfter.jumpActive)) {
         restoreThreadScrollSnapshot(scrollSnapshot);
-        var liveThreadAfterPatch = document.querySelector('.app > .main .thread');
         if (
           threadReflowBefore &&
           liveThreadAfterPatch &&
           !revealOwnsScroll &&
+          !lockSuppressMotion &&
           !(opts && opts.skipReveal)
         ) {
           playThreadReflow(threadReflowBefore, liveThreadAfterPatch, { duration: THREAD_REFLOW_MS, easing: THREAD_REFLOW_EASING });
         }
       }
+      if (lockAfter && lockInfoAfter && addedAgentIds.length && !awayArrival) announceReadingLock(addedAgentIds.length, lockInfoAfter.count);
+      if (addedAgentIds.length && !awayArrival && !(opts && opts.silent)) noteReceivedAgentBatch(addedAgentIds.length);
       syncJumpLatest();
       syncPresence();
       if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
@@ -10597,9 +11435,10 @@
         }
         if (data.version && handleServerVersion(data.version)) return;
         var oldThreadBeforeLive = document.querySelector('.app > .main .thread');
-        var liveWasNearBottom = oldThreadBeforeLive ? threadNearBottom(oldThreadBeforeLive) : true;
+        var liveLockedBefore = Boolean(readingLockForChat(chatId));
+        var liveWasNearBottom = oldThreadBeforeLive ? !liveLockedBefore && threadNearBottom(oldThreadBeforeLive) : true;
         var skipRevealForRefresh = Boolean(liveState.pendingAway || !unreadPageFocused || document.hidden);
-        var applied = await applyLiveChatFragments(new URL(location.href), data, chatId, seq, { skipReveal: skipRevealForRefresh });
+        var applied = await applyLiveChatFragments(new URL(location.href), data, chatId, seq, { skipReveal: skipRevealForRefresh, silent: liveOpeningChat });
         if (seq !== requestSeq || location.pathname !== '/chats/' + chatId) return;
         if (applied) {
           refreshOk = true;
@@ -10650,8 +11489,9 @@
           return;
         }
         refreshOk = true;
-        await replaceSidebarHtml(sideHtml);
+        await replaceSidebarHtml(sideHtml, { silent: Boolean(liveState.pendingAway || document.hidden) });
         if (seq !== requestSeq || location.pathname + location.search !== refreshPath) return;
+        liveState.pendingAway = false;
       }
     } catch (error) {
       if (seq === requestSeq && location.pathname + location.search === refreshPath && !isUpdatePending()) refreshFailed = true;
@@ -10701,7 +11541,11 @@
         return;
       }
       if (payload && payload.version && handleServerVersion(payload.version)) return;
-      if (!payload || (payload.type !== 'chat' && payload.type !== 'keys' && payload.type !== 'retention')) return;
+      if (!payload || (payload.type !== 'chat' && payload.type !== 'keys' && payload.type !== 'retention' && payload.type !== 'presence')) return;
+      if (payload.type === 'presence') {
+        if (!document.hidden) refreshPresence();
+        return;
+      }
       if (payload.type === 'retention') invalidateChatPaneCache();
       if (document.hidden) {
         liveState.pending = true;
@@ -11613,6 +12457,7 @@
     setupVisualViewport();
     setupScrollActivity();
     setupCopyActions();
+    setupSoundUnlock();
     setupIncomingReveal();
     setupActiveChatPresence();
     window.setInterval(syncPresence, 15000);

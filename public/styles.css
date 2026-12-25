@@ -9052,3 +9052,126 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   transform: translateX(-50%);
   pointer-events: none;
 }
+
+
+/* ---------- reading lock count pill (4.0.0) ---------- */
+
+.jump-latest.is-unread-pill,
+.main.has-thread-close .jump-latest.is-unread-pill {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: auto;
+  min-width: 0;
+  height: 40px;
+  padding: 0 14px 0 12px;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--elev);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.jump-latest.is-unread-pill:hover,
+.jump-latest.is-unread-pill:focus-visible,
+.main.has-thread-close .jump-latest.is-unread-pill:hover,
+.main.has-thread-close .jump-latest.is-unread-pill:focus-visible {
+  background: var(--elev);
+  border-color: var(--text-3);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  color: var(--text);
+}
+
+.jump-latest .jump-latest-count {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.jump-latest.is-unread-pill svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 720px) {
+  .jump-latest.is-unread-pill,
+  .main.has-thread-close .jump-latest.is-unread-pill {
+    height: 44px;
+    padding: 0 14px 0 12px;
+  }
+
+  .jump-latest.is-unread-pill svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* ---------- declared agent presence chips (4.0.0) ---------- */
+
+.move-status {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.move-status > * {
+  flex: none;
+}
+
+.move-status-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.move-status-chip {
+  min-width: 0;
+}
+
+.move-status-chip [data-status-text] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.presence-working-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 1px;
+}
+
+.presence-working-dots span {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.35;
+  animation: presence-dot-pulse 1s ease-in-out infinite;
+}
+
+.presence-working-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.presence-working-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes presence-dot-pulse {
+  0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-1px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .presence-working-dots span {
+    animation: none;
+    opacity: 0.65;
+    transform: none;
+  }
+}

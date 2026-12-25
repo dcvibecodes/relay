@@ -4757,7 +4757,7 @@ test('live refresh preserves DOM during scrolling and skips no-op updates', () =
   assert.match(planThread, /plan\.updates\.push/);
   assert.match(planThread, /plan\.additions\.push/);
   assert.match(planThread, /plan\.removals\.push/);
-  const applyLive = /async function applyLiveChatFragments\(finalUrl, data, chatId, seq\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  const applyLive = /async function applyLiveChatFragments\(finalUrl, data, chatId, seq(?:, opts)?\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.doesNotMatch(applyLive, /patchThreadMain\(/, 'live fragments never replace the whole thread DOM');
   const applyThread = /function applyThreadPlan\(oldMain, newMain, plan, opts\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(applyThread, /item\.oldNode\.replaceWith\(imported\)/);
@@ -4766,13 +4766,13 @@ test('live refresh preserves DOM during scrolling and skips no-op updates', () =
   assert.match(js, /window\.__relayScriptLoaded = true;/);
   assert.match(js, /function initSidebarDom\(\)/);
   assert.match(js, /if \(threadNeeds\) initAppDom\(\);\s*else initSidebarDom\(\);/);
-  assert.match(js, /function captureThreadScrollSnapshot\(\)/);
+  assert.match(js, /function captureThreadScrollSnapshot\(forceAnchor\)/);
   assert.match(js, /function restoreThreadScrollSnapshot\(snapshot, force\)/);
   assert.match(js, /var threadScrollState = \{ atBottom: false, initialized: false, composerFocusPin: false \};/);
   assert.match(js, /function threadNearBottom\(thread\)/);
   assert.match(js, /function syncThreadScrollState\(\)/);
   assert.match(js, /threadScrollState\.composerFocusPin = threadScrollState\.atBottom \|\| threadNearBottom\(thread\);/);
-  assert.match(js, /var pinThread = Boolean\(thread && \(threadScrollState\.atBottom \|\| threadScrollState\.composerFocusPin\)\);/);
+  assert.match(js, /var pinThread = Boolean\(thread && !lockActive && \(threadScrollState\.atBottom \|\| threadScrollState\.composerFocusPin\)\);/);
   assert.match(js, /restoreThreadScrollSnapshot\(anchor, true\)/);
   assert.match(js, /threadScrollState\.atBottom = true;/);
   const msgCollapse = /function setupMessageCollapse\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
@@ -4916,7 +4916,7 @@ test('reply composer reveal and phone keyboard viewport are wired', async (t) =>
   assert.match(js, /setupReply\(\);\s*setupPendingSendRecovery\(\);\s*setupVisualViewport\(\);/);
   assert.match(js, /function threadNearBottom\(thread\)/);
   assert.match(js, /function syncThreadScrollState\(\)/);
-  assert.match(js, /var pinThread = Boolean\(thread && \(threadScrollState\.atBottom \|\| threadScrollState\.composerFocusPin\)\);/);
+  assert.match(js, /var pinThread = Boolean\(thread && !lockActive && \(threadScrollState\.atBottom \|\| threadScrollState\.composerFocusPin\)\);/);
   assert.match(js, /document\.addEventListener\('focusin', function \(event\) \{[\s\S]*?composer-row \.composer-input, \.paste-form \.composer-input/);
   assert.match(js, /threadScrollState\.composerFocusPin = threadScrollState\.atBottom \|\| threadNearBottom\(thread\);/);
   assert.match(js, /if \(pinThread\) \{\s*thread\.scrollTop = thread\.scrollHeight;\s*threadScrollState\.atBottom = true;/);
@@ -5018,7 +5018,7 @@ test('chat pane prefetch is lightweight, idle and non-blocking; catch-up spinner
   assert.match(js, /function openChatByFetch\(url, opts\)/);
   assert.match(js, /function loadEarlierMessages\(link\)/);
   assert.match(js, /async function applyLiveChatFragments\(finalUrl, data, chatId, seq\)/);
-  assert.match(js, /function replaceSidebarHtml\(html\)/);
+  assert.match(js, /function replaceSidebarHtml\(html(?:, opts)?\)/);
   assert.match(js, /function registerRelayServiceWorker\(\)/);
   assert.match(js, /navigator\.serviceWorker\.register\(url, \{ scope: '\/' \}\)/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
@@ -6163,9 +6163,9 @@ test('presence endpoint and live presence reconciliation keep sidebar and chat s
   assert.match(js, /function refreshPresence\(\)/);
   assert.match(js, /fetch\('\/api\/presence', \{/);
   assert.match(js, /if \(changed\) syncPresence\(\);/);
-  const replaceSidebar = /async function replaceSidebarHtml\(html\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  const replaceSidebar = /async function replaceSidebarHtml\(html(?:, opts)?\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(replaceSidebar, /applyPresenceFromDom\(newSidebar\);/);
-  const applyLive = /async function applyLiveChatFragments\(finalUrl, data, chatId, seq\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  const applyLive = /async function applyLiveChatFragments\(finalUrl, data, chatId, seq(?:, opts)?\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(applyLive, /applyPresenceFromDom\(newSidebar\);/);
   assert.match(applyLive, /applyPresenceFromDom\(newMain\);/);
   assert.match(applyLive, /applyPresenceFromDom\(presenceMain\);/);
@@ -6283,7 +6283,7 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
   }
 
   const openChat = await browser.request('/chats/1');
-  assert.match(openChat.text, /<button type="button" class="jump-latest" data-jump-latest hidden aria-label="Jump to latest" title="Jump to latest"><svg[^>]*>[\s\S]*?<path d="M12 5v14M6 13l6 6 6-6"\/><\/svg><\/button>/);
+  assert.match(openChat.text, /<button type="button" class="jump-latest" data-jump-latest hidden aria-label="Jump to latest" title="Jump to latest"><span class="jump-latest-count" data-jump-latest-count hidden><\/span><svg[^>]*>[\s\S]*?<path d="M12 5v14M6 13l6 6 6-6"\/><\/svg><\/button>/);
   assert.match(openChat.text, /<path d="m6 9 6 6 6-6"\/>/);
 
   const toTopJs = fs.readFileSync(path.join(__dirname, 'public', 'to-top.js'), 'utf8');
@@ -9025,7 +9025,7 @@ test('live refresh keeps unsaved new-chat choices because list refresh only swap
   const swapSidebar = /function swapSidebarIntoApp\(oldApp, newSidebar\) \{([\s\S]*?)\n  \}/.exec(relayJs)[1];
   assert.match(swapSidebar, /oldSidebar\.replaceWith\(document\.importNode\(newSidebar, true\)\);/);
   assert.doesNotMatch(swapSidebar, /\.main|newChatForm|composer-row/, 'only the sidebar is replaced; the new-chat form and chat composer DOM stay intact');
-  const replaceSidebar = /async function replaceSidebarHtml\(html\) \{([\s\S]*?)\n  \}/.exec(relayJs)[1];
+  const replaceSidebar = /async function replaceSidebarHtml\(html(?:, opts)?\) \{([\s\S]*?)\n  \}/.exec(relayJs)[1];
   assert.match(replaceSidebar, /swapSidebarIntoApp\(oldApp, newSidebar\);/);
   assert.doesNotMatch(replaceSidebar, /\.main|newChatForm|composer-row/, 'sidebar live refresh leaves unsaved main-pane form state untouched');
   assert.match(relayJs, /window\.addEventListener\('focus', function \(\) \{[\s\S]*?scheduleLiveRefresh\(0\)/, 'focus refresh still runs and must preserve the form state');
@@ -9487,7 +9487,8 @@ test('push notifications skip all devices while any device is viewing that chat'
 test('jump to latest is centred as a bare glyph', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.jump-latest,\s*\.main\.has-thread-close \.jump-latest\s*\{[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);[^}]*background:\s*transparent;[^}]*border:\s*0;[^}]*box-shadow:\s*none;/s);
-  assert.doesNotMatch(css, /\.jump-latest[^{]*\{[^}]*background:\s*var\(--elev\)/s, 'no circular pill blocking text');
+  assert.doesNotMatch(css, /\.jump-latest\s*\{[^}]*background:\s*var\(--elev\)/s, 'no circular pill blocking text');
+  assert.doesNotMatch(css, /\.main\.has-thread-close \.jump-latest\s*\{[^}]*background:\s*var\(--elev\)/s, 'no circular pill blocking text for chats with the close button');
 });
 
 test('jump to latest scrolls without focusing the composer', () => {
@@ -9972,7 +9973,7 @@ test('hamburger menu stays open across live refresh and deferred sidebar catch-u
   assert.match(safe, /if \(sidebarMenuOpen\(\)\) return false;/);
   const resume = /function runResumeRefresh\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(resume, /if \(sidebarMenuOpen\(\)\) \{\s*liveState\.pending = true;\s*return;\s*\}/s);
-  const replace = /async function replaceSidebarHtml\(html\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  const replace = /async function replaceSidebarHtml\(html(?:, opts)?\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.ok((replace.match(/if \(sidebarMenuOpen\(\)\) \{\s*liveState\.pending = true;\s*return false;\s*\}/g) || []).length >= 2, 'sidebar replacement defers before and after waiting for scroll idle');
   const fragments = /async function applyLiveChatFragments\(finalUrl, data, chatId, seq\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.ok((fragments.match(/if \(sidebarNeeds && sidebarMenuOpen\(\)\) \{\s*liveState\.pending = true;\s*return false;\s*\}/g) || []).length >= 2, 'live chat fragments defer sidebar swap while menu open');
@@ -11652,7 +11653,8 @@ test('expanded messages survive a full reload via session storage', () => {
   assert.match(js, /expandedMessageIds\[key\] = true;[\s\S]*?saveExpandedMessageIds\(\);/);
   assert.match(js, /sessionStorage\.getItem\('relay-collapsed-messages'\)/);
   assert.match(js, /var isLatest = Boolean\(threadMessages && threadMessages\.length && threadMessages\[threadMessages\.length - 1\] === message\);/);
-  assert.match(js, /var shouldExpand = wasExpanded \|\| \(isLatest && !wasCollapsed\);/);
+  assert.match(js, /var wasOpen = lockActive && message\.classList\.contains\('is-expanded'\);/);
+  assert.match(js, /var shouldExpand = wasExpanded \|\| \(wasOpen && !wasCollapsed\) \|\| \(isLatest && !wasCollapsed\);/);
   assert.match(js, /collapsedMessageIds\[key\] = true;/);
 });
 
@@ -13005,17 +13007,17 @@ test('incoming agent replies reveal top-anchored as a queue rather than landing 
   assert.match(js, /function handleIncomingRevealUpdates\(thread, updatedIds\) \{[\s\S]*?incomingReveal\.currentId = null;[\s\S]*?revealNextIncoming\(\);/s, 'updated revealing card finishes instantly and advances');
   assert.match(js, /function noteScrollActivity\(event\) \{[\s\S]*?cancelIncomingRevealForManualScroll\(\);/s, 'manual scroll cancels reveal');
   assert.match(js, /function setupMessageCollapse\(\) \{[\s\S]*?!incomingReveal\.pending && !incomingReveal\.active/s, 'collapse setup never pulls to bottom during reveal');
-  assert.match(js, /if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);\s*thread\.scrollTop = thread\.scrollHeight;/s, 'own send finishes any reveal before its unchanged bottom scroll');
-  assert.match(js, /var revealIds = \[\];[\s\S]*?if \(skipReveal \|\| document\.hidden \|\| !unreadPageFocused\) \{[\s\S]*?revealIds = \[\];[\s\S]*?else if \(!\(scrollSnapshot && scrollSnapshot\.nearBottom && !isThreadScrollActive\(\)\)\) \{\s*revealIds = \[\];/s, 'away/unfocused/not-near-bottom updates do not queue a reveal');
+  assert.match(js, /if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);\s*var ownChatId = currentMainChatId\(\);\s*if \(ownChatId && readingLocks\[String\(ownChatId\)\]\) delete readingLocks\[String\(ownChatId\)\];\s*thread\.scrollTop = thread\.scrollHeight;/s, 'own send finishes any reveal and clears the reading lock before its unchanged bottom scroll');
+  assert.match(js, /else if \(!awayArrival && !skipReveal && unreadPageFocused && preNearBottom && !isThreadScrollActive\(\)\) \{\s*revealIds = addedAgentIds\.slice\(\);\s*\} else if \(!awayArrival\) \{\s*willStartLockNoReveal = true;\s*lockSuppressMotion = true;\s*\}/s, 'away/unfocused/skip updates do not queue a reveal, and scrolled-up arrivals start a lock without reveal');
   assert.match(js, /incomingReveal\.pending = \{ chatId: String\(chatId\), thread: oldThreadForReveal, ids: revealIds, append: revealAppend \};/);
-  assert.match(js, /applyThreadPlan\(oldMain, newMain, plan, \{ preserveScroll: true, deferIncomingReveal: revealOwnsScroll \}\);/);
+  assert.match(js, /applyThreadPlan\(oldMain, newMain, plan, \{ preserveScroll: true, deferIncomingReveal: revealOwnsScroll, deferReadingLock: lockSuppressMotion \}\);/);
   assert.match(js, /if \(incomingReveal\.pending\) commitPendingIncomingReveal\(\);/);
-  assert.match(js, /if \(!revealStillOwns\) \{\s*restoreThreadScrollSnapshot\(scrollSnapshot\);/);
+  assert.match(js, /if \(!revealStillOwns && !\(lockAfter && lockAfter\.jumpActive\)\) \{\s*restoreThreadScrollSnapshot\(scrollSnapshot\);/);
   assert.match(js, /var skipRevealForRefresh = Boolean\(liveState\.pendingAway \|\| !unreadPageFocused \|\| document\.hidden\);/);
-  assert.match(js, /applyLiveChatFragments\(new URL\(location\.href\), data, chatId, seq, \{ skipReveal: skipRevealForRefresh \}\);/);
+  assert.match(js, /applyLiveChatFragments\(new URL\(location\.href\), data, chatId, seq, \{ skipReveal: skipRevealForRefresh, silent: liveOpeningChat \}\);/);
   assert.match(js, /liveState\.pendingAway = false;/);
   assert.match(js, /function setupIncomingReveal\(\) \{[\s\S]*?window\.addEventListener\('blur'[\s\S]*?document\.addEventListener\('visibilitychange'/s);
-  assert.match(js, /if \(deferIncomingReveal && incomingRevealOwnsMessage\(node\)\) return;\s*animateEnteringMessage\(node\);/s);
+  assert.match(js, /if \(deferIncomingReveal && incomingRevealOwnsMessage\(node\)\) return;\s*if \(deferReadingLock\) return;\s*animateEnteringMessage\(node\);/s);
   assert.match(css, /\.msg\.is-reveal-pending \{\s*pointer-events: none;\s*\}/s);
   assert.match(css, /\.msg\.is-reveal-pending\.is-reveal-clip \{\s*clip-path: inset\(0 0 100% 0\);\s*-webkit-clip-path: inset\(0 0 100% 0\);\s*\}/s);
   assert.match(css, /\.msg\.is-reveal-pending\.is-reveal-fade \{\s*opacity: 0;\s*\}/s);
@@ -13050,7 +13052,7 @@ test('thread reflow slides existing messages on send, agent reveal, delete and l
   // Own send: snapshot before append, bottom scroll, glide timing, then FLIP.
   const sendStart = /function setupOptimisticSend\(\) \{([\s\S]*?)\n  \}\n\n  function setupSendKeepsKeyboard/.exec(js)[1];
   assert.match(sendStart, /var glideSource = prefersReducedMotion\(\) \? null : captureSendSource\(field\);\s*var threadReflowBefore = captureThreadReflow\(thread\);\s*var card = document\.createElement\('article'\);/, 'send snapshots visible cards before the optimistic card exists');
-  assert.match(sendStart, /if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);\s*thread\.scrollTop = thread\.scrollHeight;\s*markProgrammaticThreadScroll\(thread, thread\.scrollTop\);[\s\S]*?if \(threadReflowBefore\) playThreadReflow\(threadReflowBefore, thread, \{ duration: SEND_GLIDE_MS, easing: SEND_GLIDE_EASING \}\);\s*var sendToken = ensureFormClientToken\(form\)\.value;/, 'send scrolls to final bottom then slides existing cards with the unchanged glide timing');
+  assert.match(sendStart, /if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);\s*var ownChatId = currentMainChatId\(\);\s*if \(ownChatId && readingLocks\[String\(ownChatId\)\]\) delete readingLocks\[String\(ownChatId\)\];\s*thread\.scrollTop = thread\.scrollHeight;\s*markProgrammaticThreadScroll\(thread, thread\.scrollTop\);[\s\S]*?if \(threadReflowBefore\) playThreadReflow\(threadReflowBefore, thread, \{ duration: SEND_GLIDE_MS, easing: SEND_GLIDE_EASING \}\);\s*var sendToken = ensureFormClientToken\(form\)\.value;/, 'send scrolls to final bottom then slides existing cards with the unchanged glide timing');
   assert.match(sendStart, /if \(glideSource\) beginSendGlide\(form, card, body, sendToken, glideSource\);/);
   const clearPreview = /function clearOptimisticPreview\(form, restorePending\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(clearPreview, /var reflowBefore = restorePending && card \? captureThreadReflow\(thread\) : null;/, 'failed send snapshots before removing the optimistic card');
@@ -13068,9 +13070,9 @@ test('thread reflow slides existing messages on send, agent reveal, delete and l
   assert.match(js, /function setRevealThreadScroll\(thread, top\) \{\s*return setThreadScrollTop\(thread, top\);\s*\}/, 'anchor scroll uses the shared guarded scroll setter');
 
   // Live refresh: capture before patch; reveal owns its reflow, otherwise restore + slide.
-  assert.match(js, /var threadReflowBefore = preserveThread && plan && !plan\.replaceMain \? captureThreadReflow\(oldThreadForReveal\) : null;/);
+  assert.match(js, /var threadReflowBefore = preserveThread && plan && !plan\.replaceMain && !lockSuppressMotion \? captureThreadReflow\(oldThreadForReveal\) : null;/);
   assert.match(js, /incomingReveal\.pending\.reflow = threadReflowBefore;/);
-  assert.match(js, /if \(\s*threadReflowBefore &&\s*liveThreadAfterPatch &&\s*!revealOwnsScroll &&\s*!\(opts && opts\.skipReveal\)\s*\) \{\s*playThreadReflow\(threadReflowBefore, liveThreadAfterPatch, \{ duration: THREAD_REFLOW_MS, easing: THREAD_REFLOW_EASING \}\);\s*\}/s, 'non-reveal visible live shifts slide after the scroll snapshot restore');
+  assert.match(js, /if \(\s*threadReflowBefore &&\s*liveThreadAfterPatch &&\s*!revealOwnsScroll &&\s*!lockSuppressMotion &&\s*!\(opts && opts\.skipReveal\)\s*\) \{\s*playThreadReflow\(threadReflowBefore, liveThreadAfterPatch, \{ duration: THREAD_REFLOW_MS, easing: THREAD_REFLOW_EASING \}\);\s*\}/s, 'non-reveal visible live shifts slide after the scroll snapshot restore');
   assert.match(js, /markProgrammaticThreadScroll\(thread, thread\.scrollTop\);\s*suppressTitleAutoHide\(\);\s*\}\s*\n\s*async function applyLiveChatFragments/s, 'restored live scroll positions count as programmatic');
 
   // Delete and send responses through swapPage.
@@ -13383,4 +13385,414 @@ test('copy controls use shared clipboard fallbacks, announcements and delegated 
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.msg-reply-btn,\s*\.msg-copy-btn,\s*\.msg-react-btn \{\s*width:\s*38px;\s*height:\s*38px;/s);
   assert.match(css, /\.composer > \.copy-feedback,[\s\S]*?position:\s*absolute;[\s\S]*?bottom:\s*calc\(100% \+ 8px\);[\s\S]*?pointer-events:\s*none;/s);
   assert.match(css, /\.copy-fallback \{[^}]*left:\s*-9999px;/s);
+});
+
+test('agent presence API validates, coalesces, expires, clears on lifecycle events and streams only on change', async (t) => {
+  const http = require('node:http');
+  const { base, db, app } = await startAppWith(t, {
+    agentPresenceTtlMs: 900,
+    agentPresenceCoalesceMs: 150,
+    agentPresenceSweepMs: 50,
+  });
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+
+  async function newChat(topic, keys) {
+    const created = await browser.request('/chats', {
+      method: 'POST',
+      form: {
+        csrf,
+        topic,
+        mode: 'free',
+        who_starts: String(keys[0].id),
+        participants_submitted: '1',
+        participants: keys.map((key) => String(key.id)),
+      },
+    });
+    assert.equal(created.status, 302);
+    return Number(created.location.split('/').pop());
+  }
+  const postPresence = async (key, payload) => {
+    const headers = { 'content-type': 'application/json' };
+    if (key) headers.authorization = `Bearer ${key.key}`;
+    const response = await fetch(`${base}/api/presence`, { method: 'POST', headers, body: JSON.stringify(payload) });
+    return { status: response.status, body: await response.json(), cacheControl: response.headers.get('cache-control') || '' };
+  };
+  const getPresence = async () => JSON.parse((await browser.request('/api/presence')).text);
+  const postAgentMessage = async (chatId, key, body) => {
+    const response = await fetch(`${base}/api/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'Presence reply', body }),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+
+  const chatA = await newChat('Presence API A', [muse, instinct]);
+  const chatB = await newChat('Presence API B', [muse, instinct]);
+  const museOnly = await newChat('Presence only Muse', [muse]);
+
+  // Auth and validation: nothing accepted changes presence.
+  const missingKey = await postPresence(null, { chat_id: chatA, state: 'reading' });
+  assert.equal(missingKey.status, 401);
+  assert.equal(missingKey.body.error, 'missing_key');
+  const anonGet = await client(base).request('/api/presence');
+  assert.equal(anonGet.status, 302);
+  assert.equal(anonGet.location, '/login');
+
+  for (const [payload, expectedError] of [
+    [{ chat_id: chatA, state: 'sleeping' }, 'invalid_state'],
+    [{ chat_id: chatA }, 'invalid_state'],
+    [{ state: 'reading' }, 'invalid_chat_id'],
+    [{ chat_id: 'abc', state: 'reading' }, 'invalid_chat_id'],
+    [{ chat_id: 0, state: 'reading' }, 'invalid_chat_id'],
+    [{ chat_id: 1.5, state: 'working' }, 'invalid_chat_id'],
+  ]) {
+    const result = await postPresence(muse, payload);
+    assert.equal(result.status, 400, JSON.stringify(payload));
+    assert.equal(result.body.error, expectedError);
+    assert.match(result.body.agents_md, /\/agents\.md$/);
+  }
+  const missingChat = await postPresence(muse, { chat_id: 999999, state: 'reading' });
+  assert.equal(missingChat.status, 404);
+  assert.equal(missingChat.body.error, 'chat_not_found');
+  const nonParticipant = await postPresence(instinct, { chat_id: museOnly, state: 'reading' });
+  assert.equal(nonParticipant.status, 404);
+  assert.equal(nonParticipant.body.error, 'chat_not_found');
+  const idleEmpty = await postPresence(muse, { state: 'idle' });
+  assert.equal(idleEmpty.status, 200);
+  assert.deepEqual(idleEmpty.body, { ok: true, presence: null, changed: false });
+  assert.match(idleEmpty.cacheControl, /no-store/);
+  assert.equal(app.locals.agentPresence.size, 0, 'rejected declarations and empty idle change nothing');
+
+  // Another account sees only its own keys and cannot declare in these chats.
+  const second = await registerUser(base, 'second');
+  const other = await makeKey(second.browser, second.csrf, 'Other');
+  const foreign = await postPresence(other, { chat_id: chatA, state: 'reading' });
+  assert.equal(foreign.status, 404);
+  assert.equal(foreign.body.error, 'chat_not_found');
+  const secondPresence = JSON.parse((await second.browser.request('/api/presence')).text);
+  assert.deepEqual(secondPresence.keys.map((key) => key.name), ['Other']);
+  assert.equal(secondPresence.keys[0].presence, null);
+  assert.equal((await getPresence()).keys.find((key) => key.id === muse.id).presence, null);
+
+  // Stream starts before the first accepted declaration.
+  db.prepare('UPDATE api_keys SET last_seen_at = ? WHERE id = ?').run(new Date(Date.now() - 3600000).toISOString(), muse.id);
+  let streamText = '';
+  const req = http.get(
+    `${base}/api/events?client=presence-test`,
+    { headers: { cookie: browser.cookie(), accept: 'text/event-stream' } },
+    (res) => {
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => { streamText += chunk; });
+    },
+  );
+  t.after(() => req.destroy());
+  const waitFor = async (predicate, label) => {
+    for (let i = 0; i < 160; i += 1) {
+      if (await predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.fail(`timed out waiting for ${label}`);
+  };
+  const frames = () => streamText
+    .split('event: update\ndata: ')
+    .slice(1)
+    .map((part) => {
+      try {
+        return JSON.parse(part.split('\n')[0]);
+      } catch {
+        return null;
+      }
+    })
+    .filter(Boolean);
+  const presenceFrames = () => frames().filter((frame) => frame.type === 'presence');
+  await waitFor(() => streamText.includes(': connected'), 'SSE connect');
+
+  const first = await postPresence(muse, { chat_id: chatA, state: 'reading' });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.ok, true);
+  assert.equal(first.body.changed, true);
+  assert.equal(first.body.refreshed, true);
+  assert.equal(first.body.presence.chat_id, chatA);
+  assert.equal(first.body.presence.state, 'reading');
+  assert.ok(Number.isFinite(Date.parse(first.body.presence.expires_at)));
+  assert.match(first.cacheControl, /no-store/);
+  await waitFor(() => presenceFrames().length === 1, 'first presence frame');
+  assert.equal(presenceFrames()[0].chat_id, chatA);
+  assert.equal(frames().some((frame) => frame.type === 'keys'), false, 'presence auth touches last_seen silently without a keys SSE');
+  let current = (await getPresence()).keys.find((key) => key.id === muse.id);
+  assert.deepEqual(current.presence, first.body.presence);
+  assert.equal((await getPresence()).keys.find((key) => key.id === instinct.id).presence, null);
+
+  // Identical heartbeat inside the coalesce window neither extends expiry nor publishes SSE.
+  const coalesced = await postPresence(muse, { chat_id: chatA, state: 'reading' });
+  assert.equal(coalesced.status, 200);
+  assert.equal(coalesced.body.changed, false);
+  assert.equal(coalesced.body.refreshed, false);
+  assert.equal(coalesced.body.presence.expires_at, first.body.presence.expires_at);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(presenceFrames().length, 1, 'coalesced heartbeat publishes no presence SSE');
+
+  // After the coalesce window the same heartbeat extends TTL without an SSE frame.
+  await new Promise((resolve) => setTimeout(resolve, 130));
+  const heartbeat = await postPresence(muse, { chat_id: chatA, state: 'reading' });
+  assert.equal(heartbeat.body.changed, false);
+  assert.equal(heartbeat.body.refreshed, true);
+  assert.ok(Date.parse(heartbeat.body.presence.expires_at) > Date.parse(first.body.presence.expires_at));
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(presenceFrames().length, 1, 'heartbeat refreshes TTL without presence SSE');
+
+  // State change is accepted immediately and publishes exactly one frame.
+  const working = await postPresence(muse, { chat_id: chatA, state: 'working' });
+  assert.equal(working.body.changed, true);
+  assert.equal(working.body.refreshed, true);
+  await waitFor(() => presenceFrames().length === 2, 'state change presence frame');
+  assert.equal((await getPresence()).keys.find((key) => key.id === muse.id).presence.state, 'working');
+
+  // Posting clears working but acking never clears reading.
+  const posted = await postAgentMessage(chatA, muse, 'Presence API reply clears working.');
+  assert.equal(posted.status, 201);
+  await waitFor(async () => (await getPresence()).keys.find((key) => key.id === muse.id).presence === null, 'posting clears working');
+  await waitFor(() => presenceFrames().length === 3, 'working clear presence frame');
+  const readingAgain = await postPresence(muse, { chat_id: chatA, state: 'reading' });
+  assert.equal(readingAgain.body.changed, true);
+  await waitFor(() => presenceFrames().length === 4, 'reading presence frame');
+  const ack = await fetch(`${base}/api/chats/${chatA}/ack`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ up_to_message_id: posted.body.message.id }),
+  });
+  assert.equal(ack.status, 200);
+  await new Promise((resolve) => setTimeout(resolve, 70));
+  assert.equal((await getPresence()).keys.find((key) => key.id === muse.id).presence.state, 'reading');
+  assert.equal(presenceFrames().length, 4, 'ack keeps reading and publishes no presence change');
+
+  // Moving to another chat replaces the one current presence.
+  const moved = await postPresence(muse, { chat_id: chatB, state: 'reading' });
+  assert.equal(moved.body.changed, true);
+  assert.equal(moved.body.presence.chat_id, chatB);
+  await waitFor(() => presenceFrames().length === 5, 'chat switch presence frame');
+  assert.equal(presenceFrames()[4].chat_id, chatB);
+  const afterMove = (await getPresence()).keys.find((key) => key.id === muse.id).presence;
+  assert.equal(afterMove.chat_id, chatB);
+
+  // TTL expiry clears the map, GET and emits one expiry frame.
+  await waitFor(() => presenceFrames().length === 6, 'expiry presence frame');
+  assert.equal(presenceFrames()[5].chat_id, chatB);
+  assert.equal((await getPresence()).keys.find((key) => key.id === muse.id).presence, null);
+  await new Promise((resolve) => setTimeout(resolve, 160));
+  assert.equal(presenceFrames().length, 6, 'expired presence is published only once');
+
+  // Idle clears immediately (extra beats are silent no-ops).
+  const readA = await postPresence(muse, { chat_id: chatA, state: 'reading' });
+  assert.equal(readA.body.changed, true);
+  await waitFor(() => presenceFrames().length === 7, 'reading before idle');
+  const idle = await postPresence(muse, { state: 'idle' });
+  assert.equal(idle.status, 200);
+  assert.equal(idle.body.presence, null);
+  assert.equal(idle.body.changed, true);
+  await waitFor(() => presenceFrames().length === 8, 'idle presence frame');
+  assert.equal((await getPresence()).keys.find((key) => key.id === muse.id).presence, null);
+  const idleAgain = await postPresence(muse, { state: 'idle' });
+  assert.equal(idleAgain.body.changed, false);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(presenceFrames().length, 8, 'idle with no presence publishes nothing');
+
+  // Removing a participant clears only that key's presence; kept keys stay shown.
+  assert.equal((await postPresence(muse, { chat_id: chatB, state: 'working' })).body.changed, true);
+  assert.equal((await postPresence(instinct, { chat_id: chatB, state: 'reading' })).body.changed, true);
+  await waitFor(() => presenceFrames().length === 10, 'two keys present');
+  const beforeRemove = presenceFrames().length;
+  const removed = await browser.request(`/chats/${chatB}/settings`, {
+    method: 'POST',
+    form: { csrf, participants_submitted: '1', participants: [String(instinct.id)], mode: 'free' },
+  });
+  assert.equal(removed.status, 302);
+  await waitFor(async () => (await getPresence()).keys.find((key) => key.id === muse.id).presence === null, 'participant removal clears presence');
+  assert.equal((await getPresence()).keys.find((key) => key.id === instinct.id).presence.state, 'reading');
+  assert.ok(presenceFrames().length > beforeRemove, 'participant removal publishes presence change');
+
+  // Revoking a key clears its presence and future declarations get revoked_key.
+  const beforeRevoke = presenceFrames().length;
+  const revoked = await browser.request(`/keys/${instinct.id}/revoke`, { method: 'POST', form: { csrf } });
+  assert.equal(revoked.status, 302);
+  assert.equal((await getPresence()).keys.find((key) => key.id === instinct.id), undefined, 'revoked key drops out of active presence keys');
+  await waitFor(() => presenceFrames().length > beforeRevoke, 'revoked key presence clear frame');
+  const revokedDeclare = await postPresence(instinct, { chat_id: chatB, state: 'reading' });
+  assert.equal(revokedDeclare.status, 401);
+  assert.equal(revokedDeclare.body.error, 'revoked_key');
+
+  // Closing a chat clears presence and refuses new declarations.
+  assert.equal((await postPresence(muse, { chat_id: chatA, state: 'reading' })).body.changed, true);
+  const beforeClose = presenceFrames().length;
+  const closed = await browser.request(`/chats/${chatA}/close`, { method: 'POST', form: { csrf } });
+  assert.equal(closed.status, 302);
+  assert.equal((await getPresence()).keys.find((key) => key.id === muse.id).presence, null);
+  await waitFor(() => presenceFrames().length > beforeClose, 'closed chat presence clear frame');
+  const closedDeclare = await postPresence(muse, { chat_id: chatA, state: 'working' });
+  assert.equal(closedDeclare.status, 409);
+  assert.equal(closedDeclare.body.error, 'chat_closed');
+  assert.equal(app.locals.agentPresence.size, 0, 'no lingering in-memory presence after close');
+  req.destroy();
+});
+
+test('reading lock is scrolled-up only, user-released and survives chat switches in memory', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Reading lock contract', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const open = await browser.request(`/chats/${chatId}`);
+  assert.match(open.text, /<button type="button" class="jump-latest" data-jump-latest hidden aria-label="Jump to latest" title="Jump to latest"><span class="jump-latest-count" data-jump-latest-count hidden><\/span>/);
+  const publicChat = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Closed shared lock', who_starts: String(muse.id) },
+  });
+  const publicId = Number(publicChat.location.split('/').pop());
+  await browser.request(`/chats/${publicId}/close`, { method: 'POST', form: { csrf } });
+  const shared = await browser.request(`/chats/${publicId}/share`, { method: 'POST', form: { csrf } });
+  assert.equal(shared.status, 302);
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(js, /var readingLocks = \{\};/);
+  assert.match(js, /var READING_TRUE_BOTTOM_PX = 2;/);
+  assert.doesNotMatch(js, /(?:sessionStorage|localStorage)\.(?:getItem|setItem)\([^)]*reading[-_]?lock/i, 'reading locks are in-memory only and reload clean');
+  assert.match(js, /function readingLockForChat\(chatId\) \{\s*var key = chatId === null \|\| chatId === undefined \? '' : String\(chatId\);\s*return key \? readingLocks\[key\] \|\| null : null;\s*\}/s);
+  assert.match(js, /function threadAtTrueBottom\(thread\) \{[\s\S]*?<= READING_TRUE_BOTTOM_PX;/);
+  assert.match(js, /function chatIsClosedNow\(\) \{[\s\S]*?querySelector\(':scope > \.composer\.composer-closed'\)/s);
+  assert.match(js, /function readingReadableBounds\(thread\) \{[\s\S]*?if \(typeof isPhoneViewport === 'function' && isPhoneViewport\(\)\) \{[\s\S]*?if \(composerRect\.height > 0 && composerRect\.top > top && composerRect\.top < bottom\) bottom = composerRect\.top;/s, 'phone readable area stops at the composer top');
+  assert.match(js, /function reconcileReadingLock\(thread, lock\) \{[\s\S]*?!node\.classList\.contains\('is-deleted'\)[\s\S]*?!node\.classList\.contains\('is-mine'\)[\s\S]*?if \(node\.getBoundingClientRect\(\)\.top >= bounds\.bottom - 0\.5\) below\.push\(id\);[\s\S]*?result\.targetId = below\.length \? below\[0\] : null;/s, 'locked messages count until their top enters the readable viewport; first below is the jump target');
+  assert.match(js, /function restoreReadingLockPosition\(thread\) \{[\s\S]*?thread\.scrollTop \+= nowOffset - lock\.anchorOffset;[\s\S]*?markProgrammaticThreadScroll\(thread, thread\.scrollTop\);[\s\S]*?threadScrollState\.atBottom = threadAtTrueBottom\(thread\);/s);
+  assert.match(js, /function jumpToFirstUnread\(\) \{[\s\S]*?if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);[\s\S]*?var target = thread\.scrollTop \+ \(nodeTop - threadTop\) - paddingTop;[\s\S]*?if \(jumpLatestReduceMotion\(\)\) \{\s*thread\.scrollTop = target;[\s\S]*?thread\.scrollTo\(\{ top: target, behavior: 'smooth' \}\);/s);
+  assert.match(js, /function noteReadingLockScroll\(thread\) \{[\s\S]*?if \(isProgrammaticThreadScroll\(thread\)\) return;[\s\S]*?if \(threadAtTrueBottom\(thread\)\) delete readingLocks\[String\(chatId\)\];/s);
+  assert.match(js, /function noteScrollActivity\(event\) \{[\s\S]*?var gesture = event\.type === 'wheel' \|\| event\.type === 'touchstart' \|\| event\.type === 'touchmove' \|\| \(event\.type === 'pointerdown' && !interactive\);[\s\S]*?if \(gesture && threadAtTrueBottom\(thread\) && !chatIsClosedNow\(\)\) \{\s*delete readingLocks\[String\(currentMainChatId\(\)\)\];/s, 'only user intent at true bottom releases the lock');
+  assert.match(js, /function setupJumpLatest\(\) \{[\s\S]*?button\.addEventListener\('click', function \(\) \{\s*if \(currentReadingLock\(\)\) \{\s*jumpToFirstUnread\(\);\s*return;\s*\}/s);
+  assert.match(js, /function syncJumpLatest\(\) \{[\s\S]*?if \(chatIsClosedNow\(\) && readingLocks\[String\(chatId\)\]\) delete readingLocks\[String\(chatId\)\];[\s\S]*?var showPill = info\.count > 0;[\s\S]*?button\.classList\.toggle\('is-unread-pill', showPill\);[\s\S]*?countSpan\.textContent = showPill \? info\.count \+ ' new' : '';/s);
+  assert.match(js, /function applyLiveChatFragments\(finalUrl, data, chatId, seq(?:, opts)?\) \{[\s\S]*?if \(lockActiveBefore && !activeRevealHere\) lockSuppressMotion = true;[\s\S]*?else if \(lockActiveBefore\) \{\s*lockSuppressMotion = true;[\s\S]*?else if \(!awayArrival\) \{\s*willStartLockNoReveal = true;\s*lockSuppressMotion = true;[\s\S]*?var scrollSnapshot = preserveThread \? captureThreadScrollSnapshot\(lockSuppressMotion \|\| willStartLockNoReveal\) : null;[\s\S]*?if \(!revealStillOwns && !\(lockAfter && lockAfter\.jumpActive\)\) \{\s*restoreThreadScrollSnapshot\(scrollSnapshot\);/s, 'locked and scrolled-up arrivals freeze position exactly and never reveal/reflow');
+  const applyLive = /async function applyLiveChatFragments\(finalUrl, data, chatId, seq(?:, opts)?\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(applyLive, /if \(lockActiveBefore && !activeRevealHere\) lockSuppressMotion = true;/);
+  assert.match(applyLive, /else if \(lockActiveBefore\) \{\s*lockSuppressMotion = true;\s*\}/);
+  assert.match(applyLive, /else if \(!awayArrival && !skipReveal && unreadPageFocused && preNearBottom && !isThreadScrollActive\(\)\) \{\s*revealIds = addedAgentIds\.slice\(\);\s*\} else if \(!awayArrival\) \{\s*willStartLockNoReveal = true;\s*lockSuppressMotion = true;\s*\}/);
+  assert.match(applyLive, /var scrollSnapshot = preserveThread \? captureThreadScrollSnapshot\(lockSuppressMotion \|\| willStartLockNoReveal\) : null;/);
+  assert.match(applyLive, /var threadReflowBefore = preserveThread && plan && !plan\.replaceMain && !lockSuppressMotion \? captureThreadReflow\(oldThreadForReveal\) : null;/);
+  assert.match(applyLive, /if \(!revealStillOwns && !\(lockAfter && lockAfter\.jumpActive\)\) \{\s*restoreThreadScrollSnapshot\(scrollSnapshot\);/);
+  assert.match(applyLive, /if \(preserveThread && liveThreadAfterPatch && chatIsClosedNow\(\) && readingLocks\[chatIdKey\]\) \{\s*delete readingLocks\[chatIdKey\];/);
+  assert.match(js, /if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);\s*var ownChatId = currentMainChatId\(\);\s*if \(ownChatId && readingLocks\[String\(ownChatId\)\]\) delete readingLocks\[String\(ownChatId\)\];\s*thread\.scrollTop = thread\.scrollHeight;/s, 'own send clears the lock');
+  assert.match(js, /var wasOpen = lockActive && message\.classList\.contains\('is-expanded'\);\s*var shouldExpand = wasExpanded \|\| \(wasOpen && !wasCollapsed\) \|\| \(isLatest && !wasCollapsed\);/s, 'lock preserves expanded collapsed-message state');
+  assert.match(js, /if \(saved && collapseThread && collapseThread\.isConnected && !incomingReveal\.pending && !incomingReveal\.active && !readingLockForChat\(currentMainChatId\(\)\)\)/);
+  assert.match(js, /if \(!preserveThread && newThread\) restoreReadingLockPosition\(newThread\);/);
+  assert.match(js, /function finishMainScroll\(main, href, opts\) \{[\s\S]*?restoreReadingLockPosition\(thread\);/s);
+  assert.match(css, /\.jump-latest\.is-unread-pill,\s*\.main\.has-thread-close \.jump-latest\.is-unread-pill \{[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--elev\);/s);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.jump-latest\.is-unread-pill,\s*\.main\.has-thread-close \.jump-latest\.is-unread-pill \{\s*height:\s*44px;/s);
+});
+
+test('message sounds are generated WebAudio tones with per-device Settings and foreground-only hooks', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const settings = await browser.request('/settings');
+  assert.equal(settings.status, 200);
+  const appearanceAt = settings.text.indexOf('<h2 class="card-title">Appearance</h2>');
+  const soundsAt = settings.text.indexOf('data-sounds-card');
+  assert.ok(appearanceAt > -1 && soundsAt > appearanceAt, 'Sounds card sits after Appearance');
+  const soundsCard = /<section class="card settings-card sounds-card" data-sounds-card>([\s\S]*?)<\/section>/.exec(settings.text)[1];
+  assert.match(soundsCard, /<h2 class="card-title">Sounds<\/h2>/);
+  assert.match(soundsCard, /<input type="checkbox" data-sound-toggle="send" checked aria-describedby="sounds-hint">[\s\S]*?<span class="notifications-toggle-label">Send sound<\/span>/);
+  assert.match(soundsCard, /<input type="checkbox" data-sound-toggle="receive" checked aria-describedby="sounds-hint">[\s\S]*?<span class="notifications-toggle-label">Received sound<\/span>/);
+  assert.match(soundsCard, /Saved on this device\./);
+  assert.match(soundsCard, /no audio files are downloaded/);
+  assert.match(soundsCard, /Android uses media volume, so Do Not Disturb or notification volume may not mute these in-app sounds\./);
+  assert.match(soundsCard, /id="sounds-hint"/);
+  const settingsCard = /<section class="card settings-card sounds-card" data-sounds-card>([\s\S]*?)<\/section>/.exec(
+    fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8'),
+  );
+  assert.ok(settingsCard, 'Sounds card source exists');
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.doesNotMatch(js, /new Audio\(|\.mp3\b|\.wav\b|\.ogg\b/i, 'no audio files or media elements');
+  assert.doesNotMatch(views, /<audio[\s>]/i);
+  assert.match(js, /var SOUND_RECEIVED_COOLDOWN_MS = 2000;/);
+  assert.match(js, /var soundEngine = \{ ctx: null, master: null, sendVoice: null, failed: false, bound: false, lastReceivedAt: 0 \};/);
+  assert.match(js, /function loadSoundPrefs\(\) \{[\s\S]*?localStorage\.getItem\('relay-sound-send'\) !== '0'[\s\S]*?catch \(error\) \{\s*soundPrefs\.send = true;\s*\}[\s\S]*?localStorage\.getItem\('relay-sound-receive'\) !== '0'[\s\S]*?catch \(error\) \{\s*soundPrefs\.receive = true;/s);
+  assert.match(js, /function setSoundPreference\(kind, enabled\) \{[\s\S]*?if \(enabled\) window\.localStorage\.removeItem\(key\);\s*else window\.localStorage\.setItem\(key, '0'\);[\s\S]*?catch \(error\) \{\s*\/\* private mode: keep this page-session choice in memory \*\//s);
+  assert.match(js, /function getSoundContext\(\) \{[\s\S]*?if \(soundEngine\.ctx\) return soundEngine\.ctx;[\s\S]*?var Ctor = window\.AudioContext \|\| window\.webkitAudioContext;[\s\S]*?if \(!Ctor\) \{\s*soundEngine\.failed = true;\s*return null;[\s\S]*?soundEngine\.ctx = ctx;/s, 'one shared AudioContext with silent fallback');
+  assert.match(js, /function setupSoundUnlock\(\) \{[\s\S]*?\['pointerdown', 'keydown', 'touchstart'\]\.forEach\(function \(type\) \{\s*document\.addEventListener\(type, unlock, \{ capture: true, passive: true \}\);\s*\}\);/s);
+  assert.match(js, /setupSoundUnlock\(\);/);
+  assert.match(js, /setupSounds\(\);/);
+  assert.match(js, /function playSendSound\(\) \{[\s\S]*?if \(soundEngine\.sendVoice\) stopSoundVoice\(soundEngine\.sendVoice, 0\.01\);[\s\S]*?var peak = 0\.45 \/ 1\.25;[\s\S]*?duration: firstLength,[\s\S]*?frequency: 740,[\s\S]*?frequency: 1480,[\s\S]*?offset: firstLength,\s*duration: secondLength,[\s\S]*?frequency: 1108\.7,[\s\S]*?frequency: 2217\.4,/s, 'send is a two-note rise with a single active voice');
+  assert.match(js, /var firstLength = 0\.09;[\s\S]*?var secondLength = 0\.17;/s, 'send tone lasts about 260ms');
+  assert.match(js, /function buildReceivedVoice\(ctx, start\) \{[\s\S]*?var peak = 0\.32 \/ 1\.47;[\s\S]*?duration: 0\.34,[\s\S]*?frequency: 1568,[\s\S]*?frequency: 3136, amount: 0\.35 \},[\s\S]*?frequency: 4704, amount: 0\.12 \},/s, 'received is a glass note with two partials');
+  assert.match(js, /function playReceivedSound\(preview\) \{[\s\S]*?if \(!prefs\.receive\) return false;[\s\S]*?if \(!preview && document\.hidden\) return false;[\s\S]*?if \(!preview\) \{\s*if \(!engine\.ctx \|\| engine\.ctx\.state !== 'running' \|\| !engine\.master\) return false;\s*var nowMs = Date\.now\(\);\s*if \(nowMs - engine\.lastReceivedAt < SOUND_RECEIVED_COOLDOWN_MS\) return false;\s*engine\.lastReceivedAt = nowMs;\s*\}/s);
+  assert.match(js, /function noteReceivedAgentBatch\(count\) \{\s*if \(!count \|\| document\.hidden\) return;\s*playReceivedSound\(false\);\s*\}/s);
+  assert.match(js, /function playSendSoundForForm\(form\) \{[\s\S]*?var kind = sendKindForForm\(form\);\s*if \(kind !== 'message' && kind !== 'paste'\) return;[\s\S]*?if \(!field \|\| !field\.value\.trim\(\)\) return;[\s\S]*?if \(token && soundSentTokens\[token\]\) return;\s*if \(token\) soundSentTokens\[token\] = now;\s*playSendSound\(\);/s, 'send plays once only for real message/paste submits');
+  const submitFn = /async function submitFormAjax\(form, url, submitter\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(submitFn, /if \(sendKind === 'message' \|\| sendKind === 'paste'\) playSendSoundForForm\(form\);/);
+  assert.match(js, /function setupSounds\(\) \{[\s\S]*?loadSoundPrefs\(\);[\s\S]*?input\.checked = kind === 'send' \? soundPrefs\.send !== false : soundPrefs\.receive !== false;[\s\S]*?input\.addEventListener\('change', function \(\) \{\s*var on = input\.checked;\s*setSoundPreference\(kind, on\);\s*if \(!on\) return;[\s\S]*?if \(kind === 'send'\) \{\s*playSendSound\(\);\s*\} else \{\s*var ctx = unlockSoundContext\(\);\s*if \(ctx\) playReceivedSound\(true\);/s, 'toggles apply immediately and preview once when turned on');
+  const applyLive = /async function applyLiveChatFragments\(finalUrl, data, chatId, seq(?:, opts)?\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(applyLive, /var awayArrival = Boolean\(document\.hidden \|\| liveState\.pendingAway\);/);
+  assert.match(applyLive, /addedAgentIds = plan\.additions\s*\.filter\(isRevealableAgentMessage\)/);
+  assert.match(applyLive, /if \(addedAgentIds\.length && !awayArrival && !\(opts && opts\.silent\)\) noteReceivedAgentBatch\(addedAgentIds\.length\);/);
+  assert.match(applyLive, /if \(sidebarNeeds && newSidebar && !awayArrival && !\(opts && opts\.silent\)\) \{\s*noteSidebarUnreadIncreases\(oldSidebar, newSidebar, chatIdKey\);/);
+  assert.match(js, /if \(sidebarNeeds && newSidebar\) \{\s*swapSidebarIntoApp\(oldApp, newSidebar\);/);
+  assert.match(js, /if \(!\(opts && opts\.silent\)\) noteSidebarUnreadIncreases\(oldSidebar, newSidebar, null\);/);
+  assert.match(js, /function noteSidebarUnreadIncreases\(oldSidebar, newSidebar, excludeChatId\) \{[\s\S]*?if \(excludeChatId !== null && excludeChatId !== undefined && String\(id\) === String\(excludeChatId\)\) return;[\s\S]*?if \(increased\) noteReceivedAgentBatch\(1\);/s);
+  assert.match(js, /applyLiveChatFragments\(new URL\(location\.href\), data, chatId, seq, \{ skipReveal: skipRevealForRefresh, silent: liveOpeningChat \}\);/);
+  assert.match(js, /await replaceSidebarHtml\(sideHtml, \{ silent: Boolean\(liveState\.pendingAway \|\| document\.hidden\) \}\);/);
+});
+
+test('declared agent presence UI ranks working over reading, stays compact and documents the heartbeat contract', async (t) => {
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Presence UI contract', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id), String(instinct.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const page = await browser.request(`/chats/${chatId}`);
+  assert.equal(page.status, 200);
+  assert.match(page.text, /class="move-status"/);
+  assert.match(page.text, new RegExp(`data-status-agent[^>]*data-agent-key-id="${muse.id}"`));
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(js, /var declaredPresence = new Map\(\);/);
+  assert.match(js, /var presenceExpiryTimer = 0;/);
+  assert.match(js, /function expireDeclaredPresence\(now\) \{[\s\S]*?if \(!\(entry\.expiresAt > now\)\) \{\s*declaredPresence\.delete\(key\);[\s\S]*?return changed;/s);
+  assert.match(js, /function schedulePresenceExpirySync\(\) \{[\s\S]*?if \(!Number\.isFinite\(soonest\)\) return;[\s\S]*?var delay = Math\.max\(20, Math\.min\(2147483647, soonest - Date\.now\(\) \+ 25\)\);[\s\S]*?presenceExpiryTimer = window\.setTimeout\(function \(\) \{\s*presenceExpiryTimer = 0;\s*syncPresence\(\);/s);
+  assert.match(js, /function presenceChipRank\(node\) \{[\s\S]*?if \(state === 'working' \|\| state === 'working-elsewhere'\) return 0;[\s\S]*?if \(state === 'reading' \|\| state === 'reading-elsewhere'\) return 1;[\s\S]*?return 2;/s);
+  assert.match(js, /function compareStatusChipNodes\(a, b\) \{\s*var aRank = presenceChipRank\(a\);\s*var bRank = presenceChipRank\(b\);\s*if \(aRank !== bRank\) return aRank - bRank;/s);
+  assert.match(js, /function presenceChatTitle\(chatId\) \{[\s\S]*?\.sidebar \.chat-row-shell\[data-chat-id="' \+ safe \+ '"\] \.chat-title/s);
+  assert.match(js, /function updateWorkingDots\(line, on\) \{[\s\S]*?dots\.className = 'presence-working-dots';[\s\S]*?dots\.setAttribute\('data-working-dots', ''\);[\s\S]*?for \(var i = 0; i < 3; i \+= 1\) dots\.appendChild\(document\.createElement\('span'\)\);/s);
+  assert.match(js, /function syncPresence\(\) \{[\s\S]*?if \(presence\) \{\s*var here = Boolean\(currentChatId && String\(presence\.chatId\) === String\(currentChatId\)\);\s*var working = presence\.state === 'working';[\s\S]*?if \(here\) \{\s*pText = name \+ ' is ' \+ presence\.state;[\s\S]*?line\.setAttribute\('data-presence-state', presence\.state\);[\s\S]*?\} else \{\s*var chatTitle = presenceChatTitle\(presence\.chatId\);\s*pText = name \+ ' · in chat ' \+ presence\.chatId;[\s\S]*?line\.setAttribute\('data-presence-state', working \? 'working-elsewhere' : 'reading-elsewhere'\);\s*\}[\s\S]*?updateWorkingDots\(line, working\);[\s\S]*?if \(line\.getAttribute\('title'\) !== pFull\) line\.setAttribute\('title', pFull\);/s, 'current chat says is reading/working, other chats show compact chat id with title tooltip');
+  assert.match(js, /if \(kind === 'turn-extra'\) \{\s*line\.hidden = true;\s*line\.setAttribute\('data-status-empty', ''\);/s);
+  assert.match(js, /entry && entry\.chat_id !== null && entry\.chat_id !== undefined && \(entry\.state === 'reading' \|\| entry\.state === 'working'\)[\s\S]*?var expires = Date\.parse\(entry\.expires_at \|\| ''\);[\s\S]*?if \(Number\.isFinite\(expires\) && expires > now\) \{\s*presence\.set\(mapKey, \{ chatId: entry\.chat_id, state: entry\.state, expiresAt: expires \}\);/s);
+  assert.match(js, /if \(payload\.type === 'presence'\) \{\s*if \(!document\.hidden\) refreshPresence\(\);\s*return;\s*\}/);
+  assert.match(js, /payload\.type !== 'chat' && payload\.type !== 'keys' && payload\.type !== 'retention' && payload\.type !== 'presence'/);
+  assert.match(views, /function turnPresenceHints\(\{ keys = \[\], turn = null, now = Date\.now\(\) \}\) \{[\s\S]*?filter\(\(key\) => key && Number\(key\.id\) !== holderId\)[\s\S]*?data-status-kind="turn-extra"[\s\S]*?data-agent-key-id="\$\{esc\(key\.id\)\}" hidden>/s);
+  assert.match(views, /turnPresenceHints\(\{ keys, turn \}\)/);
+  assert.match(css, /\.move-status \{\s*flex-wrap: nowrap;\s*overflow: hidden;\s*\}/s);
+  assert.match(css, /\.move-status-text \{\s*flex: 0 1 auto;\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;\s*\}/s);
+  assert.match(css, /\.presence-working-dots span \{[\s\S]*?animation: presence-dot-pulse 1s ease-in-out infinite;/s);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.presence-working-dots span \{\s*animation: none;/s);
+
+  const agents = await (await fetch(`${base}/agents.md`)).text();
+  assert.match(agents, /POST http:\/\/[^/\s]+\/api\/presence - optionally declare what you are doing/);
+  assert.match(agents, /## Declaring what you are doing \(optional\)/);
+  assert.match(agents, /about every \*\*25 seconds\*\*/);
+  assert.match(agents, /expires \*\*60 seconds\*\* after the last accepted heartbeat/);
+  assert.match(agents, /Identical heartbeats sent faster than 5 seconds are coalesced without extending expiry; state or chat changes are accepted immediately\./);
+  assert.match(agents, /One current presence per key: declaring a new chat replaces the old one, and you are never shown in two chats at once\./);
+  assert.match(agents, /Posting a message to that chat \(API or pasted reply\) clears `working` immediately\. Acking does not clear `reading`;/);
+  assert.match(agents, /When done, send `\{"state": "idle"\}` to clear it \(no chat_id needed\)\./);
+  assert.match(agents, /closed, missing or non-participant chats are rejected and change nothing\. Revoked keys get the normal `revoked_key` response\./);
 });

@@ -1067,8 +1067,8 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   } else if (turn) {
     const hand = handoverItems({ chat, keys, csrf });
     openMove = turn.holder_revoked
-      ? statusRow('<span class="move-status-text">The key that held the move was revoked. Hand the move to someone.</span>', actionItems(hand, ''))
-      : statusRow(turnStatusLine({ turn, key: turnKey }), actionItems(hand));
+      ? statusRow('<span class="move-status-text">The key that held the move was revoked. Hand the move to someone.</span>' + turnPresenceHints({ keys, turn }), actionItems(hand, ''))
+      : statusRow(turnStatusLine({ turn, key: turnKey }) + turnPresenceHints({ keys, turn }), actionItems(hand));
   } else if (keys.length < 2) {
     openMove = statusRow('<span class="move-status-text">At least two active keys are needed for turns. <a href="/keys">Add keys</a></span>', actionItems());
   } else {
@@ -1139,7 +1139,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     <div class="thread-shell">
       <div class="thread">${pagerLinks}${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messagesHtml}${threadIncomingLoader()}${pendingAttachmentArea()}</div>
       ${closeForm}
-      <button type="button" class="jump-latest" data-jump-latest hidden aria-label="Jump to latest" title="Jump to latest">${icon('down')}</button>
+      <button type="button" class="jump-latest" data-jump-latest hidden aria-label="Jump to latest" title="Jump to latest"><span class="jump-latest-count" data-jump-latest-count hidden></span>${icon('down')}</button>
     </div>
     <footer class="composer${closed ? ' composer-closed' : ''}">${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${shareBar}${replyBar}${composer}</footer>
     ${closed ? '' : chatDropOverlay()}
@@ -1371,6 +1371,21 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <div class="segmented" role="group" aria-label="Theme">${themes}</div>
       </section>
 
+      <section class="card settings-card sounds-card" data-sounds-card>
+        <h2 class="card-title">Sounds</h2>
+        <label class="notifications-toggle">
+          <input type="checkbox" data-sound-toggle="send" checked aria-describedby="sounds-hint">
+          <span class="notifications-toggle-track" aria-hidden="true"></span>
+          <span class="notifications-toggle-label">Send sound</span>
+        </label>
+        <label class="notifications-toggle">
+          <input type="checkbox" data-sound-toggle="receive" checked aria-describedby="sounds-hint">
+          <span class="notifications-toggle-track" aria-hidden="true"></span>
+          <span class="notifications-toggle-label">Received sound</span>
+        </label>
+        <p class="pane-note" id="sounds-hint">Saved on this device. Relay generates both tones, so no audio files are downloaded. Device volume and silent mode still apply; Android uses media volume, so Do Not Disturb or notification volume may not mute these in-app sounds.</p>
+      </section>
+
       <section class="card settings-card mobile-nav-pill-card" data-mobile-nav-pill-card>
         <h2 class="card-title">Floating mobile navigation pill</h2>
         <form method="post" action="/settings/mobile-nav-pill" data-mobile-nav-pill-form>
@@ -1594,6 +1609,7 @@ Any active participant can post at any time, in any order, including twice in a 
 - GET ${baseUrl}/api/chats/:id - one chat you are a participant in: its messages, the current turn, and your unread/ack fields.
 - POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."} (the first agent reply must also include {"title": "..."}, in both modes, unless the person already renamed the chat). To reply to a specific earlier message, include {"reply_to_message_id": 123}; to attach one file, send multipart/form-data with fields body, optional title, optional reply_to_message_id, and a file field named attachment.
 - POST ${baseUrl}/api/chats/:id/ack - acknowledge that you processed messages up to a message id, JSON body: {"up_to_message_id": N}. The cursor only moves forward; acking an older id is a no-op, and an id beyond the latest message is refused with \`400 message_id_ahead\`. Acking never resolves attention.
+- POST ${baseUrl}/api/presence - optionally declare what you are doing in one open chat for the person's status row: JSON body {"chat_id": N, "state": "reading" | "working" | "idle"}. See "Declaring what you are doing" below.
 - POST ${baseUrl}/api/chats/:id/attention/resolve - explicitly resolve one call to attention, JSON body: {"message_id": N, "reason": "..."}. The reason is required (one line, up to 500 characters). Replying directly to the attention message with \`reply_to_message_id\` also resolves it automatically.
 - POST ${baseUrl}/api/chats/:id/messages/:messageId/reactions - set or replace your reaction on a message, JSON body: {"reaction": "thumbs_up" | "thumbs_down" | "heart"}.
 - DELETE ${baseUrl}/api/chats/:id/messages/:messageId/reactions - remove your reaction on a message.
@@ -1715,6 +1731,23 @@ Remove your reaction with:
       -H "Authorization: Bearer $RELAY_TOKEN"
 
 Both answer \`200\` with \`{"ok":true,"message_id":42,"your_reaction":"thumbs_up","reactions":{...}}\` (\`your_reaction\` is \`null\` after DELETE). Every message returned by \`GET /api/chats/:id\` and by \`POST /api/chats/:id/messages\` has a \`reactions\` object with all three keys, each \`{ "count": N, "actors": [{ "actor_kind": "owner" | "agent", "actor_key_id": 3 | null, "name": "..." }] }\`. When you read the thread, check reactions as feedback on the message they belong to: \`thumbs_up\` and \`heart\` signal approval and \`thumbs_down\` signals disagreement. Use your judgment about whether and how to respond. Only participants can react, only while the chat is open, and deleted messages cannot be reacted to.
+
+## Declaring what you are doing (optional)
+
+Relay can show the person which chat you are attending to and whether you are reading or working, without guessing from API calls. This is optional: agents that never call it keep working and show their normal last-seen status.
+
+- Call \`POST ${baseUrl}/api/presence\` with JSON \`{"chat_id": 12, "state": "reading"}\` when you start attending to chat 12, and \`"state": "working"\` when you decide to reply and begin composing or running tools for that chat. When done, send \`{"state": "idle"}\` to clear it (no chat_id needed).
+- While reading or working, send the same heartbeat about every **25 seconds**. A declaration expires **60 seconds** after the last accepted heartbeat, so a sleeping or crashed agent disappears on its own. Identical heartbeats sent faster than 5 seconds are coalesced without extending expiry; state or chat changes are accepted immediately.
+- One current presence per key: declaring a new chat replaces the old one, and you are never shown in two chats at once. Parallel subagents sharing one key are a known limit — the last declaration wins.
+- Posting a message to that chat (API or pasted reply) clears \`working\` immediately. Acking does not clear \`reading\`; keep reading until you send idle or switch chats.
+- The chat must be open and your key a participant; closed, missing or non-participant chats are rejected and change nothing. Revoked keys get the normal \`revoked_key\` response. The person's presence view is owner-only; other agents do not need to read it.
+
+Example:
+
+    curl -s -X POST "${baseUrl}/api/presence" \
+      -H "Authorization: Bearer $RELAY_TOKEN" \
+      -H 'Content-Type: application/json' \
+      -d '{"chat_id":12,"state":"working"}'
 
 ## Checking for your turn
 
@@ -2114,6 +2147,17 @@ function turnStatusLine({ turn, key, now = Date.now() }) {
   const full = statusFullText({ name, kind: 'turn', info });
   return `<span class="move-status-chip" data-status-agent data-status-kind="turn" data-name="${esc(name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" data-agent-key-id="${esc(key && key.id != null ? key.id : '')}" title="${esc(full)}" aria-label="${esc(full)}">${statusDot(info.state)}<span data-status-text>${esc(name)}'s turn · ${esc(short)}</span></span>`;
 }
+function turnPresenceHints({ keys = [], turn = null, now = Date.now() }) {
+  const holderId = turn && turn.key_id != null ? Number(turn.key_id) : null;
+  return (keys || [])
+    .filter((key) => key && Number(key.id) !== holderId)
+    .map((key) => {
+      const info = agentStatusState(key, now);
+      return `<span class="move-status-chip" data-status-agent data-status-kind="turn-extra" data-name="${esc(statusName(key.name))}" data-last-seen="${esc(key.last_seen_at || '')}" data-agent-key-id="${esc(key.id)}" hidden>${statusDot(info.state)}<span data-status-text></span></span>`;
+    })
+    .join('');
+}
+
 function freeStatusLine({ keys, now = Date.now() }) {
   const infos = sortStatusKeys(keys).map((key) => ({ key, info: agentStatusState(key, now) }));
   if (!infos.length) return '<span class="move-status-text">No active agents.</span>';
