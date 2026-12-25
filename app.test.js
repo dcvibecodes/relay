@@ -14377,7 +14377,7 @@ test('Quick chats: settings, clean creation, isolation, Docs, Keep, search scope
   assert.match(quickNew.text, /class="new-chat-form quick-chat-form"/);
   assert.match(quickNew.text, /placeholder="Ask DeepSeek"/);
   assert.match(quickNew.text, /action="\/quick\/new"/);
-  assert.match(quickNew.text, /data-quick-empty>Private with DeepSeek · delete after 7 days without messages\./);
+  assert.match(quickNew.text, /data-quick-empty>Private with DeepSeek · auto-deletes 7 days after the last message\./);
   assert.doesNotMatch(quickNew.text, /class="topic-input"|name="mode"|name="participants"|name="topic"/);
   assert.match(quickNew.text, /data-status-agent[^>]*data-name="DeepSeek"/);
   const created = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Quick opening question about alpha.', client_token: 'quick-create-1' } });

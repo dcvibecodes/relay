@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.0.3 — 25 December 2026
+
+- **Settings action buttons match neighbouring cards.** `.settings-actions .pill` no longer uses `flex: 1 1 0` equal-width stretching on desktop; Save and Reset pill position now use natural small `.pill` width/height (32px) in one left-aligned row with 8px gap, matching Save retention / Save message retention and other Settings buttons. Mobile keeps the existing full-width 40px stacked card-action rule consistent with other Settings cards. Browser tests check desktop natural widths/heights and mobile full-width equal height.
+- **Quick new chat copy now states the outcome.** Empty/prompt line changed from the instruction-like `delete after 7 days without messages` to `Private with DeepSeek · auto-deletes 7 days after the last message.`; Never reads `Private with DeepSeek · won't auto-delete.`; 30 days reads `auto-deletes 30 days after the last message.` Node and browser tests updated.
+- **Verification and rollout.** 271 Node tests pass plus Quick chats browser suite (390 light, 360 dark, 1280 light) and sounds/recovery/cache/unread-anchor/lock regressions; asset/package version bump to **5.0.3**. Deployed by DC's explicit go; no VPS tests run; real iPhone not checked.
 ## 5.0.2 — 25 December 2026
 
 - **Deleting a Quick chat returns to New quick chat.** `POST /chats/:id/delete` checks whether the deleted chat was quick and redirects to `/quick/new` instead of `/start`; bulk delete redirects `/quick/new` when any deleted row was quick. So deleting the only Quick chat from the Quick tab lands on the clean quick composer, not the work `What should they talk about?` page. Browser test added.

@@ -8864,8 +8864,8 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 }
 
 .settings-actions .pill {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 0 0 auto;
+  width: auto;
   margin: 0;
 }
 

@@ -1285,7 +1285,7 @@ function quickNewChatPane({ agent = null, quick = null, keys = [], quickRetentio
   const name = agent ? agent.name : '';
   const retentionLine = !quickRetentionDays
     ? "won't auto-delete"
-    : `delete after ${quickRetentionDays} day${quickRetentionDays === 1 ? '' : 's'} without messages`;
+    : `auto-deletes ${quickRetentionDays} day${quickRetentionDays === 1 ? '' : 's'} after the last message`;
   const settingsHref = '/settings?return_to=%2Fquick%2Fnew#quick-chats';
   const emptyLine = agent
     ? `Private with ${esc(name)} · ${esc(retentionLine)}.`
