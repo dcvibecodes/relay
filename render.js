@@ -407,9 +407,9 @@ function layout({ title, body, bodyClass = '', appScript = true, landingScript =
 <meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title>${socialTags}
 <link rel="manifest" href="/manifest.webmanifest?v=${v}">
-<meta name="theme-color" content="#faf7f2" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#171614" media="(prefers-color-scheme: dark)">
-<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#faf6ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">${safeArea ? '\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">' : ''}
 <meta name="apple-mobile-web-app-title" content="Relay">
 <meta name="relay-asset-version" content="${v}">
 <link rel="icon" href="/relay-icon-dark.svg?v=${v}" type="image/svg+xml">

@@ -6423,8 +6423,8 @@ html[data-platform="mac"] .shortcut-key-other {
 }
 
 .new-chat-setup {
-  width: min(100%, 560px);
-  max-width: 560px;
+  width: min(100%, 880px);
+  max-width: 880px;
   padding-bottom: 0;
 }
 
@@ -6822,6 +6822,10 @@ html[data-platform="mac"] .shortcut-key-other {
     max-width: 420px;
   }
 
+  .topic-card-footer {
+    gap: 12px;
+  }
+
   .new-chat-setup .empty-mark {
     margin-bottom: 10px;
     font-size: 42px;
@@ -6889,12 +6893,14 @@ html[data-platform="mac"] .shortcut-key-other {
 
 /* Composer-first new chat (2.0.10) */
 .new-chat-setup .empty-line { font-size: 26px; }
-.topic-card { width: 100%; max-width: 640px; margin-top: 20px; padding: 16px 18px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--elev); text-align: left; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
-.topic-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 10px; }
-.topic-card-actions .attach-toggle { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; margin: 0; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text-2); }
+.topic-card { display: flex; flex-direction: column; width: 100%; max-width: 880px; margin-top: 20px; padding: 16px 18px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--elev); text-align: left; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.topic-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.topic-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: none; margin: 0; }
+.topic-card-actions .pill { margin: 0; }
+.topic-card-actions .attach-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; margin: 0; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text-2); }
 .topic-card-actions .attach-toggle:hover,
 .topic-card-actions .attach-toggle:focus-within { color: var(--text); background: var(--bg); }
-.topic-card-actions .send-btn { width: 44px; height: 44px; padding: 0; border-radius: 999px; }
+.topic-card-actions .send-btn { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; margin: 0; border-radius: 999px; }
 .topic-card-actions .send-btn .send-label { display: none; }
 .topic-card-actions .send-btn .send-icon { display: block; width: 20px; height: 20px; }
 .new-chat-main .new-chat-form > .composer { padding: 0; border-top: 0; background: transparent; }
@@ -6903,10 +6909,10 @@ html[data-platform="mac"] .shortcut-key-other {
 .new-chat-group svg { flex: none; width: 14px; height: 14px; }
 .new-chat-group span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .new-chat-group strong { color: var(--text); font-weight: 600; }
-.topic-input { width: 100%; border: 0; outline: 0; resize: vertical; background: transparent; color: var(--text); font: inherit; font-size: 18px; line-height: 1.45; }
+.topic-input { width: 100%; min-height: 96px; border: 0; outline: 0; resize: vertical; background: transparent; color: var(--text); font: inherit; font-size: 18px; line-height: 1.45; }
 .topic-input::placeholder { color: var(--text-3); }
-.topic-summary { margin: 10px 0 2px; padding-top: 10px; border-top: 1px solid var(--line-soft); font-size: 13px; color: var(--text-3); }
-.new-chat-options { border: 0; background: transparent; padding: 4px 2px 0; max-width: 640px; width: 100%; }
+.topic-summary { flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; border-top: 0; font-size: 13px; color: var(--text-3); }
+.new-chat-options { border: 0; background: transparent; padding: 4px 2px 0; max-width: 880px; width: 100%; }
 .participant-choice:has(input:checked) span::before { content: "✓ "; font-size: 12px; }
 .participant-choice-all { border: 0; background: transparent; box-shadow: none; color: var(--text-3); text-decoration: underline; text-underline-offset: 3px; padding: 0 6px; }
 .participant-choice-all:has(input:checked) { background: transparent; border-color: transparent; box-shadow: none; font-weight: 500; }
@@ -6932,7 +6938,7 @@ html[data-platform="mac"] .shortcut-key-other {
 
 /* New chat declutter (2.0.15; collapse on every screen in 2.1.10): setup collapses behind one row */
 .chat-setup-row { display: none; }
-form.setup-collapsible .chat-setup-row { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 640px; margin-top: 14px; padding: 15px 2px; border: 0; border-bottom: 1px solid var(--line-soft); background: transparent; color: var(--text); font: inherit; font-size: 15px; cursor: pointer; text-align: left; }
+form.setup-collapsible .chat-setup-row { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 880px; margin-top: 14px; padding: 15px 2px; border: 0; border-bottom: 1px solid var(--line-soft); background: transparent; color: var(--text); font: inherit; font-size: 15px; cursor: pointer; text-align: left; }
 .chat-setup-value { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); font-size: 13.5px; }
 form.setup-open .chat-setup-value svg { transform: rotate(-90deg); }
 form.setup-collapsible:not(.setup-open) .new-chat-options,
@@ -8743,13 +8749,13 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     right: 0;
     left: 0;
     z-index: 46;
-    height: var(--safe-top);
+    height: calc(var(--safe-top) + 16px);
     pointer-events: none;
     background: transparent;
     -webkit-backdrop-filter: blur(18px) saturate(1.35);
     backdrop-filter: blur(18px) saturate(1.35);
-    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 42%, transparent 100%);
-    mask-image: linear-gradient(to bottom, #000 0%, #000 42%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 16px), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 16px), transparent 100%);
   }
 
   .search-bar-overlay {
@@ -8800,6 +8806,7 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 @media (max-width: 720px) {
   .glass-composer-main .composer {
     padding-right: 12px;
+    padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
     padding-left: 12px;
   }
 }

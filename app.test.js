@@ -4808,6 +4808,29 @@ test('End chat uses the exact maskable hand shape in app colors at 50% opacity, 
   assert.doesNotMatch(css, /url\('\/hand\.png'\)/, 'unversioned hand mask would serve a stale cached icon');
 });
 
+test('5.0.7: New chat footer row alignment/width and scroll-behind status-bar veil', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+  assert.match(views, /<div class="topic-card-footer">\s*<p class="topic-summary" data-topic-summary aria-live="polite"><\/p>\s*<div class="topic-card-actions">/s);
+  assert.match(css, /\.new-chat-setup \{\s*width:\s*min\(100%, 880px\);\s*max-width:\s*880px;/s, 'New chat setup widens on desktop');
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.new-chat-setup \{\s*width:\s*100%;\s*max-width:\s*420px;\s*\}/s, 'phone New chat stays bounded');
+  assert.match(css, /\.topic-card \{[^}]*max-width:\s*880px;/s);
+  assert.match(css, /\.topic-input \{[^}]*min-height:\s*96px;/s);
+  assert.match(css, /\.topic-card-footer \{[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*space-between;[^}]*gap:\s*16px;/s);
+  assert.match(css, /\.topic-summary \{[^}]*margin:\s*0;\s*padding:\s*0;\s*border-top:\s*0;/s);
+  assert.match(css, /\.topic-card-actions \.pill\s*\{\s*margin:\s*0;\s*\}/s);
+  assert.match(css, /\.new-chat-options \{[^}]*max-width:\s*880px;/s);
+  assert.match(css, /form\.setup-collapsible \.chat-setup-row \{[^}]*max-width:\s*880px;/s);
+  assert.match(css, /\.app::before \{[^}]*height:\s*calc\(var\(--safe-top\) \+ 16px\);[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 calc\(100% - 16px\), transparent 100%\);/s, 'scroll content blurs behind the full safe strip and fades below it');
+  assert.match(render, /apple-mobile-web-app-status-bar-style" content="black-translucent/);
+  assert.match(render, /\$\{safeArea \? '\\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">' : ''\}/);
+  assert.match(render, /theme-color" content="#faf6ee" media="\(prefers-color-scheme: light\)"/);
+  assert.match(render, /theme-color" content="#000000" media="\(prefers-color-scheme: dark\)"/);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer \{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ env\(safe-area-inset-bottom, 0px\)\);\s*padding-left:\s*12px;\s*\}/s);
+});
+
 test('5.0.6: floating composer on desktop, Quick new glass composer, bare New chat topic card and clean safe top', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
@@ -4848,7 +4871,7 @@ test('floating glass chat composer works on mobile and desktop with measured thr
   assert.match(css, /\/\* ---------- floating glass chat composer \(3\.0\.8; all screens in 5\.0\.6\) ---------- \*\//);
   assert.match(css, /\.glass-composer-main\s*\{[^}]*--composer-space:[^}]*--glass-bg:\s*color-mix\(in srgb, var\(--surface\) 76%, transparent\);[^}]*--glass-border:[^}]*--glass-shadow:/s);
   assert.match(css, /\.glass-composer-main \.composer\s*\{[^}]*position:\s*absolute;[^}]*padding:\s*0 24px calc\(8px \+ env\(safe-area-inset-bottom, 0px\)\);[^}]*border-top:\s*0;[^}]*background:\s*transparent;[^}]*pointer-events:\s*none;/s);
-  assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer\s*\{\s*padding-right:\s*12px;\s*padding-left:\s*12px;\s*\}/s);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer\s*\{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ env\(safe-area-inset-bottom, 0px\)\);\s*padding-left:\s*12px;\s*\}/s);
   assert.match(css, /\.glass-composer-main \.composer > \*\s*\{\s*pointer-events:\s*auto;\s*\}/);
   assert.match(css, /\.glass-composer-main \.composer-row\s*\{[^}]*background:\s*transparent;/s);
   assert.match(css, /\.glass-composer-main \.composer-row \.composer-input\s*\{[^}]*border-radius:\s*22px;[^}]*background:\s*var\(--glass-bg\);[^}]*-webkit-backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
@@ -4944,7 +4967,7 @@ test('5.0.5: pill list header collapse, tab unread dots, top safe veil and compa
   assert.match(css, /:root \{[\s\S]*?--safe-top: env\(safe-area-inset-top, 0px\);[\s\S]*?\}/s);
   assert.match(css, /\.pane-head \{[^}]*height:\s*calc\(61px \+ var\(--safe-top\)\);\s*padding:\s*var\(--safe-top\) 14px 0 8px;/s);
   assert.match(css, /\.thread \{[^}]*padding:\s*calc\(18px \+ var\(--safe-top\)\) 24px 16px;/s);
-  assert.match(css, /\.app::before \{[^}]*height:\s*var\(--safe-top\);[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 42%, transparent 100%\);/s);
+  assert.match(css, /\.app::before \{[^}]*height:\s*calc\(var\(--safe-top\) \+ 16px\);[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 calc\(100% - 16px\), transparent 100%\);/s);
   assert.doesNotMatch(css, /\.app::before \{[^}]*background:\s*linear-gradient/s, 'safe-area veil has no colored bar gradient');
   assert.doesNotMatch(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\) \{\s*@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.app::before \{/s, 'no opaque fallback bar');
 
@@ -9001,7 +9024,7 @@ test('new-chat topic and options live in the empty state, composer-first', async
 
   const footerHtml = page.text.slice(footerAt);
   assert.match(emptyHtml, /<textarea class="topic-input" name="topic"/);
-  assert.match(emptyHtml, /<div class="topic-card-actions">\s*<label class="pill pill-ghost attach-toggle"[\s\S]*?<button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Start chat<\/span><svg class="send-icon"/, 'attachment and Send live inside the topic card');
+  assert.match(emptyHtml, /<div class="topic-card-footer">\s*<p class="topic-summary" data-topic-summary aria-live="polite"><\/p>\s*<div class="topic-card-actions">\s*<label class="pill pill-ghost attach-toggle"[\s\S]*?<button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Start chat<\/span><svg class="send-icon"/, 'summary and attachment/Send actions share the bottom footer inside the topic card');
   assert.doesNotMatch(footerHtml, /attach-toggle|send-btn|composer-row/, 'New chat footer has no attachment/send bar');
   assert.doesNotMatch(footerHtml, /name="who_starts"|name="participants"|name="mode"|new-chat-options|shortcut-hint|Chat settings/);
 
@@ -9011,7 +9034,11 @@ test('new-chat topic and options live in the empty state, composer-first', async
   assert.match(css, /--chip-on:\s*#fff9ee/);
   assert.match(css, /--chip-on:\s*#241f1a/);
   assert.match(css, /\.new-chat-form\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0/s);
-  assert.match(css, /\.topic-card-actions \{[^}]*display:\s*flex;[^}]*justify-content:\s*flex-end;/s);
+  assert.match(css, /\.topic-card-footer \{[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*space-between;[^}]*margin-top:\s*10px;[^}]*padding-top:\s*10px;[^}]*border-top:\s*1px solid var\(--line-soft\);/s);
+  assert.match(css, /\.topic-card-actions \{[^}]*display:\s*flex;[^}]*justify-content:\s*flex-end;[^}]*margin:\s*0;/s);
+  assert.match(css, /\.topic-card-actions \.pill\s*\{\s*margin:\s*0;\s*\}/s, 'Send and attach reset the old empty-state pill margin so circles align');
+  assert.match(css, /\.topic-card-actions \.attach-toggle \{[^}]*flex:\s*0 0 44px;[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*margin:\s*0;/s);
+  assert.match(css, /\.topic-card-actions \.send-btn \{[^}]*flex:\s*0 0 44px;[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*margin:\s*0;/s);
   assert.match(css, /\.new-chat-main \.new-chat-form > \.composer\s*\{\s*padding:\s*0;\s*border-top:\s*0;\s*background:\s*transparent;\s*\}/s, 'New chat footer is not a bar');
   assert.match(css, /\.new-chat-main \.new-chat-form > \.composer:has\(> \.banner, > \.composer-note, > \.pending-upload:not\(\[hidden\]\)\)\s*\{[^}]*padding:\s*0 16px calc\(10px \+ env\(safe-area-inset-bottom, 0px\)\);/s);
   assert.match(css, /\.new-chat-options\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column/s, 'participants, mode and who starts stack vertically');

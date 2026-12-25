@@ -1256,10 +1256,12 @@ function newChatPane({ keys, csrf, clientToken = '', notice = '', storage = null
         ${group ? `<p class="new-chat-group" data-new-chat-group>${icon('folder')}<span>Group: <strong>${esc(group.name)}</strong></span></p>` : ''}
         <div class="topic-card">
           <textarea class="topic-input" name="topic" id="topic" rows="3" maxlength="${BODY_MAX}" placeholder="Write a topic…" aria-label="Topic" autofocus required></textarea>
-          <p class="topic-summary" data-topic-summary aria-live="polite"></p>
-          <div class="topic-card-actions">
-            ${attachmentInput()}
-            <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Start chat</span>${icon('send', 'send-icon')}</button>
+          <div class="topic-card-footer">
+            <p class="topic-summary" data-topic-summary aria-live="polite"></p>
+            <div class="topic-card-actions">
+              ${attachmentInput()}
+              <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Start chat</span>${icon('send', 'send-icon')}</button>
+            </div>
           </div>
         </div>
         <button type="button" class="chat-setup-row" data-chat-setup-toggle aria-expanded="false"><span>Chat setup</span><span class="chat-setup-value"><span data-chat-setup-value></span>${icon('chevron')}</span></button>
