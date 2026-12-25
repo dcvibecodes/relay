@@ -197,6 +197,37 @@ unless explicitly asked.
   nothing), and `public/login-panel.js` is loaded on the landing page only (not
   marketing). Landing footer has `Relay <version>` left and a script-free **Back to
   top** `#top` link right; landing loads no `to-top.js`.
+- **Push suppression for the actively viewed chat (3.11.24).** `active-chat.js`
+  `createActiveChatPresence({ ttlMs = 45000, now })` keeps per-owner/client
+  `{chatId, visible, focused, updatedAt}` in memory. Owner-session
+  `POST /api/active-chat` (`{client, chatId, visible, focused}`, `Cache-Control:
+  no-store`, no CSRF but same-origin JSON/SameSite cookie) stores the state;
+  `cleanupSseClient()` clears that client's state on SSE close. `notifyOwner()` skips
+  **all** push subscriptions when `activeChatPresence.isViewing(ownerId, payload.chatId)`
+  is true (any one device fresh + visible + focused on that chat); hidden/blurred/other
+  chat/expired/absent still pushes as before; mention/push triggers and multi-device
+  subscriptions unchanged; existing service-worker focused-window check stays as
+  fallback. `public/relay.js` `syncActiveChatPresence` posts on chat open/change/leave,
+  `visibilitychange`, focus/blur, pageshow and pagehide (sendBeacon), with a 20s
+  heartbeat only while chatId+visible+focused; no polling on non-chat pages. Settings
+  Notifications hint explains multi-device arrivals and all-device active-chat skip.
+- **Retention glance in chat actions menu (3.11.24).** `views.js`
+  `retentionGlance({chat, shareToken, chatRetentionDays, messageRetentionDays})` computes:
+  Chat retention `Exempt (public chat)` (public wins over pinned), `Exempt (pinned)`,
+  `Indefinite`, or `retentionLabel(owner.chat_retention_days)`; Message retention
+  `Never (public chat)`, `Off (this chat)`, `<period> (this chat)`, or
+  `Settings default (Off|<period>)`. `retentionGlanceGroup()` renders two static
+  `.menu-item.chat-glance-row` divs (`role="note"`, `aria-label="Label: value"`, clock +
+  scissors icons, no buttons/links/tabindex/hover) at the top of `chatActionsMenu`;
+  `threadPaneFor()` passes owner retention values into `threadPane()` (no new
+  endpoint/query). Closed chats (including public shared chats) get the same menu beside
+  the Share trigger inside `.move-status-actions`; `.chat-actions-panel` width is
+  `min(360px, calc(100vw - 24px))` so glance values stay single-line at 390px.
+  `POST /settings/retention`, `/settings/message-retention` and
+  `/chats/:id/message-retention` publish `retention` SSE; `public/relay.js` handles it by
+  invalidating cached chat panes/in-flight prefetch (`panePrefetch.generation`) and
+  refreshing; `submitFormAjax()` retention actions and Shorten modal auto-save also
+  invalidate `paneCache` so returning to chats shows fresh values without a hard reload.
 - **Presence, not typing.** `api_keys.last_seen_at` is refreshed by `store.touchKey` on
   every authenticated API request (including reads); API presence changes publish a
   `keys` SSE hint. While an agent holds the turn show Connected (<60 s), Waiting with a

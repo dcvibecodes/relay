@@ -6317,7 +6317,7 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
 
   const settings = await browser.request('/settings');
   assert.match(settings.text, /<h2 class="card-title">Notifications<\/h2>/);
-  assert.match(settings.text, /Get notified when an agent replies\. Notifications arrive even when the app is closed, if Relay is on your home screen\./);
+  assert.match(settings.text, /Get notified when an agent replies\. Notifications can arrive on every device where you turn them on, even when Relay is closed \(on iPhone and iPad, after adding Relay to your Home Screen\)\. If you are actively viewing a chat on any device, Relay skips notifications for that chat on all your devices\./);
   assert.ok(settings.text.indexOf('data-notifications') > 0 && settings.text.indexOf('data-notifications') < settings.text.indexOf('data-theme-choice'), 'Notifications block sits above Appearance');
   assert.match(settings.text, /data-notifications-toggle(?![^>]*checked)/);
   const vapidKey = /data-vapid-public-key="([^"]+)"/.exec(settings.text)[1];
@@ -9284,6 +9284,204 @@ test('public chats are excluded from automatic message retention; counts, per-ch
   assert.match(js, /modal\._relayPublic = Boolean\(data\.is_public\);/);
   assert.match(js, /form\.getAttribute\('data-public-chat'\) === '1'/);
   assert.match(js, /Public chats and chats with their own override are not affected\./);
+});
+
+test('retention glance covers every period, inherit/override/off, pinned and public wording', () => {
+  const { retentionGlance } = require('./views');
+  const chat = (extra = {}) => ({ pinned: 0, message_retention_days: null, ...extra });
+  assert.deepEqual(retentionGlance({ chat: chat() }), { chatRetention: 'Indefinite', messageRetention: 'Settings default (Off)' });
+  for (const [days, label] of [[7, '7 days'], [30, '30 days'], [60, '60 days'], [180, '6 months'], [365, '1 year']]) {
+    assert.deepEqual(retentionGlance({ chat: chat(), chatRetentionDays: days, messageRetentionDays: null }), {
+      chatRetention: label,
+      messageRetention: 'Settings default (Off)',
+    });
+    assert.equal(retentionGlance({ chat: chat(), messageRetentionDays: days }).messageRetention, `Settings default (${label})`);
+    assert.equal(retentionGlance({ chat: chat({ message_retention_days: days }), messageRetentionDays: null }).messageRetention, `${label} (this chat)`);
+  }
+  assert.equal(retentionGlance({ chat: chat({ message_retention_days: 0 }), messageRetentionDays: 30 }).messageRetention, 'Off (this chat)');
+  assert.equal(retentionGlance({ chat: chat({ pinned: 1 }), chatRetentionDays: 30 }).chatRetention, 'Exempt (pinned)');
+  assert.equal(retentionGlance({ chat: chat({ pinned: 1 }), chatRetentionDays: null, messageRetentionDays: 30 }).messageRetention, 'Settings default (30 days)');
+  assert.deepEqual(retentionGlance({ chat: chat({ pinned: 1, message_retention_days: 7 }), shareToken: 'tok', chatRetentionDays: 30, messageRetentionDays: 30 }), {
+    chatRetention: 'Exempt (public chat)',
+    messageRetention: 'Never (public chat)',
+  });
+  assert.equal(retentionGlance({ chat: chat({ message_retention_days: 'bogus' }), messageRetentionDays: 999 }).messageRetention, 'Settings default (Off)', 'invalid stored values fall back safely');
+});
+
+test('chat actions menu shows this chat retention values and updates with settings, chats, pin and public state', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const newChat = async (topic) => {
+    const res = await browser.request('/chats', { method: 'POST', form: { csrf, topic, mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] } });
+    return Number(res.location.split('/').pop());
+  };
+  const first = await newChat('Glance one');
+  const second = await newChat('Glance two');
+  const glanceRows = (html) => [...html.matchAll(/<div class="menu-item chat-glance-row" role="note" aria-label="([^"]+)">([\s\S]*?)<\/div>/g)].map((m) => ({ aria: m[1], body: m[2] }));
+  const values = (html) => Object.fromEntries(glanceRows(html).map((row) => row.aria.split(': ')));
+
+  let page = await browser.request(`/chats/${first}`);
+  let rows = glanceRows(page.text);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(values(page.text), { 'Chat retention': 'Indefinite', 'Message retention': 'Settings default (Off)' });
+  for (const row of rows) {
+    assert.match(row.body, /<svg[^>]*aria-hidden="true"/, 'uses an existing icon');
+    assert.doesNotMatch(row.body, /<button|<a\b|tabindex=/i, 'read-only row is not interactive and has no tab stop');
+  }
+  assert.match(page.text, /<div class="menu-panel menu-panel-up chat-actions-panel">\s*<div class="chat-glance-group" role="group" aria-label="Retention">/, 'glance group sits at the top of the chat actions menu');
+  const actionMenu = /<details class="menu chat-actions">[\s\S]*?<\/details>/.exec(page.text)[0];
+  assert.ok(actionMenu.indexOf('aria-label="Chat retention: Indefinite"') < actionMenu.indexOf('Chat settings'), 'glance rows precede actions inside this menu');
+
+  // Global changes update the menu immediately (no cache/endpoint of its own).
+  const chatRet = await browser.request('/settings/retention', { method: 'POST', form: { csrf, retention_days: '30' } });
+  assert.equal(chatRet.location, '/settings?changed=retention');
+  const msgRet = await browser.request('/settings/message-retention', { method: 'POST', form: { csrf, message_retention_days: '7' } });
+  assert.equal(msgRet.location, '/settings?changed=message_retention&deleted=0');
+  page = await browser.request(`/chats/${first}`);
+  assert.deepEqual(values(page.text), { 'Chat retention': '30 days', 'Message retention': 'Settings default (7 days)' });
+
+  // Per-chat override off/period, and switching chats shows each chat's own values.
+  await browser.request(`/chats/${second}/message-retention`, { method: 'POST', form: { csrf, message_retention_days: '0', return_to: `/chats/${second}/settings` } });
+  page = await browser.request(`/chats/${second}`);
+  assert.deepEqual(values(page.text), { 'Chat retention': '30 days', 'Message retention': 'Off (this chat)' });
+  await browser.request(`/chats/${first}/message-retention`, { method: 'POST', form: { csrf, message_retention_days: '30', return_to: `/chats/${first}/settings` } });
+  page = await browser.request(`/chats/${first}`);
+  assert.deepEqual(values(page.text), { 'Chat retention': '30 days', 'Message retention': '30 days (this chat)' });
+
+  // Live fragment carries the fresh menu too.
+  const live = JSON.parse((await browser.request(`/chats/${first}/live`)).text);
+  assert.deepEqual(values(live.mainHtml), { 'Chat retention': '30 days', 'Message retention': '30 days (this chat)' });
+  await browser.request(`/settings/retention`, { method: 'POST', form: { csrf, retention_days: '7', confirm_clear: '1' } });
+  await browser.request(`/settings/message-retention`, { method: 'POST', form: { csrf, message_retention_days: '60' } });
+  const live2 = JSON.parse((await browser.request(`/chats/${first}/live`)).text);
+  assert.deepEqual(values(live2.mainHtml), { 'Chat retention': '7 days', 'Message retention': '30 days (this chat)' }, 'live fragment updates global retention while keeping this chat override');
+
+  // Pinned chat is honest about chat-retention exemption; message retention still applies (not overridden -> inherits 60 days if reset).
+  await browser.request(`/chats/${first}/message-retention`, { method: 'POST', form: { csrf, message_retention_days: 'inherit', return_to: `/chats/${first}/settings` } });
+  await browser.request(`/chats/${first}/pin`, { method: 'POST', form: { csrf, pinned: '1', return_to: `/chats/${first}` } });
+  page = await browser.request(`/chats/${first}`);
+  assert.deepEqual(values(page.text), { 'Chat retention': 'Exempt (pinned)', 'Message retention': 'Settings default (60 days)' });
+
+  // Closed private chat gets the menu too; public chat shows exemptions from chat and message retention.
+  const third = await newChat('Glance public');
+  await browser.request(`/chats/${third}/close`, { method: 'POST', form: { csrf } });
+  let closed = await browser.request(`/chats/${third}`);
+  assert.match(closed.text, /<details class="menu chat-actions">/, 'closed private chat keeps the actions menu');
+  assert.deepEqual(values(closed.text), { 'Chat retention': '7 days', 'Message retention': 'Settings default (60 days)' });
+  await browser.request(`/chats/${third}/message-retention`, { method: 'POST', form: { csrf, message_retention_days: '30', return_to: `/chats/${third}/settings` } });
+  await browser.request(`/chats/${third}/share`, { method: 'POST', form: { csrf } });
+  closed = await browser.request(`/chats/${third}`);
+  assert.deepEqual(values(closed.text), { 'Chat retention': 'Exempt (public chat)', 'Message retention': 'Never (public chat)' });
+  assert.match(closed.text, /class="pill pill-quiet share-trigger"/, 'Share button stays alongside the closed chat menu');
+  assert.match(closed.text, /<span class="move-status-actions">/);
+
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.match(views, /function retentionGlance\(/);
+  assert.match(views, /function retentionGlanceGroup\(/);
+  assert.match(views, /function threadPane\(\{[\s\S]*?chatRetentionDays = null, messageRetentionDays = null/);
+  assert.match(app, /chatRetentionDays: req\.owner\.chat_retention_days \?\? null,/);
+  assert.match(app, /messageRetentionDays: req\.owner\.message_retention_days \?\? null,/);
+  assert.match(app, /publish\('retention', null, originOf\(req\), req\.owner\.id\);/);
+  assert.match(css, /\.chat-glance-value \{[^}]*margin-left:\s*auto;[^}]*font-weight:\s*600;[^}]*color:\s*var\(--text\);/s);
+  assert.match(css, /\.chat-glance-row:hover \{ background:\s*transparent; color:\s*var\(--text-2\); \}/);
+  assert.match(js, /function invalidateChatPaneCache\(\)/);
+  assert.match(js, /if \(payload\.type === 'retention'\) invalidateChatPaneCache\(\);/);
+});
+
+test('push notifications skip all devices while any device is viewing that chat', async (t) => {
+  const pushes = [];
+  const fakePushFetch = async (endpoint) => {
+    pushes.push(endpoint);
+    return { ok: true, status: 201 };
+  };
+  const { base, db, app } = await startAppWith(t, { fetch: fakePushFetch });
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const crypto = require('node:crypto');
+  const { generateVapidKeys } = require('./push');
+  const clientKeys = generateVapidKeys();
+  const clientAuth = crypto.randomBytes(16).toString('base64url');
+  const endpointA = 'https://fcm.googleapis.com/fcm/send/device-a';
+  const endpointB = 'https://updates.push.services.mozilla.com/wpush/v2/device-b';
+  for (const endpoint of [endpointA, endpointB]) {
+    const enabled = await browser.request('/settings/notifications', {
+      method: 'POST',
+      json: { csrf, enabled: true, subscription: { endpoint, keys: { p256dh: clientKeys.publicKey, auth: clientAuth } } },
+    });
+    assert.equal(enabled.status, 200);
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE owner_id = 1').get().n, 2);
+
+  const newChat = async (topic) => {
+    const res = await browser.request('/chats', { method: 'POST', form: { csrf, topic, mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] } });
+    return Number(res.location.split('/').pop());
+  };
+  const chatA = await newChat('Viewed chat');
+  const chatB = await newChat('Other chat');
+  const postAgent = async (chatId, body) => {
+    const response = await fetch(`${base}/api/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'Active chat', body }),
+    });
+    assert.equal(response.status, 201);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await Promise.all([...app.locals.pendingPush]);
+  };
+  const setPresence = async (payload) => {
+    const res = await browser.request('/api/active-chat', { method: 'POST', json: { client: 'phone', ...payload } });
+    assert.equal(res.status, 200);
+  };
+  const baseline = pushes.length;
+  assert.equal(baseline, 0);
+
+  // No active view yet: every reply pushes to both devices.
+  await postAgent(chatA, 'First message');
+  assert.equal(pushes.length, 2);
+
+  // Viewing chat A on the phone suppresses all subscriptions (phone + desktop).
+  await setPresence({ chatId: chatA, visible: true, focused: true });
+  await postAgent(chatA, 'While viewed');
+  assert.equal(pushes.length, 2, 'no push for any device while one device is visibly viewing that chat');
+
+  // A different chat still notifies normally.
+  await postAgent(chatB, 'Other chat message');
+  assert.equal(pushes.length, 4, 'other chats still push');
+
+  // Backgrounded/hidden, blurred, or chat id null stop suppressing.
+  await setPresence({ chatId: chatA, visible: false, focused: true });
+  await postAgent(chatA, 'While hidden');
+  assert.equal(pushes.length, 6);
+  await setPresence({ chatId: chatA, visible: true, focused: false });
+  await postAgent(chatA, 'While blurred');
+  assert.equal(pushes.length, 8);
+  await setPresence({ chatId: chatA, visible: true, focused: true });
+  await setPresence({ chatId: null, visible: true, focused: true });
+  await postAgent(chatA, 'No active chat');
+  assert.equal(pushes.length, 10);
+
+  // Presence from another account does not suppress this owner's pushes.
+  const other = await registerUser(base, 'other-viewer');
+  await other.browser.request('/api/active-chat', { method: 'POST', json: { client: 'other', chatId: chatA, visible: true, focused: true } });
+  await setPresence({ chatId: chatA, visible: true, focused: true });
+  await postAgent(chatA, 'Suppressed');
+  assert.equal(pushes.length, 10);
+  const bad = await browser.request('/api/active-chat', { method: 'POST', json: { client: 'phone', chatId: 'not-a-number', visible: true, focused: true } });
+  assert.equal(bad.status, 400);
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
+  assert.match(js, /var ACTIVE_CHAT_HEARTBEAT_MS = 20000;/);
+  assert.match(js, /function syncActiveChatPresence\(force, opts\)/);
+  assert.match(js, /fetch\('\/api\/active-chat', \{/);
+  assert.match(js, /document\.addEventListener\('visibilitychange'/);
+  assert.match(js, /window\.addEventListener\('pagehide', clearActiveChatPresenceForPageHide\);/);
+  assert.match(sw, /var suppress = false;/);
+  assert.match(sw, /client\.focused/);
 });
 
 test('jump to latest is centred as a bare glyph', () => {

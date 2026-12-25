@@ -909,6 +909,40 @@ function handoverItems({ chat, keys, csrf }) {
   return `<div class="menu-label">Hand over to</div>${buttons}`;
 }
 
+function retentionGlance({ chat = null, shareToken = '', chatRetentionDays = null, messageRetentionDays = null } = {}) {
+  const isPublic = Boolean(shareToken);
+  const pinned = Boolean(chat && chat.pinned);
+  const validChatDays = RETENTION_OPTIONS.some((option) => option.days === chatRetentionDays) ? chatRetentionDays : null;
+  let chatRetention;
+  if (isPublic) chatRetention = 'Exempt (public chat)';
+  else if (pinned) chatRetention = 'Exempt (pinned)';
+  else chatRetention = validChatDays === null ? 'Indefinite' : retentionLabel(validChatDays);
+
+  const rawOverride = chat && chat.message_retention_days !== null && chat.message_retention_days !== undefined
+    ? Number(chat.message_retention_days)
+    : null;
+  const hasOverridePeriod = Number.isInteger(rawOverride) && rawOverride > 0 && RETENTION_OPTIONS.some((option) => option.days === rawOverride);
+  let messageRetention;
+  if (isPublic) {
+    messageRetention = 'Never (public chat)';
+  } else if (rawOverride === 0) {
+    messageRetention = 'Off (this chat)';
+  } else if (hasOverridePeriod) {
+    messageRetention = `${retentionLabel(rawOverride)} (this chat)`;
+  } else {
+    const validOwnerDays = RETENTION_OPTIONS.some((option) => option.days === messageRetentionDays) ? messageRetentionDays : null;
+    messageRetention = `Settings default (${validOwnerDays === null ? 'Off' : retentionLabel(validOwnerDays)})`;
+  }
+  return { chatRetention, messageRetention };
+}
+
+function retentionGlanceGroup({ chat = null, shareToken = '', chatRetentionDays = null, messageRetentionDays = null } = {}) {
+  const glance = retentionGlance({ chat, shareToken, chatRetentionDays, messageRetentionDays });
+  const row = (iconName, label, value) =>
+    `<div class="menu-item chat-glance-row" role="note" aria-label="${esc(`${label}: ${value}`)}">${icon(iconName)}<span class="chat-glance-label">${esc(label)}</span><span class="chat-glance-value">${esc(value)}</span></div>`;
+  return `<div class="chat-glance-group" role="group" aria-label="Retention">${row('clock', 'Chat retention', glance.chatRetention)}${row('scissors', 'Message retention', glance.messageRetention)}</div>`;
+}
+
 function chatActionsMenu(items) {
   if (!items) return '';
   return `<details class="menu chat-actions">
@@ -969,7 +1003,7 @@ function threadMessageItems({ chat, messages, ownerName = '', csrf = '', baseUrl
   });
 }
 
-function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', pasteClientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, hasOlder = false, oldestId = null, showLatestLink = false, searchMatchIds = null }) {
+function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', pasteClientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, hasOlder = false, oldestId = null, showLatestLink = false, searchMatchIds = null, chatRetentionDays = null, messageRetentionDays = null }) {
   const closed = chat.status !== 'open';
   const base = String(baseUrl || '').replace(/\/+$/, '');
   const shareHref = closed && shareToken ? `${base}/shared/${shareToken}` : '';
@@ -1010,8 +1044,10 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     : '';
   const turnKey = turn && turn.key_id ? keys.find((key) => key.id === turn.key_id) || null : null;
   const settingsItem = `<a class="menu-item" href="/chats/${chat.id}/settings">${icon('settings')}<span>Chat settings</span></a>`;
-  const actionItems = (handover = '', paste = pasteItem) => {
+  const glanceGroup = retentionGlanceGroup({ chat, shareToken, chatRetentionDays, messageRetentionDays });
+  const actionItems = (handover = '', paste = pasteItem, glance = glanceGroup) => {
     const groups = [];
+    if (glance) groups.push(glance);
     if (handover) groups.push(handover);
     if (paste) groups.push(paste);
     groups.push(settingsItem);
@@ -1032,8 +1068,9 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   } else {
     openMove = statusRow('<span class="move-status-text">No active key, so no one can post.</span>', actionItems());
   }
+  const closedActions = chatActionsMenu(actionItems('', ''));
   const moveLine = closed
-    ? `<span class="move move-closed">This chat is closed.</span>${shareTrigger}`
+    ? `<span class="move move-closed">This chat is closed.</span><span class="move-status-actions">${shareTrigger}${closedActions}</span>`
     : openMove;
   const replyBar = closed
     ? ''
@@ -1319,7 +1356,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
           <span class="notifications-toggle-track" aria-hidden="true"></span>
           <span class="notifications-toggle-label">Notify me when an agent replies or a chat starts</span>
         </label>
-        <p class="pane-note" id="notifications-hint" data-notifications-hint>Get notified when an agent replies. Notifications arrive even when the app is closed, if Relay is on your home screen.</p>
+        <p class="pane-note" id="notifications-hint" data-notifications-hint>Get notified when an agent replies. Notifications can arrive on every device where you turn them on, even when Relay is closed (on iPhone and iPad, after adding Relay to your Home Screen). If you are actively viewing a chat on any device, Relay skips notifications for that chat on all your devices.</p>
       </section>
 
       <section class="card settings-card">
@@ -2976,5 +3013,6 @@ module.exports = {
   inviteText,
   RETENTION_OPTIONS,
   retentionLabel,
+  retentionGlance,
   AGENT_NAME_MAX,
 };

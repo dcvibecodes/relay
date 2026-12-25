@@ -46,7 +46,7 @@
   var shareSheetKeepOpen = false;
   var attachPickerGuardUntil = 0;
   var paneCache = {};
-  var panePrefetch = { queue: [], inFlight: {}, failed: {}, staleInFlight: {}, active: 0, timer: null, idle: null };
+  var panePrefetch = { queue: [], inFlight: {}, failed: {}, staleInFlight: {}, active: 0, timer: null, idle: null, generation: 0 };
   var PANE_PREFETCH_CONCURRENCY = 1;
   var SYNC_INDICATOR_DELAY_MS = 150;
   var chatSyncState = { pendingChatId: null, pendingIncoming: false, pendingIncomingImmediate: false, attempt: null, timer: null, token: 0 };
@@ -70,6 +70,8 @@
   var unreadFlushFrame = 0;
   var unreadTrackingBound = false;
   var pendingPushOpen = null;
+  var ACTIVE_CHAT_HEARTBEAT_MS = 20000;
+  var activeChatPresence = { timer: 0, lastKey: '', lastSentAt: 0, sentAny: false, windowFocused: typeof document.hasFocus === 'function' ? document.hasFocus() : true, bound: false };
   var sendGlides = {};
   var recentSendTokens = {};
   var SEND_GLIDE_MS = 260;
@@ -2339,10 +2341,9 @@
                 ? 'Deleted ' + deleted + ' old message' + (deleted === 1 ? '' : 's') + ' now.'
                 : '', false);
               showShortenSavedLabel(modal);
-              if (deleted > 0) {
-                modal._relayNeedsRefresh = true;
-                if (livePath()) liveState.pending = true;
-              }
+              invalidateChatPaneCache();
+              modal._relayNeedsRefresh = true;
+              if (livePath()) liveState.pending = true;
             })
             .catch(function (error) {
               if (modal._relayChatId !== chatId) return;
@@ -3205,6 +3206,119 @@
   function currentMainChatId() {
     var main = document.querySelector('.app > .main');
     return main ? main.getAttribute('data-chat-id') || '' : '';
+  }
+
+  function activeChatPresenceState() {
+    var chatId = currentMainChatId();
+    var hasChat = Boolean(chatId);
+    var visible = hasChat && document.visibilityState === 'visible';
+    var focused = visible && Boolean(activeChatPresence.windowFocused);
+    return { chatId: hasChat ? chatId : null, visible: visible, focused: focused };
+  }
+
+  function activeChatPresenceKey(state) {
+    return (state.chatId || '') + '|' + (state.visible ? '1' : '0') + '|' + (state.focused ? '1' : '0');
+  }
+
+  function postActiveChatPresence(state, beacon) {
+    var payload = JSON.stringify({
+      client: CLIENT_ID,
+      chatId: state.chatId ? Number(state.chatId) : null,
+      visible: Boolean(state.visible),
+      focused: Boolean(state.focused),
+    });
+    if (beacon && navigator.sendBeacon) {
+      try {
+        var blob = new Blob([payload], { type: 'application/json' });
+        if (navigator.sendBeacon('/api/active-chat', blob)) return;
+      } catch (error) {
+        /* fall through to fetch */
+      }
+    }
+    fetch('/api/active-chat', {
+      method: 'POST',
+      credentials: 'same-origin',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Relay-Client': CLIENT_ID },
+      body: payload,
+    }).catch(function () {});
+  }
+
+  function scheduleActiveChatHeartbeat(state) {
+    var shouldRun = Boolean(state.chatId && state.visible && state.focused);
+    if (shouldRun && !activeChatPresence.timer) {
+      activeChatPresence.timer = window.setInterval(function () {
+        if (document.visibilityState !== 'visible') return;
+        var current = activeChatPresenceState();
+        if (!current.chatId || !current.visible || !current.focused) {
+          scheduleActiveChatHeartbeat(current);
+          return;
+        }
+        activeChatPresence.lastKey = activeChatPresenceKey(current);
+        activeChatPresence.lastSentAt = Date.now();
+        postActiveChatPresence(current, false);
+      }, ACTIVE_CHAT_HEARTBEAT_MS);
+    } else if (!shouldRun && activeChatPresence.timer) {
+      window.clearInterval(activeChatPresence.timer);
+      activeChatPresence.timer = 0;
+    }
+  }
+
+  function syncActiveChatPresence(force, opts) {
+    var state = activeChatPresenceState();
+    var key = activeChatPresenceKey(state);
+    var now = Date.now();
+    if (!force && key === activeChatPresence.lastKey && now - activeChatPresence.lastSentAt < ACTIVE_CHAT_HEARTBEAT_MS) {
+      scheduleActiveChatHeartbeat(state);
+      return;
+    }
+    if (!activeChatPresence.sentAny && !state.chatId) {
+      scheduleActiveChatHeartbeat(state);
+      return;
+    }
+    activeChatPresence.lastKey = key;
+    activeChatPresence.lastSentAt = now;
+    activeChatPresence.sentAny = true;
+    postActiveChatPresence(state, Boolean(opts && opts.beacon));
+    scheduleActiveChatHeartbeat(state);
+  }
+
+  function clearActiveChatPresenceForPageHide() {
+    if (!activeChatPresence.sentAny) return;
+    var state = activeChatPresenceState();
+    state.visible = false;
+    state.focused = false;
+    activeChatPresence.lastKey = activeChatPresenceKey(state);
+    activeChatPresence.lastSentAt = Date.now();
+    postActiveChatPresence(state, true);
+  }
+
+  function setupActiveChatPresence() {
+    if (activeChatPresence.bound) return;
+    activeChatPresence.bound = true;
+    activeChatPresence.windowFocused = typeof document.hasFocus === 'function' ? document.hasFocus() : true;
+    window.addEventListener('focus', function () {
+      activeChatPresence.windowFocused = true;
+      syncActiveChatPresence(true);
+    });
+    window.addEventListener('blur', function () {
+      activeChatPresence.windowFocused = false;
+      syncActiveChatPresence(true);
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        activeChatPresence.windowFocused = false;
+        syncActiveChatPresence(true, { beacon: true });
+      } else {
+        activeChatPresence.windowFocused = typeof document.hasFocus === 'function' ? document.hasFocus() : true;
+        syncActiveChatPresence(true);
+      }
+    });
+    window.addEventListener('pageshow', function () {
+      activeChatPresence.windowFocused = typeof document.hasFocus === 'function' ? document.hasFocus() : true;
+      syncActiveChatPresence(true);
+    });
+    window.addEventListener('pagehide', clearActiveChatPresenceForPageHide);
   }
 
   function syncReplyBar() {
@@ -4834,6 +4948,7 @@
     if (typeof closeOpenPanel === 'function') closeOpenPanel();
     document.body.className = 'view-list';
     syncMobileNavPill();
+    syncActiveChatPresence(false);
     document.title = 'Relay';
     if (opts.history === 'push') {
       try {
@@ -6435,6 +6550,7 @@
     schedulePendingSendReconcile(0);
     applyNotificationEntryFallback();
     revealCreatedKey();
+    syncActiveChatPresence(false);
   }
 
   function initSidebarDom() {
@@ -6487,6 +6603,7 @@
     setupComposerOverlay();
     schedulePendingSendReconcile(0);
     revealCreatedKey();
+    syncActiveChatPresence(false);
   }
 
   function loadPaneCache() {
@@ -6517,6 +6634,20 @@
     if (!connection) return true;
     if (connection.saveData) return false;
     return !/(^|-)2g$/.test(String(connection.effectiveType || ''));
+  }
+
+  function invalidateChatPaneCache() {
+    panePrefetch.generation += 1;
+    panePrefetch.queue = [];
+    Object.keys(paneCache).forEach(function (key) {
+      if (/^chat-\d+$/.test(key)) delete paneCache[key];
+    });
+    Object.keys(panePrefetch.failed).forEach(function (id) {
+      delete panePrefetch.failed[id];
+    });
+    Object.keys(panePrefetch.staleInFlight).forEach(function (id) {
+      delete panePrefetch.staleInFlight[id];
+    });
   }
 
   function prunePaneCache() {
@@ -6551,6 +6682,7 @@
   }
 
   function fetchChatPanePrefetch(id) {
+    var generation = panePrefetch.generation;
     panePrefetch.inFlight[id] = true;
     panePrefetch.active += 1;
     fetch('/chats/' + encodeURIComponent(id) + '/pane', {
@@ -6562,6 +6694,7 @@
         return response.text();
       })
       .then(function (html) {
+        if (generation !== panePrefetch.generation) return;
         if (paneCache['chat-' + id]) return;
         var trimmed = String(html || '').trim();
         if (
@@ -6579,12 +6712,16 @@
         }
       })
       .catch(function () {
+        if (generation !== panePrefetch.generation) return;
         delete panePrefetch.staleInFlight[id];
         panePrefetch.failed[id] = true;
       })
       .then(function () {
         delete panePrefetch.inFlight[id];
         panePrefetch.active -= 1;
+        if (generation !== panePrefetch.generation) {
+          rebuildPanePrefetchQueue();
+        }
         if (panePrefetch.queue.length) schedulePanePrefetch(120);
       });
   }
@@ -8509,6 +8646,9 @@
         swapOpts.transferFocus = { selector: '.composer-row .composer-input', value: nextValue };
       }
       swapPage(doc, finalUrl, swapOpts);
+      if (/^\/settings\/(?:message-)?retention$/.test(url.pathname) || /^\/chats\/\d+\/message-retention$/.test(url.pathname)) {
+        invalidateChatPaneCache();
+      }
       if (unreadActionMatch && unreadActionValue === '1' && !failed) {
         var unreadChatKey = unreadActionMatch[1];
         delete unreadShownByChat[unreadChatKey];
@@ -9607,12 +9747,13 @@
         return;
       }
       if (payload && payload.version && handleServerVersion(payload.version)) return;
-      if (!payload || (payload.type !== 'chat' && payload.type !== 'keys')) return;
+      if (!payload || (payload.type !== 'chat' && payload.type !== 'keys' && payload.type !== 'retention')) return;
+      if (payload.type === 'retention') invalidateChatPaneCache();
       if (document.hidden) {
         liveState.pending = true;
         return;
       }
-      refreshPresence();
+      if (payload.type !== 'retention') refreshPresence();
       scheduleLiveRefresh(60);
     });
     source.addEventListener('error', function () {
@@ -10516,6 +10657,7 @@
     setupPendingSendRecovery();
     setupVisualViewport();
     setupScrollActivity();
+    setupActiveChatPresence();
     window.setInterval(syncPresence, 15000);
     document.addEventListener('click', function (event) {
       var overlay = document.querySelector('[data-sidebar-search]');

@@ -36,6 +36,7 @@ const { getVapidKeys, sendPush, fromB64u, isAllowedPushEndpoint } = require('./p
 const { parseTrafficExclusions, isExcludedIp } = require('./traffic-filter');
 const { REACTION_KEYS, isValidReaction } = require('./reactions');
 const { resolveMentions } = require('./mentions');
+const { createActiveChatPresence } = require('./active-chat');
 
 const SESSION_COOKIE = 'relay_session';
 const TITLE_MAX = 80;
@@ -632,6 +633,8 @@ function createApp(options = {}) {
       oldestId: page.oldestId,
       showLatestLink: showLatest,
       searchMatchIds,
+      chatRetentionDays: req.owner.chat_retention_days ?? null,
+      messageRetentionDays: req.owner.message_retention_days ?? null,
     });
   }
 
@@ -928,10 +931,12 @@ function createApp(options = {}) {
   // enough: Relay is a single Node process, and every event is only a hint for
   // the browser to re-fetch the current server-rendered view.
   const sseClients = new Set();
+  const activeChatPresence = createActiveChatPresence();
   function originOf(req) {
     return String(req.get('x-relay-client') || '').trim().slice(0, 120);
   }
   function cleanupSseClient(client) {
+    activeChatPresence.clear(client.ownerId, client.id);
     if (!sseClients.has(client)) return;
     sseClients.delete(client);
     if (client.timer) clearInterval(client.timer);
@@ -960,6 +965,7 @@ function createApp(options = {}) {
   };
 
   app.locals.pendingPush = pendingPush;
+  app.locals.activeChatPresence = activeChatPresence;
 
   runRetentionSweep();
   runMessageRetentionSweep();
@@ -980,6 +986,9 @@ function createApp(options = {}) {
   function notifyOwner(ownerId, payload) {
     const owner = store.getOwner(ownerId);
     if (!owner || !owner.notifications_enabled) return Promise.resolve();
+    if (payload && payload.chatId !== null && payload.chatId !== undefined && activeChatPresence.isViewing(ownerId, payload.chatId)) {
+      return Promise.resolve();
+    }
     const subscriptions = store.listPushSubscriptions(ownerId);
     if (!subscriptions.length) return Promise.resolve();
     let vapid;
@@ -1221,6 +1230,24 @@ function createApp(options = {}) {
   }
 
   // ---- live updates --------------------------------------------------------
+
+  app.post('/api/active-chat', requireOwner, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const body = req.body || {};
+    const clientId = String(body.client || originOf(req)).trim().slice(0, 120);
+    if (!clientId) return res.status(400).json({ ok: false, error: 'bad_client' });
+    const rawChat = body.chatId;
+    let chatId = null;
+    if (rawChat !== null && rawChat !== undefined && rawChat !== '') {
+      const parsed = Number(rawChat);
+      if (!Number.isInteger(parsed) || parsed <= 0) return res.status(400).json({ ok: false, error: 'bad_chat' });
+      chatId = parsed;
+    }
+    const visible = body.visible === true || body.visible === '1' || body.visible === 1;
+    const focused = body.focused === true || body.focused === '1' || body.focused === 1;
+    activeChatPresence.set(req.owner.id, clientId, { chatId, visible, focused });
+    res.json({ ok: true });
+  });
 
   app.get('/api/events', requireOwner, (req, res) => {
     res.status(200).set({
@@ -1957,6 +1984,7 @@ function createApp(options = {}) {
     const isPublic = Boolean(store.getShare(req.owner.id, chatId));
     const deleted = effective && !isPublic ? pruneChatMessages(req.owner.id, chatId, effective, originOf(req)) : 0;
     if (!deleted) publish('chat', chatId, originOf(req), req.owner.id);
+    publish('retention', null, originOf(req), req.owner.id);
     if (wantsJson) {
       const counts = {};
       for (const days of RETENTION_DAYS) {
@@ -2808,6 +2836,7 @@ function createApp(options = {}) {
     store.updateOwnerRetention(req.owner.id, days);
     if (days !== null) runRetentionSweep(req.owner.id, days);
     publish('keys', null, originOf(req), req.owner.id);
+    publish('retention', null, originOf(req), req.owner.id);
     res.redirect('/settings?changed=retention');
   });
 
@@ -2825,6 +2854,7 @@ function createApp(options = {}) {
     store.updateOwnerMessageRetention(req.owner.id, days);
     const deleted = runMessageRetentionSweep(req.owner.id);
     publish('keys', null, originOf(req), req.owner.id);
+    publish('retention', null, originOf(req), req.owner.id);
     res.redirect(`/settings?changed=message_retention&deleted=${deleted}`);
   });
 
