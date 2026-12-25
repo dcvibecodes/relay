@@ -167,6 +167,80 @@ function inline(text, mentionList = []) {
   return out;
 }
 
+function splitTableRow(line) {
+  let text = String(line ?? '').trim();
+  if (!text.includes('|')) return null;
+  if (text.charAt(0) === '|') text = text.slice(1);
+  const cells = [];
+  let cell = '';
+  let endedOnPipe = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text.charAt(i);
+    if (ch === '\\' && text.charAt(i + 1) === '|') {
+      cell += '|';
+      i += 1;
+      endedOnPipe = false;
+      continue;
+    }
+    if (ch === '|') {
+      cells.push(cell.trim());
+      cell = '';
+      endedOnPipe = true;
+      continue;
+    }
+    cell += ch;
+    endedOnPipe = false;
+  }
+  if (!endedOnPipe || cell.trim() !== '') cells.push(cell.trim());
+  return cells;
+}
+
+function parseTableDelimiter(line) {
+  const text = String(line ?? '').trim();
+  if (!text || !text.includes('|')) return null;
+  const cells = splitTableRow(text);
+  if (!cells || !cells.length) return null;
+  const alignments = [];
+  for (const cell of cells) {
+    if (!/^:?-+:?$/.test(cell)) return null;
+    const left = cell.charAt(0) === ':';
+    const right = cell.charAt(cell.length - 1) === ':';
+    alignments.push(left && right ? 'center' : right ? 'right' : left ? 'left' : '');
+  }
+  return alignments;
+}
+
+function tableStartAt(lines, index) {
+  if (index + 1 >= lines.length) return null;
+  const header = String(lines[index] ?? '').replace(/\s+$/, '');
+  if (!header.trim() || !header.includes('|')) return null;
+  if (/^\s*[-*]\s+/.test(header) || /^\s*\d+[.)]\s+/.test(header)) return null;
+  const alignments = parseTableDelimiter(lines[index + 1]);
+  if (!alignments) return null;
+  const headerCells = splitTableRow(header);
+  if (!headerCells || headerCells.length !== alignments.length) return null;
+  return { headerCells, alignments };
+}
+
+function tableAlignClass(alignment) {
+  return alignment ? ` class="is-align-${alignment}"` : '';
+}
+
+function renderTable(headerCells, alignments, bodyLines, mentionList) {
+  const head = headerCells
+    .map((cell, index) => `<th${tableAlignClass(alignments[index])}>${inline(cell, mentionList)}</th>`)
+    .join('');
+  const rows = bodyLines
+    .map((line) => {
+      const cells = splitTableRow(line) || [];
+      return `<tr>${headerCells
+        .map((_, index) => `<td${tableAlignClass(alignments[index])}>${inline(cells[index] || '', mentionList)}</td>`)
+        .join('')}</tr>`;
+    })
+    .join('');
+  return `<div class="msg-table-wrap"><table class="msg-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
 /**
  * Message bodies support basic markdown: blank lines split paragraphs, lines
  * starting with "- ", "* " or "1. " become lists, and inline bold/italic/code
@@ -179,6 +253,7 @@ function renderBody(text, mentions = []) {
   const out = [];
   let para = [];
   let list = null;
+  let inCodeFence = false;
 
   const flushPara = () => {
     if (para.length === 0) return;
@@ -191,8 +266,10 @@ function renderBody(text, mentions = []) {
     list = null;
   };
 
-  for (const raw of lines) {
+  for (let index = 0; index < lines.length; index += 1) {
+    const raw = lines[index];
     const line = raw.replace(/\s+$/, '');
+    if (/^\s*(?:```|~~~)/.test(line)) inCodeFence = !inCodeFence;
     if (line.trim() === '') {
       flushPara();
       flushList();
@@ -209,6 +286,25 @@ function renderBody(text, mentions = []) {
       }
       list.items.push(bullet ? bullet[1] : numbered[1]);
       continue;
+    }
+    if (!inCodeFence) {
+      const table = tableStartAt(lines, index);
+      if (table) {
+        flushPara();
+        flushList();
+        const bodyLines = [];
+        let cursor = index + 2;
+        while (cursor < lines.length) {
+          const row = lines[cursor].replace(/\s+$/, '');
+          if (!row.trim() || !row.includes('|')) break;
+          if (/^\s*(?:```|~~~)/.test(row)) break;
+          bodyLines.push(row);
+          cursor += 1;
+        }
+        out.push(renderTable(table.headerCells, table.alignments, bodyLines, mentionList));
+        index = cursor - 1;
+        continue;
+      }
     }
     flushList();
     para.push(line);

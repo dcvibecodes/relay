@@ -6408,7 +6408,8 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
   assert.equal(signedInAgain.location, '/start');
   const settingsAgain = await secondDevice.request('/settings');
   assert.match(settingsAgain.text, /data-account-enabled="1"/);
-  assert.match(settingsAgain.text, /data-notifications-toggle checked/);
+  assert.match(settingsAgain.text, /data-account-enabled="1"/);
+  assert.match(settingsAgain.text, /data-notifications-toggle(?![^>]*checked)/, 'server-rendered toggle stays unchecked until the device check resolves (no on-then-off flash)');
 
   const disableA = await browser.request('/settings/notifications', {
     method: 'POST',
@@ -9879,7 +9880,7 @@ test('phone chat-to-list pop slides the chat snapshot above the live list via ba
   assert.match(js, /function popToPhoneList\(opts\)/);
   assert.match(js, /if \(!isPhoneViewport\(\) \|\| document\.body\.classList\.contains\('view-list'\)\) return false;/);
   assert.match(js, /var snapshot = reduced \? null : screenSnapshot\('\.main', 35\);/);
-  assert.match(js, /if \(main\) main\.remove\(\);/);
+  assert.match(js, /if \(main\) \{\s*pruneUnreadAnchorOnLeave\(main\.getAttribute\('data-chat-id'\) \|\| ''\);\s*main\.remove\(\);\s*\}/s);
   assert.match(js, /document\.body\.className = 'view-list';/);
   assert.match(js, /document\.title = 'Relay';/);
   assert.match(js, /history\.pushState\(\{\}, '', '\/start'\)/);
@@ -12204,7 +12205,101 @@ test('message timestamps show time, US date and weekday locally with a two-line 
   const timeJs = fs.readFileSync(path.join(__dirname, 'public', 'time.js'), 'utf8');
   assert.match(timeJs, /function formatMessageTime\(date\)/);
   assert.match(timeJs, /var weekdayFormat = new Intl\.DateTimeFormat\('en-US', \{ weekday: 'short' \}\);/);
-  assert.match(timeJs, /kind === 'message'\s*\?\s*formatMessageTime\(date\)/);
+  assert.match(timeJs, /var relative = relativeAge\(date, now\);\s*return relative === null \? formatMessageTime\(date\) : relative;/s);
+  assert.match(timeJs, /kind === 'message'\s*\?\s*formatMessageDisplay\(date, current\)/s);
+  assert.match(timeJs, /var RELATIVE_WINDOW_MS = 24 \* HOUR_MS;/);
+});
+
+test('relative message and list times use exact boundaries, age locally and flip to exact date/time at 24 hours', () => {
+  const script = `
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const FIXED = Date.parse('2026-12-25T12:00:00.000Z');
+    let current = FIXED;
+    class FakeDate extends Date {
+      constructor(...args) { if (args.length === 0) super(current); else super(...args); }
+      static now() { return current; }
+    }
+    const makeNode = (kind, ms, label) => ({
+      attrs: { datetime: new Date(ms).toISOString(), 'data-local-time': kind },
+      textContent: '', title: '', label,
+      getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null; },
+      setAttribute(name, value) { this.attrs[name] = value; this[name] = value; },
+    });
+    const cases = [
+      ['message', 'future', FIXED + 5000],
+      ['message', 'now30', FIXED - 30000],
+      ['message', 'min1', FIXED - 60000],
+      ['message', 'min59', FIXED - (59 * 60000 + 59000)],
+      ['message', 'hour1', FIXED - 60 * 60000],
+      ['message', 'hour1_59', FIXED - (119 * 60000)],
+      ['message', 'hour23_59', FIXED - (23 * 3600000 + 59 * 60000)],
+      ['message', 'exact24', FIXED - 24 * 3600000],
+      ['list', 'list_future', FIXED + 2000],
+      ['list', 'list_now', FIXED - 59000],
+      ['list', 'list_min1', FIXED - 60000],
+      ['list', 'list_min59', FIXED - (59 * 60000 + 59000)],
+      ['list', 'list_hour3', FIXED - 3 * 3600000],
+      ['list', 'list_hour23', FIXED - (23 * 3600000 + 59 * 60000)],
+      ['list', 'list_exact24', FIXED - 24 * 3600000],
+      ['moment', 'moment', FIXED],
+    ];
+    const nodes = cases.map(([kind, label, ms]) => makeNode(kind, ms, label));
+    const timers = [];
+    const sandbox = {
+      Date: FakeDate,
+      Intl,
+      console,
+      setTimeout(fn, ms) { timers.push(ms); return timers.length; },
+      clearTimeout() {},
+      document: {
+        readyState: 'complete',
+        hidden: false,
+        addEventListener() {},
+        querySelectorAll(selector) { return selector === 'time[data-local-time]' ? nodes : []; },
+      },
+    };
+    sandbox.window = sandbox;
+    vm.runInNewContext(fs.readFileSync('public/time.js', 'utf8'), sandbox);
+    const initial = {};
+    nodes.forEach((node) => { initial[node.label] = { text: node.textContent, title: node.title, datetime: node.attrs.datetime }; });
+    // Simulate a minute passing locally (no network/reload): localize again via the exposed function.
+    current = FIXED + 60000;
+    sandbox.relayLocalizeTimes();
+    const later = {};
+    nodes.forEach((node) => { later[node.label] = node.textContent; });
+    console.log(JSON.stringify({ initial, later, timers: timers.slice(0, 2) }));
+  `;
+  const result = JSON.parse(execFileSync(process.execPath, ['-e', script], {
+    cwd: __dirname,
+    env: { ...process.env, TZ: 'UTC' },
+    encoding: 'utf8',
+  }));
+  const text = (label) => result.initial[label].text;
+  assert.equal(text('future'), 'now', 'slightly future timestamp reads now, never negative');
+  assert.equal(text('now30'), 'now');
+  assert.equal(text('min1'), '1 minute ago');
+  assert.equal(text('min59'), '59 minutes ago', '59m59s floors to 59 minutes');
+  assert.equal(text('hour1'), '1 hour ago', '60 minutes flips to 1 hour');
+  assert.equal(text('hour1_59'), '1 hour ago', '1h59m floors to 1 hour');
+  assert.equal(text('hour23_59'), '23 hours ago', '23h59m floors to 23 hours');
+  assert.equal(text('exact24'), '12:00 pm · 12/24/26 · Thu', 'exactly 24 hours flips to clock, date and weekday');
+  assert.equal(text('list_future'), 'now');
+  assert.equal(text('list_now'), 'now');
+  assert.equal(text('list_min1'), '1 minute ago');
+  assert.equal(text('list_min59'), '59 minutes ago', 'full relative wording fits the list column');
+  assert.equal(text('list_hour3'), '3 hours ago');
+  assert.equal(text('list_hour23'), '23 hours ago');
+  assert.equal(text('list_exact24'), '12:00 pm · 12/24/26', 'list rows show clock and date after 24h, weekday omitted to fit the narrow phone column');
+  assert.equal(result.later.min1, '2 minutes ago', 'local ageing updates with no reload/network');
+  assert.equal(result.later.now30, '1 minute ago');
+  assert.equal(result.later.list_hour3, '3 hours ago');
+  assert.equal(result.later.list_min1, '2 minutes ago');
+  assert.match(result.initial.min1.title, /25 Dec 2026/);
+  assert.match(result.initial.min1.title, /11:59/);
+  assert.match(result.initial.min1.title, /UTC/);
+  assert.match(result.initial.exact24.title, /24 Dec 2026/);
+  assert.ok(result.timers.includes(60000), 'one local minute timer, no network');
 });
 
 test('cached chats with unread badges show a bottom incoming loader instead of a stale thread then pop-in', async (t) => {
@@ -12699,12 +12794,12 @@ test('optimistic preview, unread highlight state, and multipart field handling a
   assert.match(js, /function queueUnreadHighlight\(chatId, ids\)/);
   assert.match(js, /function flushPendingUnreadHighlights\(\)/);
   assert.match(js, /function isUnreadMessageVisible\(node, thread\)/);
-  assert.match(js, /if \(options\.opening\) \{\s*startUnreadHighlightBatch\(chatId, ids\);\s*return;\s*\}\s*if \(options\.away \|\| !unreadPageFocused \|\| document\.hidden \|\| unreadAwayChatId === String\(chatId\)\) \{\s*queueUnreadHighlight\(chatId, ids\);\s*return;\s*\}\s*if \(options\.wasNearBottom\) return;\s*queueUnreadHighlight\(chatId, ids\);/s);
+  assert.match(js, /if \(options\.opening\) \{\s*var openingKey = String\(chatId\);\s*if \(!unreadOpeningSeenByChat\[openingKey\] && !readingLockForChat\(openingKey\)\) \{\s*positionUnreadOpening\(thread, chatId, \{ ids: ids, earlier: false \}\);\s*\} else \{\s*delete unreadPendingOpeningByChat\[openingKey\];\s*\}\s*queueUnreadHighlight\(chatId, ids\);\s*return;\s*\}\s*if \(options\.away \|\| !unreadPageFocused \|\| document\.hidden \|\| unreadAwayChatId === String\(chatId\)\) \{\s*queueUnreadHighlight\(chatId, ids\);\s*return;\s*\}\s*if \(options\.wasNearBottom\) return;\s*queueUnreadHighlight\(chatId, ids\);/s);
   assert.match(js, /function setupUnreadHighlightTracking\(\)/);
   assert.match(js, /window\.addEventListener\('blur', function \(\) \{\s*unreadPageFocused = false;\s*var chatId = currentMainChatId\(\);\s*if \(chatId\) unreadAwayChatId = chatId;/s);
   assert.match(js, /document\.addEventListener\('visibilitychange', function \(\) \{\s*if \(document\.hidden\) \{\s*var chatId = currentMainChatId\(\);\s*if \(chatId\) unreadAwayChatId = chatId;/s);
-  assert.match(js, /if \(main\) main\.remove\(\);\s*clearUnreadHighlightSession\(\);/);
-  assert.match(js, /if \(unreadActionMatch && unreadActionValue === '1' && !failed\) \{\s*var unreadChatKey = unreadActionMatch\[1\];\s*delete unreadShownByChat\[unreadChatKey\];\s*delete unreadPendingByChat\[unreadChatKey\];/s);
+  assert.match(js, /if \(main\) \{\s*pruneUnreadAnchorOnLeave\(main\.getAttribute\('data-chat-id'\) \|\| ''\);\s*main\.remove\(\);\s*\}\s*clearUnreadHighlightSession\(\);/s);
+  assert.match(js, /if \(unreadActionMatch && unreadActionValue === '1' && !failed\) \{\s*var unreadChatKey = unreadActionMatch\[1\];\s*delete unreadShownByChat\[unreadChatKey\];\s*delete unreadPendingByChat\[unreadChatKey\];\s*delete unreadOpeningSeenByChat\[unreadChatKey\];\s*delete unreadPendingOpeningByChat\[unreadChatKey\];/s);
   assert.match(js, /liveOpeningChat = true;/);
   assert.match(js, /var liveAway = unreadAwayChatId === liveChatKey \|\| !unreadPageFocused \|\| document\.hidden;/);
   assert.match(js, /if \(options\.opening\)[\s\S]*?if \(options\.wasNearBottom\) return;/);
@@ -13008,14 +13103,14 @@ test('incoming agent replies reveal top-anchored as a queue rather than landing 
   assert.match(js, /function handleIncomingRevealUpdates\(thread, updatedIds\) \{[\s\S]*?incomingReveal\.currentId = null;[\s\S]*?revealNextIncoming\(\);/s, 'updated revealing card finishes instantly and advances');
   assert.match(js, /function noteScrollActivity\(event\) \{[\s\S]*?cancelIncomingRevealForManualScroll\(\);/s, 'manual scroll cancels reveal');
   assert.match(js, /function setupMessageCollapse\(\) \{[\s\S]*?!incomingReveal\.pending && !incomingReveal\.active/s, 'collapse setup never pulls to bottom during reveal');
-  assert.match(js, /if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);\s*var ownChatId = currentMainChatId\(\);\s*if \(ownChatId && readingLocks\[String\(ownChatId\)\]\) delete readingLocks\[String\(ownChatId\)\];\s*thread\.scrollTop = thread\.scrollHeight;/s, 'own send finishes any reveal and clears the reading lock before its unchanged bottom scroll');
-  assert.match(js, /else if \(!awayArrival && !skipReveal && unreadPageFocused && preNearBottom && !isThreadScrollActive\(\)\) \{\s*revealIds = addedAgentIds\.slice\(\);\s*\} else if \(!awayArrival\) \{\s*willStartLockNoReveal = true;\s*lockSuppressMotion = true;\s*\}/s, 'away/unfocused/skip updates do not queue a reveal, and scrolled-up arrivals start a lock without reveal');
+  assert.match(js, /if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);\s*var ownChatId = currentMainChatId\(\);\s*if \(ownChatId && readingLocks\[String\(ownChatId\)\]\) delete readingLocks\[String\(ownChatId\)\];\s*if \(ownChatId && unreadDividerChatId === String\(ownChatId\)\) clearUnreadDivider\(\);\s*(?:if \(typeof window\.relayLocalizeTimes === 'function'\) window\.relayLocalizeTimes\(\);\s*)?thread\.scrollTop = thread\.scrollHeight;/s, 'own send finishes any reveal and clears the reading lock/divider before its unchanged bottom scroll');
+  assert.match(js, /else if \(!openingCatchUp && !awayArrival && !skipReveal && unreadPageFocused && preNearBottom && !isThreadScrollActive\(\)\) \{\s*revealIds = addedAgentIds\.slice\(\);\s*\} else if \(!openingCatchUp && !awayArrival\) \{\s*willStartLockNoReveal = true;\s*lockSuppressMotion = true;\s*\}/s, 'away/unfocused/skip/opening updates do not queue a reveal, and scrolled-up arrivals start a lock without reveal');
   assert.match(js, /incomingReveal\.pending = \{ chatId: String\(chatId\), thread: oldThreadForReveal, ids: revealIds, append: revealAppend \};/);
   assert.match(js, /applyThreadPlan\(oldMain, newMain, plan, \{ preserveScroll: true, deferIncomingReveal: revealOwnsScroll, deferReadingLock: lockSuppressMotion \}\);/);
   assert.match(js, /if \(incomingReveal\.pending\) commitPendingIncomingReveal\(\);/);
   assert.match(js, /if \(!revealStillOwns && !\(lockAfter && lockAfter\.jumpActive\)\) \{\s*restoreThreadScrollSnapshot\(scrollSnapshot\);/);
   assert.match(js, /var skipRevealForRefresh = Boolean\(liveState\.pendingAway \|\| !unreadPageFocused \|\| document\.hidden\);/);
-  assert.match(js, /applyLiveChatFragments\(new URL\(location\.href\), data, chatId, seq, \{ skipReveal: skipRevealForRefresh, silent: liveOpeningChat \}\);/);
+  assert.match(js, /applyLiveChatFragments\(new URL\(location\.href\), data, chatId, seq, \{\s*skipReveal: skipRevealForRefresh,\s*silent: liveOpeningChat,\s*opening: liveOpeningChat,\s*\}\);/s);
   assert.match(js, /liveState\.pendingAway = false;/);
   assert.match(js, /function setupIncomingReveal\(\) \{[\s\S]*?window\.addEventListener\('blur'[\s\S]*?document\.addEventListener\('visibilitychange'/s);
   assert.match(js, /if \(deferIncomingReveal && incomingRevealOwnsMessage\(node\)\) return;\s*if \(deferReadingLock\) return;\s*animateEnteringMessage\(node\);/s);
@@ -13053,7 +13148,7 @@ test('thread reflow slides existing messages on send, agent reveal, delete and l
   // Own send: snapshot before append, bottom scroll, glide timing, then FLIP.
   const sendStart = /function setupOptimisticSend\(\) \{([\s\S]*?)\n  \}\n\n  function setupSendKeepsKeyboard/.exec(js)[1];
   assert.match(sendStart, /var glideSource = prefersReducedMotion\(\) \? null : captureSendSource\(field\);\s*var threadReflowBefore = captureThreadReflow\(thread\);\s*var card = document\.createElement\('article'\);/, 'send snapshots visible cards before the optimistic card exists');
-  assert.match(sendStart, /if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);\s*var ownChatId = currentMainChatId\(\);\s*if \(ownChatId && readingLocks\[String\(ownChatId\)\]\) delete readingLocks\[String\(ownChatId\)\];\s*thread\.scrollTop = thread\.scrollHeight;\s*markProgrammaticThreadScroll\(thread, thread\.scrollTop\);[\s\S]*?if \(threadReflowBefore\) playThreadReflow\(threadReflowBefore, thread, \{ duration: SEND_GLIDE_MS, easing: SEND_GLIDE_EASING \}\);\s*var sendToken = ensureFormClientToken\(form\)\.value;/, 'send scrolls to final bottom then slides existing cards with the unchanged glide timing');
+  assert.match(sendStart, /if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);\s*var ownChatId = currentMainChatId\(\);\s*if \(ownChatId && readingLocks\[String\(ownChatId\)\]\) delete readingLocks\[String\(ownChatId\)\];\s*if \(ownChatId && unreadDividerChatId === String\(ownChatId\)\) clearUnreadDivider\(\);\s*(?:if \(typeof window\.relayLocalizeTimes === 'function'\) window\.relayLocalizeTimes\(\);\s*)?thread\.scrollTop = thread\.scrollHeight;\s*markProgrammaticThreadScroll\(thread, thread\.scrollTop\);[\s\S]*?if \(threadReflowBefore\) playThreadReflow\(threadReflowBefore, thread, \{ duration: SEND_GLIDE_MS, easing: SEND_GLIDE_EASING \}\);\s*var sendToken = ensureFormClientToken\(form\)\.value;/, 'send scrolls to final bottom then slides existing cards with the unchanged glide timing');
   assert.match(sendStart, /if \(glideSource\) beginSendGlide\(form, card, body, sendToken, glideSource\);/);
   const clearPreview = /function clearOptimisticPreview\(form, restorePending\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(clearPreview, /var reflowBefore = restorePending && card \? captureThreadReflow\(thread\) : null;/, 'failed send snapshots before removing the optimistic card');
@@ -13671,23 +13766,23 @@ test('reading lock is scrolled-up only, user-released and survives chat switches
   assert.match(js, /function reconcileReadingLock\(thread, lock\) \{[\s\S]*?!node\.classList\.contains\('is-deleted'\)[\s\S]*?!node\.classList\.contains\('is-mine'\)[\s\S]*?if \(node\.getBoundingClientRect\(\)\.top >= bounds\.bottom - 0\.5\) below\.push\(id\);[\s\S]*?result\.targetId = below\.length \? below\[0\] : null;/s, 'locked messages count until their top enters the readable viewport; first below is the jump target');
   assert.match(js, /function restoreReadingLockPosition\(thread\) \{[\s\S]*?thread\.scrollTop \+= nowOffset - lock\.anchorOffset;[\s\S]*?markProgrammaticThreadScroll\(thread, thread\.scrollTop\);[\s\S]*?threadScrollState\.atBottom = threadAtTrueBottom\(thread\);/s);
   assert.match(js, /function jumpToFirstUnread\(\) \{[\s\S]*?if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);[\s\S]*?var target = thread\.scrollTop \+ \(nodeTop - threadTop\) - paddingTop;[\s\S]*?if \(jumpLatestReduceMotion\(\)\) \{\s*thread\.scrollTop = target;[\s\S]*?thread\.scrollTo\(\{ top: target, behavior: 'smooth' \}\);/s);
-  assert.match(js, /function noteReadingLockScroll\(thread\) \{[\s\S]*?if \(isProgrammaticThreadScroll\(thread\)\) return;[\s\S]*?if \(threadAtTrueBottom\(thread\)\) delete readingLocks\[String\(chatId\)\];/s);
+  assert.match(js, /function noteReadingLockScroll\(thread\) \{[\s\S]*?if \(isProgrammaticThreadScroll\(thread\)\) return;[\s\S]*?if \(threadAtTrueBottom\(thread\)\) \{\s*delete readingLocks\[String\(chatId\)\];\s*if \(unreadDividerChatId && unreadDividerChatId === String\(chatId\)\) clearUnreadDivider\(\);/s);
   assert.match(js, /function noteScrollActivity\(event\) \{[\s\S]*?var gesture = event\.type === 'wheel' \|\| event\.type === 'touchstart' \|\| event\.type === 'touchmove' \|\| \(event\.type === 'pointerdown' && !interactive\);[\s\S]*?if \(gesture && threadAtTrueBottom\(thread\) && !chatIsClosedNow\(\)\) \{\s*delete readingLocks\[String\(currentMainChatId\(\)\)\];/s, 'only user intent at true bottom releases the lock');
-  assert.match(js, /function setupJumpLatest\(\) \{[\s\S]*?button\.addEventListener\('click', function \(\) \{\s*if \(currentReadingLock\(\)\) \{\s*jumpToFirstUnread\(\);\s*return;\s*\}/s);
+  assert.match(js, /function setupJumpLatest\(\) \{[\s\S]*?button\.addEventListener\('click', function \(\) \{\s*var lock = currentReadingLock\(\);\s*if \(lock && lock\.ids\.length\) \{\s*jumpToFirstUnread\(\);\s*return;\s*\}/s);
   assert.match(js, /function syncJumpLatest\(\) \{[\s\S]*?if \(chatIsClosedNow\(\) && readingLocks\[String\(chatId\)\]\) delete readingLocks\[String\(chatId\)\];[\s\S]*?var showPill = info\.count > 0;[\s\S]*?button\.classList\.toggle\('is-unread-pill', showPill\);[\s\S]*?countSpan\.textContent = showPill \? info\.count \+ ' new' : '';/s);
-  assert.match(js, /function applyLiveChatFragments\(finalUrl, data, chatId, seq(?:, opts)?\) \{[\s\S]*?if \(lockActiveBefore && !activeRevealHere\) lockSuppressMotion = true;[\s\S]*?else if \(lockActiveBefore\) \{\s*lockSuppressMotion = true;[\s\S]*?else if \(!awayArrival\) \{\s*willStartLockNoReveal = true;\s*lockSuppressMotion = true;[\s\S]*?var scrollSnapshot = preserveThread \? captureThreadScrollSnapshot\(lockSuppressMotion \|\| willStartLockNoReveal\) : null;[\s\S]*?if \(!revealStillOwns && !\(lockAfter && lockAfter\.jumpActive\)\) \{\s*restoreThreadScrollSnapshot\(scrollSnapshot\);/s, 'locked and scrolled-up arrivals freeze position exactly and never reveal/reflow');
+  assert.match(js, /function applyLiveChatFragments\(finalUrl, data, chatId, seq(?:, opts)?\) \{[\s\S]*?if \(lockActiveBefore && !activeRevealHere\) lockSuppressMotion = true;[\s\S]*?else if \(lockActiveBefore\) \{\s*lockSuppressMotion = true;[\s\S]*?else if \(!openingCatchUp && !awayArrival\) \{\s*willStartLockNoReveal = true;\s*lockSuppressMotion = true;[\s\S]*?var scrollSnapshot = preserveThread \? captureThreadScrollSnapshot\(lockSuppressMotion \|\| willStartLockNoReveal\) : null;[\s\S]*?if \(!revealStillOwns && !\(lockAfter && lockAfter\.jumpActive\)\) \{\s*restoreThreadScrollSnapshot\(scrollSnapshot\);/s, 'locked and scrolled-up arrivals freeze position exactly and never reveal/reflow');
   const applyLive = /async function applyLiveChatFragments\(finalUrl, data, chatId, seq(?:, opts)?\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(applyLive, /if \(lockActiveBefore && !activeRevealHere\) lockSuppressMotion = true;/);
   assert.match(applyLive, /else if \(lockActiveBefore\) \{\s*lockSuppressMotion = true;\s*\}/);
-  assert.match(applyLive, /else if \(!awayArrival && !skipReveal && unreadPageFocused && preNearBottom && !isThreadScrollActive\(\)\) \{\s*revealIds = addedAgentIds\.slice\(\);\s*\} else if \(!awayArrival\) \{\s*willStartLockNoReveal = true;\s*lockSuppressMotion = true;\s*\}/);
+  assert.match(applyLive, /else if \(!openingCatchUp && !awayArrival && !skipReveal && unreadPageFocused && preNearBottom && !isThreadScrollActive\(\)\) \{\s*revealIds = addedAgentIds\.slice\(\);\s*\} else if \(!openingCatchUp && !awayArrival\) \{\s*willStartLockNoReveal = true;\s*lockSuppressMotion = true;\s*\}/);
   assert.match(applyLive, /var scrollSnapshot = preserveThread \? captureThreadScrollSnapshot\(lockSuppressMotion \|\| willStartLockNoReveal\) : null;/);
   assert.match(applyLive, /var threadReflowBefore = preserveThread && plan && !plan\.replaceMain && !lockSuppressMotion \? captureThreadReflow\(oldThreadForReveal\) : null;/);
   assert.match(applyLive, /if \(!revealStillOwns && !\(lockAfter && lockAfter\.jumpActive\)\) \{\s*restoreThreadScrollSnapshot\(scrollSnapshot\);/);
   assert.match(applyLive, /if \(preserveThread && liveThreadAfterPatch && chatIsClosedNow\(\) && readingLocks\[chatIdKey\]\) \{\s*delete readingLocks\[chatIdKey\];/);
-  assert.match(js, /if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);\s*var ownChatId = currentMainChatId\(\);\s*if \(ownChatId && readingLocks\[String\(ownChatId\)\]\) delete readingLocks\[String\(ownChatId\)\];\s*thread\.scrollTop = thread\.scrollHeight;/s, 'own send clears the lock');
+  assert.match(js, /if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);\s*var ownChatId = currentMainChatId\(\);\s*if \(ownChatId && readingLocks\[String\(ownChatId\)\]\) delete readingLocks\[String\(ownChatId\)\];\s*if \(ownChatId && unreadDividerChatId === String\(ownChatId\)\) clearUnreadDivider\(\);\s*(?:if \(typeof window\.relayLocalizeTimes === 'function'\) window\.relayLocalizeTimes\(\);\s*)?thread\.scrollTop = thread\.scrollHeight;/s, 'own send clears the lock');
   assert.match(js, /var wasOpen = lockActive && message\.classList\.contains\('is-expanded'\);\s*var shouldExpand = wasExpanded \|\| \(wasOpen && !wasCollapsed\) \|\| \(isLatest && !wasCollapsed\);/s, 'lock preserves expanded collapsed-message state');
   assert.match(js, /if \(saved && collapseThread && collapseThread\.isConnected && !incomingReveal\.pending && !incomingReveal\.active && !readingLockForChat\(currentMainChatId\(\)\)\)/);
-  assert.match(js, /if \(!preserveThread && newThread\) restoreReadingLockPosition\(newThread\);/);
+  assert.match(js, /if \(!preserveThread && newThread && openHadLock\) restoreReadingLockPosition\(newThread\);/);
   assert.match(js, /function finishMainScroll\(main, href, opts\) \{[\s\S]*?restoreReadingLockPosition\(thread\);/s);
   assert.match(css, /\.jump-latest\.is-unread-pill,\s*\.main\.has-thread-close \.jump-latest\.is-unread-pill \{[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--elev\);/s);
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.jump-latest\.is-unread-pill,\s*\.main\.has-thread-close \.jump-latest\.is-unread-pill \{\s*height:\s*44px;/s);
@@ -13744,7 +13839,7 @@ test('message sounds are generated WebAudio tones with per-device Settings and f
   assert.match(js, /if \(sidebarNeeds && newSidebar\) \{\s*swapSidebarIntoApp\(oldApp, newSidebar\);/);
   assert.match(js, /if \(!\(opts && opts\.silent\)\) noteSidebarUnreadIncreases\(oldSidebar, newSidebar, null\);/);
   assert.match(js, /function noteSidebarUnreadIncreases\(oldSidebar, newSidebar, excludeChatId\) \{[\s\S]*?if \(excludeChatId !== null && excludeChatId !== undefined && String\(id\) === String\(excludeChatId\)\) return;[\s\S]*?if \(increased\) noteReceivedAgentBatch\(1\);/s);
-  assert.match(js, /applyLiveChatFragments\(new URL\(location\.href\), data, chatId, seq, \{ skipReveal: skipRevealForRefresh, silent: liveOpeningChat \}\);/);
+  assert.match(js, /applyLiveChatFragments\(new URL\(location\.href\), data, chatId, seq, \{\s*skipReveal: skipRevealForRefresh,\s*silent: liveOpeningChat,\s*opening: liveOpeningChat,\s*\}\);/s);
   assert.match(js, /await replaceSidebarHtml\(sideHtml, \{ silent: Boolean\(liveState\.pendingAway \|\| document\.hidden\) \}\);/);
 });
 
@@ -13981,7 +14076,7 @@ test('quick-add status mention buttons are delegated and reuse composer insertio
   assert.match(setupFn, /if \(document\._relayStatusMentionsBound\) return;\s*document\._relayStatusMentionsBound = true;/);
   assert.match(setupFn, /document\.addEventListener\('mousedown', function \(event\) \{[\s\S]*?if \(event\.button && event\.button !== 0\) return;[\s\S]*?closest\('\.move-status \[data-status-agent\]\[data-mention-agent\]'\)[\s\S]*?if \(!chip \|\| !statusMentionTarget\(chip\)\) return;\s*event\.preventDefault\(\);/s);
   assert.match(setupFn, /document\.addEventListener\('click', function \(event\) \{[\s\S]*?closest\('\.move-status \[data-status-agent\]\[data-mention-agent\]'\)[\s\S]*?if \(quickAddMentionFromStatusChip\(chip\)\) event\.preventDefault\(\);/s);
-  assert.match(js, /setupAppGlobals\(\) \{[\s\S]*?setupCopyActions\(\);\s*setupStatusMentions\(\);\s*setupSoundUnlock\(\);/s);
+  assert.match(js, /setupAppGlobals\(\) \{[\s\S]*?setupCopyActions\(\);\s*setupStatusMentions\(\);\s*setupNotificationRepairOnLoad\(\);\s*setupSoundUnlock\(\);/s);
 
   // Presence/status labels keep the mention action and status together; data-mention-agent is never lost.
   assert.match(js, /function statusMentionLabel\(line, full\) \{\s*var mentionName = line\.getAttribute\('data-mention-agent'\) \|\| '';\s*return mentionName \? 'Mention ' \+ mentionName \+ ' — ' \+ full : full;\s*\}/s);
@@ -14013,4 +14108,288 @@ test('quick-add status mention buttons are delegated and reuse composer insertio
   assert.match(css, /\.move-status > \.move-status-rest \{\s*flex: none;\s*\}/s);
   assert.match(css, /\.move-status \{\s*flex-wrap: nowrap;\s*overflow: hidden;\s*overflow-x: clip;\s*overflow-y: visible;\s*\}/s, 'row clips horizontally at the menu edge but leaves vertical touch targets/focus visible');
   assert.match(css, /\.move-status-chip \[data-status-text\] \{\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;\s*\}/s);
+});
+
+test('working presence uses a longer expiry window than reading while heartbeats keep both alive', async (t) => {
+  const { base, app } = await startAppWith(t, {
+    agentPresenceTtlMs: 300,
+    agentPresenceWorkingTtlMs: 900,
+    agentPresenceCoalesceMs: 40,
+    agentPresenceSweepMs: 25,
+  });
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Working expiry', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const postPresence = async (payload) => {
+    const started = Date.now();
+    const res = await fetch(`${base}/api/presence`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return { status: res.status, data: await res.json(), started };
+  };
+  const getPresence = async () => JSON.parse((await browser.request('/api/presence')).text).keys.find((k) => k.id === muse.id).presence;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const workingTtl = (p, started) => Date.parse(p.expires_at) - started;
+  const readingTtl = workingTtl;
+
+  // Declaring working uses the ~3 minute safety window (900ms scaled here vs 300ms reading).
+  const work = await postPresence({ chat_id: chatId, state: 'working' });
+  assert.equal(work.status, 200);
+  assert.ok(workingTtl(work.data.presence, work.started) >= 850 && workingTtl(work.data.presence, work.started) <= 1000, 'working expiry is ~3x reading: ' + workingTtl(work.data.presence, work.started));
+  // Past the reading window with no heartbeat, working is still shown (simulates a long search/tool call).
+  await sleep(480);
+  assert.equal((await getPresence())?.state, 'working', 'working survives past the short reading window with no heartbeat');
+
+  // A normal-cadence heartbeat keeps working alive, and expiry moves with the last heartbeat.
+  const beat = await postPresence({ chat_id: chatId, state: 'working' });
+  assert.equal(beat.data.refreshed, true);
+  assert.ok(Date.parse(beat.data.presence.expires_at) > Date.parse(work.data.presence.expires_at), 'heartbeat extends expiry');
+  await sleep(560);
+  assert.equal((await getPresence())?.state, 'working', 'heartbeat refresh keeps working alive indefinitely');
+  await sleep(470);
+  assert.equal(await getPresence(), null, 'working clears after ~3 minute window from the last heartbeat, not declaration');
+
+  // Reading stays short and clears well before the working window.
+  const read = await postPresence({ chat_id: chatId, state: 'reading' });
+  assert.ok(readingTtl(read.data.presence, read.started) >= 250 && readingTtl(read.data.presence, read.started) <= 400, 'reading expiry is ~60s anchor (300ms scaled)');
+  await sleep(360);
+  assert.equal(await getPresence(), null, 'reading clears after its ~60s window');
+
+  // State switches reset expiry to the target state's window immediately (coalesce does not delay a state change).
+  const r1 = await postPresence({ chat_id: chatId, state: 'reading' });
+  const w1 = await postPresence({ chat_id: chatId, state: 'working' });
+  const r2 = await postPresence({ chat_id: chatId, state: 'reading' });
+  assert.equal(w1.data.changed, true);
+  assert.equal(r2.data.changed, true);
+  assert.ok(Date.parse(w1.data.presence.expires_at) - w1.started >= 850, 'reading -> working switches to the working window');
+  assert.ok(Date.parse(r2.data.presence.expires_at) - r2.started <= 420, 'working -> reading switches back to the short reading window');
+  assert.ok(Date.parse(w1.data.presence.expires_at) > Date.parse(r1.data.presence.expires_at));
+
+  // Posting still clears working immediately, before expiry.
+  const work2 = await postPresence({ chat_id: chatId, state: 'working' });
+  assert.equal(work2.data.presence.state, 'working');
+  const posted = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Clear working', body: 'Posted before expiry.' }),
+  });
+  assert.equal(posted.status, 201);
+  assert.equal(await getPresence(), null, 'posting clears working immediately rather than waiting for expiry');
+  assert.equal(app.locals.agentPresence.size, 0);
+
+  const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.match(appJs, /const AGENT_PRESENCE_TTL_MS =[\s\S]*?: 60000;/);
+  assert.match(appJs, /const AGENT_PRESENCE_WORKING_TTL_MS =[\s\S]*?: 180000;/);
+  assert.match(appJs, /function agentPresenceTtlForState\(state\) \{\s*return state === 'working' \? AGENT_PRESENCE_WORKING_TTL_MS : AGENT_PRESENCE_TTL_MS;\s*\}/s);
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(views, /heartbeat about every \*\*25 seconds\*\* whenever you are able\.[\s\S]*?\*\*Reading\*\* expires \*\*60 seconds\*\*[\s\S]*?\*\*Working\*\* expires \*\*3 minutes\*\*/s);
+  assert.match(views, /survive a long web search or tool call when you are blocked/);
+  assert.match(views, /If you abandon a reply, send \\`\{"state": "idle"\}\\` instead of letting working expire/);
+});
+
+test('unread opening server metadata supports first-unread anchoring with honest page truncation', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  async function newChat(topic) {
+    const res = await browser.request('/chats', {
+      method: 'POST',
+      form: { csrf, topic, mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+    });
+    return Number(res.location.split('/').pop());
+  }
+  const postAgent = async (chatId, body) => {
+    const res = await fetch(`${base}/api/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'Unread metadata', body }),
+    });
+    assert.equal(res.status, 201);
+    return (await res.json()).message.id;
+  };
+
+  // Three unread messages in a small page: markers carry the unread block, no truncation flag.
+  const shortChat = await newChat('Unread metadata short');
+  const ids = [await postAgent(shortChat, 'Unread one'), await postAgent(shortChat, 'Unread two'), await postAgent(shortChat, 'Unread three')];
+  const pane = await browser.request(`/chats/${shortChat}/pane`);
+  assert.equal(pane.status, 200);
+  assert.equal((pane.text.match(/data-unread-message/g) || []).length, 3, 'all three unread messages are marked for the client');
+  assert.doesNotMatch(pane.text, /data-unread-earlier/, 'small complete history is not truncated');
+  const firstOpen = await browser.request(`/chats/${shortChat}`);
+  assert.equal((firstOpen.text.match(/data-unread-message/g) || []).length, 3, 'direct open renders unread markers before marking read');
+  assert.match(firstOpen.text, new RegExp(`class="thread"`));
+  const afterRead = await browser.request(`/chats/${shortChat}`);
+  assert.doesNotMatch(afterRead.text, /data-unread-message/, 'reopening after read has no unread markers');
+
+  // Deleted unread agent messages are not anchor markers; owner messages are never unread.
+  const deletedChat = await newChat('Unread deleted');
+  const deletedId = await postAgent(deletedChat, 'Will be deleted unread');
+  await postAgent(deletedChat, 'Still unread');
+  await browser.request(`/chats/${deletedChat}/messages/${deletedId}/delete`, { method: 'POST', form: { csrf } });
+  const ownerPosted = await browser.request(`/chats/${deletedChat}/messages`, { method: 'POST', form: { csrf, body: 'Owner message not unread', client_token: 'owner-unread-meta' } });
+  assert.equal(ownerPosted.status, 302);
+  const deletedPane = await browser.request(`/chats/${deletedChat}/pane`);
+  const markedIds = [...deletedPane.text.matchAll(/<article[^>]*data-unread-message[^>]*data-message-id="(\d+)"/g)].map((m) => Number(m[1]));
+  assert.ok(!markedIds.includes(deletedId), 'deleted unread message is not marked');
+  const ownerId = db.prepare("SELECT id FROM messages WHERE chat_id = ? AND body = 'Owner message not unread'").get(deletedChat).id;
+  assert.ok(!markedIds.includes(ownerId), 'owner message is never marked unread');
+  assert.equal(markedIds.length, 1, 'only the remaining non-deleted agent reply is marked');
+
+  // First unread above the latest-50 page: server flags truncation so the client falls back to bottom honestly.
+  const longChat = await newChat('Unread truncated');
+  for (let i = 0; i < 56; i += 1) await postAgent(longChat, `Page message ${i + 1}`);
+  const longPane = await browser.request(`/chats/${longChat}/pane`);
+  assert.match(longPane.text, /<div class="thread" data-unread-earlier="1">/, 'older unread page is flagged as truncated');
+  assert.equal((longPane.text.match(/data-unread-message/g) || []).length, 50, 'only the loaded 50 messages carry markers');
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(views, /unreadEarlier \? ' data-unread-earlier="1"'/);
+  assert.match(js, /var unreadPendingOpeningByChat = \{\};/);
+  assert.match(js, /var unreadOpeningSeenByChat = \{\};/);
+  assert.match(js, /function positionUnreadOpening\(thread, chatId, opts\) \{[\s\S]*?if \(earlier\) return false;[\s\S]*?var blockHeight = last\.getBoundingClientRect\(\)\.bottom - first\.getBoundingClientRect\(\)\.top;[\s\S]*?if \(blockHeight <= threadHeight\) return false;[\s\S]*?ensureUnreadDivider\(thread, first, items\.length, key\);[\s\S]*?startReadingLock\(key, \[\]\);[\s\S]*?lock\.unreadAnchor = true;/s, 'taller unread block anchors at divider/first unread and starts the reading lock; short fit returns bottom');
+  assert.match(js, /function ensureUnreadDivider\(thread, firstNode, count, chatId\) \{[\s\S]*?className = 'unread-divider';[\s\S]*?data-unread-divider[\s\S]*?thread\.insertBefore\(node, firstNode\);/s);
+  assert.match(js, /function pruneUnreadAnchorOnLeave\(chatId\) \{[\s\S]*?lock\.unreadAnchor && !lock\.ids\.length[\s\S]*?clearUnreadDivider\(\);/s);
+  assert.match(js, /function setupScroll\(\) \{[\s\S]*?if \(target\) skipUnreadOpening\(chatId\);[\s\S]*?else anchored = positionUnreadOpening\(thread, chatId\);[\s\S]*?if \(!target && !anchored\) thread\.scrollTop = thread\.scrollHeight;/s);
+  assert.match(js, /function finishMainScroll\(main, href, opts\) \{[\s\S]*?if \(target \|\| hadLock\) skipUnreadOpening\(chatId\);[\s\S]*?else anchored = positionUnreadOpening\(thread, chatId\);[\s\S]*?if \(hadLock\) restoreReadingLockPosition\(thread\);/s);
+  assert.match(js, /if \(options\.opening\) \{[\s\S]*?positionUnreadOpening\(thread, chatId, \{ ids: ids, earlier: false \}\);[\s\S]*?queueUnreadHighlight\(chatId, ids\);/s);
+  assert.match(js, /if \(pending && pending\.pushTarget\) \{\s*skipUnreadOpening\(key\);\s*return false;\s*\}/s, 'push open to a message wins over first-unread anchoring');
+  assert.match(js, /if \(lock && lock\.ids\.length\) \{\s*jumpToFirstUnread\(\);\s*return;\s*\}/s, 'jump-to-latest arrow skips to bottom when the unread-anchor lock has no queued arrivals');
+  assert.match(js, /if \(!lock\.ids\.length && !lock\.unreadAnchor\) \{\s*delete readingLocks\[String\(chatId\)\];[\s\S]*?\} else if \(lock\.ids\.length\) \{/s);
+  assert.match(js, /getBoundingClientRect\(\)\.bottom - first\.getBoundingClientRect\(\)\.top/);
+  assert.match(css, /\.thread > \.unread-divider \{[^}]*display:\s*flex;[^}]*color:\s*var\(--text-3\);[^}]*font-size:\s*12px;/s);
+  assert.match(css, /\.thread > \.unread-divider::before,\s*\.thread > \.unread-divider::after \{[^}]*height:\s*1px;[^}]*background:\s*var\(--line\);/s);
+  const positionFn = /function positionUnreadOpening\(thread, chatId, opts\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.doesNotMatch(positionFn, /fetch\(|XMLHttpRequest|WebSocket/, 'anchoring is client-side with zero extra requests');
+});
+
+test('markdown pipe tables render with alignment, inline formatting, escaping and horizontal containment', async (t) => {
+  const { renderBody } = require('./render');
+  const table = renderBody(
+    '| Plan | Price | Notes |\n| :--- | :---: | ---: |\n| **Basic** | $5 | `fast` |\n| Pro | $10 | [Docs](https://example.com/docs) |',
+  );
+  assert.match(table, /^<div class="msg-table-wrap"><table class="msg-table"><thead><tr>/);
+  assert.match(table, /<th class="is-align-left">Plan<\/th><th class="is-align-center">Price<\/th><th class="is-align-right">Notes<\/th>/);
+  assert.match(table, /<td class="is-align-left"><strong>Basic<\/strong><\/td><td class="is-align-center">\$5<\/td><td class="is-align-right"><code>fast<\/code><\/td>/);
+  assert.match(table, /<a href="https:\/\/example\.com\/docs" target="_blank" rel="noopener noreferrer">Docs<\/a>/);
+  assert.equal((table.match(/<tr>/g) || []).length, 3, 'one header row and two body rows');
+
+  const escaped = renderBody('| Name | Value |\n| --- | --- |\n| <script>alert(1)</script> | <img src=x onerror=alert(1)> |');
+  assert.doesNotMatch(escaped, /<script|<img/i);
+  assert.match(escaped, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(escaped, /&lt;img src=x onerror=alert\(1\)&gt;/);
+
+  const escapedPipe = renderBody('| A | B |\n| --- | --- |\n| left \\| right | ok |');
+  assert.match(escapedPipe, /<td>left \| right<\/td><td>ok<\/td>/, 'escaped pipes stay inside one cell');
+
+  assert.equal(renderBody('a | b | c\nnot a delimiter | line'), '<p>a | b | c<br>not a delimiter | line</p>', 'pipes without a delimiter row stay literal');
+  assert.equal(
+    renderBody('```\n| A | B |\n| --- | --- |\n| 1 | 2 |\n```'),
+    '<p>```<br>| A | B |<br>| --- | --- |<br>| 1 | 2 |<br>```</p>',
+    'table inside a code block stays literal code-block text',
+  );
+  assert.equal(
+    renderBody('Plain **bold** and *italic* and `code`.\n\n- one\n- two\n\n1. first\n2. second'),
+    '<p>Plain <strong>bold</strong> and <em>italic</em> and <code>code</code>.</p><ul><li>one</li><li>two</li></ul><ol><li>first</li><li>second</li></ol>',
+    'messages without tables render byte-identically to before',
+  );
+  assert.equal(renderBody('| only header |'), '<p>| only header |</p>');
+  assert.equal(renderBody('| A | B |\n| --- |\n| 1 | 2 |'), '<p>| A | B |<br>| --- |<br>| 1 | 2 |</p>', 'column count mismatch is not a table');
+  assert.equal(renderBody('| A | B |\n| --- | --- |\n| 1 |'), '<div class="msg-table-wrap"><table class="msg-table"><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td></td></tr></tbody></table></div>', 'short body rows pad missing cells');
+
+  const base = await startApp(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Table render chat', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const posted = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Table render', body: '| Item | Cost |\n| :--- | ---: |\n| **Hosting** | $10 |' }),
+  });
+  assert.equal(posted.status, 201);
+  const page = await browser.request(`/chats/${chatId}`);
+  assert.match(page.text, /<div class="msg-table-wrap"><table class="msg-table"><thead><tr><th class="is-align-left">Item<\/th><th class="is-align-right">Cost<\/th><\/tr><\/thead><tbody><tr><td class="is-align-left"><strong>Hosting<\/strong><\/td><td class="is-align-right">\$10<\/td><\/tr><\/tbody><\/table><\/div>/);
+
+  const agents = await (await fetch(`${base}/agents.md`)).text();
+  assert.match(agents, /## Formatting/);
+  assert.match(agents, /GitHub-style pipe tables now render as real tables/);
+  assert.match(agents, /Use a table for price lists, schedules or comparisons instead of avoiding them/);
+  assert.match(agents, /wide table scrolls sideways inside its message/);
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.msg-table-wrap \{[^}]*max-width:\s*100%;[^}]*overflow-x:\s*auto;/s);
+  assert.match(css, /\.msg-table \{[^}]*width:\s*max-content;[^}]*border-collapse:\s*collapse;/s);
+  assert.match(css, /\.msg-table th,\s*\.msg-table td \{[^}]*padding:\s*6px 10px;[^}]*border-bottom:\s*1px solid var\(--line\);[^}]*white-space:\s*nowrap;/s);
+  assert.match(css, /\.msg-table \.is-align-left \{\s*text-align:\s*left;\s*\}/s);
+  assert.match(css, /\.msg-table \.is-align-center \{\s*text-align:\s*center;\s*\}/s);
+  assert.match(css, /\.msg-table \.is-align-right \{\s*text-align:\s*right;\s*\}/s);
+});
+
+test('notification repair config renders on every app page, server toggle stays unchecked, and repair is silent and one-shot', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const crypto = require('node:crypto');
+  const { generateVapidKeys } = require('./push');
+  const keys = generateVapidKeys();
+  const auth = crypto.randomBytes(16).toString('base64url');
+  const enable = await browser.request('/settings/notifications', {
+    method: 'POST',
+    json: {
+      csrf,
+      enabled: true,
+      subscription: { endpoint: 'https://updates.push.services.mozilla.com/wpush/v2/config-test', keys: { p256dh: keys.publicKey, auth } },
+    },
+  });
+  assert.equal(enable.status, 200);
+  const settings = await browser.request('/settings');
+  assert.match(settings.text, /<div class="app" data-notifications-account-enabled="1" data-vapid-public-key="[^"]+" data-sw-url="\/sw\.js\?v=\d+\.\d+\.\d+" data-csrf="[^"]+">/);
+  assert.match(settings.text, /data-notifications-toggle(?![^>]*checked)/, 'server HTML never renders the toggle checked (no on-then-off flash)');
+  assert.match(settings.text, /data-account-enabled="1"/);
+  const startPage = await browser.request('/start');
+  assert.match(startPage.text, /<div class="app" data-notifications-account-enabled="1" data-vapid-public-key="[^"]+" data-sw-url="\/sw\.js\?v=\d+\.\d+\.\d+" data-csrf="[^"]+">/, 'notification repair config is present on non-Settings app pages too');
+
+  const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.equal((appJs.match(/notifications: notificationsConfig\(req\.owner\),/g) || []).length, 10, 'every appPage call receives notification config');
+  assert.match(appJs, /swUrl: `\/sw\.js\?v=\$\{encodeURIComponent\(pkg\.version\)\}`/);
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(js, /var notificationRepairPromise = null;/);
+  assert.match(js, /var NOTIFICATIONS_EXPLANATION =\s*'Get notified when an agent replies\.[^']*iPhone and iPad[^']*actively viewing a chat[^']*all your devices\.';/s);
+  assert.match(js, /var NOTIFICATIONS_HINT_ALLOW = 'Notifications are off on this device\. Tap the switch to allow them on this device\.';/);
+  assert.match(js, /var NOTIFICATIONS_HINT_ON = 'Notifications are on for this device\.';/);
+  assert.match(js, /var NOTIFICATIONS_HINT_ACCOUNT_OFF = 'Notifications are off on this device\. Switch them on here to subscribe this device\.';/);
+  assert.match(js, /function setupNotificationRepairOnLoad\(\) \{\s*var config = notificationPageConfig\(\);\s*if \(!config \|\| !config\.accountEnabled\) return;\s*repairNotificationSubscription\(config\);/s);
+  const repairFn = /function repairNotificationSubscription\(config\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(repairFn, /if \(notificationRepairPromise\) return notificationRepairPromise;/);
+  assert.match(repairFn, /!config\.accountEnabled \|\|[\s\S]*?Notification\.permission !== 'granted'/s);
+  assert.match(repairFn, /navigator\.serviceWorker\s*\.getRegistration\(\)[\s\S]*?pushManager\.getSubscription\(\)[\s\S]*?if \(subscription\) return \{ ok: true, repaired: false, subscription: subscription \};[\s\S]*?return subscribeThisDevice\(config\)\.then/s);
+  assert.match(repairFn, /\.catch\(function \(\) \{\s*return \{ ok: false, repaired: false \};\s*\}\);/, 'failure stops quietly without a retry loop');
+  assert.doesNotMatch(repairFn, /requestPermission/, 'repair never prompts for permission');
+  assert.match(js, /async function subscribeThisDevice\(config\) \{[\s\S]*?navigator\.serviceWorker\.register\(config\.swUrl \|\| '\/sw\.js', \{ scope: '\/' \}\)[\s\S]*?postNotificationState\(config, \{\s*enabled: true,\s*subscription:/s);
+  assert.match(js, /setupAppGlobals\(\) \{[\s\S]*?setupStatusMentions\(\);\s*setupNotificationRepairOnLoad\(\);/s);
+  const setupNotif = /function setupNotifications\(\) \{([\s\S]*?)\n  \}\n\n  function revealCreatedKey/.exec(js)[1];
+  assert.match(setupNotif, /toggle\.checked = false;/);
+  assert.match(setupNotif, /if \(Notification\.permission === 'default'\) \{\s*toggle\.checked = false;\s*setHint\(NOTIFICATIONS_HINT_ALLOW\);/s);
+  assert.match(setupNotif, /if \(!config\.accountEnabled\) \{\s*toggle\.checked = false;\s*setHint\(NOTIFICATIONS_HINT_ACCOUNT_OFF\);\s*\} else \{[\s\S]*?repairNotificationSubscription\(config\)\.then\(function \(result\) \{[\s\S]*?if \(result && result\.ok\) \{\s*toggle\.checked = true;\s*setHint\(NOTIFICATIONS_HINT_ON\);/s);
+  assert.match(setupNotif, /result && result\.enabled\s*\? 'Notifications are still on for your account on other devices\.'/);
+  assert.match(setupNotif, /function setHint\(line\) \{\s*hint\.textContent = line \? line \+ ' ' \+ NOTIFICATIONS_EXPLANATION : NOTIFICATIONS_EXPLANATION;\s*\}/s);
+  assert.match(views, /function appPage\(\{[^}]*notifications = null \}\) \{/);
+  assert.match(views, /const notificationAttrs = notifications\s*\? ` data-notifications-account-enabled=/s);
+  assert.match(views, /<div class="app"\$\{notificationAttrs\}>/);
+  assert.match(views, /<input type="checkbox" data-notifications-toggle aria-describedby="notifications-hint">/);
+  // Server stores subscriptions once; no duplicate row from rendering or repeated initialization.
+  const rows = db.prepare('SELECT endpoint FROM push_subscriptions WHERE owner_id = 1').all().map((r) => r.endpoint);
+  assert.deepEqual(rows, ['https://updates.push.services.mozilla.com/wpush/v2/config-test']);
 });

@@ -1,5 +1,6 @@
 // Rewrites server-rendered UTC <time> elements to the viewer's device time zone.
-// Keeps a safe UTC fallback when JavaScript is off.
+// Keeps a safe UTC fallback when JavaScript is off. Message headers and chat-list
+// times show relative age for the first 24 hours, then exact local date/time.
 (function () {
   'use strict';
 
@@ -7,6 +8,10 @@
   var weekdayFormat = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
   var dayMonthFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
   var dayMonthYearFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  var MINUTE_MS = 60000;
+  var HOUR_MS = 3600000;
+  var RELATIVE_WINDOW_MS = 24 * HOUR_MS;
+  var refreshTimer = 0;
 
   function formatClock(date) {
     return clockFormat.format(date).toLowerCase();
@@ -16,24 +21,55 @@
     return String(value).padStart(2, '0');
   }
 
+  function numericDate(date) {
+    return pad2(date.getMonth() + 1) + '/' + pad2(date.getDate()) + '/' + String(date.getFullYear()).slice(-2);
+  }
+
   function formatMessageTime(date) {
-    var numericDate =
-      pad2(date.getMonth() + 1) + '/' + pad2(date.getDate()) + '/' + String(date.getFullYear()).slice(-2);
-    return formatClock(date) + ' · ' + numericDate + ' · ' + weekdayFormat.format(date);
+    return formatClock(date) + ' · ' + numericDate(date) + ' · ' + weekdayFormat.format(date);
   }
 
   function startOfDay(date) {
     return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   }
 
-  function formatList(date) {
-    var now = new Date();
-    var days = Math.round((startOfDay(now) - startOfDay(date)) / 86400000);
+  // Exact chat-list fallback used by the server and by the client after 24 hours.
+  function formatList(date, now) {
+    var current = now || new Date();
+    var days = Math.round((startOfDay(current) - startOfDay(date)) / 86400000);
     if (days <= 0) return formatClock(date);
     if (days === 1) return 'yesterday';
     if (days < 7) return weekdayFormat.format(date);
-    if (date.getFullYear() === now.getFullYear()) return dayMonthFormat.format(date);
+    if (date.getFullYear() === current.getFullYear()) return dayMonthFormat.format(date);
     return dayMonthYearFormat.format(date);
+  }
+
+  function formatListExact(date) {
+    return formatClock(date) + ' · ' + numericDate(date);
+  }
+
+  function relativeAge(date, now) {
+    var diff = now.getTime() - date.getTime();
+    if (diff < 0) diff = 0;
+    if (diff >= RELATIVE_WINDOW_MS) return null;
+    if (diff < MINUTE_MS) return 'now';
+    if (diff < HOUR_MS) {
+      var minutes = Math.floor(diff / MINUTE_MS);
+      return minutes + (minutes === 1 ? ' minute ago' : ' minutes ago');
+    }
+    var hours = Math.floor(diff / HOUR_MS);
+    return hours + (hours === 1 ? ' hour ago' : ' hours ago');
+  }
+
+  function formatMessageDisplay(date, now) {
+    var relative = relativeAge(date, now);
+    return relative === null ? formatMessageTime(date) : relative;
+  }
+
+  function formatListDisplay(date, now) {
+    var relative = relativeAge(date, now);
+    if (relative !== null) return relative;
+    return formatListExact(date);
   }
 
   function formatMoment(date) {
@@ -60,20 +96,7 @@
     }
   }
 
-  function localizeTime(node) {
-    var iso = node.getAttribute('datetime');
-    if (!iso) return;
-    var date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return;
-    var kind = node.getAttribute('data-local-time') || 'clock';
-    node.textContent =
-      kind === 'moment'
-        ? formatMoment(date)
-        : kind === 'list'
-          ? formatList(date)
-          : kind === 'message'
-            ? formatMessageTime(date)
-            : formatClock(date);
+  function setExactTitle(node, date) {
     try {
       node.setAttribute(
         'title',
@@ -91,15 +114,68 @@
     }
   }
 
+  function localizeTime(node, now) {
+    var iso = node.getAttribute('datetime');
+    if (!iso) return;
+    var date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return;
+    var current = now || new Date();
+    var kind = node.getAttribute('data-local-time') || 'clock';
+    node.textContent =
+      kind === 'moment'
+        ? formatMoment(date)
+        : kind === 'list'
+          ? formatListDisplay(date, current)
+          : kind === 'message'
+            ? formatMessageDisplay(date, current)
+            : formatClock(date);
+    setExactTitle(node, date);
+  }
+
+  function scheduleRefresh() {
+    if (refreshTimer && typeof window.clearTimeout === 'function') window.clearTimeout(refreshTimer);
+    if (document.hidden || typeof window.setTimeout !== 'function') {
+      refreshTimer = 0;
+      return;
+    }
+    refreshTimer = window.setTimeout(function () {
+      refreshTimer = 0;
+      if (document.hidden) return;
+      localizeAll();
+    }, MINUTE_MS);
+  }
+
   function localizeAll() {
-    document.querySelectorAll('time[data-local-time]').forEach(localizeTime);
+    var now = new Date();
+    document.querySelectorAll('time[data-local-time]').forEach(function (node) {
+      localizeTime(node, now);
+    });
     var zone = zoneLabel();
     document.querySelectorAll('[data-local-zone]').forEach(function (node) {
       node.textContent = 'Times are shown in your time zone: ' + zone + '.';
     });
+    scheduleRefresh();
+  }
+
+  if (typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        if (refreshTimer && typeof window.clearTimeout === 'function') window.clearTimeout(refreshTimer);
+        refreshTimer = 0;
+        return;
+      }
+      localizeAll();
+    });
   }
 
   window.relayLocalizeTimes = localizeAll;
+  window.relayTimeFormat = {
+    message: formatMessageDisplay,
+    list: formatListDisplay,
+    exactMessage: formatMessageTime,
+    exactList: formatList,
+    relativeAge: relativeAge,
+  };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', localizeAll);
   else localizeAll();
 })();

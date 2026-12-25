@@ -71,6 +71,10 @@
   var unreadAwayChatId = null;
   var unreadFlushFrame = 0;
   var unreadTrackingBound = false;
+  var unreadPendingOpeningByChat = {};
+  var unreadOpeningSeenByChat = {};
+  var unreadDividerNode = null;
+  var unreadDividerChatId = '';
   var pendingPushOpen = null;
   var incomingReveal = {
     active: false,
@@ -4430,6 +4434,110 @@
     return ids;
   }
 
+  function clearUnreadDivider() {
+    if (unreadDividerNode && unreadDividerNode.parentNode) unreadDividerNode.parentNode.removeChild(unreadDividerNode);
+    unreadDividerNode = null;
+    unreadDividerChatId = '';
+  }
+
+  function skipUnreadOpening(chatId) {
+    if (chatId === null || chatId === undefined || chatId === '') return;
+    var key = String(chatId);
+    delete unreadPendingOpeningByChat[key];
+    unreadOpeningSeenByChat[key] = true;
+  }
+
+  function pruneUnreadAnchorOnLeave(chatId) {
+    if (chatId === null || chatId === undefined || chatId === '') return;
+    var key = String(chatId);
+    var lock = readingLockForChat(key);
+    if (lock && lock.unreadAnchor && !lock.ids.length) delete readingLocks[key];
+    if (unreadDividerChatId === key) clearUnreadDivider();
+  }
+
+  function ensureUnreadDivider(thread, firstNode, count, chatId) {
+    clearUnreadDivider();
+    var node = document.createElement('div');
+    node.className = 'unread-divider';
+    node.setAttribute('data-unread-divider', '');
+    node.setAttribute('role', 'separator');
+    var labelText = count + ' unread message' + (count === 1 ? '' : 's');
+    node.setAttribute('aria-label', labelText);
+    var label = document.createElement('span');
+    label.className = 'unread-divider-label';
+    label.textContent = labelText;
+    node.appendChild(label);
+    thread.insertBefore(node, firstNode);
+    unreadDividerNode = node;
+    unreadDividerChatId = String(chatId);
+    return node;
+  }
+
+  function unreadOpeningNodes(thread, ids) {
+    var items = [];
+    (ids || []).forEach(function (raw) {
+      var id = String(raw);
+      var node = unreadMessageNode(thread, id);
+      if (!node || node.classList.contains('is-mine') || node.classList.contains('is-deleted')) return;
+      items.push({ id: id, node: node });
+    });
+    items.sort(function (a, b) {
+      return Number(a.id) - Number(b.id);
+    });
+    return items;
+  }
+
+  // Decide whether an unread opening anchors at the first unread message. Returns
+  // true only when it actually moved the thread; callers otherwise fall back to bottom.
+  function positionUnreadOpening(thread, chatId, opts) {
+    if (!thread || !chatId) return false;
+    var key = String(chatId);
+    if (currentMainChatId() !== key) return false;
+    if (opts && opts.explicitTarget) return false;
+    if (readingLockForChat(key)) return false;
+    if (unreadOpeningSeenByChat[key]) {
+      delete unreadPendingOpeningByChat[key];
+      return false;
+    }
+    var pending = unreadPendingOpeningByChat[key];
+    if (pending && pending.pushTarget) {
+      skipUnreadOpening(key);
+      return false;
+    }
+    var ids = pending && pending.ids ? pending.ids.slice() : opts && opts.ids ? opts.ids.slice() : null;
+    if (!ids || !ids.length) return false;
+    var earlier = Boolean(
+      (pending && pending.earlier) ||
+        (opts && opts.earlier) ||
+        (!pending && thread.hasAttribute('data-unread-earlier')),
+    );
+    delete unreadPendingOpeningByChat[key];
+    unreadOpeningSeenByChat[key] = true;
+    if (earlier) return false;
+    var items = unreadOpeningNodes(thread, ids);
+    if (!items.length) return false;
+    var threadHeight = thread.clientHeight;
+    if (threadHeight <= 0) return false;
+    var first = items[0].node;
+    var last = items[items.length - 1].node;
+    var blockHeight = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top;
+    if (blockHeight <= threadHeight) return false;
+    var divider = ensureUnreadDivider(thread, first, items.length, key);
+    var threadRect = thread.getBoundingClientRect();
+    var paddingTop = parseFloat(window.getComputedStyle(thread).paddingTop) || 0;
+    var target = thread.scrollTop + (divider.getBoundingClientRect().top - threadRect.top) - paddingTop;
+    var maxScroll = Math.max(0, thread.scrollHeight - thread.clientHeight);
+    setThreadScrollTop(thread, Math.max(0, Math.min(maxScroll, target)));
+    var lock = startReadingLock(key, []);
+    lock.unreadAnchor = true;
+    reconcileReadingLock(thread, lock);
+    threadScrollState.atBottom = threadAtTrueBottom(thread);
+    threadScrollState.initialized = true;
+    suppressTitleAutoHide();
+    syncJumpLatest();
+    return true;
+  }
+
   function highlightPushMessageIfNeeded(chatId, messageId) {
     if (!messageId || currentMainChatId() !== String(chatId)) return false;
     var thread = document.querySelector('.app > .main .thread');
@@ -4525,7 +4633,13 @@
     }
     if (!ids.length) return;
     if (options.opening) {
-      startUnreadHighlightBatch(chatId, ids);
+      var openingKey = String(chatId);
+      if (!unreadOpeningSeenByChat[openingKey] && !readingLockForChat(openingKey)) {
+        positionUnreadOpening(thread, chatId, { ids: ids, earlier: false });
+      } else {
+        delete unreadPendingOpeningByChat[openingKey];
+      }
+      queueUnreadHighlight(chatId, ids);
       return;
     }
     if (options.away || !unreadPageFocused || document.hidden || unreadAwayChatId === String(chatId)) {
@@ -4542,11 +4656,14 @@
     var thread = main ? main.querySelector('.thread') : null;
     if (!chatId || !thread) {
       if (unreadActive.size || unreadActiveChatId) clearUnreadHighlightSession();
+      clearUnreadDivider();
       return;
     }
-    if (unreadActiveChatId && unreadActiveChatId !== String(chatId)) clearUnreadHighlightSession();
-    if (unreadAwayChatId && unreadAwayChatId !== String(chatId)) unreadAwayChatId = null;
-    if (pendingPushOpen && String(pendingPushOpen.chatId) !== String(chatId)) pendingPushOpen = null;
+    var chatKey = String(chatId);
+    if (unreadActiveChatId && unreadActiveChatId !== chatKey) clearUnreadHighlightSession();
+    if (unreadDividerChatId && unreadDividerChatId !== chatKey) clearUnreadDivider();
+    if (unreadAwayChatId && unreadAwayChatId !== chatKey) unreadAwayChatId = null;
+    if (pendingPushOpen && String(pendingPushOpen.chatId) !== chatKey) pendingPushOpen = null;
     var marked = Array.prototype.slice.call(thread.querySelectorAll('.msg[data-unread-message]'));
     var markedIds = [];
     var shown = unreadShownSet(chatId);
@@ -4557,8 +4674,16 @@
         markedIds.push(String(id));
       }
     });
-    if (markedIds.length) startUnreadHighlightBatch(chatId, markedIds);
-    if (unreadActiveChatId === String(chatId)) applyActiveUnreadHighlights(chatId, thread);
+    if (markedIds.length) {
+      var pushTarget = Boolean(pendingPushOpen && pendingPushOpen.fromUrl && String(pendingPushOpen.chatId) === chatKey);
+      unreadPendingOpeningByChat[chatKey] = {
+        ids: markedIds,
+        earlier: thread.hasAttribute('data-unread-earlier'),
+        pushTarget: pushTarget,
+      };
+      queueUnreadHighlight(chatId, markedIds);
+    }
+    if (unreadActiveChatId === chatKey) applyActiveUnreadHighlights(chatId, thread);
     scheduleUnreadHighlightFlush();
   }
 
@@ -4569,7 +4694,10 @@
       'scroll',
       function (event) {
         var target = event.target;
-        if (target && target.classList && target.classList.contains('thread')) scheduleUnreadHighlightFlush();
+        if (target && target.classList && target.classList.contains('thread')) {
+          if (unreadDividerChatId && currentMainChatId() === unreadDividerChatId && threadAtTrueBottom(target)) clearUnreadDivider();
+          scheduleUnreadHighlightFlush();
+        }
       },
       true,
     );
@@ -5909,7 +6037,10 @@
     });
     if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
     var main = document.querySelector('.app > .main');
-    if (main) main.remove();
+    if (main) {
+      pruneUnreadAnchorOnLeave(main.getAttribute('data-chat-id') || '');
+      main.remove();
+    }
     clearUnreadHighlightSession();
     if (typeof closeOpenPanel === 'function') closeOpenPanel();
     document.body.className = 'view-list';
@@ -7060,13 +7191,7 @@
         var now = new Date();
         time.setAttribute('datetime', now.toISOString());
         time.setAttribute('data-local-time', 'message');
-        var pad = function (n) {
-          return String(n).padStart(2, '0');
-        };
-        var clock = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }).format(now).toLowerCase();
-        var weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(now);
-        time.textContent =
-          clock + ' \u00b7 ' + pad(now.getMonth() + 1) + '/' + pad(now.getDate()) + '/' + String(now.getFullYear()).slice(-2) + ' \u00b7 ' + weekday;
+        time.textContent = 'now';
         meta.appendChild(dot);
         meta.appendChild(time);
         var state = document.createElement('span');
@@ -7134,6 +7259,8 @@
         if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
         var ownChatId = currentMainChatId();
         if (ownChatId && readingLocks[String(ownChatId)]) delete readingLocks[String(ownChatId)];
+        if (ownChatId && unreadDividerChatId === String(ownChatId)) clearUnreadDivider();
+        if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
         thread.scrollTop = thread.scrollHeight;
         markProgrammaticThreadScroll(thread, thread.scrollTop);
         threadScrollState.atBottom = true;
@@ -7285,6 +7412,7 @@
         jumpActive: false,
         jumpTimer: 0,
         lastAddedAt: 0,
+        unreadAnchor: false,
       };
     }
     var added = 0;
@@ -7407,10 +7535,10 @@
     var lock = chatIsClosedNow() ? null : readingLockForChat(chatId);
     if (lock) {
       var info = reconcileReadingLock(thread, lock);
-      if (!lock.ids.length) {
+      if (!lock.ids.length && !lock.unreadAnchor) {
         delete readingLocks[String(chatId)];
         lock = null;
-      } else {
+      } else if (lock.ids.length) {
         var showPill = info.count > 0;
         button.classList.toggle('is-unread-pill', showPill);
         if (countSpan) {
@@ -7485,7 +7613,10 @@
     if (isProgrammaticThreadScroll(thread)) return;
     reconcileReadingLock(thread, lock);
     if (lock.jumpActive) return;
-    if (threadAtTrueBottom(thread)) delete readingLocks[String(chatId)];
+    if (threadAtTrueBottom(thread)) {
+      delete readingLocks[String(chatId)];
+      if (unreadDividerChatId && unreadDividerChatId === String(chatId)) clearUnreadDivider();
+    }
   }
 
   function setupJumpLatest() {
@@ -7499,15 +7630,18 @@
         'scroll',
         function () {
           noteReadingLockScroll(thread);
+          if (unreadDividerChatId && currentMainChatId() === unreadDividerChatId && threadAtTrueBottom(thread)) clearUnreadDivider();
           syncJumpLatest();
         },
         { passive: true },
       );
       button.addEventListener('click', function () {
-        if (currentReadingLock()) {
+        var lock = currentReadingLock();
+        if (lock && lock.ids.length) {
           jumpToFirstUnread();
           return;
         }
+        if (unreadDividerChatId && currentMainChatId() === unreadDividerChatId) clearUnreadDivider();
         if (jumpLatestReduceMotion()) thread.scrollTop = thread.scrollHeight;
         else thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
         button.hidden = true;
@@ -8055,6 +8189,124 @@
     });
   }
 
+  var notificationRepairPromise = null;
+  var NOTIFICATIONS_EXPLANATION =
+    'Get notified when an agent replies. Notifications can arrive on every device where you turn them on, even when Relay is closed (on iPhone and iPad, after adding Relay to your Home Screen). If you are actively viewing a chat on any device, Relay skips notifications for that chat on all your devices.';
+  var NOTIFICATIONS_HINT_ALLOW = 'Notifications are off on this device. Tap the switch to allow them on this device.';
+  var NOTIFICATIONS_HINT_ON = 'Notifications are on for this device.';
+  var NOTIFICATIONS_HINT_ACCOUNT_OFF = 'Notifications are off on this device. Switch them on here to subscribe this device.';
+  var NOTIFICATIONS_HINT_ON_ERROR =
+    'Notifications could not be turned on in this browser. On iPhone or iPad, add Relay to your Home Screen first; otherwise check site permissions.';
+  var NOTIFICATIONS_HINT_CHECK_ERROR =
+    'Notifications could not be checked on this device. Check browser notification permission and try the toggle again.';
+
+  function notificationEnvironment() {
+    var ua = String(navigator.userAgent || '');
+    var isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var standalone =
+      window.navigator.standalone === true ||
+      Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    return { iosNeedsHomeScreen: isIos && !standalone };
+  }
+
+  function notificationPageConfig() {
+    var app = document.querySelector('.app[data-notifications-account-enabled]');
+    if (app) {
+      return {
+        csrf: app.getAttribute('data-csrf') || '',
+        vapidKey: app.getAttribute('data-vapid-public-key') || '',
+        swUrl: app.getAttribute('data-sw-url') || '/sw.js',
+        accountEnabled: app.getAttribute('data-notifications-account-enabled') === '1',
+      };
+    }
+    var card = document.querySelector('[data-notifications]');
+    if (!card) return null;
+    return {
+      csrf: card.getAttribute('data-csrf') || '',
+      vapidKey: card.getAttribute('data-vapid-public-key') || '',
+      swUrl: card.getAttribute('data-sw-url') || '/sw.js',
+      accountEnabled: card.getAttribute('data-account-enabled') === '1',
+    };
+  }
+
+  function notificationPushSupported(config) {
+    return Boolean(
+      config &&
+        config.vapidKey &&
+        'serviceWorker' in navigator &&
+        'PushManager' in window &&
+        'Notification' in window,
+    );
+  }
+
+  function postNotificationState(config, body) {
+    return fetch('/settings/notifications', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(Object.assign({ csrf: (config && config.csrf) || '' }, body)),
+    }).then(function (response) {
+      if (!response.ok) throw new Error('notifications request failed');
+      return response.json();
+    });
+  }
+
+  async function subscribeThisDevice(config) {
+    var registration = await navigator.serviceWorker.register(config.swUrl || '/sw.js', { scope: '/' });
+    await navigator.serviceWorker.ready;
+    var subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: base64UrlToUint8Array(config.vapidKey),
+      });
+    }
+    var json = subscription.toJSON ? subscription.toJSON() : {};
+    var p256dh = (json.keys && json.keys.p256dh) || '';
+    var auth = (json.keys && json.keys.auth) || '';
+    if (!json.endpoint || !p256dh || !auth) throw new Error('missing subscription keys');
+    await postNotificationState(config, {
+      enabled: true,
+      subscription: { endpoint: json.endpoint, keys: { p256dh: p256dh, auth: auth } },
+    });
+    return subscription;
+  }
+
+  function repairNotificationSubscription(config) {
+    if (notificationRepairPromise) return notificationRepairPromise;
+    if (
+      !config ||
+      !notificationPushSupported(config) ||
+      notificationEnvironment().iosNeedsHomeScreen ||
+      !config.accountEnabled ||
+      Notification.permission !== 'granted'
+    ) {
+      notificationRepairPromise = Promise.resolve(null);
+      return notificationRepairPromise;
+    }
+    notificationRepairPromise = navigator.serviceWorker
+      .getRegistration()
+      .then(function (registration) {
+        return registration ? registration.pushManager.getSubscription() : null;
+      })
+      .then(function (subscription) {
+        if (subscription) return { ok: true, repaired: false, subscription: subscription };
+        return subscribeThisDevice(config).then(function (created) {
+          return { ok: true, repaired: true, subscription: created };
+        });
+      })
+      .catch(function () {
+        return { ok: false, repaired: false };
+      });
+    return notificationRepairPromise;
+  }
+
+  function setupNotificationRepairOnLoad() {
+    var config = notificationPageConfig();
+    if (!config || !config.accountEnabled) return;
+    repairNotificationSubscription(config);
+  }
+
   function setupNotifications() {
     var card = document.querySelector('[data-notifications]');
     if (!card) return;
@@ -8063,55 +8315,28 @@
     var toggle = card.querySelector('[data-notifications-toggle]');
     var hint = card.querySelector('[data-notifications-hint]');
     if (!toggle || !hint) return;
-    var defaultHint = hint.textContent;
-    var csrf = card.getAttribute('data-csrf') || '';
-    var vapidKey = card.getAttribute('data-vapid-public-key') || '';
-    var swUrl = card.getAttribute('data-sw-url') || '/sw.js';
-    var accountEnabled = card.getAttribute('data-account-enabled') === '1';
-    var ua = String(navigator.userAgent || '');
-    var isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    var standalone =
-      window.navigator.standalone === true ||
-      Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-    var iosNeedsHomeScreen = isIos && !standalone;
-    var hasPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && Boolean(vapidKey);
+    var config = notificationPageConfig() || {
+      csrf: card.getAttribute('data-csrf') || '',
+      vapidKey: card.getAttribute('data-vapid-public-key') || '',
+      swUrl: card.getAttribute('data-sw-url') || '/sw.js',
+      accountEnabled: card.getAttribute('data-account-enabled') === '1',
+    };
+    config = {
+      csrf: card.getAttribute('data-csrf') || config.csrf || '',
+      vapidKey: card.getAttribute('data-vapid-public-key') || config.vapidKey || '',
+      swUrl: card.getAttribute('data-sw-url') || config.swUrl || '/sw.js',
+      accountEnabled: card.getAttribute('data-account-enabled') === '1' || config.accountEnabled,
+    };
+    var iosNeedsHomeScreen = notificationEnvironment().iosNeedsHomeScreen;
+    var hasPush = notificationPushSupported(config);
+
+    function setHint(line) {
+      hint.textContent = line ? line + ' ' + NOTIFICATIONS_EXPLANATION : NOTIFICATIONS_EXPLANATION;
+    }
 
     function showDeniedSteps() {
       hint.textContent =
         'Notifications are blocked for this site. To re-enable, open your browser’s site settings for Relay, allow notifications, then reload this page.';
-    }
-
-    function postNotificationState(body) {
-      return fetch('/settings/notifications', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(Object.assign({ csrf: csrf }, body)),
-      }).then(function (response) {
-        if (!response.ok) throw new Error('notifications request failed');
-        return response.json();
-      });
-    }
-
-    async function subscribeThisDevice() {
-      var registration = await navigator.serviceWorker.register(swUrl, { scope: '/' });
-      await navigator.serviceWorker.ready;
-      var subscription = await registration.pushManager.getSubscription();
-      if (!subscription) {
-        subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: base64UrlToUint8Array(vapidKey),
-        });
-      }
-      var json = subscription.toJSON ? subscription.toJSON() : {};
-      var p256dh = (json.keys && json.keys.p256dh) || '';
-      var auth = (json.keys && json.keys.auth) || '';
-      if (!json.endpoint || !p256dh || !auth) throw new Error('missing subscription keys');
-      await postNotificationState({
-        enabled: true,
-        subscription: { endpoint: json.endpoint, keys: { p256dh: p256dh, auth: auth } },
-      });
-      return subscription;
     }
 
     async function disableThisDevice() {
@@ -8126,7 +8351,7 @@
       } catch (error) {
         /* treat as no local subscription; the server only removes this endpoint */
       }
-      var result = await postNotificationState({ enabled: false, endpoint: endpoint });
+      var result = await postNotificationState(config, { enabled: false, endpoint: endpoint });
       if (registration) {
         try {
           var active = await registration.pushManager.getSubscription();
@@ -8137,6 +8362,8 @@
       }
       return result;
     }
+
+    toggle.checked = false;
 
     if (iosNeedsHomeScreen) {
       toggle.checked = false;
@@ -8165,37 +8392,26 @@
     }
 
     if (Notification.permission === 'default') {
-      if (accountEnabled) {
-        toggle.checked = false;
-        hint.textContent =
-          'Notifications are on for your account on other devices. Switch on here to allow them on this device.';
-      } else {
-        toggle.checked = false;
-      }
+      toggle.checked = false;
+      setHint(NOTIFICATIONS_HINT_ALLOW);
     } else if (Notification.permission === 'granted') {
-      if (!accountEnabled) {
+      if (!config.accountEnabled) {
         toggle.checked = false;
+        setHint(NOTIFICATIONS_HINT_ACCOUNT_OFF);
       } else {
-        navigator.serviceWorker
-          .getRegistration()
-          .then(function (registration) {
-            return registration ? registration.pushManager.getSubscription() : null;
-          })
-          .then(function (subscription) {
-            if (subscription) {
-              toggle.checked = true;
-              hint.textContent = defaultHint;
-            } else {
-              toggle.checked = false;
-              hint.textContent =
-                'Notifications are on for your account on other devices. Switch on here to allow them on this device.';
-            }
-          })
-          .catch(function () {
+        repairNotificationSubscription(config).then(function (result) {
+          if (!document.body.contains(card)) return;
+          if (result && result.ok) {
+            toggle.checked = true;
+            setHint(NOTIFICATIONS_HINT_ON);
+          } else if (result) {
             toggle.checked = false;
-            hint.textContent =
-              'Notifications could not be checked on this device. Check browser notification permission and try the toggle again.';
-          });
+            hint.textContent = NOTIFICATIONS_HINT_CHECK_ERROR;
+          } else {
+            toggle.checked = false;
+            hint.textContent = NOTIFICATIONS_HINT_ON_ERROR;
+          }
+        });
       }
     }
 
@@ -8208,16 +8424,15 @@
           if (permission !== 'granted') {
             toggle.checked = false;
             if (permission === 'denied') showDeniedSteps();
-            else hint.textContent = 'Notifications were not allowed on this device.';
+            else setHint(NOTIFICATIONS_HINT_ALLOW);
             return;
           }
-          await subscribeThisDevice();
+          await subscribeThisDevice(config);
           toggle.checked = true;
-          hint.textContent = defaultHint;
+          setHint(NOTIFICATIONS_HINT_ON);
         } catch (error) {
           toggle.checked = false;
-          hint.textContent =
-            'Notifications could not be turned on in this browser. On iPhone or iPad, add Relay to your Home Screen first; otherwise check site permissions.';
+          hint.textContent = NOTIFICATIONS_HINT_ON_ERROR;
         } finally {
           toggle.disabled = false;
         }
@@ -8229,7 +8444,7 @@
           hint.textContent =
             result && result.enabled
               ? 'Notifications are still on for your account on other devices.'
-              : defaultHint;
+              : NOTIFICATIONS_EXPLANATION;
         } catch (error) {
           toggle.checked = true;
           hint.textContent = 'Notifications could not be turned off. Try again.';
@@ -9148,10 +9363,16 @@
       syncJumpLatest();
       return;
     }
-    if (!scrollToTargetMessage(href) && (!opts || opts.scrollBottom !== false)) {
+    var chatId = currentMainChatId();
+    var hadLock = Boolean(readingLockForChat(chatId));
+    var target = scrollToTargetMessage(href);
+    var anchored = false;
+    if (target || hadLock) skipUnreadOpening(chatId);
+    else anchored = positionUnreadOpening(thread, chatId);
+    if (!target && !anchored && (!opts || opts.scrollBottom !== false)) {
       thread.scrollTop = thread.scrollHeight;
     }
-    restoreReadingLockPosition(thread);
+    if (hadLock) restoreReadingLockPosition(thread);
     syncThreadScrollState();
     suppressTitleAutoHide();
     syncJumpLatest();
@@ -9239,6 +9460,10 @@
         oldMain.getAttribute('data-chat-id') === newMain.getAttribute('data-chat-id') &&
         /^\/chats\/\d+$/.test(finalUrl.pathname),
     );
+    var oldMainChatId = oldMain ? oldMain.getAttribute('data-chat-id') || '' : '';
+    if (oldMainChatId && (!newMain || newMain.getAttribute('data-chat-id') !== oldMainChatId)) {
+      pruneUnreadAnchorOnLeave(oldMainChatId);
+    }
     var oldMessageIds = null;
     if (preserveThread && oldMain) {
       oldMessageIds = {};
@@ -9341,6 +9566,16 @@
       }
       var sameThreadScroll = Boolean(opts.preserveScroll && oldScroll && oldScroll.path === finalUrl.pathname);
       var hasNewMessages = enteredMessages.length > 0;
+      var openChatId = currentMainChatId();
+      var openTargetFound = false;
+      var openHadLock = false;
+      var unreadAnchored = false;
+      if (!preserveThread) {
+        openTargetFound = scrollToTargetMessage(finalUrl.href);
+        openHadLock = Boolean(readingLockForChat(openChatId));
+        if (openTargetFound || openHadLock) skipUnreadOpening(openChatId);
+        else unreadAnchored = positionUnreadOpening(newThread, openChatId);
+      }
       if (sameThreadScroll) {
         if (oldScroll.nearBottom) {
           newThread.scrollTop = newThread.scrollHeight;
@@ -9357,17 +9592,17 @@
           newThread.scrollTop = oldScroll.top;
         }
         markProgrammaticThreadScroll(newThread, newThread.scrollTop);
-      } else if (opts.scrollBottom || !opts.preserveScroll) {
+      } else if (!openTargetFound && !unreadAnchored && (opts.scrollBottom || !opts.preserveScroll)) {
         newThread.scrollTop = newThread.scrollHeight;
         if (threadReflowBefore) markProgrammaticThreadScroll(newThread, newThread.scrollTop);
       }
-      if (!sameThreadScroll) scrollToTargetMessage(finalUrl.href);
+      if (!sameThreadScroll && !openTargetFound) scrollToTargetMessage(finalUrl.href);
       if (threadReflowBefore && opts.threadReflow && !finalUrl.hash) {
         playThreadReflow(threadReflowBefore, newThread, { duration: THREAD_REFLOW_MS, easing: THREAD_REFLOW_EASING });
       }
       if (hasNewMessages) enteredMessages.forEach(animateEnteringMessage);
     }
-    if (!preserveThread && newThread) restoreReadingLockPosition(newThread);
+    if (!preserveThread && newThread && openHadLock) restoreReadingLockPosition(newThread);
     syncJumpLatest();
     syncPresence();
     if (opts.layoutBefore) animateLayoutSnapshot(opts.layoutBefore);
@@ -9421,6 +9656,8 @@
     dismissEditableFocus();
     if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
     var oldMain = app.querySelector(':scope > .main');
+    var oldChatId = oldMain ? oldMain.getAttribute('data-chat-id') || '' : '';
+    if (oldChatId && oldChatId !== String(chatId)) pruneUnreadAnchorOnLeave(oldChatId);
     app.classList.remove('drawer-open');
     shareSheetOpen = false;
     document.body.className = entry.view || 'view-thread';
@@ -10443,6 +10680,9 @@
         var unreadChatKey = unreadActionMatch[1];
         delete unreadShownByChat[unreadChatKey];
         delete unreadPendingByChat[unreadChatKey];
+        delete unreadOpeningSeenByChat[unreadChatKey];
+        delete unreadPendingOpeningByChat[unreadChatKey];
+        if (unreadDividerChatId === String(unreadChatKey)) clearUnreadDivider();
       }
       if (isComposerForm) {
         var composerForm = document.querySelector('.composer-row');
@@ -10721,6 +10961,7 @@
         var gesture = event.type === 'wheel' || event.type === 'touchstart' || event.type === 'touchmove' || (event.type === 'pointerdown' && !interactive);
         if (gesture && threadAtTrueBottom(thread) && !chatIsClosedNow()) {
           delete readingLocks[String(currentMainChatId())];
+          if (unreadDividerChatId && unreadDividerChatId === String(currentMainChatId())) clearUnreadDivider();
           syncJumpLatest();
         }
       }
@@ -10915,6 +11156,10 @@
     var after = sidebarUnreadState(newSidebar);
     Object.keys(after).forEach(function (id) {
       if (!after[id] || before[id] === after[id]) return;
+      if (sidebarUnreadCount(after[id]) > sidebarUnreadCount(before[id])) {
+        delete unreadOpeningSeenByChat[String(id)];
+        delete unreadPendingOpeningByChat[String(id)];
+      }
       var entry = paneCache['chat-' + id];
       if (entry) entry.stale = true;
       if (panePrefetch.inFlight[id]) panePrefetch.staleInFlight[id] = true;
@@ -11470,6 +11715,7 @@
         });
     }
     var skipReveal = Boolean(opts && opts.skipReveal);
+    var openingCatchUp = Boolean(opts && opts.opening);
     var awayArrival = Boolean(document.hidden || liveState.pendingAway);
     var activeRevealHere = Boolean(
       incomingReveal.active && incomingReveal.thread === oldThreadForReveal && String(incomingReveal.chatId) === chatIdKey,
@@ -11486,15 +11732,15 @@
           revealAppend = true;
         } else if (lockActiveBefore) {
           lockSuppressMotion = true;
-        } else if (!awayArrival && !skipReveal && unreadPageFocused && preNearBottom && !isThreadScrollActive()) {
+        } else if (!openingCatchUp && !awayArrival && !skipReveal && unreadPageFocused && preNearBottom && !isThreadScrollActive()) {
           revealIds = addedAgentIds.slice();
-        } else if (!awayArrival) {
+        } else if (!openingCatchUp && !awayArrival) {
           willStartLockNoReveal = true;
           lockSuppressMotion = true;
         }
       }
     }
-    if (preserveThread && addedAgentIds.length && !awayArrival) {
+    if (preserveThread && addedAgentIds.length && !awayArrival && !openingCatchUp) {
       if (revealIds.length && !revealAppend) startReadingLock(chatIdKey, revealIds);
       else if (revealAppend) startReadingLock(chatIdKey, addedAgentIds);
       else if (willStartLockNoReveal || lockActiveBefore) startReadingLock(chatIdKey, addedAgentIds);
@@ -11629,7 +11875,11 @@
         var liveLockedBefore = Boolean(readingLockForChat(chatId));
         var liveWasNearBottom = oldThreadBeforeLive ? !liveLockedBefore && threadNearBottom(oldThreadBeforeLive) : true;
         var skipRevealForRefresh = Boolean(liveState.pendingAway || !unreadPageFocused || document.hidden);
-        var applied = await applyLiveChatFragments(new URL(location.href), data, chatId, seq, { skipReveal: skipRevealForRefresh, silent: liveOpeningChat });
+        var applied = await applyLiveChatFragments(new URL(location.href), data, chatId, seq, {
+          skipReveal: skipRevealForRefresh,
+          silent: liveOpeningChat,
+          opening: liveOpeningChat,
+        });
         if (seq !== requestSeq || location.pathname !== '/chats/' + chatId) return;
         if (applied) {
           refreshOk = true;
@@ -12649,6 +12899,7 @@
     setupScrollActivity();
     setupCopyActions();
     setupStatusMentions();
+    setupNotificationRepairOnLoad();
     setupSoundUnlock();
     setupIncomingReveal();
     setupActiveChatPresence();
@@ -12664,7 +12915,14 @@
 
   function setupScroll() {
     var thread = document.querySelector('.thread');
-    if (thread && !scrollToTargetMessage(window.location.href)) thread.scrollTop = thread.scrollHeight;
+    var chatId = currentMainChatId();
+    var target = thread ? scrollToTargetMessage(window.location.href) : false;
+    var anchored = false;
+    if (thread) {
+      if (target) skipUnreadOpening(chatId);
+      else anchored = positionUnreadOpening(thread, chatId);
+      if (!target && !anchored) thread.scrollTop = thread.scrollHeight;
+    }
     syncThreadScrollState();
     suppressTitleAutoHide();
     if (thread) titleAutoHide.lastTop = thread.scrollTop;

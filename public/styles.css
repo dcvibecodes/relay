@@ -461,6 +461,7 @@ svg {
   font-size: 12px;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .chat-preview {
@@ -9215,4 +9216,81 @@ button.move-status-chip:focus-visible {
     position: absolute;
     inset: -8px -6px;
   }
+}
+
+/* ---------- markdown tables in messages (4.2.0) ---------- */
+
+.msg-table-wrap {
+  max-width: 100%;
+  margin: 8px 0;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.msg-table {
+  width: max-content;
+  max-width: none;
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+
+.msg-table th,
+.msg-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.msg-table th {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.msg-table td {
+  color: var(--text-2);
+}
+
+.msg-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.msg-table .is-align-left {
+  text-align: left;
+}
+
+.msg-table .is-align-center {
+  text-align: center;
+}
+
+.msg-table .is-align-right {
+  text-align: right;
+}
+
+/* ---------- unread anchor divider on chat open (4.2.0) ---------- */
+
+.thread > .unread-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 12px;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.thread > .unread-divider::before,
+.thread > .unread-divider::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--line);
+}
+
+.unread-divider-label {
+  flex: none;
+  font-weight: 600;
+  white-space: nowrap;
 }

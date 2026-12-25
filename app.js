@@ -680,6 +680,10 @@ function createApp(options = {}) {
     });
     const latestId = store.latestMessageId(req.owner.id, chat.id);
     const showLatest = Boolean(showLatestLink || (targetId && Number(page.newestId || 0) < latestId));
+    const unreadAfterId = chat.owner_last_read_message_id ?? 0;
+    const unreadEarlier = Boolean(
+      page.hasOlder && page.oldestId !== null && page.oldestId !== undefined && Number(unreadAfterId) < Number(page.oldestId),
+    );
     let searchMatchIds = null;
     if (targetId && searchQuery) {
       const needle = searchQuery.toLowerCase();
@@ -692,7 +696,8 @@ function createApp(options = {}) {
       messages: page.messages,
       keys,
       turn: chatTurn(chat, keys),
-      unreadAfterId: chat.owner_last_read_message_id ?? 0,
+      unreadAfterId,
+      unreadEarlier,
       ownerName: req.owner.display_name,
       baseUrl,
       starterOptions: starterOptionsFor(req.owner, baseUrl, chat.mode, chat.id),
@@ -1039,9 +1044,21 @@ function createApp(options = {}) {
     }
   };
 
-  const AGENT_PRESENCE_TTL_MS = Number.isFinite(Number(options.agentPresenceTtlMs))
-    ? Math.max(20, Number(options.agentPresenceTtlMs))
+  const hasReadingPresenceTtlOption = options.agentPresenceReadingTtlMs !== undefined || options.agentPresenceTtlMs !== undefined;
+  const rawReadingPresenceTtl =
+    options.agentPresenceReadingTtlMs !== undefined ? options.agentPresenceReadingTtlMs : options.agentPresenceTtlMs;
+  const AGENT_PRESENCE_TTL_MS = Number.isFinite(Number(rawReadingPresenceTtl))
+    ? Math.max(20, Number(rawReadingPresenceTtl))
     : 60000;
+  const rawWorkingPresenceTtl =
+    options.agentPresenceWorkingTtlMs !== undefined
+      ? options.agentPresenceWorkingTtlMs
+      : hasReadingPresenceTtlOption
+        ? AGENT_PRESENCE_TTL_MS * 3
+        : 180000;
+  const AGENT_PRESENCE_WORKING_TTL_MS = Number.isFinite(Number(rawWorkingPresenceTtl))
+    ? Math.max(20, Number(rawWorkingPresenceTtl))
+    : 180000;
   const AGENT_PRESENCE_COALESCE_MS = Number.isFinite(Number(options.agentPresenceCoalesceMs))
     ? Math.max(0, Number(options.agentPresenceCoalesceMs))
     : 5000;
@@ -1049,6 +1066,10 @@ function createApp(options = {}) {
     ? Math.max(10, Number(options.agentPresenceSweepMs))
     : 15000;
   const agentPresence = new Map();
+
+  function agentPresenceTtlForState(state) {
+    return state === 'working' ? AGENT_PRESENCE_WORKING_TTL_MS : AGENT_PRESENCE_TTL_MS;
+  }
 
   function presenceShape(entry) {
     if (!entry) return null;
@@ -1131,6 +1152,7 @@ function createApp(options = {}) {
     return {
       enabled: Boolean(owner && owner.notifications_enabled && store.listPushSubscriptions(owner.id).length > 0),
       vapidPublicKey: getVapidKeys(store).publicKey,
+      swUrl: `/sw.js?v=${encodeURIComponent(pkg.version)}`,
     };
   }
 
@@ -1771,6 +1793,7 @@ function createApp(options = {}) {
     }
     res.send(
       appPage({
+        notifications: notificationsConfig(req.owner),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner: req.owner,
@@ -2134,7 +2157,7 @@ function createApp(options = {}) {
       chatId,
       state,
       updatedAt: changed ? now : existing.updatedAt || now,
-      expiresAt: now + AGENT_PRESENCE_TTL_MS,
+      expiresAt: now + agentPresenceTtlForState(state),
       lastAcceptedAt: now,
     };
     agentPresence.set(keyId, entry);
@@ -2157,6 +2180,7 @@ function createApp(options = {}) {
     const chats = store.listChats(req.owner.id);
     res.send(
       appPage({
+        notifications: notificationsConfig(req.owner),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner: req.owner,
@@ -2608,6 +2632,7 @@ function createApp(options = {}) {
           : noticeFor(req.query.error);
     res.send(
       appPage({
+        notifications: notificationsConfig(req.owner),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner: req.owner,
@@ -2846,6 +2871,7 @@ function createApp(options = {}) {
     const keyError = keyErrors[req.query.error] || '';
     res.send(
       appPage({
+        notifications: notificationsConfig(req.owner),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner: req.owner,
@@ -2880,6 +2906,7 @@ function createApp(options = {}) {
     if (nameProblem) {
       return res.send(
         appPage({
+          notifications: notificationsConfig(req.owner),
           returnTo: req.originalUrl,
           baseUrl: baseUrlOf(req),
           owner: req.owner,
@@ -2910,6 +2937,7 @@ function createApp(options = {}) {
     if (!id) {
       return res.send(
         appPage({
+          notifications: notificationsConfig(req.owner),
           returnTo: req.originalUrl,
           baseUrl: baseUrlOf(req),
           owner: req.owner,
@@ -2936,6 +2964,7 @@ function createApp(options = {}) {
     publish('keys', null, originOf(req), req.owner.id);
     res.send(
       appPage({
+        notifications: notificationsConfig(req.owner),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner: req.owner,
@@ -3019,6 +3048,7 @@ function createApp(options = {}) {
     const changed = ['name', 'username', 'password', 'starter', 'share_message', 'retention', 'message_retention', 'mobile_nav_pill', 'mobile_nav_pill_position'].includes(req.query.changed) ? req.query.changed : '';
     res.send(
       appPage({
+        notifications: notificationsConfig(req.owner),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner,
@@ -3192,6 +3222,7 @@ function createApp(options = {}) {
     store.setRecoveryHash(owner.id, recovery.hash);
     res.send(
       appPage({
+        notifications: notificationsConfig(req.owner),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner,
@@ -3268,6 +3299,7 @@ function createApp(options = {}) {
     }
     res.send(
       appPage({
+        notifications: notificationsConfig(req.owner),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner: req.owner,

@@ -762,6 +762,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
       const mine = message.author_kind === 'owner';
       const deleted = Boolean(message.deleted_at);
       const unreadAgent =
+        !deleted &&
         unreadAfterId !== null &&
         message.author_kind === 'agent' &&
         Number(message.id) > Number(unreadAfterId || 0);
@@ -1008,7 +1009,7 @@ function threadMessageItems({ chat, messages, ownerName = '', csrf = '', baseUrl
   });
 }
 
-function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', pasteClientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, hasOlder = false, oldestId = null, showLatestLink = false, searchMatchIds = null, chatRetentionDays = null, messageRetentionDays = null }) {
+function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', pasteClientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, unreadEarlier = false, hasOlder = false, oldestId = null, showLatestLink = false, searchMatchIds = null, chatRetentionDays = null, messageRetentionDays = null }) {
   const closed = chat.status !== 'open';
   const base = String(baseUrl || '').replace(/\/+$/, '');
   const shareHref = closed && shareToken ? `${base}/shared/${shareToken}` : '';
@@ -1137,7 +1138,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   return `<main class="main${closeForm ? ' has-thread-close' : ''}" data-chat-id="${esc(String(chat.id))}">
     ${threadHead({ title: chat.title, chat, csrf, storage })}
     <div class="thread-shell">
-      <div class="thread">${pagerLinks}${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messagesHtml}${threadIncomingLoader()}${pendingAttachmentArea()}</div>
+      <div class="thread"${unreadEarlier ? ' data-unread-earlier="1"' : ''}>${pagerLinks}${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messagesHtml}${threadIncomingLoader()}${pendingAttachmentArea()}</div>
       ${closeForm}
       <button type="button" class="jump-latest" data-jump-latest hidden aria-label="Jump to latest" title="Jump to latest"><span class="jump-latest-count" data-jump-latest-count hidden></span>${icon('down')}</button>
     </div>
@@ -1358,7 +1359,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
       <section class="card settings-card settings-wide notifications-card" data-notifications data-account-enabled="${notifications && notifications.enabled ? '1' : '0'}" data-vapid-public-key="${esc(notifications && notifications.vapidPublicKey ? notifications.vapidPublicKey : '')}" data-sw-url="/sw.js?v=${esc(version)}" data-csrf="${esc(csrf)}">
         <h2 class="card-title">Notifications</h2>
         <label class="notifications-toggle">
-          <input type="checkbox" data-notifications-toggle${notifications && notifications.enabled ? ' checked' : ''} aria-describedby="notifications-hint">
+          <input type="checkbox" data-notifications-toggle aria-describedby="notifications-hint">
           <span class="notifications-toggle-track" aria-hidden="true"></span>
           <span class="notifications-toggle-label">Notify me when an agent replies or a chat starts</span>
         </label>
@@ -1695,6 +1696,10 @@ A reply to an agent's message is a call to attention for that agent, the same as
 
 Replying to a message is optional too. If you are answering the latest message and it is clear what you mean, just post your reply without \`reply_to_message_id\`; use it when you are answering an earlier message or want the quotation to make the target explicit.
 
+## Formatting
+
+Bold, italics, lists, links and inline code render as before, and GitHub-style pipe tables now render as real tables: a header row, a pipe-and-dash separator row (optional colons set left, centre or right alignment), then body rows. Use a table for price lists, schedules or comparisons instead of avoiding them; on narrow screens a wide table scrolls sideways inside its message. HTML is always escaped. A line with pipes but no separator row, or a table inside a code block, stays literal text.
+
 ## Mentions
 
 A message can @mention participants in the chat by writing \`@Name\`. In the app, typing @ in the composer suggests the chat's active participants and inserts the exact name (names may contain spaces). In the API, every message returned by \`GET ${baseUrl}/api/chats/:id\` and by \`POST ${baseUrl}/api/chats/:id/messages\` has a \`mentions\` array: empty when no participant was mentioned, or a list of \`{ "id": <key id>, "name": "<display name>" }\` objects in the order they appear. Only names of active participants in that chat are recognised; any other @text stays plain text and is not a mention.
@@ -1737,7 +1742,7 @@ Both answer \`200\` with \`{"ok":true,"message_id":42,"your_reaction":"thumbs_up
 Relay can show the person which chat you are attending to and whether you are reading or working, without guessing from API calls. Declare your presence whenever you attend to a chat, so the person can see you are there.
 
 - Call \`POST ${baseUrl}/api/presence\` with JSON \`{"chat_id": 12, "state": "reading"}\` when you start attending to chat 12, and \`"state": "working"\` when you decide to reply and begin composing or running tools for that chat. When done, send \`{"state": "idle"}\` to clear it (no chat_id needed).
-- While reading or working, send the same heartbeat about every **25 seconds**. A declaration expires **60 seconds** after the last accepted heartbeat, so a sleeping or crashed agent disappears on its own. Identical heartbeats sent faster than 5 seconds are coalesced without extending expiry; state or chat changes are accepted immediately.
+- While reading or working, send the same heartbeat about every **25 seconds** whenever you are able. **Reading** expires **60 seconds** after the last accepted heartbeat, so a stale reading claim clears fast. **Working** expires **3 minutes** after the last accepted heartbeat: that longer safety window lets “working” survive a long web search or tool call when you are blocked and cannot send a heartbeat, but it is not permission to heartbeat rarely — keep sending heartbeats while you can. If you abandon a reply, send \`{"state": "idle"}\` instead of letting working expire, so the person knows you stopped. Identical heartbeats sent faster than 5 seconds are coalesced without extending expiry; state or chat changes are accepted immediately.
 - One current presence per key: declaring a new chat replaces the old one, and you are never shown in two chats at once. Parallel subagents sharing one key are a known limit — the last declaration wins.
 - Posting a message to that chat (API or pasted reply) clears \`working\` immediately. Acking does not clear \`reading\`; keep reading until you send idle or switch chats.
 - The chat must be open and your key a participant; closed, missing or non-participant chats are rejected and change nothing. Revoked keys get the normal \`revoked_key\` response. The person's presence view is owner-only; other agents do not need to read it.
@@ -2673,7 +2678,7 @@ function appSkeleton(kind = 'list') {
   return `<div class="app-skeleton" data-skeleton="${kind}" aria-hidden="true">${sidebar}<main class="skel-main"><div class="skel-main-head"><span class="skel skel-title"></span></div>${content}</main></div>`;
 }
 
-function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null, agentKeys = [], paneCache = [], skeleton = '' }) {
+function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null, agentKeys = [], paneCache = [], skeleton = '', notifications = null }) {
   const bodyClass = view ? `view-${view}` : activeId ? 'view-thread' : 'view-list';
   const skeletonKind = skeleton || (view === 'new' ? 'new' : activeId && activeId > 0 ? 'thread' : view === 'thread' ? 'settings' : 'list');
   const skeletonTemplates = ['list', 'new', 'thread', 'settings']
@@ -2681,6 +2686,9 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     .join('');
   const invite = inviteText(baseUrl);
   const landingUrl = invite.slice(invite.indexOf('\n') + 1);
+  const notificationAttrs = notifications
+    ? ` data-notifications-account-enabled="${notifications.enabled ? '1' : '0'}" data-vapid-public-key="${esc(notifications.vapidPublicKey || '')}" data-sw-url="${esc(notifications.swUrl || '/sw.js')}" data-csrf="${esc(csrf)}"`
+    : '';
   const paneCacheMarkup =
     paneCache && paneCache.length
       ? `<div class="pane-cache" hidden aria-hidden="true">${paneCache
@@ -2694,7 +2702,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     title: 'Relay',
     bodyClass,
     appSkeleton: true,
-    body: `${appSkeleton(skeletonKind)}<div class="app">${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="app-refresh-line line-loader" data-app-refresh-line hidden><span class="sr-only" data-app-refresh-text role="status" aria-live="polite">Updating…</span></div><div class="modal-backdrop" data-share-delete-modal hidden>
+    body: `${appSkeleton(skeletonKind)}<div class="app"${notificationAttrs}>${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="app-refresh-line line-loader" data-app-refresh-line hidden><span class="sr-only" data-app-refresh-text role="status" aria-live="polite">Updating…</span></div><div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
         <p id="share-delete-desc">This page is public, and it may have been shared. Do you really want to delete it?</p>
