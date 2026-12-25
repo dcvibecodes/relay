@@ -52,6 +52,13 @@
           match: { key: 'n', mod: false },
         },
         {
+          id: 'new-quick-chat',
+          mac: 'Q',
+          other: 'Q',
+          action: 'New quick chat',
+          match: { key: 'q', mod: false },
+        },
+        {
           id: 'escape',
           mac: 'Esc',
           other: 'Esc',

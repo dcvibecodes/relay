@@ -12,7 +12,7 @@ const { createApp } = require('./app');
 
 async function startAppWith(t, options = {}) {
   const uploadsDir = options.uploadsDir || fs.mkdtempSync(path.join(os.tmpdir(), 'relay-uploads-'));
-  const { app, db } = createApp({ dbPath: ':memory:', uploadsDir, ...options });
+  const { app, db, store } = createApp({ dbPath: ':memory:', uploadsDir, ...options });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -21,7 +21,7 @@ async function startAppWith(t, options = {}) {
     db.close();
     fs.rmSync(uploadsDir, { recursive: true, force: true });
   });
-  return { base, uploadsDir, db, app };
+  return { base, uploadsDir, db, app, store };
 }
 
 async function startApp(t, options = {}) {
@@ -4341,7 +4341,7 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   assert.doesNotMatch(docsAfter, /agent-report\.pdf/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.chat-tabs\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/s, 'three sidebar tabs share the width');
+  assert.match(css, /\.chat-tabs\s*\{[^}]*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/s, 'four sidebar tabs share the width');
   assert.match(css, /\.doc-download\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*42px;[^}]*transform:\s*translateY\(-50%\);/s);
   assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.doc-row-shell \.doc-row\s*\{\s*padding-right:\s*90px;[\s\S]*?\.doc-download\s*\{[^}]*right:\s*48px;/s);
   assert.match(css, /\.msg-attachment\.is-deleted\s*\{[^}]*border-style:\s*dashed;[^}]*opacity:\s*0\.72;/s);
@@ -4349,7 +4349,7 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   assert.match(css, /\.msg\.is-doc-target::before,\s*\.msg\.is-search-target::before,\s*\.msg\.is-unread-highlight::before\s*\{\s*animation:\s*msg-highlight-fade 3\.2s ease-out var\(--highlight-delay, 0ms\) both;\s*\}/s);
   assert.match(css, /@keyframes msg-highlight-fade\s*\{/);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  assert.match(js, /var CHAT_TAB_ORDER = \['private', 'public', 'docs'\];/);
+  assert.match(js, /var CHAT_TAB_ORDER = \['quick', 'private', 'public', 'docs'\];/);
   assert.match(js, /function activateChatTab\(name, options\)/);
   assert.match(js, /CHAT_TAB_ORDER\.indexOf\(panelName\) !== -1/);
   assert.match(js, /function scrollToTargetMessage\(url\)/);
@@ -4360,7 +4360,7 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
 
 test('sidebar tabs swipe left/right like Workspace with wrap and slide animation, and delete controls are red', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  assert.match(js, /var CHAT_TAB_ORDER = \['private', 'public', 'docs'\];/);
+  assert.match(js, /var CHAT_TAB_ORDER = \['quick', 'private', 'public', 'docs'\];/);
   assert.match(js, /var TAB_SWIPE_THRESHOLD = 40;/);
   assert.match(js, /function canStartTabSwipe\(target\)/);
   assert.match(js, /event\.pointerType === 'mouse'/);
@@ -4507,7 +4507,7 @@ test('full-history chat search matches older messages, escapes wildcards, exclud
 
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /function requestServerSearch\(query, seq\)/);
-  assert.match(js, /fetch\('\/api\/chats\/search\?q=' \+ encodeURIComponent\(query\), opts\)/);
+  assert.match(js, /fetch\('\/api\/chats\/search\?q=' \+ encodeURIComponent\(query\) \+ '&scope=' \+ encodeURIComponent\(searchScope\([^)]*\)\), opts\)/);
   assert.match(js, /function renderResults\(query, serverMatches\)/);
   assert.match(js, /clone\.querySelectorAll\('\[data-reply-input\]'\)\.forEach\(function \(input\) \{\s*input\.setAttribute\('value', ''\);\s*\}\);/);
   const store = fs.readFileSync(path.join(__dirname, 'store.js'), 'utf8');
@@ -5008,7 +5008,7 @@ test('chat pane prefetch is lightweight, idle and non-blocking; catch-up spinner
   const fetchPrefetch = /function fetchChatPanePrefetch\(id\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.doesNotMatch(fetchPrefetch, /innerHTML|template\.content|createElement\('template'\)/, 'prefetch stores HTML strings without DOM parsing on the main thread');
   assert.match(js, /requestIdleCallback/);
-  assert.match(js, /return activeChatTab === 'public' \? \['public', 'private'\] : \['private', 'public'\];/);
+  assert.match(js, /function prefetchTabOrder\(\) \{\s*if \(activeChatTab === 'quick'\) return \['quick', 'private', 'public'\];\s*if \(activeChatTab === 'public'\) return \['public', 'private', 'quick'\];\s*return \['private', 'public', 'quick'\];\s*\}/s);
   assert.match(js, /var SYNC_INDICATOR_DELAY_MS = 150;/);
   assert.match(js, /function startChatSyncIndicator\(chatId\)/);
   assert.match(js, /chatSyncState\.pendingChatId = chatId;/);
@@ -5127,7 +5127,7 @@ test('New group icon sits in the sidebar header with a compact keyboard popover 
   const sidebarHead = /<header class="pane-head sidebar-head">([\s\S]*?)<\/header>/.exec(page.text)[1];
   const actions = /<div class="head-actions">([\s\S]*?)<div class="search-bar-overlay"/.exec(sidebarHead)[1];
   const searchAt = actions.indexOf('data-action="open-search"');
-  const newChatAt = actions.indexOf('href="/new" aria-label="New chat"');
+  const newChatAt = actions.indexOf('data-new-chat-link');
   const newGroupAt = actions.indexOf('data-new-group-menu');
   const menuAt = actions.indexOf('data-action="open-sidebar-menu"');
   assert.ok(searchAt >= 0 && searchAt < newChatAt && newChatAt < newGroupAt && newGroupAt < menuAt, 'header order is Search, New chat, New group, menu');
@@ -9593,7 +9593,7 @@ test('mobile landing is the chat list with a New chat button, /new opens compose
   const start = await browser.request('/start');
   assert.match(start.text, /body class="[^"]*view-list/);
   assert.doesNotMatch(start.text, /new-chat-cta/);
-  assert.match(start.text, /href="\/new" aria-label="New chat"/);
+  assert.match(start.text, /href="\/new" data-new-chat-link aria-label="New chat"/);
   const fresh = await browser.request('/new');
   assert.match(fresh.text, /body class="[^"]*view-new/);
   assert.match(fresh.text, /data-new-chat-heading/);
@@ -12509,7 +12509,7 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.doesNotMatch(onStart.text, /mobile-nav-grip|data-mobile-nav-grip/, 'no drag handle is rendered; the whole pill is the drag surface');
   assert.ok(actions[1].indexOf('data-action="open-sidebar-menu"') > actions[1].indexOf('data-groups-toggle-all'), 'Menu stays the last control in the pill');
   assert.match(actions[1], /data-action="open-search"[^>]*aria-label="Search chats"/);
-  assert.match(actions[1], /<a class="icon-btn" href="\/new" aria-label="New chat"/);
+  assert.match(actions[1], /<a class="icon-btn" href="\/new" data-new-chat-link aria-label="New chat"/);
   assert.match(actions[1], /<details class="menu new-group-menu" data-new-group-menu>[\s\S]*?<summary class="icon-btn new-group-toggle" aria-label="New group"/);
   assert.match(actions[1], /data-groups-toggle-all[^>]*aria-label="Collapse all groups"/);
   assert.match(actions[1], /data-action="open-sidebar-menu"[^>]*aria-label="Menu"/);
@@ -13451,7 +13451,7 @@ test('copy controls use shared clipboard fallbacks, announcements and delegated 
   assert.match(views, /const copyButton =\s*allowOwnerDelete && !deleted && chatId && message\.id\s*\? `<button type="button" class="msg-copy-btn" data-copy-message="\$\{esc\(String\(message\.id\)\)\}" aria-label="Copy message" title="Copy message">/s);
   assert.match(views, /const actions = replyButton \|\| copyButton \|\| reactButton \|\| deleteForm \? `<div class="msg-head-actions">\$\{replyButton\}\$\{copyButton\}\$\{reactButton\}\$\{deleteForm\}<\/div>` : '';/);
   assert.match(views, /const copyChatItem = `<button class="menu-item" type="button" data-copy-chat="\$\{chat\.id\}">\$\{icon\('copy'\)\}<span>Copy chat<\/span><\/button>`;/);
-  assert.match(views, /if \(handover\) groups\.push\(handover\);\s*groups\.push\(`\$\{paste\}\$\{copyChatItem\}\$\{settingsItem\}`\);[\s\S]*?if \(glance\) html \+= `<div class="menu-divider" aria-hidden="true"><\/div>\$\{glance\}`;/s, 'actions come first and retention glance sits below');
+  assert.match(views, /if \(handover\) groups\.push\(handover\);\s*groups\.push\(`\$\{keepItem\}\$\{paste\}\$\{copyChatItem\}\$\{settingsItem\}`\);[\s\S]*?if \(glance\) html \+= `<div class="menu-divider" aria-hidden="true"><\/div>\$\{glance\}`;/s, 'actions come first and retention glance sits below');
   assert.match(views, /<div class="shared-thread">\$\{messageList\(\{ messages \}\)\}<\/div>/, 'public shared page keeps copy controls off');
   // Client: delegated dynamic binding, promise-based ClipboardItem, fallbacks and feedback.
   assert.match(js, /function setupCopyActions\(\) \{[\s\S]*?target\.closest\('\[data-copy-message\]'\);[\s\S]*?target\.closest\('\[data-copy-chat\]'\);/s);
@@ -14336,6 +14336,299 @@ test('phone scroll panes and footers clear the iOS home indicator zone even when
   assert.match(css, desktopRule, 'desktop pane padding is unchanged');
 });
 
+test('Quick chats: settings, clean creation, isolation, Docs, Keep, search scope, API flag and publish guards', async (t) => {
+  const { base, db, uploadsDir } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const deep = await makeKey(browser, csrf, 'DeepSeek');
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const owner = () => db.prepare('SELECT quick_agent_key_id, quick_retention_days, quick_open_on FROM owner').get();
+  assert.deepEqual(owner(), { quick_agent_key_id: null, quick_retention_days: 7, quick_open_on: 0 }, 'quick settings default to 7 days, off, no saved agent');
+
+  // Settings card + validation + preview.
+  const settings = await browser.request('/settings');
+  assert.match(settings.text, /<h2 class="card-title">Quick chats<\/h2>/);
+  assert.match(settings.text, /name="quick_agent_key_id" data-quick-agent-select/);
+  assert.match(settings.text, /name="quick_retention_days" data-quick-retention-select/);
+  assert.match(settings.text, /<option value="7" selected>7 days<\/option>/);
+  assert.match(settings.text, /<option value="30">30 days<\/option>/);
+  assert.match(settings.text, /<option value="0">Never<\/option>/);
+  assert.doesNotMatch(settings.text, /<option value="1"[^>]*>24 hours/);
+  assert.match(settings.text, /data-quick-open-toggle/);
+  assert.doesNotMatch(settings.text, /name="quick_open_on"[^>]*checked/);
+  assert.match(settings.text, /Choose an active agent to start creating quick chats\./);
+  const badAgent = await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: '999999', quick_retention_days: '7' } });
+  assert.equal(badAgent.location, '/settings?error=quick_agent_invalid');
+  const badDays = await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(deep.id), quick_retention_days: '1' } });
+  assert.equal(badDays.location, '/settings?error=bad_retention');
+  const saved = await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(deep.id), quick_retention_days: '7' } });
+  assert.equal(saved.location, '/settings?changed=quick_chats');
+  assert.deepEqual(owner(), { quick_agent_key_id: deep.id, quick_retention_days: 7, quick_open_on: 0 });
+  const savedSettings = await browser.request('/settings?changed=quick_chats');
+  assert.match(savedSettings.text, /Quick chats settings saved\./);
+  assert.match(savedSettings.text, /New quick chats start with DeepSeek, free mode, no setup\./);
+  assert.match(savedSettings.text, new RegExp(`<option value="${deep.id}" selected>DeepSeek<\\/option>`));
+
+  // Clean new pane and first-message creation.
+  const quickNew = await browser.request('/quick/new');
+  assert.equal(quickNew.status, 200);
+  assert.match(quickNew.text, /class="new-chat-form quick-chat-form"/);
+  assert.match(quickNew.text, /placeholder="Ask DeepSeek"/);
+  assert.match(quickNew.text, /action="\/quick\/new"/);
+  assert.match(quickNew.text, /data-quick-empty>Private with DeepSeek · delete after 7 days without messages\./);
+  assert.doesNotMatch(quickNew.text, /class="topic-input"|name="mode"|name="participants"|name="topic"/);
+  assert.match(quickNew.text, /data-status-agent[^>]*data-name="DeepSeek"/);
+  const created = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Quick opening question about alpha.', client_token: 'quick-create-1' } });
+  assert.equal(created.status, 302);
+  assert.match(created.location, /^\/chats\/\d+$/);
+  const quickId = Number(created.location.split('/').pop());
+  const quickRow = db.prepare('SELECT * FROM chats WHERE id = ?').get(quickId);
+  assert.equal(quickRow.is_quick, 1);
+  assert.equal(quickRow.mode, 'free');
+  assert.equal(quickRow.status, 'open');
+  assert.equal(quickRow.title, 'Quick opening question about alpha.');
+  const participantIds = db.prepare('SELECT key_id FROM chat_participants WHERE chat_id = ?').all(quickId).map((r) => r.key_id);
+  assert.deepEqual(participantIds, [deep.id], 'sole participant is the configured quick agent');
+  const duplicateCreate = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Quick opening question about alpha.', client_token: 'quick-create-1' } });
+  assert.equal(duplicateCreate.location, `/chats/${quickId}`);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE is_quick = 1').get().n, 1, 'client token idempotency');
+
+  // Agent reply and API shape (read-only quick flag), first reply sets title.
+  const reply = await fetch(`${base}/api/chats/${quickId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${deep.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Alpha quick answer', body: 'Quick answer body.' }),
+  });
+  assert.equal(reply.status, 201);
+  const replyData = await reply.json();
+  assert.equal(replyData.chat.quick, true);
+  assert.equal(replyData.chat.title, 'Alpha quick answer');
+  assert.equal(db.prepare('SELECT title FROM chats WHERE id = ?').get(quickId).title, 'Alpha quick answer');
+  const apiDetail = await (await fetch(`${base}/api/chats/${quickId}`, { headers: { authorization: `Bearer ${deep.key}` } })).json();
+  assert.equal(apiDetail.chat.quick, true);
+  assert.equal(apiDetail.chat.mode, 'free');
+  const apiList = await (await fetch(`${base}/api/chats`, { headers: { authorization: `Bearer ${deep.key}` } })).json();
+  assert.equal(apiList.chats.find((c) => c.id === quickId).quick, true);
+  const apiMe = await (await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${deep.key}` } })).json();
+  assert.equal(apiMe.chats.find((c) => c.id === quickId).quick, true);
+
+  // Sidebar: Quick first, quick chat only in Quick panel with deletes label; absent from Private/Public/Unread.
+  const start = await browser.request('/start');
+  const tabText = /<div class="chat-tabs"[\s\S]*?<\/div>/.exec(start.text)[0];
+  const tabOrder = [...tabText.matchAll(/data-chat-tab="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(tabOrder, ['quick', 'private', 'public', 'docs']);
+  assert.match(tabText, />Quick<\/span><span class="tab-count">1<\/span>/);
+  const panelOf = (name, html = start.text) => {
+    const mark = `id="panel-${name}"`;
+    const from = html.indexOf(mark);
+    if (from === -1) return '';
+    const next = html.indexOf('id="panel-', from + mark.length);
+    return html.slice(from, next === -1 ? undefined : next);
+  };
+  const quickPanel = panelOf('quick');
+  assert.match(quickPanel, new RegExp(`data-chat-id="${quickId}"`));
+  assert.match(quickPanel, /class="chat-quick-left"[^>]*>deletes in \d+[dh]</);
+  assert.doesNotMatch(panelOf('private'), new RegExp(`data-chat-id="${quickId}"`), 'quick chat absent from Private');
+  assert.doesNotMatch(panelOf('public'), new RegExp(`data-chat-id="${quickId}"`), 'quick chat absent from Public');
+  assert.equal((start.text.match(new RegExp(`data-unread-chat="${quickId}"`, 'g')) || []).length, 0, 'quick chat never enters Unread sections');
+
+  // Search scope: quick only in Quick scope, excluded from work scope.
+  const quickSearch = JSON.parse((await browser.request('/api/chats/search?q=alpha&scope=quick')).text);
+  assert.ok(quickSearch.chats.some((c) => c.id === quickId));
+  const workSearch = JSON.parse((await browser.request('/api/chats/search?q=alpha')).text);
+  assert.ok(!workSearch.chats.some((c) => c.id === quickId), 'quick chat excluded from work search');
+  const workOnly = JSON.parse((await browser.request('/api/chats/search?q=alpha&scope=quick')).text);
+  assert.ok(!workOnly.chats.some((c) => c.id !== quickId), 'quick scope excludes work chats');
+
+  // Docs includes attachments from quick chats while quick.
+  const docRes = await fetch(`${base}/api/chats/${quickId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${deep.key}` },
+    body: uploadForm({ title: 'Quick doc', body: 'Attached in quick.' }, { filename: 'quick-note.txt', mime: 'text/plain', buffer: TXT_BYTES }),
+  });
+  assert.equal(docRes.status, 201);
+  const docRow = db.prepare("SELECT * FROM attachments WHERE filename = 'quick-note.txt'").get();
+  assert.ok(docRow);
+  const startWithDoc = await browser.request('/start');
+  const docsPanel = startWithDoc.text.slice(startWithDoc.text.indexOf('id="panel-docs"'), startWithDoc.text.indexOf('id="panel-search"'));
+  assert.match(docsPanel, /quick-note\.txt/, 'quick attachments appear in Docs');
+
+  // Quick chat settings are read-only until Keep; message retention override is blocked.
+  const quickSettings = await browser.request(`/chats/${quickId}/settings`);
+  assert.match(quickSettings.text, /data-quick-chat-settings/);
+  const quickSettingsCard = /<section class="card chat-settings-card" data-quick-chat-settings>([\s\S]*?)<\/section>/.exec(quickSettings.text)[1];
+  assert.match(quickSettingsCard, /Keep this chat/);
+  assert.doesNotMatch(quickSettingsCard, /name="participants"|name="mode"|name="message_retention_days"/);
+  assert.match(quickSettingsCard, /Quick chat, deletes in/);
+  assert.match(quickSettingsCard, /Exempt while quick/);
+  const attemptSettings = await browser.request(`/chats/${quickId}/settings`, { method: 'POST', form: { csrf, mode: 'turn', participants: [String(muse.id)], participants_submitted: '1' } });
+  assert.equal(attemptSettings.location, `/chats/${quickId}/settings?error=quick_locked`);
+  assert.equal(db.prepare('SELECT is_quick FROM chats WHERE id = ?').get(quickId).is_quick, 1, 'quick chat cannot become multi-agent via Chat settings');
+  const attemptRetention = await browser.request(`/chats/${quickId}/message-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, message_retention_days: '7' } });
+  assert.equal(attemptRetention.status, 409);
+  const groupAttempt = await browser.request(`/chats/${quickId}/group`, { method: 'POST', form: { csrf, group_id: '' } });
+  assert.equal(groupAttempt.location, `/chats/${quickId}?error=quick_locked`);
+
+  // Retention glance tells the truth for quick vs kept.
+  const threadQuick = await browser.request(`/chats/${quickId}`);
+  assert.match(threadQuick.text, /Quick chat, deletes in \d+[dh]/);
+  assert.match(threadQuick.text, /Exempt while quick/);
+
+  // Closed quick chats cannot publish; Share UI absent; Keep moves to Private and cancels auto-delete.
+  const closed = await browser.request(`/chats/${quickId}/close`, { method: 'POST', form: { csrf } });
+  assert.equal(closed.status, 302);
+  const closedThread = await browser.request(`/chats/${quickId}`);
+  assert.doesNotMatch(closedThread.text, /data-action="open-share-sheet"|Share chat/, 'closed quick chat has no Share control');
+  const shareAttempt = await browser.request(`/chats/${quickId}/share`, { method: 'POST', form: { csrf } });
+  assert.equal(shareAttempt.location, `/chats/${quickId}?error=share_quick_blocked`);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_shares WHERE chat_id = ?').get(quickId).n, 0, 'quick chat never gets a public link');
+  const kept = await browser.request(`/chats/${quickId}/keep`, { method: 'POST', form: { csrf, return_to: `/chats/${quickId}` } });
+  assert.equal(kept.location, `/chats/${quickId}?kept=1`);
+  assert.equal(db.prepare('SELECT is_quick FROM chats WHERE id = ?').get(quickId).is_quick, 0, 'Keep clears quick flag');
+  const keptRow = db.prepare('SELECT * FROM chats WHERE id = ?').get(quickId);
+  assert.equal(keptRow.pinned, 0);
+  const startKept = await browser.request('/start?kept=1');
+  assert.match(startKept.text, /Chat kept in Private\. Quick auto-delete is cancelled\./);
+  assert.match(startKept.text, /data-force-tab="private"/);
+  const startKeptPrivate = startKept.text.slice(startKept.text.indexOf('id="panel-private"'), startKept.text.indexOf('id="panel-public"'));
+  assert.match(startKeptPrivate, new RegExp(`data-chat-id="${quickId}"`), 'kept chat appears in Private');
+  const startKeptQuick = startKept.text.slice(startKept.text.indexOf('id="panel-quick"'), startKept.text.indexOf('id="panel-private"'));
+  assert.doesNotMatch(startKeptQuick, new RegExp(`data-chat-id="${quickId}"`), 'kept chat leaves Quick');
+  const keptSettings = await browser.request(`/chats/${quickId}/settings`);
+  assert.doesNotMatch(keptSettings.text, /data-quick-chat-settings/);
+  assert.match(keptSettings.text, /name="participants"/);
+
+  // Orchestrator creation stays non-quick even if a quick field is sent.
+  const orchestrator = await makeKey(browser, csrf, 'Orchestrator');
+  db.prepare('UPDATE api_keys SET can_create_chats = 1 WHERE id = ?').run(orchestrator.id);
+  const apiCreated = await fetch(`${base}/api/chats`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${orchestrator.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ topic: 'Orchestrator work chat', mode: 'free', quick: true }),
+  });
+  assert.equal(apiCreated.status, 201);
+  assert.equal((await apiCreated.json()).chat.quick, false, 'API cannot create quick chats');
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const shortcuts = fs.readFileSync(path.join(__dirname, 'public', 'shortcuts.js'), 'utf8');
+  assert.match(shortcuts, /id: 'new-quick-chat'[\s\S]*?action: 'New quick chat'[\s\S]*?match: \{ key: 'q', mod: false \}/);
+  assert.match(js, /function openNewQuickChat\(\) \{[\s\S]*?navigateTo\('\/quick\/new'\);/s);
+  assert.match(js, /if \(item\.id === 'new-quick-chat'\) \{[\s\S]*?openNewQuickChat\(\);/s);
+  assert.match(js, /var CHAT_TAB_ORDER = \['quick', 'private', 'public', 'docs'\];/);
+});
+
+test('Quick chats: one-key default, revoked config warning, retention precedence, auto-delete, pin/unpin Keep', async (t) => {
+  const { base, db, uploadsDir, app, store } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const solo = await makeKey(browser, csrf, 'Solo');
+  // One active key and nothing saved: implicit default works (no hardcoded name).
+  const quickNewSolo = await browser.request('/quick/new');
+  assert.match(quickNewSolo.text, /placeholder="Ask Solo"/);
+  const created = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Solo quick opening', client_token: 'solo-quick-1' } });
+  const chatId = Number(created.location.split('/').pop());
+  assert.equal(db.prepare('SELECT is_quick FROM chats WHERE id = ?').get(chatId).is_quick, 1);
+
+  // Attachment in a quick chat, backdated beyond 7 days: quick retention wins over work retention.
+  const docRes = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${solo.key}` },
+    body: uploadForm({ title: 'Solo quick', body: 'Quick doc for deletion.' }, { filename: 'solo-quick.txt', mime: 'text/plain', buffer: TXT_BYTES }),
+  });
+  assert.equal(docRes.status, 201);
+  const storedName = db.prepare("SELECT stored_name FROM attachments WHERE filename = 'solo-quick.txt'").get().stored_name;
+  const oldIso = new Date(Date.now() - 8 * 86400000).toISOString();
+  db.prepare('UPDATE messages SET created_at = ? WHERE chat_id = ?').run(oldIso, chatId);
+  db.prepare('UPDATE chats SET created_at = ?, updated_at = ? WHERE id = ?').run(oldIso, oldIso, chatId);
+  db.prepare('UPDATE owner SET chat_retention_days = 7, message_retention_days = 7 WHERE id = 1').run();
+  assert.ok(!store.retentionCandidates(1, oldIso).includes(chatId), 'work retention candidates exclude quick chats');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(chatId).n, 2, 'quick chat still has messages while work retention points at quick chat');
+  // Pin exemption: sweep skips pinned quick chat.
+  db.prepare('UPDATE chats SET pinned = 1 WHERE id = ?').run(chatId);
+  assert.equal(app.locals.runQuickChatSweep(), 0, 'pinned quick chat survives quick sweep');
+  assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(chatId));
+  const pinnedThread = await browser.request(`/chats/${chatId}`);
+  assert.match(pinnedThread.text, /Quick chat, pinned — won&#39;t auto-delete/); // escaped? check HTML encoding
+  // Unpin without confirmation: server refuses to delete and redirects; keep option also exists in markup/JS.
+  const unpinNoConfirm = await browser.request(`/chats/${chatId}/pin`, { method: 'POST', form: { csrf, pinned: '0', return_to: '/start' } });
+  assert.equal(unpinNoConfirm.status, 302);
+  assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(chatId), 'unconfirmed unpin of overdue quick chat does not delete');
+  const settingsPinned = await browser.request('/settings');
+  assert.match(settingsPinned.text, /data-unpin-retention-keep/);
+  // Keep via unpin modal action preserves data (moves to Private, unpins) and cancels auto-delete.
+  const keepUnpin = await browser.request(`/chats/${chatId}/keep`, { method: 'POST', form: { csrf, unpin: '1', return_to: '/start' } });
+  assert.equal(keepUnpin.location, '/start?kept=1');
+  const kept = db.prepare('SELECT is_quick, pinned FROM chats WHERE id = ?').get(chatId);
+  assert.deepEqual(kept, { is_quick: 0, pinned: 0 });
+  assert.equal(app.locals.runQuickChatSweep(), 0, 'kept chat is no longer a quick candidate');
+  assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(chatId));
+
+  // Another quick chat idle past window is hard-deleted with its attachment (not closed, no share).
+  const toDelete = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Delete me quick', client_token: 'solo-quick-delete' } });
+  const deleteId = Number(toDelete.location.split('/').pop());
+  const deleteDoc = await fetch(`${base}/api/chats/${deleteId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${solo.key}` },
+    body: uploadForm({ title: 'Delete quick doc', body: 'Attachment goes too.' }, { filename: 'delete-quick.txt', mime: 'text/plain', buffer: TXT_BYTES }),
+  });
+  assert.equal(deleteDoc.status, 201);
+  const deleteFile = db.prepare("SELECT stored_name FROM attachments WHERE filename = 'delete-quick.txt'").get().stored_name;
+  db.prepare('UPDATE messages SET created_at = ? WHERE chat_id = ?').run(oldIso, deleteId);
+  db.prepare('UPDATE chats SET created_at = ?, updated_at = ? WHERE id = ?').run(oldIso, oldIso, deleteId);
+  assert.equal(app.locals.runQuickChatSweep(), 1, 'idle quick chat auto-deleted');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(deleteId).n, 0, 'quick chat deleted, never merely closed');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(deleteId).n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_shares WHERE chat_id = ?').get(deleteId).n, 0);
+  assert.equal(fs.existsSync(path.join(uploadsDir, deleteFile)), false, 'quick auto-delete removes attachment files');
+
+  // Never setting (0) keeps old quick chats.
+  const neverChat = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Never-delete quick', client_token: 'solo-quick-never' } });
+  const neverId = Number(neverChat.location.split('/').pop());
+  db.prepare('UPDATE messages SET created_at = ? WHERE chat_id = ?').run(oldIso, neverId);
+  db.prepare('UPDATE chats SET created_at = ?, updated_at = ? WHERE id = ?').run(oldIso, oldIso, neverId);
+  db.prepare('UPDATE owner SET quick_retention_days = 0 WHERE id = 1').run();
+  assert.equal(app.locals.runQuickChatSweep(), 0, 'Never retention keeps old quick chats');
+  assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(neverId));
+  const neverThread = await browser.request(`/chats/${neverId}`);
+  assert.match(neverThread.text, /Quick chat, won(?:&#39;|')t auto-delete/);
+
+  // Multiple active keys with no saved agent require picking; revoked saved agent warns and fails honestly.
+  const second = await makeKey(browser, csrf, 'Second');
+  db.prepare('UPDATE owner SET quick_agent_key_id = NULL WHERE id = 1').run();
+  const multiNew = await browser.request('/quick/new');
+  assert.doesNotMatch(multiNew.text, /class="new-chat-form quick-chat-form"/, 'no composer until an agent is picked');
+  assert.match(multiNew.text, /Choose a quick chat agent in Settings/);
+  const multiPost = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Should not create' } });
+  assert.equal(multiPost.location, '/quick/new?error=quick_agent_required');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM chats WHERE title = 'Should not create'").get().n, 0);
+  // Save Solo, then revoke it.
+  await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(solo.id), quick_retention_days: '7' } });
+  await browser.request(`/keys/${solo.id}/revoke`, { method: 'POST', form: { csrf } });
+  const revokedSettings = await browser.request('/settings');
+  assert.match(revokedSettings.text, /Solo was revoked\. Choose an active quick chat agent/);
+  const revokedNew = await browser.request('/quick/new');
+  assert.match(revokedNew.text, /Solo is no longer active\./);
+  assert.doesNotMatch(revokedNew.text, /class="new-chat-form quick-chat-form"/);
+  const revokedPost = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Should not create revoked' } });
+  assert.equal(revokedPost.location, '/quick/new?error=quick_agent_required');
+  // Saving the other active key works again.
+  await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(second.id), quick_retention_days: '30', quick_open_on: '1' } });
+  assert.deepEqual(ownerQuick(db), { quick_agent_key_id: second.id, quick_retention_days: 30, quick_open_on: 1 });
+  const openQuickStart = await browser.request('/start');
+  assert.match(openQuickStart.text, /data-quick-open-on="1"/);
+  assert.match(openQuickStart.text, /id="tab-quick" aria-selected="true"/);
+  assert.match(openQuickStart.text, /href="\/quick\/new" data-new-chat-link aria-label="New quick chat"/);
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function setupQuickSettings\(\) \{[\s\S]*?New quick chats start with ' \+ name \+ ', free mode, no setup\./s);
+  assert.match(js, /data-unpin-retention-keep/);
+  assert.match(js, /Unpin and delete/);
+  assert.match(js, /function openNewQuickChat\(\)/);
+});
+
+function ownerQuick(db) {
+  return db.prepare('SELECT quick_agent_key_id, quick_retention_days, quick_open_on FROM owner WHERE id = 1').get();
+}
+
 test('markdown pipe tables render with alignment, inline formatting, escaping and horizontal containment', async (t) => {
   const { renderBody } = require('./render');
   const table = renderBody(
@@ -14419,11 +14712,11 @@ test('notification repair config renders on every app page, server toggle stays 
   });
   assert.equal(enable.status, 200);
   const settings = await browser.request('/settings');
-  assert.match(settings.text, /<div class="app" data-notifications-account-enabled="1" data-vapid-public-key="[^"]+" data-sw-url="\/sw\.js\?v=\d+\.\d+\.\d+" data-csrf="[^"]+">/);
+  assert.match(settings.text, /<div class="app" data-notifications-account-enabled="1" data-vapid-public-key="[^"]+" data-sw-url="\/sw\.js\?v=\d+\.\d+\.\d+" data-csrf="[^"]+"[^>]*>/);
   assert.match(settings.text, /data-notifications-toggle(?![^>]*checked)/, 'server HTML never renders the toggle checked (no on-then-off flash)');
   assert.match(settings.text, /data-account-enabled="1"/);
   const startPage = await browser.request('/start');
-  assert.match(startPage.text, /<div class="app" data-notifications-account-enabled="1" data-vapid-public-key="[^"]+" data-sw-url="\/sw\.js\?v=\d+\.\d+\.\d+" data-csrf="[^"]+">/, 'notification repair config is present on non-Settings app pages too');
+  assert.match(startPage.text, /<div class="app" data-notifications-account-enabled="1" data-vapid-public-key="[^"]+" data-sw-url="\/sw\.js\?v=\d+\.\d+\.\d+" data-csrf="[^"]+"[^>]*>/, 'notification repair config is present on non-Settings app pages too');
 
   const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   assert.equal((appJs.match(/notifications: notificationsConfig\(req\.owner\),/g) || []).length, 10, 'every appPage call receives notification config');
@@ -14451,9 +14744,9 @@ test('notification repair config renders on every app page, server toggle stays 
   assert.match(setupNotif, /if \(!config\.accountEnabled\) \{\s*toggle\.checked = false;\s*setHint\(NOTIFICATIONS_HINT_ACCOUNT_OFF\);\s*\} else \{[\s\S]*?repairNotificationSubscription\(config\)\.then\(function \(result\) \{[\s\S]*?if \(result && result\.ok\) \{\s*toggle\.checked = true;\s*setHint\(NOTIFICATIONS_HINT_ON\);/s);
   assert.match(setupNotif, /result && result\.enabled\s*\? 'Notifications are still on for your account on other devices\.'/);
   assert.match(setupNotif, /function setHint\(line\) \{\s*hint\.textContent = line \? line \+ ' ' \+ NOTIFICATIONS_EXPLANATION : NOTIFICATIONS_EXPLANATION;\s*\}/s);
-  assert.match(views, /function appPage\(\{[^}]*notifications = null \}\) \{/);
+  assert.match(views, /function appPage\(\{[^}]*notifications = null[^}]*\}\) \{/);
   assert.match(views, /const notificationAttrs = notifications\s*\? ` data-notifications-account-enabled=/s);
-  assert.match(views, /<div class="app"\$\{notificationAttrs\}>/);
+  assert.match(views, /<div class="app"\$\{notificationAttrs\} data-quick-open-on=/);
   assert.match(views, /<input type="checkbox" data-notifications-toggle aria-describedby="notifications-hint">/);
   // Server stores subscriptions once; no duplicate row from rendering or repeated initialization.
   const rows = db.prepare('SELECT endpoint FROM push_subscriptions WHERE owner_id = 1').all().map((r) => r.endpoint);

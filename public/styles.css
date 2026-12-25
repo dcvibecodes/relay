@@ -4274,7 +4274,7 @@ body.drawer-open .pane-scroll {
 
 .chat-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   flex: none;
   padding: 6px 10px;
@@ -7017,6 +7017,25 @@ html, body { overscroll-behavior: none; }
 .chat-meta .chat-pin { color: var(--text-2); }
 .chat-meta .chat-pin svg { width: 14px; height: 14px; }
 
+.chat-meta .chat-quick-left {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+.quick-thread-empty {
+  justify-content: center;
+}
+.quick-empty-note {
+  margin: 0;
+  text-align: center;
+}
+.quick-new-main .composer .move-line {
+  margin-bottom: 8px;
+}
+.quick-settings-card .select-wrap,
+.quick-settings-card .field {
+  width: 100%;
+}
 /* Mobile landing is the chat list (2.1.0) */
 @media (max-width: 720px) {
   body.view-list .sidebar {

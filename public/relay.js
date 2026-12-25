@@ -1097,15 +1097,49 @@
     });
   }
 
-  var CHAT_TAB_ORDER = ['private', 'public', 'docs'];
+  var CHAT_TAB_ORDER = ['quick', 'private', 'public', 'docs'];
   var activeChatTab = 'private';
+  var chatTabsInitialized = false;
   var chatSelection = { active: false, type: null, ids: new Set(), armed: false, timer: null };
   var chatSelectionBound = false;
+
+  function chatTabStorageKey() {
+    var sidebar = document.querySelector('.app > .sidebar, .sidebar');
+    var ownerId = sidebar ? sidebar.getAttribute('data-owner-id') || '' : '';
+    return 'relay-chat-tab:' + (ownerId || 'default');
+  }
+
+  function persistChatTab(name) {
+    try {
+      if (window.localStorage) window.localStorage.setItem(chatTabStorageKey(), name);
+    } catch (error) {
+      /* storage unavailable: keep this page-session tab in memory */
+    }
+  }
+
+  function readPersistedChatTab() {
+    try {
+      var raw = window.localStorage ? window.localStorage.getItem(chatTabStorageKey()) : '';
+      return CHAT_TAB_ORDER.indexOf(raw) !== -1 ? raw : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function syncQuickNewLinks() {
+    var quick = activeChatTab === 'quick';
+    document.querySelectorAll('[data-new-chat-link]').forEach(function (link) {
+      link.setAttribute('href', quick ? '/quick/new' : '/new');
+      link.setAttribute('aria-label', quick ? 'New quick chat' : 'New chat');
+      link.setAttribute('title', quick ? 'New quick chat' : 'New chat (n)');
+    });
+  }
 
   function activateChatTab(name, options) {
     var next = CHAT_TAB_ORDER.indexOf(name) !== -1 ? name : 'private';
     if (next !== activeChatTab && chatSelection.active) exitChatSelection();
     activeChatTab = next;
+    if (!options || options.persist !== false) persistChatTab(next);
     document.querySelectorAll('[data-chat-tab]').forEach(function (btn) {
       var on = btn.getAttribute('data-chat-tab') === activeChatTab;
       btn.classList.toggle('is-active', on);
@@ -1124,6 +1158,7 @@
       var groupTab = newGroupMenu.querySelector('[data-new-group-tab]');
       if (groupTab && canGroup) groupTab.value = activeChatTab;
     }
+    syncQuickNewLinks();
     if (options && options.direction && !prefersReducedMotion()) {
       var panels = document.querySelector('.chat-panels');
       if (panels) {
@@ -1146,7 +1181,27 @@
         activateChatTab(btn.getAttribute('data-chat-tab'));
       });
     });
-    activateChatTab(activeChatTab);
+    var app = document.querySelector('.app');
+    var force = app ? app.getAttribute('data-force-tab') || '' : '';
+    if (app && force && CHAT_TAB_ORDER.indexOf(force) !== -1 && app._relayAppliedForceTab !== force) {
+      app._relayAppliedForceTab = force;
+      activeChatTab = force;
+      persistChatTab(force);
+      chatTabsInitialized = true;
+    }
+    if (!chatTabsInitialized) {
+      chatTabsInitialized = true;
+      var quickOpen = Boolean(app && app.getAttribute('data-quick-open-on') === '1');
+      var saved = readPersistedChatTab();
+      if (quickOpen) {
+        activeChatTab = 'quick';
+      } else if (saved) {
+        activeChatTab = saved;
+      } else {
+        activeChatTab = 'private';
+      }
+    }
+    activateChatTab(activeChatTab, { persist: false });
   }
 
   function setupFilter() {
@@ -1161,11 +1216,15 @@
     var searchList = searchPanel ? searchPanel.querySelector('.chat-list') : null;
     var searchEmpty = searchList ? searchList.querySelector('[data-search-empty]') : null;
     var lists = Array.prototype.slice.call(
-      sidebar.querySelectorAll('[data-chat-panel="private"] .chat-list, [data-chat-panel="public"] .chat-list'),
+      sidebar.querySelectorAll(
+        '[data-chat-panel="quick"] .chat-list, [data-chat-panel="private"] .chat-list, [data-chat-panel="public"] .chat-list',
+      ),
     );
     var records = [];
     var order = 0;
     lists.forEach(function (list) {
+      var panel = list.closest('[data-chat-panel]');
+      var panelScope = panel && panel.getAttribute('data-chat-panel') === 'quick' ? 'quick' : 'work';
       Array.prototype.slice.call(list.querySelectorAll('.chat-row-shell')).forEach(function (shell, index) {
         var title = shell.querySelector('.chat-title');
         var chatId = shell.getAttribute('data-chat-id') || '';
@@ -1175,6 +1234,7 @@
           parent: shell.parentNode,
           index: index,
           order: (order += 1),
+          scope: panelScope,
           chatId: chatId,
           link: link,
           originalHref: link ? link.getAttribute('href') || '/chats/' + chatId : '/chats/' + chatId,
@@ -1267,16 +1327,22 @@
       setSearchMode(false);
     }
 
-    function rankLocal(query) {
+    function searchScope() {
+      return activeChatTab === 'quick' ? 'quick' : 'work';
+    }
+    function rankLocal(query, scope) {
+      var scoped = records.filter(function (record) {
+        return record.scope === scope;
+      });
       if (window.RelayFuzzy && typeof window.RelayFuzzy.rank === 'function') {
-        return window.RelayFuzzy.rank(records, query, {
+        return window.RelayFuzzy.rank(scoped, query, {
           tieBreak: function (a, b) {
             return a.order - b.order;
           },
         });
       }
       var needle = query.toLowerCase();
-      return records
+      return scoped
         .filter(function (record) {
           return (record.title + ' ' + record.notes).toLowerCase().indexOf(needle) !== -1;
         })
@@ -1286,11 +1352,12 @@
     }
 
     function renderResults(query, serverMatches) {
+      var scope = searchScope();
       records.forEach(function (record) {
         restoreRecordHref(record);
         record.shell.style.display = 'none';
       });
-      var ranked = rankLocal(query);
+      var ranked = rankLocal(query, scope);
       var ordered = [];
       var seen = {};
       ranked.forEach(function (entry) {
@@ -1303,7 +1370,7 @@
       (serverMatches || []).forEach(function (hit) {
         var id = hit && typeof hit === 'object' ? hit.id : hit;
         var record = recordsById[String(id)];
-        if (!record) return;
+        if (!record || record.scope !== scope) return;
         if (hit && typeof hit === 'object' && hit.matched_message_id !== null && hit.matched_message_id !== undefined) {
           applyRecordSearchTarget(record, query, hit.matched_message_id);
         }
@@ -1333,7 +1400,7 @@
         headers: { Accept: 'application/json', 'X-Relay-Client': CLIENT_ID },
       };
       if (controller) opts.signal = controller.signal;
-      fetch('/api/chats/search?q=' + encodeURIComponent(query), opts)
+      fetch('/api/chats/search?q=' + encodeURIComponent(query) + '&scope=' + encodeURIComponent(searchScope()), opts)
         .then(function (response) {
           return response.ok ? response.json() : null;
         })
@@ -2436,6 +2503,32 @@
         unpinModal._relayForm = null;
         document.body.classList.remove('modal-open');
       });
+      var unpinKeep = unpinModal.querySelector('[data-unpin-retention-keep]');
+      if (unpinKeep) unpinKeep.addEventListener('click', function () {
+        var target = unpinModal._relayForm;
+        if (!target) return;
+        var keepUrl = target.getAttribute('data-keep-url') || '';
+        if (!keepUrl) return;
+        var keepForm = document.createElement('form');
+        keepForm.method = 'post';
+        keepForm.action = keepUrl;
+        ['csrf', 'return_to'].forEach(function (name) {
+          var input = target.querySelector('input[name="' + name + '"]');
+          if (!input) return;
+          var copy = document.createElement('input');
+          copy.type = 'hidden';
+          copy.name = name;
+          copy.value = input.value || '';
+          keepForm.appendChild(copy);
+        });
+        var unpinFlag = document.createElement('input');
+        unpinFlag.type = 'hidden';
+        unpinFlag.name = 'unpin';
+        unpinFlag.value = '1';
+        keepForm.appendChild(unpinFlag);
+        document.body.appendChild(keepForm);
+        if (typeof keepForm.submit === 'function') keepForm.submit();
+      });
       var unpinConfirm = unpinModal.querySelector('[data-unpin-retention-confirm]');
       if (unpinConfirm) unpinConfirm.addEventListener('click', function () {
         var target = unpinModal._relayForm;
@@ -2456,7 +2549,14 @@
         if (pinForm.querySelector('input[name="confirm_unpin"]')) return;
         event.preventDefault();
         var desc = unpinModal.querySelector('[data-unpin-retention-desc]');
-        if (desc) desc.textContent = 'Your retention period is ' + pinForm.getAttribute('data-retention-unpin') + ' and this chat has been inactive longer than that. Unpinning it will clear it. To keep it, keep it pinned or lengthen the retention period in Settings.';
+        var keepBtn = unpinModal.querySelector('[data-unpin-retention-keep]');
+        var confirmBtn = unpinModal.querySelector('[data-unpin-retention-confirm]');
+        var quick = pinForm.getAttribute('data-retention-unpin-quick') === '1';
+        if (keepBtn) keepBtn.hidden = !quick;
+        if (confirmBtn) confirmBtn.textContent = quick ? 'Unpin and delete' : 'Unpin and clear';
+        if (desc) desc.textContent = quick
+          ? 'This quick chat is past its delete window and pinned. Unpinning it lets the next quick-chat sweep delete it. Keep this chat to move it to Private and cancel auto-delete.'
+          : 'Your retention period is ' + pinForm.getAttribute('data-retention-unpin') + ' and this chat has been inactive longer than that. Unpinning it will clear it. To keep it, keep it pinned or lengthen the retention period in Settings.';
         unpinModal._relayForm = pinForm;
         unpinModal.hidden = false;
         document.body.classList.add('modal-open');
@@ -8464,6 +8564,25 @@
     });
   }
 
+  function setupQuickSettings() {
+    var card = document.querySelector('[data-quick-settings]');
+    if (!card || card._relayQuickSettingsBound) return;
+    card._relayQuickSettingsBound = true;
+    var select = card.querySelector('[data-quick-agent-select]');
+    var preview = card.querySelector('[data-quick-preview]');
+    var warning = card.querySelector('[data-quick-agent-warning]');
+    if (!select || !preview) return;
+    var update = function () {
+      var option = select.options[select.selectedIndex];
+      var name = select.value && option ? option.textContent.trim() : '';
+      preview.textContent = name
+        ? 'New quick chats start with ' + name + ', free mode, no setup.'
+        : 'Choose an active agent to start creating quick chats.';
+      if (warning && name) warning.hidden = true;
+    };
+    select.addEventListener('change', update);
+  }
+
   var notificationRepairPromise = null;
   var NOTIFICATIONS_EXPLANATION =
     'Get notified when an agent replies. Notifications can arrive on every device where you turn them on, even when Relay is closed (on iPhone and iPad, after adding Relay to your Home Screen). If you are actively viewing a chat on any device, Relay skips notifications for that chat on all your devices.';
@@ -8750,6 +8869,7 @@
     setupTheme();
     setupCopy();
     setupSounds();
+    setupQuickSettings();
     setupDeleteConfirm();
     setupInvite();
     setupNewChatGroupChooser();
@@ -8863,7 +8983,9 @@
   }
 
   function prefetchTabOrder() {
-    return activeChatTab === 'public' ? ['public', 'private'] : ['private', 'public'];
+    if (activeChatTab === 'quick') return ['quick', 'private', 'public'];
+    if (activeChatTab === 'public') return ['public', 'private', 'quick'];
+    return ['private', 'public', 'quick'];
   }
 
   function prefetchAllowed() {
@@ -12948,6 +13070,15 @@
     return true;
   }
 
+  function openNewQuickChat() {
+    var quickField = document.querySelector('.quick-chat-form .composer-input');
+    if (location.pathname === '/quick/new' && quickField) {
+      quickField.focus({ preventScroll: true });
+      return;
+    }
+    navigateTo('/quick/new');
+  }
+
   function openNewChatGroupChooser() {
     var modal = document.querySelector('[data-group-picker-modal]');
     if (!modal) {
@@ -13089,6 +13220,12 @@
           if (hasOpenModal() || document.body.classList.contains('sidebar-menu-open')) return;
           event.preventDefault();
           openNewChatGroupChooser();
+          return;
+        }
+        if (item.id === 'new-quick-chat') {
+          if (hasOpenModal() || document.body.classList.contains('sidebar-menu-open')) return;
+          event.preventDefault();
+          openNewQuickChat();
           return;
         }
         if (item.id === 'escape') {

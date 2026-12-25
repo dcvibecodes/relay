@@ -19,6 +19,9 @@ CREATE TABLE IF NOT EXISTS owner (
   notifications_enabled INTEGER NOT NULL DEFAULT 0,
   chat_retention_days INTEGER,
   message_retention_days INTEGER,
+  quick_agent_key_id INTEGER,
+  quick_retention_days INTEGER NOT NULL DEFAULT 7,
+  quick_open_on INTEGER NOT NULL DEFAULT 0,
   mobile_nav_pill INTEGER NOT NULL DEFAULT 0,
   mobile_nav_pill_x REAL,
   mobile_nav_pill_y REAL,
@@ -80,6 +83,7 @@ CREATE TABLE IF NOT EXISTS chats (
   listed              INTEGER NOT NULL DEFAULT 1,
   mode                TEXT NOT NULL DEFAULT 'turn',
   pinned              INTEGER NOT NULL DEFAULT 0,
+  is_quick            INTEGER NOT NULL DEFAULT 0,
   message_retention_days INTEGER,
   title_owner_set INTEGER NOT NULL DEFAULT 0,
   group_id            INTEGER REFERENCES chat_groups(id) ON DELETE SET NULL,
@@ -303,6 +307,9 @@ function migrateColumns(db) {
     ['share_message', 'TEXT'],
     ['is_admin', 'INTEGER NOT NULL DEFAULT 0'],
     ['notifications_enabled', 'INTEGER NOT NULL DEFAULT 0'],
+    ['quick_agent_key_id', 'INTEGER'],
+    ['quick_retention_days', 'INTEGER NOT NULL DEFAULT 7'],
+    ['quick_open_on', 'INTEGER NOT NULL DEFAULT 0'],
     ['mobile_nav_pill', 'INTEGER NOT NULL DEFAULT 0'],
     ['mobile_nav_pill_x', 'REAL'],
     ['mobile_nav_pill_y', 'REAL'],
@@ -360,6 +367,9 @@ function migrateColumns(db) {
   }
   if (!chatColumns.has('pinned')) {
     db.exec('ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!chatColumns.has('is_quick')) {
+    db.exec('ALTER TABLE chats ADD COLUMN is_quick INTEGER NOT NULL DEFAULT 0');
   }
   if (!chatColumns.has('group_id')) {
     db.exec('ALTER TABLE chats ADD COLUMN group_id INTEGER REFERENCES chat_groups(id) ON DELETE SET NULL');
