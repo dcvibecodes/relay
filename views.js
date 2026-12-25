@@ -1194,7 +1194,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     searchMatchIds,
     sendTokens: true,
   });
-  return `<main class="main${closeForm ? ' has-thread-close' : ''}" data-chat-id="${esc(String(chat.id))}">
+  return `<main class="main${closeForm ? ' has-thread-close' : ''} glass-composer-main" data-chat-id="${esc(String(chat.id))}">
     ${threadHead({ title: chat.title, chat, csrf, storage })}
     <div class="thread-shell">
       <div class="thread"${unreadEarlier ? ' data-unread-earlier="1"' : ''}>${pagerLinks}${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messagesHtml}${threadIncomingLoader()}${pendingAttachmentArea()}</div>
@@ -1257,6 +1257,10 @@ function newChatPane({ keys, csrf, clientToken = '', notice = '', storage = null
         <div class="topic-card">
           <textarea class="topic-input" name="topic" id="topic" rows="3" maxlength="${BODY_MAX}" placeholder="Write a topic…" aria-label="Topic" autofocus required></textarea>
           <p class="topic-summary" data-topic-summary aria-live="polite"></p>
+          <div class="topic-card-actions">
+            ${attachmentInput()}
+            <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Start chat</span>${icon('send', 'send-icon')}</button>
+          </div>
         </div>
         <button type="button" class="chat-setup-row" data-chat-setup-toggle aria-expanded="false"><span>Chat setup</span><span class="chat-setup-value"><span data-chat-setup-value></span>${icon('chevron')}</span></button>
         ${optionsCard}
@@ -1274,10 +1278,6 @@ function newChatPane({ keys, csrf, clientToken = '', notice = '', storage = null
         ${group ? `<input type="hidden" name="group_id" value="${group.id}">` : ''}
         <input type="hidden" name="attachment_token" data-attach-token value="">
         ${pendingAttachmentArea()}
-        <div class="composer-row composer-row-end">
-          ${attachmentInput()}
-          <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Start chat</span>${icon('send', 'send-icon')}</button>
-        </div>
         ${
           keys.length === 0
             ? '<p class="composer-note"><a href="/keys">Add a key to start a chat</a>: one agent is enough for a free chat, two for turn-based.</p>'
@@ -1335,7 +1335,7 @@ function quickNewChatPane({ agent = null, quick = null, keys = [], quickRetentio
         ${statusLine}
         ${composer}
       </footer>`;
-  return `<main class="main quick-new-main">
+  return `<main class="main quick-new-main glass-composer-main">
     ${threadHead({ title: 'New quick chat', csrf, storage })}
     <form class="new-chat-form quick-chat-form" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/quick/new">${formBody}</form>
     ${chatDropOverlay()}

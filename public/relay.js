@@ -3940,7 +3940,7 @@
   }
 
   function chatThreadEl() {
-    return document.querySelector('.app > .main[data-chat-id] .thread');
+    return document.querySelector('.app > .main.glass-composer-main .thread');
   }
 
   function isComposerField(target) {
@@ -4002,7 +4002,7 @@
     composerOverlay.target = null;
     composerOverlay.threadTarget = null;
     composerOverlayMetrics = { chatId: '', thread: null, clientHeight: 0, composerHeight: 0, visibleHeight: 0 };
-    var main = document.querySelector('.app > .main[data-chat-id]');
+    var main = document.querySelector('.app > .main.glass-composer-main');
     if (main) {
       main.style.removeProperty('--composer-space');
       main.style.removeProperty('--composer-send-width');
@@ -4010,9 +4010,9 @@
   }
 
   function syncComposerSendWidth() {
-    var main = document.querySelector('.app > .main[data-chat-id]');
+    var main = document.querySelector('.app > .main.glass-composer-main');
     if (!main) return;
-    var send = main.querySelector(':scope > .composer .composer-row .pill-primary');
+    var send = main.querySelector('.composer .composer-row .pill-primary');
     if (!send) {
       main.style.removeProperty('--composer-send-width');
       return;
@@ -4027,11 +4027,11 @@
   }
 
   function syncComposerOverlaySpace(forceBottom) {
-    var main = document.querySelector('.app > .main[data-chat-id]');
-    var composer = main ? main.querySelector(':scope > .composer') : null;
+    var main = document.querySelector('.app > .main.glass-composer-main');
+    var composer = main ? main.querySelector(':scope > .composer, :scope > .new-chat-form > .composer') : null;
     var thread = main ? main.querySelector('.thread') : null;
     syncComposerSendWidth();
-    if (!main || !composer || !isPhoneViewport()) {
+    if (!main || !composer) {
       if (composerOverlay.observer) {
         composerOverlay.observer.disconnect();
         composerOverlay.observer = null;
@@ -4084,7 +4084,7 @@
         restoreThreadScrollSnapshot(snapshot, true);
       }
       markProgrammaticThreadScroll(thread, thread.scrollTop);
-      syncJumpLatest();
+      if (!lockActive) syncJumpLatest();
     }
     if (activeReflow) resumeActiveThreadReflow(activeReflow);
     var metricPadTop = thread ? parseFloat(window.getComputedStyle(thread).paddingTop) || 0 : 0;
@@ -7409,12 +7409,14 @@
     var rect = thread.getBoundingClientRect();
     var top = rect.top;
     var bottom = rect.bottom;
-    if (typeof isPhoneViewport === 'function' && isPhoneViewport()) {
-      var composer = document.querySelector('.app > .main > .composer');
-      if (composer) {
-        var composerRect = composer.getBoundingClientRect();
-        if (composerRect.height > 0 && composerRect.top > top && composerRect.top < bottom) bottom = composerRect.top;
-      }
+    var composer = document.querySelector('.app > .main > .composer');
+    if (composer) {
+      var composerRect = composer.getBoundingClientRect();
+      // Floating composer overlay: content stops where the composer begins.
+      // Keep a small guard so a card peeking just above the glass status row is
+      // still treated as below the readable area and counted as unread.
+      var readableBottom = composerRect.top - 16;
+      if (composerRect.height > 0 && readableBottom > top && readableBottom < bottom) bottom = readableBottom;
     }
     return { top: top, bottom: bottom };
   }

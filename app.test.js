@@ -4808,7 +4808,27 @@ test('End chat uses the exact maskable hand shape in app colors at 50% opacity, 
   assert.doesNotMatch(css, /url\('\/hand\.png'\)/, 'unversioned hand mask would serve a stale cached icon');
 });
 
-test('mobile chat composer floats as translucent glass with measured thread space', () => {
+test('5.0.6: floating composer on desktop, Quick new glass composer, bare New chat topic card and clean safe top', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(views, /<main class="main\$\{closeForm \? ' has-thread-close' : ''\} glass-composer-main" data-chat-id=/);
+  assert.match(views, /<main class="main quick-new-main glass-composer-main">/);
+  assert.match(views, /<div class="topic-card-actions">\s*\$\{attachmentInput\(\)\}\s*<button class="pill pill-primary send-btn"/s);
+  assert.match(css, /\.glass-composer-main \.composer\s*\{[^}]*padding:\s*0 24px calc\(8px \+ env\(safe-area-inset-bottom, 0px\)\);/s, 'desktop glass composer bottom padding matches phone');
+  assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary \.send-label\s*\{\s*display:\s*none;\s*\}/s);
+  assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary \.send-icon\s*\{\s*display:\s*block;/s);
+  assert.match(css, /\.topic-card-actions \.send-btn \{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;/s);
+  assert.match(css, /\.topic-card-actions \.attach-toggle \{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;/s);
+  assert.match(css, /\.new-chat-main \.new-chat-form > \.composer\s*\{\s*padding:\s*0;\s*border-top:\s*0;\s*background:\s*transparent;\s*\}/s);
+  assert.doesNotMatch(css, /--glass-bg:[^;]*;[^}]*\}\s*\n\s*\.app > \.main\[data-chat-id\]/);
+  assert.match(css, /\.app::before \{[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);/s);
+  assert.match(css, /\.thread-empty \{[^}]*padding:\s*calc\(24px \+ var\(--safe-top\)\) 24px 24px;/s, 'empty new/quick chat threads reserve safe top without a bar');
+  assert.match(js, /function readingReadableBounds\(thread\) \{[\s\S]*?var composer = document\.querySelector\('\.app > \.main > \.composer'\);[\s\S]*?var readableBottom = composerRect\.top - 16;[\s\S]*?bottom = readableBottom;/s, 'floating composer overlay bounds apply on desktop and mobile with a small readable guard');
+  assert.match(js, /markProgrammaticThreadScroll\(thread, thread\.scrollTop\);\s*if \(!lockActive\) syncJumpLatest\(\);/s, 'composer overlay does not reconcile a reading lock before it is restored');
+});
+
+test('floating glass chat composer works on mobile and desktop with measured thread space', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /var composerOverlay = \{ observer: null, target: null, bound: false, frame: 0 \};/);
   assert.match(js, /var composerOverlayMetrics = \{ chatId: '', thread: null, clientHeight: 0, composerHeight: 0, visibleHeight: 0 \};/);
@@ -4825,21 +4845,28 @@ test('mobile chat composer floats as translucent glass with measured thread spac
   assert.match(js, /setupComposerOverlay\(\);/);
   assert.match(js, /resetComposerOverlay\(\);/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\/\* ---------- mobile floating glass chat composer \(3\.0\.8\) ---------- \*\//);
-  assert.match(css, /\.app > \.main\[data-chat-id\]\s*\{[^}]*--composer-space:[^}]*--glass-bg:\s*color-mix\(in srgb, var\(--surface\) 76%, transparent\);[^}]*--glass-border:[^}]*--glass-shadow:/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] > \.composer\s*\{[^}]*position:\s*absolute;[^}]*padding:\s*0 12px calc\(20px \+ env\(safe-area-inset-bottom\)\);[^}]*border-top:\s*0;[^}]*background:\s*transparent;[^}]*pointer-events:\s*none;/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] > \.composer > \*\s*\{\s*pointer-events:\s*auto;\s*\}/);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.composer-row\s*\{[^}]*background:\s*transparent;/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.composer-row \.composer-input\s*\{[^}]*border-radius:\s*22px;[^}]*background:\s*var\(--glass-bg\);[^}]*-webkit-backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.composer-row \.attach-toggle\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--glass-bg\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.composer \.composer-reply,\s*\.app > \.main\[data-chat-id\] \.composer \.banner,\s*\.app > \.main\[data-chat-id\] \.composer \.share-bar\s*\{[^}]*border-radius:\s*18px;[^}]*background:\s*var\(--glass-bg\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.composer \.move-line\s*\{[^}]*margin:\s*0 0 5px;[^}]*padding:\s*4px 0 5px;[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;[^}]*box-shadow:\s*none;/s, 'mobile status row is bare, not a glass card');
-  assert.match(css, /\.app > \.main\[data-chat-id\] > \.thread-shell > \.thread\s*\{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 16px\);/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\]\.has-thread-close > \.thread-shell > \.thread\s*\{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 70px\);/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.thread-close-form\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 6px\);/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.jump-latest,\s*\.app > \.main\[data-chat-id\]\.has-thread-close \.jump-latest\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 10px\);/s);
+  assert.match(css, /\/\* ---------- floating glass chat composer \(3\.0\.8; all screens in 5\.0\.6\) ---------- \*\//);
+  assert.match(css, /\.glass-composer-main\s*\{[^}]*--composer-space:[^}]*--glass-bg:\s*color-mix\(in srgb, var\(--surface\) 76%, transparent\);[^}]*--glass-border:[^}]*--glass-shadow:/s);
+  assert.match(css, /\.glass-composer-main \.composer\s*\{[^}]*position:\s*absolute;[^}]*padding:\s*0 24px calc\(8px \+ env\(safe-area-inset-bottom, 0px\)\);[^}]*border-top:\s*0;[^}]*background:\s*transparent;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer\s*\{\s*padding-right:\s*12px;\s*padding-left:\s*12px;\s*\}/s);
+  assert.match(css, /\.glass-composer-main \.composer > \*\s*\{\s*pointer-events:\s*auto;\s*\}/);
+  assert.match(css, /\.glass-composer-main \.composer-row\s*\{[^}]*background:\s*transparent;/s);
+  assert.match(css, /\.glass-composer-main \.composer-row \.composer-input\s*\{[^}]*border-radius:\s*22px;[^}]*background:\s*var\(--glass-bg\);[^}]*-webkit-backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
+  assert.match(css, /\.glass-composer-main \.composer-row \.attach-toggle\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--glass-bg\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
+  assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;/s);
+  assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary \.send-label\s*\{\s*display:\s*none;\s*\}/s);
+  assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary \.send-icon\s*\{\s*display:\s*block;\s*width:\s*20px;\s*height:\s*20px;\s*\}/s);
+  assert.match(css, /\.glass-composer-main \.composer \.composer-reply,\s*\.glass-composer-main \.composer \.banner,\s*\.glass-composer-main \.composer \.share-bar\s*\{[^}]*border-radius:\s*18px;[^}]*background:\s*var\(--glass-bg\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
+  assert.match(css, /\.glass-composer-main \.composer \.move-line\s*\{[^}]*margin:\s*0 0 5px;[^}]*padding:\s*4px 0 5px;[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;[^}]*box-shadow:\s*none;/s, 'status row is bare, not a glass card');
+  assert.match(css, /\.glass-composer-main \.thread\s*\{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 16px\);\s*\}/s);
+  assert.match(css, /\.glass-composer-main\.has-thread-close \.thread\s*\{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 70px\);\s*\}/s);
+  assert.match(css, /\.glass-composer-main \.thread-close-form\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 6px\);/s);
+  assert.match(css, /\.glass-composer-main \.jump-latest,\s*\.glass-composer-main\.has-thread-close \.jump-latest\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 10px\);/s);
   assert.match(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/);
-  assert.match(css, /@media \(max-width: 720px\) and \(prefers-reduced-transparency: reduce\)/);
+  assert.match(css, /@media \(prefers-reduced-transparency: reduce\)\s*\{\s*\.glass-composer-main\s*\{\s*--glass-bg:\s*var\(--surface\);\s*\}/s);
+  assert.match(js, /function chatThreadEl\(\) \{\s*return document\.querySelector\('\.app > \.main\.glass-composer-main \.thread'\);\s*\}/s);
+  assert.match(js, /var main = document\.querySelector\('\.app > \.main\.glass-composer-main'\);\s*var composer = main \? main\.querySelector\(':scope > \.composer, :scope > \.new-chat-form > \.composer'\) : null;/s);
+  assert.match(js, /if \(!main \|\| !composer\) \{/, 'composer overlay measures desktop and mobile');
 });
 
 test('chat and new-chat headers are hidden on desktop and mobile; first message starts at the top', () => {
@@ -4874,12 +4901,13 @@ test('chat and new-chat headers are hidden on desktop and mobile; first message 
   assert.match(headerless, /\.app > \.main\[data-chat-id\] > \.thread-head > \.head-actions,\s*\.app > \.main\.new-chat-main > \.thread-head > \.head-actions,\s*\.app > \.main\.quick-new-main > \.thread-head > \.head-actions\s*\{[^}]*position:\s*static;[^}]*height:\s*0;[^}]*margin:\s*0;[^}]*padding:\s*0;/s);
   assert.match(headerless, /\.app > \.main\[data-chat-id\] > \.thread-head \.sync-indicator\s*\{\s*top:\s*var\(--safe-top\);\s*bottom:\s*auto;\s*z-index:\s*48;\s*\}/s);
   assert.match(headerless, /@media \(min-width: 721px\) \{[\s\S]*?\.sidebar-toggle\s*\{[^}]*position:\s*absolute;[^}]*top:\s*10px;[^}]*left:\s*10px;[^}]*width:\s*32px;[^}]*height:\s*32px;[^}]*pointer-events:\s*auto;/s, 'desktop floating sidebar toggle sits top-left of chat pane');
-  const keyboard = /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?html\.chat-composer-open \.app > \.main\[data-chat-id\] \.composer \.move-line,\s*html\.keyboard-open \.app > \.main\[data-chat-id\] \.composer \.move-line\s*\{\s*display:\s*none;\s*\}/s;
+  const keyboard = /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?html\.chat-composer-open \.glass-composer-main \.composer \.move-line,\s*html\.keyboard-open \.glass-composer-main \.composer \.move-line\s*\{\s*display:\s*none;\s*\}/s;
   assert.match(css, keyboard);
   assert.doesNotMatch(css, /--chat-title-space|--chat-title-offset|--chat-title-full-height|--chat-status-offset|--chat-status-progress|--chat-icon-offset|chat-status-hidden|chat-title-hidden|chat-header-instant/, 'scroll-hide style hooks are removed');
   assert.doesNotMatch(css, /\.app > \.main\[data-chat-id\] > \.thread-shell > \.thread\s*\{\s*padding-top:/s, 'thread keeps normal top padding with no title-bar reservation');
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.thread-close-form\s*\{\s*right:\s*14px;\s*bottom:\s*calc\(var\(--composer-space\) \+ 6px\);\s*\}/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.jump-latest,\s*\.app > \.main\[data-chat-id\]\.has-thread-close \.jump-latest\s*\{\s*bottom:\s*calc\(var\(--composer-space\) \+ 10px\);\s*\}/s);
+  assert.match(css, /\.glass-composer-main \.thread-close-form\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 6px\);\s*\}/s);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.thread-close-form\s*\{\s*right:\s*14px;\s*\}/s);
+  assert.match(css, /\.glass-composer-main \.jump-latest,\s*\.glass-composer-main\.has-thread-close \.jump-latest\s*\{\s*bottom:\s*calc\(var\(--composer-space\) \+ 10px\);\s*\}/s);
 });
 
 test('5.0.5: pill list header collapse, tab unread dots, top safe veil and compact status row', () => {
@@ -4916,8 +4944,9 @@ test('5.0.5: pill list header collapse, tab unread dots, top safe veil and compa
   assert.match(css, /:root \{[\s\S]*?--safe-top: env\(safe-area-inset-top, 0px\);[\s\S]*?\}/s);
   assert.match(css, /\.pane-head \{[^}]*height:\s*calc\(61px \+ var\(--safe-top\)\);\s*padding:\s*var\(--safe-top\) 14px 0 8px;/s);
   assert.match(css, /\.thread \{[^}]*padding:\s*calc\(18px \+ var\(--safe-top\)\) 24px 16px;/s);
-  assert.match(css, /\.app::before \{[^}]*height:\s*var\(--safe-top\);[^}]*background:\s*linear-gradient\([^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 42%, transparent 100%\);/s);
-  assert.match(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\) \{\s*@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.app::before \{/s);
+  assert.match(css, /\.app::before \{[^}]*height:\s*var\(--safe-top\);[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 42%, transparent 100%\);/s);
+  assert.doesNotMatch(css, /\.app::before \{[^}]*background:\s*linear-gradient/s, 'safe-area veil has no colored bar gradient');
+  assert.doesNotMatch(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\) \{\s*@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.app::before \{/s, 'no opaque fallback bar');
 
   // Compact bare one-line status row + three-dot centered above Send.
   assert.match(css, /\.move-line \{\s*display:\s*flex;\s*align-items:\s*center;\s*flex-wrap:\s*nowrap;[^}]*min-height:\s*0;\s*margin-bottom:\s*4px;\s*padding:\s*4px 0 5px;\s*\}/s);
@@ -8972,7 +9001,8 @@ test('new-chat topic and options live in the empty state, composer-first', async
 
   const footerHtml = page.text.slice(footerAt);
   assert.match(emptyHtml, /<textarea class="topic-input" name="topic"/);
-  assert.match(footerHtml, /data-busy-label="Sending…"/);
+  assert.match(emptyHtml, /<div class="topic-card-actions">\s*<label class="pill pill-ghost attach-toggle"[\s\S]*?<button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Start chat<\/span><svg class="send-icon"/, 'attachment and Send live inside the topic card');
+  assert.doesNotMatch(footerHtml, /attach-toggle|send-btn|composer-row/, 'New chat footer has no attachment/send bar');
   assert.doesNotMatch(footerHtml, /name="who_starts"|name="participants"|name="mode"|new-chat-options|shortcut-hint|Chat settings/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
@@ -8981,6 +9011,9 @@ test('new-chat topic and options live in the empty state, composer-first', async
   assert.match(css, /--chip-on:\s*#fff9ee/);
   assert.match(css, /--chip-on:\s*#241f1a/);
   assert.match(css, /\.new-chat-form\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0/s);
+  assert.match(css, /\.topic-card-actions \{[^}]*display:\s*flex;[^}]*justify-content:\s*flex-end;/s);
+  assert.match(css, /\.new-chat-main \.new-chat-form > \.composer\s*\{\s*padding:\s*0;\s*border-top:\s*0;\s*background:\s*transparent;\s*\}/s, 'New chat footer is not a bar');
+  assert.match(css, /\.new-chat-main \.new-chat-form > \.composer:has\(> \.banner, > \.composer-note, > \.pending-upload:not\(\[hidden\]\)\)\s*\{[^}]*padding:\s*0 16px calc\(10px \+ env\(safe-area-inset-bottom, 0px\)\);/s);
   assert.match(css, /\.new-chat-options\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column/s, 'participants, mode and who starts stack vertically');
   assert.match(css, /\.participant-choice\s*\{[^}]*border-radius:\s*999px/s);
   assert.match(css, /\.new-chat-options \.mode-options\s*\{[^}]*border-radius:\s*999px/s);
@@ -13821,7 +13854,7 @@ test('reading lock is scrolled-up only, user-released and survives chat switches
   assert.match(js, /function readingLockForChat\(chatId\) \{\s*var key = chatId === null \|\| chatId === undefined \? '' : String\(chatId\);\s*return key \? readingLocks\[key\] \|\| null : null;\s*\}/s);
   assert.match(js, /function threadAtTrueBottom\(thread\) \{[\s\S]*?<= READING_TRUE_BOTTOM_PX;/);
   assert.match(js, /function chatIsClosedNow\(\) \{[\s\S]*?querySelector\(':scope > \.composer\.composer-closed'\)/s);
-  assert.match(js, /function readingReadableBounds\(thread\) \{[\s\S]*?if \(typeof isPhoneViewport === 'function' && isPhoneViewport\(\)\) \{[\s\S]*?if \(composerRect\.height > 0 && composerRect\.top > top && composerRect\.top < bottom\) bottom = composerRect\.top;/s, 'phone readable area stops at the composer top');
+  assert.match(js, /function readingReadableBounds\(thread\) \{[\s\S]*?var composer = document\.querySelector\('\.app > \.main > \.composer'\);[\s\S]*?var readableBottom = composerRect\.top - 16;[\s\S]*?if \(composerRect\.height > 0 && readableBottom > top && readableBottom < bottom\) bottom = readableBottom;/s, 'floating composer overlay readable area stops near the composer top on all screens');
   assert.match(js, /function reconcileReadingLock\(thread, lock\) \{[\s\S]*?!node\.classList\.contains\('is-deleted'\)[\s\S]*?!node\.classList\.contains\('is-mine'\)[\s\S]*?if \(node\.getBoundingClientRect\(\)\.top >= bounds\.bottom - 0\.5\) below\.push\(id\);[\s\S]*?result\.targetId = below\.length \? below\[0\] : null;/s, 'locked messages count until their top enters the readable viewport; first below is the jump target');
   assert.match(js, /function restoreReadingLockPosition\(thread\) \{[\s\S]*?thread\.scrollTop \+= nowOffset - lock\.anchorOffset;[\s\S]*?markProgrammaticThreadScroll\(thread, thread\.scrollTop\);[\s\S]*?threadScrollState\.atBottom = threadAtTrueBottom\(thread\);/s);
   assert.match(js, /function jumpToFirstUnread\(\) \{[\s\S]*?if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);[\s\S]*?var target = thread\.scrollTop \+ \(nodeTop - threadTop\) - paddingTop;[\s\S]*?if \(jumpLatestReduceMotion\(\)\) \{\s*thread\.scrollTop = target;[\s\S]*?thread\.scrollTo\(\{ top: target, behavior: 'smooth' \}\);/s);
