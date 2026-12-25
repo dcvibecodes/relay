@@ -2778,6 +2778,9 @@ function createApp(options = {}) {
 
   app.post('/chats/:id/close', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
+    const chat = store.getChat(req.owner.id, chatId);
+    if (!chat) return res.redirect('/start');
+    if (chat.is_quick) return res.redirect(`/chats/${chatId}?error=quick_locked`);
     if (store.closeChat(req.owner.id, chatId)) {
       clearAgentPresenceForChat(req.owner.id, chatId);
       publish('chat', chatId, originOf(req), req.owner.id);
@@ -2981,9 +2984,10 @@ function createApp(options = {}) {
 
   app.post('/chats/:id/delete', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
-    const existed = Boolean(store.getChat(req.owner.id, chatId));
-    if (existed) deleteChatFully(req.owner.id, chatId);
-    res.redirect('/start');
+    const chat = store.getChat(req.owner.id, chatId);
+    const wasQuick = Boolean(chat && chat.is_quick);
+    if (chat) deleteChatFully(req.owner.id, chatId);
+    res.redirect(wasQuick ? '/quick/new' : '/start');
   });
 
   app.post('/chats/bulk-delete', requireOwner, checkCsrf, (req, res) => {
@@ -2991,10 +2995,14 @@ function createApp(options = {}) {
     const ids = (Array.isArray(raw) ? raw : raw !== undefined ? [raw] : [])
       .map(Number)
       .filter((id) => Number.isInteger(id) && id > 0);
+    let deletedQuick = false;
     for (const id of [...new Set(ids)]) {
-      if (store.getChat(req.owner.id, id)) deleteChatFully(req.owner.id, id);
+      const chat = store.getChat(req.owner.id, id);
+      if (!chat) continue;
+      if (chat.is_quick) deletedQuick = true;
+      deleteChatFully(req.owner.id, id);
     }
-    res.redirect('/start');
+    res.redirect(deletedQuick ? '/quick/new' : '/start');
   });
 
   app.post('/chats/bulk-group', requireOwner, checkCsrf, (req, res) => {

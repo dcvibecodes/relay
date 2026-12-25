@@ -1751,7 +1751,15 @@ svg {
 .settings-card form.inline-form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+  margin: 0;
+}
+
+.settings-card form .pane-note {
+  margin: 0;
+}
+
+.settings-card form .notifications-toggle {
   margin: 0;
 }
 

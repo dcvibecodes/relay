@@ -13836,7 +13836,7 @@ test('message sounds are generated WebAudio tones with per-device Settings and f
   assert.match(js, /setupSoundUnlock\(\);/);
   assert.match(js, /setupSounds\(\);/);
   assert.doesNotMatch(js, /scheduleSilentCancelIfSuspended/, 'no tones scheduled on a suspended clock and cancelled silently');
-  assert.match(js, /function playSendSound\(\) \{[\s\S]*?return ensureSoundRunning\(\{[\s\S]*?gesture: true,[\s\S]*?\}\)\.then\(function \(ctx\) \{\s*if \(!ctx \|\| soundEngine\.ctx !== ctx \|\| ctx\.state !== 'running' \|\| !soundEngine\.master\) return false;[\s\S]*?if \(soundEngine\.sendVoice\) stopSoundVoice\(soundEngine\.sendVoice, 0\.01\);[\s\S]*?var peak = 0\.45 \/ 1\.25;[\s\S]*?duration: firstLength,[\s\S]*?frequency: 740,[\s\S]*?frequency: 1480,[\s\S]*?offset: firstLength,\s*duration: secondLength,[\s\S]*?frequency: 1108\.7,[\s\S]*?frequency: 2217\.4,/s, 'send awaits a running context then plays a two-note rise with one active voice');
+  assert.match(js, /function playSendSound\(\) \{[\s\S]*?var current = soundEngine\.ctx;[\s\S]*?var ready = current && current\.state !== 'running'\s*\? recoverSoundContext\(SOUND_GESTURE_RECOVERY_TIMEOUT_MS\)\s*: ensureSoundRunning\(\{[\s\S]*?gesture: true,[\s\S]*?\}\);\s*return ready\.then\(function \(ctx\) \{\s*if \(!ctx \|\| soundEngine\.ctx !== ctx \|\| ctx\.state !== 'running' \|\| !soundEngine\.master\) return false;[\s\S]*?if \(soundEngine\.sendVoice\) stopSoundVoice\(soundEngine\.sendVoice, 0\.01\);[\s\S]*?var peak = 0\.45 \/ 1\.25;[\s\S]*?duration: firstLength,[\s\S]*?frequency: 740,[\s\S]*?frequency: 1480,[\s\S]*?offset: firstLength,\s*duration: secondLength,[\s\S]*?frequency: 1108\.7,[\s\S]*?frequency: 2217\.4,/s, 'send rebuilds a fresh context synchronously inside its gesture if non-running, then waits for running before playing the two-note rise');
   assert.match(js, /var firstLength = 0\.09;[\s\S]*?var secondLength = 0\.17;/s, 'send tone lasts about 260ms');
   assert.match(js, /function buildReceivedVoice\(ctx, start\) \{[\s\S]*?var peak = 0\.32 \/ 1\.47;[\s\S]*?duration: 0\.34,[\s\S]*?frequency: 1568,[\s\S]*?frequency: 3136, amount: 0\.35 \},[\s\S]*?frequency: 4704, amount: 0\.12 \},/s, 'received is a glass note with two partials');
   assert.match(js, /function playReceivedSound\(preview\) \{[\s\S]*?if \(!prefs\.receive\) return Promise\.resolve\(false\);[\s\S]*?if \(!preview && document\.hidden\) return Promise\.resolve\(false\);[\s\S]*?if \(!preview\) \{\s*if \(engine\.receivedPending\) return Promise\.resolve\(false\);[\s\S]*?if \(!engine\.ctx\) return Promise\.resolve\(false\);[\s\S]*?engine\.receivedPending = true;\s*\}[\s\S]*?var options = preview\s*\? \{ gesture: true, allowCreate: true, recreate: true, timeout: SOUND_GESTURE_RECOVERY_TIMEOUT_MS \}\s*: \{ gesture: false, allowCreate: false, recreate: false, timeout: SOUND_RECEIVED_RECOVERY_TIMEOUT_MS \};\s*return ensureSoundRunning\(options\)\.then\(/s, 'received path attempts bounded resume instead of rejecting non-running contexts');
@@ -14485,11 +14485,13 @@ test('Quick chats: settings, clean creation, isolation, Docs, Keep, search scope
   assert.doesNotMatch(threadQuick.text, /Exempt while quick/);
   assert.doesNotMatch(threadQuick.text, /Message for your agent|data-starter/, 'starter block hidden in Quick chats');
 
-  // Closed quick chats cannot publish; Share UI absent; Keep moves to Private and cancels auto-delete.
-  const closed = await browser.request(`/chats/${quickId}/close`, { method: 'POST', form: { csrf } });
-  assert.equal(closed.status, 302);
-  const closedThread = await browser.request(`/chats/${quickId}`);
-  assert.doesNotMatch(closedThread.text, /data-action="open-share-sheet"|Share chat/, 'closed quick chat has no Share control');
+  // Quick chats have no End chat control and cannot be closed or published; Keep moves to Private and cancels auto-delete.
+  const openQuickThread = await browser.request(`/chats/${quickId}`);
+  assert.doesNotMatch(openQuickThread.text, /thread-close-form|aria-label="End chat"|aria-label="End chat"|data-action="open-share-sheet"|Share chat/, 'quick chat has no End chat or Share controls');
+  const closeAttempt = await browser.request(`/chats/${quickId}/close`, { method: 'POST', form: { csrf } });
+  assert.equal(closeAttempt.status, 302);
+  assert.equal(closeAttempt.location, `/chats/${quickId}?error=quick_locked`);
+  assert.equal(db.prepare('SELECT status FROM chats WHERE id = ?').get(quickId).status, 'open', 'quick chat cannot be closed');
   const shareAttempt = await browser.request(`/chats/${quickId}/share`, { method: 'POST', form: { csrf } });
   assert.equal(shareAttempt.location, `/chats/${quickId}?error=share_quick_blocked`);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_shares WHERE chat_id = ?').get(quickId).n, 0, 'quick chat never gets a public link');
@@ -14508,6 +14510,21 @@ test('Quick chats: settings, clean creation, isolation, Docs, Keep, search scope
   const keptSettings = await browser.request(`/chats/${quickId}/settings`);
   assert.doesNotMatch(keptSettings.text, /data-quick-chat-settings/);
   assert.match(keptSettings.text, /name="participants"/);
+
+  // Deleting a Quick chat (single or bulk) lands on New quick chat, not work New chat.
+  const delQuick = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Delete quick chat redirect test', client_token: 'quick-delete-redirect' } });
+  const delQuickId = Number(delQuick.location.split('/').pop());
+  const deleted = await browser.request(`/chats/${delQuickId}/delete`, { method: 'POST', form: { csrf } });
+  assert.equal(deleted.location, '/quick/new', 'deleting a Quick chat returns to New quick chat');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(delQuickId).n, 0);
+  const bulkQuick = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Bulk delete quick redirect test', client_token: 'quick-bulk-delete-redirect' } });
+  const bulkQuickId = Number(bulkQuick.location.split('/').pop());
+  const bulkDeleted = await browser.request('/chats/bulk-delete', { method: 'POST', form: { csrf, chat_ids: [String(bulkQuickId)] } });
+  assert.equal(bulkDeleted.location, '/quick/new', 'bulk-deleting Quick chats returns to New quick chat');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(bulkQuickId).n, 0);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.settings-card form \.pane-note\s*\{\s*margin:\s*0;\s*\}/s, 'form hints do not stack margins with form gap');
+  assert.match(css, /\.settings-card form \.notifications-toggle\s*\{\s*margin:\s*0;\s*\}/s, 'toggles use the form gap inside Settings cards');
 
   // Orchestrator creation stays non-quick even if a quick field is sent.
   const orchestrator = await makeKey(browser, csrf, 'Orchestrator');

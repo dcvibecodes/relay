@@ -1164,7 +1164,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
       }`;
 
   const closeForm =
-    chat.status === 'open'
+    chat.status === 'open' && !isQuick
       ? `<form class="thread-close-form" method="post" action="/chats/${chat.id}/close">
           <input type="hidden" name="csrf" value="${esc(csrf)}">
           <button class="thread-close" type="submit" aria-label="End chat" title="End chat"><span class="thread-close-icon" aria-hidden="true"></span></button>

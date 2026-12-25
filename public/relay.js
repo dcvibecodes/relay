@@ -8390,12 +8390,19 @@
   function playSendSound() {
     var prefs = loadSoundPrefs();
     if (!prefs.send) return Promise.resolve(false);
-    return ensureSoundRunning({
-      gesture: true,
-      allowCreate: true,
-      recreate: true,
-      timeout: SOUND_GESTURE_RECOVERY_TIMEOUT_MS,
-    }).then(function (ctx) {
+    // Send is called from the submit/click/keydown gesture itself. If the
+    // current context is not running, rebuild a fresh one synchronously right
+    // here instead of sharing a pointerdown resume that may be stuck forever.
+    var current = soundEngine.ctx;
+    var ready = current && current.state !== 'running'
+      ? recoverSoundContext(SOUND_GESTURE_RECOVERY_TIMEOUT_MS)
+      : ensureSoundRunning({
+          gesture: true,
+          allowCreate: true,
+          recreate: true,
+          timeout: SOUND_GESTURE_RECOVERY_TIMEOUT_MS,
+        });
+    return ready.then(function (ctx) {
       if (!ctx || soundEngine.ctx !== ctx || ctx.state !== 'running' || !soundEngine.master) return false;
       if (!loadSoundPrefs().send) return false;
       try {
