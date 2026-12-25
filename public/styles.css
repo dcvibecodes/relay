@@ -8847,6 +8847,20 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   }
 }
 
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.settings-actions .pill {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+}
+
 /* ---------- mobile action alignment pass (3.1.12) ---------- */
 /* One consistent mobile rule: action buttons inside cards span the full row
    and share the same height, so no card mixes two-column and full-width rows. */
@@ -8867,6 +8881,18 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   .chat-settings-form > .pill,
   .traffic-exclusions .pill {
     align-self: stretch;
+    width: 100%;
+    height: 40px;
+  }
+
+  .settings-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .settings-actions .pill {
+    flex: 0 0 auto;
     width: 100%;
     height: 40px;
   }

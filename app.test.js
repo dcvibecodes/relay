@@ -794,9 +794,11 @@ test('the sidebar separates Private and Public chats and the landing page lists 
   assert.match(start.text, /class="sidebar-menu-view" id="sidebar-menu" data-sidebar-menu aria-hidden="true" inert>/);
   assert.match(start.text, /data-action="open-sidebar-menu"[^>]*aria-label="Menu"/);
   const tabs = /<div class="chat-tabs"[\s\S]*?<\/div>/.exec(start.text)[0];
-  assert.match(tabs, />Private<\/span><span class="tab-count">1<\/span>/);
-  assert.match(tabs, />Public<\/span><span class="tab-count">1<\/span>/);
-  assert.match(tabs, />Docs<\/span><span class="tab-count">0<\/span>/);
+  assert.match(tabs, />Quick<\/span>/);
+  assert.match(tabs, />Private<\/span>/);
+  assert.match(tabs, />Public<\/span>/);
+  assert.match(tabs, />Docs<\/span>/);
+  assert.doesNotMatch(tabs, /tab-count/, 'tab names carry no chat counts');
   assert.doesNotMatch(tabs, /Private Chats|Public Chats/, 'the three tabs fit without the word Chats');
   assert.doesNotMatch(start.text, /class="drawer-foot"/);
   const privTab = /<button[^>]*data-chat-tab="private"[^>]*>/.exec(start.text)[0];
@@ -4268,7 +4270,8 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   const tabs = /<div class="chat-tabs"[\s\S]*?<\/div>/.exec(start.text)[0];
   assert.match(tabs, />Private<\/span>/);
   assert.match(tabs, />Public<\/span>/);
-  assert.match(tabs, />Docs<\/span><span class="tab-count">2<\/span>/);
+  assert.match(tabs, />Docs<\/span>/);
+  assert.doesNotMatch(tabs, /tab-count/, 'tab names carry no counts');
   const docsStart = start.text.indexOf('id="panel-docs"');
   const searchStart = start.text.indexOf('id="panel-search"');
   const docsPanel = start.text.slice(docsStart, searchStart);
@@ -4336,7 +4339,7 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   const after = await browser.request('/start');
   const tabsAfter = /<div class="chat-tabs"[\s\S]*?<\/div>/.exec(after.text)[0];
   const docsAfter = after.text.slice(after.text.indexOf('id="panel-docs"'), after.text.indexOf('id="panel-search"'));
-  assert.match(tabsAfter, />Docs<\/span><span class="tab-count">1<\/span>/);
+  assert.match(tabsAfter, />Docs<\/span>/);
   assert.match(docsAfter, /owner-brief\.txt/);
   assert.doesNotMatch(docsAfter, /agent-report\.pdf/);
 
@@ -9234,7 +9237,7 @@ test('public chats are excluded from automatic message retention; counts, per-ch
 
   // Settings counts and confirmation counts ignore public chats.
   const settings = await browser.request('/settings');
-  assert.match(settings.text, /Applies to private chats, including pinned ones\. Public chats are never shortened automatically and keep their messages, attachments, reactions and public read-only link\./);
+  assert.match(settings.text, /Applies to private and quick chats, including pinned quick chats\. Public chats are never shortened automatically and keep their messages, attachments, reactions and public read-only link\./);
   assert.match(settings.text, /value="7" data-old-count="1"/, 'only the private old message is counted at 7 days');
   assert.match(settings.text, /value="30" data-old-count="0"/);
   const ask = await browser.request('/settings/message-retention', { method: 'POST', form: { csrf, message_retention_days: '7' } });
@@ -10874,7 +10877,7 @@ test('Select and bulk delete remove multiple docs and chats, warn about shared c
   const docsPage = await browser.request('/start');
   const docsPanel = docsPage.text.slice(docsPage.text.indexOf('id="panel-docs"'), docsPage.text.indexOf('id="panel-search"'));
   assert.doesNotMatch(docsPanel, /one\.txt|two\.txt/);
-  assert.match(docsPage.text, /Docs<\/span><span class="tab-count">0<\/span>/);
+  assert.match(docsPage.text, />Docs<\/span>/);
   for (const [chatId, filename] of [[c1, 'one.txt'], [c2, 'two.txt']]) {
     const thread = await browser.request(`/chats/${chatId}`);
     assert.match(thread.text, /class="msg-attachment is-readonly is-deleted"/);
@@ -11159,7 +11162,7 @@ test('automatic message retention supports global default, per-chat override, co
   // Settings global card counts only chats that inherit the global setting.
   const settings = await browser.request('/settings');
   assert.match(settings.text, /<h2 class="card-title">Message retention<\/h2>/);
-  assert.match(settings.text, /Applies to private chats, including pinned ones\. Public chats are never shortened automatically and keep their messages, attachments, reactions and public read-only link\. A chat can override this in <strong>Chat settings<\/strong> or <strong>Shorten chat<\/strong>/);
+  assert.match(settings.text, /Applies to private and quick chats, including pinned quick chats\. Public chats are never shortened automatically and keep their messages, attachments, reactions and public read-only link\. A chat can override this in <strong>Chat settings<\/strong> or <strong>Shorten chat<\/strong>/);
   assert.match(settings.text, /value="30" data-old-count="2"/);
   assert.match(settings.text, /value="60" data-old-count="1"/);
 
@@ -12453,7 +12456,7 @@ test('bulk selection can move chats to a group and the new group popover stays i
   assert.match(js, /form\.setAttribute\('action', '\/chats\/bulk-group'\);/);
   assert.match(js, /groupInput\.value = groupId == null \? '' : String\(groupId\);/);
   assert.match(js, /event\.target\.closest\('\[data-chat-select-group-id\]'\)/);
-  assert.match(js, /var canGroup = chatSelection\.type === 'chats';\s*groupMenu\.hidden = !canGroup;/s);
+  assert.match(js, /var canGroup = chatSelection\.type === 'chats' && activeChatTab !== 'quick' && !hasQuickSelected;\s*groupMenu\.hidden = !canGroup;/s, 'Quick selection mode hides Add to group');
   assert.match(js, /option\.disabled = count === 0;/);
   assert.match(js, /var openMenus = document\.querySelectorAll\('details\.menu\[open\], details\.chat-row-menu\[open\]'\);\s*if \(!openMenus\.length\) return;\s*openMenus\.forEach\(function \(menu\) \{\s*menu\.removeAttribute\('open'\);\s*\}\);\s*event\._relayMenuClosed = true;/s, 'Escape closes open menus first and marks the event so selection stays');
   assert.match(js, /if \(event\._relayMenuClosed\) \{\s*event\.preventDefault\(\);\s*return;\s*\}\s*if \(chatSelection\.active\) \{\s*event\.preventDefault\(\);\s*exitChatSelection\(\);\s*resumePendingLiveRefresh\(\);\s*return;\s*\}/s, 'Escape cancels bulk selection after the popover is closed');
@@ -12492,7 +12495,7 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(settings.text, /<form method="post" action="\/settings\/mobile-nav-pill" data-mobile-nav-pill-form>/);
   assert.match(settings.text, /name="mobile_nav_pill" value="1" data-mobile-nav-pill-toggle aria-describedby="mobile-nav-pill-hint">/, 'toggle is unchecked by default');
   assert.match(settings.text, /Adds a semi-transparent, draggable pill of chat-list shortcuts[\s\S]*?Touch and hold the pill anywhere to drag it\.[\s\S]*?It applies on phones only: desktop keeps the normal top toolbar/, 'settings hint explains purpose, touch-hold dragging and phone-only behaviour');
-  assert.match(settings.text, /<form method="post" action="\/settings\/mobile-nav-pill\/reset" data-mobile-nav-pill-reset>/);
+  assert.match(settings.text, /<div class="settings-actions">[\s\S]*?<button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save<\/button>[\s\S]*?<button class="pill pill-quiet" type="submit" formaction="\/settings\/mobile-nav-pill\/reset" formmethod="post" formnovalidate data-busy-label="Resetting…">Reset pill position<\/button>[\s\S]*?<\/div>/, 'Save and Reset share one consistent action row');
   assert.match(settings.text, /Reset pill position/);
 
   const enabled = await browser.request('/settings/mobile-nav-pill', { method: 'POST', form: { csrf, mobile_nav_pill: '1' } });
@@ -14416,7 +14419,8 @@ test('Quick chats: settings, clean creation, isolation, Docs, Keep, search scope
   const tabText = /<div class="chat-tabs"[\s\S]*?<\/div>/.exec(start.text)[0];
   const tabOrder = [...tabText.matchAll(/data-chat-tab="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(tabOrder, ['quick', 'private', 'public', 'docs']);
-  assert.match(tabText, />Quick<\/span><span class="tab-count">1<\/span>/);
+  assert.match(tabText, />Quick<\/span>/);
+  assert.doesNotMatch(tabText, /tab-count/, 'tabs show names only');
   const panelOf = (name, html = start.text) => {
     const mark = `id="panel-${name}"`;
     const from = html.indexOf(mark);
@@ -14457,21 +14461,29 @@ test('Quick chats: settings, clean creation, isolation, Docs, Keep, search scope
   assert.match(quickSettings.text, /data-quick-chat-settings/);
   const quickSettingsCard = /<section class="card chat-settings-card" data-quick-chat-settings>([\s\S]*?)<\/section>/.exec(quickSettings.text)[1];
   assert.match(quickSettingsCard, /Keep this chat/);
-  assert.doesNotMatch(quickSettingsCard, /name="participants"|name="mode"|name="message_retention_days"/);
+  assert.doesNotMatch(quickSettingsCard, /name="participants"|name="mode"/);
   assert.match(quickSettingsCard, /Quick chat, deletes in/);
-  assert.match(quickSettingsCard, /Exempt while quick/);
+  assert.match(quickSettingsCard, /Settings default \((Off|7 days|30 days)\)/);
+  assert.doesNotMatch(quickSettings.text, /Exempt while quick/);
+  const quickRetentionCard = /<section class="card chat-settings-card">\s*<h2 class="card-title">Automatic message shortening<\/h2>([\s\S]*?)<\/section>/.exec(quickSettings.text)[1];
+  assert.match(quickRetentionCard, /<select name="message_retention_days" data-chat-message-retention-select>/);
+  assert.match(quickRetentionCard, /Shorten chat now/);
   const attemptSettings = await browser.request(`/chats/${quickId}/settings`, { method: 'POST', form: { csrf, mode: 'turn', participants: [String(muse.id)], participants_submitted: '1' } });
   assert.equal(attemptSettings.location, `/chats/${quickId}/settings?error=quick_locked`);
   assert.equal(db.prepare('SELECT is_quick FROM chats WHERE id = ?').get(quickId).is_quick, 1, 'quick chat cannot become multi-agent via Chat settings');
   const attemptRetention = await browser.request(`/chats/${quickId}/message-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, message_retention_days: '7' } });
-  assert.equal(attemptRetention.status, 409);
+  assert.equal(attemptRetention.status, 200);
+  assert.equal(JSON.parse(attemptRetention.text).message_retention_days, 7, 'Quick chat allows message retention override');
+  assert.equal(db.prepare('SELECT message_retention_days FROM chats WHERE id = ?').get(quickId).message_retention_days, 7);
   const groupAttempt = await browser.request(`/chats/${quickId}/group`, { method: 'POST', form: { csrf, group_id: '' } });
   assert.equal(groupAttempt.location, `/chats/${quickId}?error=quick_locked`);
 
   // Retention glance tells the truth for quick vs kept.
   const threadQuick = await browser.request(`/chats/${quickId}`);
   assert.match(threadQuick.text, /Quick chat, deletes in \d+[dh]/);
-  assert.match(threadQuick.text, /Exempt while quick/);
+  assert.match(threadQuick.text, /7 days \(this chat\)/);
+  assert.doesNotMatch(threadQuick.text, /Exempt while quick/);
+  assert.doesNotMatch(threadQuick.text, /Message for your agent|data-starter/, 'starter block hidden in Quick chats');
 
   // Closed quick chats cannot publish; Share UI absent; Keep moves to Private and cancels auto-delete.
   const closed = await browser.request(`/chats/${quickId}/close`, { method: 'POST', form: { csrf } });
@@ -14596,7 +14608,9 @@ test('Quick chats: one-key default, revoked config warning, retention precedence
   db.prepare('UPDATE owner SET quick_agent_key_id = NULL WHERE id = 1').run();
   const multiNew = await browser.request('/quick/new');
   assert.doesNotMatch(multiNew.text, /class="new-chat-form quick-chat-form"/, 'no composer until an agent is picked');
-  assert.match(multiNew.text, /Choose a quick chat agent in Settings/);
+  assert.match(multiNew.text, /Choose a quick chat agent in <a href="\/settings\?return_to=%2Fquick%2Fnew#quick-chats">Settings<\/a> before starting a quick chat\./);
+  assert.doesNotMatch(multiNew.text, /Open Settings|quick-unavailable/, 'no separate Open Settings button');
+  assert.doesNotMatch(multiNew.text, /<a[^>]*>[^<]*Choose a quick chat agent in Settings<\/a>/, 'only the word Settings is a link, not the whole row');
   const multiPost = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Should not create' } });
   assert.equal(multiPost.location, '/quick/new?error=quick_agent_required');
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM chats WHERE title = 'Should not create'").get().n, 0);
@@ -14606,7 +14620,8 @@ test('Quick chats: one-key default, revoked config warning, retention precedence
   const revokedSettings = await browser.request('/settings');
   assert.match(revokedSettings.text, /Solo was revoked\. Choose an active quick chat agent/);
   const revokedNew = await browser.request('/quick/new');
-  assert.match(revokedNew.text, /Solo is no longer active\./);
+  assert.match(revokedNew.text, /Solo is no longer active\. Choose a quick chat agent in <a href="\/settings\?return_to=%2Fquick%2Fnew#quick-chats">Settings<\/a>\./);
+  assert.doesNotMatch(revokedNew.text, /Open Settings|quick-unavailable/);
   assert.doesNotMatch(revokedNew.text, /class="new-chat-form quick-chat-form"/);
   const revokedPost = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Should not create revoked' } });
   assert.equal(revokedPost.location, '/quick/new?error=quick_agent_required');
@@ -14617,6 +14632,37 @@ test('Quick chats: one-key default, revoked config warning, retention precedence
   assert.match(openQuickStart.text, /data-quick-open-on="1"/);
   assert.match(openQuickStart.text, /id="tab-quick" aria-selected="true"/);
   assert.match(openQuickStart.text, /href="\/quick\/new" data-new-chat-link aria-label="New quick chat"/);
+
+  // Settings opened from New quick chat preserves Back and Save routing.
+  const settingsFromQuick = await browser.request('/settings?return_to=%2Fquick%2Fnew');
+  assert.match(settingsFromQuick.text, /<a class="icon-btn" href="\/quick\/new" aria-label="Back">/);
+  assert.match(settingsFromQuick.text, /name="return_to" value="\/quick\/new"/);
+  const saveFromQuick = await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(second.id), quick_retention_days: '7', return_to: '/quick/new' } });
+  assert.equal(saveFromQuick.location, '/quick/new', 'saving quick settings from New quick chat returns there');
+  const defaultSettings = await browser.request('/settings');
+  assert.match(defaultSettings.text, /<a class="icon-btn" href="\/chats" aria-label="Back to chats">/, 'normal Settings Back unchanged');
+
+  // Global message retention now applies to Quick chats too (without whole-chat deletion).
+  const msgChat = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Quick message retention room', client_token: 'quick-msg-retention' } });
+  const msgChatId = Number(msgChat.location.split('/').pop());
+  await fetch(`${base}/api/chats/${msgChatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${second.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Message retention quick', body: 'Old quick message' }),
+  });
+  const oldMsgIso = new Date(Date.now() - 35 * 86400000).toISOString();
+  db.prepare('UPDATE messages SET created_at = ? WHERE chat_id = ?').run(oldMsgIso, msgChatId);
+  db.prepare('UPDATE chats SET created_at = ?, updated_at = ? WHERE id = ?').run(oldMsgIso, oldMsgIso, msgChatId);
+  db.prepare('UPDATE owner SET quick_retention_days = 0, message_retention_days = 30 WHERE id = 1').run();
+  assert.ok(store.countMessagesOlderThanOwner(1, new Date(Date.now() - 30 * 86400000).toISOString()) >= 2, 'global message retention counts old Quick chat messages');
+  const prunedCount = app.locals.runMessageRetentionSweep(1);
+  assert.ok(prunedCount >= 2, 'global message retention prunes Quick chat messages');
+  assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(msgChatId), 'Quick chat remains after message pruning');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ? AND created_at < ?').get(msgChatId, new Date(Date.now() - 30 * 86400000).toISOString()).n, 0);
+  const msgQuickThread = await browser.request(`/chats/${msgChatId}`);
+  assert.match(msgQuickThread.text, /Quick chat, won(?:&#39;|')t auto-delete/);
+  assert.match(msgQuickThread.text, /Settings default \(30 days\)/);
+  assert.doesNotMatch(msgQuickThread.text, /Exempt while quick|Message for your agent|data-starter/);
 
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /function setupQuickSettings\(\) \{[\s\S]*?New quick chats start with ' \+ name \+ ', free mode, no setup\./s);

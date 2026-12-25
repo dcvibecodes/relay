@@ -997,7 +997,7 @@ function createApp(options = {}) {
     let deleted = 0;
     for (const owner of owners) {
       for (const chat of store.listChats(owner.id)) {
-        if (chat.share_token || chat.is_quick) continue;
+        if (chat.share_token) continue;
         const days = effectiveMessageRetention(owner.message_retention_days, chat.message_retention_days);
         if (!days) continue;
         deleted += pruneChatMessages(owner.id, chat.id, days);
@@ -1192,6 +1192,7 @@ function createApp(options = {}) {
   app.locals.agentPresence = agentPresence;
   app.locals.sweepAgentPresence = sweepAgentPresence;
   app.locals.runQuickChatSweep = runQuickChatSweep;
+  app.locals.runMessageRetentionSweep = runMessageRetentionSweep;
 
   const agentPresenceTimer = setInterval(() => sweepAgentPresence(), AGENT_PRESENCE_SWEEP_MS);
   if (typeof agentPresenceTimer.unref === 'function') agentPresenceTimer.unref();
@@ -2195,7 +2196,7 @@ function createApp(options = {}) {
       baseUrl,
       starterOptions: starterOptionsFor(req.owner, baseUrl, chat.mode, chat.id),
       unreadAfterId: chat.owner_last_read_message_id ?? 0,
-      includeStarter: !page.hasOlder,
+      includeStarter: !page.hasOlder && !chat.is_quick,
       sendTokens: true,
     });
     res.set('Cache-Control', 'no-store');
@@ -2434,10 +2435,6 @@ function createApp(options = {}) {
     if (!chat) {
       if (wantsJson) return res.status(404).json({ ok: false, error: 'chat_not_found', message: 'That chat does not exist.' });
       return res.redirect('/start');
-    }
-    if (chat.is_quick) {
-      if (wantsJson) return res.status(409).json({ ok: false, error: 'quick_locked', message: noticeFor('quick_locked') });
-      return res.redirect(`/chats/${chatId}/settings?error=quick_locked`);
     }
     const raw = String((req.body && req.body.message_retention_days) ?? 'inherit').trim();
     let value = null;
@@ -3267,6 +3264,7 @@ function createApp(options = {}) {
 
   app.get('/settings', requireOwner, (req, res) => {
     const owner = req.owner;
+    const settingsReturnTo = safeReturnTo(req.query.return_to, '');
     const changed = ['name', 'username', 'password', 'starter', 'share_message', 'retention', 'message_retention', 'quick_chats', 'mobile_nav_pill', 'mobile_nav_pill_position'].includes(req.query.changed) ? req.query.changed : '';
     res.send(
       appPage({
@@ -3306,6 +3304,7 @@ function createApp(options = {}) {
             ? { days: Number(req.query.message_retention), count: store.countMessagesOlderThanOwner(owner.id, retentionCutoff(Number(req.query.message_retention))) }
             : null,
           retentionDeleted: Math.max(0, Number(req.query.deleted) || 0),
+          returnTo: settingsReturnTo,
         }),
       }),
     );
@@ -3313,25 +3312,31 @@ function createApp(options = {}) {
 
   app.post('/settings/quick-chats', requireOwner, checkCsrf, (req, res) => {
     const active = store.listActiveKeys(req.owner.id);
+    const returnTo = safeReturnTo(req.body && req.body.return_to, '');
+    const errorRedirect = (code) => {
+      const base = `/settings?error=${encodeURIComponent(code)}`;
+      return returnTo ? `${base}&return_to=${encodeURIComponent(returnTo)}#quick-chats` : base;
+    };
     const rawAgent = String((req.body && req.body.quick_agent_key_id) || '').trim();
     let agentKeyId = null;
     if (rawAgent !== '') {
       const id = Number(rawAgent);
       if (!Number.isInteger(id) || id <= 0 || !active.some((key) => Number(key.id) === id)) {
-        return res.redirect('/settings?error=quick_agent_invalid');
+        return res.redirect(errorRedirect('quick_agent_invalid'));
       }
       agentKeyId = id;
     }
     const rawDays = String((req.body && req.body.quick_retention_days) || '').trim();
     const retentionDays = rawDays === '' ? 7 : Number(rawDays);
-    if (!QUICK_RETENTION_DAYS.includes(retentionDays)) return res.redirect('/settings?error=bad_retention');
+    if (!QUICK_RETENTION_DAYS.includes(retentionDays)) return res.redirect(errorRedirect('bad_retention'));
     const rawOpen = req.body && req.body.quick_open_on;
     const openOn = rawOpen === '1' || rawOpen === 'on' || rawOpen === 'true' || rawOpen === true;
     store.updateOwnerQuickChats({ ownerId: req.owner.id, agentKeyId, retentionDays, openOn });
     runQuickChatSweep(req.owner.id);
     publish('keys', null, originOf(req), req.owner.id);
     publish('retention', null, originOf(req), req.owner.id);
-    res.redirect('/settings?changed=quick_chats');
+    if (returnTo === '/quick/new') return res.redirect('/quick/new');
+    res.redirect(returnTo ? `/settings?changed=quick_chats&return_to=${encodeURIComponent(returnTo)}` : '/settings?changed=quick_chats');
   });
 
   app.post('/settings/mobile-nav-pill', requireOwner, checkCsrf, (req, res) => {
@@ -3496,6 +3501,7 @@ function createApp(options = {}) {
             retentionDays: quickRetentionDaysFor(owner),
             openOn: Boolean(owner.quick_open_on),
           },
+          returnTo: safeReturnTo(req.query.return_to, ''),
         }),
       }),
     );

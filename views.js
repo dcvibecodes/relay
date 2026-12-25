@@ -356,7 +356,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
                 <button class="menu-item" type="submit" data-busy-label="Marking…">${icon(unread > 0 ? 'check' : 'chat')}<span>${unread > 0 ? 'Mark as read' : 'Mark as unread'}</span></button>
               </form>` : ''}
               <a class="menu-item" href="/chats/${chat.id}/settings">${icon('settings')}<span>Chat settings</span></a>
-              ${chat.is_quick ? '' : `<button type="button" class="menu-item" data-shorten-chat="${chat.id}" data-chat-title="${esc(chat.title)}">${icon('scissors')}<span>Shorten chat</span></button>`}
+              <button type="button" class="menu-item" data-shorten-chat="${chat.id}" data-chat-title="${esc(chat.title)}">${icon('scissors')}<span>Shorten chat</span></button>
               <form method="post" action="/chats/${chat.id}/delete" data-delete-form data-shared="${chat.share_token ? 'true' : 'false'}">
                 <input type="hidden" name="csrf" value="${esc(csrf)}">
                 <button class="menu-item is-danger" type="submit" data-delete-trigger>${icon('trash')}<span>Delete</span></button>
@@ -575,10 +575,10 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       <button type="button" class="chat-select-cancel" data-chat-select-cancel>Cancel</button>
     </div>
     <div class="chat-tabs" role="tablist" aria-label="Chat lists">
-      <button type="button" class="chat-tab${activeTab === 'quick' ? ' is-active' : ''}" role="tab" id="tab-quick" aria-selected="${activeTab === 'quick' ? 'true' : 'false'}" aria-controls="panel-quick" data-chat-tab="quick"><span>Quick</span><span class="tab-count">${quickChats.length}</span></button>
-      <button type="button" class="chat-tab${activeTab === 'private' ? ' is-active' : ''}" role="tab" id="tab-private" aria-selected="${activeTab === 'private' ? 'true' : 'false'}" aria-controls="panel-private" data-chat-tab="private"><span>Private</span><span class="tab-count">${privateChats.length}</span></button>
-      <button type="button" class="chat-tab${activeTab === 'public' ? ' is-active' : ''}" role="tab" id="tab-public" aria-selected="${activeTab === 'public' ? 'true' : 'false'}" aria-controls="panel-public" data-chat-tab="public"><span>Public</span><span class="tab-count">${publicChats.length}</span></button>
-      <button type="button" class="chat-tab${activeTab === 'docs' ? ' is-active' : ''}" role="tab" id="tab-docs" aria-selected="${activeTab === 'docs' ? 'true' : 'false'}" aria-controls="panel-docs" data-chat-tab="docs"><span>Docs</span><span class="tab-count">${docs.length}</span></button>
+      <button type="button" class="chat-tab${activeTab === 'quick' ? ' is-active' : ''}" role="tab" id="tab-quick" aria-selected="${activeTab === 'quick' ? 'true' : 'false'}" aria-controls="panel-quick" data-chat-tab="quick"><span>Quick</span></button>
+      <button type="button" class="chat-tab${activeTab === 'private' ? ' is-active' : ''}" role="tab" id="tab-private" aria-selected="${activeTab === 'private' ? 'true' : 'false'}" aria-controls="panel-private" data-chat-tab="private"><span>Private</span></button>
+      <button type="button" class="chat-tab${activeTab === 'public' ? ' is-active' : ''}" role="tab" id="tab-public" aria-selected="${activeTab === 'public' ? 'true' : 'false'}" aria-controls="panel-public" data-chat-tab="public"><span>Public</span></button>
+      <button type="button" class="chat-tab${activeTab === 'docs' ? ' is-active' : ''}" role="tab" id="tab-docs" aria-selected="${activeTab === 'docs' ? 'true' : 'false'}" aria-controls="panel-docs" data-chat-tab="docs"><span>Docs</span></button>
     </div>
     <div class="chat-panels">
       <div class="chat-panel" id="panel-quick" role="tabpanel" aria-labelledby="tab-quick" data-chat-panel="quick"${activeTab === 'quick' ? '' : ' hidden'}>
@@ -635,15 +635,17 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   </aside>`;
 }
 
-function threadHead({ title, chat, csrf, back = 'none', storage = null }) {
+function threadHead({ title, chat, csrf, back = 'none', storage = null, backHref = '' }) {
   // On a phone the drawer is the only way to the list, so a thread and the new
   // chat carry no back chevron: Settings and Keys keep theirs, because they have
   // a real parent to return to and are not part of the drawer's flow.
+  const target = backHref || '/chats';
+  const backLabel = backHref ? 'Back' : 'Back to chats';
   const backLink =
     back === 'always'
-      ? `<a class="icon-btn" href="/chats" aria-label="Back to chats">${icon('back')}</a>`
+      ? `<a class="icon-btn" href="${esc(target)}" aria-label="${backLabel}">${icon('back')}</a>`
       : back === 'mobile'
-        ? `<a class="icon-btn only-mobile" href="/chats" aria-label="Back to chats">${icon('back')}</a>`
+        ? `<a class="icon-btn only-mobile" href="${esc(target)}" aria-label="${backLabel}">${icon('back')}</a>`
         : '';
   const syncIndicator =
     chat && chat.id
@@ -952,18 +954,13 @@ function handoverItems({ chat, keys, csrf }) {
 }
 
 function retentionGlance({ chat = null, shareToken = '', chatRetentionDays = null, messageRetentionDays = null, quickRetentionDays = 7 } = {}) {
-  if (chat && chat.is_quick) {
-    const label = quickChatLabel(chat, quickRetentionDays);
-    return {
-      chatRetention: `Quick chat, ${label}`,
-      messageRetention: 'Exempt while quick',
-    };
-  }
+  const isQuick = Boolean(chat && chat.is_quick);
   const isPublic = Boolean(shareToken);
   const pinned = Boolean(chat && chat.pinned);
   const validChatDays = RETENTION_OPTIONS.some((option) => option.days === chatRetentionDays) ? chatRetentionDays : null;
   let chatRetention;
   if (isPublic) chatRetention = 'Exempt (public chat)';
+  else if (isQuick) chatRetention = `Quick chat, ${quickChatLabel(chat, quickRetentionDays)}`;
   else if (pinned) chatRetention = 'Exempt (pinned)';
   else chatRetention = validChatDays === null ? 'Indefinite' : retentionLabel(validChatDays);
 
@@ -1183,7 +1180,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     baseUrl: base,
     starterOptions,
     unreadAfterId,
-    includeStarter: !hasOlder,
+    includeStarter: !hasOlder && !isQuick,
     searchMatchIds,
     sendTokens: true,
   });
@@ -1289,13 +1286,14 @@ function quickNewChatPane({ agent = null, quick = null, keys = [], quickRetentio
   const retentionLine = !quickRetentionDays
     ? "won't auto-delete"
     : `delete after ${quickRetentionDays} day${quickRetentionDays === 1 ? '' : 's'} without messages`;
+  const settingsHref = '/settings?return_to=%2Fquick%2Fnew#quick-chats';
   const emptyLine = agent
     ? `Private with ${esc(name)} · ${esc(retentionLine)}.`
     : quick && quick.configuredMissing
-      ? `${esc(quick.configuredName)} is no longer active. <a href="/settings#quick-chats">Choose a quick chat agent in Settings</a>.`
+      ? `${esc(quick.configuredName)} is no longer active. Choose a quick chat agent in <a href="${settingsHref}">Settings</a>.`
       : keys.length === 0
-        ? '<a href="/keys">Add an active agent key</a> to start a quick chat.'
-        : '<a href="/settings#quick-chats">Choose a quick chat agent in Settings</a> before starting a quick chat.';
+        ? 'Add an active agent key in <a href="/keys">Keys</a> to start a quick chat.'
+        : `Choose a quick chat agent in <a href="${settingsHref}">Settings</a> before starting a quick chat.`;
   const statusLine = agent
     ? `<div class="move-line"><div class="move-status-row"><div class="move-status">${freeStatusLine({ keys: [agent], quick: true })}</div></div></div>`
     : '';
@@ -1305,10 +1303,21 @@ function quickNewChatPane({ agent = null, quick = null, keys = [], quickRetentio
           ${attachmentInput()}
           <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Send</span>${icon('send', 'send-icon')}</button>
         </div>`
-    : `<div class="composer-row composer-row-end quick-unavailable"><a class="pill pill-primary" href="/settings#quick-chats">Open Settings</a></div>`;
+    : '';
+  const noticeHtml = notice ? `<p class="banner" role="status">${esc(notice)}</p>` : '';
+  if (!agent) {
+    return `<main class="main quick-new-main">
+    ${threadHead({ title: 'New quick chat', csrf, storage })}
+    <div class="thread thread-empty quick-thread-empty" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}">
+      ${noticeHtml}
+      <p class="pane-note quick-empty-note" data-quick-empty>${emptyLine}</p>
+    </div>
+    ${chatDropOverlay()}
+  </main>`;
+  }
   const formBody = `<div class="thread thread-empty quick-thread-empty"><p class="pane-note quick-empty-note" data-quick-empty>${emptyLine}</p></div>
       <footer class="composer">
-        ${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}
+        ${noticeHtml}
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <input type="hidden" name="client_token" value="${esc(clientToken)}">
         <input type="hidden" name="attachment_token" data-attach-token value="">
@@ -1318,42 +1327,12 @@ function quickNewChatPane({ agent = null, quick = null, keys = [], quickRetentio
       </footer>`;
   return `<main class="main quick-new-main">
     ${threadHead({ title: 'New quick chat', csrf, storage })}
-    ${agent ? `<form class="new-chat-form quick-chat-form" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/quick/new">${formBody}</form>` : `<div class="new-quick-unavailable" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}">${formBody}</div>`}
+    <form class="new-chat-form quick-chat-form" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/quick/new">${formBody}</form>
     ${chatDropOverlay()}
   </main>`;
 }
 
 function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', notice = '', error = '', storage = null, globalMessageRetentionDays = null, isPublic = false, quickRetentionDays = 7 }) {
-  if (chat.is_quick) {
-    const banner = notice
-      ? `<p class="banner" role="status">${esc(notice)}</p>`
-      : error
-        ? `<p class="form-error" role="alert">${esc(error)}</p>`
-        : '';
-    const glance = retentionGlanceGroup({ chat, shareToken: '', quickRetentionDays });
-    return `<main class="main">
-    ${threadHead({ title: 'Chat settings', csrf, back: 'always', storage })}
-    <div class="pane-scroll">
-      ${banner}
-      <section class="card chat-settings-card" data-quick-chat-settings>
-        <div class="chat-settings-head">
-          <h2 class="card-title">${esc(chat.title)}</h2>
-          <a class="pill pill-quiet" href="/chats/${chat.id}">Back to chat</a>
-        </div>
-        <p class="pane-note">This is a quick chat: one configured agent, free mode, no setup. Its quick-chat retention applies instead of work-chat retention. Keep this chat to move it to Private and cancel auto-delete; then work-chat settings apply.</p>
-        <form method="post" action="/chats/${chat.id}/keep">
-          <input type="hidden" name="csrf" value="${esc(csrf)}">
-          <input type="hidden" name="return_to" value="/chats/${chat.id}">
-          <button class="pill pill-primary" type="submit" data-busy-label="Keeping…">Keep this chat</button>
-        </form>
-        <div class="menu-divider" aria-hidden="true"></div>
-        ${glance}
-      </section>
-    </div>
-  </main>`;
-  }
-  const selected = new Set(participantIds);
-  const free = chat.mode === 'free';
   const dayOptions = RETENTION_OPTIONS.filter((option) => option.days);
   const globalDays = dayOptions.some((option) => option.days === globalMessageRetentionDays) ? globalMessageRetentionDays : null;
   const globalLabel = globalDays ? retentionLabel(globalDays) : 'Off';
@@ -1372,6 +1351,55 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
     : error
       ? `<p class="form-error" role="alert">${esc(error)}</p>`
       : '';
+  const messageRetentionCard = `<section class="card chat-settings-card">
+        <h2 class="card-title">Automatic message shortening</h2>
+        <form class="chat-settings-form" method="post" action="/chats/${chat.id}/message-retention" data-public-chat="${isPublic ? '1' : '0'}">
+          <input type="hidden" name="csrf" value="${esc(csrf)}">
+          <label class="field"><span>Delete messages automatically older than</span>
+            <span class="select-wrap">
+              <select name="message_retention_days" data-chat-message-retention-select>
+                <option value="inherit"${overrideValue === 'inherit' ? ' selected' : ''}>Use Settings default (${esc(globalLabel)})</option>
+                <option value="0"${overrideValue === '0' ? ' selected' : ''}>Off — keep all messages in this chat</option>
+                ${dayOptions.map((option) => `<option value="${option.days}"${overrideValue === String(option.days) ? ' selected' : ''}>${esc(option.label)}</option>`).join('')}
+              </select>
+              ${icon('chevron')}
+            </span>
+          </label>
+          <p class="pane-note" data-chat-message-retention-hint>${esc(retentionHint)} <a href="/settings">Change global setting</a>. ${esc(retentionHintSuffix)}</p>
+          ${isPublic ? '<p class="pane-note" data-chat-public-retention-note>Public chats are never shortened automatically, including their attachments and reactions, so their public read-only link keeps working. You can still use Shorten chat now or delete the chat manually.</p>' : ''}
+          <p class="pane-note">“Use Settings default” follows the global setting if it changes. “Off” overrides it and keeps this chat exempt even when the global setting is turned on.</p>
+          <div class="created-actions">
+            <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
+            <button class="pill pill-quiet" type="button" data-shorten-chat="${chat.id}" data-chat-title="${esc(chat.title)}">Shorten chat now</button>
+          </div>
+        </form>
+      </section>`;
+  if (chat.is_quick) {
+    const glance = retentionGlanceGroup({ chat, shareToken: '', quickRetentionDays, messageRetentionDays: globalMessageRetentionDays });
+    return `<main class="main">
+    ${threadHead({ title: 'Chat settings', csrf, back: 'always', storage })}
+    <div class="pane-scroll">
+      ${banner}
+      <section class="card chat-settings-card" data-quick-chat-settings>
+        <div class="chat-settings-head">
+          <h2 class="card-title">${esc(chat.title)}</h2>
+          <a class="pill pill-quiet" href="/chats/${chat.id}">Back to chat</a>
+        </div>
+        <p class="pane-note">This is a quick chat: one configured agent, free mode, no setup. Its quick-chat retention applies instead of work-chat retention. Keep this chat to move it to Private and cancel auto-delete; then work-chat settings apply.</p>
+        <form method="post" action="/chats/${chat.id}/keep">
+          <input type="hidden" name="csrf" value="${esc(csrf)}">
+          <input type="hidden" name="return_to" value="/chats/${chat.id}">
+          <button class="pill pill-primary" type="submit" data-busy-label="Keeping…">Keep this chat</button>
+        </form>
+        <div class="menu-divider" aria-hidden="true"></div>
+        ${glance}
+      </section>
+      ${messageRetentionCard}
+    </div>
+  </main>`;
+  }
+  const selected = new Set(participantIds);
+  const free = chat.mode === 'free';
   const allSelected = keys.length > 0 && keys.every((key) => selected.has(key.id));
   const participantChoices = keys.length
     ? participantRail(
@@ -1409,34 +1437,11 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
           <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save settings</button>
         </form>
       </section>
-      <section class="card chat-settings-card">
-        <h2 class="card-title">Automatic message shortening</h2>
-        <form class="chat-settings-form" method="post" action="/chats/${chat.id}/message-retention" data-public-chat="${isPublic ? '1' : '0'}">
-          <input type="hidden" name="csrf" value="${esc(csrf)}">
-          <label class="field"><span>Delete messages automatically older than</span>
-            <span class="select-wrap">
-              <select name="message_retention_days" data-chat-message-retention-select>
-                <option value="inherit"${overrideValue === 'inherit' ? ' selected' : ''}>Use Settings default (${esc(globalLabel)})</option>
-                <option value="0"${overrideValue === '0' ? ' selected' : ''}>Off — keep all messages in this chat</option>
-                ${dayOptions.map((option) => `<option value="${option.days}"${overrideValue === String(option.days) ? ' selected' : ''}>${esc(option.label)}</option>`).join('')}
-              </select>
-              ${icon('chevron')}
-            </span>
-          </label>
-          <p class="pane-note" data-chat-message-retention-hint>${esc(retentionHint)} <a href="/settings">Change global setting</a>. ${esc(retentionHintSuffix)}</p>
-          ${isPublic ? '<p class="pane-note" data-chat-public-retention-note>Public chats are never shortened automatically, including their attachments and reactions, so their public read-only link keeps working. You can still use Shorten chat now or delete the chat manually.</p>' : ''}
-          <p class="pane-note">“Use Settings default” follows the global setting if it changes. “Off” overrides it and keeps this chat exempt even when the global setting is turned on.</p>
-          <div class="created-actions">
-            <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
-            <button class="pill pill-quiet" type="button" data-shorten-chat="${chat.id}" data-chat-title="${esc(chat.title)}">Shorten chat now</button>
-          </div>
-        </form>
-      </section>
+      ${messageRetentionCard}
     </div>
   </main>`;
 }
-
-function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '', storage = null, notifications = null, quickChats = null, retentionCounts = {}, retentionPending = null, messageRetentionCounts = {}, messageRetentionPending = null, retentionDeleted = 0 }) {
+function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '', storage = null, notifications = null, quickChats = null, retentionCounts = {}, retentionPending = null, messageRetentionCounts = {}, messageRetentionPending = null, retentionDeleted = 0, returnTo = '' }) {
   const noticeText =
     notice === 'name'
       ? 'Your name in chats was changed.'
@@ -1473,7 +1478,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
     .join('');
 
   return `<main class="main">
-    ${threadHead({ title: 'Settings', csrf, back: 'always', storage })}
+    ${threadHead({ title: 'Settings', csrf, back: 'always', storage, backHref: returnTo && returnTo !== '/settings' ? returnTo : '' })}
     <div class="pane-scroll">
       ${banner}
       <div class="settings-grid">
@@ -1513,6 +1518,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <h2 class="card-title">Quick chats</h2>
         <form method="post" action="/settings/quick-chats" data-quick-settings-form>
           <input type="hidden" name="csrf" value="${esc(csrf)}">
+          <input type="hidden" name="return_to" value="${esc(returnTo)}">
           ${
             quickChats && quickChats.configuredMissing
               ? `<p class="form-error" data-quick-agent-warning role="alert">${esc(quickChats.configuredName)} ${quickChats.configuredRevoked ? 'was revoked' : 'no longer exists'}. Choose an active quick chat agent below before starting a new quick chat.</p>`
@@ -1544,7 +1550,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
             <span class="notifications-toggle-track" aria-hidden="true"></span>
             <span class="notifications-toggle-label">Open Relay on Quick</span>
           </label>
-          <p class="pane-note">When off, Relay remembers the last chat tab.</p>
+          <p class="pane-note">When off, Relay reopens on the last tab you used on this device, even after closing or restarting the app.</p>
           <p class="pane-note" data-quick-preview>${quickChats && quickChats.key ? `New quick chats start with ${esc(quickChats.key.name)}, free mode, no setup.` : 'Choose an active agent to start creating quick chats.'}</p>
           <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
         </form>
@@ -1560,11 +1566,10 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
             <span class="notifications-toggle-label">Show the floating pill on my phone</span>
           </label>
           <p class="pane-note" id="mobile-nav-pill-hint">Adds a semi-transparent, draggable pill of chat-list shortcuts — Search, New chat, New group, Collapse/expand groups and Menu — near the bottom of the phone chat list, just above the agent status bar, within thumb reach. Touch and hold the pill anywhere to drag it. It applies on phones only: desktop keeps the normal top toolbar, and while the pill is on, those controls leave the top row next to the Relay title and move into the pill. Saved to your account.</p>
-          <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
-        </form>
-        <form method="post" action="/settings/mobile-nav-pill/reset" data-mobile-nav-pill-reset>
-          <input type="hidden" name="csrf" value="${esc(csrf)}">
-          <button class="pill pill-quiet" type="submit" data-busy-label="Resetting…">Reset pill position</button>
+          <div class="settings-actions">
+            <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
+            <button class="pill pill-quiet" type="submit" formaction="/settings/mobile-nav-pill/reset" formmethod="post" formnovalidate data-busy-label="Resetting…">Reset pill position</button>
+          </div>
         </form>
       </section>
 
@@ -1594,7 +1599,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
             ${icon('chevron')}
           </span>
         </label>
-        <p class="pane-note">Applies to private chats, including pinned ones. Public chats are never shortened automatically and keep their messages, attachments, reactions and public read-only link. A chat can override this in <strong>Chat settings</strong> or <strong>Shorten chat</strong> from its three-dot menu. Saving a period also deletes older messages from eligible chats now; attachments go with them.</p>
+        <p class="pane-note">Applies to private and quick chats, including pinned quick chats. Public chats are never shortened automatically and keep their messages, attachments, reactions and public read-only link. A chat can override this in <strong>Chat settings</strong> or <strong>Shorten chat</strong> from its three-dot menu. Saving a period also deletes older messages from eligible chats now; attachments go with them.</p>
         <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save message retention</button>
       </form>
 

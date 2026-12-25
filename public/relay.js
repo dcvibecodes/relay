@@ -5742,7 +5742,13 @@
     if (countNode) countNode.textContent = count + ' selected';
     if (deleteButton) deleteButton.disabled = count === 0;
     if (groupMenu) {
-      var canGroup = chatSelection.type === 'chats';
+      var hasQuickSelected = false;
+      if (chatSelection.type === 'chats') {
+        selectionRows('chats').forEach(function (row) {
+          if (chatSelection.ids.has(selectionRowId(row, 'chats')) && row.getAttribute('data-quick') === 'true') hasQuickSelected = true;
+        });
+      }
+      var canGroup = chatSelection.type === 'chats' && activeChatTab !== 'quick' && !hasQuickSelected;
       groupMenu.hidden = !canGroup;
       if (!canGroup) groupMenu.removeAttribute('open');
     }
@@ -11205,12 +11211,14 @@
 
     document.addEventListener('submit', function (event) {
       if (event.defaultPrevented) return;
-      var form = event.target && event.target.closest ? event.target.closest('form') : null;
+      var submitterForm = event.submitter && event.submitter.form ? event.submitter.form : null;
+      var form = submitterForm || (event.target && event.target.closest ? event.target.closest('form') : null);
       if (!form || !form.closest('.app')) return;
       var action = form.getAttribute('action') || '';
       if (action === '/logout') return;
       if (form.target && form.target !== '_self') return;
-      var url = new URL(form.action, location.href);
+      var formAction = event.submitter && event.submitter.getAttribute ? event.submitter.getAttribute('formaction') : '';
+      var url = new URL(formAction || form.action, location.href);
       if (url.origin !== location.origin) return;
       event.preventDefault();
       if (form.hasAttribute('data-reaction-form')) {
