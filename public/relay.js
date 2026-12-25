@@ -97,9 +97,24 @@
   var readingAnnounceTimer = 0;
   var soundPrefs = { send: true, receive: true };
   var soundPrefsLoaded = false;
-  var soundEngine = { ctx: null, master: null, sendVoice: null, failed: false, bound: false, lastReceivedAt: 0 };
+  var soundEngine = {
+    ctx: null,
+    master: null,
+    sendVoice: null,
+    failed: false,
+    bound: false,
+    lastReceivedAt: 0,
+    stateHandler: null,
+    resumePromise: null,
+    resumeCtx: null,
+    recoveryPromise: null,
+    receivedPending: false,
+    needsGestureRecovery: false,
+  };
   var soundSentTokens = {};
   var SOUND_RECEIVED_COOLDOWN_MS = 2000;
+  var SOUND_RECEIVED_RECOVERY_TIMEOUT_MS = 250;
+  var SOUND_GESTURE_RECOVERY_TIMEOUT_MS = 350;
   var declaredPresence = new Map();
   var presenceExpiryTimer = 0;
   var REVEAL_MIN_MS = 300;
@@ -7870,10 +7885,41 @@
     }
   }
 
-  function getSoundContext() {
-    if (soundEngine.failed) return null;
-    if (soundEngine.ctx) return soundEngine.ctx;
-    var Ctor = window.AudioContext || window.webkitAudioContext;
+  function soundContextConstructor() {
+    return window.AudioContext || window.webkitAudioContext || null;
+  }
+
+  function bindSoundContextState(ctx) {
+    if (!ctx || typeof ctx.addEventListener !== 'function') return;
+    var handler = function () {
+      if (soundEngine.ctx !== ctx) return;
+      if (ctx.state === 'running') {
+        soundEngine.needsGestureRecovery = false;
+      } else if (ctx.state === 'interrupted' || ctx.state === 'suspended' || ctx.state === 'closed') {
+        soundEngine.needsGestureRecovery = true;
+      }
+    };
+    try {
+      ctx.addEventListener('statechange', handler);
+      soundEngine.stateHandler = handler;
+    } catch (error) {
+      soundEngine.stateHandler = null;
+    }
+  }
+
+  function detachSoundContextState(ctx) {
+    if (ctx && soundEngine.stateHandler && typeof ctx.removeEventListener === 'function') {
+      try {
+        ctx.removeEventListener('statechange', soundEngine.stateHandler);
+      } catch (error) {
+        /* already detached */
+      }
+    }
+    soundEngine.stateHandler = null;
+  }
+
+  function createSoundContext() {
+    var Ctor = soundContextConstructor();
     if (!Ctor) {
       soundEngine.failed = true;
       return null;
@@ -7885,40 +7931,209 @@
       master.connect(ctx.destination);
       soundEngine.ctx = ctx;
       soundEngine.master = master;
+      soundEngine.failed = false;
+      soundEngine.needsGestureRecovery = ctx.state !== 'running';
+      bindSoundContextState(ctx);
+      return ctx;
     } catch (error) {
       soundEngine.failed = true;
       return null;
     }
-    return soundEngine.ctx;
+  }
+
+  function getSoundContext() {
+    if (soundEngine.ctx) return soundEngine.ctx;
+    if (soundEngine.failed) return null;
+    return createSoundContext();
+  }
+
+  function disposeSoundContext() {
+    var old = soundEngine.ctx;
+    detachSoundContextState(old);
+    soundEngine.ctx = null;
+    soundEngine.master = null;
+    soundEngine.sendVoice = null;
+    soundEngine.resumePromise = null;
+    soundEngine.resumeCtx = null;
+    soundEngine.needsGestureRecovery = true;
+    if (old) {
+      try {
+        var closing = typeof old.close === 'function' ? old.close() : null;
+        if (closing && typeof closing.catch === 'function') closing.catch(function () {});
+      } catch (error) {
+        /* already closed */
+      }
+    }
+  }
+
+  function recreateSoundContext() {
+    disposeSoundContext();
+    return createSoundContext();
+  }
+
+  // One shared recovery attempt: simultaneous gesture/send/preview calls that
+  // saw the same failed resume must not each recreate and close each other's
+  // fresh AudioContext.
+  function recoverSoundContext(timeout) {
+    if (soundEngine.recoveryPromise) return withSoundTimeout(soundEngine.recoveryPromise, timeout);
+    if (soundEngine.ctx && soundEngine.ctx.state === 'running') return Promise.resolve(soundEngine.ctx);
+    var fresh = recreateSoundContext();
+    if (!fresh) return Promise.resolve(null);
+    if (fresh.state === 'running') {
+      soundEngine.needsGestureRecovery = false;
+      return Promise.resolve(fresh);
+    }
+    var tracked = withSoundTimeout(resumeSoundContext(fresh), timeout)
+      .then(function (ran) {
+        if (ran && ran.state === 'running' && soundEngine.ctx === ran) {
+          soundEngine.needsGestureRecovery = false;
+          return ran;
+        }
+        soundEngine.needsGestureRecovery = true;
+        return null;
+      })
+      .then(function (result) {
+        if (soundEngine.recoveryPromise === tracked) soundEngine.recoveryPromise = null;
+        return result;
+      });
+    soundEngine.recoveryPromise = tracked;
+    return tracked;
+  }
+
+  function resumeSoundContext(ctx) {
+    if (!ctx) return Promise.resolve(null);
+    if (ctx.state === 'running') {
+      if (soundEngine.ctx === ctx) soundEngine.needsGestureRecovery = false;
+      return Promise.resolve(ctx);
+    }
+    if (soundEngine.resumePromise && soundEngine.resumeCtx === ctx) return soundEngine.resumePromise;
+    var initial;
+    try {
+      initial = Promise.resolve(ctx.resume());
+    } catch (error) {
+      initial = Promise.reject(error);
+    }
+    var tracked = initial
+      .then(function () {
+        if (soundEngine.ctx !== ctx) return null;
+        if (ctx.state === 'running') {
+          soundEngine.needsGestureRecovery = false;
+          return ctx;
+        }
+        return null;
+      })
+      .catch(function () {
+        return null;
+      })
+      .then(function (result) {
+        if (soundEngine.resumePromise === tracked) {
+          soundEngine.resumePromise = null;
+          soundEngine.resumeCtx = null;
+        }
+        return result;
+      });
+    soundEngine.resumePromise = tracked;
+    soundEngine.resumeCtx = ctx;
+    return tracked;
+  }
+
+  function withSoundTimeout(promise, ms) {
+    return new Promise(function (resolve) {
+      var settled = false;
+      var timer = window.setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        resolve(null);
+      }, ms);
+      Promise.resolve(promise).then(
+        function (value) {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(value);
+        },
+        function () {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(null);
+        },
+      );
+    });
+  }
+
+  // Resolve only once the shared AudioContext is actually running. Never schedule
+  // tones on a suspended/interrupted clock; retry resume, and recreate the context
+  // inside a user gesture when resume fails or stalls.
+  function ensureSoundRunning(opts) {
+    opts = opts || {};
+    var gesture = Boolean(opts.gesture);
+    var allowCreate = opts.allowCreate !== false;
+    var allowRecreate = opts.recreate !== false;
+    var timeout = typeof opts.timeout === 'number' ? opts.timeout : SOUND_GESTURE_RECOVERY_TIMEOUT_MS;
+    var Ctor = soundContextConstructor();
+    if (!Ctor) {
+      soundEngine.failed = true;
+      return Promise.resolve(null);
+    }
+    var ctx = soundEngine.ctx;
+    if (ctx && ctx.state === 'closed') {
+      if (!gesture || !allowRecreate) {
+        soundEngine.needsGestureRecovery = true;
+        return Promise.resolve(null);
+      }
+      disposeSoundContext();
+      ctx = null;
+    }
+    if (!ctx) {
+      if (!allowCreate) return Promise.resolve(null);
+      ctx = getSoundContext();
+      if (!ctx) return Promise.resolve(null);
+    }
+    if (ctx.state === 'running') {
+      soundEngine.needsGestureRecovery = false;
+      return Promise.resolve(ctx);
+    }
+    if (gesture && allowRecreate && ctx.state === 'interrupted') {
+      return recoverSoundContext(timeout);
+    }
+    return withSoundTimeout(resumeSoundContext(ctx), timeout).then(function (running) {
+      if (running && running.state === 'running' && soundEngine.ctx === running) {
+        soundEngine.needsGestureRecovery = false;
+        return running;
+      }
+      if (soundEngine.ctx && soundEngine.ctx !== ctx && soundEngine.ctx.state === 'running') {
+        soundEngine.needsGestureRecovery = false;
+        return soundEngine.ctx;
+      }
+      soundEngine.needsGestureRecovery = true;
+      if (!gesture || !allowRecreate) return null;
+      return recoverSoundContext(timeout);
+    });
   }
 
   function unlockSoundContext() {
     var prefs = loadSoundPrefs();
-    if (!prefs.send && !prefs.receive) return null;
-    var ctx = getSoundContext();
-    if (!ctx) return null;
-    if (ctx.state !== 'running') {
-      try {
-        var resuming = ctx.resume();
-        if (resuming && typeof resuming.catch === 'function') {
-          resuming.catch(function () {
-            /* audio stays silent; never throw into the page */
-          });
-        }
-      } catch (error) {
-        /* audio stays silent */
-      }
-    }
-    return ctx;
+    if (!prefs.send && !prefs.receive) return Promise.resolve(null);
+    return ensureSoundRunning({
+      gesture: true,
+      allowCreate: true,
+      recreate: true,
+      timeout: SOUND_GESTURE_RECOVERY_TIMEOUT_MS,
+    });
   }
 
   function setupSoundUnlock() {
     if (soundEngine.bound) return;
     soundEngine.bound = true;
     var unlock = function () {
+      var prefs = loadSoundPrefs();
+      if (!prefs.send && !prefs.receive) return;
+      var ctx = soundEngine.ctx;
+      if (ctx && ctx.state === 'running' && !soundEngine.needsGestureRecovery) return;
       unlockSoundContext();
     };
-    ['pointerdown', 'keydown', 'touchstart'].forEach(function (type) {
+    ['pointerdown', 'keydown', 'touchstart', 'touchend', 'click'].forEach(function (type) {
       document.addEventListener(type, unlock, { capture: true, passive: true });
     });
   }
@@ -7938,7 +8153,7 @@
   function stopSoundVoice(voice, fade) {
     if (!voice || voice.stopped) return;
     voice.stopped = true;
-    var ctx = soundEngine.ctx;
+    var ctx = voice.ctx || soundEngine.ctx;
     var now = ctx ? ctx.currentTime : 0;
     var fadeSeconds = fade === undefined ? 0.012 : fade;
     try {
@@ -7987,17 +8202,11 @@
     }, Math.round((fadeSeconds + 0.12) * 1000));
   }
 
-  function scheduleSilentCancelIfSuspended(ctx, voice) {
-    window.setTimeout(function () {
-      if (soundEngine.ctx === ctx && ctx.state !== 'running' && !voice.stopped) stopSoundVoice(voice, 0.005);
-    }, 500);
-  }
-
   function buildLabelledVoice(ctx, start, notes, peak) {
     var gain = ctx.createGain();
     gain.gain.value = 1;
     gain.connect(soundEngine.master);
-    var voice = { gain: gain, nodes: [], envelopes: [], partials: [], stopped: false };
+    var voice = { ctx: ctx, gain: gain, nodes: [], envelopes: [], partials: [], stopped: false };
     notes.forEach(function (note) {
       var envelope = ctx.createGain();
       var curve = soundEnvelope(note.duration, note.envelope, 96);
@@ -8042,59 +8251,67 @@
 
   function playSendSound() {
     var prefs = loadSoundPrefs();
-    if (!prefs.send) return false;
-    var ctx = unlockSoundContext();
-    if (!ctx || !soundEngine.master) return false;
-    try {
-      if (soundEngine.sendVoice) stopSoundVoice(soundEngine.sendVoice, 0.01);
-      var start = ctx.currentTime + 0.008;
-      var peak = 0.45 / 1.25;
-      var firstLength = 0.09;
-      var secondLength = 0.17;
-      var voice = buildLabelledVoice(
-        ctx,
-        start,
-        [
-          {
-            offset: 0,
-            duration: firstLength,
-            envelope: function (t, length) {
-              var s = Math.sin((Math.PI * t) / length);
-              return Math.pow(Math.max(0, s), 0.7) * peak;
+    if (!prefs.send) return Promise.resolve(false);
+    return ensureSoundRunning({
+      gesture: true,
+      allowCreate: true,
+      recreate: true,
+      timeout: SOUND_GESTURE_RECOVERY_TIMEOUT_MS,
+    }).then(function (ctx) {
+      if (!ctx || soundEngine.ctx !== ctx || ctx.state !== 'running' || !soundEngine.master) return false;
+      if (!loadSoundPrefs().send) return false;
+      try {
+        if (soundEngine.sendVoice) stopSoundVoice(soundEngine.sendVoice, 0.01);
+        var start = ctx.currentTime + 0.008;
+        var peak = 0.45 / 1.25;
+        var firstLength = 0.09;
+        var secondLength = 0.17;
+        var voice = buildLabelledVoice(
+          ctx,
+          start,
+          [
+            {
+              offset: 0,
+              duration: firstLength,
+              envelope: function (t, length) {
+                var s = Math.sin((Math.PI * t) / length);
+                return Math.pow(Math.max(0, s), 0.7) * peak;
+              },
+              partials: [
+                { frequency: 740, amount: 1 },
+                { frequency: 1480, amount: 0.25 },
+              ],
             },
-            partials: [
-              { frequency: 740, amount: 1 },
-              { frequency: 1480, amount: 0.25 },
-            ],
-          },
-          {
-            offset: firstLength,
-            duration: secondLength,
-            envelope: function (t, length) {
-              var fadeIn = Math.min(1, t / 0.004);
-              var fadeOut = Math.max(0, Math.min(1, (length - t) / 0.012));
-              return Math.exp(-14 * t) * fadeIn * fadeOut * peak;
+            {
+              offset: firstLength,
+              duration: secondLength,
+              envelope: function (t, length) {
+                var fadeIn = Math.min(1, t / 0.004);
+                var fadeOut = Math.max(0, Math.min(1, (length - t) / 0.012));
+                return Math.exp(-14 * t) * fadeIn * fadeOut * peak;
+              },
+              partials: [
+                { frequency: 1108.7, amount: 1 },
+                { frequency: 2217.4, amount: 0.25 },
+              ],
             },
-            partials: [
-              { frequency: 1108.7, amount: 1 },
-              { frequency: 2217.4, amount: 0.25 },
-            ],
-          },
-        ],
-        peak,
-      );
-      soundEngine.sendVoice = voice;
-      scheduleSilentCancelIfSuspended(ctx, voice);
-      var firstNode = voice.nodes[0];
-      if (firstNode) {
-        firstNode.addEventListener('ended', function () {
-          if (soundEngine.sendVoice === voice) soundEngine.sendVoice = null;
-        });
+          ],
+          peak,
+        );
+        soundEngine.sendVoice = voice;
+        var firstNode = voice.nodes[0];
+        if (firstNode) {
+          firstNode.addEventListener('ended', function () {
+            if (soundEngine.sendVoice === voice) soundEngine.sendVoice = null;
+          });
+        }
+        return true;
+      } catch (error) {
+        return false;
       }
-      return true;
-    } catch (error) {
+    }, function () {
       return false;
-    }
+    });
   }
 
   function buildReceivedVoice(ctx, start) {
@@ -8124,25 +8341,39 @@
 
   function playReceivedSound(preview) {
     var prefs = loadSoundPrefs();
-    if (!prefs.receive) return false;
-    if (!preview && document.hidden) return false;
+    if (!prefs.receive) return Promise.resolve(false);
+    if (!preview && document.hidden) return Promise.resolve(false);
     var engine = soundEngine;
     if (!preview) {
-      if (!engine.ctx || engine.ctx.state !== 'running' || !engine.master) return false;
+      if (engine.receivedPending) return Promise.resolve(false);
       var nowMs = Date.now();
-      if (nowMs - engine.lastReceivedAt < SOUND_RECEIVED_COOLDOWN_MS) return false;
-      engine.lastReceivedAt = nowMs;
+      if (engine.lastReceivedAt && nowMs - engine.lastReceivedAt < SOUND_RECEIVED_COOLDOWN_MS) return Promise.resolve(false);
+      if (!engine.ctx) return Promise.resolve(false);
+      engine.receivedPending = true;
     }
-    var ctx = preview ? unlockSoundContext() : engine.ctx;
-    if (!ctx || !soundEngine.master) return false;
-    try {
-      var start = ctx.currentTime + 0.008;
-      var voice = buildReceivedVoice(ctx, start);
-      scheduleSilentCancelIfSuspended(ctx, voice);
-      return true;
-    } catch (error) {
-      return false;
-    }
+    var options = preview
+      ? { gesture: true, allowCreate: true, recreate: true, timeout: SOUND_GESTURE_RECOVERY_TIMEOUT_MS }
+      : { gesture: false, allowCreate: false, recreate: false, timeout: SOUND_RECEIVED_RECOVERY_TIMEOUT_MS };
+    return ensureSoundRunning(options).then(
+      function (ctx) {
+        if (!preview) engine.receivedPending = false;
+        if (!ctx || soundEngine.ctx !== ctx || ctx.state !== 'running' || !soundEngine.master) return false;
+        if (!loadSoundPrefs().receive) return false;
+        if (!preview && document.hidden) return false;
+        try {
+          var start = ctx.currentTime + 0.008;
+          buildReceivedVoice(ctx, start);
+          if (!preview) engine.lastReceivedAt = Date.now();
+          return true;
+        } catch (error) {
+          return false;
+        }
+      },
+      function () {
+        if (!preview) engine.receivedPending = false;
+        return false;
+      },
+    );
   }
 
   function noteReceivedAgentBatch(count) {
@@ -8170,6 +8401,12 @@
     var card = document.querySelector('[data-sounds-card]');
     if (!card) return;
     loadSoundPrefs();
+    var status = card.querySelector('[data-sounds-status]');
+    function setSoundStatus(text) {
+      if (!status) return;
+      status.textContent = text || '';
+      status.hidden = !text;
+    }
     card.querySelectorAll('[data-sound-toggle]').forEach(function (input) {
       var kind = input.getAttribute('data-sound-toggle') === 'send' ? 'send' : 'receive';
       input.checked = kind === 'send' ? soundPrefs.send !== false : soundPrefs.receive !== false;
@@ -8178,13 +8415,19 @@
       input.addEventListener('change', function () {
         var on = input.checked;
         setSoundPreference(kind, on);
-        if (!on) return;
-        if (kind === 'send') {
-          playSendSound();
-        } else {
-          var ctx = unlockSoundContext();
-          if (ctx) playReceivedSound(true);
+        if (!on) {
+          setSoundStatus('');
+          return;
         }
+        var preview = kind === 'send' ? playSendSound() : playReceivedSound(true);
+        Promise.resolve(preview).then(function (played) {
+          if (!input.checked) return;
+          if (played) {
+            setSoundStatus("Preview playing. If you don't hear it, check the silent switch and volume.");
+          } else {
+            setSoundStatus("Sound couldn't start on this device. Check the silent switch and volume, then try again.");
+          }
+        });
       });
     });
   }
@@ -8252,7 +8495,7 @@
   }
 
   async function subscribeThisDevice(config) {
-    var registration = await navigator.serviceWorker.register(config.swUrl || '/sw.js', { scope: '/' });
+    var registration = await navigator.serviceWorker.register(config.swUrl || '/sw.js', { scope: '/', updateViaCache: 'none' });
     await navigator.serviceWorker.ready;
     var subscription = await registration.pushManager.getSubscription();
     if (!subscription) {
@@ -13098,7 +13341,7 @@
     if (version && 'serviceWorker' in navigator) {
       try {
         navigator.serviceWorker
-          .register('/sw.js?v=' + encodeURIComponent(version), { scope: '/' })
+          .register('/sw.js?v=' + encodeURIComponent(version), { scope: '/', updateViaCache: 'none' })
           .then(function (reg) {
             if (reg && reg.waiting && reg.waiting.postMessage) {
               try {
@@ -13202,7 +13445,7 @@
     var meta = document.querySelector('meta[name="relay-asset-version"]');
     var version = meta ? meta.getAttribute('content') || '' : '';
     var url = '/sw.js' + (version ? '?v=' + encodeURIComponent(version) : '');
-    navigator.serviceWorker.register(url, { scope: '/' }).catch(function () {
+    navigator.serviceWorker.register(url, { scope: '/', updateViaCache: 'none' }).catch(function () {
       /* push notifications can still register the worker later */
     });
   }

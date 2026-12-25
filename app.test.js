@@ -5020,7 +5020,7 @@ test('chat pane prefetch is lightweight, idle and non-blocking; catch-up spinner
   assert.match(js, /async function applyLiveChatFragments\(finalUrl, data, chatId, seq\)/);
   assert.match(js, /function replaceSidebarHtml\(html(?:, opts)?\)/);
   assert.match(js, /function registerRelayServiceWorker\(\)/);
-  assert.match(js, /navigator\.serviceWorker\.register\(url, \{ scope: '\/' \}\)/);
+  assert.match(js, /navigator\.serviceWorker\.register\(url, \{ scope: '\/', updateViaCache: 'none' \}\)/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.thread-head\s*\{\s*position:\s*relative;\s*\}/);
   assert.match(css, /\.thread-head \.sync-indicator,\s*\.sidebar-head > \.sidebar-sync\s*\{[^}]*position:\s*absolute;[^}]*right:\s*0;[^}]*bottom:\s*0;[^}]*left:\s*0;[^}]*display:\s*block;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s);
@@ -12847,7 +12847,7 @@ test('version endpoint, live response version, and async app-update prompt are w
   assert.match(js, /function hardReloadApp\(\)/);
   const hardReload = /function hardReloadApp\(\) \{([\s\S]*?)\n  \}/.exec(js);
   assert.ok(hardReload, 'hardReloadApp body found');
-  assert.match(hardReload[1], /navigator\.serviceWorker\s*\.register\('\/sw\.js\?v=' \+ encodeURIComponent\(version\), \{ scope: '\/' \}\)/);
+  assert.match(hardReload[1], /navigator\.serviceWorker\s*\.register\('\/sw\.js\?v=' \+ encodeURIComponent\(version\), \{ scope: '\/', updateViaCache: 'none' \}\)/);
   assert.match(hardReload[1], /next\.searchParams\.set\('_relay_reload', String\(Date\.now\(\)\)\);/);
   assert.match(hardReload[1], /window\.location\.replace\(target\);/);
   assert.doesNotMatch(hardReload[1], /controllerchange|window\.location\.reload\(/, 'update reload does not wait on service-worker controllerchange or call reload()');
@@ -13805,6 +13805,7 @@ test('message sounds are generated WebAudio tones with per-device Settings and f
   assert.match(soundsCard, /no audio files are downloaded/);
   assert.match(soundsCard, /Android uses media volume, so Do Not Disturb or notification volume may not mute these in-app sounds\./);
   assert.match(soundsCard, /id="sounds-hint"/);
+  assert.match(soundsCard, /<p class="pane-note sounds-status" data-sounds-status id="sounds-status" role="status" aria-live="polite" hidden><\/p>/);
   const settingsCard = /<section class="card settings-card sounds-card" data-sounds-card>([\s\S]*?)<\/section>/.exec(
     fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8'),
   );
@@ -13815,22 +13816,32 @@ test('message sounds are generated WebAudio tones with per-device Settings and f
   assert.doesNotMatch(js, /new Audio\(|\.mp3\b|\.wav\b|\.ogg\b/i, 'no audio files or media elements');
   assert.doesNotMatch(views, /<audio[\s>]/i);
   assert.match(js, /var SOUND_RECEIVED_COOLDOWN_MS = 2000;/);
-  assert.match(js, /var soundEngine = \{ ctx: null, master: null, sendVoice: null, failed: false, bound: false, lastReceivedAt: 0 \};/);
+  assert.match(js, /var SOUND_RECEIVED_RECOVERY_TIMEOUT_MS = 250;/);
+  assert.match(js, /var SOUND_GESTURE_RECOVERY_TIMEOUT_MS = 350;/);
+  assert.match(js, /var soundEngine = \{[\s\S]*?stateHandler: null,\s*resumePromise: null,\s*resumeCtx: null,\s*recoveryPromise: null,\s*receivedPending: false,\s*needsGestureRecovery: false,\s*\};/s);
   assert.match(js, /function loadSoundPrefs\(\) \{[\s\S]*?localStorage\.getItem\('relay-sound-send'\) !== '0'[\s\S]*?catch \(error\) \{\s*soundPrefs\.send = true;\s*\}[\s\S]*?localStorage\.getItem\('relay-sound-receive'\) !== '0'[\s\S]*?catch \(error\) \{\s*soundPrefs\.receive = true;/s);
   assert.match(js, /function setSoundPreference\(kind, enabled\) \{[\s\S]*?if \(enabled\) window\.localStorage\.removeItem\(key\);\s*else window\.localStorage\.setItem\(key, '0'\);[\s\S]*?catch \(error\) \{\s*\/\* private mode: keep this page-session choice in memory \*\//s);
-  assert.match(js, /function getSoundContext\(\) \{[\s\S]*?if \(soundEngine\.ctx\) return soundEngine\.ctx;[\s\S]*?var Ctor = window\.AudioContext \|\| window\.webkitAudioContext;[\s\S]*?if \(!Ctor\) \{\s*soundEngine\.failed = true;\s*return null;[\s\S]*?soundEngine\.ctx = ctx;/s, 'one shared AudioContext with silent fallback');
-  assert.match(js, /function setupSoundUnlock\(\) \{[\s\S]*?\['pointerdown', 'keydown', 'touchstart'\]\.forEach\(function \(type\) \{\s*document\.addEventListener\(type, unlock, \{ capture: true, passive: true \}\);\s*\}\);/s);
+  assert.match(js, /function soundContextConstructor\(\) \{\s*return window\.AudioContext \|\| window\.webkitAudioContext \|\| null;\s*\}/s);
+  assert.match(js, /function bindSoundContextState\(ctx\) \{[\s\S]*?ctx\.state === 'interrupted' \|\| ctx\.state === 'suspended' \|\| ctx\.state === 'closed'[\s\S]*?soundEngine\.needsGestureRecovery = true;[\s\S]*?ctx\.addEventListener\('statechange', handler\);/s, 'statechange marks the engine for gesture recovery');
+  assert.match(js, /function createSoundContext\(\) \{[\s\S]*?if \(!Ctor\) \{\s*soundEngine\.failed = true;\s*return null;\s*\}[\s\S]*?soundEngine\.ctx = ctx;[\s\S]*?bindSoundContextState\(ctx\);/s, 'one shared AudioContext with silent fallback');
+  assert.match(js, /function disposeSoundContext\(\) \{[\s\S]*?detachSoundContextState\(old\);[\s\S]*?old\.close\(\)[\s\S]*?function recreateSoundContext\(\) \{\s*disposeSoundContext\(\);\s*return createSoundContext\(\);\s*\}/s, 'dead contexts are closed and recreated');
+  assert.match(js, /function resumeSoundContext\(ctx\) \{[\s\S]*?Promise\.resolve\(ctx\.resume\(\)\)[\s\S]*?ctx\.state === 'running'[\s\S]*?soundEngine\.resumePromise = tracked;/s);
+  assert.match(js, /function recoverSoundContext\(timeout\) \{[\s\S]*?if \(soundEngine\.recoveryPromise\) return withSoundTimeout\(soundEngine\.recoveryPromise, timeout\);\s*if \(soundEngine\.ctx && soundEngine\.ctx\.state === 'running'\) return Promise\.resolve\(soundEngine\.ctx\);\s*var fresh = recreateSoundContext\(\);[\s\S]*?soundEngine\.recoveryPromise = tracked;/s, 'one shared recovery attempt recreates and resumes a fresh context');
+  assert.match(js, /function ensureSoundRunning\(opts\) \{[\s\S]*?withSoundTimeout\(resumeSoundContext\(ctx\), timeout\)\.then\(function \(running\) \{[\s\S]*?if \(!gesture \|\| !allowRecreate\) return null;\s*return recoverSoundContext\(timeout\);/s, 'resume is awaited and failed gesture recovery uses the shared recreation');
+  assert.match(js, /function setupSoundUnlock\(\) \{[\s\S]*?\['pointerdown', 'keydown', 'touchstart', 'touchend', 'click'\]\.forEach\(function \(type\) \{\s*document\.addEventListener\(type, unlock, \{ capture: true, passive: true \}\);\s*\}\);/s);
   assert.match(js, /setupSoundUnlock\(\);/);
   assert.match(js, /setupSounds\(\);/);
-  assert.match(js, /function playSendSound\(\) \{[\s\S]*?if \(soundEngine\.sendVoice\) stopSoundVoice\(soundEngine\.sendVoice, 0\.01\);[\s\S]*?var peak = 0\.45 \/ 1\.25;[\s\S]*?duration: firstLength,[\s\S]*?frequency: 740,[\s\S]*?frequency: 1480,[\s\S]*?offset: firstLength,\s*duration: secondLength,[\s\S]*?frequency: 1108\.7,[\s\S]*?frequency: 2217\.4,/s, 'send is a two-note rise with a single active voice');
+  assert.doesNotMatch(js, /scheduleSilentCancelIfSuspended/, 'no tones scheduled on a suspended clock and cancelled silently');
+  assert.match(js, /function playSendSound\(\) \{[\s\S]*?return ensureSoundRunning\(\{[\s\S]*?gesture: true,[\s\S]*?\}\)\.then\(function \(ctx\) \{\s*if \(!ctx \|\| soundEngine\.ctx !== ctx \|\| ctx\.state !== 'running' \|\| !soundEngine\.master\) return false;[\s\S]*?if \(soundEngine\.sendVoice\) stopSoundVoice\(soundEngine\.sendVoice, 0\.01\);[\s\S]*?var peak = 0\.45 \/ 1\.25;[\s\S]*?duration: firstLength,[\s\S]*?frequency: 740,[\s\S]*?frequency: 1480,[\s\S]*?offset: firstLength,\s*duration: secondLength,[\s\S]*?frequency: 1108\.7,[\s\S]*?frequency: 2217\.4,/s, 'send awaits a running context then plays a two-note rise with one active voice');
   assert.match(js, /var firstLength = 0\.09;[\s\S]*?var secondLength = 0\.17;/s, 'send tone lasts about 260ms');
   assert.match(js, /function buildReceivedVoice\(ctx, start\) \{[\s\S]*?var peak = 0\.32 \/ 1\.47;[\s\S]*?duration: 0\.34,[\s\S]*?frequency: 1568,[\s\S]*?frequency: 3136, amount: 0\.35 \},[\s\S]*?frequency: 4704, amount: 0\.12 \},/s, 'received is a glass note with two partials');
-  assert.match(js, /function playReceivedSound\(preview\) \{[\s\S]*?if \(!prefs\.receive\) return false;[\s\S]*?if \(!preview && document\.hidden\) return false;[\s\S]*?if \(!preview\) \{\s*if \(!engine\.ctx \|\| engine\.ctx\.state !== 'running' \|\| !engine\.master\) return false;\s*var nowMs = Date\.now\(\);\s*if \(nowMs - engine\.lastReceivedAt < SOUND_RECEIVED_COOLDOWN_MS\) return false;\s*engine\.lastReceivedAt = nowMs;\s*\}/s);
+  assert.match(js, /function playReceivedSound\(preview\) \{[\s\S]*?if \(!prefs\.receive\) return Promise\.resolve\(false\);[\s\S]*?if \(!preview && document\.hidden\) return Promise\.resolve\(false\);[\s\S]*?if \(!preview\) \{\s*if \(engine\.receivedPending\) return Promise\.resolve\(false\);[\s\S]*?if \(!engine\.ctx\) return Promise\.resolve\(false\);[\s\S]*?engine\.receivedPending = true;\s*\}[\s\S]*?var options = preview\s*\? \{ gesture: true, allowCreate: true, recreate: true, timeout: SOUND_GESTURE_RECOVERY_TIMEOUT_MS \}\s*: \{ gesture: false, allowCreate: false, recreate: false, timeout: SOUND_RECEIVED_RECOVERY_TIMEOUT_MS \};\s*return ensureSoundRunning\(options\)\.then\(/s, 'received path attempts bounded resume instead of rejecting non-running contexts');
+  assert.doesNotMatch(js, /engine\.ctx\.state !== 'running' \|\| !engine\.master\) return false;\s*var nowMs/, 'received path no longer bails out before resume');
   assert.match(js, /function noteReceivedAgentBatch\(count\) \{\s*if \(!count \|\| document\.hidden\) return;\s*playReceivedSound\(false\);\s*\}/s);
   assert.match(js, /function playSendSoundForForm\(form\) \{[\s\S]*?var kind = sendKindForForm\(form\);\s*if \(kind !== 'message' && kind !== 'paste'\) return;[\s\S]*?if \(!field \|\| !field\.value\.trim\(\)\) return;[\s\S]*?if \(token && soundSentTokens\[token\]\) return;\s*if \(token\) soundSentTokens\[token\] = now;\s*playSendSound\(\);/s, 'send plays once only for real message/paste submits');
   const submitFn = /async function submitFormAjax\(form, url, submitter\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(submitFn, /if \(sendKind === 'message' \|\| sendKind === 'paste'\) playSendSoundForForm\(form\);/);
-  assert.match(js, /function setupSounds\(\) \{[\s\S]*?loadSoundPrefs\(\);[\s\S]*?input\.checked = kind === 'send' \? soundPrefs\.send !== false : soundPrefs\.receive !== false;[\s\S]*?input\.addEventListener\('change', function \(\) \{\s*var on = input\.checked;\s*setSoundPreference\(kind, on\);\s*if \(!on\) return;[\s\S]*?if \(kind === 'send'\) \{\s*playSendSound\(\);\s*\} else \{\s*var ctx = unlockSoundContext\(\);\s*if \(ctx\) playReceivedSound\(true\);/s, 'toggles apply immediately and preview once when turned on');
+  assert.match(js, /function setupSounds\(\) \{[\s\S]*?loadSoundPrefs\(\);[\s\S]*?var status = card\.querySelector\('\[data-sounds-status\]'\);[\s\S]*?input\.checked = kind === 'send' \? soundPrefs\.send !== false : soundPrefs\.receive !== false;[\s\S]*?input\.addEventListener\('change', function \(\) \{\s*var on = input\.checked;\s*setSoundPreference\(kind, on\);\s*if \(!on\) \{\s*setSoundStatus\(''\);\s*return;\s*\}\s*var preview = kind === 'send' \? playSendSound\(\) : playReceivedSound\(true\);\s*Promise\.resolve\(preview\)\.then\(function \(played\) \{[\s\S]*?Preview playing\. If you don't hear it, check the silent switch and volume\.[\s\S]*?Sound couldn't start on this device\. Check the silent switch and volume, then try again\./s, 'toggles apply immediately, preview once, and report an honest diagnostic hint');
   const applyLive = /async function applyLiveChatFragments\(finalUrl, data, chatId, seq(?:, opts)?\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(applyLive, /var awayArrival = Boolean\(document\.hidden \|\| liveState\.pendingAway\);/);
   assert.match(applyLive, /addedAgentIds = plan\.additions\s*\.filter\(isRevealableAgentMessage\)/);
@@ -13841,6 +13852,40 @@ test('message sounds are generated WebAudio tones with per-device Settings and f
   assert.match(js, /function noteSidebarUnreadIncreases\(oldSidebar, newSidebar, excludeChatId\) \{[\s\S]*?if \(excludeChatId !== null && excludeChatId !== undefined && String\(id\) === String\(excludeChatId\)\) return;[\s\S]*?if \(increased\) noteReceivedAgentBatch\(1\);/s);
   assert.match(js, /applyLiveChatFragments\(new URL\(location\.href\), data, chatId, seq, \{\s*skipReveal: skipRevealForRefresh,\s*silent: liveOpeningChat,\s*opening: liveOpeningChat,\s*\}\);/s);
   assert.match(js, /await replaceSidebarHtml\(sideHtml, \{ silent: Boolean\(liveState\.pendingAway \|\| document\.hidden\) \}\);/);
+});
+
+test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser } = await signedIn(base, t);
+  const pkg = require('./package.json');
+  const version = pkg.version;
+  const start = await browser.request('/settings');
+  assert.equal(start.status, 200);
+  assert.ok(start.text.includes(`<meta name="relay-asset-version" content="${version}">`));
+  for (const asset of ['styles.css', 'theme.js', 'time.js', 'shortcuts.js', 'fuzzy-search.js', 'relay.js']) {
+    assert.ok(
+      start.text.includes(`href="/${asset}?v=${version}"`) || start.text.includes(`src="/${asset}?v=${version}"`),
+      `${asset} is version-query busted`,
+    );
+  }
+  const swRes = await browser.request('/sw.js');
+  assert.equal(swRes.status, 200);
+  assert.equal(swRes.headers.get('cache-control'), 'no-store');
+  const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
+  assert.match(sw, /var SW_VERSION = new URL\(self\.location\.href\)\.searchParams\.get\('v'\) \|\| 'dev';/);
+  assert.match(sw, /var ASSET_CACHE = 'relay-assets-' \+ SW_VERSION;/);
+  assert.match(sw, /var url = path \+ '\?v=' \+ encodeURIComponent\(SW_VERSION\);/);
+  assert.match(sw, /new Request\(url, \{ credentials: 'same-origin', cache: 'reload' \}\)/, 'precache forces network reload instead of reusing stale HTTP cache');
+  assert.match(sw, /key !== ASSET_CACHE/);
+  assert.match(sw, /caches\.delete\(key\)/);
+  assert.match(sw, /if \(cached\) return cached;/);
+  assert.match(sw, /url\.pathname === '\/sw\.js'\) return;/);
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /navigator\.serviceWorker\.register\(url, \{ scope: '\/', updateViaCache: 'none' \}\)/);
+  assert.match(js, /register\('\/sw\.js\?v=' \+ encodeURIComponent\(version\), \{ scope: '\/', updateViaCache: 'none' \}\)/);
+  assert.match(js, /register\(config\.swUrl \|\| '\/sw\.js', \{ scope: '\/', updateViaCache: 'none' \}\)/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /url\('\/hand\.png\?v=\d+\.\d+\.\d+'\)/);
 });
 
 test('declared agent presence UI ranks working over reading, stays compact and documents the heartbeat contract', async (t) => {
@@ -14377,7 +14422,7 @@ test('notification repair config renders on every app page, server toggle stays 
   assert.match(repairFn, /navigator\.serviceWorker\s*\.getRegistration\(\)[\s\S]*?pushManager\.getSubscription\(\)[\s\S]*?if \(subscription\) return \{ ok: true, repaired: false, subscription: subscription \};[\s\S]*?return subscribeThisDevice\(config\)\.then/s);
   assert.match(repairFn, /\.catch\(function \(\) \{\s*return \{ ok: false, repaired: false \};\s*\}\);/, 'failure stops quietly without a retry loop');
   assert.doesNotMatch(repairFn, /requestPermission/, 'repair never prompts for permission');
-  assert.match(js, /async function subscribeThisDevice\(config\) \{[\s\S]*?navigator\.serviceWorker\.register\(config\.swUrl \|\| '\/sw\.js', \{ scope: '\/' \}\)[\s\S]*?postNotificationState\(config, \{\s*enabled: true,\s*subscription:/s);
+  assert.match(js, /async function subscribeThisDevice\(config\) \{[\s\S]*?navigator\.serviceWorker\.register\(config\.swUrl \|\| '\/sw\.js', \{ scope: '\/', updateViaCache: 'none' \}\)[\s\S]*?postNotificationState\(config, \{\s*enabled: true,\s*subscription:/s);
   assert.match(js, /setupAppGlobals\(\) \{[\s\S]*?setupStatusMentions\(\);\s*setupNotificationRepairOnLoad\(\);/s);
   const setupNotif = /function setupNotifications\(\) \{([\s\S]*?)\n  \}\n\n  function revealCreatedKey/.exec(js)[1];
   assert.match(setupNotif, /toggle\.checked = false;/);

@@ -1742,6 +1742,11 @@ svg {
   margin: 0;
 }
 
+.settings-card > .sounds-status {
+  margin: -2px 0 8px;
+  color: var(--text-2);
+}
+
 .settings-card > form,
 .settings-card form.inline-form {
   display: flex;

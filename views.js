@@ -1384,6 +1384,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
           <span class="notifications-toggle-track" aria-hidden="true"></span>
           <span class="notifications-toggle-label">Received sound</span>
         </label>
+        <p class="pane-note sounds-status" data-sounds-status id="sounds-status" role="status" aria-live="polite" hidden></p>
         <p class="pane-note" id="sounds-hint">Saved on this device. Relay generates both tones, so no audio files are downloaded. Device volume and silent mode still apply; Android uses media volume, so Do Not Disturb or notification volume may not mute these in-app sounds.</p>
       </section>
 

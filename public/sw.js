@@ -32,7 +32,7 @@ self.addEventListener('install', function (event) {
         return Promise.allSettled(
           ASSET_PATHS.map(function (path) {
             var url = path + '?v=' + encodeURIComponent(SW_VERSION);
-            return cache.add(new Request(url, { credentials: 'same-origin' }));
+            return cache.add(new Request(url, { credentials: 'same-origin', cache: 'reload' }));
           }),
         );
       })

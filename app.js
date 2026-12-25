@@ -1222,7 +1222,7 @@ function createApp(options = {}) {
     setHeaders(res) {
       const req = res.req;
       if (req && req.path === '/sw.js') {
-        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Cache-Control', 'no-store');
       } else if (req && req.query && req.query.v) {
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       }
