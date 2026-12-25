@@ -107,6 +107,8 @@
     stateHandler: null,
     resumePromise: null,
     resumeCtx: null,
+    resumeGesture: false,
+    resumeStalledCtx: null,
     recoveryPromise: null,
     receivedPending: false,
     needsGestureRecovery: false,
@@ -4531,7 +4533,8 @@
     if (earlier) return false;
     var items = unreadOpeningNodes(thread, ids);
     if (!items.length) return false;
-    var threadHeight = thread.clientHeight;
+    var readable = readingReadableBounds(thread);
+    var threadHeight = readable.bottom - readable.top;
     if (threadHeight <= 0) return false;
     var first = items[0].node;
     var last = items[items.length - 1].node;
@@ -7553,6 +7556,13 @@
       if (!lock.ids.length && !lock.unreadAnchor) {
         delete readingLocks[String(chatId)];
         lock = null;
+      } else if (lock.unreadAnchor && !lock.ids.length) {
+        button.classList.remove('is-unread-pill');
+        if (countSpan) countSpan.hidden = true;
+        if (button.getAttribute('aria-label') !== 'Jump to latest') button.setAttribute('aria-label', 'Jump to latest');
+        if (button.getAttribute('title') !== 'Jump to latest') button.setAttribute('title', 'Jump to latest');
+        button.hidden = threadAtTrueBottom(thread);
+        return;
       } else if (lock.ids.length) {
         var showPill = info.count > 0;
         button.classList.toggle('is-unread-pill', showPill);
@@ -7955,6 +7965,9 @@
     soundEngine.sendVoice = null;
     soundEngine.resumePromise = null;
     soundEngine.resumeCtx = null;
+    soundEngine.resumeGesture = false;
+    soundEngine.resumeStalledCtx = null;
+    soundEngine.recoveryPromise = null;
     soundEngine.needsGestureRecovery = true;
     if (old) {
       try {
@@ -7971,11 +7984,10 @@
     return createSoundContext();
   }
 
-  // One shared recovery attempt: simultaneous gesture/send/preview calls that
-  // saw the same failed resume must not each recreate and close each other's
-  // fresh AudioContext.
+  // Recreate and resume synchronously inside the calling user gesture. iOS may
+  // refuse to resume a context created outside a gesture, so recovery must never
+  // wait for a timeout before rebuilding it.
   function recoverSoundContext(timeout) {
-    if (soundEngine.recoveryPromise) return withSoundTimeout(soundEngine.recoveryPromise, timeout);
     if (soundEngine.ctx && soundEngine.ctx.state === 'running') return Promise.resolve(soundEngine.ctx);
     var fresh = recreateSoundContext();
     if (!fresh) return Promise.resolve(null);
@@ -7983,24 +7995,15 @@
       soundEngine.needsGestureRecovery = false;
       return Promise.resolve(fresh);
     }
-    var tracked = withSoundTimeout(resumeSoundContext(fresh), timeout)
-      .then(function (ran) {
-        if (ran && ran.state === 'running' && soundEngine.ctx === ran) {
-          soundEngine.needsGestureRecovery = false;
-          return ran;
-        }
-        soundEngine.needsGestureRecovery = true;
-        return null;
-      })
-      .then(function (result) {
-        if (soundEngine.recoveryPromise === tracked) soundEngine.recoveryPromise = null;
-        return result;
-      });
+    var tracked = waitForSoundResume(fresh, timeout, true).then(function (ran) {
+      if (soundEngine.recoveryPromise === tracked) soundEngine.recoveryPromise = null;
+      return ran;
+    });
     soundEngine.recoveryPromise = tracked;
     return tracked;
   }
 
-  function resumeSoundContext(ctx) {
+  function resumeSoundContext(ctx, gesture) {
     if (!ctx) return Promise.resolve(null);
     if (ctx.state === 'running') {
       if (soundEngine.ctx === ctx) soundEngine.needsGestureRecovery = false;
@@ -8029,12 +8032,30 @@
         if (soundEngine.resumePromise === tracked) {
           soundEngine.resumePromise = null;
           soundEngine.resumeCtx = null;
+          soundEngine.resumeGesture = false;
         }
         return result;
       });
     soundEngine.resumePromise = tracked;
     soundEngine.resumeCtx = ctx;
+    soundEngine.resumeGesture = Boolean(gesture);
+    soundEngine.resumeStalledCtx = null;
     return tracked;
+  }
+
+  function waitForSoundResume(ctx, timeout, gesture) {
+    return withSoundTimeout(resumeSoundContext(ctx, gesture), timeout).then(function (running) {
+      if (running && running.state === 'running' && soundEngine.ctx === running) {
+        soundEngine.needsGestureRecovery = false;
+        soundEngine.resumeStalledCtx = null;
+        return running;
+      }
+      if (soundEngine.ctx === ctx && ctx.state !== 'running') {
+        soundEngine.needsGestureRecovery = true;
+        soundEngine.resumeStalledCtx = ctx;
+      }
+      return null;
+    });
   }
 
   function withSoundTimeout(promise, ms) {
@@ -8063,8 +8084,10 @@
   }
 
   // Resolve only once the shared AudioContext is actually running. Never schedule
-  // tones on a suspended/interrupted clock; retry resume, and recreate the context
-  // inside a user gesture when resume fails or stalls.
+  // tones on a suspended/interrupted clock. Inside a user gesture, any dead or
+  // stalled context is recreated synchronously before awaiting resume; after a
+  // timeout we only mark recovery for the next gesture (never recreate outside
+  // the gesture, which iOS may leave permanently suspended).
   function ensureSoundRunning(opts) {
     opts = opts || {};
     var gesture = Boolean(opts.gesture);
@@ -8077,6 +8100,7 @@
       return Promise.resolve(null);
     }
     var ctx = soundEngine.ctx;
+    var createdNow = false;
     if (ctx && ctx.state === 'closed') {
       if (!gesture || !allowRecreate) {
         soundEngine.needsGestureRecovery = true;
@@ -8089,26 +8113,34 @@
       if (!allowCreate) return Promise.resolve(null);
       ctx = getSoundContext();
       if (!ctx) return Promise.resolve(null);
+      createdNow = true;
     }
     if (ctx.state === 'running') {
       soundEngine.needsGestureRecovery = false;
+      soundEngine.resumeStalledCtx = null;
       return Promise.resolve(ctx);
     }
-    if (gesture && allowRecreate && ctx.state === 'interrupted') {
-      return recoverSoundContext(timeout);
-    }
-    return withSoundTimeout(resumeSoundContext(ctx), timeout).then(function (running) {
-      if (running && running.state === 'running' && soundEngine.ctx === running) {
-        soundEngine.needsGestureRecovery = false;
-        return running;
+    if (gesture && allowRecreate && !createdNow) {
+      var gestureResumeInFlight = Boolean(
+        soundEngine.resumePromise &&
+          soundEngine.resumeCtx === ctx &&
+          soundEngine.resumeGesture &&
+          soundEngine.resumeStalledCtx !== ctx,
+      );
+      if (ctx.state === 'interrupted' || !gestureResumeInFlight) {
+        return recoverSoundContext(timeout);
       }
+    }
+    return waitForSoundResume(ctx, timeout, gesture).then(function (running) {
+      if (running && running.state === 'running' && soundEngine.ctx === running) return running;
       if (soundEngine.ctx && soundEngine.ctx !== ctx && soundEngine.ctx.state === 'running') {
         soundEngine.needsGestureRecovery = false;
+        soundEngine.resumeStalledCtx = null;
         return soundEngine.ctx;
       }
       soundEngine.needsGestureRecovery = true;
-      if (!gesture || !allowRecreate) return null;
-      return recoverSoundContext(timeout);
+      if (soundEngine.ctx === ctx) soundEngine.resumeStalledCtx = ctx;
+      return null;
     });
   }
 
@@ -12030,7 +12062,7 @@
     }
     var lockAfter = readingLockForChat(chatIdKey);
     var lockInfoAfter = lockAfter && liveThreadAfterPatch ? reconcileReadingLock(liveThreadAfterPatch, lockAfter) : null;
-    if (lockAfter && !lockAfter.ids.length) {
+    if (lockAfter && !lockAfter.ids.length && !lockAfter.unreadAnchor) {
       delete readingLocks[chatIdKey];
       lockAfter = null;
     }

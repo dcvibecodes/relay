@@ -13818,16 +13818,17 @@ test('message sounds are generated WebAudio tones with per-device Settings and f
   assert.match(js, /var SOUND_RECEIVED_COOLDOWN_MS = 2000;/);
   assert.match(js, /var SOUND_RECEIVED_RECOVERY_TIMEOUT_MS = 250;/);
   assert.match(js, /var SOUND_GESTURE_RECOVERY_TIMEOUT_MS = 350;/);
-  assert.match(js, /var soundEngine = \{[\s\S]*?stateHandler: null,\s*resumePromise: null,\s*resumeCtx: null,\s*recoveryPromise: null,\s*receivedPending: false,\s*needsGestureRecovery: false,\s*\};/s);
+  assert.match(js, /var soundEngine = \{[\s\S]*?stateHandler: null,\s*resumePromise: null,\s*resumeCtx: null,\s*resumeGesture: false,\s*resumeStalledCtx: null,\s*recoveryPromise: null,\s*receivedPending: false,\s*needsGestureRecovery: false,\s*\};/s);
   assert.match(js, /function loadSoundPrefs\(\) \{[\s\S]*?localStorage\.getItem\('relay-sound-send'\) !== '0'[\s\S]*?catch \(error\) \{\s*soundPrefs\.send = true;\s*\}[\s\S]*?localStorage\.getItem\('relay-sound-receive'\) !== '0'[\s\S]*?catch \(error\) \{\s*soundPrefs\.receive = true;/s);
   assert.match(js, /function setSoundPreference\(kind, enabled\) \{[\s\S]*?if \(enabled\) window\.localStorage\.removeItem\(key\);\s*else window\.localStorage\.setItem\(key, '0'\);[\s\S]*?catch \(error\) \{\s*\/\* private mode: keep this page-session choice in memory \*\//s);
   assert.match(js, /function soundContextConstructor\(\) \{\s*return window\.AudioContext \|\| window\.webkitAudioContext \|\| null;\s*\}/s);
   assert.match(js, /function bindSoundContextState\(ctx\) \{[\s\S]*?ctx\.state === 'interrupted' \|\| ctx\.state === 'suspended' \|\| ctx\.state === 'closed'[\s\S]*?soundEngine\.needsGestureRecovery = true;[\s\S]*?ctx\.addEventListener\('statechange', handler\);/s, 'statechange marks the engine for gesture recovery');
   assert.match(js, /function createSoundContext\(\) \{[\s\S]*?if \(!Ctor\) \{\s*soundEngine\.failed = true;\s*return null;\s*\}[\s\S]*?soundEngine\.ctx = ctx;[\s\S]*?bindSoundContextState\(ctx\);/s, 'one shared AudioContext with silent fallback');
   assert.match(js, /function disposeSoundContext\(\) \{[\s\S]*?detachSoundContextState\(old\);[\s\S]*?old\.close\(\)[\s\S]*?function recreateSoundContext\(\) \{\s*disposeSoundContext\(\);\s*return createSoundContext\(\);\s*\}/s, 'dead contexts are closed and recreated');
-  assert.match(js, /function resumeSoundContext\(ctx\) \{[\s\S]*?Promise\.resolve\(ctx\.resume\(\)\)[\s\S]*?ctx\.state === 'running'[\s\S]*?soundEngine\.resumePromise = tracked;/s);
-  assert.match(js, /function recoverSoundContext\(timeout\) \{[\s\S]*?if \(soundEngine\.recoveryPromise\) return withSoundTimeout\(soundEngine\.recoveryPromise, timeout\);\s*if \(soundEngine\.ctx && soundEngine\.ctx\.state === 'running'\) return Promise\.resolve\(soundEngine\.ctx\);\s*var fresh = recreateSoundContext\(\);[\s\S]*?soundEngine\.recoveryPromise = tracked;/s, 'one shared recovery attempt recreates and resumes a fresh context');
-  assert.match(js, /function ensureSoundRunning\(opts\) \{[\s\S]*?withSoundTimeout\(resumeSoundContext\(ctx\), timeout\)\.then\(function \(running\) \{[\s\S]*?if \(!gesture \|\| !allowRecreate\) return null;\s*return recoverSoundContext\(timeout\);/s, 'resume is awaited and failed gesture recovery uses the shared recreation');
+  assert.match(js, /function resumeSoundContext\(ctx, gesture\) \{[\s\S]*?Promise\.resolve\(ctx\.resume\(\)\)[\s\S]*?ctx\.state === 'running'[\s\S]*?soundEngine\.resumePromise = tracked;\s*soundEngine\.resumeCtx = ctx;\s*soundEngine\.resumeGesture = Boolean\(gesture\);\s*soundEngine\.resumeStalledCtx = null;/s);
+    assert.match(js, /function recoverSoundContext\(timeout\) \{[\s\S]*?if \(soundEngine\.ctx && soundEngine\.ctx\.state === 'running'\) return Promise\.resolve\(soundEngine\.ctx\);\s*var fresh = recreateSoundContext\(\);[\s\S]*?waitForSoundResume\(fresh, timeout, true\)[\s\S]*?soundEngine\.recoveryPromise = tracked;/s, 'recovery synchronously recreates and resumes a fresh context inside the gesture');
+  assert.match(js, /function waitForSoundResume\(ctx, timeout, gesture\) \{[\s\S]*?withSoundTimeout\(resumeSoundContext\(ctx, gesture\), timeout\)[\s\S]*?soundEngine\.resumeStalledCtx = ctx;/s, 'stalled resume is marked for the next gesture');
+  assert.match(js, /function ensureSoundRunning\(opts\) \{[\s\S]*?var createdNow = false;[\s\S]*?if \(gesture && allowRecreate && !createdNow\) \{\s*var gestureResumeInFlight = Boolean\([\s\S]*?if \(ctx\.state === 'interrupted' \|\| !gestureResumeInFlight\) \{\s*return recoverSoundContext\(timeout\);\s*\}\s*\}[\s\S]*?return waitForSoundResume\(ctx, timeout, gesture\)\.then\(function \(running\) \{[\s\S]*?if \(soundEngine\.ctx && soundEngine\.ctx !== ctx && soundEngine\.ctx\.state === 'running'\) \{[\s\S]*?soundEngine\.needsGestureRecovery = true;\s*if \(soundEngine\.ctx === ctx\) soundEngine\.resumeStalledCtx = ctx;\s*return null;/s, 'dead/stalled contexts are rebuilt synchronously in a gesture; timeouts only mark recovery');
   assert.match(js, /function setupSoundUnlock\(\) \{[\s\S]*?\['pointerdown', 'keydown', 'touchstart', 'touchend', 'click'\]\.forEach\(function \(type\) \{\s*document\.addEventListener\(type, unlock, \{ capture: true, passive: true \}\);\s*\}\);/s);
   assert.match(js, /setupSoundUnlock\(\);/);
   assert.match(js, /setupSounds\(\);/);
@@ -14299,7 +14300,7 @@ test('unread opening server metadata supports first-unread anchoring with honest
   assert.match(views, /unreadEarlier \? ' data-unread-earlier="1"'/);
   assert.match(js, /var unreadPendingOpeningByChat = \{\};/);
   assert.match(js, /var unreadOpeningSeenByChat = \{\};/);
-  assert.match(js, /function positionUnreadOpening\(thread, chatId, opts\) \{[\s\S]*?if \(earlier\) return false;[\s\S]*?var blockHeight = last\.getBoundingClientRect\(\)\.bottom - first\.getBoundingClientRect\(\)\.top;[\s\S]*?if \(blockHeight <= threadHeight\) return false;[\s\S]*?ensureUnreadDivider\(thread, first, items\.length, key\);[\s\S]*?startReadingLock\(key, \[\]\);[\s\S]*?lock\.unreadAnchor = true;/s, 'taller unread block anchors at divider/first unread and starts the reading lock; short fit returns bottom');
+  assert.match(js, /function positionUnreadOpening\(thread, chatId, opts\) \{[\s\S]*?if \(earlier\) return false;[\s\S]*?var readable = readingReadableBounds\(thread\);\s*var threadHeight = readable\.bottom - readable\.top;[\s\S]*?var blockHeight = last\.getBoundingClientRect\(\)\.bottom - first\.getBoundingClientRect\(\)\.top;[\s\S]*?if \(blockHeight <= threadHeight\) return false;[\s\S]*?ensureUnreadDivider\(thread, first, items\.length, key\);[\s\S]*?startReadingLock\(key, \[\]\);[\s\S]*?lock\.unreadAnchor = true;/s, 'taller unread block uses readable bounds (above composer on phones) and anchors at divider/first unread; short fit returns bottom');
   assert.match(js, /function ensureUnreadDivider\(thread, firstNode, count, chatId\) \{[\s\S]*?className = 'unread-divider';[\s\S]*?data-unread-divider[\s\S]*?thread\.insertBefore\(node, firstNode\);/s);
   assert.match(js, /function pruneUnreadAnchorOnLeave\(chatId\) \{[\s\S]*?lock\.unreadAnchor && !lock\.ids\.length[\s\S]*?clearUnreadDivider\(\);/s);
   assert.match(js, /function setupScroll\(\) \{[\s\S]*?if \(target\) skipUnreadOpening\(chatId\);[\s\S]*?else anchored = positionUnreadOpening\(thread, chatId\);[\s\S]*?if \(!target && !anchored\) thread\.scrollTop = thread\.scrollHeight;/s);
@@ -14307,12 +14308,32 @@ test('unread opening server metadata supports first-unread anchoring with honest
   assert.match(js, /if \(options\.opening\) \{[\s\S]*?positionUnreadOpening\(thread, chatId, \{ ids: ids, earlier: false \}\);[\s\S]*?queueUnreadHighlight\(chatId, ids\);/s);
   assert.match(js, /if \(pending && pending\.pushTarget\) \{\s*skipUnreadOpening\(key\);\s*return false;\s*\}/s, 'push open to a message wins over first-unread anchoring');
   assert.match(js, /if \(lock && lock\.ids\.length\) \{\s*jumpToFirstUnread\(\);\s*return;\s*\}/s, 'jump-to-latest arrow skips to bottom when the unread-anchor lock has no queued arrivals');
-  assert.match(js, /if \(!lock\.ids\.length && !lock\.unreadAnchor\) \{\s*delete readingLocks\[String\(chatId\)\];[\s\S]*?\} else if \(lock\.ids\.length\) \{/s);
+  assert.match(js, /if \(!lock\.ids\.length && !lock\.unreadAnchor\) \{\s*delete readingLocks\[String\(chatId\)\];[\s\S]*?\} else if \(lock\.unreadAnchor && !lock\.ids\.length\) \{[\s\S]*?button\.hidden = threadAtTrueBottom\(thread\);\s*return;\s*\} else if \(lock\.ids\.length\) \{/s, 'unread-anchor lock keeps jump-to-latest visible until bottom');
+  assert.match(js, /if \(lockAfter && !lockAfter\.ids\.length && !lockAfter\.unreadAnchor\) \{\s*delete readingLocks\[chatIdKey\];/s, 'live refresh keeps an empty unread-anchor lock');
   assert.match(js, /getBoundingClientRect\(\)\.bottom - first\.getBoundingClientRect\(\)\.top/);
   assert.match(css, /\.thread > \.unread-divider \{[^}]*display:\s*flex;[^}]*color:\s*var\(--text-3\);[^}]*font-size:\s*12px;/s);
   assert.match(css, /\.thread > \.unread-divider::before,\s*\.thread > \.unread-divider::after \{[^}]*height:\s*1px;[^}]*background:\s*var\(--line\);/s);
   const positionFn = /function positionUnreadOpening\(thread, chatId, opts\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.doesNotMatch(positionFn, /fetch\(|XMLHttpRequest|WebSocket/, 'anchoring is client-side with zero extra requests');
+});
+
+test('phone scroll panes and footers clear the iOS home indicator zone even when env(safe-area-inset-bottom) is 0', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(
+    css,
+    /\.pane-scroll\s*\{\s*padding:\s*14px 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s,
+    'Settings/Keys/Chat settings/Admin shared pane keeps home-indicator clearance plus breathing room',
+  );
+  assert.match(
+    css,
+    /\.chat-list\s*\{\s*padding:\s*4px 8px 46px;\s*padding-bottom:\s*calc\(12px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s,
+    'chat/Docs list last row rests above the home indicator',
+  );
+  assert.match(css, /\.landing-foot\s*\{\s*padding:\s*16px 18px 50px;\s*padding-bottom:\s*calc\(16px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s, 'landing/guide footer clears the home indicator');
+  assert.match(css, /\.view-guide \.landing-foot\s*\{\s*padding:\s*16px 18px 50px;\s*padding-bottom:\s*calc\(16px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s, 'guide footer clears the home indicator');
+  assert.match(css, /\.sidebar-menu-body\s*\{[^}]*padding:\s*10px 10px 52px;[^}]*padding-bottom:\s*calc\(18px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);/s, 'sidebar menu scroll body clears the home indicator');
+  const desktopRule = /\.pane-scroll\s*\{[^}]*padding:\s*20px 24px 28px;/s;
+  assert.match(css, desktopRule, 'desktop pane padding is unchanged');
 });
 
 test('markdown pipe tables render with alignment, inline formatting, escaping and horizontal containment', async (t) => {

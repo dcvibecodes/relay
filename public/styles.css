@@ -1861,6 +1861,9 @@ svg {
 /* ---------- phone ---------- */
 
 @media (max-width: 720px) {
+  /* iOS standalone can keep the home-indicator zone over the viewport even
+     when env(safe-area-inset-bottom) reports 0 without viewport-fit=cover.
+     Keep a minimum 34px clearance plus existing breathing room. */
   .sidebar {
     flex: 1 1 auto;
     width: 100%;
@@ -1951,7 +1954,8 @@ svg {
   }
 
   .chat-list {
-    padding: 4px 8px 12px;
+    padding: 4px 8px 46px;
+    padding-bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), 34px));
   }
 
   .chat-row {
@@ -2048,7 +2052,8 @@ svg {
   }
 
   .pane-scroll {
-    padding: 14px 16px 22px;
+    padding: 14px 16px 56px;
+    padding-bottom: calc(22px + max(env(safe-area-inset-bottom, 0px), 34px));
   }
 
   .key-row {
@@ -3200,7 +3205,8 @@ svg {
   }
 
   .landing-foot {
-    padding: 16px 18px;
+    padding: 16px 18px 50px;
+    padding-bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), 34px));
   }
 
   .login-card {
@@ -3522,7 +3528,8 @@ svg {
   }
 
   .view-guide .landing-foot {
-    padding: 16px 18px;
+    padding: 16px 18px 50px;
+    padding-bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), 34px));
   }
 }
 
@@ -4109,7 +4116,8 @@ body.drawer-open .pane-scroll {
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  padding: 10px 10px calc(18px + env(safe-area-inset-bottom));
+  padding: 10px 10px 52px;
+  padding-bottom: calc(18px + max(env(safe-area-inset-bottom, 0px), 34px));
   background: var(--surface);
 }
 
