@@ -3911,147 +3911,12 @@
     threadScrollState.initialized = true;
   }
 
-  var TITLE_GUARD_MS = 220;
-  var titleResizeBound = false;
-  var titleAutoHide = {
-    thread: null,
-    headerHeight: 0,
-    statusHeight: 0,
-    offset: 0,
-    lastTop: null,
-    guardUntil: 0,
-    frame: 0,
-  };
-
   function chatThreadEl() {
     return document.querySelector('.app > .main[data-chat-id] .thread');
   }
 
-  function chatHeaderEl() {
-    return document.querySelector('.app > .main[data-chat-id] > .thread-head');
-  }
-
   function isComposerField(target) {
     return Boolean(target && target.closest && target.closest('.composer-row .composer-input, .paste-form .composer-input'));
-  }
-
-  function suppressTitleAutoHide() {
-    titleAutoHide.guardUntil = performance.now() + TITLE_GUARD_MS;
-  }
-
-  function flashChatHeaderInstant() {
-    var root = document.documentElement;
-    if (!root) return;
-    root.classList.add('chat-header-instant');
-    window.requestAnimationFrame(function () {
-      window.requestAnimationFrame(function () {
-        root.classList.remove('chat-header-instant');
-      });
-    });
-  }
-
-  function titleAutoHideEligible() {
-    if (!mobileChatUi()) return false;
-    if (!chatThreadEl() || !chatHeaderEl()) return false;
-    var root = document.documentElement;
-    if (root.classList.contains('chat-composer-open') || root.classList.contains('keyboard-open')) return false;
-    return true;
-  }
-
-  function measureTitleHeader() {
-    var main = document.querySelector('.app > .main[data-chat-id]');
-    var header = chatHeaderEl();
-    if (!main || !header) return;
-    var height = Math.round(header.getBoundingClientRect().height);
-    if (height > 0) {
-      titleAutoHide.headerHeight = height;
-      main.style.setProperty('--chat-title-full-height', height + 'px');
-      if (titleAutoHide.offset > height) applyTitleOffset(height);
-    }
-    var statusLine = main.querySelector(':scope > .composer .move-line');
-    var statusHeight = statusLine ? Math.round(statusLine.getBoundingClientRect().height) : 0;
-    if (statusHeight > 0) titleAutoHide.statusHeight = statusHeight;
-  }
-
-  function applyTitleOffset(value) {
-    var main = document.querySelector('.app > .main[data-chat-id]');
-    var header = chatHeaderEl();
-    if (!main || !header) return;
-    var height = titleAutoHide.headerHeight || Math.round(header.getBoundingClientRect().height) || 56;
-    var next = Math.max(0, Math.min(height, value));
-    if (Math.abs(next - titleAutoHide.offset) < 0.01) return;
-    titleAutoHide.offset = next;
-    var progress = height ? next / height : 0;
-    var statusHeight = titleAutoHide.statusHeight || 0;
-    main.style.setProperty('--chat-title-offset', next.toFixed(2) + 'px');
-    main.style.setProperty('--chat-status-offset', (progress * statusHeight).toFixed(2) + 'px');
-    main.style.setProperty('--chat-status-progress', progress.toFixed(3));
-    main.classList.toggle('chat-status-hidden', progress >= 0.999);
-  }
-
-  function resetTitleOffset() {
-    titleAutoHide.offset = 0;
-    var main = document.querySelector('.app > .main[data-chat-id]');
-    if (main) {
-      main.style.removeProperty('--chat-title-offset');
-      main.style.removeProperty('--chat-status-offset');
-      main.style.removeProperty('--chat-status-progress');
-      main.classList.remove('chat-status-hidden');
-    }
-    var header = chatHeaderEl();
-    if (header) header.style.removeProperty('--chat-title-offset');
-    document.documentElement.classList.remove('chat-title-hidden');
-  }
-
-  function updateTitleAutoHide() {
-    if (titleAutoHide.frame) return;
-    titleAutoHide.frame = window.requestAnimationFrame(function () {
-      titleAutoHide.frame = 0;
-      var thread = chatThreadEl();
-      if (!thread || titleAutoHide.thread !== thread) return;
-      var maxScroll = Math.max(0, thread.scrollHeight - thread.clientHeight);
-      var top = Math.min(maxScroll, Math.max(0, thread.scrollTop));
-      if (titleAutoHide.lastTop === null) {
-        titleAutoHide.lastTop = top;
-        return;
-      }
-      var delta = top - titleAutoHide.lastTop;
-      titleAutoHide.lastTop = top;
-      if (performance.now() < titleAutoHide.guardUntil) return;
-      if (!chatHeaderEl()) return;
-      if (!titleAutoHideEligible()) return;
-      if (delta === 0) return;
-      applyTitleOffset(titleAutoHide.offset - delta);
-    });
-  }
-
-  function setupThreadTitleAutoHide() {
-    var thread = chatThreadEl();
-    if (!thread) {
-      resetTitleOffset();
-      titleAutoHide.thread = null;
-      titleAutoHide.lastTop = null;
-      return;
-    }
-    measureTitleHeader();
-    if (titleAutoHide.thread !== thread) {
-      titleAutoHide.thread = thread;
-      titleAutoHide.lastTop = thread.scrollTop;
-      titleAutoHide.guardUntil = 0;
-      resetTitleOffset();
-      measureTitleHeader();
-    }
-    if (!thread._relayTitleAutoHideBound) {
-      thread._relayTitleAutoHideBound = true;
-      thread.addEventListener('scroll', updateTitleAutoHide, { passive: true });
-    }
-    if (!titleResizeBound) {
-      titleResizeBound = true;
-      window.addEventListener('resize', function () {
-        measureTitleHeader();
-        titleAutoHide.lastTop = chatThreadEl() ? chatThreadEl().scrollTop : null;
-      });
-    }
   }
 
   function updateChatComposerOpen(forceOpen) {
@@ -4066,10 +3931,8 @@
     var lockActive = Boolean(thread && readingLockForChat(currentMainChatId()) && !chatIsClosedNow());
     var wasAtBottom = Boolean(thread && !lockActive && (threadScrollState.atBottom || threadNearBottom(thread)));
     var snapshot = thread && (lockActive || (!wasAtBottom && !mobile)) ? captureThreadScrollSnapshot(lockActive) : null;
-    if (!open) flashChatHeaderInstant();
     root.classList.toggle('chat-composer-open', open);
     if (lockActive && snapshot && thread && thread.isConnected) restoreThreadScrollSnapshot(snapshot, true);
-    suppressTitleAutoHide();
     if (thread && thread.isConnected && !mobile) {
       if (wasAtBottom) {
         thread.scrollTop = thread.scrollHeight;
@@ -4078,7 +3941,6 @@
         restoreThreadScrollSnapshot(snapshot, true);
       }
       markProgrammaticThreadScroll(thread, thread.scrollTop);
-      titleAutoHide.lastTop = thread.scrollTop;
       syncJumpLatest();
     }
     syncComposerOverlaySpace(mobile);
@@ -4086,14 +3948,10 @@
 
   function resetMobileChatHeaderUi() {
     var root = document.documentElement;
-    root.classList.remove('chat-composer-open', 'chat-title-hidden', 'chat-header-instant', 'keyboard-open');
+    root.classList.remove('chat-composer-open', 'keyboard-open');
     root.style.removeProperty('--relay-visual-height');
     root.style.removeProperty('--relay-visual-top');
     threadScrollState.composerFocusPin = false;
-    resetTitleOffset();
-    titleAutoHide.thread = null;
-    titleAutoHide.lastTop = null;
-    titleAutoHide.guardUntil = 0;
   }
 
   var composerOverlay = { observer: null, target: null, bound: false, frame: 0 };
@@ -4161,7 +4019,6 @@
     var usablePrev = Boolean(prev && prev.chatId === chatId && prev.thread === thread);
     var trackBottom = Boolean(!lockActive && (forceBottom || composerBottomTrackingActive()));
     if (thread && thread.isConnected) {
-      suppressTitleAutoHide();
       if (wasAtBottom) {
         thread.scrollTop = thread.scrollHeight;
         threadScrollState.atBottom = true;
@@ -4177,7 +4034,6 @@
       } else if (snapshot) {
         restoreThreadScrollSnapshot(snapshot, true);
       }
-      titleAutoHide.lastTop = thread.scrollTop;
       markProgrammaticThreadScroll(thread, thread.scrollTop);
       syncJumpLatest();
     }
@@ -4224,7 +4080,6 @@
       root.style.removeProperty('--relay-visual-height');
       root.style.removeProperty('--relay-visual-top');
       if (thread && document.body.contains(thread)) {
-        suppressTitleAutoHide();
         if (pinThread) {
           thread.scrollTop = thread.scrollHeight;
           threadScrollState.atBottom = true;
@@ -4235,7 +4090,6 @@
           restoreThreadScrollSnapshot(anchor, true);
         }
         markProgrammaticThreadScroll(thread, thread.scrollTop);
-        titleAutoHide.lastTop = thread.scrollTop;
         syncJumpLatest();
       }
       return;
@@ -4249,7 +4103,6 @@
     var keyboardOpen = layoutHeight - vv.height > 90;
     var wasKeyboardOpen = root.classList.contains('keyboard-open');
     var layoutGrew = previousHeight > 0 && previousWidth === layoutWidth && layoutHeight - previousHeight > 120;
-    if (keyboardOpen !== wasKeyboardOpen) flashChatHeaderInstant();
     if (keyboardOpen) {
       root.style.setProperty('--relay-visual-height', Math.round(vv.height) + 'px');
       root.style.setProperty('--relay-visual-top', Math.round(Math.max(0, vv.offsetTop || 0)) + 'px');
@@ -4265,7 +4118,6 @@
       updateChatComposerOpen(true);
     }
     if (thread && document.body.contains(thread)) {
-      suppressTitleAutoHide();
       if (pinThread) {
         thread.scrollTop = thread.scrollHeight;
         threadScrollState.atBottom = true;
@@ -4276,7 +4128,6 @@
         restoreThreadScrollSnapshot(anchor, true);
       }
       markProgrammaticThreadScroll(thread, thread.scrollTop);
-      titleAutoHide.lastTop = thread.scrollTop;
       syncJumpLatest();
     }
   }
@@ -4651,7 +4502,6 @@
     reconcileReadingLock(thread, lock);
     threadScrollState.atBottom = threadAtTrueBottom(thread);
     threadScrollState.initialized = true;
-    suppressTitleAutoHide();
     syncJumpLatest();
     return true;
   }
@@ -5199,7 +5049,6 @@
     setRevealThreadScroll(thread, Math.max(0, Math.min(maxScroll, target)));
     threadScrollState.atBottom = threadNearBottom(thread);
     threadScrollState.initialized = true;
-    suppressTitleAutoHide();
     syncJumpLatest();
   }
 
@@ -7613,7 +7462,6 @@
       thread.scrollTop = lock.top || 0;
     }
     markProgrammaticThreadScroll(thread, thread.scrollTop);
-    suppressTitleAutoHide();
     threadScrollState.atBottom = threadAtTrueBottom(thread);
     threadScrollState.initialized = true;
     return true;
@@ -7721,7 +7569,6 @@
         window.clearTimeout(lock.jumpTimer);
         lock.jumpTimer = 0;
       }
-      suppressTitleAutoHide();
       syncJumpLatest();
       return true;
     }
@@ -7753,7 +7600,6 @@
   function setupJumpLatest() {
     var thread = document.querySelector('.thread');
     var button = document.querySelector('[data-jump-latest]');
-    setupThreadTitleAutoHide();
     if (!thread || !button) return;
     if (!thread._relayJumpBound) {
       thread._relayJumpBound = true;
@@ -9197,7 +9043,6 @@
     if (thread && wasAtBottom) {
       thread.scrollTop = thread.scrollHeight;
       threadScrollState.atBottom = true;
-      suppressTitleAutoHide();
       syncJumpLatest();
     }
   }
@@ -9784,7 +9629,6 @@
     }
     if (hadLock) restoreReadingLockPosition(thread);
     syncThreadScrollState();
-    suppressTitleAutoHide();
     syncJumpLatest();
   }
 
@@ -10022,8 +9866,6 @@
       var auto = document.querySelector('.app [autofocus]');
       if (auto) auto.focus({ preventScroll: true });
     }
-    suppressTitleAutoHide();
-    if (newThread) titleAutoHide.lastTop = newThread.scrollTop;
     updateHistory(finalUrl, opts.history);
   }
 
@@ -10204,8 +10046,6 @@
           }
         }
         thread.scrollTop = oldTop + (thread.scrollHeight - oldHeight);
-        suppressTitleAutoHide();
-        titleAutoHide.lastTop = thread.scrollTop;
         initMainDom();
         syncJumpLatest();
       })
@@ -11971,7 +11811,6 @@
       }
     }
     threadScrollState.initialized = true;
-    suppressTitleAutoHide();
     if (addedNodes.length) {
       addedNodes.forEach(function (node) {
         if (deferIncomingReveal && incomingRevealOwnsMessage(node)) return;
@@ -12032,7 +11871,6 @@
       threadScrollState.atBottom = snapshot.preserveExact ? threadAtTrueBottom(thread) : threadNearBottom(thread);
     }
     markProgrammaticThreadScroll(thread, thread.scrollTop);
-    suppressTitleAutoHide();
   }
 
   async function applyLiveChatFragments(finalUrl, data, chatId, seq) {
@@ -13351,8 +13189,6 @@
       if (!target && !anchored) thread.scrollTop = thread.scrollHeight;
     }
     syncThreadScrollState();
-    suppressTitleAutoHide();
-    if (thread) titleAutoHide.lastTop = thread.scrollTop;
     syncJumpLatest();
   }
 

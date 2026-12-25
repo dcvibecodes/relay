@@ -4835,45 +4835,48 @@ test('mobile chat composer floats as translucent glass with measured thread spac
   assert.match(css, /\.app > \.main\[data-chat-id\] \.composer \.move-line,\s*\.app > \.main\[data-chat-id\] \.composer \.composer-reply,\s*\.app > \.main\[data-chat-id\] \.composer \.banner,\s*\.app > \.main\[data-chat-id\] \.composer \.share-bar\s*\{[^}]*border-radius:\s*18px;[^}]*background:\s*var\(--glass-bg\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
   assert.match(css, /\.app > \.main\[data-chat-id\] > \.thread-shell > \.thread\s*\{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 16px\);/s);
   assert.match(css, /\.app > \.main\[data-chat-id\]\.has-thread-close > \.thread-shell > \.thread\s*\{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 70px\);/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.thread-close-form\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 6px - var\(--chat-icon-offset, 0px\)\);/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.jump-latest,\s*\.app > \.main\[data-chat-id\]\.has-thread-close \.jump-latest\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 10px - var\(--chat-icon-offset, 0px\)\);/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.thread-close-form\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 6px\);/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.jump-latest,\s*\.app > \.main\[data-chat-id\]\.has-thread-close \.jump-latest\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 10px\);/s);
   assert.match(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/);
   assert.match(css, /@media \(max-width: 720px\) and \(prefers-reduced-transparency: reduce\)/);
 });
 
-test('mobile chat title scroll-linked hide follows scroll distance and keyboard hides title + status row', () => {
+test('mobile chat threads have no title bar and start at the top; keyboard still hides the status row', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /function mobileChatUi\(\)/);
   assert.doesNotMatch(js, /TITLE_HIDE_AFTER|TITLE_REVEAL_AFTER/, 'no threshold snap constants');
-  assert.match(js, /var TITLE_GUARD_MS = 220;/);
-  assert.match(js, /function setupThreadTitleAutoHide\(\)/);
-  assert.match(js, /function updateTitleAutoHide\(\)/);
-  assert.match(js, /function measureTitleHeader\(\)/);
-  assert.match(js, /function applyTitleOffset\(value\)/);
-  assert.match(js, /var maxScroll = Math\.max\(0, thread\.scrollHeight - thread\.clientHeight\);/);
-  assert.match(js, /var top = Math\.min\(maxScroll, Math\.max\(0, thread\.scrollTop\)\);/);
-  assert.match(js, /applyTitleOffset\(titleAutoHide\.offset - delta\);/);
-  assert.match(js, /main\.style\.setProperty\('--chat-title-offset', next\.toFixed\(2\) \+ 'px'\);/);
-  assert.match(js, /main\.style\.setProperty\('--chat-status-offset', \(progress \* statusHeight\)\.toFixed\(2\) \+ 'px'\);/);
-  assert.match(js, /main\.style\.setProperty\('--chat-status-progress', progress\.toFixed\(3\)\);/);
+  for (const token of [
+    'TITLE_GUARD_MS',
+    'titleAutoHide',
+    'setupThreadTitleAutoHide',
+    'updateTitleAutoHide',
+    'measureTitleHeader',
+    'applyTitleOffset',
+    'resetTitleOffset',
+    'suppressTitleAutoHide',
+    'flashChatHeaderInstant',
+    'chat-title-hidden',
+    'chat-header-instant',
+  ]) {
+    assert.ok(!js.includes(token), `scroll-linked title-hide code is gone: ${token}`);
+  }
+  assert.match(js, /function setupJumpLatest\(\) \{\s*var thread = document\.querySelector\('\.thread'\);\s*var button = document\.querySelector\('\[data-jump-latest\]'\);\s*if \(!thread \|\| !button\) return;/s);
   assert.match(js, /function updateChatComposerOpen\(forceOpen\)/);
   assert.match(js, /root\.classList\.toggle\('chat-composer-open', open\)/);
   assert.match(js, /if \(isComposerField\(event\.target\)\) updateChatComposerOpen\(true\);/);
   assert.match(js, /if \(\(wasKeyboardOpen && !keyboardOpen\) \|\| layoutGrew\) \{\s*updateChatComposerOpen\(false\);/s);
-  assert.match(js, /function resetMobileChatHeaderUi\(\)/);
-  assert.match(js, /setupThreadTitleAutoHide\(\);\s*if \(!thread \|\| !button\) return;/);
+  assert.match(js, /function resetMobileChatHeaderUi\(\) \{\s*var root = document\.documentElement;\s*root\.classList\.remove\('chat-composer-open', 'keyboard-open'\);/s);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?\.app > \.main\[data-chat-id\] > \.thread-head\s*\{[^}]*position:\s*absolute;[^}]*height:\s*var\(--chat-title-space\);[^}]*background:\s*var\(--surface\);[^}]*transform:\s*translateY\(calc\(-1 \* var\(--chat-title-offset, 0px\)\)\);[^}]*transition:\s*none;/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] > \.thread-shell > \.thread\s*\{\s*padding-top:\s*calc\(18px \+ var\(--chat-title-space\)\);\s*\}/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] > \.composer \.move-line\s*\{[^}]*transform:\s*translateY\(var\(--chat-status-offset, 0px\)\);[^}]*opacity:\s*calc\(1 - var\(--chat-status-progress, 0\)\);[^}]*transition:\s*none;/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\]\.chat-status-hidden > \.composer \.move-line\s*\{\s*visibility:\s*hidden;\s*\}/s);
-  assert.doesNotMatch(css, /transition:\s*height 0\.16s ease/, 'title no longer snaps via CSS height transition');
-  assert.match(css, /html\.chat-composer-open \.app > \.main\[data-chat-id\] > \.thread-head,\s*html\.keyboard-open \.app > \.main\[data-chat-id\] > \.thread-head\s*\{[^}]*height:\s*0;[^}]*opacity:\s*0;[^}]*overflow:\s*hidden;[^}]*pointer-events:\s*none;/s);
-  assert.match(css, /html\.chat-composer-open \.app > \.main\[data-chat-id\] \.composer \.move-line,\s*html\.keyboard-open \.app > \.main\[data-chat-id\] \.composer \.move-line\s*\{\s*display:\s*none;\s*\}/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \{\s*--composer-space:[^}]*--chat-icon-offset:\s*var\(--chat-status-offset, 0px\);/s);
-  assert.match(css, /html\.chat-composer-open \.app > \.main\[data-chat-id\],\s*html\.keyboard-open \.app > \.main\[data-chat-id\] \{\s*--chat-icon-offset:\s*0px;\s*\}/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.thread-close-form \{\s*right:\s*14px;\s*bottom:\s*calc\(var\(--composer-space\) \+ 6px - var\(--chat-icon-offset, 0px\)\);\s*\}/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.jump-latest,\s*\.app > \.main\[data-chat-id\]\.has-thread-close \.jump-latest \{\s*bottom:\s*calc\(var\(--composer-space\) \+ 10px - var\(--chat-icon-offset, 0px\)\);\s*\}/s);
+  const mobileBlock = /\/\* ---------- mobile chat: no title bar, messages start at top ---------- \*\/[\s\S]*?\n\}/.exec(css)[0];
+  assert.match(mobileBlock, /\.app > \.main\[data-chat-id\] > \.thread-head\s*\{[^}]*position:\s*absolute;[^}]*top:\s*0;[^}]*height:\s*0;[^}]*padding:\s*0;[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*pointer-events:\s*none;/s);
+  assert.match(mobileBlock, /\.app > \.main\[data-chat-id\] > \.thread-head > \.pane-title,\s*\.app > \.main\[data-chat-id\] > \.thread-head > \.chat-number,\s*\.app > \.main\[data-chat-id\] > \.thread-head > a\.icon-btn,\s*\.app > \.main\[data-chat-id\] > \.thread-head \.sidebar-toggle\s*\{\s*display:\s*none !important;\s*\}/s);
+  assert.match(mobileBlock, /\.app > \.main\[data-chat-id\] > \.thread-head > \.head-actions\s*\{[^}]*position:\s*static;[^}]*height:\s*0;[^}]*margin:\s*0;[^}]*padding:\s*0;/s);
+  assert.match(mobileBlock, /\.app > \.main\[data-chat-id\] > \.thread-head \.sync-indicator\s*\{\s*top:\s*0;\s*bottom:\s*auto;\s*\}/s);
+  assert.match(mobileBlock, /html\.chat-composer-open \.app > \.main\[data-chat-id\] \.composer \.move-line,\s*html\.keyboard-open \.app > \.main\[data-chat-id\] \.composer \.move-line\s*\{\s*display:\s*none;\s*\}/s);
+  assert.doesNotMatch(css, /--chat-title-space|--chat-title-offset|--chat-title-full-height|--chat-status-offset|--chat-status-progress|--chat-icon-offset|chat-status-hidden|chat-title-hidden|chat-header-instant/, 'scroll-hide style hooks are removed');
+  assert.doesNotMatch(css, /\.app > \.main\[data-chat-id\] > \.thread-shell > \.thread\s*\{\s*padding-top:/s, 'mobile thread keeps normal top padding with no title-bar reservation');
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.thread-close-form\s*\{\s*right:\s*14px;\s*bottom:\s*calc\(var\(--composer-space\) \+ 6px\);\s*\}/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.jump-latest,\s*\.app > \.main\[data-chat-id\]\.has-thread-close \.jump-latest\s*\{\s*bottom:\s*calc\(var\(--composer-space\) \+ 10px\);\s*\}/s);
 });
 
 test('composer Enter sends on desktop, adds newlines on touch/mobile, without a hint line', async (t) => {
@@ -9965,7 +9968,7 @@ test('navigation dismisses editable focus so the mobile keyboard cannot stick ac
   const loadPage = /async function loadPage\(url, opts = \{\}\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(loadPage, /dismissEditableFocus\(\);/);
   const resetHeader = /function resetMobileChatHeaderUi\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
-  assert.match(resetHeader, /classList\.remove\('chat-composer-open', 'chat-title-hidden', 'chat-header-instant', 'keyboard-open'\)/);
+  assert.match(resetHeader, /classList\.remove\('chat-composer-open', 'keyboard-open'\)/);
   assert.match(resetHeader, /style\.removeProperty\('--relay-visual-height'\);/);
   assert.match(resetHeader, /style\.removeProperty\('--relay-visual-top'\);/);
   assert.match(views, /<span class="chat-unread" title="\$\{esc\(unreadText\)\} new message/);
@@ -13172,7 +13175,7 @@ test('thread reflow slides existing messages on send, agent reveal, delete and l
   assert.match(js, /var threadReflowBefore = preserveThread && plan && !plan\.replaceMain && !lockSuppressMotion \? captureThreadReflow\(oldThreadForReveal\) : null;/);
   assert.match(js, /incomingReveal\.pending\.reflow = threadReflowBefore;/);
   assert.match(js, /if \(\s*threadReflowBefore &&\s*liveThreadAfterPatch &&\s*!revealOwnsScroll &&\s*!lockSuppressMotion &&\s*!\(opts && opts\.skipReveal\)\s*\) \{\s*playThreadReflow\(threadReflowBefore, liveThreadAfterPatch, \{ duration: THREAD_REFLOW_MS, easing: THREAD_REFLOW_EASING \}\);\s*\}/s, 'non-reveal visible live shifts slide after the scroll snapshot restore');
-  assert.match(js, /markProgrammaticThreadScroll\(thread, thread\.scrollTop\);\s*suppressTitleAutoHide\(\);\s*\}\s*\n\s*async function applyLiveChatFragments/s, 'restored live scroll positions count as programmatic');
+  assert.match(js, /markProgrammaticThreadScroll\(thread, thread\.scrollTop\);\s*\}\s*\n\s*async function applyLiveChatFragments/s, 'restored live scroll positions count as programmatic');
 
   // Delete and send responses through swapPage.
   assert.match(js, /var messageDeleteMatch = \/\^\\\/chats\\\/\\d\+\\\/messages\\\/\(\\d\+\)\\\/delete\$\/\.exec\(url\.pathname\);/);

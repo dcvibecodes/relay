@@ -8597,12 +8597,8 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   pointer-events: none;
 }
 
-/* ---------- mobile chat title scroll-linked hide + keyboard compact mode ---------- */
+/* ---------- mobile chat: no title bar, messages start at top ---------- */
 @media (max-width: 720px), (hover: none) and (pointer: coarse) {
-  .app > .main[data-chat-id] {
-    --chat-title-space: var(--chat-title-full-height, 56px);
-  }
-
   .app > .main[data-chat-id] > .thread-head {
     position: absolute;
     top: 0;
@@ -8610,47 +8606,34 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     left: 0;
     z-index: 16;
     width: auto;
-    height: var(--chat-title-space);
-    background: var(--surface);
-    transform: translateY(calc(-1 * var(--chat-title-offset, 0px)));
-    will-change: transform;
-    transition: none;
-  }
-
-  .app > .main[data-chat-id] > .thread-shell > .thread {
-    padding-top: calc(18px + var(--chat-title-space));
-  }
-
-  .app > .main[data-chat-id] > .composer .move-line {
-    transform: translateY(var(--chat-status-offset, 0px));
-    opacity: calc(1 - var(--chat-status-progress, 0));
-    will-change: transform, opacity;
-    transition: none;
-  }
-
-  .app > .main[data-chat-id].chat-status-hidden > .composer .move-line {
-    visibility: hidden;
-  }
-
-  html.chat-composer-open .app > .main[data-chat-id],
-  html.keyboard-open .app > .main[data-chat-id] {
-    --chat-title-space: 0px;
-  }
-
-  html.chat-composer-open .app > .main[data-chat-id] > .thread-head,
-  html.keyboard-open .app > .main[data-chat-id] > .thread-head {
     height: 0;
     min-height: 0;
-    border-bottom-width: 0;
-    opacity: 0;
-    overflow: hidden;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
     pointer-events: none;
   }
 
-  html.chat-composer-open .app > .main[data-chat-id] > .thread-head,
-  html.keyboard-open .app > .main[data-chat-id] > .thread-head,
-  html.chat-header-instant .app > .main[data-chat-id] > .thread-head {
-    transition: none;
+  .app > .main[data-chat-id] > .thread-head > .pane-title,
+  .app > .main[data-chat-id] > .thread-head > .chat-number,
+  .app > .main[data-chat-id] > .thread-head > a.icon-btn,
+  .app > .main[data-chat-id] > .thread-head .sidebar-toggle {
+    display: none !important;
+  }
+
+  .app > .main[data-chat-id] > .thread-head > .head-actions {
+    position: static;
+    display: block;
+    width: auto;
+    height: 0;
+    margin: 0;
+    padding: 0;
+  }
+
+  .app > .main[data-chat-id] > .thread-head .sync-indicator {
+    top: 0;
+    bottom: auto;
   }
 
   html.chat-composer-open .app > .main[data-chat-id] .composer .move-line,
@@ -8663,15 +8646,9 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 @media (max-width: 720px) {
   .app > .main[data-chat-id] {
     --composer-space: calc(106px + env(safe-area-inset-bottom));
-    --chat-icon-offset: var(--chat-status-offset, 0px);
     --glass-bg: color-mix(in srgb, var(--surface) 76%, transparent);
     --glass-border: color-mix(in srgb, var(--line) 82%, transparent);
     --glass-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
-  }
-
-  html.chat-composer-open .app > .main[data-chat-id],
-  html.keyboard-open .app > .main[data-chat-id] {
-    --chat-icon-offset: 0px;
   }
 
   :root[data-theme="dark"] .app > .main[data-chat-id] {
@@ -8826,12 +8803,12 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 
   .app > .main[data-chat-id] .thread-close-form {
     right: 14px;
-    bottom: calc(var(--composer-space) + 6px - var(--chat-icon-offset, 0px));
+    bottom: calc(var(--composer-space) + 6px);
   }
 
   .app > .main[data-chat-id] .jump-latest,
   .app > .main[data-chat-id].has-thread-close .jump-latest {
-    bottom: calc(var(--composer-space) + 10px - var(--chat-icon-offset, 0px));
+    bottom: calc(var(--composer-space) + 10px);
   }
 
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
