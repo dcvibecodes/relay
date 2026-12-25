@@ -1,6 +1,7 @@
 // Rewrites server-rendered UTC <time> elements to the viewer's device time zone.
 // Keeps a safe UTC fallback when JavaScript is off. Message headers and chat-list
-// times show relative age for the first 24 hours, then exact local date/time.
+// times show compact relative age (now, 5m, 3h) for the first 24 hours, then
+// exact local date/time.
 (function () {
   'use strict';
 
@@ -54,11 +55,9 @@
     if (diff >= RELATIVE_WINDOW_MS) return null;
     if (diff < MINUTE_MS) return 'now';
     if (diff < HOUR_MS) {
-      var minutes = Math.floor(diff / MINUTE_MS);
-      return minutes + (minutes === 1 ? ' minute ago' : ' minutes ago');
+      return Math.floor(diff / MINUTE_MS) + 'm';
     }
-    var hours = Math.floor(diff / HOUR_MS);
-    return hours + (hours === 1 ? ' hour ago' : ' hours ago');
+    return Math.floor(diff / HOUR_MS) + 'h';
   }
 
   function formatMessageDisplay(date, now) {
