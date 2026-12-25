@@ -536,6 +536,16 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   const activeTab = initialTab === 'quick' || initialTab === 'private' || initialTab === 'public' || initialTab === 'docs'
     ? initialTab
     : quickOpenOn ? 'quick' : 'private';
+  const tabHasUnread = {
+    quick: quickChats.some((chat) => Math.max(0, Number(chat.unread_count) || 0) > 0),
+    private: privateChats.some((chat) => Math.max(0, Number(chat.unread_count) || 0) > 0),
+    public: publicChats.some((chat) => Math.max(0, Number(chat.unread_count) || 0) > 0),
+    docs: false,
+  };
+  const chatTab = (name, label) => {
+    const hasUnread = Boolean(tabHasUnread[name]);
+    return `<button type="button" class="chat-tab${activeTab === name ? ' is-active' : ''}${hasUnread ? ' has-unread' : ''}" role="tab" id="tab-${name}" aria-selected="${activeTab === name ? 'true' : 'false'}" aria-controls="panel-${name}" data-chat-tab="${name}"${hasUnread ? ` aria-label="${label} — new messages"` : ''}><span>${label}</span>${hasUnread ? '<span class="chat-tab-dot" data-tab-unread-dot aria-hidden="true"></span>' : ''}</button>`;
+  };
 
   return `<aside class="sidebar" id="chats-drawer" aria-label="Chats" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" data-quick-open-on="${quickOpenOn ? '1' : '0'}" data-quick-retention-days="${esc(String(quickRetentionDays))}" data-quick-new-url="${activeTab === 'quick' ? '/quick/new' : '/new'}">
     <header class="pane-head sidebar-head">
@@ -575,10 +585,10 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       <button type="button" class="chat-select-cancel" data-chat-select-cancel>Cancel</button>
     </div>
     <div class="chat-tabs" role="tablist" aria-label="Chat lists">
-      <button type="button" class="chat-tab${activeTab === 'quick' ? ' is-active' : ''}" role="tab" id="tab-quick" aria-selected="${activeTab === 'quick' ? 'true' : 'false'}" aria-controls="panel-quick" data-chat-tab="quick"><span>Quick</span></button>
-      <button type="button" class="chat-tab${activeTab === 'private' ? ' is-active' : ''}" role="tab" id="tab-private" aria-selected="${activeTab === 'private' ? 'true' : 'false'}" aria-controls="panel-private" data-chat-tab="private"><span>Private</span></button>
-      <button type="button" class="chat-tab${activeTab === 'public' ? ' is-active' : ''}" role="tab" id="tab-public" aria-selected="${activeTab === 'public' ? 'true' : 'false'}" aria-controls="panel-public" data-chat-tab="public"><span>Public</span></button>
-      <button type="button" class="chat-tab${activeTab === 'docs' ? ' is-active' : ''}" role="tab" id="tab-docs" aria-selected="${activeTab === 'docs' ? 'true' : 'false'}" aria-controls="panel-docs" data-chat-tab="docs"><span>Docs</span></button>
+      ${chatTab('quick', 'Quick')}
+      ${chatTab('private', 'Private')}
+      ${chatTab('public', 'Public')}
+      ${chatTab('docs', 'Docs')}
     </div>
     <div class="chat-panels">
       <div class="chat-panel" id="panel-quick" role="tabpanel" aria-labelledby="tab-quick" data-chat-panel="quick"${activeTab === 'quick' ? '' : ' hidden'}>
@@ -1253,7 +1263,7 @@ function newChatPane({ keys, csrf, clientToken = '', notice = '', storage = null
         <button type="button" class="shortcut-hint" data-action="open-shortcuts">Press ? for shortcuts</button>
       </div>`;
 
-  return `<main class="main">
+  return `<main class="main new-chat-main">
     ${threadHead({ title: 'New chat', csrf, storage })}
     <form class="new-chat-form" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/chats">
       <div class="thread thread-empty">${empty}</div>
@@ -2876,6 +2886,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     title: 'Relay',
     bodyClass,
     appSkeleton: true,
+    safeArea: true,
     body: `${appSkeleton(skeletonKind)}<div class="app"${notificationAttrs} data-quick-open-on="${quickOpenOn ? '1' : '0'}" data-force-tab="${esc(forceTab || '')}">${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, quickRetentionDays, quickOpenOn, initialTab: resolvedInitialTab, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="app-refresh-line line-loader" data-app-refresh-line hidden><span class="sr-only" data-app-refresh-text role="status" aria-live="polite">Updating…</span></div><div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>

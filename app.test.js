@@ -3237,7 +3237,7 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.doesNotMatch(css, /\.msg\.has-reactions/);
   assert.match(css, /\.msg > \.msg-reactions\s*\{[^}]*position:\s*absolute;[^}]*top:\s*-15px;[^}]*right:\s*14px;/s);
   assert.doesNotMatch(css, /\.thread > \.msg,[\s\S]*?\.shared-thread > \.msg/s, 'reaction layout does not add extra spacing between messages');
-  assert.match(css, /\.thread \{\s*flex:\s*1 1 auto;\s*display:\s*flex;\s*flex-direction:\s*column;\s*overflow-y:\s*auto;\s*padding:\s*18px 24px 16px;/s);
+  assert.match(css, /\.thread \{\s*flex:\s*1 1 auto;\s*display:\s*flex;\s*flex-direction:\s*column;\s*overflow-y:\s*auto;\s*padding:\s*calc\(18px \+ var\(--safe-top\)\) 24px 16px;/s);
   assert.match(css, /\.agent-start\s*\{\s*margin:\s*2px 0 12px;/s);
   assert.match(css, /\.shared-thread\s*\{[^}]*padding:\s*18px 16px 16px;/s);
   assert.doesNotMatch(css, /\.msg > \.msg-reactions::before|\.msg > \.msg-reactions::after|\.msg-reactions > \.msg-reactions-summary::before/, 'reaction bubbles render cleanly without the three-dot trail');
@@ -4832,7 +4832,8 @@ test('mobile chat composer floats as translucent glass with measured thread spac
   assert.match(css, /\.app > \.main\[data-chat-id\] \.composer-row\s*\{[^}]*background:\s*transparent;/s);
   assert.match(css, /\.app > \.main\[data-chat-id\] \.composer-row \.composer-input\s*\{[^}]*border-radius:\s*22px;[^}]*background:\s*var\(--glass-bg\);[^}]*-webkit-backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
   assert.match(css, /\.app > \.main\[data-chat-id\] \.composer-row \.attach-toggle\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--glass-bg\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
-  assert.match(css, /\.app > \.main\[data-chat-id\] \.composer \.move-line,\s*\.app > \.main\[data-chat-id\] \.composer \.composer-reply,\s*\.app > \.main\[data-chat-id\] \.composer \.banner,\s*\.app > \.main\[data-chat-id\] \.composer \.share-bar\s*\{[^}]*border-radius:\s*18px;[^}]*background:\s*var\(--glass-bg\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.composer \.composer-reply,\s*\.app > \.main\[data-chat-id\] \.composer \.banner,\s*\.app > \.main\[data-chat-id\] \.composer \.share-bar\s*\{[^}]*border-radius:\s*18px;[^}]*background:\s*var\(--glass-bg\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.composer \.move-line\s*\{[^}]*margin:\s*0 0 5px;[^}]*padding:\s*4px 0 5px;[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;[^}]*box-shadow:\s*none;/s, 'mobile status row is bare, not a glass card');
   assert.match(css, /\.app > \.main\[data-chat-id\] > \.thread-shell > \.thread\s*\{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 16px\);/s);
   assert.match(css, /\.app > \.main\[data-chat-id\]\.has-thread-close > \.thread-shell > \.thread\s*\{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 70px\);/s);
   assert.match(css, /\.app > \.main\[data-chat-id\] \.thread-close-form\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 6px\);/s);
@@ -4841,7 +4842,7 @@ test('mobile chat composer floats as translucent glass with measured thread spac
   assert.match(css, /@media \(max-width: 720px\) and \(prefers-reduced-transparency: reduce\)/);
 });
 
-test('mobile chat threads have no title bar and start at the top; keyboard still hides the status row', () => {
+test('chat and new-chat headers are hidden on desktop and mobile; first message starts at the top', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /function mobileChatUi\(\)/);
   assert.doesNotMatch(js, /TITLE_HIDE_AFTER|TITLE_REVEAL_AFTER/, 'no threshold snap constants');
@@ -4867,16 +4868,64 @@ test('mobile chat threads have no title bar and start at the top; keyboard still
   assert.match(js, /if \(\(wasKeyboardOpen && !keyboardOpen\) \|\| layoutGrew\) \{\s*updateChatComposerOpen\(false\);/s);
   assert.match(js, /function resetMobileChatHeaderUi\(\) \{\s*var root = document\.documentElement;\s*root\.classList\.remove\('chat-composer-open', 'keyboard-open'\);/s);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  const mobileBlock = /\/\* ---------- mobile chat: no title bar, messages start at top ---------- \*\/[\s\S]*?\n\}/.exec(css)[0];
-  assert.match(mobileBlock, /\.app > \.main\[data-chat-id\] > \.thread-head\s*\{[^}]*position:\s*absolute;[^}]*top:\s*0;[^}]*height:\s*0;[^}]*padding:\s*0;[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*pointer-events:\s*none;/s);
-  assert.match(mobileBlock, /\.app > \.main\[data-chat-id\] > \.thread-head > \.pane-title,\s*\.app > \.main\[data-chat-id\] > \.thread-head > \.chat-number,\s*\.app > \.main\[data-chat-id\] > \.thread-head > a\.icon-btn,\s*\.app > \.main\[data-chat-id\] > \.thread-head \.sidebar-toggle\s*\{\s*display:\s*none !important;\s*\}/s);
-  assert.match(mobileBlock, /\.app > \.main\[data-chat-id\] > \.thread-head > \.head-actions\s*\{[^}]*position:\s*static;[^}]*height:\s*0;[^}]*margin:\s*0;[^}]*padding:\s*0;/s);
-  assert.match(mobileBlock, /\.app > \.main\[data-chat-id\] > \.thread-head \.sync-indicator\s*\{\s*top:\s*0;\s*bottom:\s*auto;\s*\}/s);
-  assert.match(mobileBlock, /html\.chat-composer-open \.app > \.main\[data-chat-id\] \.composer \.move-line,\s*html\.keyboard-open \.app > \.main\[data-chat-id\] \.composer \.move-line\s*\{\s*display:\s*none;\s*\}/s);
+  const headerless = css.slice(css.indexOf('/* ---------- chat/new-chat headerless layout, floating sidebar toggle, top loading line ---------- */'), css.indexOf('/* ---------- mobile floating glass chat composer (3.0.8) ---------- */'));
+  assert.match(headerless, /\.app > \.main\[data-chat-id\] > \.thread-head,\s*\.app > \.main\.new-chat-main > \.thread-head,\s*\.app > \.main\.quick-new-main > \.thread-head\s*\{[^}]*position:\s*absolute;[^}]*top:\s*0;[^}]*height:\s*0;[^}]*padding:\s*0;[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*pointer-events:\s*none;/s);
+  assert.match(headerless, /\.app > \.main\[data-chat-id\] > \.thread-head > \.pane-title,\s*\.app > \.main\[data-chat-id\] > \.thread-head > \.chat-number,\s*\.app > \.main\[data-chat-id\] > \.thread-head > a\.icon-btn,\s*\.app > \.main\.new-chat-main > \.thread-head > \.pane-title,[\s\S]*?display:\s*none !important;/s);
+  assert.match(headerless, /\.app > \.main\[data-chat-id\] > \.thread-head > \.head-actions,\s*\.app > \.main\.new-chat-main > \.thread-head > \.head-actions,\s*\.app > \.main\.quick-new-main > \.thread-head > \.head-actions\s*\{[^}]*position:\s*static;[^}]*height:\s*0;[^}]*margin:\s*0;[^}]*padding:\s*0;/s);
+  assert.match(headerless, /\.app > \.main\[data-chat-id\] > \.thread-head \.sync-indicator\s*\{\s*top:\s*var\(--safe-top\);\s*bottom:\s*auto;\s*z-index:\s*48;\s*\}/s);
+  assert.match(headerless, /@media \(min-width: 721px\) \{[\s\S]*?\.sidebar-toggle\s*\{[^}]*position:\s*absolute;[^}]*top:\s*10px;[^}]*left:\s*10px;[^}]*width:\s*32px;[^}]*height:\s*32px;[^}]*pointer-events:\s*auto;/s, 'desktop floating sidebar toggle sits top-left of chat pane');
+  const keyboard = /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?html\.chat-composer-open \.app > \.main\[data-chat-id\] \.composer \.move-line,\s*html\.keyboard-open \.app > \.main\[data-chat-id\] \.composer \.move-line\s*\{\s*display:\s*none;\s*\}/s;
+  assert.match(css, keyboard);
   assert.doesNotMatch(css, /--chat-title-space|--chat-title-offset|--chat-title-full-height|--chat-status-offset|--chat-status-progress|--chat-icon-offset|chat-status-hidden|chat-title-hidden|chat-header-instant/, 'scroll-hide style hooks are removed');
-  assert.doesNotMatch(css, /\.app > \.main\[data-chat-id\] > \.thread-shell > \.thread\s*\{\s*padding-top:/s, 'mobile thread keeps normal top padding with no title-bar reservation');
+  assert.doesNotMatch(css, /\.app > \.main\[data-chat-id\] > \.thread-shell > \.thread\s*\{\s*padding-top:/s, 'thread keeps normal top padding with no title-bar reservation');
   assert.match(css, /\.app > \.main\[data-chat-id\] \.thread-close-form\s*\{\s*right:\s*14px;\s*bottom:\s*calc\(var\(--composer-space\) \+ 6px\);\s*\}/s);
   assert.match(css, /\.app > \.main\[data-chat-id\] \.jump-latest,\s*\.app > \.main\[data-chat-id\]\.has-thread-close \.jump-latest\s*\{\s*bottom:\s*calc\(var\(--composer-space\) \+ 10px\);\s*\}/s);
+});
+
+test('5.0.5: pill list header collapse, tab unread dots, top safe veil and compact status row', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+
+  // Tab unread dots: server state, light/dark colors, active hide, client sync + live refresh.
+  assert.match(views, /const tabHasUnread = \{\s*quick: quickChats\.some[\s\S]*?private: privateChats\.some[\s\S]*?public: publicChats\.some[\s\S]*?docs: false,\s*\};/);
+  assert.match(views, /class="chat-tab\$\{activeTab === name \? ' is-active' : ''\}\$\{hasUnread \? ' has-unread' : ''\}"/);
+  assert.match(views, /<span class="chat-tab-dot" data-tab-unread-dot aria-hidden="true"><\/span>/);
+  assert.match(views, /aria-label="\$\{label\} — new messages"/);
+  assert.match(css, /\.chat-tab-dot\s*\{\s*display:\s*inline-block;[^}]*width:\s*6px;\s*height:\s*6px;\s*border-radius:\s*50%;\s*background:\s*#111111;\s*\}/s);
+  assert.match(css, /\.chat-tab\.is-active \.chat-tab-dot\s*\{\s*display:\s*none;\s*\}/s);
+  assert.match(css, /:root\[data-theme="dark"\] \.chat-tab-dot\s*\{\s*background:\s*#ffffff;\s*\}/s);
+  assert.match(css, /@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\) \.chat-tab-dot\s*\{\s*background:\s*#ffffff;\s*\}\s*\}/s);
+  assert.match(js, /function syncTabUnreadDots\(sidebar\) \{[\s\S]*?panel\.querySelector\('\.chat-row-shell\.has-unread'\)/s);
+  assert.match(js, /if \(hasUnread && !dot\) \{[\s\S]*?dot\.className = 'chat-tab-dot';[\s\S]*?btn\.appendChild\(dot\);/s);
+  assert.match(js, /syncTabUnreadDots\(\);/);
+  assert.match(js, /syncTabUnreadDots\(sidebar\);/);
+
+  // Pill-active mobile list hides its sidebar title bar while preserving the pill and search.
+  assert.match(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head\s*\{[^}]*position:\s*absolute;[^}]*height:\s*0;[^}]*padding:\s*0;[^}]*border:\s*0;[^}]*overflow:\s*visible;/s);
+  assert.match(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head > \.wordmark,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head > \.wordmark\s*\{\s*display:\s*none !important;\s*\}/s);
+  assert.match(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.chat-tabs,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.chat-tabs\s*\{\s*padding-top:\s*calc\(6px \+ var\(--safe-top\)\);\s*\}/s);
+  assert.match(js, /if \(selector === '\.sidebar' && clone\.querySelector\('\.head-actions\[data-mobile-nav-pill="1"\]'\)\) clone\.classList\.add\('nav-snapshot-pill'\);/);
+
+  // Headerless New chat + app-only safe-area viewport + translucent fade veil.
+  assert.match(views, /<main class="main new-chat-main">/);
+  assert.match(render, /safeArea = false/);
+  assert.match(render, /interactive-widget=resizes-content\$\{safeArea \? ', viewport-fit=cover' : ''\}/);
+  assert.match(views, /safeArea: true,/);
+  assert.match(css, /:root \{[\s\S]*?--safe-top: env\(safe-area-inset-top, 0px\);[\s\S]*?\}/s);
+  assert.match(css, /\.pane-head \{[^}]*height:\s*calc\(61px \+ var\(--safe-top\)\);\s*padding:\s*var\(--safe-top\) 14px 0 8px;/s);
+  assert.match(css, /\.thread \{[^}]*padding:\s*calc\(18px \+ var\(--safe-top\)\) 24px 16px;/s);
+  assert.match(css, /\.app::before \{[^}]*height:\s*var\(--safe-top\);[^}]*background:\s*linear-gradient\([^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 42%, transparent 100%\);/s);
+  assert.match(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\) \{\s*@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.app::before \{/s);
+
+  // Compact bare one-line status row + three-dot centered above Send.
+  assert.match(css, /\.move-line \{\s*display:\s*flex;\s*align-items:\s*center;\s*flex-wrap:\s*nowrap;[^}]*min-height:\s*0;\s*margin-bottom:\s*4px;\s*padding:\s*4px 0 5px;\s*\}/s);
+  assert.match(css, /\.chat-actions-toggle \{[^}]*height:\s*18px;[^}]*display:\s*flex;[^}]*align-items:\s*center;\s*justify-content:\s*center;/s);
+  assert.match(css, /\.chat-actions-toggle::after \{\s*content:\s*"";\s*position:\s*absolute;\s*inset:\s*-11px -8px;\s*\}/s);
+  assert.match(js, /function syncComposerSendWidth\(\) \{[\s\S]*?main\.style\.setProperty\('--composer-send-width', value\);/s);
+  assert.match(js, /syncComposerSendWidth\(\);/);
+  assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\][\s\S]*?position:\s*fixed;/, 'pill stays fixed inside the collapsed header');
 });
 
 test('composer Enter sends on desktop, adds newlines on touch/mobile, without a hint line', async (t) => {
@@ -4906,7 +4955,7 @@ test('reply composer reveal and phone keyboard viewport are wired', async (t) =>
   const base = await startApp(t);
   const { browser } = await signedIn(base, t);
   const start = await browser.request('/start');
-  assert.match(start.text, /<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">/);
+  assert.match(start.text, /<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content, viewport-fit=cover">/);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /function revealReplyComposer\(\)/);
   assert.match(js, /target\.scrollIntoView\(\{ block: 'end', inline: 'nearest', behavior: 'auto' \}\)/);
@@ -5061,7 +5110,7 @@ test('touch targets are enlarged across header, row and popover icon controls', 
   assert.match(css, /@media \(hover: none\) and \(pointer: coarse\)\s*\{\s*\.icon-btn\s*\{\s*width:\s*44px;\s*height:\s*44px;\s*\}\s*\}/s, 'touch pointers get 44px icon buttons');
   assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.icon-btn\s*\{\s*width:\s*44px;\s*height:\s*44px;\s*\}/s, 'phone header icons use 44px targets');
   assert.doesNotMatch(css, /\.icon-btn\s*\{\s*width:\s*(?:30|32|34)px;/, 'old small icon button sizes are gone');
-  assert.match(css, /@media \(max-width: 380px\)\s*\{\s*\.pane-head\.sidebar-head\s*\{[^}]*padding:\s*0 2px 0 6px;[^}]*gap:\s*2px;[^}]*\}[\s\S]*?\.sidebar-head \.wordmark\s*\{[^}]*font-size:\s*19px;[^}]*\}/s, 'narrow header still keeps spacing tweaks');
+  assert.match(css, /@media \(max-width: 380px\)\s*\{\s*\.pane-head\.sidebar-head\s*\{[^}]*padding:\s*var\(--safe-top\) 2px 0 6px;[^}]*gap:\s*2px;[^}]*\}[\s\S]*?\.sidebar-head \.wordmark\s*\{[^}]*font-size:\s*19px;[^}]*\}/s, 'narrow header still keeps spacing tweaks');
   assert.doesNotMatch(css, /@media \(max-width: 380px\)\s*\{[^}]*\.icon-btn\s*\{/s, 'narrow width no longer shrinks icon buttons to 30px');
 
   const checks = [
@@ -5078,8 +5127,8 @@ test('touch targets are enlarged across header, row and popover icon controls', 
     [/\.composer-reply-cancel\s*\{\s*width:\s*38px;\s*height:\s*38px;/s, '.composer-reply-cancel mobile 38px'],
     [/\.participant-arrow\s*\{[^}]*width:\s*26px;[^}]*height:\s*36px;/s, '.participant-arrow desktop 26x36 bare glyph'],
     [/@media \(max-width: 720px\)[\s\S]*?\.participant-arrow\s*\{\s*width:\s*24px;\s*height:\s*36px;\s*\}/s, '.participant-arrow mobile 24x36 bare glyph'],
-    [/\.chat-actions-toggle\s*\{[^}]*width:\s*36px;[^}]*height:\s*36px;/s, '.chat-actions-toggle desktop 36px'],
-    [/\.chat-actions-toggle\s*\{\s*width:\s*40px;\s*height:\s*40px;\s*\}/s, '.chat-actions-toggle mobile 40px'],
+    [/\.chat-actions-toggle\s*\{[^}]*width:\s*100%;[^}]*height:\s*18px;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;/s, '.chat-actions-toggle matches status text line height'],
+    [/\.chat-actions-toggle::after\s*\{\s*content:\s*"";\s*position:\s*absolute;\s*inset:\s*-11px -8px;\s*\}/s, '.chat-actions-toggle keeps an invisible touch target'],
     [/\.share-trigger\s*\{[^}]*height:\s*40px;/s, '.share-trigger height 40px'],
     [/\.msg-reply-btn,\s*\.msg-copy-btn\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.msg-reply-btn and .msg-copy-btn desktop 34px'],
     [/\.msg-react-btn\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.msg-react-btn desktop 34px'],
@@ -6115,7 +6164,7 @@ test('chat status chips cover every presence state and threshold in turn and fre
   assert.match(js, /function statusMentionLabel\(line, full\) \{[\s\S]*?return mentionName \? 'Mention ' \+ mentionName \+ ' — ' \+ full : full;/s);
   assert.match(js, /var statusLabel = statusMentionLabel\(line, full\);[\s\S]*?line\.setAttribute\('aria-label', statusLabel\);/s);
   assert.match(js, /if \(state === 'never'\) \{\s*ago = '24h\+';/);
-  assert.match(css, /\.move-status \{ display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;/);
+  assert.match(css, /\.move-status \{ display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 12px;/);
   assert.match(css, /\.move-status-chip \{ display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var\(--text-2\);/);
   assert.match(css, /\.move-status-rest \{[^}]*color: var\(--text-3\);[^}]*white-space: nowrap;/s);
 });
@@ -11731,7 +11780,8 @@ test('agent status row, actions row and 16 character name cap', () => {
   assert.match(css, /\.status-dot\.is-connected/);
   assert.match(css, /\.status-dot\.is-quiet/);
   assert.match(css, /\.composer-closed \.move-line \{ flex-direction: row/);
-  assert.match(css, /\.move-status-row \{ display: flex; align-items: center; gap: 8px; \}/);
+  assert.match(css, /\.move-status-row \{ display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; \}/);
+  assert.match(css, /\.chat-actions \{ flex: 0 0 var\(--composer-send-width, 28px\); width: var\(--composer-send-width, 28px\); \}/, 'three-dot column matches the measured Send button width');
   assert.match(css, /\.chat-actions-panel \{ min-width: 200px; max-height: min\(60dvh, 360px\); overflow-y: auto; right: 0; left: auto; \}/);
   assert.doesNotMatch(css, /\.move-actions\b/);
 });
@@ -12604,7 +12654,9 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(js, /pill\.style\.transform = 'translate3d\(' \+ Math\.round\(x \* 100\) \/ 100 \+ 'px, ' \+ Math\.round\(y \* 100\) \/ 100 \+ 'px, 0\)';/);
   assert.match(js, /fetch\('\/settings\/mobile-nav-pill\/position', \{[\s\S]*?body: JSON\.stringify\(\{ csrf: csrf, x: normX, y: storedY \}\),/);
   assert.match(js, /function readMobileNavPillData\(pill\) \{[\s\S]*?if \(y < 0\) return \{ x: x, bottomGap: Math\.min\(100000, -y\), legacy: false \};[\s\S]*?if \(y > 1\) return \{ x: x, top: Math\.min\(100000, y\), legacy: false \};[\s\S]*?return \{ x: x, legacyY: clampMobileNavPillNumber\(y, 0, 1\), legacy: true \};/, 'pill y stores bottom-anchored gaps as negatives, top offsets above 1, and keeps legacy 0–1 data readable');
-  assert.match(js, /if \(saved\.bottomGap !== undefined\) savedY = bounds\.vh - bounds\.height - saved\.bottomGap;\s*else if \(saved\.top !== undefined\) savedY = saved\.top;\s*else savedY = bounds\.margin \+ saved\.legacyY \* \(bounds\.maxY - bounds\.margin\);/, 'saved pill position is resolved against the current viewport without rescaling bottom/top anchors');
+  assert.match(js, /if \(saved\.bottomGap !== undefined\) savedY = bounds\.vh - bounds\.height - saved\.bottomGap;\s*else if \(saved\.top !== undefined\) savedY = saved\.top;\s*else savedY = bounds\.topMargin \+ saved\.legacyY \* \(bounds\.maxY - bounds\.topMargin\);/, 'saved pill position is resolved against the current viewport without rescaling bottom/top anchors');
+  assert.match(js, /function mobileNavPillBounds\(pill\) \{[\s\S]*?var topMargin = margin \+ mobileNavPillSafeTop\(\);[\s\S]*?topMargin: topMargin,/, 'pill bounds keep clear of the top safe area');
+  assert.match(js, /function mobileNavPillSafeInset\(edge\) \{[\s\S]*?env\(safe-area-inset-' \+ edge \+ ',0px\)/, 'pill measures top and bottom safe-area insets');
   assert.match(js, /function mobileNavPillStorageY\(y, bounds\) \{[\s\S]*?var bottomAnchored = clampedY \+ bounds\.height \/ 2 > bounds\.vh \/ 2;[\s\S]*?var bottomGap = Math\.max\(bounds\.margin, bounds\.vh - \(clampedY \+ bounds\.height\)\);\s*return -Math\.round\(bottomGap \* 100\) \/ 100;/, 'pill in the lower half is stored as a pixel gap from the bottom edge');
   assert.match(js, /if \(coords\.upgradeLegacy\) saveMobileNavPillPosition\(pill, coords\.x, coords\.y\);/, 'legacy normalized pill positions auto-upgrade once on open');
   assert.match(js, /document\.body\.classList\.toggle\('sidebar-search-open', isOpen\);/);
@@ -12953,9 +13005,10 @@ test('sidebar refresh uses a header line and centered Connection problem popover
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.app\s*\{[^}]*position:\s*relative;[^}]*display:\s*flex;/s);
   assert.match(css, /\.app > \.app-refresh-line\s*\{\s*display:\s*none;\s*\}/);
-  const desktopCss = /@media \(min-width: 721px\) \{([\s\S]*?)\.thread-head \.sync-indicator,\s*\.sidebar-head > \.sidebar-sync\s*\{\s*display:\s*none !important;\s*\}\s*\}/.exec(css);
-  assert.ok(desktopCss, 'desktop media block defines and hides per-header lines');
-  assert.match(desktopCss[1], /\.app > \.app-refresh-line\s*\{[^}]*position:\s*absolute;[^}]*top:\s*58px;[^}]*right:\s*0;[^}]*left:\s*0;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s);
+  const desktopCss = /@media \(min-width: 721px\) \{\s*\.app > \.app-refresh-line \{([\s\S]*?)\.sidebar-head > \.sidebar-sync\s*\{\s*display:\s*none !important;\s*\}\s*\}/.exec(css);
+  assert.ok(desktopCss, 'desktop media block keeps app refresh line and hides sidebar line');
+  assert.match(desktopCss[1], /position:\s*absolute;[^}]*top:\s*0;[^}]*right:\s*0;[^}]*left:\s*0;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s, 'desktop refresh line sits at the top edge, no title-bar offset');
+  assert.doesNotMatch(desktopCss[0], /\.thread-head \.sync-indicator/, 'thread catch-up line stays visible on desktop at the top edge');
   assert.match(desktopCss[1], /\.app > \.app-refresh-line::after\s*\{[^}]*width:\s*20%;[^}]*animation:\s*app-refresh-line-slide 1\.05s ease-in-out infinite;/s);
   assert.match(desktopCss[1], /@keyframes app-refresh-line-slide\s*\{[^}]*translateX\(-100%\);[^}]*\}\s*100%\s*\{[^}]*translateX\(400%\);/s);
   assert.match(desktopCss[1], /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.app > \.app-refresh-line::after\s*\{[^}]*animation:\s*none;[^}]*left:\s*35%;[^}]*width:\s*30%;/s);

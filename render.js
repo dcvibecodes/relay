@@ -376,7 +376,7 @@ function reactionIcon(key, className = '') {
   return `<svg class="${cls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">${body}</svg>`;
 }
 
-function layout({ title, body, bodyClass = '', appScript = true, landingScript = false, authScript = false, toTopScript = false, social = null, appSkeleton = false }) {
+function layout({ title, body, bodyClass = '', appScript = true, landingScript = false, authScript = false, toTopScript = false, social = null, appSkeleton = false, safeArea = false }) {
   const v = encodeURIComponent(ASSET_VERSION);
   const socialTags = social
     ? `
@@ -403,7 +403,7 @@ function layout({ title, body, bodyClass = '', appScript = true, landingScript =
 <html lang="en"${appSkeleton ? ' data-app-skeleton="1"' : ''}>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content${safeArea ? ', viewport-fit=cover' : ''}">
 <meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title>${socialTags}
 <link rel="manifest" href="/manifest.webmanifest?v=${v}">

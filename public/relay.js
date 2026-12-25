@@ -1135,6 +1135,33 @@
     });
   }
 
+  var CHAT_TAB_LABELS = { quick: 'Quick', private: 'Private', public: 'Public', docs: 'Docs' };
+
+  function syncTabUnreadDots(sidebar) {
+    var root = sidebar || document.querySelector('.app > .sidebar');
+    if (!root) return;
+    ['quick', 'private', 'public'].forEach(function (tab) {
+      var btn = root.querySelector('[data-chat-tab="' + tab + '"]');
+      var panel = root.querySelector('[data-chat-panel="' + tab + '"]');
+      if (!btn || !panel) return;
+      var hasUnread = Boolean(panel.querySelector('.chat-row-shell.has-unread'));
+      var dot = btn.querySelector('.chat-tab-dot');
+      btn.classList.toggle('has-unread', hasUnread);
+      if (hasUnread && !dot) {
+        dot = document.createElement('span');
+        dot.className = 'chat-tab-dot';
+        dot.setAttribute('data-tab-unread-dot', '');
+        dot.setAttribute('aria-hidden', 'true');
+        btn.appendChild(dot);
+      } else if (!hasUnread && dot) {
+        dot.remove();
+      }
+      var label = CHAT_TAB_LABELS[tab] || tab;
+      if (hasUnread) btn.setAttribute('aria-label', label + ' — new messages');
+      else btn.removeAttribute('aria-label');
+    });
+  }
+
   function activateChatTab(name, options) {
     var next = CHAT_TAB_ORDER.indexOf(name) !== -1 ? name : 'private';
     if (next !== activeChatTab && chatSelection.active) exitChatSelection();
@@ -1168,6 +1195,7 @@
       }
     }
     if (typeof syncGroupsToggleAll === 'function') syncGroupsToggleAll();
+    syncTabUnreadDots();
     schedulePanePrefetch(0);
   }
 
@@ -3975,13 +4003,34 @@
     composerOverlay.threadTarget = null;
     composerOverlayMetrics = { chatId: '', thread: null, clientHeight: 0, composerHeight: 0, visibleHeight: 0 };
     var main = document.querySelector('.app > .main[data-chat-id]');
-    if (main) main.style.removeProperty('--composer-space');
+    if (main) {
+      main.style.removeProperty('--composer-space');
+      main.style.removeProperty('--composer-send-width');
+    }
+  }
+
+  function syncComposerSendWidth() {
+    var main = document.querySelector('.app > .main[data-chat-id]');
+    if (!main) return;
+    var send = main.querySelector(':scope > .composer .composer-row .pill-primary');
+    if (!send) {
+      main.style.removeProperty('--composer-send-width');
+      return;
+    }
+    var width = Math.round(send.getBoundingClientRect().width * 10) / 10;
+    if (width > 0) {
+      var value = width + 'px';
+      if (main.style.getPropertyValue('--composer-send-width') !== value) {
+        main.style.setProperty('--composer-send-width', value);
+      }
+    }
   }
 
   function syncComposerOverlaySpace(forceBottom) {
     var main = document.querySelector('.app > .main[data-chat-id]');
     var composer = main ? main.querySelector(':scope > .composer') : null;
     var thread = main ? main.querySelector('.thread') : null;
+    syncComposerSendWidth();
     if (!main || !composer || !isPhoneViewport()) {
       if (composerOverlay.observer) {
         composerOverlay.observer.disconnect();
@@ -8789,6 +8838,7 @@
     setupMobileNavPill();
     syncSidebarUi();
     syncPresence();
+    syncTabUnreadDots();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
   }
 
@@ -9452,6 +9502,7 @@
     document.querySelectorAll('.modal-backdrop input[name="return_to"]').forEach(function (input) {
       input.value = path;
     });
+    syncTabUnreadDots(sidebar);
   }
 
   function syncComposerForm(oldForm, newForm) {
@@ -10144,6 +10195,7 @@
       node.removeAttribute('id');
     });
     clone.classList.add('nav-snapshot');
+    if (selector === '.sidebar' && clone.querySelector('.head-actions[data-mobile-nav-pill="1"]')) clone.classList.add('nav-snapshot-pill');
     clone.removeAttribute('hidden');
     clone.removeAttribute('inert');
     clone.inert = true;
@@ -12413,30 +12465,41 @@
     return document.querySelector('.sidebar-head .head-actions[data-mobile-nav-pill="1"]');
   }
 
+  function mobileNavPillSafeInset(edge) {
+    var prop = edge === 'top' ? 'top' : 'bottom';
+    var probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:0;' + prop + ':0;width:0;height:env(safe-area-inset-' + edge + ',0px);visibility:hidden;pointer-events:none';
+    document.body.appendChild(probe);
+    var height = probe.getBoundingClientRect().height || 0;
+    probe.remove();
+    return height;
+  }
+
+  function mobileNavPillSafeBottom() {
+    return mobileNavPillSafeInset('bottom');
+  }
+
+  function mobileNavPillSafeTop() {
+    return mobileNavPillSafeInset('top');
+  }
+
   function mobileNavPillBounds(pill) {
     var margin = 10;
+    var topMargin = margin + mobileNavPillSafeTop();
     var width = pill.offsetWidth;
     var height = pill.offsetHeight;
     var vw = window.innerWidth;
     var vh = window.innerHeight;
     return {
       margin: margin,
+      topMargin: topMargin,
       width: width,
       height: height,
       maxX: Math.max(margin, vw - width - margin),
-      maxY: Math.max(margin, vh - height - margin),
+      maxY: Math.max(topMargin, vh - height - margin),
       vw: vw,
       vh: vh,
     };
-  }
-
-  function mobileNavPillSafeBottom() {
-    var probe = document.createElement('div');
-    probe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none';
-    document.body.appendChild(probe);
-    var height = probe.getBoundingClientRect().height || 0;
-    probe.remove();
-    return height;
   }
 
   function clampMobileNavPillNumber(value, min, max) {
@@ -12458,11 +12521,11 @@
   function mobileNavPillDefaultY(bounds) {
     var strip = document.querySelector('.app > .sidebar .agent-strip-wrap') || document.querySelector('.agent-strip-wrap');
     var stripTop = strip ? strip.getBoundingClientRect().top : NaN;
-    if (Number.isFinite(stripTop) && stripTop > bounds.margin + bounds.height) {
-      return Math.max(bounds.margin, stripTop - 12 - bounds.height);
+    if (Number.isFinite(stripTop) && stripTop > bounds.topMargin + bounds.height) {
+      return Math.max(bounds.topMargin, stripTop - 12 - bounds.height);
     }
     var safeBottom = mobileNavPillSafeBottom();
-    return Math.max(bounds.margin, bounds.vh - bounds.height - 18 - safeBottom);
+    return Math.max(bounds.topMargin, bounds.vh - bounds.height - 18 - safeBottom);
   }
 
   function mobileNavPillCoords(pill) {
@@ -12472,10 +12535,10 @@
       var savedY;
       if (saved.bottomGap !== undefined) savedY = bounds.vh - bounds.height - saved.bottomGap;
       else if (saved.top !== undefined) savedY = saved.top;
-      else savedY = bounds.margin + saved.legacyY * (bounds.maxY - bounds.margin);
+      else savedY = bounds.topMargin + saved.legacyY * (bounds.maxY - bounds.topMargin);
       return {
         x: bounds.margin + saved.x * (bounds.maxX - bounds.margin),
-        y: clampMobileNavPillNumber(savedY, bounds.margin, bounds.maxY),
+        y: clampMobileNavPillNumber(savedY, bounds.topMargin, bounds.maxY),
         bounds: bounds,
         upgradeLegacy: saved.legacy,
       };
@@ -12605,7 +12668,7 @@
     if (event.cancelable) event.preventDefault();
     var bounds = press.bounds;
     press.x = Math.min(bounds.maxX, Math.max(bounds.margin, press.originX + dx));
-    press.y = Math.min(bounds.maxY, Math.max(bounds.margin, press.originY + dy));
+    press.y = Math.min(bounds.maxY, Math.max(bounds.topMargin, press.originY + dy));
     press.moved = true;
     setMobileNavPillCoords(press.pill, press.x, press.y);
   }
@@ -12643,7 +12706,7 @@
   }
 
   function mobileNavPillStorageY(y, bounds) {
-    var clampedY = clampMobileNavPillNumber(y, bounds.margin, bounds.maxY);
+    var clampedY = clampMobileNavPillNumber(y, bounds.topMargin, bounds.maxY);
     var bottomAnchored = clampedY + bounds.height / 2 > bounds.vh / 2;
     if (bottomAnchored) {
       var bottomGap = Math.max(bounds.margin, bounds.vh - (clampedY + bounds.height));
