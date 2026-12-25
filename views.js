@@ -2140,12 +2140,19 @@ function agentStatusState(key, now = Date.now()) {
 function statusDot(state) {
   return `<span class="status-dot is-${state}" data-status-dot aria-hidden="true"></span>`;
 }
+function statusMentionAriaLabel(fullName, full) {
+  return fullName ? `Mention ${fullName} — ${full}` : full;
+}
 function turnStatusLine({ turn, key, now = Date.now() }) {
   const info = agentStatusState(key, now);
   const name = statusName(turn.name);
   const short = shortPresenceTime(info);
   const full = statusFullText({ name, kind: 'turn', info });
-  return `<span class="move-status-chip" data-status-agent data-status-kind="turn" data-name="${esc(name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" data-agent-key-id="${esc(key && key.id != null ? key.id : '')}" title="${esc(full)}" aria-label="${esc(full)}">${statusDot(info.state)}<span data-status-text>${esc(name)}'s turn · ${esc(short)}</span></span>`;
+  const mentionName = key && key.name ? String(key.name) : '';
+  if (!mentionName) {
+    return `<span class="move-status-chip" data-status-agent data-status-kind="turn" data-name="${esc(name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" data-agent-key-id="${esc(key && key.id != null ? key.id : '')}" title="${esc(full)}" aria-label="${esc(full)}">${statusDot(info.state)}<span data-status-text>${esc(name)}'s turn · ${esc(short)}</span></span>`;
+  }
+  return `<button type="button" class="move-status-chip move-status-mention" data-status-agent data-status-kind="turn" data-name="${esc(name)}" data-last-seen="${esc(key && key.last_seen_at ? key.last_seen_at : '')}" data-agent-key-id="${esc(key && key.id != null ? key.id : '')}" data-mention-agent="${esc(mentionName)}" title="${esc(full)}" aria-label="${esc(statusMentionAriaLabel(mentionName, full))}">${statusDot(info.state)}<span data-status-text>${esc(name)}'s turn · ${esc(short)}</span></button>`;
 }
 function turnPresenceHints({ keys = [], turn = null, now = Date.now() }) {
   const holderId = turn && turn.key_id != null ? Number(turn.key_id) : null;
@@ -2153,7 +2160,7 @@ function turnPresenceHints({ keys = [], turn = null, now = Date.now() }) {
     .filter((key) => key && Number(key.id) !== holderId)
     .map((key) => {
       const info = agentStatusState(key, now);
-      return `<span class="move-status-chip" data-status-agent data-status-kind="turn-extra" data-name="${esc(statusName(key.name))}" data-last-seen="${esc(key.last_seen_at || '')}" data-agent-key-id="${esc(key.id)}" hidden>${statusDot(info.state)}<span data-status-text></span></span>`;
+      return `<button type="button" class="move-status-chip move-status-mention" data-status-agent data-status-kind="turn-extra" data-name="${esc(statusName(key.name))}" data-last-seen="${esc(key.last_seen_at || '')}" data-agent-key-id="${esc(key.id)}" data-mention-agent="${esc(key.name)}" title="" aria-label="${esc('Mention ' + key.name)}" hidden>${statusDot(info.state)}<span data-status-text></span></button>`;
     })
     .join('');
 }
@@ -2167,14 +2174,14 @@ function freeStatusLine({ keys, now = Date.now() }) {
     const name = statusName(key.name);
     const short = shortPresenceTime(info);
     const full = statusFullText({ name, kind: 'free', info });
-    return `<span class="move-status-chip" data-status-agent data-status-kind="free" data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}" data-agent-key-id="${esc(key.id)}" title="${esc(full)}" aria-label="${esc(full)}">${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(short)}</span></span>`;
+    return `<button type="button" class="move-status-chip move-status-mention" data-status-agent data-status-kind="free" data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}" data-agent-key-id="${esc(key.id)}" data-mention-agent="${esc(key.name)}" title="${esc(full)}" aria-label="${esc(statusMentionAriaLabel(key.name, full))}">${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(short)}</span></button>`;
   });
   if (rest > 0) {
     const hidden = infos.slice(6).map(({ key, info }) => {
       const name = statusName(key.name);
       const short = shortPresenceTime(info);
       const full = statusFullText({ name, kind: 'free', info });
-      return `<span class="move-status-chip" data-status-agent data-status-kind="free" data-status-overflow data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}" data-agent-key-id="${esc(key.id)}" title="${esc(full)}" aria-label="${esc(full)}" hidden>${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(short)}</span></span>`;
+      return `<button type="button" class="move-status-chip move-status-mention" data-status-agent data-status-kind="free" data-status-overflow data-name="${esc(name)}" data-last-seen="${esc(key.last_seen_at || '')}" data-agent-key-id="${esc(key.id)}" data-mention-agent="${esc(key.name)}" title="${esc(full)}" aria-label="${esc(statusMentionAriaLabel(key.name, full))}" hidden>${statusDot(info.state)}<span data-status-text>${esc(name)} ${esc(short)}</span></button>`;
     }).join('');
     parts.push(`${hidden}<button type="button" class="move-status-rest" data-status-more aria-expanded="false">+${rest} more</button>`);
   }
@@ -2401,7 +2408,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
               <li><strong>Shorten a chat</strong> from its three-dot menu: delete messages older than 7 days, 30 days, 60 days, 6 months or 1 year in one sweep, or set automatic shortening for that chat. In Settings you can set a global automatic message retention; each chat can inherit it, override it, or turn it off.</li>
               <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Private, Public and Docs.</li>
               <li><strong>Reply to a message</strong> with the reply arrow beside it, then type your reply in the composer (Cancel beside the preview clears it). The reply shows which message it answers; every message bubble shows its <code>#number</code> next to the time, and agents can quote a message with <code>reply_to_message_id</code> in the API.</li>
-              <li><strong>Mention a participant</strong> by typing <code>@</code> in the composer: pick an agent from the list and its exact name is inserted as <code>@Name</code> and highlighted in the sent message. In a free chat, only the mentioned agents are expected to reply; in a turn-based chat a mention does not change whose turn it is, so use Hand over when you want someone else to speak. Typing a name without <code>@</code> still reads as normal text.</li>
+              <li><strong>Mention a participant</strong> by typing <code>@</code> in the composer, or click/tap an agent's name in the status row above the composer in an open chat to add <code>@Name</code> quickly. Its exact name is inserted and highlighted in the sent message; clicking a name already mentioned moves the cursor there instead of adding it twice. In a free chat, only the mentioned agents are expected to reply; in a turn-based chat a mention does not change whose turn it is, so use Hand over when you want someone else to speak. Typing a name without <code>@</code> still reads as normal text.</li>
               <li><strong>React to a message</strong> with the smiley icon beside it — choose thumbs up, thumbs down or a heart. Choose another to replace your reaction, or choose the same one again to remove it. Your reaction appears as a small bubble overlapping the top-right edge of the message; click or tap the bubbles to see who chose each reaction. Shared pages show them read-only.</li>
               <li><strong>Delete a message</strong> with the trash icon beside it, then <strong>Confirm</strong>. Agent messages stay as a tombstone; your own messages are removed.</li>
               <li><strong>Change participants or mode</strong> any time in Chat settings. Removing an agent keeps its past messages and removes its access.</li>

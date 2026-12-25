@@ -5948,7 +5948,7 @@ test('agent presence shows connected, last check and never checked in, with dots
   let page = await browser.request(`/chats/${chatId}`);
   assert.match(page.text, /data-status-text>Muse's turn · 24h\+<\/span>/);
   assert.match(page.text, /title="Muse&#39;s turn, not checked in in the last 24 hours\."/);
-  assert.match(page.text, /aria-label="Muse&#39;s turn, not checked in in the last 24 hours\."/);
+  assert.match(page.text, /aria-label="Mention Muse — Muse&#39;s turn, not checked in in the last 24 hours\."/);
   assert.match(page.text, /class="presence-dot is-never" data-presence-dot data-last-seen="" role="img" aria-label="Not checked in in the last 24 hours" title="Not checked in in the last 24 hours"/);
   assert.match(page.text, /data-busy-label="Handing over…"><span class="presence-dot[^"]*"[^>]*><\/span><span>Muse<\/span><\/button>/);
   assert.doesNotMatch(page.text, /class="presence-dot is-connected"/);
@@ -6100,13 +6100,14 @@ test('chat status chips cover every presence state and threshold in turn and fre
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(views, /function shortPresenceTime\(info\)/);
   assert.match(views, /if \(!info \|\| info\.state === 'never'\) return '24h\+';/);
-  assert.match(views, /class="move-status-chip"/);
+  assert.match(views, /class="move-status-chip move-status-mention"/);
   assert.match(views, /class="move-status-rest"/);
   assert.match(views, /\\u2019|'s turn · /);
   assert.match(js, /short = '24h\+';/);
   assert.match(js, /var text = kind === 'turn' \? name \+ "'s turn · " \+ short : name \+ ' ' \+ short;/);
   assert.match(js, /line\.setAttribute\('title', full\);/);
-  assert.match(js, /line\.setAttribute\('aria-label', full\);/);
+  assert.match(js, /function statusMentionLabel\(line, full\) \{[\s\S]*?return mentionName \? 'Mention ' \+ mentionName \+ ' — ' \+ full : full;/s);
+  assert.match(js, /var statusLabel = statusMentionLabel\(line, full\);[\s\S]*?line\.setAttribute\('aria-label', statusLabel\);/s);
   assert.match(js, /if \(state === 'never'\) \{\s*ago = '24h\+';/);
   assert.match(css, /\.move-status \{ display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;/);
   assert.match(css, /\.move-status-chip \{ display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var\(--text-2\);/);
@@ -6200,7 +6201,7 @@ test('in-chat agent status sorts most recently available first like the sidebar 
   const chatId = Number(created.location.split('/').pop());
   const statusNames = (html) => {
     const statusHtml = /<div class="move-status">([\s\S]*?)<\/div>/.exec(html)[1];
-    return [...statusHtml.matchAll(/<span class="move-status-chip"[^>]*data-name="([^"]+)"/g)].map((m) => m[1]);
+    return [...statusHtml.matchAll(/<button type="button" class="move-status-chip move-status-mention"[^>]*data-name="([^"]+)"/g)].map((m) => m[1]);
   };
   const stripNames = (html) => {
     const strip = /<button type="button" class="agent-strip"[\s\S]*?<\/button>/.exec(html)[0];
@@ -11521,12 +11522,12 @@ test('free status names six agents and hides overflow behind a tappable button',
   const chatId = Number(created.location.split('/').pop());
   const page = await browser.request(`/chats/${chatId}`);
   const statusHtml = /<div class="move-status">([\s\S]*?)<\/div>/.exec(page.text)[1];
-  const chipTags = [...statusHtml.matchAll(/<span class="move-status-chip"([^>]*)>/g)].map((m) => m[1]);
+  const chipTags = [...statusHtml.matchAll(/<button type="button" class="move-status-chip move-status-mention"([^>]*)>/g)].map((m) => m[1]);
   assert.equal(chipTags.length, 8, 'all eight participant chips are rendered');
   assert.ok(chipTags.slice(0, 6).every((attrs) => !/\bhidden\b/.test(attrs)), 'first six chips are visible');
   assert.ok(chipTags.slice(6).every((attrs) => /data-status-overflow/.test(attrs) && /\bhidden\b/.test(attrs)), 'remaining chips start hidden with the overflow marker');
-  assert.match(statusHtml, /<span class="move-status-chip"[^>]*data-name="Luna"[^>]*hidden>/, 'Luna is the first hidden overflow chip');
-  assert.match(statusHtml, /<span class="move-status-chip"[^>]*data-name="Atlas"[^>]*hidden>/, 'Atlas is the second hidden overflow chip');
+  assert.match(statusHtml, /<button type="button" class="move-status-chip move-status-mention"[^>]*data-name="Luna"[^>]*hidden>/, 'Luna is the first hidden overflow chip');
+  assert.match(statusHtml, /<button type="button" class="move-status-chip move-status-mention"[^>]*data-name="Atlas"[^>]*hidden>/, 'Atlas is the second hidden overflow chip');
   assert.match(statusHtml, /<button type="button" class="move-status-rest" data-status-more aria-expanded="false">\+2 more<\/button>/);
   assert.doesNotMatch(page.text, /move-status-rest[^>]*title=/, 'overflow is a real button, not the old tooltip-only span');
 
@@ -13778,9 +13779,9 @@ test('declared agent presence UI ranks working over reading, stays compact and d
   assert.match(js, /entry && entry\.chat_id !== null && entry\.chat_id !== undefined && \(entry\.state === 'reading' \|\| entry\.state === 'working'\)[\s\S]*?var expires = Date\.parse\(entry\.expires_at \|\| ''\);[\s\S]*?if \(Number\.isFinite\(expires\) && expires > now\) \{\s*presence\.set\(mapKey, \{ chatId: entry\.chat_id, state: entry\.state, expiresAt: expires \}\);/s);
   assert.match(js, /if \(payload\.type === 'presence'\) \{\s*if \(!document\.hidden\) refreshPresence\(\);\s*return;\s*\}/);
   assert.match(js, /payload\.type !== 'chat' && payload\.type !== 'keys' && payload\.type !== 'retention' && payload\.type !== 'presence'/);
-  assert.match(views, /function turnPresenceHints\(\{ keys = \[\], turn = null, now = Date\.now\(\) \}\) \{[\s\S]*?filter\(\(key\) => key && Number\(key\.id\) !== holderId\)[\s\S]*?data-status-kind="turn-extra"[\s\S]*?data-agent-key-id="\$\{esc\(key\.id\)\}" hidden>/s);
+  assert.match(views, /function turnPresenceHints\(\{ keys = \[\], turn = null, now = Date\.now\(\) \}\) \{[\s\S]*?filter\(\(key\) => key && Number\(key\.id\) !== holderId\)[\s\S]*?<button type="button" class="move-status-chip move-status-mention"[^`]*data-status-kind="turn-extra"[^`]*data-agent-key-id="\$\{esc\(key\.id\)\}"[^`]*data-mention-agent="\$\{esc\(key\.name\)\}"[^`]*hidden>/s);
   assert.match(views, /turnPresenceHints\(\{ keys, turn \}\)/);
-  assert.match(css, /\.move-status \{\s*flex-wrap: nowrap;\s*overflow: hidden;\s*\}/s);
+  assert.match(css, /\.move-status \{\s*flex-wrap: nowrap;\s*overflow: hidden;\s*overflow-x: clip;\s*overflow-y: visible;\s*\}/s);
   assert.match(css, /\.move-status-text \{\s*flex: 0 1 auto;\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;\s*\}/s);
   assert.match(css, /\.presence-working-dots span \{[\s\S]*?animation: presence-dot-pulse 1s ease-in-out infinite;/s);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.presence-working-dots span \{\s*animation: none;/s);
@@ -13795,4 +13796,221 @@ test('declared agent presence UI ranks working over reading, stays compact and d
   assert.match(agents, /Posting a message to that chat \(API or pasted reply\) clears `working` immediately\. Acking does not clear `reading`;/);
   assert.match(agents, /When done, send `\{"state": "idle"\}` to clear it \(no chat_id needed\)\./);
   assert.match(agents, /closed, missing or non-participant chats are rejected and change nothing\. Revoked keys get the normal `revoked_key` response\./);
+});
+
+test('quick-add mention status chips render exact full names as buttons with overflow, turn and closed rules', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const sage = await makeKey(browser, csrf, 'Sage');
+  const longKey = await makeKey(browser, csrf, 'LongName');
+  db.prepare('UPDATE api_keys SET name = ? WHERE id = ?').run('Longer Agent Display Name', longKey.id);
+  const extraKeys = [];
+  for (const name of ['Orion', 'Atlas', 'Nova', 'Echo']) extraKeys.push(await makeKey(browser, csrf, name));
+  const temp = await makeKey(browser, csrf, 'Temp');
+  const outsider = await makeKey(browser, csrf, 'Outsider');
+  const setSeen = (key, agoMs) => {
+    const value = agoMs === null ? null : new Date(Date.now() - agoMs).toISOString();
+    db.prepare('UPDATE api_keys SET last_seen_at = ? WHERE id = ?').run(value, key.id);
+  };
+  setSeen(muse, 5 * 1000);
+  setSeen(instinct, 10 * 60 * 1000);
+  setSeen(sage, null);
+  setSeen(longKey, null);
+  setSeen(temp, null);
+  setSeen(outsider, null);
+
+  const free = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Quick add status render',
+      mode: 'free',
+      who_starts: String(muse.id),
+      participants_submitted: '1',
+      participants: [String(muse.id), String(instinct.id), String(sage.id), String(longKey.id)],
+    },
+  });
+  const freeId = Number(free.location.split('/').pop());
+  const freePage = await browser.request(`/chats/${freeId}`);
+  const freeStatus = /<div class="move-status">([\s\S]*?)<\/div>/.exec(freePage.text)[1];
+  assert.equal((freeStatus.match(/<button type="button" class="move-status-chip move-status-mention"/g) || []).length, 4, 'all four open-chat status chips are real buttons');
+  assert.doesNotMatch(freeStatus, /<span class="move-status-chip"/, 'no non-interactive span status chips remain in open chats');
+  const mentionNames = [...freeStatus.matchAll(/data-mention-agent="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(mentionNames, ['Muse', 'Instinct', 'Sage', 'Longer Agent Display Name'], 'chips keep recent-first order and carry full exact mention names');
+  assert.match(freeStatus, /data-name="Muse"[^>]*data-agent-key-id="\d+"[^>]*data-mention-agent="Muse"[^>]*title="Muse is connected\." aria-label="Mention Muse — Muse is connected\."/);
+  assert.match(freeStatus, /data-name="Instinct"[^>]*data-mention-agent="Instinct"[^>]*title="Instinct last checked 10 minutes ago\." aria-label="Mention Instinct — Instinct last checked 10 minutes ago\."/);
+  assert.match(freeStatus, /data-name="Longer Agent Di…"[^>]*data-mention-agent="Longer Agent Display Name"/, 'visual data-name is truncated but data-mention-agent keeps the full exact key name');
+  assert.match(freeStatus, /data-mention-agent="Longer Agent Display Name"[^>]*title="Longer Agent Di… has not checked in in the last 24 hours\." aria-label="Mention Longer Agent Display Name — Longer Agent Di… has not checked in in the last 24 hours\."/);
+  assert.match(freeStatus, /data-status-text>Longer Agent Di… 24h\+<\/span>/, 'visible status text remains compact/truncated');
+  assert.match(freePage.text, /<button type="button" class="mention-option"[^>]*data-mention-name="Longer Agent Display Name"/, 'mention picker also carries the full current name');
+  assert.doesNotMatch(freeStatus, /Outsider|Temp|>Alex</, 'owner, non-participants and revoked keys never appear as status mention buttons');
+
+  // Revoked participant disappears; non-participant is absent.
+  const absent = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Absent quick add', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id), String(temp.id)] },
+  });
+  const absentId = Number(absent.location.split('/').pop());
+  await browser.request(`/keys/${temp.id}/revoke`, { method: 'POST', form: { csrf } });
+  const absentPage = await browser.request(`/chats/${absentId}`);
+  const absentStatus = /<div class="move-status">([\s\S]*?)<\/div>/.exec(absentPage.text)[1];
+  assert.deepEqual([...absentStatus.matchAll(/data-mention-agent="([^"]+)"/g)].map((m) => m[1]), ['Muse']);
+  assert.doesNotMatch(absentStatus, /Temp|Outsider/, 'revoked and non-participant keys are absent');
+
+  // Eight participants: six visible buttons plus two hidden overflow buttons and the +2 more control.
+  const allKeys = [muse, instinct, sage, longKey, ...extraKeys];
+  allKeys.forEach((key, index) => setSeen(key, (index + 1) * 60 * 1000));
+  const overflow = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Overflow quick add render',
+      mode: 'free',
+      who_starts: String(muse.id),
+      participants_submitted: '1',
+      participants: allKeys.map((key) => String(key.id)),
+    },
+  });
+  const overflowId = Number(overflow.location.split('/').pop());
+  const overflowPage = await browser.request(`/chats/${overflowId}`);
+  const overflowStatus = /<div class="move-status">([\s\S]*?)<\/div>/.exec(overflowPage.text)[1];
+  const overflowChips = [...overflowStatus.matchAll(/<button type="button" class="move-status-chip move-status-mention"([^>]*)>/g)].map((m) => m[1]);
+  assert.equal(overflowChips.length, 8);
+  assert.ok(overflowChips.slice(0, 6).every((attrs) => !/\bhidden\b/.test(attrs)), 'first six chips are visible buttons');
+  assert.ok(overflowChips.slice(6).every((attrs) => /data-status-overflow/.test(attrs) && /\bhidden\b/.test(attrs) && /data-mention-agent="/.test(attrs)), 'last two are hidden overflow mention buttons');
+  assert.match(overflowStatus, /data-agent-key-id="\d+" data-mention-agent="Nova"[^>]*hidden>/, 'first overflow chip carries its full exact name');
+  assert.match(overflowStatus, /data-agent-key-id="\d+" data-mention-agent="Echo"[^>]*hidden>/, 'second overflow chip carries its full exact name');
+  assert.match(overflowStatus, /<button type="button" class="move-status-rest" data-status-more aria-expanded="false">\+2 more<\/button>/);
+
+  // Turn chat: holder and non-holder presence hint are mention buttons.
+  setSeen(muse, null);
+  setSeen(instinct, null);
+  const turn = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Turn quick add render', mode: 'turn', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id), String(instinct.id)] },
+  });
+  const turnId = Number(turn.location.split('/').pop());
+  const turnPage = await browser.request(`/chats/${turnId}`);
+  const turnStatus = /<div class="move-status">([\s\S]*?)<\/div>/.exec(turnPage.text)[1];
+  assert.match(turnStatus, /<button type="button" class="move-status-chip move-status-mention" data-status-agent data-status-kind="turn"[^>]*data-mention-agent="Muse"[^>]*aria-label="Mention Muse — Muse&#39;s turn, not checked in in the last 24 hours\.">/, 'turn holder chip is a mention button with presence status in aria-label');
+  assert.match(turnStatus, /<button type="button" class="move-status-chip move-status-mention" data-status-agent data-status-kind="turn-extra"[^>]*data-agent-key-id="\d+" data-mention-agent="Instinct" title="" aria-label="Mention Instinct" hidden>/, 'non-holder turn presence hint is a hidden mention button with full exact name');
+
+  // Closed chats and shared pages expose no quick-add status controls.
+  const closed = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Closed quick add render', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id), String(instinct.id)] },
+  });
+  const closedId = Number(closed.location.split('/').pop());
+  await browser.request(`/chats/${closedId}/close`, { method: 'POST', form: { csrf } });
+  const closedPage = await browser.request(`/chats/${closedId}`);
+  assert.doesNotMatch(closedPage.text, /move-status-mention|data-mention-agent|data-status-agent|data-status-more|class="composer-row"/, 'closed chats stay non-interactive with no mention chips or composer');
+  const shared = await browser.request(`/chats/${closedId}/share`, { method: 'POST', form: { csrf } });
+  assert.equal(shared.status, 302);
+  const shareToken = db.prepare('SELECT token FROM chat_shares WHERE chat_id = ?').get(closedId).token;
+  const sharedPage = await browser.request(`/shared/${shareToken}`);
+  assert.equal(sharedPage.status, 200);
+  assert.doesNotMatch(sharedPage.text, /move-status-mention|data-mention-agent|data-status-agent|composer-row/, 'public shared page has no quick-add mention UI');
+});
+
+test('quick-add status mention buttons are delegated and reuse composer insertion without disturbing reply, attachment or paste', async (t) => {
+  const base = await startApp(t);
+  const { browser } = await signedIn(base, t);
+  const guide = await (await fetch(`${base}/how-to-use`)).text();
+  assert.match(guide, /click\/tap an agent's name in the status row above the composer in an open chat to add/);
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.ok(js.includes('var MENTION_WORD_CHAR = /[\\p{L}\\p{N}_]/u;'), 'client matches server mention word-boundary characters');
+  assert.match(js, /function mentionIsWordChar\(ch\) \{\s*return Boolean\(ch && MENTION_WORD_CHAR\.test\(ch\)\);\s*\}/s);
+
+  // Shared insertion/focus path used by both the existing picker and the new status chips.
+  const focusFn = /function focusComposerMention\(form, field, position\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(focusFn, /closeMentionPicker\(form\);/);
+  assert.match(focusFn, /grow\(field\);/);
+  assert.match(focusFn, /field\._relayHadFocus = true;/);
+  assert.match(focusFn, /field\.focus\(\{ preventScroll: true \}\);/);
+  assert.match(focusFn, /if \(typeof field\.setSelectionRange === 'function'\) field\.setSelectionRange\(position, position\);/);
+  const insertFn = /function insertMentionIntoComposer\(form, field, name, at, caret, separator\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(insertFn, /var insertion = \(separator \? ' ' : ''\) \+ '@' \+ name \+ ' ';/);
+  assert.match(insertFn, /field\.value = value\.slice\(0, at\) \+ insertion \+ value\.slice\(caret\);/);
+  assert.match(insertFn, /var position = at \+ insertion\.length;/);
+  assert.match(insertFn, /focusComposerMention\(form, field, position\);/);
+  const selectFn = /function selectMentionOption\(option\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(selectFn, /insertMentionIntoComposer\(form, field, name, at, caret, false\);/);
+  assert.doesNotMatch(selectFn, /field\.value\s*=/, 'picker selection uses the one shared insertion helper');
+  assert.match(js, /picker\.addEventListener\('click', function \(event\) \{[\s\S]*?selectMentionOption\(option\);/);
+
+  // Existing mention recognition mirrors server longest-first boundary rules and duplicate focus behaviour.
+  const findFn = /function findExistingComposerMention\(text, targetName, names\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(findFn, /entries\.sort\(function \(a, b\) \{\s*return b\.name\.length - a\.name\.length \|\| a\.name\.localeCompare\(b\.name\);/s);
+  assert.match(findFn, /if \(previous && mentionIsWordChar\(previous\)\) \{\s*index \+= 1;\s*continue;\s*\}/s);
+  assert.match(findFn, /if \(next && mentionIsWordChar\(next\)\) continue;/);
+  assert.match(findFn, /if \(matched\.entry\.lower === lowerTarget\) return \{ start: index, end: matched\.end \};/);
+  assert.match(findFn, /index = matched\.end;/);
+  const namesFn = /function composerParticipantMentionNames\(form\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(namesFn, /querySelectorAll\('\[data-mention-picker\] \[data-mention-name\]'\)/);
+  const quickFn = /function quickAddMentionFromStatusChip\(chip\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(quickFn, /var name = String\(chip\.getAttribute\('data-mention-agent'\) \|\| ''\);/);
+  assert.match(quickFn, /var existing = findExistingComposerMention\(value, name, composerParticipantMentionNames\(form\)\);/);
+  assert.match(quickFn, /if \(existing\) \{\s*var afterExisting = existing\.end;\s*if \(value\.charAt\(afterExisting\) === ' '\) afterExisting \+= 1;\s*focusComposerMention\(form, field, afterExisting\);\s*return true;\s*\}/s, 'duplicate mention only moves focus/caret and does not insert a second copy');
+  assert.match(quickFn, /var hasCaret = Boolean\(field\._relayHadFocus \|\| document\.activeElement === field\);/);
+  assert.match(quickFn, /var start = value\.length;\s*var end = value\.length;\s*if \(hasCaret\) \{[\s\S]*?start = selectionStart;\s*end = selectionEnd;/s, 'never-focused composer appends at end; previously focused uses caret/selection');
+  assert.match(quickFn, /var separator = start > 0 && mentionIsWordChar\(value\.charAt\(start - 1\)\);/);
+  assert.match(quickFn, /insertMentionIntoComposer\(form, field, name, start, end, separator\);/);
+  assert.ok(quickFn.indexOf('focusComposerMention(form, field, afterExisting)') < quickFn.indexOf('insertMentionIntoComposer(form, field, name, start, end, separator)'), 'duplicate branch exits before insertion');
+  assert.doesNotMatch(quickFn, /activeReply|clearReply|reply_to_message_id|paste-form|data-reply|attachment_token|data-attach-token/, 'quick-add never mutates reply, paste or attachment state');
+  assert.doesNotMatch(insertFn, /activeReply|clearReply|reply_to_message_id|paste-form|data-reply|attachment_token|data-attach-token/);
+  for (const fn of [focusFn, insertFn, findFn, namesFn, quickFn, /function statusMentionTarget\(chip\) \{([\s\S]*?)\n  \}/.exec(js)[1]]) {
+    assert.doesNotMatch(fn, /fetch\(|XMLHttpRequest|WebSocket|sendBeacon/, 'quick-add is client-only with no network call');
+  }
+  const targetFn = /function statusMentionTarget\(chip\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(targetFn, /if \(!chip \|\| !chip\.isConnected \|\| chip\.hidden \|\| chip\.hasAttribute\('data-status-empty'\)\) return null;/);
+  assert.match(targetFn, /chip\.classList\.contains\('move-status-mention'\)/);
+  assert.match(targetFn, /chip\.closest\('\.move-status'\)/);
+  assert.match(targetFn, /chip\.closest\('\.app > \.main'\)/);
+  assert.match(targetFn, /main\.querySelector\(':scope > \.composer\.composer-closed'\)/);
+  assert.match(targetFn, /main\.querySelector\(':scope > \.composer > \.composer-row'\)/);
+  assert.match(targetFn, /textarea\.composer-input/);
+  assert.match(targetFn, /field\.disabled \|\| field\.readOnly/);
+  assert.match(js, /function setupComposer\(field\) \{[\s\S]*?field\.addEventListener\('focus', function \(\) \{\s*field\._relayHadFocus = true;\s*\}\);/s, 'composer focus is tracked for caret-aware insertion');
+
+  // Delegated document listeners survive live row replacement; mousedown preventDefault keeps composer/iOS keyboard focus.
+  const setupFn = /function setupStatusMentions\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(setupFn, /if \(document\._relayStatusMentionsBound\) return;\s*document\._relayStatusMentionsBound = true;/);
+  assert.match(setupFn, /document\.addEventListener\('mousedown', function \(event\) \{[\s\S]*?if \(event\.button && event\.button !== 0\) return;[\s\S]*?closest\('\.move-status \[data-status-agent\]\[data-mention-agent\]'\)[\s\S]*?if \(!chip \|\| !statusMentionTarget\(chip\)\) return;\s*event\.preventDefault\(\);/s);
+  assert.match(setupFn, /document\.addEventListener\('click', function \(event\) \{[\s\S]*?closest\('\.move-status \[data-status-agent\]\[data-mention-agent\]'\)[\s\S]*?if \(quickAddMentionFromStatusChip\(chip\)\) event\.preventDefault\(\);/s);
+  assert.match(js, /setupAppGlobals\(\) \{[\s\S]*?setupCopyActions\(\);\s*setupStatusMentions\(\);\s*setupSoundUnlock\(\);/s);
+
+  // Presence/status labels keep the mention action and status together; data-mention-agent is never lost.
+  assert.match(js, /function statusMentionLabel\(line, full\) \{\s*var mentionName = line\.getAttribute\('data-mention-agent'\) \|\| '';\s*return mentionName \? 'Mention ' \+ mentionName \+ ' — ' \+ full : full;\s*\}/s);
+  const syncFn = /function syncPresence\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(syncFn, /var pLabel = statusMentionLabel\(line, pFull\);\s*if \(line\.getAttribute\('title'\) !== pFull\) line\.setAttribute\('title', pFull\);\s*if \(line\.getAttribute\('aria-label'\) !== pLabel\) line\.setAttribute\('aria-label', pLabel\);/s);
+  assert.match(syncFn, /var statusLabel = statusMentionLabel\(line, full\);\s*if \(line\.getAttribute\('title'\) !== full\) line\.setAttribute\('title', full\);\s*if \(line\.getAttribute\('aria-label'\) !== statusLabel\) line\.setAttribute\('aria-label', statusLabel\);/s);
+
+  // Live presence re-sort preserves focus on an active status chip and canonical footer comparison ignores client-only status state.
+  const sortFn = /function sortMoveStatusRow\(row\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(sortFn, /var focused = null;/);
+  assert.match(sortFn, /if \(child === document\.activeElement\) focused = child;/);
+  assert.match(sortFn, /if \(focused && focused\.isConnected && !focused\.hidden && document\.activeElement !== focused\) \{\s*try \{\s*focused\.focus\(\{ preventScroll: true \}\);/s);
+  const canonFn = /function canonicalFooterHtml\(footer\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(canonFn, /line\.removeAttribute\('data-presence-state'\);\s*line\.removeAttribute\('data-status-empty'\);\s*line\.removeAttribute\('data-status-overflow'\);\s*line\.removeAttribute\('hidden'\);/s, 'client-only status state does not make live refresh rebuild the footer');
+  assert.match(canonFn, /line\.querySelectorAll\('\[data-working-dots\], \.presence-working-dots'\)\.forEach\(function \(dots\) \{\s*dots\.remove\(\);/s);
+  assert.match(canonFn, /clone\.querySelectorAll\('\[data-status-more\]'\)\.forEach\(function \(more\) \{\s*more\.setAttribute\('aria-expanded', 'false'\);\s*more\.removeAttribute\('data-more-label'\);\s*more\.textContent = '';/s, 'expanded overflow state does not trigger footer replacement');
+  assert.match(canonFn, /clone\.querySelectorAll\('\.move-status'\)\.forEach\(function \(row\) \{[\s\S]*?data-agent-key-id[\s\S]*?row\.insertBefore\(chip, anchor\);/s, 'status recency order is canonicalized so presence sorting does not replace the row');
+  assert.match(views, /function statusMentionAriaLabel\(fullName, full\) \{\s*return fullName \? `Mention \$\{fullName\} — \$\{full\}` : full;\s*\}/s);
+  assert.match(views, /function freeStatusLine[\s\S]*?<button type="button" class="move-status-chip move-status-mention"[^`]*data-mention-agent="\$\{esc\(key\.name\)\}"/s);
+  assert.match(views, /function turnStatusLine[\s\S]*?<button type="button" class="move-status-chip move-status-mention"[^`]*data-mention-agent="\$\{esc\(mentionName\)\}"/s);
+  assert.match(views, /function turnPresenceHints[\s\S]*?<button type="button" class="move-status-chip move-status-mention"[^`]*data-mention-agent="\$\{esc\(key\.name\)\}"[^`]*hidden>/s);
+
+  // Style: button reset matches the neighbouring overflow control, same row height, hover/focus cue and invisible touch expansion.
+  assert.match(css, /button\.move-status-chip \{\s*position: relative;\s*padding: 2px 4px;\s*margin: -2px -4px;\s*border-radius: 6px;[\s\S]*?appearance: none;/s);
+  assert.match(css, /button\.move-status-chip:hover,\s*button\.move-status-chip:focus-visible \{\s*color: var\(--text\);\s*background: var\(--control-hover\);\s*\}/s);
+  assert.match(css, /button\.move-status-chip:focus-visible \{\s*outline: 2px solid var\(--text-3\);\s*outline-offset: 2px;\s*\}/s);
+  assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*button\.move-status-chip\[data-mention-agent\]::after \{\s*content: "";\s*position: absolute;\s*inset: -8px -6px;\s*\}\s*\}/s);
+  assert.match(css, /\.move-status > \* \{\s*flex: 0 1 auto;\s*min-width: 0;\s*\}/s, 'chips can shrink/ellipsize so expanded overflow stays inside the row');
+  assert.match(css, /\.move-status > \.move-status-rest \{\s*flex: none;\s*\}/s);
+  assert.match(css, /\.move-status \{\s*flex-wrap: nowrap;\s*overflow: hidden;\s*overflow-x: clip;\s*overflow-y: visible;\s*\}/s, 'row clips horizontally at the menu edge but leaves vertical touch targets/focus visible');
+  assert.match(css, /\.move-status-chip \[data-status-text\] \{\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;\s*\}/s);
 });

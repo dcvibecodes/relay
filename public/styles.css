@@ -9116,9 +9116,16 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 .move-status {
   flex-wrap: nowrap;
   overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .move-status > * {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.move-status > .move-status-rest {
   flex: none;
 }
 
@@ -9135,6 +9142,7 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 }
 
 .move-status-chip [data-status-text] {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -9173,5 +9181,38 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     animation: none;
     opacity: 0.65;
     transform: none;
+  }
+}
+
+
+/* ---------- quick-add mentions from status chips (4.1.0) ---------- */
+
+button.move-status-chip {
+  position: relative;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 6px;
+  text-align: left;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button.move-status-chip:hover,
+button.move-status-chip:focus-visible {
+  color: var(--text);
+  background: var(--control-hover);
+}
+
+button.move-status-chip:focus-visible {
+  outline: 2px solid var(--text-3);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px), (hover: none) and (pointer: coarse) {
+  button.move-status-chip[data-mention-agent]::after {
+    content: "";
+    position: absolute;
+    inset: -8px -6px;
   }
 }

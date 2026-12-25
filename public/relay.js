@@ -188,6 +188,12 @@
     return mobileChatUi();
   }
 
+  var MENTION_WORD_CHAR = /[\p{L}\p{N}_]/u;
+
+  function mentionIsWordChar(ch) {
+    return Boolean(ch && MENTION_WORD_CHAR.test(ch));
+  }
+
   function closeMentionPicker(form) {
     var state = form && form._relayMention;
     if (!state) return;
@@ -284,6 +290,23 @@
     highlightMentionOption(state, picker);
   }
 
+  function focusComposerMention(form, field, position) {
+    closeMentionPicker(form);
+    grow(field);
+    field._relayHadFocus = true;
+    field.focus({ preventScroll: true });
+    if (typeof field.setSelectionRange === 'function') field.setSelectionRange(position, position);
+  }
+
+  function insertMentionIntoComposer(form, field, name, at, caret, separator) {
+    var value = field.value || '';
+    var insertion = (separator ? ' ' : '') + '@' + name + ' ';
+    field.value = value.slice(0, at) + insertion + value.slice(caret);
+    var position = at + insertion.length;
+    focusComposerMention(form, field, position);
+    return position;
+  }
+
   function selectMentionOption(option) {
     var picker = option && option.closest ? option.closest('[data-mention-picker]') : null;
     var form = picker && picker.closest ? picker.closest('.composer-row') : null;
@@ -295,14 +318,113 @@
     var at = state.at;
     var caret = state.caret;
     if (!name || at < 0 || caret < at) return;
-    var value = field.value;
-    var insertion = '@' + name + ' ';
-    field.value = value.slice(0, at) + insertion + value.slice(caret);
-    var position = at + insertion.length;
-    closeMentionPicker(form);
-    grow(field);
-    field.focus({ preventScroll: true });
-    if (typeof field.setSelectionRange === 'function') field.setSelectionRange(position, position);
+    insertMentionIntoComposer(form, field, name, at, caret, false);
+  }
+
+  function composerParticipantMentionNames(form) {
+    var names = [];
+    if (!form) return names;
+    form.querySelectorAll('[data-mention-picker] [data-mention-name]').forEach(function (option) {
+      var name = option.getAttribute('data-mention-name') || '';
+      if (name && names.indexOf(name) === -1) names.push(name);
+    });
+    return names;
+  }
+
+  function findExistingComposerMention(text, targetName, names) {
+    var target = String(targetName || '');
+    if (!target) return null;
+    var lowerTarget = target.toLowerCase();
+    var list = Array.isArray(names) ? names.slice() : [];
+    if (list.indexOf(target) === -1) list.push(target);
+    var entries = list.map(function (name) {
+      return { name: String(name), lower: String(name).toLowerCase() };
+    });
+    entries.sort(function (a, b) {
+      return b.name.length - a.name.length || a.name.localeCompare(b.name);
+    });
+    var value = String(text || '');
+    var index = 0;
+    while (index < value.length) {
+      if (value.charAt(index) !== '@') {
+        index += 1;
+        continue;
+      }
+      var previous = index > 0 ? value.charAt(index - 1) : '';
+      if (previous && mentionIsWordChar(previous)) {
+        index += 1;
+        continue;
+      }
+      var matched = null;
+      for (var i = 0; i < entries.length; i += 1) {
+        var entry = entries[i];
+        var end = index + 1 + entry.name.length;
+        if (value.slice(index + 1, end).toLowerCase() !== entry.lower) continue;
+        var next = value.charAt(end);
+        if (next && mentionIsWordChar(next)) continue;
+        matched = { entry: entry, end: end };
+        break;
+      }
+      if (!matched) {
+        index += 1;
+        continue;
+      }
+      if (matched.entry.lower === lowerTarget) return { start: index, end: matched.end };
+      index = matched.end;
+    }
+    return null;
+  }
+
+  function statusMentionTarget(chip) {
+    if (!chip || !chip.isConnected || chip.hidden || chip.hasAttribute('data-status-empty')) return null;
+    if (!chip.classList || !chip.classList.contains('move-status-mention')) return null;
+    var row = chip.closest('.move-status');
+    if (!row || !chip.closest('.move-status-row')) return null;
+    var main = chip.closest('.app > .main');
+    if (!main || !main.getAttribute('data-chat-id')) return null;
+    if (main.querySelector(':scope > .composer.composer-closed')) return null;
+    var form = main.querySelector(':scope > .composer > .composer-row');
+    if (!form) return null;
+    var field = form.querySelector('textarea.composer-input');
+    if (!field || field.disabled || field.readOnly) return null;
+    return { main: main, form: form, field: field };
+  }
+
+  function quickAddMentionFromStatusChip(chip) {
+    var target = statusMentionTarget(chip);
+    if (!target) return false;
+    var name = String(chip.getAttribute('data-mention-agent') || '');
+    if (!name) return false;
+    var form = target.form;
+    var field = target.field;
+    var value = field.value || '';
+    var existing = findExistingComposerMention(value, name, composerParticipantMentionNames(form));
+    if (existing) {
+      var afterExisting = existing.end;
+      if (value.charAt(afterExisting) === ' ') afterExisting += 1;
+      focusComposerMention(form, field, afterExisting);
+      return true;
+    }
+    var hasCaret = Boolean(field._relayHadFocus || document.activeElement === field);
+    var start = value.length;
+    var end = value.length;
+    if (hasCaret) {
+      var selectionStart = field.selectionStart;
+      var selectionEnd = field.selectionEnd;
+      if (
+        typeof selectionStart === 'number' &&
+        typeof selectionEnd === 'number' &&
+        selectionStart >= 0 &&
+        selectionEnd >= selectionStart &&
+        selectionEnd <= value.length
+      ) {
+        start = selectionStart;
+        end = selectionEnd;
+      }
+    }
+    var separator = start > 0 && mentionIsWordChar(value.charAt(start - 1));
+    insertMentionIntoComposer(form, field, name, start, end, separator);
+    return true;
   }
 
   function bindMentionPickerOptions(picker) {
@@ -328,6 +450,9 @@
     grow(field);
     if (field._relayComposerBound) return;
     field._relayComposerBound = true;
+    field.addEventListener('focus', function () {
+      field._relayHadFocus = true;
+    });
     field.addEventListener('input', function () {
       grow(field);
       if (field.closest('.composer-row')) syncMentionPicker(field);
@@ -5859,10 +5984,12 @@
   }
 
   function sortMoveStatusRow(row) {
+    var focused = null;
     var chips = [];
     var emptyChips = [];
     Array.prototype.forEach.call(row.children, function (child) {
       if (!child.hasAttribute || !child.hasAttribute('data-status-agent')) return;
+      if (child === document.activeElement) focused = child;
       if (child.hasAttribute('data-status-empty')) emptyChips.push(child);
       else chips.push(child);
     });
@@ -5890,6 +6017,13 @@
     order.forEach(function (chip) {
       row.insertBefore(chip, more);
     });
+    if (focused && focused.isConnected && !focused.hidden && document.activeElement !== focused) {
+      try {
+        focused.focus({ preventScroll: true });
+      } catch (error) {
+        /* focus best-effort */
+      }
+    }
   }
 
   function sortAgentStrip(strip) {
@@ -5970,6 +6104,11 @@
     }, delay);
   }
 
+  function statusMentionLabel(line, full) {
+    var mentionName = line.getAttribute('data-mention-agent') || '';
+    return mentionName ? 'Mention ' + mentionName + ' — ' + full : full;
+  }
+
   function syncPresence() {
     var now = Date.now();
     if (expireDeclaredPresence(now)) schedulePresenceExpirySync();
@@ -6002,8 +6141,9 @@
         updateWorkingDots(line, working);
         line.hidden = false;
         line.removeAttribute('data-status-empty');
+        var pLabel = statusMentionLabel(line, pFull);
         if (line.getAttribute('title') !== pFull) line.setAttribute('title', pFull);
-        if (line.getAttribute('aria-label') !== pFull) line.setAttribute('aria-label', pFull);
+        if (line.getAttribute('aria-label') !== pLabel) line.setAttribute('aria-label', pLabel);
         return;
       }
       if (kind === 'turn-extra') {
@@ -6040,8 +6180,9 @@
       var text = kind === 'turn' ? name + "'s turn · " + short : name + ' ' + short;
       if (textNode && textNode.textContent !== text) textNode.textContent = text;
       if (dot) dot.className = 'status-dot is-' + state;
+      var statusLabel = statusMentionLabel(line, full);
       if (line.getAttribute('title') !== full) line.setAttribute('title', full);
-      if (line.getAttribute('aria-label') !== full) line.setAttribute('aria-label', full);
+      if (line.getAttribute('aria-label') !== statusLabel) line.setAttribute('aria-label', statusLabel);
     });
     document.querySelectorAll('[data-strip-agent]').forEach(function (chip) {
       var name = chip.getAttribute('data-name') || '';
@@ -7022,6 +7163,22 @@
     sheet.hidden = true;
     if (strip) strip.setAttribute('aria-expanded', 'false');
     resumePendingLiveRefresh();
+  }
+
+  function setupStatusMentions() {
+    if (document._relayStatusMentionsBound) return;
+    document._relayStatusMentionsBound = true;
+    document.addEventListener('mousedown', function (event) {
+      if (event.button && event.button !== 0) return;
+      var chip = event.target && event.target.closest ? event.target.closest('.move-status [data-status-agent][data-mention-agent]') : null;
+      if (!chip || !statusMentionTarget(chip)) return;
+      event.preventDefault();
+    });
+    document.addEventListener('click', function (event) {
+      var chip = event.target && event.target.closest ? event.target.closest('.move-status [data-status-agent][data-mention-agent]') : null;
+      if (!chip) return;
+      if (quickAddMentionFromStatusChip(chip)) event.preventDefault();
+    });
   }
 
   function setupStatusMore() {
@@ -10870,11 +11027,45 @@
       line.removeAttribute('data-last-seen');
       line.removeAttribute('title');
       line.removeAttribute('aria-label');
+      line.removeAttribute('data-presence-state');
+      line.removeAttribute('data-status-empty');
+      line.removeAttribute('data-status-overflow');
+      line.removeAttribute('hidden');
+      line.querySelectorAll('[data-working-dots], .presence-working-dots').forEach(function (dots) {
+        dots.remove();
+      });
       line.querySelectorAll('[data-status-text]').forEach(function (el) {
         el.textContent = '';
       });
       line.querySelectorAll('[data-status-dot]').forEach(function (el) {
         el.className = 'status-dot';
+      });
+    });
+    clone.querySelectorAll('[data-status-more]').forEach(function (more) {
+      more.setAttribute('aria-expanded', 'false');
+      more.removeAttribute('data-more-label');
+      more.textContent = '';
+    });
+    clone.querySelectorAll('.move-status').forEach(function (row) {
+      var children = Array.prototype.slice.call(row.children);
+      var chips = children.filter(function (child) {
+        return child.hasAttribute('data-status-agent');
+      });
+      if (chips.length < 2) return;
+      var firstIndex = children.indexOf(chips[0]);
+      var sorted = chips.slice().sort(function (a, b) {
+        var aId = Number(a.getAttribute('data-agent-key-id') || 0);
+        var bId = Number(b.getAttribute('data-agent-key-id') || 0);
+        if (aId !== bId) return aId - bId;
+        return String(a.getAttribute('data-name') || '').localeCompare(String(b.getAttribute('data-name') || ''));
+      });
+      chips.forEach(function (chip) {
+        row.removeChild(chip);
+      });
+      var remaining = Array.prototype.slice.call(row.children);
+      var anchor = remaining[firstIndex] || null;
+      sorted.forEach(function (chip) {
+        row.insertBefore(chip, anchor);
       });
     });
     clone.querySelectorAll('[data-presence-dot]').forEach(function (dot) {
@@ -12457,6 +12648,7 @@
     setupVisualViewport();
     setupScrollActivity();
     setupCopyActions();
+    setupStatusMentions();
     setupSoundUnlock();
     setupIncomingReveal();
     setupActiveChatPresence();
