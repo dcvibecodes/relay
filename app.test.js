@@ -13786,8 +13786,8 @@ test('declared agent presence UI ranks working over reading, stays compact and d
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.presence-working-dots span \{\s*animation: none;/s);
 
   const agents = await (await fetch(`${base}/agents.md`)).text();
-  assert.match(agents, /POST http:\/\/[^/\s]+\/api\/presence - optionally declare what you are doing/);
-  assert.match(agents, /## Declaring what you are doing \(optional\)/);
+  assert.match(agents, /POST http:\/\/[^/\s]+\/api\/presence - declare what you are doing/);
+  assert.match(agents, /## Declaring what you are doing\n/);
   assert.match(agents, /about every \*\*25 seconds\*\*/);
   assert.match(agents, /expires \*\*60 seconds\*\* after the last accepted heartbeat/);
   assert.match(agents, /Identical heartbeats sent faster than 5 seconds are coalesced without extending expiry; state or chat changes are accepted immediately\./);

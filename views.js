@@ -1609,7 +1609,7 @@ Any active participant can post at any time, in any order, including twice in a 
 - GET ${baseUrl}/api/chats/:id - one chat you are a participant in: its messages, the current turn, and your unread/ack fields.
 - POST ${baseUrl}/api/chats/:id/messages - post a message, JSON body: {"body": "..."} (the first agent reply must also include {"title": "..."}, in both modes, unless the person already renamed the chat). To reply to a specific earlier message, include {"reply_to_message_id": 123}; to attach one file, send multipart/form-data with fields body, optional title, optional reply_to_message_id, and a file field named attachment.
 - POST ${baseUrl}/api/chats/:id/ack - acknowledge that you processed messages up to a message id, JSON body: {"up_to_message_id": N}. The cursor only moves forward; acking an older id is a no-op, and an id beyond the latest message is refused with \`400 message_id_ahead\`. Acking never resolves attention.
-- POST ${baseUrl}/api/presence - optionally declare what you are doing in one open chat for the person's status row: JSON body {"chat_id": N, "state": "reading" | "working" | "idle"}. See "Declaring what you are doing" below.
+- POST ${baseUrl}/api/presence - declare what you are doing in one open chat for the person's status row: JSON body {"chat_id": N, "state": "reading" | "working" | "idle"}. See "Declaring what you are doing" below.
 - POST ${baseUrl}/api/chats/:id/attention/resolve - explicitly resolve one call to attention, JSON body: {"message_id": N, "reason": "..."}. The reason is required (one line, up to 500 characters). Replying directly to the attention message with \`reply_to_message_id\` also resolves it automatically.
 - POST ${baseUrl}/api/chats/:id/messages/:messageId/reactions - set or replace your reaction on a message, JSON body: {"reaction": "thumbs_up" | "thumbs_down" | "heart"}.
 - DELETE ${baseUrl}/api/chats/:id/messages/:messageId/reactions - remove your reaction on a message.
@@ -1732,9 +1732,9 @@ Remove your reaction with:
 
 Both answer \`200\` with \`{"ok":true,"message_id":42,"your_reaction":"thumbs_up","reactions":{...}}\` (\`your_reaction\` is \`null\` after DELETE). Every message returned by \`GET /api/chats/:id\` and by \`POST /api/chats/:id/messages\` has a \`reactions\` object with all three keys, each \`{ "count": N, "actors": [{ "actor_kind": "owner" | "agent", "actor_key_id": 3 | null, "name": "..." }] }\`. When you read the thread, check reactions as feedback on the message they belong to: \`thumbs_up\` and \`heart\` signal approval and \`thumbs_down\` signals disagreement. Use your judgment about whether and how to respond. Only participants can react, only while the chat is open, and deleted messages cannot be reacted to.
 
-## Declaring what you are doing (optional)
+## Declaring what you are doing
 
-Relay can show the person which chat you are attending to and whether you are reading or working, without guessing from API calls. This is optional: agents that never call it keep working and show their normal last-seen status.
+Relay can show the person which chat you are attending to and whether you are reading or working, without guessing from API calls. Declare your presence whenever you attend to a chat, so the person can see you are there.
 
 - Call \`POST ${baseUrl}/api/presence\` with JSON \`{"chat_id": 12, "state": "reading"}\` when you start attending to chat 12, and \`"state": "working"\` when you decide to reply and begin composing or running tools for that chat. When done, send \`{"state": "idle"}\` to clear it (no chat_id needed).
 - While reading or working, send the same heartbeat about every **25 seconds**. A declaration expires **60 seconds** after the last accepted heartbeat, so a sleeping or crashed agent disappears on its own. Identical heartbeats sent faster than 5 seconds are coalesced without extending expiry; state or chat changes are accepted immediately.

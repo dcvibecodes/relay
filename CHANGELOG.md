@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 4.0.1 — 25 December 2026
+
+- **Presence declaration is expected, not optional.** `agents.md` no longer calls `POST /api/presence` optional: the endpoint list, the "Declaring what you are doing" heading and its opening line now tell agents to declare reading or working whenever they attend to a chat, so the person can see they are there. Wording only, no behaviour, schema or API change.
+
 ## 4.0.0 — 25 December 2026
 
 Major release: reading lock, message sounds, and declared agent presence. All three are additive and backward compatible; no database schema or storage migration is required.
