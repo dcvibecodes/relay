@@ -10401,7 +10401,7 @@ test('warm message highlight, send glide, smooth scroll and delete FLIP hooks ar
   assert.match(js, /function animateLayoutSnapshot\(snapshot\)/);
   assert.doesNotMatch(js, /scrollTo\(\{\s*top: newThread\.scrollHeight,\s*behavior:\s*'smooth'\s*\}\)/, 'sending never smooth-scrolls the whole thread');
   assert.doesNotMatch(js, /smoothNewMessages/);
-  assert.match(js, /if \(sameThreadScroll\) \{\s*newThread\.scrollTop = oldScroll\.nearBottom \? newThread\.scrollHeight : oldScroll\.top;/);
+  assert.match(js, /if \(sameThreadScroll\) \{\s*if \(oldScroll\.nearBottom\) \{\s*newThread\.scrollTop = newThread\.scrollHeight;/);
   assert.match(js, /if \(hasNewMessages\) enteredMessages\.forEach\(animateEnteringMessage\);/);
   assert.match(js, /if \(isMessageDelete\) swapOpts\.preserveScroll = true;/);
   assert.match(js, /if \(layoutBefore\) swapOpts\.layoutBefore = layoutBefore;/);
@@ -13010,7 +13010,7 @@ test('incoming agent replies reveal top-anchored as a queue rather than landing 
   assert.match(js, /incomingReveal\.pending = \{ chatId: String\(chatId\), thread: oldThreadForReveal, ids: revealIds, append: revealAppend \};/);
   assert.match(js, /applyThreadPlan\(oldMain, newMain, plan, \{ preserveScroll: true, deferIncomingReveal: revealOwnsScroll \}\);/);
   assert.match(js, /if \(incomingReveal\.pending\) commitPendingIncomingReveal\(\);/);
-  assert.match(js, /if \(!revealStillOwns\) restoreThreadScrollSnapshot\(scrollSnapshot\);/);
+  assert.match(js, /if \(!revealStillOwns\) \{\s*restoreThreadScrollSnapshot\(scrollSnapshot\);/);
   assert.match(js, /var skipRevealForRefresh = Boolean\(liveState\.pendingAway \|\| !unreadPageFocused \|\| document\.hidden\);/);
   assert.match(js, /applyLiveChatFragments\(new URL\(location\.href\), data, chatId, seq, \{ skipReveal: skipRevealForRefresh \}\);/);
   assert.match(js, /liveState\.pendingAway = false;/);
@@ -13019,4 +13019,66 @@ test('incoming agent replies reveal top-anchored as a queue rather than landing 
   assert.match(css, /\.msg\.is-reveal-pending \{\s*pointer-events: none;\s*\}/s);
   assert.match(css, /\.msg\.is-reveal-pending\.is-reveal-clip \{\s*clip-path: inset\(0 0 100% 0\);\s*-webkit-clip-path: inset\(0 0 100% 0\);\s*\}/s);
   assert.match(css, /\.msg\.is-reveal-pending\.is-reveal-fade \{\s*opacity: 0;\s*\}/s);
+});
+
+test('thread reflow slides existing messages on send, agent reveal, delete and live patches', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(js, /var LAYOUT_SELECTOR =\s*'\.sidebar \.chat-row-shell\[data-chat-id\][^;]*';/, 'sidebar FLIP no longer duplicates thread messages');
+  const layoutSelector = /var LAYOUT_SELECTOR =\s*'([^']*)';/.exec(js)[1];
+  assert.ok(!layoutSelector.includes('.thread .msg[data-message-id]'), 'thread messages are owned by the reflow helper');
+  assert.match(js, /var THREAD_REFLOW_MS = 240;/);
+  assert.match(js, /var THREAD_REFLOW_EASING = 'cubic-bezier\(0\.22, 1, 0\.36, 1\)';/);
+  assert.match(js, /function markProgrammaticThreadScroll\(thread, top\) \{[\s\S]*?programmaticThreadScroll\.until = Date\.now\(\) \+ THREAD_SCROLL_GUARD_MS;/s);
+  assert.match(js, /function isProgrammaticThreadScroll\(thread\) \{[\s\S]*?Math\.abs\(thread\.scrollTop - guard\.top\) < 1;/s);
+  assert.match(js, /function setThreadScrollTop\(thread, top\) \{[\s\S]*?markProgrammaticThreadScroll\(thread, thread\.scrollTop\);/s);
+  assert.match(js, /function captureThreadReflow\(thread\) \{[\s\S]*?entries\[id\] = \{ top: rect\.top, bottom: rect\.bottom, height: rect\.height \};[\s\S]*?anchorId: anchorId,[\s\S]*?anchorOffset: anchorOffset,/s);
+  assert.match(js, /function captureThreadReflow\(thread\) \{[\s\S]*?nearBottom: threadNearBottom\(thread\),/s);
+  assert.match(js, /function cancelThreadReflowNode\(node\) \{[\s\S]*?node\._relayReflowAnim = null;[\s\S]*?record\.anim\.cancel\(\);/s);
+  assert.match(js, /function finishThreadReflow\(thread\) \{/);
+  assert.match(js, /function startThreadReflowAnimation\(node, dy, duration, easing\) \{[\s\S]*?translate3d\(0, ' \+ dy \+ 'px, 0\)'[\s\S]*?translate3d\(0, 0, 0\)'[\s\S]*?\{ duration: duration, easing: easing, fill: 'both' \},/s, 'FLIP uses a GPU transform with the shared easing');
+  assert.match(js, /function playThreadReflow\(snapshot, thread, opts\) \{[\s\S]*?if \(prefersReducedMotion\(\) \|\| document\.hidden\) return 0;[\s\S]*?var farJump = viewHeight \* 1\.6;[\s\S]*?if \(!oldVisible && finalVisible && Math\.abs\(dy\) > farJump\) \{\s*abort = true;[\s\S]*?if \(startThreadReflowAnimation\(move\.node, move\.dy, duration, easing\)\) started \+= 1;/s, 'FLIP skips far viewport jumps and starts surviving card slides');
+  assert.match(js, /function captureActiveThreadReflow\(thread\) \{[\s\S]*?var record = node\._relayReflowAnim;[\s\S]*?items\.push\(\{ node: node, record: record, top: rect\.top, elapsed: elapsed \}\);/s, 'active slides can be rebased around late layout changes');
+  assert.match(js, /function resumeActiveThreadReflow\(items\) \{[\s\S]*?var remaining = Math\.max\(16, Math\.round\(item\.record\.duration - item\.elapsed\)\);[\s\S]*?startThreadReflowAnimation\(node, dy, remaining, item\.record\.easing\);/s);
+  const syncOverlay = /function syncComposerOverlaySpace\(forceBottom\) \{([\s\S]*?)\n  \}\n\n  function scheduleComposerOverlaySpace/.exec(js)[1];
+  assert.match(syncOverlay, /var activeReflow = captureActiveThreadReflow\(thread\);\s*if \(main\.style\.getPropertyValue\('--composer-space'\) !== value\)/, 'overlay layout changes capture in-flight slides before changing composer space');
+  assert.match(syncOverlay, /if \(activeReflow\) resumeActiveThreadReflow\(activeReflow\);/, 'in-flight slides rebase after the composer overlay settles, avoiding a phone send bump');
+  assert.match(js, /function playThreadReflow\(snapshot, thread, opts\) \{[\s\S]*?markProgrammaticThreadScroll\(thread, thread\.scrollTop\);/s, 'our own scroll changes are marked before sliding');
+  assert.match(js, /function noteScrollActivity\(event\) \{[\s\S]*?if \(event\.type === 'scroll' && isProgrammaticThreadScroll\(thread\)\) return;[\s\S]*?cancelIncomingRevealForManualScroll\(\);\s*finishThreadReflow\(thread\);/s, 'manual input cancels both reveal and reflow; our scrolls are ignored');
+  assert.doesNotMatch(js, /incomingReveal\.internalScroll/, 'old reveal-only internal scroll flag is folded into the shared guard');
+
+  // Own send: snapshot before append, bottom scroll, glide timing, then FLIP.
+  const sendStart = /function setupOptimisticSend\(\) \{([\s\S]*?)\n  \}\n\n  function setupSendKeepsKeyboard/.exec(js)[1];
+  assert.match(sendStart, /var glideSource = prefersReducedMotion\(\) \? null : captureSendSource\(field\);\s*var threadReflowBefore = captureThreadReflow\(thread\);\s*var card = document\.createElement\('article'\);/, 'send snapshots visible cards before the optimistic card exists');
+  assert.match(sendStart, /if \(incomingReveal\.active \|\| incomingReveal\.pending\) finishIncomingRevealInstant\(\);\s*thread\.scrollTop = thread\.scrollHeight;\s*markProgrammaticThreadScroll\(thread, thread\.scrollTop\);[\s\S]*?if \(threadReflowBefore\) playThreadReflow\(threadReflowBefore, thread, \{ duration: SEND_GLIDE_MS, easing: SEND_GLIDE_EASING \}\);\s*var sendToken = ensureFormClientToken\(form\)\.value;/, 'send scrolls to final bottom then slides existing cards with the unchanged glide timing');
+  assert.match(sendStart, /if \(glideSource\) beginSendGlide\(form, card, body, sendToken, glideSource\);/);
+  const clearPreview = /function clearOptimisticPreview\(form, restorePending\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(clearPreview, /var reflowBefore = restorePending && card \? captureThreadReflow\(thread\) : null;/, 'failed send snapshots before removing the optimistic card');
+  assert.match(clearPreview, /if \(reflowBefore\) playThreadReflow\(reflowBefore, thread, \{ duration: SEND_GLIDE_MS, easing: SEND_GLIDE_EASING \}\);/);
+
+  // Incoming agent reply: slide first, reveal second; reduced motion still anchors instantly.
+  const startReveal = /function startIncomingReveal\(thread, ids\) \{([\s\S]*?)\n  \}\n\n  function commitPendingIncomingReveal/.exec(js)[1];
+  assert.match(startReveal, /if \(mode === 'none'\) \{\s*anchorIncomingReveal\(thread, first\);/, 'reduced motion anchors instantly without slide/reveal');
+  assert.match(startReveal, /valid\.forEach\(function \(id\) \{\s*markRevealNode\(revealNodeById\(thread, id\), mode\);\s*incomingReveal\.pendingIds\[id\] = true;\s*\}\);\s*anchorIncomingReveal\(thread, first\);\s*var reflowMoved = startOpts && startOpts\.reflow \? playThreadReflow\(startOpts\.reflow, thread, \{ duration: THREAD_REFLOW_MS, easing: THREAD_REFLOW_EASING \}\) : 0;/, 'new reply cards stay hidden while old cards slide to the final anchor');
+  assert.match(startReveal, /var revealCap = Math\.max\(300, REVEAL_BATCH_CAP_MS - \(reflowMoved \? THREAD_REFLOW_MS : 0\)\);/, 'batch cap includes the slide');
+  assert.match(startReveal, /if \(reflowMoved > 0\) \{\s*incomingReveal\.sliding = true;\s*incomingReveal\.slideTimer = window\.setTimeout\(function \(\) \{[\s\S]*?incomingReveal\.sliding = false;\s*revealNextIncoming\(\);\s*\}, THREAD_REFLOW_MS \+ 20\);/, 'reveal waits for the slide before starting');
+  assert.match(js, /function revealNextIncoming\(\) \{\s*if \(!incomingReveal\.active \|\| incomingReveal\.currentId !== null \|\| incomingReveal\.sliding\) return;/, 'reveal never starts during the slide');
+  assert.match(js, /function finishIncomingRevealInstant\(\) \{[\s\S]*?window\.clearTimeout\(incomingReveal\.slideTimer\);[\s\S]*?incomingReveal\.sliding = false;\s*if \(incomingReveal\.thread && incomingReveal\.thread\.isConnected\) finishThreadReflow\(incomingReveal\.thread\);/, 'manual cancel also stops the slide');
+  assert.match(js, /return startIncomingReveal\(thread, pending\.ids, \{ reflow: pending\.reflow \|\| null \}\);/);
+  assert.match(js, /function setRevealThreadScroll\(thread, top\) \{\s*return setThreadScrollTop\(thread, top\);\s*\}/, 'anchor scroll uses the shared guarded scroll setter');
+
+  // Live refresh: capture before patch; reveal owns its reflow, otherwise restore + slide.
+  assert.match(js, /var threadReflowBefore = preserveThread && plan && !plan\.replaceMain \? captureThreadReflow\(oldThreadForReveal\) : null;/);
+  assert.match(js, /incomingReveal\.pending\.reflow = threadReflowBefore;/);
+  assert.match(js, /if \(\s*threadReflowBefore &&\s*liveThreadAfterPatch &&\s*!revealOwnsScroll &&\s*!\(opts && opts\.skipReveal\)\s*\) \{\s*playThreadReflow\(threadReflowBefore, liveThreadAfterPatch, \{ duration: THREAD_REFLOW_MS, easing: THREAD_REFLOW_EASING \}\);\s*\}/s, 'non-reveal visible live shifts slide after the scroll snapshot restore');
+  assert.match(js, /markProgrammaticThreadScroll\(thread, thread\.scrollTop\);\s*suppressTitleAutoHide\(\);\s*\}\s*\n\s*async function applyLiveChatFragments/s, 'restored live scroll positions count as programmatic');
+
+  // Delete and send responses through swapPage.
+  assert.match(js, /var messageDeleteMatch = \/\^\\\/chats\\\/\\d\+\\\/messages\\\/\(\\d\+\)\\\/delete\$\/\.exec\(url\.pathname\);/);
+  assert.match(js, /if \(isMessageDelete\) swapOpts\.preserveScroll = true;\s*if \(isMessageDelete \|\| \(\(isComposerForm \|\| isPasteForm\) && !failed\)\) \{\s*swapOpts\.threadReflow = true;\s*if \(messageDeleteMatch\) swapOpts\.deletedMessageId = messageDeleteMatch\[1\];\s*\}/, 'message delete and successful composer/paste swaps opt into thread reflow');
+  assert.match(js, /var threadReflowBefore = null;\s*var deletedAboveThreadView = false;\s*if \(preserveThread && oldThread && opts && opts\.threadReflow\) \{\s*threadReflowBefore = captureThreadReflow\(oldThread\);/, 'swapPage snapshots before replacing the thread shell');
+  assert.match(js, /deletedAboveThreadView = deletedRect\.bottom <= oldThreadRect\.top \+ 1;/, 'deleting above the viewport is detected');
+  assert.match(js, /else if \(threadReflowBefore && deletedAboveThreadView && threadReflowBefore\.anchorId\) \{[\s\S]*?keepTop \+= keptOffset - threadReflowBefore\.anchorOffset;[\s\S]*?newThread\.scrollTop = Math\.max\(0, keepTop\);/, 'deleting above the viewport pins the first visible surviving message instead of scrolling the reader');
+  assert.match(js, /if \(threadReflowBefore && opts\.threadReflow && !finalUrl\.hash\) \{\s*playThreadReflow\(threadReflowBefore, newThread, \{ duration: THREAD_REFLOW_MS, easing: THREAD_REFLOW_EASING \}\);\s*\}/, 'delete/send response slides surviving cards after final scroll placement');
+  assert.match(css, /\.flip-moving\s*\{\s*will-change:\s*transform;\s*\}/);
 });

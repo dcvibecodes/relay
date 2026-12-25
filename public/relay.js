@@ -82,9 +82,9 @@
     currentId: null,
     anim: null,
     timer: 0,
+    sliding: false,
+    slideTimer: 0,
     startedAt: 0,
-    internalScroll: false,
-    internalTop: null,
     bound: false,
   };
   var REVEAL_MIN_MS = 300;
@@ -3571,6 +3571,7 @@
       } else if (snapshot) {
         restoreThreadScrollSnapshot(snapshot, true);
       }
+      markProgrammaticThreadScroll(thread, thread.scrollTop);
       titleAutoHide.lastTop = thread.scrollTop;
       syncJumpLatest();
     }
@@ -3644,6 +3645,7 @@
     var value = height + 'px';
     var wasAtBottom = Boolean(thread && (threadScrollState.atBottom || threadNearBottom(thread)));
     var snapshot = thread && !wasAtBottom ? captureThreadScrollSnapshot() : null;
+    var activeReflow = captureActiveThreadReflow(thread);
     if (main.style.getPropertyValue('--composer-space') !== value) {
       main.style.setProperty('--composer-space', value);
     }
@@ -3669,8 +3671,10 @@
         restoreThreadScrollSnapshot(snapshot, true);
       }
       titleAutoHide.lastTop = thread.scrollTop;
+      markProgrammaticThreadScroll(thread, thread.scrollTop);
       syncJumpLatest();
     }
+    if (activeReflow) resumeActiveThreadReflow(activeReflow);
     var metricPadTop = thread ? parseFloat(window.getComputedStyle(thread).paddingTop) || 0 : 0;
     composerOverlayMetrics = {
       chatId: chatId,
@@ -3722,6 +3726,7 @@
         } else if (anchor) {
           restoreThreadScrollSnapshot(anchor, true);
         }
+        markProgrammaticThreadScroll(thread, thread.scrollTop);
         titleAutoHide.lastTop = thread.scrollTop;
         syncJumpLatest();
       }
@@ -3762,6 +3767,7 @@
       } else if (anchor) {
         restoreThreadScrollSnapshot(anchor, true);
       }
+      markProgrammaticThreadScroll(thread, thread.scrollTop);
       titleAutoHide.lastTop = thread.scrollTop;
       syncJumpLatest();
     }
@@ -4202,7 +4208,193 @@
   }
 
   var LAYOUT_SELECTOR =
-    '.sidebar .chat-row-shell[data-chat-id], .sidebar .doc-row-shell[data-doc-id], .sidebar .chat-pinned-ghost[data-pinned-ghost], .sidebar .chat-group[data-group-id], .thread .msg[data-message-id]';
+    '.sidebar .chat-row-shell[data-chat-id], .sidebar .doc-row-shell[data-doc-id], .sidebar .chat-pinned-ghost[data-pinned-ghost], .sidebar .chat-group[data-group-id]';
+
+  var THREAD_REFLOW_MS = 240;
+  var THREAD_REFLOW_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  var THREAD_SCROLL_GUARD_MS = 1200;
+  var programmaticThreadScroll = { thread: null, top: null, until: 0 };
+
+  function markProgrammaticThreadScroll(thread, top) {
+    if (!thread) return;
+    programmaticThreadScroll.thread = thread;
+    programmaticThreadScroll.top = top === undefined || top === null ? thread.scrollTop : top;
+    programmaticThreadScroll.until = Date.now() + THREAD_SCROLL_GUARD_MS;
+  }
+
+  function isProgrammaticThreadScroll(thread) {
+    var guard = programmaticThreadScroll;
+    if (!thread || !guard.thread || guard.thread !== thread) return false;
+    if (Date.now() > guard.until) return false;
+    if (guard.top === null || guard.top === undefined) return false;
+    return Math.abs(thread.scrollTop - guard.top) < 1;
+  }
+
+  function setThreadScrollTop(thread, top) {
+    if (!thread) return 0;
+    var maxScroll = Math.max(0, thread.scrollHeight - thread.clientHeight);
+    thread.scrollTop = Math.max(0, Math.min(maxScroll, top));
+    markProgrammaticThreadScroll(thread, thread.scrollTop);
+    return thread.scrollTop;
+  }
+
+  function captureThreadReflow(thread) {
+    if (!thread || !thread.querySelectorAll) return null;
+    var entries = {};
+    var threadTop = thread.getBoundingClientRect().top;
+    var anchorId = null;
+    var anchorOffset = 0;
+    Array.prototype.forEach.call(thread.querySelectorAll(':scope > .msg[data-message-id]'), function (node) {
+      var id = node.getAttribute('data-message-id') || '';
+      if (!id) return;
+      var rect = node.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) return;
+      entries[id] = { top: rect.top, bottom: rect.bottom, height: rect.height };
+      if (anchorId === null && rect.bottom > threadTop + 1) {
+        anchorId = id;
+        anchorOffset = rect.top - threadTop;
+      }
+    });
+    return {
+      chatId: currentMainChatId(),
+      entries: entries,
+      top: thread.scrollTop,
+      nearBottom: threadNearBottom(thread),
+      anchorId: anchorId,
+      anchorOffset: anchorOffset,
+    };
+  }
+
+  function cancelThreadReflowNode(node) {
+    var record = node && node._relayReflowAnim;
+    if (!record) return;
+    node._relayReflowAnim = null;
+    node.classList.remove('flip-moving');
+    try {
+      record.anim.cancel();
+    } catch (error) {
+      /* already finished */
+    }
+  }
+
+  function finishThreadReflow(thread) {
+    if (!thread || !thread.querySelectorAll) return;
+    Array.prototype.forEach.call(thread.querySelectorAll(':scope > .msg[data-message-id]'), cancelThreadReflowNode);
+  }
+
+  function startThreadReflowAnimation(node, dy, duration, easing) {
+    if (!node || !node.isConnected || !node.animate) return false;
+    var animation;
+    try {
+      animation = node.animate(
+        [{ transform: 'translate3d(0, ' + dy + 'px, 0)' }, { transform: 'translate3d(0, 0, 0)' }],
+        { duration: duration, easing: easing, fill: 'both' },
+      );
+    } catch (error) {
+      return false;
+    }
+    var record = { anim: animation, duration: duration, easing: easing };
+    node._relayReflowAnim = record;
+    node.classList.add('flip-moving');
+    var settle = function () {
+      if (node._relayReflowAnim !== record) return;
+      node._relayReflowAnim = null;
+      node.classList.remove('flip-moving');
+      try {
+        animation.cancel();
+      } catch (error) {
+        /* already finished */
+      }
+    };
+    animation.onfinish = settle;
+    animation.oncancel = function () {
+      if (node._relayReflowAnim !== record) return;
+      node._relayReflowAnim = null;
+      node.classList.remove('flip-moving');
+    };
+    return true;
+  }
+
+  function captureActiveThreadReflow(thread) {
+    if (!thread || !thread.querySelectorAll) return null;
+    var items = [];
+    Array.prototype.forEach.call(thread.querySelectorAll(':scope > .msg[data-message-id]'), function (node) {
+      var record = node._relayReflowAnim;
+      if (!record) return;
+      var rect = node.getBoundingClientRect();
+      var elapsed = 0;
+      try {
+        elapsed = Number(record.anim.currentTime) || 0;
+      } catch (error) {
+        elapsed = 0;
+      }
+      items.push({ node: node, record: record, top: rect.top, elapsed: elapsed });
+    });
+    return items.length ? items : null;
+  }
+
+  function resumeActiveThreadReflow(items) {
+    if (!items || !items.length) return;
+    items.forEach(function (item) {
+      var node = item.node;
+      if (!node.isConnected || node._relayReflowAnim !== item.record) return;
+      var remaining = Math.max(16, Math.round(item.record.duration - item.elapsed));
+      cancelThreadReflowNode(node);
+      var rect = node.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) return;
+      var dy = item.top - rect.top;
+      if (Math.abs(dy) < 0.5) return;
+      startThreadReflowAnimation(node, dy, remaining, item.record.easing);
+    });
+  }
+
+  function playThreadReflow(snapshot, thread, opts) {
+    if (!snapshot || !thread || !thread.isConnected || !thread.animate) return 0;
+    if (prefersReducedMotion() || document.hidden) return 0;
+    var entries = snapshot.entries || {};
+    var ids = Object.keys(entries);
+    if (!ids.length) return 0;
+    var view = thread.getBoundingClientRect();
+    var viewHeight = thread.clientHeight || view.height || window.innerHeight || 1;
+    var viewTop = view.top;
+    var viewBottom = viewTop + viewHeight;
+    var margin = viewHeight * 0.75;
+    var farJump = viewHeight * 1.6;
+    var duration = opts && opts.duration ? opts.duration : THREAD_REFLOW_MS;
+    var easing = opts && opts.easing ? opts.easing : THREAD_REFLOW_EASING;
+    var moves = [];
+    var abort = false;
+    ids.forEach(function (id) {
+      var node = revealNodeById(thread, id);
+      if (!node || !node.getBoundingClientRect) return;
+      var prev = entries[id];
+      /* Snapshot tops already include any transform active when it was captured. */
+      cancelThreadReflowNode(node);
+      var rect = node.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) return;
+      var dy = prev.top - rect.top;
+      if (Math.abs(dy) < 1) return;
+      var oldVisible = prev.bottom > viewTop && prev.top < viewBottom;
+      var finalVisible = rect.bottom > viewTop && rect.top < viewBottom;
+      /* Big jumps replace the viewport at once; a FLIP there would mix sliding
+         old cards with cards that teleported in. Keep far jumps instant. */
+      if (!oldVisible && finalVisible && Math.abs(dy) > farJump) {
+        abort = true;
+        return;
+      }
+      var nearOld = prev.bottom > viewTop - margin && prev.top < viewBottom + margin;
+      var nearFinal = rect.bottom > viewTop - margin && rect.top < viewBottom + margin;
+      if (!oldVisible && !finalVisible && !(nearOld && nearFinal)) return;
+      moves.push({ node: node, dy: dy });
+    });
+    markProgrammaticThreadScroll(thread, thread.scrollTop);
+    if (abort) return 0;
+    var started = 0;
+    moves.forEach(function (move) {
+      if (startThreadReflowAnimation(move.node, move.dy, duration, easing)) started += 1;
+    });
+    return started;
+  }
 
   function layoutSnapshotKey(node) {
     if (!node || !node.getAttribute || !node.classList) return '';
@@ -4361,14 +4553,7 @@
   }
 
   function setRevealThreadScroll(thread, top) {
-    incomingReveal.internalScroll = true;
-    incomingReveal.internalTop = top;
-    thread.scrollTop = top;
-    window.requestAnimationFrame(function () {
-      window.requestAnimationFrame(function () {
-        incomingReveal.internalScroll = false;
-      });
-    });
+    return setThreadScrollTop(thread, top);
   }
 
   function anchorIncomingReveal(thread, node) {
@@ -4408,6 +4593,12 @@
       window.clearTimeout(incomingReveal.timer);
       incomingReveal.timer = 0;
     }
+    if (incomingReveal.slideTimer) {
+      window.clearTimeout(incomingReveal.slideTimer);
+      incomingReveal.slideTimer = 0;
+    }
+    incomingReveal.sliding = false;
+    if (incomingReveal.thread && incomingReveal.thread.isConnected) finishThreadReflow(incomingReveal.thread);
     if (incomingReveal.anim) {
       try {
         incomingReveal.anim.cancel();
@@ -4435,8 +4626,6 @@
     incomingReveal.currentId = null;
     incomingReveal.anim = null;
     incomingReveal.timer = 0;
-    incomingReveal.internalScroll = false;
-    incomingReveal.internalTop = null;
     if (thread && thread.isConnected) {
       threadScrollState.atBottom = threadNearBottom(thread);
       syncJumpLatest();
@@ -4444,7 +4633,7 @@
   }
 
   function revealNextIncoming() {
-    if (!incomingReveal.active || incomingReveal.currentId !== null) return;
+    if (!incomingReveal.active || incomingReveal.currentId !== null || incomingReveal.sliding) return;
     var thread = incomingReveal.thread;
     if (!thread || !thread.isConnected || currentMainChatId() !== String(incomingReveal.chatId)) {
       finishIncomingRevealInstant();
@@ -4553,6 +4742,7 @@
   }
 
   function startIncomingReveal(thread, ids) {
+    var startOpts = arguments[2] || null;
     if (!thread || !thread.isConnected) return false;
     var valid = ids
       .map(String)
@@ -4568,8 +4758,8 @@
     var first = revealNodeById(thread, valid[0]);
     if (!first) return false;
     var mode = incomingRevealMode();
-    anchorIncomingReveal(thread, first);
     if (mode === 'none') {
+      anchorIncomingReveal(thread, first);
       threadScrollState.atBottom = threadNearBottom(thread);
       syncJumpLatest();
       return true;
@@ -4584,16 +4774,31 @@
     incomingReveal.currentId = null;
     incomingReveal.anim = null;
     incomingReveal.timer = 0;
+    incomingReveal.sliding = false;
+    incomingReveal.slideTimer = 0;
     valid.forEach(function (id) {
       markRevealNode(revealNodeById(thread, id), mode);
       incomingReveal.pendingIds[id] = true;
     });
-    var durations = calculateRevealDurations(thread, valid, REVEAL_BATCH_CAP_MS);
+    anchorIncomingReveal(thread, first);
+    var reflowMoved = startOpts && startOpts.reflow ? playThreadReflow(startOpts.reflow, thread, { duration: THREAD_REFLOW_MS, easing: THREAD_REFLOW_EASING }) : 0;
+    var revealCap = Math.max(300, REVEAL_BATCH_CAP_MS - (reflowMoved ? THREAD_REFLOW_MS : 0));
+    var durations = calculateRevealDurations(thread, valid, revealCap);
     valid.forEach(function (id) {
       incomingReveal.durations[id] = durations[id];
       incomingReveal.queue.push(id);
     });
-    revealNextIncoming();
+    if (reflowMoved > 0) {
+      incomingReveal.sliding = true;
+      incomingReveal.slideTimer = window.setTimeout(function () {
+        incomingReveal.slideTimer = 0;
+        if (!incomingReveal.active) return;
+        incomingReveal.sliding = false;
+        revealNextIncoming();
+      }, THREAD_REFLOW_MS + 20);
+    } else {
+      revealNextIncoming();
+    }
     return true;
   }
 
@@ -4604,7 +4809,7 @@
     var thread = pending.thread && pending.thread.isConnected ? pending.thread : document.querySelector('.app > .main .thread');
     if (!thread || currentMainChatId() !== String(pending.chatId)) return false;
     if (pending.append) return appendIncomingReveal(thread, pending.ids);
-    return startIncomingReveal(thread, pending.ids);
+    return startIncomingReveal(thread, pending.ids, { reflow: pending.reflow || null });
   }
 
   function incomingRevealOwnsMessage(node) {
@@ -6223,6 +6428,7 @@
     if (!thread) return;
     var card = thread.querySelector(':scope > [data-optimistic-message]');
     var sendToken = card ? card.getAttribute('data-send-token') || '' : '';
+    var reflowBefore = restorePending && card ? captureThreadReflow(thread) : null;
     if (card) {
       if (sendToken) {
         if (restorePending) {
@@ -6245,8 +6451,10 @@
         thread.classList.add('has-pending-attachment');
       }
     }
-    if (restorePending) syncJumpLatest();
-    else adoptSendGlidesInThread(thread);
+    if (restorePending) {
+      syncJumpLatest();
+      if (reflowBefore) playThreadReflow(reflowBefore, thread, { duration: SEND_GLIDE_MS, easing: SEND_GLIDE_EASING });
+    } else adoptSendGlidesInThread(thread);
   }
 
   function hideSendFailure() {
@@ -6300,6 +6508,7 @@
         var bodyText = field.value.replace(/\r\n?/g, '\n').trim();
         if (!bodyText) return;
         var glideSource = prefersReducedMotion() ? null : captureSendSource(field);
+        var threadReflowBefore = captureThreadReflow(thread);
         var card = document.createElement('article');
         card.className = 'msg is-mine is-sending';
         card.setAttribute('data-optimistic-message', '');
@@ -6393,8 +6602,10 @@
         }
         if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
         thread.scrollTop = thread.scrollHeight;
+        markProgrammaticThreadScroll(thread, thread.scrollTop);
         threadScrollState.atBottom = true;
         syncJumpLatest();
+        if (threadReflowBefore) playThreadReflow(threadReflowBefore, thread, { duration: SEND_GLIDE_MS, easing: SEND_GLIDE_EASING });
         var sendToken = ensureFormClientToken(form).value;
         card.setAttribute('data-send-token', sendToken);
         if (glideSource) beginSendGlide(form, card, body, sendToken, glideSource);
@@ -7883,6 +8094,21 @@
           nearBottom: oldThread.scrollHeight - oldThread.scrollTop - oldThread.clientHeight < 80,
         }
       : null;
+    var threadReflowBefore = null;
+    var deletedAboveThreadView = false;
+    if (preserveThread && oldThread && opts && opts.threadReflow) {
+      threadReflowBefore = captureThreadReflow(oldThread);
+      if (opts.deletedMessageId) {
+        var deletedMessageNode = oldThread.querySelector(
+          ':scope > .msg[data-message-id="' + String(opts.deletedMessageId).replace(/["\\]/g, '') + '"]',
+        );
+        if (deletedMessageNode) {
+          var deletedRect = deletedMessageNode.getBoundingClientRect();
+          var oldThreadRect = oldThread.getBoundingClientRect();
+          deletedAboveThreadView = deletedRect.bottom <= oldThreadRect.top + 1;
+        }
+      }
+    }
     var keepShareSheet = shareSheetKeepOpen;
     shareSheetKeepOpen = false;
     document.body.className = doc.body.className;
@@ -7954,11 +8180,29 @@
       var sameThreadScroll = Boolean(opts.preserveScroll && oldScroll && oldScroll.path === finalUrl.pathname);
       var hasNewMessages = enteredMessages.length > 0;
       if (sameThreadScroll) {
-        newThread.scrollTop = oldScroll.nearBottom ? newThread.scrollHeight : oldScroll.top;
+        if (oldScroll.nearBottom) {
+          newThread.scrollTop = newThread.scrollHeight;
+        } else if (threadReflowBefore && deletedAboveThreadView && threadReflowBefore.anchorId) {
+          var deletedScrollAnchor = newThread.querySelector('.msg[data-message-id="' + threadReflowBefore.anchorId.replace(/["\\]/g, '') + '"]');
+          var keepTop = newThread.scrollTop;
+          if (deletedScrollAnchor) {
+            var newThreadRectTop = newThread.getBoundingClientRect().top;
+            var keptOffset = deletedScrollAnchor.getBoundingClientRect().top - newThreadRectTop;
+            keepTop += keptOffset - threadReflowBefore.anchorOffset;
+          }
+          newThread.scrollTop = Math.max(0, keepTop);
+        } else {
+          newThread.scrollTop = oldScroll.top;
+        }
+        markProgrammaticThreadScroll(newThread, newThread.scrollTop);
       } else if (opts.scrollBottom || !opts.preserveScroll) {
         newThread.scrollTop = newThread.scrollHeight;
+        if (threadReflowBefore) markProgrammaticThreadScroll(newThread, newThread.scrollTop);
       }
       if (!sameThreadScroll) scrollToTargetMessage(finalUrl.href);
+      if (threadReflowBefore && opts.threadReflow && !finalUrl.hash) {
+        playThreadReflow(threadReflowBefore, newThread, { duration: THREAD_REFLOW_MS, easing: THREAD_REFLOW_EASING });
+      }
       if (hasNewMessages) enteredMessages.forEach(animateEnteringMessage);
     }
     syncJumpLatest();
@@ -9011,11 +9255,16 @@
         (form.matches && form.matches('[data-delete-form], .chat-select-form')) ||
           /\/(?:delete|bulk-delete)$/.test(url.pathname),
       );
-      var isMessageDelete = /^\/chats\/\d+\/messages\/\d+\/delete$/.test(url.pathname);
+      var messageDeleteMatch = /^\/chats\/\d+\/messages\/(\d+)\/delete$/.exec(url.pathname);
+      var isMessageDelete = Boolean(messageDeleteMatch);
       var layoutBefore = isDeleteAction ? captureLayoutSnapshot() : null;
       var swapOpts = { history: 'push', preserveScroll: false, scrollBottom: scrollBottom };
       if (keepsKeyboard) swapOpts.keepEditableFocus = true;
       if (isMessageDelete) swapOpts.preserveScroll = true;
+      if (isMessageDelete || ((isComposerForm || isPasteForm) && !failed)) {
+        swapOpts.threadReflow = true;
+        if (messageDeleteMatch) swapOpts.deletedMessageId = messageDeleteMatch[1];
+      }
       if (layoutBefore) swapOpts.layoutBefore = layoutBefore;
       if (isPasteForm) swapOpts.keepPaste = !failed;
       if (isNewChatForm && /^\/chats\/\d+$/.test(finalUrl.pathname)) {
@@ -9293,15 +9542,10 @@
     var now = Date.now();
     var thread = target.closest('.thread');
     if (thread) {
-      if (incomingReveal.active) {
-        var internalScroll =
-          event.type === 'scroll' &&
-          incomingReveal.internalScroll &&
-          incomingReveal.internalTop !== null &&
-          Math.abs(thread.scrollTop - incomingReveal.internalTop) < 1;
-        if (internalScroll) return;
-        cancelIncomingRevealForManualScroll();
-      }
+      if (!thread.isConnected) return;
+      if (event.type === 'scroll' && isProgrammaticThreadScroll(thread)) return;
+      if (incomingReveal.active) cancelIncomingRevealForManualScroll();
+      finishThreadReflow(thread);
       scrollActivity.threadAt = now;
       threadScrollState.atBottom = threadNearBottom(thread);
       threadScrollState.composerFocusPin = false;
@@ -9888,6 +10132,7 @@
       thread.scrollTop = snapshot.top;
       threadScrollState.atBottom = threadNearBottom(thread);
     }
+    markProgrammaticThreadScroll(thread, thread.scrollTop);
     suppressTitleAutoHide();
   }
 
@@ -9962,6 +10207,7 @@
     }
     var scrollSnapshot = preserveThread ? captureThreadScrollSnapshot() : null;
     var oldThreadForReveal = oldMain.querySelector('.thread-shell > .thread');
+    var threadReflowBefore = preserveThread && plan && !plan.replaceMain ? captureThreadReflow(oldThreadForReveal) : null;
     var revealIds = [];
     var revealAppend = false;
     var updatedIds = [];
@@ -10001,6 +10247,7 @@
     if (revealIds.length) {
       revealOwnsScroll = true;
       incomingReveal.pending = { chatId: String(chatId), thread: oldThreadForReveal, ids: revealIds, append: revealAppend };
+      incomingReveal.pending.reflow = threadReflowBefore;
     }
     if (!preserveThread && incomingReveal.active) finishIncomingRevealInstant();
     if (sidebarNeeds && newSidebar) {
@@ -10027,7 +10274,18 @@
     }
     var revealStillOwns = revealOwnsScroll || Boolean(incomingReveal.active && incomingReveal.thread === oldThreadForReveal);
     if (preserveThread) {
-      if (!revealStillOwns) restoreThreadScrollSnapshot(scrollSnapshot);
+      if (!revealStillOwns) {
+        restoreThreadScrollSnapshot(scrollSnapshot);
+        var liveThreadAfterPatch = document.querySelector('.app > .main .thread');
+        if (
+          threadReflowBefore &&
+          liveThreadAfterPatch &&
+          !revealOwnsScroll &&
+          !(opts && opts.skipReveal)
+        ) {
+          playThreadReflow(threadReflowBefore, liveThreadAfterPatch, { duration: THREAD_REFLOW_MS, easing: THREAD_REFLOW_EASING });
+        }
+      }
       syncJumpLatest();
       syncPresence();
       if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
