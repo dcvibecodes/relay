@@ -1773,7 +1773,7 @@ svg {
   display: grid;
   place-items: center;
   background: var(--bg);
-  padding: 24px;
+  padding: calc(24px + var(--safe-top)) 24px 24px;
 }
 
 .auth {
@@ -2164,9 +2164,28 @@ svg {
     width: auto;
     height: calc(56px + var(--safe-top));
     padding: var(--safe-top) 10px 0 8px;
-    background: linear-gradient(to bottom, transparent 0, transparent var(--safe-top), color-mix(in srgb, var(--bg) 84%, transparent) var(--safe-top));
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .app > .main:has(> .pane-scroll) > .pane-head::before {
+    content: "";
+    position: absolute;
+    top: var(--safe-top);
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 0;
+    background: color-mix(in srgb, var(--bg) 84%, transparent);
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
+    pointer-events: none;
+  }
+
+  .app > .main:has(> .pane-scroll) > .pane-head > * {
+    position: relative;
+    z-index: 1;
   }
 
   .key-row {
@@ -2182,6 +2201,7 @@ svg {
 
 .view-landing {
   background: var(--surface);
+  padding-top: var(--safe-top);
 }
 
 .landing-head {
@@ -9060,18 +9080,19 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 
 /* Transparent iPhone status strip: content scrolls behind the clock and
    Dynamic Island with only a slight edge blur and a soft bottom fade. No tint. */
+.top-veil,
 .top-scroll-zone {
   display: none;
 }
 
 @media (max-width: 720px), (hover: none) and (pointer: coarse) {
-  .app::before {
-    content: "";
+  .top-veil {
     position: fixed;
     top: 0;
     right: 0;
     left: 0;
     z-index: 46;
+    display: block;
     height: calc(var(--safe-top) + 10px);
     pointer-events: none;
     background: transparent;
@@ -9149,9 +9170,33 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     left: 0;
     z-index: 32;
     width: auto;
-    background: linear-gradient(to bottom, transparent 0, transparent var(--safe-top), color-mix(in srgb, var(--bg) 84%, transparent) var(--safe-top));
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* Glass starts below the safe-top band; the clock band itself is never painted here. */
+  body.view-list .sidebar > .sidebar-head::before,
+  .nav-snapshot.sidebar > .sidebar-head::before {
+    content: "";
+    position: absolute;
+    top: var(--safe-top);
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 0;
+    background: color-mix(in srgb, var(--bg) 84%, transparent);
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
+    pointer-events: none;
+  }
+
+  body.view-list .sidebar > .sidebar-head > .wordmark,
+  body.view-list .sidebar > .sidebar-head > .head-actions,
+  .nav-snapshot.sidebar > .sidebar-head > .wordmark,
+  .nav-snapshot.sidebar > .sidebar-head > .head-actions {
+    position: relative;
+    z-index: 1;
   }
 
   body.view-list .sidebar > .chat-select-bar,
@@ -9163,27 +9208,75 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     z-index: 27;
     width: auto;
     height: 41px;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  body.view-list .sidebar > .chat-select-bar::before,
+  .nav-snapshot.sidebar > .chat-select-bar::before {
+    content: "";
+    position: absolute;
+    top: var(--select-glass-top, 0px);
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 0;
     background: color-mix(in srgb, var(--bg) 84%, transparent);
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
+    pointer-events: none;
+  }
+
+  body.view-list .sidebar > .chat-select-bar > *,
+  .nav-snapshot.sidebar > .chat-select-bar > * {
+    position: relative;
+    z-index: 1;
   }
 
   body.view-list .sidebar > .chat-tabs,
   .nav-snapshot.sidebar > .chat-tabs {
+    --tabs-glass-top: 0px;
     position: absolute;
     top: calc(var(--chat-head-stack) + var(--chat-select-stack));
     right: 0;
     left: 0;
     z-index: 26;
     width: auto;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  body.view-list .sidebar > .chat-tabs::before,
+  .nav-snapshot.sidebar > .chat-tabs::before {
+    content: "";
+    position: absolute;
+    top: var(--tabs-glass-top, 0px);
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 0;
     background: color-mix(in srgb, var(--bg) 84%, transparent);
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
+    pointer-events: none;
+  }
+
+  body.view-list .sidebar > .chat-tabs > *,
+  .nav-snapshot.sidebar > .chat-tabs > * {
+    position: relative;
+    z-index: 1;
   }
 
   body.view-list.mobile-nav-pill-active:not(.sidebar-search-open) .sidebar > .chat-tabs,
   .nav-snapshot.sidebar.nav-snapshot-pill > .chat-tabs {
-    background: linear-gradient(to bottom, transparent 0, transparent var(--safe-top), color-mix(in srgb, var(--bg) 84%, transparent) var(--safe-top));
+    --tabs-glass-top: var(--safe-top);
+  }
+
+  body.view-list.mobile-nav-pill-active:not(.sidebar-search-open) .sidebar > .chat-select-bar,
+  .nav-snapshot.sidebar.nav-snapshot-pill > .chat-select-bar {
+    --select-glass-top: var(--safe-top);
   }
 
   body.view-list .sidebar > .chat-panels,
@@ -9533,6 +9626,11 @@ html.keyboard-open .glass-composer-main .composer {
   body.mobile-nav-pill-active:not(.sidebar-search-open) .sidebar-head > .wordmark,
   .nav-snapshot.sidebar.nav-snapshot-pill .sidebar-head > .wordmark {
     display: none !important;
+  }
+
+  body.mobile-nav-pill-active:not(.sidebar-search-open) .sidebar-head::before,
+  .nav-snapshot.sidebar.nav-snapshot-pill .sidebar-head::before {
+    display: none;
   }
 
   body.mobile-nav-pill-active:not(.sidebar-search-open) .sidebar-head > .sidebar-sync,

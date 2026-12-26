@@ -403,13 +403,14 @@ function layout({ title, body, bodyClass = '', appScript = true, landingScript =
 <html lang="en"${appSkeleton ? ' data-app-skeleton="1"' : ''}>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content${safeArea ? ', viewport-fit=cover' : ''}">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title>${socialTags}
 <link rel="manifest" href="/manifest.webmanifest?v=${v}">
 <meta name="theme-color" content="#f5efe6">
 <meta name="apple-mobile-web-app-capable" content="yes">
-${safeArea ? '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n' : ''}<meta name="apple-mobile-web-app-title" content="Relay">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Relay">
 <meta name="relay-asset-version" content="${v}">
 <link rel="icon" href="/relay-icon-dark.svg?v=${v}" type="image/svg+xml">
 <link rel="icon" href="/icon-dark-32.png?v=${v}" sizes="32x32" type="image/png">
