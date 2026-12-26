@@ -9049,7 +9049,7 @@ test('new-chat topic and options live in the empty state, composer-first', async
   assert.match(css, /\.topic-card-actions \.attach-toggle \{[^}]*flex:\s*0 0 44px;[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*margin:\s*0;/s);
   assert.match(css, /\.topic-card-actions \.send-btn \{[^}]*flex:\s*0 0 44px;[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*margin:\s*0;/s);
   assert.match(css, /\.new-chat-main \.new-chat-form > \.composer\s*\{\s*padding:\s*0;\s*border-top:\s*0;\s*background:\s*transparent;\s*\}/s, 'New chat footer is not a bar');
-  assert.match(css, /\.new-chat-main \.new-chat-form > \.composer:has\(> \.banner, > \.composer-note, > \.pending-upload:not\(\[hidden\]\)\)\s*\{[^}]*padding:\s*0 16px calc\(10px \+ env\(safe-area-inset-bottom, 0px\)\);/s);
+  assert.match(css, /\.new-chat-main \.new-chat-form > \.composer:has\(> \.banner, > \.composer-note, > \.pending-upload:not\(\[hidden\]\)\)\s*\{[^}]*padding:\s*0 16px calc\(10px \+ var\(--safe-bottom\)\);/s);
   assert.match(css, /\.new-chat-options\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column/s, 'participants, mode and who starts stack vertically');
   assert.match(css, /\.participant-choice\s*\{[^}]*border-radius:\s*999px/s);
   assert.match(css, /\.new-chat-options \.mode-options\s*\{[^}]*border-radius:\s*999px/s);
@@ -11065,7 +11065,7 @@ test('Select and bulk delete remove multiple docs and chats, warn about shared c
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /body\.chat-selection-mode \.chat-row-shell \.selection-check,\s*body\.chat-selection-mode \.doc-row-shell \.selection-check\s*\{\s*display:\s*grid;\s*\}/s);
   assert.match(css, /body\.chat-selection-mode \.chat-row-shell\.is-picked \.selection-check,\s*body\.chat-selection-mode \.doc-row-shell\.is-picked \.selection-check\s*\{[^}]*background:\s*var\(--text\);/s);
-  assert.match(css, /\.chat-select-actions\s*\{[^}]*position:\s*absolute;[^}]*left:\s*50%;[^}]*bottom:\s*calc\(12px \+ env\(safe-area-inset-bottom\)\);[^}]*transform:\s*translateX\(-50%\);[^}]*border:\s*1px solid var\(--line\);[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--elev\);[^}]*box-shadow:/s, 'bulk actions float as a Workspace-style pill bar');
+  assert.match(css, /\.chat-select-actions\s*\{[^}]*position:\s*absolute;[^}]*left:\s*50%;[^}]*bottom:\s*calc\(12px \+ var\(--safe-bottom\)\);[^}]*transform:\s*translateX\(-50%\);[^}]*border:\s*1px solid var\(--line\);[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--elev\);[^}]*box-shadow:/s, 'bulk actions float as a Workspace-style pill bar');
   assert.match(css, /\.chat-select-delete\s*\{[^}]*width:\s*auto;[^}]*min-height:\s*34px;[^}]*padding:\s*0 14px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--red\);[^}]*color:\s*#fff;[^}]*font-size:\s*13px;[^}]*font-weight:\s*600;/s, 'bulk delete is a compact Workspace-style pill');
   assert.match(css, /\.chat-select-warning\s*\{[^}]*color:\s*var\(--red\);/s);
 });
@@ -13989,7 +13989,7 @@ test('5.3.0: transparent iPhone status bar, phone back chevron, settings rhythm 
   assert.match(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{\s*grid-row:\s*1;\s*grid-column:\s*1;\s*min-height:\s*0;\s*margin-top:\s*0;\s*z-index:\s*1;\s*\}/s, 'chat list scroll container starts at y=0 without negative flex margins');
   assert.match(css, /body\.view-list \.sidebar > \.sidebar-head,\s*\.nav-snapshot\.sidebar > \.sidebar-head \{[^}]*position:\s*absolute;[^}]*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*32;/s, 'sidebar head overlays the full-height scroller');
   assert.match(css, /body\.view-list \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar > \.chat-tabs \{[^}]*position:\s*absolute;[^}]*top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\)\);[^}]*z-index:\s*26;/s, 'tabs overlay the full-height scroller');
-  assert.match(css, /body\.view-list \.sidebar > \.agent-strip-wrap,\s*\.nav-snapshot\.sidebar > \.agent-strip-wrap \{\s*grid-row:\s*2;\s*grid-column:\s*1;\s*z-index:\s*2;\s*\}/s, 'agent strip footer sits in the second grid row below the scroller');
+  assert.match(css, /body\.view-list \.sidebar > \.agent-strip-wrap,\s*\.nav-snapshot\.sidebar > \.agent-strip-wrap \{\s*grid-row:\s*2;\s*grid-column:\s*1;\s*z-index:\s*2;\s*padding-bottom:\s*var\(--safe-bottom\);\s*\}/s, 'agent strip footer sits in the second grid row below the scroller');
   assert.match(css, /body\.view-list \.chat-list,\s*\.nav-snapshot\.sidebar \.chat-list\s*\{\s*padding-top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\) \+ var\(--chat-tabs-stack\) \+ 6px\);\s*\}/s);
   assert.match(css, /body\.view-list \.sidebar > \.sidebar-head::before,[\s\S]*?top:\s*var\(--safe-top\);[\s\S]*?background:\s*color-mix\(in srgb, var\(--bg\) 84%, transparent\);[\s\S]*?backdrop-filter:\s*blur\(10px\);/s, 'sidebar glass starts below safe-top band');
 
@@ -14337,7 +14337,7 @@ test('5.4.0: phone scrollers are full-height y=0 layers under overlaid chrome', 
   assert.match(css, /body\.view-list \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar > \.chat-tabs \{\s*--tabs-glass-top:\s*0px;\s*position:\s*absolute;\s*top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\)\);\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*26;\s*width:\s*auto;\s*background:\s*transparent;\s*-webkit-backdrop-filter:\s*none;\s*backdrop-filter:\s*none;\s*\}/s);
   assert.match(css, /body\.view-list \.sidebar > \.chat-tabs::before,\s*\.nav-snapshot\.sidebar > \.chat-tabs::before \{[^}]*top:\s*var\(--tabs-glass-top, 0px\);[^}]*background:\s*color-mix\(in srgb, var\(--bg\) 84%, transparent\);[^}]*backdrop-filter:\s*blur\(10px\);/s, 'tabs glass starts at its own top (below safe band in pin mode)');
   assert.match(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{\s*grid-row:\s*1;\s*grid-column:\s*1;\s*min-height:\s*0;\s*margin-top:\s*0;\s*z-index:\s*1;\s*\}/s);
-  assert.match(css, /body\.view-list \.sidebar > \.agent-strip-wrap,\s*\.nav-snapshot\.sidebar > \.agent-strip-wrap \{\s*grid-row:\s*2;\s*grid-column:\s*1;\s*z-index:\s*2;\s*\}/s);
+  assert.match(css, /body\.view-list \.sidebar > \.agent-strip-wrap,\s*\.nav-snapshot\.sidebar > \.agent-strip-wrap \{\s*grid-row:\s*2;\s*grid-column:\s*1;\s*z-index:\s*2;\s*padding-bottom:\s*var\(--safe-bottom\);\s*\}/s);
   assert.match(css, /body\.view-list \.chat-list,\s*\.nav-snapshot\.sidebar \.chat-list \{\s*padding-top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\) \+ var\(--chat-tabs-stack\) \+ 6px\);\s*\}/s);
   assert.doesNotMatch(css, /margin-top:\s*calc\(-1 \* \(var\(--chat-head-stack\)/, 'no negative-margin list pull-up remains');
   assert.match(css, /body\.view-list\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill > \.chat-tabs \{\s*--tabs-glass-top:\s*var\(--safe-top\);\s*\}/s, 'pill-mode tabs glass starts below safe band');
@@ -14348,7 +14348,7 @@ test('5.4.0: phone scrollers are full-height y=0 layers under overlaid chrome', 
   assert.match(css, /\.app > \.main\.glass-composer-main > \.thread-shell > \.thread \{\s*height:\s*100%;\s*min-height:\s*0;\s*\}/s);
 
   // Settings/other app panes: full-height pane-scroll + absolute glass header.
-  assert.match(css, /\.pane-scroll \{\s*padding:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s);
+  assert.match(css, /\.pane-scroll \{\s*padding:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(var\(--safe-bottom\), 34px\)\);\s*\}/s);
   assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head \{\s*position:\s*absolute;\s*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*32;[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;\s*\}/s);
   assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head::before \{[^}]*top:\s*var\(--safe-top\);[^}]*background:\s*color-mix\(in srgb, var\(--bg\) 84%, transparent\);[^}]*backdrop-filter:\s*blur\(10px\);/s, 'pane head glass starts below safe band');
 
@@ -14400,6 +14400,50 @@ test('5.4.1: header/tab glass starts below safe-top; universal translucent statu
     assert.match(res.text, /<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content, viewport-fit=cover">/, `${path} has viewport-fit=cover`);
     assert.match(res.text, /<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/, `${path} has black-translucent status bar`);
   }
+});
+
+test('5.4.2: phone shell fills the screen, body uses page bg, bottom bars clear the home indicator', async (t) => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const theme = fs.readFileSync(path.join(__dirname, 'public', 'theme.js'), 'utf8');
+
+  // Bare body uses the page background; landing keeps its own surface, auth keeps bg.
+  assert.match(css, /body \{\s*margin:\s*0;\s*background:\s*var\(--bg\);/s);
+  assert.match(css, /\.view-landing \{\s*background:\s*var\(--surface\);/s);
+  assert.match(css, /\.view-auth \{\s*display:\s*grid;\s*place-items:\s*center;\s*background:\s*var\(--bg\);/s);
+
+  // Installed iOS PWAs report 100dvh/initial containing block short of the
+  // physical screen; root + shell switch to the large viewport in standalone.
+  assert.match(css, /@media \(display-mode: standalone\), \(display-mode: fullscreen\) \{\s*html,\s*body \{\s*height: 100vh;\s*height: 100lvh;\s*\}\s*\}/s, 'standalone root height uses 100lvh with 100vh fallback');
+  assert.match(css, /@media \(display-mode: standalone\), \(display-mode: fullscreen\) \{\s*html \.app \{\s*height: 100vh;\s*height: 100lvh;\s*\}\s*\}/s, 'standalone app shell height uses 100lvh');
+  assert.match(css, /html\[data-standalone="true"\],\s*html\[data-standalone="true"\] body \{\s*height: 100vh;\s*height: 100lvh;\s*\}/s, 'navigator.standalone fallback expands the root');
+  assert.match(css, /html\[data-standalone="true"\] \.app \{\s*height: 100vh;\s*height: 100lvh;\s*\}/s, 'navigator.standalone fallback expands the app shell');
+  assert.match(theme, /Boolean\(window\.navigator && window\.navigator\.standalone\)[\s\S]*?matchMedia\('\(display-mode: standalone\)'\)\.matches[\s\S]*?document\.documentElement\.dataset\.standalone = 'true';/s, 'theme.js flags standalone mode before first paint');
+  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.app \{\s*height:\s*100dvh;\s*\}/s, 'normal phone browser keeps dynamic viewport height');
+  assert.doesNotMatch(css, /@media \(max-width: 720px\) \{\s*\.app \{\s*position:\s*fixed;/s, 'phone shell stays in flow so nav snapshot stacking is not trapped in a new stacking context');
+  assert.match(css, /html\.keyboard-open \.app \{\s*position:\s*fixed;\s*top:\s*var\(--relay-visual-top, 0px\);\s*right:\s*0;\s*left:\s*0;\s*bottom:\s*auto;\s*height:\s*var\(--relay-visual-height, 100dvh\);\s*\}/s, 'keyboard-open visual viewport overrides the shell');
+
+  // Bottom safe-area uses the --safe-bottom token everywhere it matters.
+  const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const bottomEnvLines = cssNoComments.split('\n').filter((line) => line.includes('env(safe-area-inset-bottom'));
+  assert.equal(bottomEnvLines.length, 1, 'only the --safe-bottom definition reads env(safe-area-inset-bottom)');
+  assert.match(bottomEnvLines[0], /--safe-bottom:\s*env\(safe-area-inset-bottom, 0px\);/);
+
+  // List footer, composer, settings, menu, chat list and skeleton bottoms include safe-bottom.
+  assert.match(css, /body\.view-list \.sidebar > \.agent-strip-wrap,\s*\.nav-snapshot\.sidebar > \.agent-strip-wrap \{[\s\S]*?grid-row:\s*2;\s*grid-column:\s*1;\s*z-index:\s*2;\s*padding-bottom:\s*var\(--safe-bottom\);/s);
+  assert.match(css, /\.glass-composer-main\s*\{[^}]*--composer-space:\s*calc\(92px \+ var\(--safe-bottom\)\);/s);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer\s*\{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ var\(--safe-bottom\)\);\s*padding-left:\s*12px;\s*\}\s*\}/s);
+  assert.match(css, /\.chat-list \{\s*padding:\s*4px 8px 46px;\s*padding-bottom:\s*calc\(12px \+ max\(var\(--safe-bottom\), 34px\)\);\s*\}/s);
+  assert.match(css, /\.pane-scroll \{\s*padding:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(var\(--safe-bottom\), 34px\)\);\s*\}/s);
+  assert.match(css, /\.sidebar-menu-body\s*\{[^}]*padding-bottom:\s*calc\(18px \+ max\(var\(--safe-bottom\), 34px\)\);/s);
+  assert.match(css, /\.skel-sidebar-foot \{ padding-bottom: calc\(6px \+ var\(--safe-bottom\)\); \}/);
+  assert.match(css, /\.skel-thread \{ padding: calc\(60px \+ var\(--safe-top\)\) 16px calc\(96px \+ var\(--safe-bottom\)\); \}/);
+  assert.match(css, /\.skel-composer \{ padding: 0 12px calc\(4px \+ var\(--safe-bottom\)\); \}/);
+  assert.match(css, /\.skel-settings-body \{ gap: 8px; padding: calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px calc\(24px \+ var\(--safe-bottom\)\); \}/);
+  assert.match(css, /\.skel-new-body \{ padding: calc\(60px \+ var\(--safe-top\)\) 16px calc\(16px \+ var\(--safe-bottom\)\); \}/);
+
+  // Top layer contracts from 5.4.1 stay intact.
+  assert.doesNotMatch(css, /\.app::before/);
+  assert.match(css, /\.top-veil \{[\s\S]*?height:\s*calc\(var\(--safe-top\) \+ 10px\);[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(9px\);/s);
 });
 
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {
@@ -14869,17 +14913,17 @@ test('phone scroll panes and footers clear the iOS home indicator zone even when
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(
     css,
-    /\.pane-scroll\s*\{\s*padding:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s,
+    /\.pane-scroll\s*\{\s*padding:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(var\(--safe-bottom\), 34px\)\);\s*\}/s,
     'Settings/Keys/Chat settings/Admin full-height pane keeps top header reserve and home-indicator clearance',
   );
   assert.match(
     css,
-    /\.chat-list\s*\{\s*padding:\s*4px 8px 46px;\s*padding-bottom:\s*calc\(12px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s,
+    /\.chat-list\s*\{\s*padding:\s*4px 8px 46px;\s*padding-bottom:\s*calc\(12px \+ max\(var\(--safe-bottom\), 34px\)\);\s*\}/s,
     'chat/Docs list last row rests above the home indicator',
   );
-  assert.match(css, /\.landing-foot\s*\{\s*padding:\s*16px 18px 50px;\s*padding-bottom:\s*calc\(16px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s, 'landing/guide footer clears the home indicator');
-  assert.match(css, /\.view-guide \.landing-foot\s*\{\s*padding:\s*16px 18px 50px;\s*padding-bottom:\s*calc\(16px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s, 'guide footer clears the home indicator');
-  assert.match(css, /\.sidebar-menu-body\s*\{[^}]*padding:\s*10px 10px 52px;[^}]*padding-bottom:\s*calc\(18px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);/s, 'sidebar menu scroll body clears the home indicator');
+  assert.match(css, /\.landing-foot\s*\{\s*padding:\s*16px 18px 50px;\s*padding-bottom:\s*calc\(16px \+ max\(var\(--safe-bottom\), 34px\)\);\s*\}/s, 'landing/guide footer clears the home indicator');
+  assert.match(css, /\.view-guide \.landing-foot\s*\{\s*padding:\s*16px 18px 50px;\s*padding-bottom:\s*calc\(16px \+ max\(var\(--safe-bottom\), 34px\)\);\s*\}/s, 'guide footer clears the home indicator');
+  assert.match(css, /\.sidebar-menu-body\s*\{[^}]*padding:\s*10px 10px 52px;[^}]*padding-bottom:\s*calc\(18px \+ max\(var\(--safe-bottom\), 34px\)\);/s, 'sidebar menu scroll body clears the home indicator');
   const desktopRule = /\.pane-scroll\s*\{[^}]*padding:\s*16px 24px 24px;/s;
   assert.match(css, desktopRule, 'desktop pane padding is unchanged');
 });

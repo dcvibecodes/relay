@@ -159,24 +159,32 @@ body {
   height: 100%;
 }
 
+/* iOS Home Screen PWAs with viewport-fit=cover can report 100dvh and the
+   initial containing block shorter than the physical screen by the safe-area
+   inset (WebKit bug 254868 and related standalone quirks). In standalone the
+   large viewport is the real screen, so let the root grow to 100vh/100lvh. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html,
+  body {
+    height: 100vh;
+    height: 100lvh;
+  }
+}
+
+html[data-standalone="true"],
+html[data-standalone="true"] body {
+  height: 100vh;
+  height: 100lvh;
+}
+
 body {
   margin: 0;
-  background: var(--surface);
+  background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-}
-
-/* Keep the app shell inside the visible visual viewport while a phone
-   keyboard is open (iOS shrinks visualViewport without resizing 100dvh). */
-html.keyboard-open .app {
-  position: fixed;
-  top: var(--relay-visual-top, 0px);
-  right: 0;
-  left: 0;
-  height: var(--relay-visual-height, 100dvh);
 }
 
 h1,
@@ -229,6 +237,29 @@ svg {
   display: flex;
   height: 100dvh;
   overflow: hidden;
+}
+
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html .app {
+    height: 100vh;
+    height: 100lvh;
+  }
+}
+
+html[data-standalone="true"] .app {
+  height: 100vh;
+  height: 100lvh;
+}
+
+/* Keep the app shell inside the visible visual viewport while a phone
+   keyboard is open (iOS shrinks visualViewport without resizing 100dvh). */
+html.keyboard-open .app {
+  position: fixed;
+  top: var(--relay-visual-top, 0px);
+  right: 0;
+  left: 0;
+  bottom: auto;
+  height: var(--relay-visual-height, 100dvh);
 }
 
 .sidebar {
@@ -1981,6 +2012,10 @@ svg {
     display: flex;
   }
 
+  /* Keep the dynamic viewport height in normal phone browsers. Installed
+     iOS PWAs use the 100lvh standalone rules above so the shell reaches the
+     real screen bottom; keyboard-open still overrides the shell with
+     visualViewport metrics. Relative (not fixed) keeps nav snapshot stacking. */
   .app {
     height: 100dvh;
   }
@@ -1991,7 +2026,7 @@ svg {
   }
 
   .composer {
-    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+    padding-bottom: calc(14px + var(--safe-bottom));
   }
 
   .head-actions {
@@ -2058,7 +2093,7 @@ svg {
 
   .chat-list {
     padding: 4px 8px 46px;
-    padding-bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), 34px));
+    padding-bottom: calc(12px + max(var(--safe-bottom), 34px));
   }
 
   .chat-row {
@@ -2152,7 +2187,7 @@ svg {
 
   .pane-scroll {
     padding: calc(56px + var(--safe-top) + 12px) 16px 56px;
-    padding-bottom: calc(22px + max(env(safe-area-inset-bottom, 0px), 34px));
+    padding-bottom: calc(22px + max(var(--safe-bottom), 34px));
   }
 
   .app > .main:has(> .pane-scroll) > .pane-head {
@@ -3297,7 +3332,7 @@ svg {
 
   .landing-foot {
     padding: 16px 18px 50px;
-    padding-bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), 34px));
+    padding-bottom: calc(16px + max(var(--safe-bottom), 34px));
   }
 
   .login-card {
@@ -3620,7 +3655,7 @@ svg {
 
   .view-guide .landing-foot {
     padding: 16px 18px 50px;
-    padding-bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), 34px));
+    padding-bottom: calc(16px + max(var(--safe-bottom), 34px));
   }
 }
 
@@ -4206,7 +4241,7 @@ body.drawer-open .pane-scroll {
   overscroll-behavior: contain;
   touch-action: pan-y;
   padding: 10px 10px 52px;
-  padding-bottom: calc(18px + max(env(safe-area-inset-bottom, 0px), 34px));
+  padding-bottom: calc(18px + max(var(--safe-bottom), 34px));
   background: var(--surface);
 }
 
@@ -4860,7 +4895,7 @@ html[data-text-size="5"] { --text-add: 5px; }
   width: min(100%, 500px);
   max-height: 86dvh;
   margin: 0;
-  padding: 14px 20px calc(20px + env(safe-area-inset-bottom));
+  padding: 14px 20px calc(20px + var(--safe-bottom));
   border: 1px solid var(--line);
   border-bottom: 0;
   border-radius: 20px 20px 0 0;
@@ -4919,7 +4954,7 @@ html[data-text-size="5"] { --text-add: 5px; }
 
 .composer-closed {
   padding-top: 10px;
-  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  padding-bottom: calc(12px + var(--safe-bottom));
 }
 
 .composer-closed .move-line {
@@ -4949,7 +4984,7 @@ body.share-sheet-open {
     left: 0;
     right: 0;
     width: auto;
-    padding: 12px 18px calc(18px + env(safe-area-inset-bottom));
+    padding: 12px 18px calc(18px + var(--safe-bottom));
     transform: translateY(105%);
   }
 
@@ -7112,7 +7147,7 @@ html[data-platform="mac"] .shortcut-key-other {
 .topic-card-actions .send-btn .send-label { display: none; }
 .topic-card-actions .send-btn .send-icon { display: block; width: 20px; height: 20px; }
 .new-chat-main .new-chat-form > .composer { padding: 0; border-top: 0; background: transparent; }
-.new-chat-main .new-chat-form > .composer:has(> .banner, > .composer-note, > .pending-upload:not([hidden])) { padding: 0 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
+.new-chat-main .new-chat-form > .composer:has(> .banner, > .composer-note, > .pending-upload:not([hidden])) { padding: 0 16px calc(10px + var(--safe-bottom)); }
 .new-chat-group { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin: 10px 0 0; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text-2); font-size: 13px; line-height: 1.3; }
 .new-chat-group svg { flex: none; width: 14px; height: 14px; }
 .new-chat-group span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -7830,7 +7865,7 @@ body.chat-selection-mode .doc-row-shell.is-picked .selection-check {
 .chat-select-actions {
   position: absolute;
   left: 50%;
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  bottom: calc(12px + var(--safe-bottom));
   z-index: 45;
   transform: translateX(-50%);
   display: flex;
@@ -8666,7 +8701,8 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   .skel-msg-bubble { width: 88%; }
   .skel-msg.is-right .skel-msg-bubble { width: 74%; }
   .skel-composer { padding: 0 12px calc(4px + var(--safe-bottom)); }
-  .skel-new-body { padding: calc(60px + var(--safe-top)) 16px 16px; }
+  .skel-sidebar-foot { padding-bottom: calc(6px + var(--safe-bottom)); }
+  .skel-new-body { padding: calc(60px + var(--safe-top)) 16px calc(16px + var(--safe-bottom)); }
   .skel-new-pane { max-width: 420px; padding-top: 0; gap: 14px; }
   .skel-new-topic { padding: 13px 14px 12px; }
   .skel-new-topic-line { height: 12px; }
@@ -9293,6 +9329,7 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     grid-row: 2;
     grid-column: 1;
     z-index: 2;
+    padding-bottom: var(--safe-bottom);
   }
 
   body.view-list .chat-list,
@@ -9303,7 +9340,7 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 
 /* ---------- floating glass chat composer (3.0.8; all screens in 5.0.6) ---------- */
 .glass-composer-main {
-  --composer-space: calc(92px + env(safe-area-inset-bottom, 0px));
+  --composer-space: calc(92px + var(--safe-bottom));
   --glass-bg: color-mix(in srgb, var(--surface) 76%, transparent);
   --glass-border: color-mix(in srgb, var(--line) 82%, transparent);
   --glass-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);

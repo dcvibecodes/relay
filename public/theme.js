@@ -8,6 +8,20 @@
   } catch (error) {
     document.documentElement.dataset.platform = 'other';
   }
+  // iOS Home Screen / standalone PWAs can report 100dvh shorter than the real
+  // screen; expose a root flag so CSS can pin the shell to 100lvh instead.
+  try {
+    var standalone =
+      Boolean(window.navigator && window.navigator.standalone) ||
+      Boolean(
+        window.matchMedia &&
+          (window.matchMedia('(display-mode: standalone)').matches ||
+            window.matchMedia('(display-mode: fullscreen)').matches),
+      );
+    if (standalone) document.documentElement.dataset.standalone = 'true';
+  } catch (error) {
+    /* optional standalone detection */
+  }
   // Device-local desktop sidebar preferences. Mobile CSS ignores both.
   try {
     var sidebarWidth = Number(window.localStorage.getItem('relay-sidebar-width') || 0);
