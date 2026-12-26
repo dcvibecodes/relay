@@ -649,14 +649,6 @@ html.keyboard-open .app {
   -webkit-tap-highlight-color: transparent;
 }
 
-.msg-author-toggle:hover,
-.msg-author-toggle:focus-visible {
-  color: var(--text);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 2px;
-}
-
 .msg-head time,
 .msg-number {
   font-size: 12px;
@@ -5614,13 +5606,6 @@ body.share-sheet-open {
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
-}
-
-.msg-reply-name:hover,
-.msg-reply-name:focus-visible {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 2px;
 }
 
 .msg-reply-time {

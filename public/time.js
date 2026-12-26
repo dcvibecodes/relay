@@ -175,13 +175,36 @@
     exactList: formatList,
     relativeAge: relativeAge,
   };
-  function toggleMessageNumber(button, container, containerClass, buttonAttr, numberAttr) {
-    if (!button || !container) return;
-    var open = !container.classList.contains(containerClass);
+  var NUMBER_REVEAL_MS = 3000;
+  var numberHideTimers = new WeakMap();
+
+  function setMessageNumberOpen(button, container, containerClass, buttonAttr, numberAttr, open) {
     container.classList.toggle(containerClass, open);
     button.setAttribute('aria-expanded', open ? 'true' : 'false');
     var number = container.querySelector('[' + numberAttr + ']');
     if (number) number.setAttribute('aria-hidden', open ? 'false' : 'true');
+  }
+
+  function clearMessageNumberTimer(container) {
+    var timer = numberHideTimers.get(container);
+    if (timer) {
+      window.clearTimeout(timer);
+      numberHideTimers.delete(container);
+    }
+  }
+
+  function toggleMessageNumber(button, container, containerClass, buttonAttr, numberAttr) {
+    if (!button || !container) return;
+    var open = !container.classList.contains(containerClass);
+    clearMessageNumberTimer(container);
+    setMessageNumberOpen(button, container, containerClass, buttonAttr, numberAttr, open);
+    if (!open) return;
+    var timer = window.setTimeout(function () {
+      numberHideTimers.delete(container);
+      if (!container.classList.contains(containerClass)) return;
+      setMessageNumberOpen(button, container, containerClass, buttonAttr, numberAttr, false);
+    }, NUMBER_REVEAL_MS);
+    numberHideTimers.set(container, timer);
   }
 
   document.addEventListener('click', function (event) {

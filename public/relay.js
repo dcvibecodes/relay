@@ -4616,12 +4616,23 @@
     }, HOVER_MESSAGE_ACTIONS_CLOSE_MS);
   }
 
+  function messageHoverSurface(node) {
+    return node && node.closest ? node.closest('.msg-head, .msg-bubble-wrap') : null;
+  }
+
+  function messageHoverInside(msg, node) {
+    if (!msg || !node) return false;
+    var surface = messageHoverSurface(node);
+    return Boolean(surface && surface.closest('.msg') === msg);
+  }
+
   function setupMessageActions() {
     if (messageActionsBound) return;
     messageActionsBound = true;
     document.addEventListener('pointerover', function (event) {
       if (!event.target || !event.target.closest || event.pointerType === 'touch') return;
-      var msg = event.target.closest('.msg');
+      var surface = messageHoverSurface(event.target);
+      var msg = surface ? surface.closest('.msg') : null;
       if (msg) openHoverMessageActions(msg);
     });
     document.addEventListener('pointerout', function (event) {
@@ -4630,8 +4641,7 @@
       if (!target || !target.closest) return;
       var msg = target.closest('.msg');
       if (!msg) return;
-      var related = event.relatedTarget;
-      if (related && msg.contains(related)) return;
+      if (messageHoverInside(msg, event.relatedTarget)) return;
       if (hoverMessageActionsMessage === msg) scheduleCloseHoverMessageActions(msg);
     });
     document.addEventListener('focusin', function (event) {

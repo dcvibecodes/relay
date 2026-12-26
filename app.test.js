@@ -14039,7 +14039,7 @@ test('5.3.0: transparent iPhone status bar, phone back chevron, settings rhythm 
   assert.match(js, /var HOVER_MESSAGE_ACTIONS_CLOSE_MS = 280;/);
   assert.match(js, /function openHoverMessageActions\(msg\) \{[\s\S]*?msg\.classList\.add\('is-actions-hover'\);\s*positionMessageActions\(msg\);/s, 'desktop hover opens with a sticky hover-intent class');
   assert.match(js, /function scheduleCloseHoverMessageActions\(msg\) \{[\s\S]*?setTimeout\(function \(\) \{[\s\S]*?msg\.classList\.remove\('is-actions-hover'\)/s, 'hover closes after a grace delay instead of dropping in the gap');
-  assert.match(js, /document\.addEventListener\('pointerout', function \(event\) \{[\s\S]*?if \(related && msg\.contains\(related\)\) return;\s*if \(hoverMessageActionsMessage === msg\) scheduleCloseHoverMessageActions\(msg\);/s);
+  assert.match(js, /document\.addEventListener\('pointerout', function \(event\) \{[\s\S]*?if \(messageHoverInside\(msg, event\.relatedTarget\)\) return;\s*if \(hoverMessageActionsMessage === msg\) scheduleCloseHoverMessageActions\(msg\);/s);
   assert.match(js, /var defaultBottom = bubbleRect\.bottom \+ out;\s*var limitBottom = messageActionsBottomLimit\(\);\s*var neededShift = Math\.max\(0, defaultBottom - limitBottom\);\s*var maxShift = Math\.max\(0, bubbleRect\.height \+ out - pillHeight \/ 2\);\s*var shiftY = Math\.min\(neededShift, maxShift\);\s*pill\.style\.setProperty\('--actions-y', Math\.round\(-shiftY\) \+ 'px'\);/s, 'pill attaches to the bubble bottom and slides up inside the bubble to clear the composer');
   assert.match(js, /var baseRight = bubbleRect\.right - 7;[\s\S]*?if \(baseLeft < margin\) shiftX = margin - baseLeft;[\s\S]*?pill\.style\.setProperty\('--actions-x', Math\.round\(shiftX\) \+ 'px'\);/s, 'pill is clamped inside the viewport');
   assert.match(js, /var actions = optimisticActionRow\(thread\);\s*var ownerInput|var actions = optimisticActionRow\(thread\);/);
@@ -14574,6 +14574,38 @@ test('5.5.1: metadata reveal, restored action pill, Confirm pill width and layou
   assert.doesNotMatch(css, /:has\(> \.msg-reactions\)/);
   assert.doesNotMatch(css, /:has\(> \.msg-bubble > \.msg-reactions\)/);
   assert.match(css, /\.msg-bubble > \.msg-reactions\s*\{[^}]*position:\s*absolute;[^}]*top:\s*-15px;[^}]*right:\s*14px;/s);
+});
+
+test('5.5.2: hover pill only on message content; message numbers retract after 3s without name underline', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const timeJs = fs.readFileSync(path.join(__dirname, 'public', 'time.js'), 'utf8');
+
+  // Desktop hover surface excludes full-row whiteness: only metadata row + bubble/quote wrap.
+  assert.match(js, /function messageHoverSurface\(node\) \{\s*return node && node\.closest \? node\.closest\('\.msg-head, \.msg-bubble-wrap'\) : null;\s*\}/s);
+  assert.match(js, /function messageHoverInside\(msg, node\) \{[\s\S]*?Boolean\(surface && surface\.closest\('\.msg'\) === msg\);/s);
+  const setupActions = /function setupMessageActions\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  const over = /document\.addEventListener\('pointerover', function \(event\) \{([\s\S]*?)\n    \}\);/.exec(setupActions)[1];
+  assert.match(over, /messageHoverSurface\(event\.target\)/);
+  assert.doesNotMatch(over, /event\.target\.closest\('\.msg'\)/);
+  const out = /document\.addEventListener\('pointerout', function \(event\) \{([\s\S]*?)\n    \}\);/.exec(setupActions)[1];
+  assert.match(out, /messageHoverInside\(msg, event\.relatedTarget\)/);
+  assert.doesNotMatch(out, /msg\.contains\(related\)/);
+
+  // Number reveal is timer-based (3s) for main author and quote names; toggling again closes/reset.
+  assert.match(timeJs, /var NUMBER_REVEAL_MS = 3000;/);
+  assert.match(timeJs, /var numberHideTimers = new WeakMap\(\);/);
+  assert.match(timeJs, /function clearMessageNumberTimer\(container\) \{[\s\S]*?window\.clearTimeout\(timer\);[\s\S]*?numberHideTimers\.delete\(container\);/s);
+  const toggle = /function toggleMessageNumber\(button, container, containerClass, buttonAttr, numberAttr\) \{([\s\S]*?)\n  \}/.exec(timeJs)[1];
+  assert.match(toggle, /clearMessageNumberTimer\(container\);/);
+  assert.match(toggle, /setMessageNumberOpen\(button, container, containerClass, buttonAttr, numberAttr, open\);/);
+  assert.match(toggle, /window\.setTimeout\(function \(\) \{[\s\S]*?setMessageNumberOpen\(button, container, containerClass, buttonAttr, numberAttr, false\);[\s\S]*?\}, NUMBER_REVEAL_MS\);/s);
+  assert.match(toggle, /numberHideTimers\.set\(container, timer\);/);
+  assert.match(timeJs, /number\.setAttribute\('aria-hidden', open \? 'false' : 'true'\);/);
+
+  // No underline on clickable author or quote-name buttons (hover or keyboard focus).
+  assert.doesNotMatch(css, /\.msg-author-toggle:hover,\s*\.msg-author-toggle:focus-visible\s*\{[^}]*text-decoration:\s*underline/s);
+  assert.doesNotMatch(css, /\.msg-reply-name:hover,\s*\.msg-reply-name:focus-visible\s*\{[^}]*text-decoration:\s*underline/s);
 });
 
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {
