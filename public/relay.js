@@ -126,6 +126,9 @@
   var activeReply = null;
   var replyBound = false;
   var openMessageActionsMessage = null;
+  var hoverMessageActionsMessage = null;
+  var hoverMessageActionsTimer = 0;
+  var HOVER_MESSAGE_ACTIONS_CLOSE_MS = 280;
   var messageActionsBound = false;
   var pendingReactionMessages = new Set();
   var REACTION_ORDER = ['thumbs_up', 'thumbs_down', 'heart'];
@@ -1193,6 +1196,7 @@
     }
     if (typeof syncGroupsToggleAll === 'function') syncGroupsToggleAll();
     syncTabUnreadDots();
+    if (typeof syncMobileNavPill === 'function') syncMobileNavPill();
     schedulePanePrefetch(0);
   }
 
@@ -4237,6 +4241,18 @@
     return true;
   }
 
+  function closeHoverMessageActions() {
+    if (hoverMessageActionsTimer) {
+      window.clearTimeout(hoverMessageActionsTimer);
+      hoverMessageActionsTimer = 0;
+    }
+    if (!hoverMessageActionsMessage) return false;
+    var msg = hoverMessageActionsMessage;
+    hoverMessageActionsMessage = null;
+    if (msg && msg.classList) msg.classList.remove('is-actions-hover');
+    return true;
+  }
+
   function messageActionsTapEnabled() {
     try {
       if (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches) return true;
@@ -4269,40 +4285,74 @@
     return true;
   }
 
+  function messageActionsBottomLimit() {
+    var limit = window.innerHeight || document.documentElement.clientHeight || 0;
+    var composer = document.querySelector('.app > .main > .composer');
+    if (composer) {
+      var rect = composer.getBoundingClientRect();
+      if (rect.height > 0 && rect.top > 0 && rect.top < limit) limit = rect.top;
+    }
+    return limit - 6;
+  }
+
   function positionMessageActions(msg) {
     var pill = msg ? msg.querySelector('.msg-actions') : null;
     var bubble = messageBubbleEl(msg);
     if (!pill || !bubble) return;
-    msg.classList.remove('is-actions-below');
     pill.style.setProperty('--actions-x', '0px');
+    pill.style.setProperty('--actions-y', '0px');
     var bubbleRect = bubble.getBoundingClientRect();
     if (!bubbleRect.width && !bubbleRect.height) return;
-    var pillRect = pill.getBoundingClientRect();
-    var pillWidth = pillRect.width || 140;
-    var topLimit = 8;
-    var safeTop = 0;
+    var pillWidth = pill.offsetWidth || 140;
+    var pillHeight = pill.offsetHeight || 40;
+    var out = 14;
     try {
-      safeTop = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0;
+      out = parseFloat(window.getComputedStyle(pill).getPropertyValue('--actions-out')) || 14;
     } catch (error) {
-      safeTop = 0;
+      out = 14;
     }
-    var back = document.querySelector('.thread-mobile-back');
-    if (back && back.offsetParent !== null) {
-      var backRect = back.getBoundingClientRect();
-      if (backRect.height > 0) topLimit = Math.max(topLimit, backRect.bottom + 6);
-    } else if (safeTop > 0) {
-      topLimit = Math.max(topLimit, safeTop + 8);
-    }
-    var hasQuote = Boolean(msg.querySelector('.msg-reply-quote'));
-    if (!hasQuote && pillRect.top < topLimit) msg.classList.add('is-actions-below');
+    // The pill straddles the bottom edge of its bubble: most of it sits inside
+    // the message so ownership is obvious. If the composer would cover it,
+    // slide it upward inside the bubble instead of hiding it behind the glass.
+    var defaultBottom = bubbleRect.bottom + out;
+    var limitBottom = messageActionsBottomLimit();
+    var neededShift = Math.max(0, defaultBottom - limitBottom);
+    var maxShift = Math.max(0, bubbleRect.height + out - pillHeight / 2);
+    var shiftY = Math.min(neededShift, maxShift);
+    pill.style.setProperty('--actions-y', Math.round(-shiftY) + 'px');
     var baseRight = bubbleRect.right - 7;
     var baseLeft = baseRight - pillWidth;
     var viewportRight = window.innerWidth || document.documentElement.clientWidth || 0;
     var margin = 8;
-    var shift = 0;
-    if (baseLeft < margin) shift = margin - baseLeft;
-    else if (viewportRight && baseRight > viewportRight - margin) shift = viewportRight - margin - baseRight;
-    pill.style.setProperty('--actions-x', Math.round(shift) + 'px');
+    var shiftX = 0;
+    if (baseLeft < margin) shiftX = margin - baseLeft;
+    else if (viewportRight && baseRight > viewportRight - margin) shiftX = viewportRight - margin - baseRight;
+    pill.style.setProperty('--actions-x', Math.round(shiftX) + 'px');
+  }
+
+  function openHoverMessageActions(msg) {
+    if (!msg || msg.classList.contains('is-sending')) return;
+    if (hoverMessageActionsTimer) {
+      window.clearTimeout(hoverMessageActionsTimer);
+      hoverMessageActionsTimer = 0;
+    }
+    if (hoverMessageActionsMessage && hoverMessageActionsMessage !== msg) {
+      hoverMessageActionsMessage.classList.remove('is-actions-hover');
+    }
+    hoverMessageActionsMessage = msg;
+    msg.classList.add('is-actions-hover');
+    positionMessageActions(msg);
+  }
+
+  function scheduleCloseHoverMessageActions(msg) {
+    if (hoverMessageActionsTimer) window.clearTimeout(hoverMessageActionsTimer);
+    hoverMessageActionsTimer = window.setTimeout(function () {
+      hoverMessageActionsTimer = 0;
+      if (hoverMessageActionsMessage === msg) {
+        msg.classList.remove('is-actions-hover');
+        hoverMessageActionsMessage = null;
+      }
+    }, HOVER_MESSAGE_ACTIONS_CLOSE_MS);
   }
 
   function setupMessageActions() {
@@ -4311,7 +4361,17 @@
     document.addEventListener('pointerover', function (event) {
       if (!event.target || !event.target.closest || event.pointerType === 'touch') return;
       var msg = event.target.closest('.msg');
-      if (msg) positionMessageActions(msg);
+      if (msg) openHoverMessageActions(msg);
+    });
+    document.addEventListener('pointerout', function (event) {
+      if (event.pointerType === 'touch') return;
+      var target = event.target;
+      if (!target || !target.closest) return;
+      var msg = target.closest('.msg');
+      if (!msg) return;
+      var related = event.relatedTarget;
+      if (related && msg.contains(related)) return;
+      if (hoverMessageActionsMessage === msg) scheduleCloseHoverMessageActions(msg);
     });
     document.addEventListener('focusin', function (event) {
       var msg = event.target && event.target.closest ? event.target.closest('.msg') : null;
@@ -4343,18 +4403,25 @@
       openMessageActionsMessage = msg;
     });
     document.addEventListener('keydown', function (event) {
-      if (event.key !== 'Escape' || !openMessageActionsMessage) return;
+      if (event.key !== 'Escape') return;
+      if (!openMessageActionsMessage && !hoverMessageActionsMessage) return;
       closeOpenMessageActions();
+      closeHoverMessageActions();
     });
     document.addEventListener(
       'scroll',
       function () {
-        if (openMessageActionsMessage) closeOpenMessageActions();
+        closeOpenMessageActions();
+        closeHoverMessageActions();
       },
       true,
     );
     window.addEventListener('resize', function () {
-      if (openMessageActionsMessage) closeOpenMessageActions();
+      closeOpenMessageActions();
+      closeHoverMessageActions();
+    });
+    window.addEventListener('blur', function () {
+      closeHoverMessageActions();
     });
   }
 
@@ -5631,6 +5698,7 @@
     var label = allCollapsed ? 'Expand all groups' : 'Collapse all groups';
     button.setAttribute('aria-label', label);
     button.setAttribute('title', label);
+    if (typeof syncMobileNavPill === 'function') syncMobileNavPill();
   }
 
   function toggleAllGroups() {

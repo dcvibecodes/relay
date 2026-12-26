@@ -2901,21 +2901,32 @@ function appSkeleton(kind = 'list') {
   const sidebar = `<aside class="skel-sidebar">
     <div class="skel-sidebar-head">
       <span class="skel skel-wordmark"></span>
-      <span class="skel-head-icons"><span class="skel skel-icon"></span><span class="skel skel-icon"></span><span class="skel skel-icon"></span><span class="skel skel-icon"></span></span>
+      <span class="skel-head-icons"><span class="skel skel-icon"></span><span class="skel skel-icon"></span><span class="skel skel-icon"></span><span class="skel skel-icon"></span><span class="skel skel-icon"></span></span>
     </div>
-    <div class="skel-tabs"><span class="skel skel-tab"></span><span class="skel skel-tab"></span><span class="skel skel-tab"></span></div>
+    <div class="skel-tabs"><span class="skel skel-tab"></span><span class="skel skel-tab"></span><span class="skel skel-tab"></span><span class="skel skel-tab"></span></div>
     <div class="skel-chat-list">${rows}</div>
     <div class="skel-sidebar-foot"><span class="skel skel-foot-line"></span></div>
   </aside>`;
+  let head = '<span class="skel skel-floating-toggle"></span>';
   let content = '';
   if (kind === 'thread') {
     content = `<div class="skel-thread">
-      <article class="skel-msg"><span class="skel skel-msg-head"></span><span class="skel skel-msg-line"></span><span class="skel skel-msg-line skel-line-82"></span><span class="skel skel-msg-line skel-line-46"></span></article>
-      <article class="skel-msg"><span class="skel skel-msg-head skel-head-24"></span><span class="skel skel-msg-line"></span><span class="skel skel-msg-line skel-line-92"></span><span class="skel skel-msg-line skel-line-68"></span></article>
-      <article class="skel-msg"><span class="skel skel-msg-head skel-head-32"></span><span class="skel skel-msg-line skel-line-76"></span><span class="skel skel-msg-line skel-line-58"></span></article>
+      <article class="skel-msg">
+        <span class="skel skel-msg-head"></span>
+        <div class="skel-msg-bubble"><span class="skel skel-bubble-line"></span><span class="skel skel-bubble-line skel-line-82"></span><span class="skel skel-bubble-line skel-line-46"></span></div>
+      </article>
+      <article class="skel-msg is-right">
+        <span class="skel skel-msg-head skel-head-24"></span>
+        <div class="skel-msg-bubble"><span class="skel skel-bubble-line"></span><span class="skel skel-bubble-line skel-line-68"></span></div>
+      </article>
+      <article class="skel-msg">
+        <span class="skel skel-msg-head skel-head-32"></span>
+        <div class="skel-msg-bubble"><span class="skel skel-bubble-line"></span><span class="skel skel-bubble-line skel-line-76"></span><span class="skel skel-bubble-line skel-line-58"></span></div>
+      </article>
     </div>
     <div class="skel-composer"><span class="skel skel-composer-field"></span><span class="skel skel-composer-icon"></span><span class="skel skel-composer-send"></span></div>`;
   } else if (kind === 'settings') {
+    head = '<div class="skel-main-head"><span class="skel skel-title"></span></div>';
     content = `<div class="skel-main-body skel-settings-body">
       <div class="skel-card"><span class="skel skel-card-title"></span><span class="skel skel-card-line skel-line-88"></span><span class="skel skel-card-line skel-line-72"></span><span class="skel skel-card-line skel-line-46"></span></div>
       <div class="skel-card"><span class="skel skel-card-title skel-title-112"></span><span class="skel skel-card-line skel-line-94"></span><span class="skel skel-card-line skel-line-64"></span><span class="skel skel-card-line skel-line-82"></span><span class="skel skel-card-line skel-line-40"></span></div>
@@ -2926,14 +2937,20 @@ function appSkeleton(kind = 'list') {
       <div class="skel-new-pane">
         <span class="skel skel-new-mark"></span>
         <span class="skel skel-new-heading"></span>
-        <span class="skel skel-new-topic"></span>
+        <div class="skel-new-topic">
+          <span class="skel skel-new-topic-line skel-line-72"></span>
+          <span class="skel skel-new-topic-line skel-line-46"></span>
+          <div class="skel-new-topic-foot">
+            <span class="skel skel-new-summary"></span>
+            <span class="skel-new-actions"><span class="skel skel-new-circle"></span><span class="skel skel-new-circle"></span></span>
+          </div>
+        </div>
         <span class="skel skel-new-row"></span>
         <span class="skel skel-new-hint"></span>
       </div>
-    </div>
-    <div class="skel-composer"><span class="skel skel-composer-field"></span><span class="skel skel-composer-icon"></span><span class="skel skel-composer-send"></span></div>`;
+    </div>`;
   }
-  return `<div class="app-skeleton" data-skeleton="${kind}" aria-hidden="true">${sidebar}<main class="skel-main"><div class="skel-main-head"><span class="skel skel-title"></span></div>${content}</main></div>`;
+  return `<div class="app-skeleton" data-skeleton="${kind}" aria-hidden="true">${sidebar}<main class="skel-main">${head}${content}</main></div>`;
 }
 
 function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null, agentKeys = [], paneCache = [], skeleton = '', notifications = null, forceTab = '' }) {

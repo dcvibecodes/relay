@@ -5202,7 +5202,7 @@ test('touch targets are enlarged across header, row and popover icon controls', 
     [/\.msg-reply-btn,\s*\.msg-copy-btn\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.msg-reply-btn and .msg-copy-btn desktop 34px'],
     [/\.msg-react-btn\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.msg-react-btn desktop 34px'],
     [/\.msg-delete-btn\s*\{[^}]*min-width:\s*34px;[^}]*height:\s*34px;[^}]*padding:\s*0 8px;/s, '.msg-delete-btn desktop 34px'],
-    [/@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\)\s*\{\s*\.msg-bubble > \.msg-actions\s*\{\s*padding:\s*0 2px;\s*\}\s*\.msg-reply-btn,\s*\.msg-copy-btn,\s*\.msg-react-btn,\s*\.msg-delete-btn\s*\{\s*width:\s*44px;\s*height:\s*44px;\s*min-width:\s*44px;\s*padding:\s*0;\s*\}/s, 'message action pill uses 44px touch targets on phone'],
+    [/@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\)\s*\{\s*\.msg-bubble > \.msg-actions\s*\{\s*--actions-out:\s*16px;\s*padding:\s*0 2px;\s*\}\s*\.msg-reply-btn,\s*\.msg-copy-btn,\s*\.msg-react-btn,\s*\.msg-delete-btn\s*\{\s*width:\s*44px;\s*height:\s*44px;\s*min-width:\s*44px;\s*padding:\s*0;\s*\}/s, 'message action pill uses 44px touch targets on phone'],
     [/\.msg-reply-btn svg,\s*\.msg-copy-btn svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/s, 'reply and copy icons are 18px'],
     [/\.msg-react-btn svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/s, '.msg-react-btn icon is 18px'],
     [/\.msg-delete-btn svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/s, '.msg-delete-btn icon is 18px'],
@@ -13606,7 +13606,7 @@ test('copy controls use shared clipboard fallbacks, announcements and delegated 
   assert.match(css, /\.msg-reply-btn,\s*\.msg-copy-btn \{[^}]*width:\s*34px;[^}]*height:\s*34px;/s);
   assert.match(css, /\.msg-copy-btn\.is-copied \{[^}]*opacity:\s*1;/s);
   assert.match(css, /\.msg-copy-btn\.is-copy-error \{[^}]*color:\s*var\(--red\);/s);
-  assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.msg-bubble > \.msg-actions \{\s*padding:\s*0 2px;\s*\}\s*\.msg-reply-btn,/s);
+  assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.msg-bubble > \.msg-actions \{\s*--actions-out:\s*16px;\s*padding:\s*0 2px;\s*\}\s*\.msg-reply-btn,/s);
   assert.match(css, /\.composer > \.copy-feedback,[\s\S]*?position:\s*absolute;[\s\S]*?bottom:\s*calc\(100% \+ 8px\);[\s\S]*?pointer-events:\s*none;/s);
   assert.match(css, /\.copy-fallback \{[^}]*left:\s*-9999px;/s);
 });
@@ -14070,23 +14070,92 @@ test('5.3.0: transparent iPhone status bar, phone back chevron, settings rhythm 
   assert.doesNotMatch(css, /\.msg-bubble::after/);
   assert.match(css, /\.msg-bubble\s*\{[^}]*border-radius:\s*20px;[^}]*background:\s*var\(--bubble-other-bg\);/s);
   assert.doesNotMatch(css, /\.msg\.is-mine \.msg-bubble\s*\{[^}]*border-radius:/s);
-  assert.match(css, /\.msg-bubble > \.msg-actions\s*\{[^}]*position:\s*absolute;[^}]*backdrop-filter:\s*blur\(16px\) saturate\(1\.3\);[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/s);
-  assert.match(css, /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.msg:hover \.msg-actions,\s*\.msg:focus-within \.msg-actions\s*\{\s*opacity:\s*1;\s*\}/s, 'desktop reveals actions on hover and keyboard focus');
-  assert.match(css, /\.msg\.is-actions-open \.msg-actions\s*\{\s*opacity:\s*1;\s*\}/s);
+  assert.match(css, /\.msg-bubble > \.msg-actions\s*\{[^}]*--actions-out:\s*14px;[^}]*position:\s*absolute;[^}]*bottom:\s*calc\(-1 \* var\(--actions-out\)\);[^}]*backdrop-filter:\s*blur\(16px\) saturate\(1\.3\);[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;[^}]*transform:\s*translate\(var\(--actions-x, 0px\), var\(--actions-y, 0px\)\);/s);
+  assert.match(css, /\.msg\.is-actions-open \.msg-actions,\s*\.msg\.is-actions-hover \.msg-actions,\s*\.msg:focus-within \.msg-actions\s*\{\s*opacity:\s*1;\s*pointer-events:\s*auto;\s*\}/s, 'desktop hover, phone tap and keyboard focus all reveal the same attached pill');
+  assert.match(css, /\.msg\.is-actions-open \.msg-actions button,\s*\.msg\.is-actions-open \.msg-actions summary,\s*\.msg\.is-actions-hover \.msg-actions button,\s*\.msg\.is-actions-hover \.msg-actions summary,\s*\.msg:focus-within \.msg-actions button,\s*\.msg:focus-within \.msg-actions summary\s*\{\s*pointer-events:\s*auto;\s*\}/s);
+  assert.match(css, /\.msg\.is-sending \.msg-actions,\s*\.msg\.is-sending \.msg-reply-quote\s*\{\s*pointer-events:\s*none;\s*\}/s);
   assert.match(css, /\.msg-actions button,\s*\.msg-actions summary\s*\{\s*pointer-events:\s*none;\s*\}/s);
-  assert.match(css, /\.msg-bubble-wrap:has\(> \.msg-reply-quote\) > \.msg-bubble > \.msg-actions\s*\{\s*top:\s*calc\(100% \+ 8px\);\s*bottom:\s*auto;\s*\}/s, 'quote cards push the pill below the bubble');
-  assert.match(css, /\.msg:not\(\.is-actions-below\):not\(\.is-mine\) \.msg-bubble-wrap:not\(:has\(> \.msg-reply-quote\)\) > \.msg-bubble:has\(> \.msg-reactions\) > \.msg-actions\s*\{\s*bottom:\s*calc\(100% \+ 18px\);\s*\}/s, 'incoming reaction badges stay uncovered');
+  assert.doesNotMatch(css, /is-actions-below/, 'the old gap-floating above/below placement is removed');
   assert.match(js, /function messageActionsTapEnabled\(\) \{[\s\S]*?\(hover: none\) and \(pointer: coarse\)[\s\S]*?navigator\.maxTouchPoints > 0 && isPhoneViewport\(\)\);/s);
   assert.match(js, /function messageActionsTapAllowed\(target, msg\) \{[\s\S]*?\.msg-actions, \.msg-reply-quote[\s\S]*?a, button, summary, details, input, textarea, select, label, img, picture, video, audio, code, pre, table, \.msg-toggle, \.msg-attachments, \.msg-attachment, \.msg-reactions, \.msg-reaction-people/s);
   assert.match(js, /function messageActionsHasSelection\(\) \{[\s\S]*?window\.getSelection[\s\S]*?!selection\.isCollapsed[\s\S]*?String\(selection\)\.length > 0/s);
   assert.match(js, /if \(messageActionsHasSelection\(\)\) return;\s*if \(openMessageActionsMessage === msg\)/s, 'an active native selection suppresses tap toggling');
-  assert.match(js, /document\.addEventListener\('keydown', function \(event\) \{\s*if \(event\.key !== 'Escape' \|\| !openMessageActionsMessage\) return;\s*closeOpenMessageActions\(\);/s, 'Esc hides the phone action pill');
-  assert.match(js, /pillRect\.top < topLimit\) msg\.classList\.add\('is-actions-below'\)/s, 'pill flips below the bubble near the top/status area');
-  assert.match(js, /var baseRight = bubbleRect\.right - 7;[\s\S]*?if \(baseLeft < margin\) shift = margin - baseLeft;[\s\S]*?pill\.style\.setProperty\('--actions-x', Math\.round\(shift\) \+ 'px'\);/s, 'pill is clamped inside the viewport');
-  assert.match(js, /var actions = optimisticActionRow\(thread\);[\s\S]*?if \(actions\) bubble\.appendChild\(actions\);/, 'sending preview places the same hidden action pill inside the bubble');
+  assert.match(js, /document\.addEventListener\('keydown', function \(event\) \{\s*if \(event\.key !== 'Escape'\) return;\s*if \(!openMessageActionsMessage && !hoverMessageActionsMessage\) return;\s*closeOpenMessageActions\(\);\s*closeHoverMessageActions\(\);/s, 'Esc hides both the phone tap pill and desktop hover pill');
+  assert.match(js, /var HOVER_MESSAGE_ACTIONS_CLOSE_MS = 280;/);
+  assert.match(js, /function openHoverMessageActions\(msg\) \{[\s\S]*?msg\.classList\.add\('is-actions-hover'\);\s*positionMessageActions\(msg\);/s, 'desktop hover opens with a sticky hover-intent class');
+  assert.match(js, /function scheduleCloseHoverMessageActions\(msg\) \{[\s\S]*?setTimeout\(function \(\) \{[\s\S]*?msg\.classList\.remove\('is-actions-hover'\)/s, 'hover closes after a grace delay instead of dropping in the gap');
+  assert.match(js, /document\.addEventListener\('pointerout', function \(event\) \{[\s\S]*?if \(related && msg\.contains\(related\)\) return;\s*if \(hoverMessageActionsMessage === msg\) scheduleCloseHoverMessageActions\(msg\);/s);
+  assert.match(js, /var defaultBottom = bubbleRect\.bottom \+ out;\s*var limitBottom = messageActionsBottomLimit\(\);\s*var neededShift = Math\.max\(0, defaultBottom - limitBottom\);\s*var maxShift = Math\.max\(0, bubbleRect\.height \+ out - pillHeight \/ 2\);\s*var shiftY = Math\.min\(neededShift, maxShift\);\s*pill\.style\.setProperty\('--actions-y', Math\.round\(-shiftY\) \+ 'px'\);/s, 'pill attaches to the bubble bottom and slides up inside the bubble to clear the composer');
+  assert.match(js, /var baseRight = bubbleRect\.right - 7;[\s\S]*?if \(baseLeft < margin\) shiftX = margin - baseLeft;[\s\S]*?pill\.style\.setProperty\('--actions-x', Math\.round\(shiftX\) \+ 'px'\);/s, 'pill is clamped inside the viewport');
+  assert.match(js, /var actions = optimisticActionRow\(thread\);\s*var ownerInput|var actions = optimisticActionRow\(thread\);/);
+  assert.match(js, /if \(actions\) bubble\.appendChild\(actions\);/, 'sending preview places the same hidden action pill inside the bubble');
   assert.match(js, /var lastActions = thread\.querySelectorAll\('\.msg \.msg-actions'\);/);
   const setupActionsFn = /function setupMessageActions\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.doesNotMatch(setupActionsFn, /contextmenu|pointerdown|touchstart|touchmove|mousedown/, 'message action setup never intercepts long-press/context-menu/selection gestures');
+});
+
+test('5.3.1: pill attaches to its bubble, clears the composer, re-clamps the nav pill and refreshes the skeleton', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser } = await signedIn(base, t);
+  const start = await browser.request('/start');
+  assert.equal(start.status, 200);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+
+  // 3-dot chat actions summary gets the hand cursor on hover.
+  assert.match(css, /\.chat-actions-toggle \{[^}]*cursor:\s*pointer;[^}]*\}/s, 'chat actions three-dot shows the hand cursor');
+
+  // Action pill: attached to bottom edge (>half inside bubble), no gap-floating flip,
+  // and slides upward inside the bubble when the composer would cover it.
+  assert.match(css, /\.msg-bubble > \.msg-actions \{[^}]*--actions-out:\s*14px;[^}]*bottom:\s*calc\(-1 \* var\(--actions-out\)\);/s);
+  assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.msg-bubble > \.msg-actions \{\s*--actions-out:\s*16px;/s);
+  assert.match(css, /transform:\s*translate\(var\(--actions-x, 0px\), var\(--actions-y, 0px\)\);/);
+  assert.doesNotMatch(css, /is-actions-below/);
+  assert.match(js, /function messageActionsBottomLimit\(\) \{[\s\S]*?var composer = document\.querySelector\('\.app > \.main > \.composer'\);[\s\S]*?return limit - 6;/s);
+  assert.match(js, /var neededShift = Math\.max\(0, defaultBottom - limitBottom\);[\s\S]*?var maxShift = Math\.max\(0, bubbleRect\.height \+ out - pillHeight \/ 2\);[\s\S]*?pill\.style\.setProperty\('--actions-y', Math\.round\(-shiftY\) \+ 'px'\);/s);
+  assert.match(js, /function openHoverMessageActions\(msg\) \{[\s\S]*?msg\.classList\.add\('is-actions-hover'\);/s);
+  assert.match(js, /function scheduleCloseHoverMessageActions\(msg\) \{[\s\S]*?HOVER_MESSAGE_ACTIONS_CLOSE_MS/s);
+  assert.match(js, /HOVER_MESSAGE_ACTIONS_CLOSE_MS = 280;/);
+  assert.match(css, /\.msg-actions button,\s*\.msg-actions summary\s*\{\s*pointer-events:\s*none;\s*\}/s);
+
+  // Mobile navigation pill: re-clamp after tab switches and any groups-toggle visibility change.
+  const activateFn = /function activateChatTab\(name, options\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(activateFn, /syncGroupsToggleAll\(\);[\s\S]*?syncMobileNavPill\(\);/s, 'tab switch re-clamps the pill after changing its visible options');
+  const groupsFn = /function syncGroupsToggleAll\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(groupsFn, /button\.setAttribute\('title', label\);[\s\S]*?syncMobileNavPill\(\);/s, 'groups toggle visibility change re-clamps the pill');
+  assert.match(js, /function syncMobileNavPill\(\) \{[\s\S]*?var coords = mobileNavPillCoords\(pill\);[\s\S]*?setMobileNavPillCoords\(pill, coords\.x, coords\.y\);/s);
+
+  // Skeleton matches the current app: 4 tabs, 5 sidebar controls, attached avatar strip,
+  // no fake header for headerless chat/new panes, bubble layout, no composer for New chat,
+  // four updated skeleton card rhythm.
+  const skeletonMarkup = /function appSkeleton\(kind = 'list'\) \{([\s\S]*?)\n\}/.exec(views)[1];
+  assert.equal((skeletonMarkup.match(/skel-tab/g) || []).length >= 4, true, 'skeleton has four tab placeholders');
+  assert.equal((skeletonMarkup.match(/skel-icon/g) || []).length >= 5, true, 'skeleton has five sidebar control placeholders');
+  assert.match(skeletonMarkup, /<div class="skel-tabs"><span class="skel skel-tab"><\/span><span class="skel skel-tab"><\/span><span class="skel skel-tab"><\/span><span class="skel skel-tab"><\/span><\/div>/);
+  assert.match(skeletonMarkup, /<span class="skel-head-icons"><span class="skel skel-icon"><\/span><span class="skel skel-icon"><\/span><span class="skel skel-icon"><\/span><span class="skel skel-icon"><\/span><span class="skel skel-icon"><\/span><\/span>/);
+  assert.match(skeletonMarkup, /if \(kind === 'thread'\) \{\s*content = `<div class="skel-thread">\s*<article class="skel-msg">\s*<span class="skel skel-msg-head"><\/span>\s*<div class="skel-msg-bubble">/s);
+  assert.match(skeletonMarkup, /class="skel-msg is-right"[\s\S]*?<div class="skel-msg-bubble">/s);
+  assert.match(skeletonMarkup, /class="skel-composer"><span class="skel skel-composer-field"><\/span><span class="skel skel-composer-icon"><\/span><span class="skel skel-composer-send"><\/span><\/div>/);
+  assert.match(skeletonMarkup, /head = '<span class="skel skel-floating-toggle"><\/span>';/);
+  assert.match(skeletonMarkup, /head = '<div class="skel-main-head"><span class="skel skel-title"><\/span><\/div>';/);
+  assert.match(skeletonMarkup, /<div class="skel-new-topic">[\s\S]*?<div class="skel-new-topic-foot">[\s\S]*?<span class="skel-new-actions"><span class="skel skel-new-circle"><\/span><span class="skel skel-new-circle"><\/span><\/span>/s);
+  assert.doesNotMatch(skeletonMarkup.slice(skeletonMarkup.indexOf('    content = `<div class="skel-main-body skel-new-body">')), /skel-composer/, 'New chat skeleton has no separate bottom composer');
+  assert.match(css, /\.skel-tabs \{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\);\s*gap:\s*4px;\s*flex:\s*none;\s*padding:\s*6px 10px;/s);
+  assert.match(css, /\.skel-tab \{\s*height:\s*34px;\s*border-radius:\s*9px;\s*\}/s);
+  assert.match(css, /\.skel-main \{\s*position:\s*relative;/s);
+  assert.match(css, /\.skel-main-head \{\s*display:\s*flex;\s*align-items:\s*center;\s*flex:\s*none;\s*height:\s*calc\(61px \+ var\(--safe-top\)\);\s*padding:\s*var\(--safe-top\) 18px 0;/s);
+  assert.match(css, /\.skel-floating-toggle \{\s*position:\s*absolute;\s*top:\s*10px;\s*left:\s*10px;\s*z-index:\s*3;\s*width:\s*32px;\s*height:\s*32px;\s*border-radius:\s*999px;\s*\}/s);
+  assert.match(css, /\.skel-msg \{\s*display:\s*flex;\s*flex-direction:\s*column;\s*align-items:\s*flex-start;\s*gap:\s*5px;\s*padding:\s*0;/s);
+  assert.match(css, /\.skel-msg\.is-right \{\s*align-items:\s*flex-end;\s*\}/s);
+  assert.match(css, /\.skel-msg-bubble \{[^}]*border-radius:\s*20px;[^}]*background:\s*var\(--bubble-other-bg\);/s);
+  assert.match(css, /\.skel-msg\.is-right \.skel-msg-bubble \{[^}]*background:\s*var\(--bubble-own-bg\);/s);
+  assert.match(css, /\.skel-composer \{\s*position:\s*absolute;\s*right:\s*0;\s*bottom:\s*0;\s*left:\s*0;\s*z-index:\s*2;[\s\S]*?padding:\s*0 24px calc\(8px \+ var\(--safe-bottom\)\);/s);
+  assert.match(css, /\.skel-composer-field \{\s*flex:\s*1 1 auto;\s*height:\s*44px;\s*border-radius:\s*22px;\s*\}/s);
+  assert.match(css, /\.skel-sidebar-foot \{\s*flex:\s*none;\s*display:\s*flex;\s*align-items:\s*center;\s*min-height:\s*52px;\s*padding:\s*6px 14px;\s*border-top:\s*1px solid var\(--line-edge\);\s*\}/s);
+  assert.match(css, /\.skel-settings-body \{\s*display:\s*flex;\s*flex-direction:\s*column;\s*gap:\s*10px;\s*padding:\s*16px 24px 24px;\s*\}/s);
+  assert.match(css, /\.skel-card \{\s*width:\s*100%;\s*max-width:\s*1120px;[\s\S]*?gap:\s*9px;\s*padding:\s*15px 18px 16px;/s);
+  assert.match(css, /@media \(max-width: 380px\) \{\s*\.skel-sidebar-head \{[^}]*padding-left:\s*6px;[^}]*\}[\s\S]*?\.skel-wordmark \{\s*width:\s*66px;\s*\}/s);
 });
 
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {
