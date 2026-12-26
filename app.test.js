@@ -14034,11 +14034,7 @@ test('5.3.0: transparent iPhone status bar, phone back chevron, settings rhythm 
   assert.match(js, /function messageActionsTapEnabled\(\) \{[\s\S]*?\(hover: none\) and \(pointer: coarse\)[\s\S]*?navigator\.maxTouchPoints > 0 && isPhoneViewport\(\)\);/s);
   assert.match(js, /function messageActionsTapAllowed\(target, msg\) \{[\s\S]*?\.msg-actions, \.msg-reply-quote[\s\S]*?a, button, summary, details, input, textarea, select, label, img, picture, video, audio, code, pre, table, \.msg-toggle, \.msg-attachments, \.msg-attachment, \.msg-reactions, \.msg-reaction-people/s);
   assert.match(js, /function messageActionsHasSelection\(\) \{[\s\S]*?window\.getSelection[\s\S]*?!selection\.isCollapsed[\s\S]*?String\(selection\)\.length > 0/s);
-  assert.match(js, /function setupMessageActionSheet\(\)/);
-  assert.match(js, /var MESSAGE_LONG_PRESS_MS = 450;/);
-  assert.match(js, /function openMessageActionSheet\(message\)/);
-  assert.match(js, /function openMessageContextMenu\(message, x, y\)/);
-  assert.match(js, /function selectMessageText\(message\)/);
+  assert.match(js, /if \(messageActionsHasSelection\(\)\) return;\s*if \(openMessageActionsMessage === msg\)/s, 'an active native selection suppresses tap toggling');
   assert.match(js, /document\.addEventListener\('keydown', function \(event\) \{\s*if \(event\.key !== 'Escape'\) return;\s*if \(!openMessageActionsMessage && !hoverMessageActionsMessage\) return;\s*closeOpenMessageActions\(\);\s*closeHoverMessageActions\(\);/s, 'Esc hides both the phone tap pill and desktop hover pill');
   assert.match(js, /var HOVER_MESSAGE_ACTIONS_CLOSE_MS = 280;/);
   assert.match(js, /function openHoverMessageActions\(msg\) \{[\s\S]*?msg\.classList\.add\('is-actions-hover'\);\s*positionMessageActions\(msg\);/s, 'desktop hover opens with a sticky hover-intent class');
@@ -14494,7 +14490,7 @@ test('5.4.3: Workspace-style segmented tab track and clearly raised active pill;
   assert.match(views, /class="chat-tab\$\{activeTab === name \? ' is-active' : ''\}\$\{hasUnread \? ' has-unread' : ''\}"/);
 });
 
-test('5.4.4: notifications separate account and device state with loading + retry; update prompt dismisses offline without reappearing', () => {
+test('5.5.0: notifications separate account and device state with loading + retry; update prompt dismisses offline without reappearing', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
@@ -14530,7 +14526,7 @@ test('5.4.4: notifications separate account and device state with loading + retr
   assert.match(js, /window\.addEventListener\('offline', function \(\) \{/);
 });
 
-test('5.4.4: dot-free metadata with tap-to-reveal message numbers, quote jump split, and long-press/context message actions', () => {
+test('5.5.1: metadata reveal, restored action pill, Confirm pill width and layout-neutral reactions', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
@@ -14556,41 +14552,28 @@ test('5.4.4: dot-free metadata with tap-to-reveal message numbers, quote jump sp
   assert.match(js, /qName\.className = 'msg-reply-name';/);
   assert.doesNotMatch(js, /dot\.className = 'msg-dot'/, 'optimistic header has no dot divider');
 
-  // Mobile long-press sheet + desktop context menu, shared action layer.
-  assert.match(js, /var MESSAGE_LONG_PRESS_MS = 450;/);
-  assert.match(js, /function collectMessageActionItems\(message\)/);
-  assert.match(js, /function openMessageActionSheet\(message\)/);
-  assert.match(js, /function openMessageContextMenu\(message, x, y\)/);
-  assert.match(js, /function selectMessageText\(message\)/);
-  assert.match(js, /function positionMessageReactionBar\(\)/);
-  assert.match(js, /function setupMessageActionSheet\(\)/);
-  assert.match(js, /messageActionSuppressClickUntil =/);
-  assert.match(js, /overlay\.veil\.hidden = false;[\s\S]*?message\.classList\.add\('is-sheet-target'\)/);
-  assert.match(js, /var tall = rect \? rect\.height > Math\.max\(260, window\.innerHeight \* 0\.45\) : false;/);
-  assert.match(js, /message\.classList\.toggle\('is-sheet-long', tall\);/);
-  assert.match(js, /message\.classList\.toggle\('is-sheet-short', !tall\);/);
-  assert.match(js, /if \(event\.pointerType === 'mouse'\) return;/);
-  assert.match(js, /if \(Math\.abs\(event\.clientX - press\.startX\) > MESSAGE_LONG_PRESS_MOVE_PX/);
-  assert.match(js, /document\.addEventListener\('contextmenu', function \(event\) \{/);
-  assert.match(js, /openMessageContextMenu\(message, event\.clientX, event\.clientY\);/);
-  assert.match(js, /submitMessageDelete\(item\.trigger\)/);
-  assert.match(js, /label\.textContent = 'Confirm delete'/);
-  assert.match(js, /closeMessageActionOverlay\(\);\s*selectMessageText\(message\);/);
-  assert.match(js, /range\.selectNodeContents\(body\);/);
-  assert.match(js, /function messageActionsTapAllowed[\s\S]*?if \(inBubble[\s\S]*?\.msg-actions/s);
-  // Phone tap pill removed from click handler; desktop hover/focus still present.
-  const setupActions = /function setupMessageActions\(\) \{([\s\S]*?)\n  \}\n\n  var MESSAGE_LONG_PRESS_MS/.exec(js)[1];
-  assert.doesNotMatch(setupActions, /msg\.classList\.add\('is-actions-open'\)/, 'phone tap no longer opens the floating pill');
+  // Menu removed: the original tap/hover pill is the only message action surface.
+  assert.doesNotMatch(js, /MESSAGE_LONG_PRESS|setupMessageActionSheet|openMessageActionSheet|openMessageContextMenu|messageActionSheetState|messageActionSuppressClickUntil|selectMessageText/);
+  assert.doesNotMatch(js, /document\.addEventListener\('contextmenu'/);
+  assert.doesNotMatch(css, /message-sheet-veil|message-action-sheet|message-context-menu|message-reaction-bar|is-sheet-target|is-press-target|message-sheet-open|message-press-pending/);
+  const setupActions = /function setupMessageActions\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(setupActions, /if \(!messageActionsTapEnabled\(\)\) return;/);
+  assert.match(setupActions, /msg\.classList\.add\('is-actions-open'\);/);
   assert.match(setupActions, /pointerover/);
   assert.match(setupActions, /focusin/);
-  assert.match(css, /\.msg\.is-sheet-short \.msg-bubble\s*\{[^}]*transform:\s*translateY\(-3px\) scale\(1\.015\);/s);
-  assert.match(css, /\.msg\.is-sheet-long \.msg-bubble\s*\{[^}]*transform:\s*none;/s);
-  assert.match(css, /html\.message-press-pending \.msg\.is-press-target \.msg-bubble,[\s\S]*?-webkit-touch-callout:\s*none;/s);
-  assert.match(css, /\.msg\.is-text-selected \.msg-bubble \.msg-body\s*\{[^}]*user-select:\s*text;[^}]*-webkit-touch-callout:\s*default;/s);
-  assert.match(css, /\.message-sheet-veil\s*\{[^}]*position:\s*fixed;[^}]*z-index:\s*104;[^}]*backdrop-filter:\s*blur\(11px\)/s);
-  assert.match(css, /\.message-reaction-bar\s*\{[^}]*position:\s*fixed;[^}]*z-index:\s*106;/s);
-  assert.match(css, /\.message-action-sheet\s*\{[^}]*position:\s*fixed;[^}]*bottom:\s*0;[^}]*z-index:\s*105;[^}]*padding:\s*6px 8px calc\(8px \+ var\(--safe-bottom\)\);/s);
-  assert.match(css, /\.message-context-menu\s*\{[^}]*position:\s*fixed;[^}]*z-index:\s*106;/s);
+  assert.match(css, /\.msg\.is-actions-open \.msg-actions,\s*\.msg\.is-actions-hover \.msg-actions,\s*\.msg:focus-within \.msg-actions\s*\{\s*opacity:\s*1;\s*pointer-events:\s*auto;\s*\}/s);
+  assert.match(css, /\.msg-bubble > \.msg-actions\s*\{[^}]*--actions-out:\s*14px;[^}]*position:\s*absolute;[^}]*bottom:\s*calc\(-1 \* var\(--actions-out\)\);[^}]*border-radius:\s*999px;/s);
+
+  // Confirm is a content-width pill with the same height as its sibling controls.
+  assert.match(css, /\.msg-delete-btn\.is-confirm \{[^}]*width:\s*auto;[^}]*padding:\s*0 12px;[^}]*line-height:\s*1;[^}]*white-space:\s*nowrap;/s);
+  assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?\.msg-delete-btn\.is-confirm \{\s*width:\s*auto;\s*min-width:\s*44px;\s*padding:\s*0 14px;\s*\}/s);
+  assert.match(js, /confirm\.hidden = false;[\s\S]*?if \(actionMessage\) positionMessageActions\(actionMessage\);/s);
+  assert.match(js, /trigger\.hidden = false;\s*if \(actionMessage\) positionMessageActions\(actionMessage\);/s);
+
+  // Reaction badges are absolutely positioned and never change message/quote layout.
+  assert.doesNotMatch(css, /:has\(> \.msg-reactions\)/);
+  assert.doesNotMatch(css, /:has\(> \.msg-bubble > \.msg-reactions\)/);
+  assert.match(css, /\.msg-bubble > \.msg-reactions\s*\{[^}]*position:\s*absolute;[^}]*top:\s*-15px;[^}]*right:\s*14px;/s);
 });
 
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {
@@ -15775,7 +15758,6 @@ test('5.2.0: messages render as aligned chat bubbles with outside metadata and w
   assert.doesNotMatch(css, /\.msg-bubble::after/, 'bubble tail is removed; all corners stay evenly rounded');
   assert.doesNotMatch(css, /\.msg\.is-mine \.msg-bubble\s*\{[^}]*border-radius/, 'own bubbles share the same all-round corners');
   assert.match(css, /\.msg-reply-quote\s*\{[^}]*z-index:\s*0;[^}]*width:\s*calc\(100% - 16px\);[^}]*margin:\s*0 8px -12px;[^}]*padding:\s*7px 10px 19px;[^}]*border-bottom:\s*0;/s, 'quote card is slightly narrower, peeks above and tucks behind the bubble');
-  assert.match(css, /\.msg-bubble-wrap:has\(> \.msg-reply-quote\) > \.msg-bubble:has\(> \.msg-reactions\)\s*\{\s*margin-top:\s*0;\s*\}/s);
   assert.match(css, /\.msg-bubble > \.msg-reactions\s*\{[^}]*position:\s*absolute;[^}]*top:\s*-15px;[^}]*right:\s*14px;/s);
   assert.match(css, /\.msg-bubble > \*\s*\{\s*position:\s*relative;\s*z-index:\s*1;\s*\}/s);
   assert.match(css, /\.msg-bubble::before\s*\{[^}]*background:\s*var\(--highlight-wash\);/s, 'highlight wash paints the bubble, not the metadata row');

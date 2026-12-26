@@ -138,10 +138,6 @@
   var replyBound = false;
   var openMessageActionsMessage = null;
   var hoverMessageActionsMessage = null;
-  var messageActionSheetState = null;
-  var messageActionPress = null;
-  var messageActionBound = false;
-  var messageActionSuppressClickUntil = 0;
   var hoverMessageActionsTimer = 0;
   var HOVER_MESSAGE_ACTIONS_CLOSE_MS = 280;
   var messageActionsBound = false;
@@ -2499,6 +2495,7 @@
       var trigger = form.querySelector('[data-delete-trigger]');
       var confirm = form.querySelector('[data-delete-confirm]');
       if (!trigger || !confirm) return;
+      var actionMessage = form.closest('.msg');
       var timer = null;
       trigger.addEventListener('click', function (event) {
         event.preventDefault();
@@ -2521,12 +2518,14 @@
         confirm.disabled = false;
         clearButtonBusy(confirm);
         confirm.focus();
+        if (actionMessage) positionMessageActions(actionMessage);
         if (timer) window.clearTimeout(timer);
         timer = window.setTimeout(function () {
           confirm.hidden = true;
           confirm.disabled = false;
           clearButtonBusy(confirm);
           trigger.hidden = false;
+          if (actionMessage) positionMessageActions(actionMessage);
         }, 4000);
       });
       confirm.addEventListener('click', function () {
@@ -4639,9 +4638,31 @@
       var msg = event.target && event.target.closest ? event.target.closest('.msg') : null;
       if (msg) positionMessageActions(msg);
     });
-    // Phone taps no longer toggle the floating pill: a long press opens the
-    // message action sheet instead (setupMessageActionSheet below). Desktop
-    // keeps the hover/focus pill.
+    document.addEventListener('click', function (event) {
+      if (!messageActionsTapEnabled()) return;
+      var target = event.target;
+      if (!target || !target.closest) return;
+      var msg = target.closest('.msg');
+      if (!msg) {
+        closeOpenMessageActions();
+        return;
+      }
+      if (target.closest('.msg-actions')) return;
+      if (openMessageActionsMessage && openMessageActionsMessage !== msg) closeOpenMessageActions();
+      if (!messageActionsTapAllowed(target, msg)) {
+        if (openMessageActionsMessage) closeOpenMessageActions();
+        return;
+      }
+      if (messageActionsHasSelection()) return;
+      if (openMessageActionsMessage === msg) {
+        closeOpenMessageActions();
+        return;
+      }
+      closeOpenMessageActions();
+      positionMessageActions(msg);
+      msg.classList.add('is-actions-open');
+      openMessageActionsMessage = msg;
+    });
     document.addEventListener('keydown', function (event) {
       if (event.key !== 'Escape') return;
       if (!openMessageActionsMessage && !hoverMessageActionsMessage) return;
@@ -4663,462 +4684,6 @@
     window.addEventListener('blur', function () {
       closeHoverMessageActions();
     });
-  }
-
-  var MESSAGE_LONG_PRESS_MS = 450;
-  var MESSAGE_LONG_PRESS_MOVE_PX = 10;
-
-  function messageReactionOptions(message) {
-    if (!message || !message.querySelectorAll) return [];
-    return Array.prototype.slice.call(message.querySelectorAll('.msg-react-menu .msg-react-option'));
-  }
-
-  function collectMessageActionItems(message) {
-    var items = [];
-    if (!message || !message.classList || message.classList.contains('is-sending') || message.hasAttribute('data-optimistic-message')) return items;
-    var bubble = messageBubbleEl(message);
-    if (!bubble) return items;
-    var reply = bubble.querySelector('.msg-actions [data-reply-trigger]');
-    if (reply) items.push({ key: 'reply', label: 'Reply', trigger: reply });
-    var copy = bubble.querySelector('.msg-actions [data-copy-message]');
-    if (copy) items.push({ key: 'copy', label: 'Copy', trigger: copy });
-    if (bubble.querySelector('.msg-body')) items.push({ key: 'select', label: 'Select', trigger: null });
-    var del = bubble.querySelector('.msg-actions [data-delete-trigger]');
-    if (del) items.push({ key: 'delete', label: 'Delete', trigger: del, danger: true });
-    return items;
-  }
-
-  function messageActionIconNode(key, trigger) {
-    var holder = document.createElement('span');
-    holder.className = 'message-action-icon';
-    holder.setAttribute('aria-hidden', 'true');
-    var svg = trigger && trigger.querySelector ? trigger.querySelector('svg') : null;
-    if (svg) {
-      holder.appendChild(svg.cloneNode(true));
-    } else if (key === 'select') {
-      holder.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M5 12h10M5 17h6"/><path d="M18 13v6M15 16h6"/></svg>';
-    }
-    return holder;
-  }
-
-  function applyMessageSheetReaction(message, key) {
-    if (!message) return;
-    var option = message.querySelector('.msg-react-menu .msg-react-option[data-reaction-key="' + key + '"]');
-    var form = option ? option.closest('.msg-react-form') : null;
-    if (!option || !form) return;
-    closeMessageActionOverlay();
-    submitReactionForm(form, option);
-  }
-
-  function fillMessageReactionRow(container, message) {
-    if (!container) return false;
-    container.innerHTML = '';
-    var options = messageReactionOptions(message);
-    if (!options.length) {
-      container.hidden = true;
-      return false;
-    }
-    container.hidden = false;
-    var active = currentOwnerReaction(message);
-    options.forEach(function (option) {
-      var key = option.getAttribute('data-reaction-key') || '';
-      if (!key) return;
-      var label = option.getAttribute('data-reaction-label') || key;
-      var meaning = option.getAttribute('data-reaction-meaning') || '';
-      var on = active === key;
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'message-reaction-option' + (on ? ' is-active' : '');
-      button.setAttribute('data-message-reaction', key);
-      button.setAttribute('aria-label', label + (meaning ? ': ' + meaning : '') + (on ? ' (tap again to remove)' : ''));
-      button.setAttribute('aria-pressed', on ? 'true' : 'false');
-      var icon = cloneReactionIcon(message, key, 'message-reaction-icon');
-      if (icon) button.appendChild(icon);
-      button.addEventListener('click', function (event) {
-        event.preventDefault();
-        event.stopPropagation();
-        messageActionSuppressClickUntil = 0;
-        applyMessageSheetReaction(message, key);
-      });
-      container.appendChild(button);
-    });
-    return true;
-  }
-
-  function submitMessageDelete(trigger) {
-    var form = trigger && trigger.closest ? trigger.closest('form') : null;
-    if (form) {
-      if (typeof form.requestSubmit === 'function') form.requestSubmit();
-      else if (typeof form.submit === 'function') form.submit();
-    } else if (trigger && typeof trigger.click === 'function') {
-      trigger.click();
-    }
-  }
-
-  function fillMessageActionRows(container, message, items) {
-    if (!container) return;
-    container.innerHTML = '';
-    items.forEach(function (item) {
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'message-action-row' + (item.danger ? ' is-danger' : '');
-      button.setAttribute('role', 'menuitem');
-      button.setAttribute('data-message-action', item.key);
-      button.appendChild(messageActionIconNode(item.key, item.trigger));
-      var label = document.createElement('span');
-      label.className = 'message-action-label';
-      label.textContent = item.label;
-      button.appendChild(label);
-      button.addEventListener('click', function (event) {
-        event.preventDefault();
-        event.stopPropagation();
-        messageActionSuppressClickUntil = 0;
-        if (item.key === 'reply' || item.key === 'copy') {
-          closeMessageActionOverlay();
-          if (item.trigger) item.trigger.click();
-        } else if (item.key === 'select') {
-          closeMessageActionOverlay();
-          selectMessageText(message);
-        } else if (item.key === 'delete') {
-          var overlay = messageActionSheetState;
-          if (!overlay) return;
-          if (button.classList.contains('is-confirming')) {
-            if (overlay.deleteTimer) {
-              window.clearTimeout(overlay.deleteTimer);
-              overlay.deleteTimer = 0;
-            }
-            closeMessageActionOverlay();
-            submitMessageDelete(item.trigger);
-            return;
-          }
-          if (button._relayIdleLabel == null) button._relayIdleLabel = label.textContent;
-          button.classList.add('is-confirming');
-          label.textContent = 'Confirm delete';
-          if (overlay.deleteTimer) window.clearTimeout(overlay.deleteTimer);
-          overlay.deleteTimer = window.setTimeout(function () {
-            overlay.deleteTimer = 0;
-            if (!button.isConnected) return;
-            button.classList.remove('is-confirming');
-            label.textContent = button._relayIdleLabel || item.label;
-          }, 3200);
-        }
-      });
-      container.appendChild(button);
-    });
-  }
-
-  function selectMessageText(message) {
-    var body = message ? message.querySelector('.msg-bubble .msg-body') : null;
-    if (!body) return;
-    try {
-      var selection = window.getSelection ? window.getSelection() : null;
-      if (!selection) return;
-      var range = document.createRange();
-      range.selectNodeContents(body);
-      selection.removeAllRanges();
-      selection.addRange(range);
-      message.classList.add('is-text-selected');
-    } catch (error) {
-      /* native selection not available */
-    }
-  }
-
-  function ensureMessageActionOverlay() {
-    if (messageActionSheetState) return messageActionSheetState;
-    var veil = document.createElement('div');
-    veil.className = 'message-sheet-veil';
-    veil.hidden = true;
-    veil.setAttribute('data-message-sheet-close', '');
-    var bar = document.createElement('div');
-    bar.className = 'message-reaction-bar';
-    bar.hidden = true;
-    bar.setAttribute('role', 'group');
-    bar.setAttribute('aria-label', 'React to message');
-    var sheet = document.createElement('div');
-    sheet.className = 'message-action-sheet';
-    sheet.hidden = true;
-    sheet.setAttribute('role', 'dialog');
-    sheet.setAttribute('aria-modal', 'true');
-    sheet.setAttribute('aria-label', 'Message actions');
-    var menu = document.createElement('div');
-    menu.className = 'message-context-menu';
-    menu.hidden = true;
-    menu.setAttribute('role', 'menu');
-    menu.setAttribute('aria-label', 'Message actions');
-    document.body.appendChild(veil);
-    document.body.appendChild(bar);
-    document.body.appendChild(sheet);
-    document.body.appendChild(menu);
-    veil.addEventListener('click', function (event) {
-      event.preventDefault();
-      event.stopPropagation();
-      closeMessageActionOverlay();
-    });
-    messageActionSheetState = { veil: veil, bar: bar, sheet: sheet, menu: menu, mode: '', message: null, deleteTimer: 0 };
-    return messageActionSheetState;
-  }
-
-  function cancelMessagePress() {
-    var press = messageActionPress;
-    messageActionPress = null;
-    if (press && press.timer) window.clearTimeout(press.timer);
-    var pressed = document.querySelectorAll('.msg.is-press-target');
-    pressed.forEach(function (node) {
-      node.classList.remove('is-press-target');
-    });
-    document.documentElement.classList.remove('message-press-pending');
-  }
-
-  function closeMessageActionOverlay() {
-    var overlay = messageActionSheetState;
-    if (!overlay || !overlay.mode) return false;
-    if (overlay.deleteTimer) {
-      window.clearTimeout(overlay.deleteTimer);
-      overlay.deleteTimer = 0;
-    }
-    if (overlay.message) overlay.message.classList.remove('is-sheet-target', 'is-sheet-short', 'is-sheet-long');
-    overlay.veil.hidden = true;
-    overlay.bar.hidden = true;
-    overlay.sheet.hidden = true;
-    overlay.menu.hidden = true;
-    overlay.bar.innerHTML = '';
-    overlay.sheet.innerHTML = '';
-    overlay.menu.innerHTML = '';
-    overlay.bar.style.top = '';
-    overlay.menu.style.left = '';
-    overlay.menu.style.top = '';
-    document.documentElement.classList.remove('message-sheet-open');
-    document.body.classList.remove('message-sheet-open');
-    cancelMessagePress();
-    overlay.mode = '';
-    overlay.message = null;
-    return true;
-  }
-
-  function positionMessageReactionBar() {
-    var overlay = messageActionSheetState;
-    if (!overlay || overlay.mode !== 'mobile' || overlay.bar.hidden) return;
-    var composer = document.querySelector('.app > .main > .composer');
-    var rect = composer ? composer.getBoundingClientRect() : null;
-    var height = overlay.bar.offsetHeight || 56;
-    var ceiling = rect && rect.top > 0 ? rect.top : window.innerHeight - 80;
-    if (overlay.sheet && !overlay.sheet.hidden) {
-      var sheetRect = overlay.sheet.getBoundingClientRect();
-      if (sheetRect.height > 0) ceiling = Math.min(ceiling, sheetRect.top);
-    }
-    var top = ceiling - height - 10;
-    overlay.bar.style.top = Math.max(8, Math.round(top)) + 'px';
-  }
-
-  function openMessageActionSheet(message) {
-    if (!message || !message.isConnected) return false;
-    var items = collectMessageActionItems(message);
-    var hasReactions = messageReactionOptions(message).length > 0;
-    if (!items.length && !hasReactions) return false;
-    closeMessageActionOverlay();
-    var overlay = ensureMessageActionOverlay();
-    overlay.mode = 'mobile';
-    overlay.message = message;
-    var hasBar = fillMessageReactionRow(overlay.bar, message);
-    overlay.bar.hidden = !hasBar;
-    overlay.menu.hidden = true;
-    fillMessageActionRows(overlay.sheet, message, items);
-    overlay.sheet.hidden = !items.length;
-    overlay.veil.hidden = false;
-    document.documentElement.classList.add('message-sheet-open');
-    document.body.classList.add('message-sheet-open');
-    message.classList.add('is-sheet-target');
-    var bubble = messageBubbleEl(message);
-    var rect = bubble ? bubble.getBoundingClientRect() : null;
-    var tall = rect ? rect.height > Math.max(260, window.innerHeight * 0.45) : false;
-    message.classList.toggle('is-sheet-long', tall);
-    message.classList.toggle('is-sheet-short', !tall);
-    positionMessageReactionBar();
-    var focusTarget = overlay.sheet.querySelector('button') || overlay.bar.querySelector('button');
-    if (focusTarget) {
-      try {
-        focusTarget.focus({ preventScroll: true });
-      } catch (error) {
-        /* focus optional */
-      }
-    }
-    return true;
-  }
-
-  function openMessageContextMenu(message, x, y) {
-    if (!message || !message.isConnected) return false;
-    var items = collectMessageActionItems(message);
-    var hasReactions = messageReactionOptions(message).length > 0;
-    if (!items.length && !hasReactions) return false;
-    closeMessageActionOverlay();
-    var overlay = ensureMessageActionOverlay();
-    overlay.mode = 'desktop';
-    overlay.message = message;
-    overlay.menu.innerHTML = '';
-    if (hasReactions) {
-      var reactionWrap = document.createElement('div');
-      reactionWrap.className = 'message-context-reactions';
-      fillMessageReactionRow(reactionWrap, message);
-      overlay.menu.appendChild(reactionWrap);
-      var divider = document.createElement('div');
-      divider.className = 'message-context-divider';
-      divider.setAttribute('role', 'separator');
-      overlay.menu.appendChild(divider);
-    }
-    var actionWrap = document.createElement('div');
-    actionWrap.className = 'message-context-actions';
-    fillMessageActionRows(actionWrap, message, items);
-    overlay.menu.appendChild(actionWrap);
-    overlay.menu.hidden = false;
-    overlay.menu.style.left = '0px';
-    overlay.menu.style.top = '0px';
-    var menuRect = overlay.menu.getBoundingClientRect();
-    var vw = window.innerWidth || document.documentElement.clientWidth || 0;
-    var vh = window.innerHeight || document.documentElement.clientHeight || 0;
-    var left = Math.max(8, Math.min(x, vw - menuRect.width - 8));
-    var top = Math.max(8, Math.min(y, vh - menuRect.height - 8));
-    overlay.menu.style.left = Math.round(left) + 'px';
-    overlay.menu.style.top = Math.round(top) + 'px';
-    var first = overlay.menu.querySelector('button');
-    if (first) {
-      try {
-        first.focus({ preventScroll: true });
-      } catch (error) {
-        /* focus optional */
-      }
-    }
-    return true;
-  }
-
-  function messageLongPressEnvironment() {
-    return messageActionsTapEnabled() || Boolean(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
-  }
-
-  function setupMessageActionSheet() {
-    if (messageActionBound) return;
-    messageActionBound = true;
-    document.addEventListener('pointerdown', function (event) {
-      if (event.pointerType === 'mouse') return;
-      if (!messageLongPressEnvironment()) return;
-      if (event.isPrimary === false) return;
-      if (messageActionSheetState && messageActionSheetState.mode) return;
-      var target = event.target;
-      if (!target || !target.closest) return;
-      if (!target.closest('.msg-bubble')) return;
-      if (target.closest('a, button, summary, input, textarea, select, label, audio, video, .msg-actions, .msg-reactions, .msg-reaction-people, .msg-toggle')) return;
-      var message = target.closest('.msg');
-      if (!message || !message.isConnected) return;
-      if (!collectMessageActionItems(message).length && !messageReactionOptions(message).length) return;
-      cancelMessagePress();
-      var thread = message.closest('.thread');
-      var press = {
-        pointerId: event.pointerId,
-        msg: message,
-        startX: event.clientX,
-        startY: event.clientY,
-        startScrollTop: thread ? thread.scrollTop : 0,
-        timer: 0,
-      };
-      messageActionPress = press;
-      message.classList.add('is-press-target');
-      document.documentElement.classList.add('message-press-pending');
-      press.timer = window.setTimeout(function () {
-        if (messageActionPress !== press) return;
-        press.timer = 0;
-        messageActionPress = null;
-        var threadNow = message.closest('.thread');
-        if (!message.isConnected || (threadNow && Math.abs(threadNow.scrollTop - press.startScrollTop) > 1)) {
-          message.classList.remove('is-press-target');
-          document.documentElement.classList.remove('message-press-pending');
-          return;
-        }
-        message.classList.remove('is-press-target');
-        document.documentElement.classList.remove('message-press-pending');
-        messageActionSuppressClickUntil = (window.performance && performance.now ? performance.now() : Date.now()) + 800;
-        openMessageActionSheet(message);
-      }, MESSAGE_LONG_PRESS_MS);
-    }, { passive: true });
-    document.addEventListener('pointermove', function (event) {
-      var press = messageActionPress;
-      if (!press) return;
-      if (press.pointerId !== undefined && event.pointerId !== undefined && press.pointerId !== event.pointerId) return;
-      if (Math.abs(event.clientX - press.startX) > MESSAGE_LONG_PRESS_MOVE_PX || Math.abs(event.clientY - press.startY) > MESSAGE_LONG_PRESS_MOVE_PX) cancelMessagePress();
-    }, { passive: true });
-    document.addEventListener('pointerup', function () {
-      if (messageActionPress) cancelMessagePress();
-    }, { passive: true });
-    document.addEventListener('pointercancel', function () {
-      if (messageActionPress) cancelMessagePress();
-    }, { passive: true });
-    document.addEventListener('click', function (event) {
-      if (!messageActionSuppressClickUntil) return;
-      var now = window.performance && performance.now ? performance.now() : Date.now();
-      if (now >= messageActionSuppressClickUntil) {
-        messageActionSuppressClickUntil = 0;
-        return;
-      }
-      var target = event.target;
-      if (target && target.closest && target.closest('.message-action-sheet, .message-context-menu, .message-reaction-bar, .message-sheet-veil')) return;
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      messageActionSuppressClickUntil = 0;
-    }, true);
-    document.addEventListener('contextmenu', function (event) {
-      var target = event.target;
-      if (!target || !target.closest) return;
-      if (messageLongPressEnvironment()) {
-        if (messageActionPress || (messageActionSheetState && messageActionSheetState.mode === 'mobile')) event.preventDefault();
-        return;
-      }
-      if (!target.closest('.msg-bubble')) return;
-      if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
-      var message = target.closest('.msg');
-      if (!message) return;
-      if (!collectMessageActionItems(message).length && !messageReactionOptions(message).length) return;
-      event.preventDefault();
-      openMessageContextMenu(message, event.clientX, event.clientY);
-    });
-    document.addEventListener('pointerdown', function (event) {
-      var overlay = messageActionSheetState;
-      if (!overlay || overlay.mode !== 'desktop') return;
-      if (overlay.menu && overlay.menu.contains(event.target)) return;
-      closeMessageActionOverlay();
-    }, true);
-    document.addEventListener('keydown', function (event) {
-      if (event.key !== 'Escape') return;
-      var overlay = messageActionSheetState;
-      if (!overlay || !overlay.mode) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      closeMessageActionOverlay();
-    }, true);
-    document.addEventListener('scroll', function () {
-      if (messageActionPress) cancelMessagePress();
-      var overlay = messageActionSheetState;
-      if (overlay && overlay.mode) closeMessageActionOverlay();
-    }, true);
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) {
-        cancelMessagePress();
-        closeMessageActionOverlay();
-      }
-    });
-    window.addEventListener('resize', function () {
-      var overlay = messageActionSheetState;
-      if (!overlay || !overlay.mode) return;
-      if (overlay.mode === 'mobile') positionMessageReactionBar();
-      else closeMessageActionOverlay();
-    });
-    window.addEventListener('blur', function () {
-      if (messageActionPress) cancelMessagePress();
-    });
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', function () {
-        var overlay = messageActionSheetState;
-        if (overlay && overlay.mode === 'mobile') positionMessageReactionBar();
-      });
-    }
   }
 
   function setupReply() {
@@ -9235,7 +8800,6 @@
   }
 
   function initMainDom() {
-    closeMessageActionOverlay();
     document.querySelectorAll('.composer-input, .topic-input').forEach(setupComposer);
     setupPaste();
     setupAgentPicker();
@@ -13593,7 +13157,6 @@
     setupStatusMentions();
     setupNotificationRepairOnLoad();
     setupMessageActions();
-    setupMessageActionSheet();
     setupIncomingReveal();
     setupActiveChatPresence();
     window.setInterval(syncPresence, 15000);
