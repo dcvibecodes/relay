@@ -8101,19 +8101,58 @@ body.chat-selection-mode .chat-list {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
-  color: var(--text-3);
-  opacity: 0.85;
+  border-radius: 999px;
+  color: var(--text-2);
+  opacity: 0.8;
   cursor: pointer;
+}
+.chat-actions-toggle > svg {
+  position: relative;
+  z-index: 1;
+}
+/* Same semi-transparent glass circle as the sidebar hide/show toggle. */
+.chat-actions-toggle::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 0;
+  width: 32px;
+  height: 32px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+  pointer-events: none;
+  transform: translate(-50%, calc(-50% - 1px));
+  transition: background-color 0.15s ease;
 }
 .chat-actions-toggle::after {
   content: "";
   position: absolute;
-  inset: -11px -8px;
+  top: 50%;
+  left: 50%;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  transform: translate(-50%, calc(-50% - 1px));
 }
 .chat-actions-toggle:hover,
 .chat-actions-toggle:focus-visible,
-.chat-actions[open] > .chat-actions-toggle { color: var(--text); background: var(--control-hover); opacity: 1; }
+.chat-actions[open] > .chat-actions-toggle { color: var(--text); opacity: 1; }
+.chat-actions-toggle:hover::before,
+.chat-actions-toggle:focus-visible::before,
+.chat-actions[open] > .chat-actions-toggle::before { background: color-mix(in srgb, var(--surface) 90%, transparent); }
+@media (max-width: 720px), (hover: none) and (pointer: coarse) {
+  .chat-actions-toggle::before,
+  .chat-actions-toggle::after {
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, calc(-50% - 3px));
+  }
+}
 .chat-actions-panel { min-width: 200px; max-height: min(60dvh, 360px); overflow-y: auto; right: 0; left: auto; }
 .chat-actions-panel { width: min(360px, calc(100vw - 26px)); min-width: 0; max-width: none; }
 .chat-actions-panel .menu-item.is-danger { color: var(--text-3); }

@@ -4991,7 +4991,7 @@ test('5.0.5: pill list header collapse, tab unread dots, top safe veil and compa
   // Compact bare one-line status row + three-dot centered above Send.
   assert.match(css, /\.move-line \{\s*display:\s*flex;\s*align-items:\s*center;\s*flex-wrap:\s*nowrap;[^}]*min-height:\s*0;\s*margin-bottom:\s*4px;\s*padding:\s*4px 0 5px;\s*\}/s);
   assert.match(css, /\.chat-actions-toggle \{[^}]*height:\s*18px;[^}]*display:\s*flex;[^}]*align-items:\s*center;\s*justify-content:\s*center;/s);
-  assert.match(css, /\.chat-actions-toggle::after \{\s*content:\s*"";\s*position:\s*absolute;\s*inset:\s*-11px -8px;\s*\}/s);
+  assert.match(css, /\.chat-actions-toggle::after \{\s*content:\s*"";\s*position:\s*absolute;\s*top:\s*50%;\s*left:\s*50%;\s*width:\s*32px;\s*height:\s*32px;\s*border-radius:\s*999px;\s*transform:\s*translate\(-50%, calc\(-50% - 1px\)\);\s*\}/s);
   assert.match(js, /function syncComposerSendWidth\(\) \{[\s\S]*?main\.style\.setProperty\('--composer-send-width', value\);/s);
   assert.match(js, /syncComposerSendWidth\(\);/);
   assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\][\s\S]*?position:\s*fixed;/, 'pill stays fixed inside the collapsed header');
@@ -5197,7 +5197,8 @@ test('touch targets are enlarged across header, row and popover icon controls', 
     [/\.participant-arrow\s*\{[^}]*width:\s*26px;[^}]*height:\s*36px;/s, '.participant-arrow desktop 26x36 bare glyph'],
     [/@media \(max-width: 720px\)[\s\S]*?\.participant-arrow\s*\{\s*width:\s*24px;\s*height:\s*36px;\s*\}/s, '.participant-arrow mobile 24x36 bare glyph'],
     [/\.chat-actions-toggle\s*\{[^}]*width:\s*100%;[^}]*height:\s*18px;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;/s, '.chat-actions-toggle matches status text line height'],
-    [/\.chat-actions-toggle::after\s*\{\s*content:\s*"";\s*position:\s*absolute;\s*inset:\s*-11px -8px;\s*\}/s, '.chat-actions-toggle keeps an invisible touch target'],
+    [/\.chat-actions-toggle::before\s*\{\s*content:\s*"";\s*position:\s*absolute;\s*top:\s*50%;\s*left:\s*50%;[^}]*width:\s*32px;\s*height:\s*32px;[^}]*border-radius:\s*999px;[^}]*background:\s*color-mix\(in srgb, var\(--surface\) 70%, transparent\);[^}]*backdrop-filter:\s*blur\(14px\) saturate\(1\.25\);[^}]*box-shadow:\s*0 4px 14px rgba\(0, 0, 0, 0\.08\);/s, '.chat-actions-toggle gets the same semi-transparent glass circle as the sidebar toggle'],
+    [/\.chat-actions-toggle::after\s*\{\s*content:\s*"";\s*position:\s*absolute;\s*top:\s*50%;\s*left:\s*50%;\s*width:\s*32px;\s*height:\s*32px;\s*border-radius:\s*999px;/s, '.chat-actions circle hit area matches the visible circle'],
     [/\.share-trigger\s*\{[^}]*height:\s*40px;/s, '.share-trigger height 40px'],
     [/\.msg-reply-btn,\s*\.msg-copy-btn\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.msg-reply-btn and .msg-copy-btn desktop 34px'],
     [/\.msg-react-btn\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.msg-react-btn desktop 34px'],
@@ -14096,6 +14097,17 @@ test('5.3.2: reaction picker opens above the action pill and stays above the com
   assert.match(css, /\.msg-react-panel \{\s*position:\s*absolute;\s*top:\s*auto;\s*right:\s*0;\s*bottom:\s*calc\(100% \+ 6px\);\s*z-index:\s*20;/s, 'reaction panel opens upward from the action pill instead of under the composer');
   assert.doesNotMatch(css, /\.msg-react-panel \{[^}]*top:\s*calc\(100% \+ 6px\);/s, 'old downward panel placement is gone');
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.msg-react-option \{\s*width:\s*38px;\s*height:\s*38px;\s*\}\s*\.msg-react-panel \{\s*gap:\s*4px;\s*padding:\s*4px;\s*\}/s);
+});
+
+test('5.3.4: three-dot chat actions uses a semi-transparent glass circle without moving the status row', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.chat-actions-toggle \{[^}]*width:\s*100%;[^}]*height:\s*18px;[^}]*border-radius:\s*999px;[^}]*color:\s*var\(--text-2\);[^}]*opacity:\s*0\.8;[^}]*cursor:\s*pointer;/s);
+  assert.match(css, /\.chat-actions-toggle > svg \{\s*position:\s*relative;\s*z-index:\s*1;\s*\}/s);
+  assert.match(css, /\.chat-actions-toggle::before \{[^}]*position:\s*absolute;[^}]*width:\s*32px;[^}]*height:\s*32px;[^}]*border:\s*1px solid color-mix\(in srgb, var\(--line\) 82%, transparent\);[^}]*border-radius:\s*999px;[^}]*background:\s*color-mix\(in srgb, var\(--surface\) 70%, transparent\);[^}]*backdrop-filter:\s*blur\(14px\) saturate\(1\.25\);[^}]*box-shadow:\s*0 4px 14px rgba\(0, 0, 0, 0\.08\);[^}]*pointer-events:\s*none;[^}]*transform:\s*translate\(-50%, calc\(-50% - 1px\)\);/s);
+  assert.match(css, /\.chat-actions-toggle:hover::before,\s*\.chat-actions-toggle:focus-visible::before,\s*\.chat-actions\[open\] > \.chat-actions-toggle::before \{\s*background:\s*color-mix\(in srgb, var\(--surface\) 90%, transparent\);\s*\}/s);
+  assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.chat-actions-toggle::before,\s*\.chat-actions-toggle::after \{\s*width:\s*44px;\s*height:\s*44px;\s*transform:\s*translate\(-50%, calc\(-50% - 3px\)\);\s*\}\s*\}/s, 'phone circle is 44px and nudged up so it clears the composer row');
+  // Row height/padding and composer spacing remain untouched.
+  assert.match(css, /\.glass-composer-main \.composer \.move-line \{\s*min-height:\s*0;\s*margin:\s*0 0 5px;\s*padding:\s*4px 0 5px;/s);
 });
 
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {
