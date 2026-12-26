@@ -163,6 +163,8 @@ function createStore(db) {
     listChats: db.prepare(`${chatSelect}
       WHERE c.owner_id = ?
       ORDER BY c.pinned DESC, c.updated_at DESC, c.id DESC`),
+    getChatSummary: db.prepare(`${chatSelect}
+      WHERE c.id = ? AND c.owner_id = ?`),
     searchChats: db.prepare(`
       SELECT c.id, c.title,
              CASE
@@ -687,6 +689,7 @@ function createStore(db) {
       })(),
 
     listChats: (ownerId) => q.listChats.all(ownerId),
+    getChatSummary: (ownerId, chatId) => q.getChatSummary.get(chatId, ownerId) || null,
     searchChats: (ownerId, query, limit = 50, scope = 'work') => {
       const raw = String(query || '').trim();
       if (!raw) return [];

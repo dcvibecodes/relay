@@ -693,6 +693,7 @@ function createApp(options = {}) {
     }
     return threadPane({
       chat,
+      chatSummary: store.getChatSummary(req.owner.id, chat.id),
       messages: page.messages,
       keys,
       turn: chatTurn(chat, keys),

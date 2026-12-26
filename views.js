@@ -554,6 +554,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   const activeTab = initialTab === 'quick' || initialTab === 'private' || initialTab === 'public' || initialTab === 'docs'
     ? initialTab
     : quickOpenOn ? 'quick' : 'private';
+  const showNewChat = activeTab === 'quick' || activeTab === 'private';
   const tabHasUnread = {
     quick: quickChats.some((chat) => Math.max(0, Number(chat.unread_count) || 0) > 0),
     private: privateChats.some((chat) => Math.max(0, Number(chat.unread_count) || 0) > 0),
@@ -570,7 +571,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
       <div class="head-actions"${navPillAttrs}>
         <button type="button" class="icon-btn search-open-btn" data-action="open-search" aria-label="Search chats" title="Search chats" aria-expanded="false" aria-controls="sidebar-search">${icon('search')}</button>
-        ${showNew ? `<a class="icon-btn" href="${activeTab === 'quick' ? '/quick/new' : '/new'}" data-new-chat-link aria-label="${activeTab === 'quick' ? 'New quick chat' : 'New chat'}" title="${activeTab === 'quick' ? 'New quick chat' : 'New chat (n)'}">${icon('plus')}</a>` : ''}
+        ${showNew ? `<a class="icon-btn" href="${activeTab === 'quick' ? '/quick/new' : '/new'}" data-new-chat-link aria-label="${activeTab === 'quick' ? 'New quick chat' : 'New chat'}" title="${activeTab === 'quick' ? 'New quick chat' : 'New chat (n)'}"${showNewChat ? '' : ' hidden'}>${icon('plus')}</a>` : ''}
         ${showNew ? `<details class="menu new-group-menu" data-new-group-menu>
           <summary class="icon-btn new-group-toggle" aria-label="New group" title="New group">${icon('folder_plus')}</summary>
           <div class="menu-panel new-group-panel" data-new-group-panel>
@@ -1098,7 +1099,7 @@ function threadMessageItems({ chat, messages, ownerName = '', csrf = '', baseUrl
   });
 }
 
-function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', pasteClientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, unreadEarlier = false, hasOlder = false, oldestId = null, showLatestLink = false, searchMatchIds = null, chatRetentionDays = null, messageRetentionDays = null, quickRetentionDays = 7 }) {
+function threadPane({ chat, chatSummary = null, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', pasteClientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, unreadEarlier = false, hasOlder = false, oldestId = null, showLatestLink = false, searchMatchIds = null, chatRetentionDays = null, messageRetentionDays = null, quickRetentionDays = 7 }) {
   const closed = chat.status !== 'open';
   const isQuick = Boolean(chat.is_quick);
   const base = String(baseUrl || '').replace(/\/+$/, '');
@@ -1140,6 +1141,18 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     : '';
   const turnKey = turn && turn.key_id ? keys.find((key) => key.id === turn.key_id) || null : null;
   const copyChatItem = `<button class="menu-item" type="button" data-copy-chat="${chat.id}">${icon('copy')}<span>Copy chat</span></button>`;
+  const unreadState = chatSummary || chat;
+  const hasAgentMessages = Number(unreadState.agent_message_count) > 0;
+  const chatIsUnread = Number(unreadState.unread_count) > 0;
+  const unreadReturn = chatIsUnread ? `/chats/${chat.id}` : '/start';
+  const unreadItem = hasAgentMessages
+    ? `<form method="post" action="/chats/${chat.id}/unread">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" name="unread" value="${chatIsUnread ? '0' : '1'}">
+        <input type="hidden" name="return_to" value="${esc(unreadReturn)}">
+        <button class="menu-item" type="submit" data-busy-label="Marking…">${icon(chatIsUnread ? 'check' : 'chat')}<span>${chatIsUnread ? 'Mark as read' : 'Mark as unread'}</span></button>
+      </form>`
+    : '';
   const settingsItem = `<a class="menu-item" href="/chats/${chat.id}/settings">${icon('settings')}<span>Chat settings</span></a>`;
   const endChatItem = !closed
     ? `<form method="post" action="/chats/${chat.id}/close" data-end-chat-form>
@@ -1152,7 +1165,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
   const actionItems = (handover = '', paste = pasteItem, glance = glanceGroup) => {
     const groups = [];
     if (handover) groups.push(handover);
-    groups.push(`${paste}${copyChatItem}${settingsItem}`);
+    groups.push(`${paste}${copyChatItem}${unreadItem}${settingsItem}`);
     let html = groups.join(divider);
     if (glance) html += `${divider}${glance}`;
     if (endChatItem) html += `${divider}${endChatItem}`;

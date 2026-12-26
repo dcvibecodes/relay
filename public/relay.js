@@ -1111,10 +1111,12 @@
 
   function syncQuickNewLinks() {
     var quick = activeChatTab === 'quick';
+    var showNewChat = activeChatTab === 'quick' || activeChatTab === 'private';
     document.querySelectorAll('[data-new-chat-link]').forEach(function (link) {
       link.setAttribute('href', quick ? '/quick/new' : '/new');
       link.setAttribute('aria-label', quick ? 'New quick chat' : 'New chat');
       link.setAttribute('title', quick ? 'New quick chat' : 'New chat (n)');
+      link.hidden = !showNewChat;
     });
   }
 
@@ -3347,18 +3349,28 @@
     }
   }
 
+  function clearStalePhoneListDrawerState() {
+    if (!isPhoneViewport() || !document.body.classList.contains('view-list')) return;
+    if (drawerOpen()) closeDrawer();
+    document.body.classList.remove('drawer-open');
+    var app = document.querySelector('.app');
+    if (app) app.classList.remove('drawer-open');
+    var backdrop = document.querySelector('.drawer-backdrop');
+    if (backdrop) backdrop.hidden = true;
+  }
+
   function openSearch(options) {
     options = options || {};
     closeSidebarMenu(false);
     if (isPhoneViewport()) {
-      if (!drawerOpen()) {
-        openDrawer();
-        requestAnimationFrame(function () {
-          setSearchOverlay(true, options);
-        });
-      } else {
-        setSearchOverlay(true, options);
+      // On phones the list is a page (not a drawer). Focus has to happen
+      // synchronously inside the tap gesture or iOS will not open the keyboard.
+      if (!document.body.classList.contains('view-list')) {
+        navigateTo('/start#search');
+        return;
       }
+      clearStalePhoneListDrawerState();
+      setSearchOverlay(true, options);
       return;
     }
     if (sidebarHidden()) toggleSidebar();
@@ -3375,6 +3387,7 @@
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }
     setSearchOverlay(false);
+    clearStalePhoneListDrawerState();
     if (wasOpen && options.restoreFocus) {
       var trigger = document.querySelector('[data-action="open-search"]');
       if (trigger) trigger.focus({ preventScroll: true });
@@ -3582,6 +3595,7 @@
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }
     setSearchOverlay(false);
+    clearStalePhoneListDrawerState();
     var trigger = document.querySelector('[data-action="open-search"]');
     if (trigger) trigger.focus({ preventScroll: true });
     return true;
@@ -4092,25 +4106,21 @@
 
   var statusRowHide = { bound: false, frame: 0, thread: null, observer: null };
   var STATUS_ROW_COLLISION_SELECTOR = '.msg-head, .msg-bubble-wrap, .agent-start, .unread-divider';
+  var STATUS_ROW_EARLY_MARGIN_DESKTOP = 24;
+  var STATUS_ROW_RELEASE_GAP = 6;
+  var STATUS_ROW_POINTER_QUERY = null;
 
   function statusRowMain() {
     return document.querySelector('.app > .main.glass-composer-main');
   }
 
-  // Reads the stable layout box of .move-line (offsetTop/offsetHeight ignore
-  // the hide transform) and checks visible message content against it.
-  function statusRowCollides(main, composer, line, thread) {
-    if (!main || !composer || !line || !thread) return false;
-    if (line.querySelector('.chat-actions[open]')) return false;
-    var lineHeight = line.offsetHeight;
-    var lineWidth = line.offsetWidth;
-    if (lineHeight <= 0 || lineWidth <= 0) return false;
-    var composerRect = composer.getBoundingClientRect();
-    var bandTop = composerRect.top + line.offsetTop;
-    var bandBottom = bandTop + lineHeight;
-    var bandLeft = composerRect.left + line.offsetLeft;
-    var bandRight = bandLeft + lineWidth;
-    if (bandBottom <= 0 || bandTop >= (window.innerHeight || document.documentElement.clientHeight || 0)) return false;
+  function statusRowEarlyMargin() {
+    if (!window.matchMedia) return 0;
+    if (!STATUS_ROW_POINTER_QUERY) STATUS_ROW_POINTER_QUERY = window.matchMedia('(hover: hover) and (pointer: fine)');
+    return STATUS_ROW_POINTER_QUERY.matches ? STATUS_ROW_EARLY_MARGIN_DESKTOP : 0;
+  }
+
+  function statusRowOverlapsContent(thread, bandTop, bandBottom, bandLeft, bandRight) {
     var nodes = thread.querySelectorAll(STATUS_ROW_COLLISION_SELECTOR);
     for (var i = 0; i < nodes.length; i += 1) {
       var node = nodes[i];
@@ -4129,15 +4139,54 @@
     return false;
   }
 
+  // Reads the stable layout box of .move-line (offsetTop/offsetHeight ignore
+  // the hide transform) and checks visible message content against it. Desktop
+  // fine-pointer wheel scrolls get an earlier hide margin; while hidden the
+  // band keeps growing upward by the release gap so the row cannot flicker.
+  function statusRowCollides(main, composer, line, thread, hidden) {
+    if (!main || !composer || !line || !thread) return false;
+    if (line.querySelector('.chat-actions[open]')) return false;
+    var lineHeight = line.offsetHeight;
+    var lineWidth = line.offsetWidth;
+    if (lineHeight <= 0 || lineWidth <= 0) return false;
+    var composerRect = composer.getBoundingClientRect();
+    var baseTop = composerRect.top + line.offsetTop;
+    var bandTop = baseTop - statusRowEarlyMargin() - (hidden ? STATUS_ROW_RELEASE_GAP : 0);
+    var bandBottom = baseTop + lineHeight;
+    var bandLeft = composerRect.left + line.offsetLeft;
+    var bandRight = bandLeft + lineWidth;
+    if (bandBottom <= 0 || bandTop >= (window.innerHeight || document.documentElement.clientHeight || 0)) return false;
+    return statusRowOverlapsContent(thread, bandTop, bandBottom, bandLeft, bandRight);
+  }
+
+  // A desktop wheel jump can move content straight into the base status band in
+  // one frame, faster than the fade can finish. Snap the row out for that frame
+  // instead of letting message text overlap it.
+  function statusRowJumpedIntoBand(composer, line, thread) {
+    if (!composer || !line || !thread) return false;
+    var lineHeight = line.offsetHeight;
+    var lineWidth = line.offsetWidth;
+    if (lineHeight <= 0 || lineWidth <= 0) return false;
+    var composerRect = composer.getBoundingClientRect();
+    var baseTop = composerRect.top + line.offsetTop;
+    var bandLeft = composerRect.left + line.offsetLeft;
+    return statusRowOverlapsContent(thread, baseTop, baseTop + lineHeight, bandLeft, bandLeft + lineWidth);
+  }
+
   function syncStatusRowVisibility() {
     var main = statusRowMain();
     if (!main) return;
     var composer = main.querySelector(':scope > .composer');
     var line = composer ? composer.querySelector(':scope > .move-line') : null;
     var thread = main.querySelector('.thread');
-    var hidden = statusRowCollides(main, composer, line, thread);
-    if (main.classList.contains('status-row-hidden') !== hidden) {
+    var wasHidden = main.classList.contains('status-row-hidden');
+    var hidden = statusRowCollides(main, composer, line, thread, wasHidden);
+    var instant = Boolean(hidden && statusRowEarlyMargin() > 0 && statusRowJumpedIntoBand(composer, line, thread));
+    if (wasHidden !== hidden) {
       main.classList.toggle('status-row-hidden', hidden);
+    }
+    if (main.classList.contains('status-row-instant') !== instant) {
+      main.classList.toggle('status-row-instant', instant);
     }
   }
 
@@ -4160,7 +4209,7 @@
     }
     statusRowHide.thread = null;
     var main = statusRowMain();
-    if (main) main.classList.remove('status-row-hidden');
+    if (main) main.classList.remove('status-row-hidden', 'status-row-instant');
   }
 
   function setupStatusRowVisibility() {
@@ -4172,7 +4221,7 @@
         statusRowHide.observer = null;
       }
       statusRowHide.thread = null;
-      if (main) main.classList.remove('status-row-hidden');
+      if (main) main.classList.remove('status-row-hidden', 'status-row-instant');
       return;
     }
     if (statusRowHide.thread !== thread || !statusRowHide.observer) {
@@ -6194,7 +6243,7 @@
     if (!document.querySelector('.app')) return false;
     if (isPhoneViewport() && !document.body.classList.contains('view-list')) return false;
     if (document.body.classList.contains('modal-open') || document.body.classList.contains('share-sheet-open')) return false;
-    if (document.body.classList.contains('drawer-open')) return false;
+    if (document.body.classList.contains('drawer-open') && !(isPhoneViewport() && document.body.classList.contains('view-list'))) return false;
     if (document.body.classList.contains('sidebar-menu-open')) return false;
     var overlay = document.querySelector('[data-sidebar-search]');
     if (overlay && overlay.classList.contains('open')) return false;
@@ -10698,6 +10747,7 @@
       }
       if (unreadActionMatch && unreadActionValue === '1' && !failed) {
         var unreadChatKey = unreadActionMatch[1];
+        delete readingLocks[unreadChatKey];
         delete unreadShownByChat[unreadChatKey];
         delete unreadPendingByChat[unreadChatKey];
         delete unreadOpeningSeenByChat[unreadChatKey];

@@ -9266,6 +9266,10 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   pointer-events: none;
   transition: transform 0.22s ease, opacity 0.18s ease, visibility 0s linear 0.22s;
 }
+/* Fast desktop wheel jumps snap the row out before message text can overlap it. */
+.app > .main.glass-composer-main.status-row-instant .composer .move-line {
+  transition: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .glass-composer-main .composer .move-line,
   .app > .main.glass-composer-main.status-row-hidden .composer .move-line {
@@ -9311,6 +9315,14 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 
 .glass-composer-main .thread {
   padding-bottom: calc(var(--composer-space) + 16px);
+}
+
+/* Desktop fine-pointer wheel scrolls hide the status row earlier, so keep
+   extra resting clearance below the last message at the bottom of the thread. */
+@media (hover: hover) and (pointer: fine) {
+  .glass-composer-main .thread {
+    padding-bottom: calc(var(--composer-space) + 22px);
+  }
 }
 
 .glass-composer-main .jump-latest {

@@ -12926,7 +12926,7 @@ test('optimistic preview, unread highlight state, and multipart field handling a
   assert.match(js, /window\.addEventListener\('blur', function \(\) \{\s*unreadPageFocused = false;\s*var chatId = currentMainChatId\(\);\s*if \(chatId\) unreadAwayChatId = chatId;/s);
   assert.match(js, /document\.addEventListener\('visibilitychange', function \(\) \{\s*if \(document\.hidden\) \{\s*var chatId = currentMainChatId\(\);\s*if \(chatId\) unreadAwayChatId = chatId;/s);
   assert.match(js, /if \(main\) \{\s*pruneUnreadAnchorOnLeave\(main\.getAttribute\('data-chat-id'\) \|\| ''\);\s*main\.remove\(\);\s*\}\s*clearUnreadHighlightSession\(\);/s);
-  assert.match(js, /if \(unreadActionMatch && unreadActionValue === '1' && !failed\) \{\s*var unreadChatKey = unreadActionMatch\[1\];\s*delete unreadShownByChat\[unreadChatKey\];\s*delete unreadPendingByChat\[unreadChatKey\];\s*delete unreadOpeningSeenByChat\[unreadChatKey\];\s*delete unreadPendingOpeningByChat\[unreadChatKey\];/s);
+  assert.match(js, /if \(unreadActionMatch && unreadActionValue === '1' && !failed\) \{\s*var unreadChatKey = unreadActionMatch\[1\];\s*delete readingLocks\[unreadChatKey\];\s*delete unreadShownByChat\[unreadChatKey\];\s*delete unreadPendingByChat\[unreadChatKey\];\s*delete unreadOpeningSeenByChat\[unreadChatKey\];\s*delete unreadPendingOpeningByChat\[unreadChatKey\];/s);
   assert.match(js, /liveOpeningChat = true;/);
   assert.match(js, /var liveAway = unreadAwayChatId === liveChatKey \|\| !unreadPageFocused \|\| document\.hidden;/);
   assert.match(js, /if \(options\.opening\)[\s\S]*?if \(options\.wasNearBottom\) return;/);
@@ -13579,7 +13579,7 @@ test('copy controls use shared clipboard fallbacks, announcements and delegated 
   assert.match(views, /const copyButton =\s*allowOwnerDelete && !deleted && chatId && message\.id\s*\? `<button type="button" class="msg-copy-btn" data-copy-message="\$\{esc\(String\(message\.id\)\)\}" aria-label="Copy message" title="Copy message">/s);
   assert.match(views, /const actions = replyButton \|\| copyButton \|\| reactButton \|\| deleteForm \? `<div class="msg-actions" role="group" aria-label="Message actions">\$\{replyButton\}\$\{copyButton\}\$\{reactButton\}\$\{deleteForm\}<\/div>` : '';/);
   assert.match(views, /const copyChatItem = `<button class="menu-item" type="button" data-copy-chat="\$\{chat\.id\}">\$\{icon\('copy'\)\}<span>Copy chat<\/span><\/button>`;/);
-  assert.match(views, /if \(handover\) groups\.push\(handover\);\s*groups\.push\(`\$\{paste\}\$\{copyChatItem\}\$\{settingsItem\}`\);\s*let html = groups\.join\(divider\);\s*if \(glance\) html \+= `\$\{divider\}\$\{glance\}`;\s*if \(endChatItem\) html \+= `\$\{divider\}\$\{endChatItem\}`;/s, 'actions come first, retention glance sits below, and End chat is last');
+  assert.match(views, /if \(handover\) groups\.push\(handover\);\s*groups\.push\(`\$\{paste\}\$\{copyChatItem\}\$\{unreadItem\}\$\{settingsItem\}`\);\s*let html = groups\.join\(divider\);\s*if \(glance\) html \+= `\$\{divider\}\$\{glance\}`;\s*if \(endChatItem\) html \+= `\$\{divider\}\$\{endChatItem\}`;/s, 'actions come first, retention glance sits below, and End chat is last');
   assert.match(views, /<div class="shared-thread">\$\{messageList\(\{ messages \}\)\}<\/div>/, 'public shared page keeps copy controls off');
   // Client: delegated dynamic binding, promise-based ClipboardItem, fallbacks and feedback.
   assert.match(js, /function setupCopyActions\(\) \{[\s\S]*?target\.closest\('\[data-copy-message\]'\);[\s\S]*?target\.closest\('\[data-copy-chat\]'\);/s);
@@ -14113,7 +14113,11 @@ test('5.3.5: bare three-dot is restored and the status row slides away whenever 
   // Collision detection watches visible message parts (metadata line, bubble/quote card, starter card, divider).
   assert.match(js, /var statusRowHide = \{ bound: false, frame: 0, thread: null, observer: null \};/);
   assert.match(js, /var STATUS_ROW_COLLISION_SELECTOR = '\.msg-head, \.msg-bubble-wrap, \.agent-start, \.unread-divider';/);
-  assert.match(js, /function statusRowCollides\(main, composer, line, thread\) \{[\s\S]*?if \(line\.querySelector\('\.chat-actions\[open\]'\)\) return false;[\s\S]*?var composerRect = composer\.getBoundingClientRect\(\);\s*var bandTop = composerRect\.top \+ line\.offsetTop;\s*var bandBottom = bandTop \+ lineHeight;\s*var bandLeft = composerRect\.left \+ line\.offsetLeft;\s*var bandRight = bandLeft \+ lineWidth;[\s\S]*?var rect = node\.getBoundingClientRect\(\);[\s\S]*?return true;/s, 'collision reads the stable untransformed band box and checks message rects');
+  assert.match(js, /var STATUS_ROW_EARLY_MARGIN_DESKTOP = 24;\s*var STATUS_ROW_RELEASE_GAP = 6;/);
+  assert.match(js, /function statusRowEarlyMargin\(\) \{[\s\S]*?window\.matchMedia\('\(hover: hover\) and \(pointer: fine\)'\)[\s\S]*?STATUS_ROW_EARLY_MARGIN_DESKTOP : 0;/s);
+  assert.match(js, /function statusRowOverlapsContent\(thread, bandTop, bandBottom, bandLeft, bandRight\) \{[\s\S]*?var rect = node\.getBoundingClientRect\(\);[\s\S]*?return true;\s*\}/s, 'visible message parts are checked against a band');
+  assert.match(js, /function statusRowCollides\(main, composer, line, thread, hidden\) \{[\s\S]*?if \(line\.querySelector\('\.chat-actions\[open\]'\)\) return false;[\s\S]*?var composerRect = composer\.getBoundingClientRect\(\);\s*var baseTop = composerRect\.top \+ line\.offsetTop;\s*var bandTop = baseTop - statusRowEarlyMargin\(\) - \(hidden \? STATUS_ROW_RELEASE_GAP : 0\);\s*var bandBottom = baseTop \+ lineHeight;\s*var bandLeft = composerRect\.left \+ line\.offsetLeft;\s*var bandRight = bandLeft \+ lineWidth;[\s\S]*?return statusRowOverlapsContent\(thread, bandTop, bandBottom, bandLeft, bandRight\);/s, 'collision reads the stable untransformed band box and checks message rects');
+  assert.match(js, /var wasHidden = main\.classList\.contains\('status-row-hidden'\);\s*var hidden = statusRowCollides\(main, composer, line, thread, wasHidden\);/s);
   assert.match(js, /function syncStatusRowVisibility\(\) \{[\s\S]*?main\.classList\.toggle\('status-row-hidden', hidden\);/s);
   assert.match(js, /function scheduleStatusRowVisibility\(\) \{[\s\S]*?window\.requestAnimationFrame\(function \(\) \{[\s\S]*?syncStatusRowVisibility\(\);/s);
   assert.match(js, /statusRowHide\.observer = new MutationObserver\(function \(\) \{\s*scheduleStatusRowVisibility\(\);\s*\}\);[\s\S]*?attributeFilter: \['hidden', 'open', 'class', 'style'\]/s);
@@ -14123,6 +14127,150 @@ test('5.3.5: bare three-dot is restored and the status row slides away whenever 
   assert.match(js, /function setupComposerOverlay\(\) \{[\s\S]*?syncComposerOverlaySpace\(\);\s*setupStatusRowVisibility\(\);\s*\}/s);
   assert.match(js, /function resetComposerOverlay\(\) \{[\s\S]*?resetStatusRowVisibility\(\);/s);
   assert.match(js, /resetStatusRowVisibility\(\);\s*\}/s);
+});
+
+test('5.3.6: desktop early-hide margin, plus visibility by tab, synchronous phone search and in-chat unread markup', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const store = fs.readFileSync(path.join(__dirname, 'store.js'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+
+  // 1. Desktop early-hide margin + hysteresis + desktop bottom clearance; phone base unchanged.
+  assert.match(css, /\.glass-composer-main \.thread \{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 16px\);\s*\}/s);
+  assert.match(css, /@media \(hover: hover\) and \(pointer: fine\) \{\s*\.glass-composer-main \.thread \{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 22px\);\s*\}\s*\}/s);
+  assert.match(js, /var STATUS_ROW_EARLY_MARGIN_DESKTOP = 24;\s*var STATUS_ROW_RELEASE_GAP = 6;/);
+  assert.match(js, /function statusRowEarlyMargin\(\) \{[\s\S]*?window\.matchMedia\('\(hover: hover\) and \(pointer: fine\)'\)[^\n]*\n\s*return STATUS_ROW_POINTER_QUERY\.matches \? STATUS_ROW_EARLY_MARGIN_DESKTOP : 0;/s);
+  assert.match(js, /var baseTop = composerRect\.top \+ line\.offsetTop;\s*var bandTop = baseTop - statusRowEarlyMargin\(\) - \(hidden \? STATUS_ROW_RELEASE_GAP : 0\);\s*var bandBottom = baseTop \+ lineHeight;/);
+  assert.match(css, /\.app > \.main\.glass-composer-main\.status-row-instant \.composer \.move-line \{\s*transition:\s*none;\s*\}/s);
+  assert.match(js, /function statusRowJumpedIntoBand\(composer, line, thread\) \{[\s\S]*?statusRowOverlapsContent\(thread, baseTop, baseTop \+ lineHeight, bandLeft, bandLeft \+ lineWidth\);/s);
+  assert.match(js, /var instant = Boolean\(hidden && statusRowEarlyMargin\(\) > 0 && statusRowJumpedIntoBand\(composer, line, thread\)\);[\s\S]*?main\.classList\.toggle\('status-row-instant', instant\);/s, 'desktop wheel jumps snap the row out before contact');
+
+  // 2. Plus icon: hidden on Public/Docs server-side and client-side, visible on Quick/Private.
+  assert.match(views, /const showNewChat = activeTab === 'quick' \|\| activeTab === 'private';/);
+  assert.match(views, /data-new-chat-link[^\n]*?\$\{showNewChat \? '' : ' hidden'\}/);
+  assert.match(js, /var showNewChat = activeChatTab === 'quick' \|\| activeChatTab === 'private';[\s\S]*?link\.hidden = !showNewChat;/s);
+  const sampleSidebar = (tab) => require('./views').sidebar({
+    chats: [], docs: [], groups: [], activeId: -1, csrf: 'csrf-token', initialTab: tab, ownerId: 1,
+  });
+  const linkOf = (tab) => /<a[^>]*data-new-chat-link[^>]*>/.exec(sampleSidebar(tab))[0];
+  assert.match(linkOf('private'), /href="\/new" data-new-chat-link aria-label="New chat" title="New chat \(n\)">$/);
+  assert.match(linkOf('quick'), /href="\/quick\/new" data-new-chat-link aria-label="New quick chat" title="New quick chat">$/);
+  assert.match(linkOf('public'), /href="\/new" data-new-chat-link aria-label="New chat" title="New chat \(n\)" hidden>$/);
+  assert.match(linkOf('docs'), /href="\/new" data-new-chat-link aria-label="New chat" title="New chat \(n\)" hidden>$/);
+  assert.doesNotMatch(js, /id: 'new-group'|New group —/, 'no dedicated New group shortcut is invented');
+
+  // 3. Phone search: no deferred focus/openDrawer; stale phone list drawer state is cleared; tab swipe ignores it on list.
+  const openSearchFn = /function openSearch\(options\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.doesNotMatch(openSearchFn, /openDrawer\(|requestAnimationFrame/);
+  assert.match(openSearchFn, /if \(!document\.body\.classList\.contains\('view-list'\)\) \{\s*navigateTo\('\/start#search'\);\s*return;\s*\}\s*clearStalePhoneListDrawerState\(\);\s*setSearchOverlay\(true, options\);\s*return;/s);
+  assert.match(js, /function clearStalePhoneListDrawerState\(\) \{[\s\S]*?if \(drawerOpen\(\)\) closeDrawer\(\);[\s\S]*?document\.body\.classList\.remove\('drawer-open'\);[\s\S]*?backdrop\.hidden = true;\s*\}/s);
+  const closeSearchFn = /function closeSearch\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(closeSearchFn, /setSearchOverlay\(false\);\s*clearStalePhoneListDrawerState\(\);/);
+  const closeOverlayFn = /function closeSearchOverlay\(options\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(closeOverlayFn, /setSearchOverlay\(false\);\s*clearStalePhoneListDrawerState\(\);/);
+  assert.match(js, /if \(document\.body\.classList\.contains\('drawer-open'\) && !\(isPhoneViewport\(\) && document\.body\.classList\.contains\('view-list'\)\)\) return false;/);
+
+  // 4. Mark as unread inside chat: summary counts, approved order, adaptive row-menu toggle, cleanup.
+  assert.match(store, /getChatSummary: db\.prepare\(`\$\{chatSelect\}\s*WHERE c\.id = \? AND c\.owner_id = \?`\)/);
+  assert.match(store, /getChatSummary: \(ownerId, chatId\) => q\.getChatSummary\.get\(chatId, ownerId\) \|\| null/);
+  assert.match(app, /chatSummary: store\.getChatSummary\(req\.owner\.id, chat\.id\)/);
+  assert.match(views, /const unreadState = chatSummary \|\| chat;\s*const hasAgentMessages = Number\(unreadState\.agent_message_count\) > 0;\s*const chatIsUnread = Number\(unreadState\.unread_count\) > 0;\s*const unreadReturn = chatIsUnread \? `\/chats\/\$\{chat\.id\}` : '\/start';/s);
+  assert.match(views, /const unreadItem = hasAgentMessages\s*\? `<form method="post" action="\/chats\/\$\{chat\.id\}\/unread">[\s\S]*?name="unread" value="\$\{chatIsUnread \? '0' : '1'\}"[\s\S]*?name="return_to" value="\$\{esc\(unreadReturn\)\}"[\s\S]*?<span>\$\{chatIsUnread \? 'Mark as read' : 'Mark as unread'\}<\/span>/s);
+  assert.match(views, /groups\.push\(`\$\{paste\}\$\{copyChatItem\}\$\{unreadItem\}\$\{settingsItem\}`\);/);
+  assert.match(js, /if \(unreadActionMatch && unreadActionValue === '1' && !failed\) \{\s*var unreadChatKey = unreadActionMatch\[1\];\s*delete readingLocks\[unreadChatKey\];/s);
+});
+
+test('5.3.6: Mark as unread inside the chat menu restores the previous batch and exits to the list', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'In-chat unread room', mode: 'turn', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id), String(instinct.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const ownerMessage = db.prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id ASC LIMIT 1').get(chatId);
+  const panelOf = (html) => {
+    const start = html.indexOf('<details class="menu chat-actions">');
+    const end = html.indexOf('</details>', start);
+    return start === -1 ? '' : html.slice(start, end);
+  };
+  const postAgent = (key, body, extra = {}) =>
+    fetch(`${base}/api/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...extra, body }),
+    });
+
+  // No agent messages: menu must omit the unread toggle, like the row menu.
+  let thread = await browser.request(`/chats/${chatId}`);
+  assert.doesNotMatch(panelOf(thread.text), /action="\/chats\/\d+\/unread"/, 'no unread item before any agent message');
+
+  const first = await postAgent(muse, 'First agent reply for in-chat unread.', { title: 'In-chat unread room' });
+  assert.equal(first.status, 201);
+  const firstAgentId = (await first.json()).message.id;
+  const second = await postAgent(instinct, 'Second agent reply for in-chat unread.');
+  assert.equal(second.status, 201);
+  const secondAgentId = (await second.json()).message.id;
+
+  // Opening marks read and shows the approved menu order with Mark as unread.
+  thread = await browser.request(`/chats/${chatId}`);
+  const openPanel = panelOf(thread.text);
+  assert.match(openPanel, new RegExp(`action="/chats/${chatId}/unread"`));
+  assert.match(openPanel, /name="unread" value="1"/);
+  assert.match(openPanel, /name="return_to" value="\/start"/);
+  assert.match(openPanel, /<span>Mark as unread<\/span>/);
+  assert.match(openPanel, /data-busy-label="Marking…"/);
+  const ordered = ['Hand over to', 'Paste reply', 'Copy chat', 'Mark as unread', 'Chat settings', 'Chat retention', 'Message retention', 'End chat'];
+  let previous = -1;
+  for (const label of ordered) {
+    const at = openPanel.indexOf(label);
+    assert.ok(at > previous, `${label} appears in the approved position`);
+    previous = at;
+  }
+  assert.equal(db.prepare('SELECT owner_prev_read_message_id FROM chats WHERE id = ?').get(chatId).owner_prev_read_message_id, ownerMessage.id, 'opening saved the previous boundary');
+  assert.equal(db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id, secondAgentId);
+
+  // Mark as unread exits to the list with the same restored batch as the row menu.
+  const marked = await browser.request(`/chats/${chatId}/unread`, {
+    method: 'POST',
+    form: { csrf, unread: '1', return_to: '/start' },
+  });
+  assert.equal(marked.status, 302);
+  assert.equal(marked.location, '/start');
+  assert.equal(db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id, ownerMessage.id, 'restores the previous unread boundary');
+  const list = await browser.request('/start');
+  assert.match(list.text, /class="chat-row-shell[^\"]*has-unread"/);
+  assert.match(list.text, new RegExp(`data-unread-chat="${chatId}"`), 'chat lands in the Unread section');
+  assert.match(list.text, /<span class="chat-unread"[^>]*>2<\/span>/, 'badge shows both restored agent replies');
+
+  // Re-entering marks read and highlights the restored batch again.
+  thread = await browser.request(`/chats/${chatId}`);
+  const markedIds = [...thread.text.matchAll(/<article class="msg[^"]*"[^>]*data-unread-message[^>]*data-message-id="(\d+)"/g)].map((m) => Number(m[1]));
+  assert.deepEqual(markedIds, [firstAgentId, secondAgentId]);
+  assert.equal(db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id, secondAgentId);
+
+  // Search-jump edge: opening without marking read keeps the toggle adaptive to Mark as read.
+  const third = await postAgent(muse, 'Third agent reply opened through search.');
+  assert.equal(third.status, 201);
+  const thirdAgentId = (await third.json()).message.id;
+  const jumped = await browser.request(`/chats/${chatId}?message=${thirdAgentId}&q=Third`);
+  const jumpedPanel = panelOf(jumped.text);
+  assert.match(jumpedPanel, /name="unread" value="0"/);
+  assert.match(jumpedPanel, new RegExp(`name="return_to" value="/chats/${chatId}"`));
+  assert.match(jumpedPanel, /<span>Mark as read<\/span>/);
+  assert.equal(db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id, secondAgentId, 'search jump does not mark read');
+  await browser.request(`/chats/${chatId}/unread`, { method: 'POST', form: { csrf, unread: '0', return_to: `/chats/${chatId}` } });
+  assert.equal(db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id, thirdAgentId);
+
+  // Closed chats keep the same menu option (row menu offers it for closed chats too).
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  const closed = await browser.request(`/chats/${chatId}`);
+  const closedPanel = panelOf(closed.text);
+  assert.match(closedPanel, /<span>Mark as unread<\/span>/);
+  assert.doesNotMatch(closedPanel, /data-end-chat-trigger/, 'closed chat still has no End chat item');
 });
 
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {
