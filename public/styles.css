@@ -2481,69 +2481,6 @@ svg {
   min-height: 0;
 }
 
-.main.has-thread-close .thread {
-  padding-bottom: 96px;
-}
-
-.thread-close-form {
-  position: absolute;
-  right: 18px;
-  bottom: 16px;
-  z-index: 6;
-  display: flex;
-  margin: 0;
-}
-
-.thread-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-2);
-  opacity: 0.5;
-  transition: opacity 0.15s ease;
-}
-
-.thread-close:hover,
-.thread-close:focus,
-.thread-close:focus-visible {
-  opacity: 1;
-  color: var(--send);
-}
-
-.thread-close-icon {
-  display: block;
-  width: 28px;
-  height: 36px;
-  flex: none;
-  background: currentColor;
-  -webkit-mask: url('/hand.png?v=3.0.18') center / contain no-repeat;
-  mask: url('/hand.png?v=3.0.18') center / contain no-repeat;
-  pointer-events: none;
-  user-select: none;
-}
-
-@media (max-width: 720px) {
-  .main.has-thread-close .thread {
-    padding-bottom: 92px;
-  }
-
-  .thread-close-form {
-    right: 14px;
-    bottom: 12px;
-  }
-
-  .thread-close {
-    width: 54px;
-    height: 54px;
-  }
-}
-
 /* Row actions (rename / delete) live quietly inside each sidebar chat row. */
 .chat-row-shell {
   position: relative;
@@ -5505,14 +5442,6 @@ body.share-sheet-open {
   background: var(--surface);
 }
 
-.main.has-thread-close .thread.has-pending-attachment {
-  padding-bottom: 16px;
-}
-
-.main.has-thread-close .thread.has-pending-attachment .pending-upload {
-  margin-right: 70px;
-}
-
 .pending-upload-head {
   display: flex;
   align-items: baseline;
@@ -5737,10 +5666,6 @@ a.msg-attachment:focus-visible {
   .attach-clear {
     width: 44px;
     height: 44px;
-  }
-
-  .main.has-thread-close .thread.has-pending-attachment .pending-upload {
-    margin-right: 72px;
   }
 }
 
@@ -6182,10 +6107,6 @@ html[data-platform="mac"] .shortcut-key-other {
   cursor: pointer;
 }
 
-.main.has-thread-close .jump-latest {
-  right: 92px;
-}
-
 .jump-latest svg {
   width: 18px;
   height: 18px;
@@ -6401,10 +6322,6 @@ html[data-platform="mac"] .shortcut-key-other {
   .to-top {
     right: 16px;
     bottom: 16px;
-  }
-
-  .main.has-thread-close .jump-latest {
-    right: 86px;
   }
 }
 
@@ -6985,8 +6902,7 @@ form.setup-collapsible:not(.setup-open) .new-chat-options-note { display: none; 
 }
 
 /* Jump to latest: centred bare down-arrow glyph, no pill behind it (3.0.16) */
-.jump-latest,
-.main.has-thread-close .jump-latest {
+.jump-latest {
   left: 50%;
   right: auto;
   transform: translateX(-50%);
@@ -6996,9 +6912,7 @@ form.setup-collapsible:not(.setup-open) .new-chat-options-note { display: none; 
   box-shadow: none;
 }
 .jump-latest:hover,
-.jump-latest:focus-visible,
-.main.has-thread-close .jump-latest:hover,
-.main.has-thread-close .jump-latest:focus-visible {
+.jump-latest:focus-visible {
   background: transparent;
   border: 0;
   box-shadow: none;
@@ -7006,8 +6920,6 @@ form.setup-collapsible:not(.setup-open) .new-chat-options-note { display: none; 
 }
 
 @media (max-width: 720px) {
-  .main.has-thread-close .jump-latest { right: auto; }
-
   .jump-latest {
     width: 44px;
     height: 44px;
@@ -7973,6 +7885,12 @@ body.chat-selection-mode .chat-list {
 .chat-actions[open] > .chat-actions-toggle { color: var(--text); background: var(--control-hover); opacity: 1; }
 .chat-actions-panel { min-width: 200px; max-height: min(60dvh, 360px); overflow-y: auto; right: 0; left: auto; }
 .chat-actions-panel { width: min(360px, calc(100vw - 26px)); min-width: 0; max-width: none; }
+.chat-actions-panel .menu-item.is-danger { color: var(--text-3); }
+.chat-actions-panel .menu-item.is-danger:hover,
+.chat-actions-panel .menu-item.is-danger:focus-visible {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
 .chat-glance-group { display: flex; flex-direction: column; }
 .chat-glance-row { cursor: default; }
 .chat-glance-row:hover { background: transparent; color: var(--text-2); }
@@ -8947,33 +8865,8 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   padding-bottom: calc(var(--composer-space) + 16px);
 }
 
-.glass-composer-main.has-thread-close .thread {
-  padding-bottom: calc(var(--composer-space) + 70px);
-}
-
-.glass-composer-main.has-thread-close .thread.has-pending-attachment {
-  padding-bottom: calc(var(--composer-space) + 16px);
-}
-
-.glass-composer-main .thread-close-form {
-  right: 18px;
-  bottom: calc(var(--composer-space) + 6px);
-}
-
-.glass-composer-main .jump-latest,
-.glass-composer-main.has-thread-close .jump-latest {
+.glass-composer-main .jump-latest {
   bottom: calc(var(--composer-space) + 10px);
-}
-
-@media (max-width: 720px) {
-  .glass-composer-main .thread-close-form {
-    right: 14px;
-  }
-
-  .glass-composer-main .thread-close {
-    width: 54px;
-    height: 54px;
-  }
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -8988,11 +8881,10 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   }
 }
 
-/* When the phone keyboard covers the home indicator, drop its safe-area
-   padding so the composer sits close to the keyboard like ChatGPT, but keep
-   the agent status row visible. */
-html.keyboard-open .glass-composer-main .composer,
-html.chat-composer-open .glass-composer-main .composer {
+/* Only when the phone keyboard is actually open and covering the home
+   indicator, drop its safe-area padding so the composer sits close to the
+   keyboard like ChatGPT. Focus/composer-open alone must not move it. */
+html.keyboard-open .glass-composer-main .composer {
   padding-bottom: 4px;
 }
 
@@ -9296,8 +9188,7 @@ html.chat-composer-open .glass-composer-main .composer {
 
 /* ---------- reading lock count pill (4.0.0) ---------- */
 
-.jump-latest.is-unread-pill,
-.main.has-thread-close .jump-latest.is-unread-pill {
+.jump-latest.is-unread-pill {
   left: 50%;
   right: auto;
   transform: translateX(-50%);
@@ -9318,9 +9209,7 @@ html.chat-composer-open .glass-composer-main .composer {
 }
 
 .jump-latest.is-unread-pill:hover,
-.jump-latest.is-unread-pill:focus-visible,
-.main.has-thread-close .jump-latest.is-unread-pill:hover,
-.main.has-thread-close .jump-latest.is-unread-pill:focus-visible {
+.jump-latest.is-unread-pill:focus-visible {
   background: var(--elev);
   border-color: var(--text-3);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
@@ -9339,8 +9228,7 @@ html.chat-composer-open .glass-composer-main .composer {
 }
 
 @media (max-width: 720px) {
-  .jump-latest.is-unread-pill,
-  .main.has-thread-close .jump-latest.is-unread-pill {
+  .jump-latest.is-unread-pill {
     height: 44px;
     padding: 0 14px 0 12px;
   }
@@ -9392,6 +9280,7 @@ html.chat-composer-open .glass-composer-main .composer {
   align-items: center;
   gap: 2px;
   margin-left: 1px;
+  transform: translateY(0.05em);
 }
 
 .presence-working-dots span {
@@ -9412,8 +9301,8 @@ html.chat-composer-open .glass-composer-main .composer {
 }
 
 @keyframes presence-dot-pulse {
-  0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
-  30% { opacity: 1; transform: translateY(-1px); }
+  0%, 60%, 100% { opacity: 0.3; transform: scale(0.86); }
+  30% { opacity: 1; transform: scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {

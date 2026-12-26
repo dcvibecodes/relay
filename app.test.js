@@ -1284,9 +1284,9 @@ test('a closed chat accepts no more posts', async (t) => {
   const chatId = created.location.split('/').pop();
 
   const openPage = await browser.request(`/chats/${chatId}`);
-  assert.match(openPage.text, /class="thread-close-form" method="post" action="\/chats\/\d+\/close"/);
-  assert.match(openPage.text, /class="thread-close" type="submit" aria-label="End chat" title="End chat"/);
-  assert.match(openPage.text, /<button class="thread-close" type="submit" aria-label="End chat" title="End chat"><span class="thread-close-icon" aria-hidden="true"><\/span><\/button>/, 'End chat uses the maskable hand icon in currentColor');
+  assert.match(openPage.text, /<form method="post" action="\/chats\/\d+\/close" data-end-chat-form>/);
+  assert.match(openPage.text, /<button class="menu-item is-danger" type="submit" data-end-chat-trigger>.*?<span>End chat<\/span><\/button>/, 'End chat lives in the chat actions menu in danger style');
+  assert.doesNotMatch(openPage.text, /thread-close-form|thread-close-icon|class="thread-close"/, 'old floating hand button is gone');
   assert.match(
     openPage.text,
     /class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Send<\/span><svg class="send-icon"/,
@@ -1296,12 +1296,11 @@ test('a closed chat accepts no more posts', async (t) => {
   const threadHead = /<header class="pane-head thread-head">([\s\S]*?)<\/header>/.exec(openPage.text)[1];
   assert.doesNotMatch(threadHead, /thread-close|drawer-toggle|data-action="toggle-drawer"/, 'thread header keeps only the sidebar toggle and hamburger menu');
   assert.match(openPage.text, /<div class="thread-shell">\s*<div class="thread">/);
-  assert.match(openPage.text, /<\/div>\s*<form class="thread-close-form"/, 'End chat floats inside the chat shell, not in the header');
-  assert.ok(
-    openPage.text.indexOf('<div class="thread-shell">') < openPage.text.indexOf('class="thread-close-form"') &&
-      openPage.text.indexOf('class="thread-close-form"') < openPage.text.indexOf('<footer class="composer'),
-    'End chat floats inside the chat viewport above the composer',
-  );
+  const actionStart = openPage.text.indexOf('class="menu-panel menu-panel-up chat-actions-panel"');
+  const actionEnd = openPage.text.indexOf('</details>', actionStart);
+  const actionPanel = openPage.text.slice(actionStart, actionEnd);
+  assert.ok(actionPanel.indexOf('End chat') > actionPanel.indexOf('Chat settings'), 'End chat is last in the chat actions menu');
+  assert.ok(actionPanel.indexOf('End chat') > actionPanel.indexOf('chat-glance-group'), 'End chat is separated below the retention glance');
   assert.match(openPage.text, /<div class="modal-backdrop" data-end-chat-modal hidden>/);
   assert.match(openPage.text, /<h2 id="end-chat-title">End this chat\?<\/h2>/);
   assert.match(openPage.text, /Agents will stop replying and the chat will close\. The conversation stays readable, but you cannot reopen it\./);
@@ -1347,7 +1346,7 @@ test('a closed chat accepts no more posts', async (t) => {
 
   const page = await browser.request(`/chats/${chatId}`);
   assert.match(page.text, /This chat is closed/);
-  assert.doesNotMatch(page.text, /class="thread-close-form"/);
+  assert.doesNotMatch(page.text, /thread-close-form|data-end-chat-trigger|data-end-chat-form/, 'closed chat has no End chat action');
 });
 
 test('message bodies are escaped on render', async (t) => {
@@ -1701,7 +1700,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /any participant can post whenever it has something to add/);
   assert.match(guide.text, /Rename a chat/);
   assert.match(guide.text, /Remove a key/);
-  assert.match(guide.text, /Close a chat[^<]*<\/strong> with the hand icon at the bottom-right of the chat, then confirm <strong>End chat<\/strong>/);
+  assert.match(guide.text, /Close a chat<\/strong> from the three-dot menu above the composer: choose <strong>End chat<\/strong>, then confirm <strong>End chat<\/strong>/);
   assert.match(guide.text, /how agents attach a document to a reply and how an agent with orchestrator access can open a chat for you/);
   assert.match(guide.text, /Click a document to open its chat at that message, use the download icon to save it, or use its menu to <strong>Select<\/strong> or <strong>Delete<\/strong> it/);
   assert.match(guide.text, /Deleting a document leaves a tombstone in the chat saying who deleted it/);
@@ -3565,8 +3564,7 @@ test('pending upload preview sits in the chat area, not below the composer, with
   assert.match(css, /\.pending-upload \.attach-progress\s*\{[^}]*display:\s*block;[^}]*width:\s*100%/s);
   assert.match(css, /\.thread\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column/s);
   assert.match(css, /\.pending-upload\s*\{[^}]*margin-top:\s*auto;[^}]*border:\s*1px dashed var\(--line\)/s, 'pending upload is distinct and glued to the bottom');
-  assert.match(css, /\.main\.has-thread-close \.thread\.has-pending-attachment\s*\{[^}]*padding-bottom:\s*16px/s, 'pending upload sits at the bottom above the composer, not above the 96px hand reserve');
-  assert.match(css, /\.main\.has-thread-close \.thread\.has-pending-attachment \.pending-upload\s*\{[^}]*margin-right:\s*70px/s, 'pending upload leaves room beside the End chat hand');
+  assert.doesNotMatch(css, /has-thread-close|thread-close-form|thread-close-icon/, 'hand button reserve and floating control are removed');
   assert.doesNotMatch(css, /\.attach-status\s*\{/, 'old below-composer status strip is gone');
 
   const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
@@ -4788,24 +4786,19 @@ test('live refresh preserves DOM during scrolling and skips no-op updates', () =
   assert.match(starterCollapse, /thread\.scrollTop = thread\.scrollHeight;/);
 });
 
-test('End chat uses the exact maskable hand shape in app colors at 50% opacity, filling on hover', () => {
+test('End chat lives in the chat actions menu in danger style; old floating hand and CSS are removed', () => {
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
-  assert.match(views, /<span class="thread-close-icon" aria-hidden="true"><\/span>/);
-  assert.doesNotMatch(views, /icon\('hand'\)|<img class="thread-close-icon"/);
-  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
-  assert.doesNotMatch(render, /\n  hand:/, 'old inline hand icon removed');
-  const png = fs.readFileSync(path.join(__dirname, 'public', 'hand.png'));
-  assert.ok(png.length > 2000, 'transparent hand mask asset is present');
-  assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], 'valid PNG signature');
-  const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
-  assert.match(sw, /'\/hand\.png',/);
-  assert.doesNotMatch(sw, /path === '\/hand\.png' \? path/, 'hand.png is versioned like every other cached asset');
-  assert.match(sw, /var url = path \+ '\?v=' \+ encodeURIComponent\(SW_VERSION\);/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.thread-close\s*\{[^}]*color:\s*var\(--text-2\);[^}]*opacity:\s*0\.5;[^}]*transition:\s*opacity 0\.15s ease;/s);
-  assert.match(css, /\.thread-close:hover,\s*\.thread-close:focus,\s*\.thread-close:focus-visible\s*\{\s*opacity:\s*1;\s*color:\s*var\(--send\);\s*\}/s);
-  assert.match(css, /\.thread-close-icon\s*\{[^}]*background:\s*currentColor;[^}]*-webkit-mask:\s*url\('\/hand\.png\?v=\d+\.\d+\.\d+'\) center \/ contain no-repeat;[^}]*mask:\s*url\('\/hand\.png\?v=\d+\.\d+\.\d+'\) center \/ contain no-repeat;/s);
-  assert.doesNotMatch(css, /url\('\/hand\.png'\)/, 'unversioned hand mask would serve a stale cached icon');
+  const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
+  const relay = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(views, /<form method="post" action="\/chats\/\$\{chat\.id\}\/close" data-end-chat-form>/);
+  assert.match(views, /<button class="menu-item is-danger" type="submit" data-end-chat-trigger>\$\{icon\('close'\)\}<span>End chat<\/span><\/button>/);
+  assert.doesNotMatch(views, /thread-close|Keep this chat|\/keep["'`]/);
+  assert.doesNotMatch(css, /thread-close|has-thread-close|hand\.png/, 'hand button CSS and masks are removed');
+  assert.doesNotMatch(sw, /'\/hand\.png'/, 'service worker no longer pre-caches the unused hand asset');
+  assert.match(relay, /document\.querySelectorAll\('\[data-end-chat-form\]'\)/);
+  assert.match(relay, /querySelector\('\[data-end-chat-trigger\]'\)/);
+  assert.doesNotMatch(relay, /thread-close-form|data-unpin-retention-keep|data-keep-url/);
 });
 
 test('5.0.8: phone keyboard padding/status row + Invest More-style status bar color sync', () => {
@@ -4817,7 +4810,8 @@ test('5.0.8: phone keyboard padding/status row + Invest More-style status bar co
   assert.match(css, /:root \{[\s\S]*?--safe-bottom: env\(safe-area-inset-bottom, 0px\);[\s\S]*?\}/s);
   assert.match(css, /\.glass-composer-main \.composer\s*\{[^}]*padding:\s*0 24px calc\(8px \+ var\(--safe-bottom\)\);/s);
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer\s*\{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ var\(--safe-bottom\)\);\s*padding-left:\s*12px;\s*\}/s);
-  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer,\s*html\.chat-composer-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*4px;\s*\}/s, 'keyboard open removes the home-indicator safe padding');
+  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*4px;\s*\}/s, 'only the truly open keyboard removes the home-indicator safe padding');
+  assert.doesNotMatch(css, /chat-composer-open[^{}]*\{[^}]*padding-bottom/s, 'composer focus/open class never changes composer padding before the keyboard arrives');
   assert.doesNotMatch(css, /html\.(?:chat-composer-open|keyboard-open) \.glass-composer-main \.composer \.move-line[\s\S]{0,120}display:\s*none;/, 'status row remains visible with keyboard open');
   assert.match(render, /<meta name="theme-color" content="#f5efe6">/);
   assert.match(render, /<meta name="apple-mobile-web-app-status-bar-style" content="default">/);
@@ -4857,7 +4851,8 @@ test('5.0.6: floating composer on desktop, Quick new glass composer, bare New ch
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
-  assert.match(views, /<main class="main\$\{closeForm \? ' has-thread-close' : ''\} glass-composer-main" data-chat-id=/);
+  assert.match(views, /<main class="main glass-composer-main" data-chat-id=/);
+  assert.doesNotMatch(views, /has-thread-close|thread-close-form/);
   assert.match(views, /<main class="main quick-new-main glass-composer-main">/);
   assert.match(views, /<div class="topic-card-actions">\s*\$\{attachmentInput\(\)\}\s*<button class="pill pill-primary send-btn"/s);
   assert.match(css, /\.glass-composer-main \.composer\s*\{[^}]*padding:\s*0 24px calc\(8px \+ var\(--safe-bottom\)\);/s, 'desktop glass composer bottom padding matches phone');
@@ -4904,9 +4899,8 @@ test('floating glass chat composer works on mobile and desktop with measured thr
   assert.match(css, /\.glass-composer-main \.composer \.composer-reply,\s*\.glass-composer-main \.composer \.banner,\s*\.glass-composer-main \.composer \.share-bar\s*\{[^}]*border-radius:\s*18px;[^}]*background:\s*var\(--glass-bg\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
   assert.match(css, /\.glass-composer-main \.composer \.move-line\s*\{[^}]*margin:\s*0 0 5px;[^}]*padding:\s*4px 0 5px;[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;[^}]*box-shadow:\s*none;/s, 'status row is bare, not a glass card');
   assert.match(css, /\.glass-composer-main \.thread\s*\{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 16px\);\s*\}/s);
-  assert.match(css, /\.glass-composer-main\.has-thread-close \.thread\s*\{\s*padding-bottom:\s*calc\(var\(--composer-space\) \+ 70px\);\s*\}/s);
-  assert.match(css, /\.glass-composer-main \.thread-close-form\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 6px\);/s);
-  assert.match(css, /\.glass-composer-main \.jump-latest,\s*\.glass-composer-main\.has-thread-close \.jump-latest\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 10px\);/s);
+  assert.doesNotMatch(css, /has-thread-close|thread-close/, 'hand button padding and offsets are gone');
+  assert.match(css, /\.glass-composer-main \.jump-latest\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 10px\);/s);
   assert.match(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/);
   assert.match(css, /@media \(prefers-reduced-transparency: reduce\)\s*\{\s*\.glass-composer-main\s*\{\s*--glass-bg:\s*var\(--surface\);\s*\}/s);
   assert.match(js, /function chatThreadEl\(\) \{\s*return document\.querySelector\('\.app > \.main\.glass-composer-main \.thread'\);\s*\}/s);
@@ -4947,12 +4941,12 @@ test('chat and new-chat headers are hidden on desktop and mobile; first message 
   assert.match(headerless, /\.app > \.main\[data-chat-id\] > \.thread-head \.sync-indicator\s*\{\s*top:\s*var\(--safe-top\);\s*bottom:\s*auto;\s*z-index:\s*48;\s*\}/s);
   assert.match(headerless, /@media \(min-width: 721px\) \{[\s\S]*?\.sidebar-toggle\s*\{[^}]*position:\s*absolute;[^}]*top:\s*10px;[^}]*left:\s*10px;[^}]*width:\s*32px;[^}]*height:\s*32px;[^}]*pointer-events:\s*auto;/s, 'desktop floating sidebar toggle sits top-left of chat pane');
   assert.doesNotMatch(css, /html\.(?:chat-composer-open|keyboard-open) \.glass-composer-main \.composer \.move-line[\s\S]{0,120}display:\s*none;/, 'agent status row stays visible when keyboard/composer is open');
-  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer,\s*html\.chat-composer-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*4px;\s*\}/s, 'phone keyboard drops home-indicator safe padding under the composer');
+  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*4px;\s*\}/s, 'phone keyboard drops home-indicator safe padding under the composer');
+  assert.doesNotMatch(css, /html\.chat-composer-open \.glass-composer-main \.composer/, 'focus/open alone does not drop padding before the keyboard');
   assert.doesNotMatch(css, /--chat-title-space|--chat-title-offset|--chat-title-full-height|--chat-status-offset|--chat-status-progress|--chat-icon-offset|chat-status-hidden|chat-title-hidden|chat-header-instant/, 'scroll-hide style hooks are removed');
   assert.doesNotMatch(css, /\.app > \.main\[data-chat-id\] > \.thread-shell > \.thread\s*\{\s*padding-top:/s, 'thread keeps normal top padding with no title-bar reservation');
-  assert.match(css, /\.glass-composer-main \.thread-close-form\s*\{[^}]*bottom:\s*calc\(var\(--composer-space\) \+ 6px\);\s*\}/s);
-  assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.thread-close-form\s*\{\s*right:\s*14px;\s*\}/s);
-  assert.match(css, /\.glass-composer-main \.jump-latest,\s*\.glass-composer-main\.has-thread-close \.jump-latest\s*\{\s*bottom:\s*calc\(var\(--composer-space\) \+ 10px\);\s*\}/s);
+  assert.doesNotMatch(css, /thread-close-form|has-thread-close/);
+  assert.match(css, /\.glass-composer-main \.jump-latest\s*\{\s*bottom:\s*calc\(var\(--composer-space\) \+ 10px\);\s*\}/s);
 });
 
 test('5.0.5: pill list header collapse, tab unread dots, top safe veil and compact status row', () => {
@@ -5172,8 +5166,8 @@ test('Jump to latest is a bare down-arrow glyph with no circular pill or surface
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.jump-latest\s*\{[^}]*display:\s*inline-flex;[^}]*width:\s*40px;[^}]*height:\s*40px;[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;/s, 'jump-latest is a bare glyph with a 40px desktop hit target');
   assert.doesNotMatch(css, /\.jump-latest\s*\{[^}]*background:\s*var\(--elev\)/s, 'no solid pill behind jump-latest');
-  assert.match(css, /\.jump-latest,\s*\.main\.has-thread-close \.jump-latest\s*\{[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);[^}]*background:\s*transparent;[^}]*border:\s*0;[^}]*box-shadow:\s*none;/s, 'centred jump-latest has no pill');
-  assert.match(css, /\.jump-latest:hover,\s*\.jump-latest:focus-visible,\s*\.main\.has-thread-close \.jump-latest:hover,\s*\.main\.has-thread-close \.jump-latest:focus-visible\s*\{\s*background:\s*transparent;\s*border:\s*0;\s*box-shadow:\s*none;\s*color:\s*var\(--text\);\s*\}/s, 'hover/focus keep the glyph bare');
+  assert.match(css, /\.jump-latest\s*\{[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);[^}]*background:\s*transparent;[^}]*border:\s*0;[^}]*box-shadow:\s*none;/s, 'centred jump-latest has no pill');
+  assert.match(css, /\.jump-latest:hover,\s*\.jump-latest:focus-visible\s*\{\s*background:\s*transparent;\s*border:\s*0;\s*box-shadow:\s*none;\s*color:\s*var\(--text\);\s*\}/s, 'hover/focus keep the glyph bare');
   assert.ok(css.indexOf('.jump-latest:hover') > css.indexOf('.pill-quiet:hover'), 'jump-latest hover rule comes after the quiet-pill rule so it wins');
   assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.jump-latest\s*\{\s*width:\s*44px;\s*height:\s*44px;\s*\}[\s\S]*?\.jump-latest svg\s*\{\s*width:\s*20px;\s*height:\s*20px;\s*\}/s, 'mobile down-arrow target is 44px');
 });
@@ -6432,7 +6426,7 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
   assert.match(css, /\.landing-foot\s*\{[^}]*display:\s*flex;[^}]*justify-content:\s*space-between/s);
   assert.match(css, /\.landing-foot-top:hover,[\s\S]*?text-decoration:\s*underline/s);
   assert.match(css, /\.jump-latest\s*\{[^}]*position:\s*absolute;[^}]*right:\s*18px;[^}]*bottom:\s*16px/s);
-  assert.match(css, /\.main\.has-thread-close \.jump-latest\s*\{[^}]*right:\s*92px/s);
+  assert.doesNotMatch(css, /has-thread-close/, 'old hand button offsets are gone');
 });
 
 test('push notifications store per-device subscriptions, deliver encrypted pushes, and collapse per chat', async (t) => {
@@ -6863,15 +6857,7 @@ test('layout guards: hidden fields stay hidden, the phone drawer is not display-
   assert.match(css, /\.mark\.empty-mark\s*\{[^}]*font-size:\s*64px/s);
   assert.match(css, /html\[data-text-size="5"\]\s*\{[^}]*--text-add:\s*5px/s);
   assert.match(css, /\.app\s*\.msg-body\s*\{[^}]*font-size:\s*calc\(14px \+ var\(--text-add\)\)/s);
-  assert.match(css, /\.thread-close\s*\{[^}]*width:\s*56px;[^}]*height:\s*56px/s, 'desktop End chat hand is 10% smaller (62→56px)');
-  assert.match(css, /\.thread-close-icon\s*\{[^}]*display:\s*block;[^}]*width:\s*28px;[^}]*height:\s*36px;[^}]*background:\s*currentColor;[^}]*mask:\s*url\('\/hand\.png\?v=\d+\.\d+\.\d+'\) center \/ contain no-repeat;/s, 'hand mask renders at 36px using currentColor');
-  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.thread-close\s*\{\s*width:\s*54px;\s*height:\s*54px;\s*\}/s, 'phone End chat hand is 10% smaller (60→54px)');
-  assert.match(css, /\.thread-close-form\s*\{[^}]*right:\s*18px;[^}]*bottom:\s*16px/s);
-  assert.match(css, /\.thread-close\s*\{[^}]*opacity:\s*0\.5/s);
-  assert.match(css, /\.thread-close:hover,[^{]*\{[^}]*opacity:\s*1[^}]*\}/s);
-  assert.match(css, /\.thread-close:hover,\s*\.thread-close:focus,\s*\.thread-close:focus-visible\s*\{\s*opacity:\s*1;\s*color:\s*var\(--send\);\s*\}/s, 'hover/focus fills the hand to full opacity and app send color');
-  assert.doesNotMatch(css, /\.thread-close:hover,[^{]*\{[^}]*background/s, 'End chat hover only changes opacity');
-  assert.match(css, /\.thread-close-form\s*\{[^}]*position:\s*absolute/s);
+  assert.doesNotMatch(css, /thread-close|has-thread-close|hand\.png/, 'old floating End chat hand styles are removed');
   assert.match(css, /\.send-icon\s*\{[^}]*display:\s*none/s);
   assert.match(css, /\.composer-row \.pill-primary\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px/s);
   assert.match(css, /\.composer-row \.pill-primary \.send-icon\s*\{[^}]*display:\s*block;[^}]*width:\s*20px;[^}]*height:\s*20px/s);
@@ -9625,9 +9611,9 @@ test('push notifications skip all devices while any device is viewing that chat'
 
 test('jump to latest is centred as a bare glyph', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.jump-latest,\s*\.main\.has-thread-close \.jump-latest\s*\{[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);[^}]*background:\s*transparent;[^}]*border:\s*0;[^}]*box-shadow:\s*none;/s);
+  assert.match(css, /\.jump-latest\s*\{[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);[^}]*background:\s*transparent;[^}]*border:\s*0;[^}]*box-shadow:\s*none;/s);
   assert.doesNotMatch(css, /\.jump-latest\s*\{[^}]*background:\s*var\(--elev\)/s, 'no circular pill blocking text');
-  assert.doesNotMatch(css, /\.main\.has-thread-close \.jump-latest\s*\{[^}]*background:\s*var\(--elev\)/s, 'no circular pill blocking text for chats with the close button');
+  assert.doesNotMatch(css, /has-thread-close/, 'old hand button offsets are gone');
 });
 
 test('jump to latest scrolls without focusing the composer', () => {
@@ -13592,7 +13578,7 @@ test('copy controls use shared clipboard fallbacks, announcements and delegated 
   assert.match(views, /const copyButton =\s*allowOwnerDelete && !deleted && chatId && message\.id\s*\? `<button type="button" class="msg-copy-btn" data-copy-message="\$\{esc\(String\(message\.id\)\)\}" aria-label="Copy message" title="Copy message">/s);
   assert.match(views, /const actions = replyButton \|\| copyButton \|\| reactButton \|\| deleteForm \? `<div class="msg-head-actions">\$\{replyButton\}\$\{copyButton\}\$\{reactButton\}\$\{deleteForm\}<\/div>` : '';/);
   assert.match(views, /const copyChatItem = `<button class="menu-item" type="button" data-copy-chat="\$\{chat\.id\}">\$\{icon\('copy'\)\}<span>Copy chat<\/span><\/button>`;/);
-  assert.match(views, /if \(handover\) groups\.push\(handover\);\s*groups\.push\(`\$\{keepItem\}\$\{paste\}\$\{copyChatItem\}\$\{settingsItem\}`\);[\s\S]*?if \(glance\) html \+= `<div class="menu-divider" aria-hidden="true"><\/div>\$\{glance\}`;/s, 'actions come first and retention glance sits below');
+  assert.match(views, /if \(handover\) groups\.push\(handover\);\s*groups\.push\(`\$\{paste\}\$\{copyChatItem\}\$\{settingsItem\}`\);\s*let html = groups\.join\(divider\);\s*if \(glance\) html \+= `\$\{divider\}\$\{glance\}`;\s*if \(endChatItem\) html \+= `\$\{divider\}\$\{endChatItem\}`;/s, 'actions come first, retention glance sits below, and End chat is last');
   assert.match(views, /<div class="shared-thread">\$\{messageList\(\{ messages \}\)\}<\/div>/, 'public shared page keeps copy controls off');
   // Client: delegated dynamic binding, promise-based ClipboardItem, fallbacks and feedback.
   assert.match(js, /function setupCopyActions\(\) \{[\s\S]*?target\.closest\('\[data-copy-message\]'\);[\s\S]*?target\.closest\('\[data-copy-chat\]'\);/s);
@@ -13925,8 +13911,8 @@ test('reading lock is scrolled-up only, user-released and survives chat switches
   assert.match(js, /if \(saved && collapseThread && collapseThread\.isConnected && !incomingReveal\.pending && !incomingReveal\.active && !readingLockForChat\(currentMainChatId\(\)\)\)/);
   assert.match(js, /if \(!preserveThread && newThread && openHadLock\) restoreReadingLockPosition\(newThread\);/);
   assert.match(js, /function finishMainScroll\(main, href, opts\) \{[\s\S]*?restoreReadingLockPosition\(thread\);/s);
-  assert.match(css, /\.jump-latest\.is-unread-pill,\s*\.main\.has-thread-close \.jump-latest\.is-unread-pill \{[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--elev\);/s);
-  assert.match(css, /@media \(max-width: 720px\) \{\s*\.jump-latest\.is-unread-pill,\s*\.main\.has-thread-close \.jump-latest\.is-unread-pill \{\s*height:\s*44px;/s);
+  assert.match(css, /\.jump-latest\.is-unread-pill \{[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--elev\);/s);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.jump-latest\.is-unread-pill \{\s*height:\s*44px;/s);
 });
 
 test('message sounds are generated WebAudio tones with per-device Settings and foreground-only hooks', async (t) => {
@@ -14027,7 +14013,8 @@ test('versioned asset URLs and service-worker cache invalidation stay wired to t
   assert.match(js, /register\('\/sw\.js\?v=' \+ encodeURIComponent\(version\), \{ scope: '\/', updateViaCache: 'none' \}\)/);
   assert.match(js, /register\(config\.swUrl \|\| '\/sw\.js', \{ scope: '\/', updateViaCache: 'none' \}\)/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /url\('\/hand\.png\?v=\d+\.\d+\.\d+'\)/);
+  assert.doesNotMatch(css, /hand\.png/, 'old hand icon mask is removed');
+  assert.doesNotMatch(sw, /'\/hand\.png'/, 'old hand icon is no longer pre-cached');
 });
 
 test('declared agent presence UI ranks working over reading, stays compact and documents the heartbeat contract', async (t) => {
@@ -14477,8 +14464,8 @@ test('phone scroll panes and footers clear the iOS home indicator zone even when
   assert.match(css, desktopRule, 'desktop pane padding is unchanged');
 });
 
-test('Quick chats: settings, clean creation, isolation, Docs, Keep, search scope, API flag and publish guards', async (t) => {
-  const { base, db, uploadsDir } = await startAppWith(t);
+test('Quick chats: settings, clean creation, isolation, Docs, retention overrides, search scope, API flag and publish guards', async (t) => {
+  const { base, db, uploadsDir, app } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const deep = await makeKey(browser, csrf, 'DeepSeek');
   const muse = await makeKey(browser, csrf, 'Muse');
@@ -14594,15 +14581,20 @@ test('Quick chats: settings, clean creation, isolation, Docs, Keep, search scope
   const docsPanel = startWithDoc.text.slice(startWithDoc.text.indexOf('id="panel-docs"'), startWithDoc.text.indexOf('id="panel-search"'));
   assert.match(docsPanel, /quick-note\.txt/, 'quick attachments appear in Docs');
 
-  // Quick chat settings are read-only until Keep; message retention override is blocked.
+  // Quick chat settings keep one-agent setup locked; both retention overrides work and stay in Quick.
   const quickSettings = await browser.request(`/chats/${quickId}/settings`);
   assert.match(quickSettings.text, /data-quick-chat-settings/);
   const quickSettingsCard = /<section class="card chat-settings-card" data-quick-chat-settings>([\s\S]*?)<\/section>/.exec(quickSettings.text)[1];
-  assert.match(quickSettingsCard, /Keep this chat/);
-  assert.doesNotMatch(quickSettingsCard, /name="participants"|name="mode"/);
+  assert.doesNotMatch(quickSettingsCard, /Keep this chat|\/keep|name="participants"|name="mode"/);
   assert.match(quickSettingsCard, /Quick chat, deletes in/);
   assert.match(quickSettingsCard, /Settings default \((Off|7 days|30 days)\)/);
   assert.doesNotMatch(quickSettings.text, /Exempt while quick/);
+  const quickChatRetentionCard = /<section class="card chat-settings-card">\s*<h2 class="card-title">Chat retention<\/h2>([\s\S]*?)<\/section>/.exec(quickSettings.text)[1];
+  assert.match(quickChatRetentionCard, /<select name="chat_retention_days" data-chat-chat-retention-select>/);
+  assert.match(quickChatRetentionCard, /<option value="inherit" selected>Use Settings default \(7 days\)<\/option>/);
+  assert.match(quickChatRetentionCard, /<option value="0">Never — keep this chat<\/option>/);
+  assert.match(quickChatRetentionCard, /Using Settings default: 7 days\. Quick chats follow the Quick chats delete-after setting\./);
+  assert.match(quickChatRetentionCard, /data-busy-label="Saving…">Save<\/button>/);
   const quickRetentionCard = /<section class="card chat-settings-card">\s*<h2 class="card-title">Automatic message shortening<\/h2>([\s\S]*?)<\/section>/.exec(quickSettings.text)[1];
   assert.match(quickRetentionCard, /<select name="message_retention_days" data-chat-message-retention-select>/);
   assert.match(quickRetentionCard, /Shorten chat now/);
@@ -14613,41 +14605,53 @@ test('Quick chats: settings, clean creation, isolation, Docs, Keep, search scope
   assert.equal(attemptRetention.status, 200);
   assert.equal(JSON.parse(attemptRetention.text).message_retention_days, 7, 'Quick chat allows message retention override');
   assert.equal(db.prepare('SELECT message_retention_days FROM chats WHERE id = ?').get(quickId).message_retention_days, 7);
+  const attemptChatRetention = await browser.request(`/chats/${quickId}/chat-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, chat_retention_days: '30' } });
+  assert.equal(attemptChatRetention.status, 200);
+  assert.equal(JSON.parse(attemptChatRetention.text).chat_retention_days, 30, 'Quick chat allows chat retention override');
+  assert.equal(db.prepare('SELECT chat_retention_days FROM chats WHERE id = ?').get(quickId).chat_retention_days, 30);
+  assert.equal(app.locals.runQuickChatSweep(), 0, 'fresh quick chat with 30-day override is not deleted by 7-day default');
   const groupAttempt = await browser.request(`/chats/${quickId}/group`, { method: 'POST', form: { csrf, group_id: '' } });
   assert.equal(groupAttempt.location, `/chats/${quickId}?error=quick_locked`);
 
-  // Retention glance tells the truth for quick vs kept.
+  // Retention glance shows both per-chat overrides, and quick chat never leaves the Quick tab.
   const threadQuick = await browser.request(`/chats/${quickId}`);
-  assert.match(threadQuick.text, /Quick chat, deletes in \d+[dh]/);
+  assert.match(threadQuick.text, /30 days \(this chat\)/);
   assert.match(threadQuick.text, /7 days \(this chat\)/);
   assert.doesNotMatch(threadQuick.text, /Exempt while quick/);
   assert.doesNotMatch(threadQuick.text, /Message for your agent|data-starter/, 'starter block hidden in Quick chats');
+  const quickStartAfterOverride = await browser.request('/start');
+  const quickPanelAfterOverride = quickStartAfterOverride.text.slice(quickStartAfterOverride.text.indexOf('id="panel-quick"'), quickStartAfterOverride.text.indexOf('id="panel-private"'));
+  const privatePanelAfterOverride = quickStartAfterOverride.text.slice(quickStartAfterOverride.text.indexOf('id="panel-private"'), quickStartAfterOverride.text.indexOf('id="panel-public"'));
+  assert.match(quickPanelAfterOverride, new RegExp(`data-chat-id="${quickId}"`), 'quick chat stays in Quick after retention override');
+  assert.doesNotMatch(privatePanelAfterOverride, new RegExp(`data-chat-id="${quickId}"`), 'quick chat never moves to Private');
 
-  // Quick chats have no End chat control and cannot be closed or published; Keep moves to Private and cancels auto-delete.
+  // End chat is in the three-dot menu for quick chats too (last, danger style); Share stays blocked.
   const openQuickThread = await browser.request(`/chats/${quickId}`);
-  assert.doesNotMatch(openQuickThread.text, /thread-close-form|aria-label="End chat"|aria-label="End chat"|data-action="open-share-sheet"|Share chat/, 'quick chat has no End chat or Share controls');
+  assert.doesNotMatch(openQuickThread.text, /thread-close-form|class="thread-close"|data-action="open-share-sheet"|Share chat/, 'no floating hand or Share control in quick chat');
+  const quickActionStart = openQuickThread.text.indexOf('class="menu-panel menu-panel-up chat-actions-panel"');
+  const quickActionEnd = openQuickThread.text.indexOf('</details>', quickActionStart);
+  const quickActionPanel = openQuickThread.text.slice(quickActionStart, quickActionEnd);
+  assert.match(quickActionPanel, /data-action="toggle-paste"[\s\S]*?Paste reply/);
+  assert.match(quickActionPanel, /data-copy-chat=/);
+  assert.match(quickActionPanel, /href="\/chats\/\d+\/settings"[\s\S]*?Chat settings/);
+  assert.match(quickActionPanel, /data-end-chat-form/);
+  assert.match(quickActionPanel, /<button class="menu-item is-danger" type="submit" data-end-chat-trigger>.*?<span>End chat<\/span><\/button>/);
+  assert.ok(quickActionPanel.indexOf('End chat') > quickActionPanel.indexOf('Chat settings') && quickActionPanel.indexOf('End chat') > quickActionPanel.indexOf('chat-glance-group'), 'End chat is separated and last');
   const closeAttempt = await browser.request(`/chats/${quickId}/close`, { method: 'POST', form: { csrf } });
   assert.equal(closeAttempt.status, 302);
-  assert.equal(closeAttempt.location, `/chats/${quickId}?error=quick_locked`);
-  assert.equal(db.prepare('SELECT status FROM chats WHERE id = ?').get(quickId).status, 'open', 'quick chat cannot be closed');
+  assert.equal(closeAttempt.location, `/chats/${quickId}`);
+  assert.equal(db.prepare('SELECT status FROM chats WHERE id = ?').get(quickId).status, 'closed', 'quick chat can be ended');
   const shareAttempt = await browser.request(`/chats/${quickId}/share`, { method: 'POST', form: { csrf } });
   assert.equal(shareAttempt.location, `/chats/${quickId}?error=share_quick_blocked`);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_shares WHERE chat_id = ?').get(quickId).n, 0, 'quick chat never gets a public link');
-  const kept = await browser.request(`/chats/${quickId}/keep`, { method: 'POST', form: { csrf, return_to: `/chats/${quickId}` } });
-  assert.equal(kept.location, `/chats/${quickId}?kept=1`);
-  assert.equal(db.prepare('SELECT is_quick FROM chats WHERE id = ?').get(quickId).is_quick, 0, 'Keep clears quick flag');
-  const keptRow = db.prepare('SELECT * FROM chats WHERE id = ?').get(quickId);
-  assert.equal(keptRow.pinned, 0);
-  const startKept = await browser.request('/start?kept=1');
-  assert.match(startKept.text, /Chat kept in Private\. Quick auto-delete is cancelled\./);
-  assert.match(startKept.text, /data-force-tab="private"/);
-  const startKeptPrivate = startKept.text.slice(startKept.text.indexOf('id="panel-private"'), startKept.text.indexOf('id="panel-public"'));
-  assert.match(startKeptPrivate, new RegExp(`data-chat-id="${quickId}"`), 'kept chat appears in Private');
-  const startKeptQuick = startKept.text.slice(startKept.text.indexOf('id="panel-quick"'), startKept.text.indexOf('id="panel-private"'));
-  assert.doesNotMatch(startKeptQuick, new RegExp(`data-chat-id="${quickId}"`), 'kept chat leaves Quick');
-  const keptSettings = await browser.request(`/chats/${quickId}/settings`);
-  assert.doesNotMatch(keptSettings.text, /data-quick-chat-settings/);
-  assert.match(keptSettings.text, /name="participants"/);
+  // Keep route and copy are gone; the closed quick chat stays in Quick.
+  const keepAttempt = await browser.request(`/chats/${quickId}/keep`, { method: 'POST', form: { csrf, return_to: `/chats/${quickId}` } });
+  assert.equal(keepAttempt.status, 404, 'keep route is retired');
+  assert.equal(db.prepare('SELECT is_quick FROM chats WHERE id = ?').get(quickId).is_quick, 1, 'quick flag is untouched');
+  const startAfterClose = await browser.request('/start?kept=1');
+  assert.doesNotMatch(startAfterClose.text, /Chat kept in Private|data-force-tab="private"/);
+  const privateAfterClose = startAfterClose.text.slice(startAfterClose.text.indexOf('id="panel-private"'), startAfterClose.text.indexOf('id="panel-public"'));
+  assert.doesNotMatch(privateAfterClose, new RegExp(`data-chat-id="${quickId}"`));
 
   // Deleting a Quick chat (single or bulk) lands on New quick chat, not work New chat.
   const delQuick = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Delete quick chat redirect test', client_token: 'quick-delete-redirect' } });
@@ -14684,9 +14688,10 @@ test('Quick chats: settings, clean creation, isolation, Docs, Keep, search scope
   assert.match(js, /var CHAT_TAB_ORDER = \['quick', 'private', 'public', 'docs'\];/);
 });
 
-test('Quick chats: one-key default, revoked config warning, retention precedence, auto-delete, pin/unpin Keep', async (t) => {
+test('Quick chats: one-key default, per-chat retention overrides, auto-delete, unpin delete, legacy kept chats and revoked config', async (t) => {
   const { base, db, uploadsDir, app, store } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
+  const ownerId = db.prepare('SELECT id FROM owner').get().id;
   const solo = await makeKey(browser, csrf, 'Solo');
   // One active key and nothing saved: implicit default works (no hardcoded name).
   const quickNewSolo = await browser.request('/quick/new');
@@ -14695,7 +14700,7 @@ test('Quick chats: one-key default, revoked config warning, retention precedence
   const chatId = Number(created.location.split('/').pop());
   assert.equal(db.prepare('SELECT is_quick FROM chats WHERE id = ?').get(chatId).is_quick, 1);
 
-  // Attachment in a quick chat, backdated beyond 7 days: quick retention wins over work retention.
+  // Attachment in a quick chat, backdated beyond 7 days: work retention is separate from quick retention.
   const docRes = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
     headers: { authorization: `Bearer ${solo.key}` },
@@ -14704,30 +14709,34 @@ test('Quick chats: one-key default, revoked config warning, retention precedence
   assert.equal(docRes.status, 201);
   const storedName = db.prepare("SELECT stored_name FROM attachments WHERE filename = 'solo-quick.txt'").get().stored_name;
   const oldIso = new Date(Date.now() - 8 * 86400000).toISOString();
-  db.prepare('UPDATE messages SET created_at = ? WHERE chat_id = ?').run(oldIso, chatId);
-  db.prepare('UPDATE chats SET created_at = ?, updated_at = ? WHERE id = ?').run(oldIso, oldIso, chatId);
+  const backdate = (id) => {
+    db.prepare('UPDATE messages SET created_at = ? WHERE chat_id = ?').run(oldIso, id);
+    db.prepare('UPDATE chats SET created_at = ?, updated_at = ? WHERE id = ?').run(oldIso, oldIso, id);
+  };
+  backdate(chatId);
   db.prepare('UPDATE owner SET chat_retention_days = 7, message_retention_days = 7 WHERE id = 1').run();
-  assert.ok(!store.retentionCandidates(1, oldIso).includes(chatId), 'work retention candidates exclude quick chats');
+  assert.ok(!store.retentionCandidates(ownerId, oldIso).includes(chatId), 'work retention candidates exclude quick chats');
+  assert.equal(app.locals.runRetentionSweep(ownerId, 7), 0, 'work chat sweep never deletes quick chats');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(chatId).n, 2, 'quick chat still has messages while work retention points at quick chat');
   // Pin exemption: sweep skips pinned quick chat.
   db.prepare('UPDATE chats SET pinned = 1 WHERE id = ?').run(chatId);
   assert.equal(app.locals.runQuickChatSweep(), 0, 'pinned quick chat survives quick sweep');
   assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(chatId));
   const pinnedThread = await browser.request(`/chats/${chatId}`);
-  assert.match(pinnedThread.text, /Quick chat, pinned — won&#39;t auto-delete/); // escaped? check HTML encoding
-  // Unpin without confirmation: server refuses to delete and redirects; keep option also exists in markup/JS.
+  assert.match(pinnedThread.text, /Quick chat, pinned — won&#39;t auto-delete/);
+  // Unpin without confirmation: server refuses to delete and redirects.
   const unpinNoConfirm = await browser.request(`/chats/${chatId}/pin`, { method: 'POST', form: { csrf, pinned: '0', return_to: '/start' } });
   assert.equal(unpinNoConfirm.status, 302);
-  assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(chatId), 'unconfirmed unpin of overdue quick chat does not delete');
+  assert.equal(db.prepare('SELECT pinned FROM chats WHERE id = ?').get(chatId).pinned, 1, 'unconfirmed unpin keeps the chat pinned and alive');
   const settingsPinned = await browser.request('/settings');
-  assert.match(settingsPinned.text, /data-unpin-retention-keep/);
-  // Keep via unpin modal action preserves data (moves to Private, unpins) and cancels auto-delete.
-  const keepUnpin = await browser.request(`/chats/${chatId}/keep`, { method: 'POST', form: { csrf, unpin: '1', return_to: '/start' } });
-  assert.equal(keepUnpin.location, '/start?kept=1');
-  const kept = db.prepare('SELECT is_quick, pinned FROM chats WHERE id = ?').get(chatId);
-  assert.deepEqual(kept, { is_quick: 0, pinned: 0 });
-  assert.equal(app.locals.runQuickChatSweep(), 0, 'kept chat is no longer a quick candidate');
-  assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(chatId));
+  assert.match(settingsPinned.text, /data-unpin-retention-cancel>Keep pinned<\/button>/);
+  assert.match(settingsPinned.text, /data-unpin-retention-confirm data-busy-label="Unpinning…">Unpin and clear<\/button>/);
+  assert.doesNotMatch(settingsPinned.text, /data-unpin-retention-keep|Keep this chat/, 'unpin warning has no Keep this chat escape hatch');
+  // Confirmed unpin of an overdue quick chat lets the sweep delete it (no Keep to cancel auto-delete).
+  const unpinConfirm = await browser.request(`/chats/${chatId}/pin`, { method: 'POST', form: { csrf, pinned: '0', confirm_unpin: '1', return_to: '/start' } });
+  assert.equal(unpinConfirm.status, 302);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(chatId).n, 0, 'overdue quick chat is deleted after confirmed unpin');
+  assert.equal(fs.existsSync(path.join(uploadsDir, storedName)), false, 'unpin delete removes quick attachment files');
 
   // Another quick chat idle past window is hard-deleted with its attachment (not closed, no share).
   const toDelete = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Delete me quick', client_token: 'solo-quick-delete' } });
@@ -14739,8 +14748,7 @@ test('Quick chats: one-key default, revoked config warning, retention precedence
   });
   assert.equal(deleteDoc.status, 201);
   const deleteFile = db.prepare("SELECT stored_name FROM attachments WHERE filename = 'delete-quick.txt'").get().stored_name;
-  db.prepare('UPDATE messages SET created_at = ? WHERE chat_id = ?').run(oldIso, deleteId);
-  db.prepare('UPDATE chats SET created_at = ?, updated_at = ? WHERE id = ?').run(oldIso, oldIso, deleteId);
+  backdate(deleteId);
   assert.equal(app.locals.runQuickChatSweep(), 1, 'idle quick chat auto-deleted');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(deleteId).n, 0, 'quick chat deleted, never merely closed');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(deleteId).n, 0);
@@ -14750,16 +14758,94 @@ test('Quick chats: one-key default, revoked config warning, retention precedence
   // Never setting (0) keeps old quick chats.
   const neverChat = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Never-delete quick', client_token: 'solo-quick-never' } });
   const neverId = Number(neverChat.location.split('/').pop());
-  db.prepare('UPDATE messages SET created_at = ? WHERE chat_id = ?').run(oldIso, neverId);
-  db.prepare('UPDATE chats SET created_at = ?, updated_at = ? WHERE id = ?').run(oldIso, oldIso, neverId);
+  backdate(neverId);
   db.prepare('UPDATE owner SET quick_retention_days = 0 WHERE id = 1').run();
   assert.equal(app.locals.runQuickChatSweep(), 0, 'Never retention keeps old quick chats');
   assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(neverId));
   const neverThread = await browser.request(`/chats/${neverId}`);
   assert.match(neverThread.text, /Quick chat, won(?:&#39;|')t auto-delete/);
+  db.prepare('UPDATE chats SET chat_retention_days = 0 WHERE id = ?').run(neverId);
+
+  // Per-chat chat-retention override on quick chats: longer, shorter and Never.
+  db.prepare('UPDATE owner SET quick_retention_days = 7 WHERE id = 1').run();
+  const quickLong = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Quick override longer', client_token: 'quick-override-long' } });
+  const quickLongId = Number(quickLong.location.split('/').pop());
+  await browser.request(`/chats/${quickLongId}/chat-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, chat_retention_days: '30' } });
+  backdate(quickLongId);
+  assert.equal(app.locals.runQuickChatSweep(), 0, '30-day quick override beats 7-day quick default');
+  assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(quickLongId));
+  const quickLongThread = await browser.request(`/chats/${quickLongId}`);
+  assert.match(quickLongThread.text, /30 days \(this chat\)/);
+  const quickShort = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Quick override shorter', client_token: 'quick-override-short' } });
+  const quickShortId = Number(quickShort.location.split('/').pop());
+  await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(solo.id), quick_retention_days: '30' } });
+  await browser.request(`/chats/${quickShortId}/chat-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, chat_retention_days: '7' } });
+  backdate(quickShortId);
+  assert.equal(app.locals.runQuickChatSweep(), 1, '7-day quick override beats 30-day quick default');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(quickShortId).n, 0);
+  const quickNever = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Quick override never', client_token: 'quick-override-never' } });
+  const quickNeverId = Number(quickNever.location.split('/').pop());
+  await browser.request(`/chats/${quickNeverId}/chat-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, chat_retention_days: '0' } });
+  backdate(quickNeverId);
+  assert.equal(app.locals.runQuickChatSweep(), 0, 'per-chat Never keeps an old quick chat');
+  assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(quickNeverId));
+  const quickNeverThread = await browser.request(`/chats/${quickNeverId}`);
+  assert.match(quickNeverThread.text, /Never \(this chat\)/);
+  assert.doesNotMatch(quickNeverThread.text, /Quick chat, deletes in/);
+
+  // Per-chat chat-retention override on private chats mirrors inheritance, Never and period precedence.
+  const second = await makeKey(browser, csrf, 'Second');
+  await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(solo.id), quick_retention_days: '7' } });
+  const newPrivate = async (topic) => {
+    const res = await browser.request('/chats', {
+      method: 'POST',
+      form: { csrf, topic, mode: 'turn', who_starts: String(solo.id), participants_submitted: '1', participants: [String(solo.id), String(second.id)] },
+    });
+    return Number(res.location.split('/').pop());
+  };
+  const privateOff = await newPrivate('Private retention never');
+  await browser.request(`/chats/${privateOff}/chat-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, chat_retention_days: '0' } });
+  backdate(privateOff);
+  db.prepare('UPDATE owner SET chat_retention_days = 7 WHERE id = 1').run();
+  assert.equal(app.locals.runRetentionSweep(ownerId, 7), 0, 'private per-chat Never beats 7-day global');
+  assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(privateOff));
+  const privateOffThread = await browser.request(`/chats/${privateOff}`);
+  assert.match(privateOffThread.text, /Never \(this chat\)/);
+  const privateLong = await newPrivate('Private retention longer');
+  await browser.request(`/chats/${privateLong}/chat-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, chat_retention_days: '30' } });
+  backdate(privateLong);
+  assert.equal(app.locals.runRetentionSweep(ownerId, 7), 0, 'private 30-day override beats 7-day global');
+  assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(privateLong));
+  const privateOffGlobal = await newPrivate('Private override with global off');
+  await browser.request(`/chats/${privateOffGlobal}/chat-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, chat_retention_days: '7' } });
+  backdate(privateOffGlobal);
+  db.prepare('UPDATE owner SET chat_retention_days = NULL WHERE id = 1').run();
+  assert.equal(app.locals.runRetentionSweep(ownerId, null), 1, 'private 7-day override still sweeps when global chat retention is off');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(privateOffGlobal).n, 0);
+  // Immediate per-chat clearing when saving a shorter period on an already old chat.
+  const privateImmediate = await newPrivate('Private immediate clear');
+  backdate(privateImmediate);
+  const immediateSave = await browser.request(`/chats/${privateImmediate}/chat-retention`, {
+    method: 'POST',
+    form: { csrf, chat_retention_days: '7', return_to: `/chats/${privateImmediate}/settings` },
+  });
+  assert.equal(immediateSave.location, '/start?notice=chat_retention_saved&deleted=1');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(privateImmediate).n, 0);
+
+  // Existing chats that were already kept to Private before this release stay in Private and no longer offer Quick settings.
+  const nowIso = new Date().toISOString();
+  const legacyInfo = db.prepare("INSERT INTO chats (owner_id, title, status, mode, pinned, is_quick, group_id, created_at, updated_at) VALUES (?, 'Legacy kept chat', 'open', 'free', 0, 0, NULL, ?, ?)").run(ownerId, nowIso, nowIso);
+  const legacyId = Number(legacyInfo.lastInsertRowid);
+  const legacyStart = await browser.request('/start');
+  const legacyPrivate = legacyStart.text.slice(legacyStart.text.indexOf('id="panel-private"'), legacyStart.text.indexOf('id="panel-public"'));
+  const legacyQuick = legacyStart.text.slice(legacyStart.text.indexOf('id="panel-quick"'), legacyStart.text.indexOf('id="panel-private"'));
+  assert.match(legacyPrivate, new RegExp(`data-chat-id="${legacyId}"`), 'previously kept chat stays in Private');
+  assert.doesNotMatch(legacyQuick, new RegExp(`data-chat-id="${legacyId}"`));
+  const legacySettings = await browser.request(`/chats/${legacyId}/settings`);
+  assert.doesNotMatch(legacySettings.text, /data-quick-chat-settings/);
+  assert.match(legacySettings.text, /name="participants"/);
 
   // Multiple active keys with no saved agent require picking; revoked saved agent warns and fails honestly.
-  const second = await makeKey(browser, csrf, 'Second');
   db.prepare('UPDATE owner SET quick_agent_key_id = NULL WHERE id = 1').run();
   const multiNew = await browser.request('/quick/new');
   assert.doesNotMatch(multiNew.text, /class="new-chat-form quick-chat-form"/, 'no composer until an agent is picked');
@@ -14820,10 +14906,195 @@ test('Quick chats: one-key default, revoked config warning, retention precedence
   assert.doesNotMatch(msgQuickThread.text, /Exempt while quick|Message for your agent|data-starter/);
 
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   assert.match(js, /function setupQuickSettings\(\) \{[\s\S]*?New quick chats start with ' \+ name \+ ', free mode, no setup\./s);
-  assert.match(js, /data-unpin-retention-keep/);
+  assert.doesNotMatch(js, /data-unpin-retention-keep|data-keep-url/);
   assert.match(js, /Unpin and delete/);
   assert.match(js, /function openNewQuickChat\(\)/);
+  assert.doesNotMatch(views, /Keep this chat|\/chats\/\$\{chat\.id\}\/keep|data-unpin-retention-keep/);
+});
+
+test('5.1.0: per-chat chat retention overrides mirror message retention without any Keep path', async (t) => {
+  const { base, db, app, store } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const ownerId = db.prepare('SELECT id FROM owner').get().id;
+  const newFree = async (topic) => {
+    const res = await browser.request('/chats', {
+      method: 'POST',
+      form: { csrf, topic, mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+    });
+    return Number(res.location.split('/').pop());
+  };
+  const chatId = await newFree('Retention settings chat');
+
+  // Chat settings shows Chat retention alongside Automatic message shortening, per chat, with default/never/period options.
+  const settingsPage = await browser.request('/settings');
+  assert.match(settingsPage.text, /Each chat can override this, including its own Never, in <strong>Chat settings<\/strong>/);
+  assert.match(settingsPage.text, /Each quick chat can override this in <strong>Chat settings<\/strong>/);
+  const chatSettings = await browser.request(`/chats/${chatId}/settings`);
+  assert.match(chatSettings.text, /data-chat-chat-retention-select/);
+  assert.match(chatSettings.text, /data-chat-message-retention-select/);
+  assert.ok(
+    chatSettings.text.indexOf('data-chat-chat-retention-select') < chatSettings.text.indexOf('data-chat-message-retention-select'),
+    'chat retention card sits alongside message retention',
+  );
+  assert.match(chatSettings.text, /<form class="chat-settings-form" method="post" action="\/chats\/\d+\/chat-retention"/);
+  assert.match(chatSettings.text, /<option value="inherit" selected>Use Settings default \(Indefinite\)<\/option>/);
+  assert.match(chatSettings.text, /<option value="0">Never — keep this chat<\/option>/);
+  assert.match(chatSettings.text, /<option value="7">7 days<\/option>/);
+  assert.match(chatSettings.text, /Using Settings default: Indefinite\./);
+  assert.match(chatSettings.text, /<a href="\/settings">Change global setting<\/a>\. Saving a period also clears this chat now when it is already inactive past that period\./);
+
+  // No Keep path remains in any surface or in the SSR menu markup.
+  const start = await browser.request('/start');
+  assert.doesNotMatch(start.text, /Keep this chat|action="\/chats\/\d+\/keep"/);
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.doesNotMatch(thread.text, /Keep this chat|action="\/chats\/\d+\/keep"|data-unpin-retention-keep/);
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.doesNotMatch(views, /Keep this chat|keepItem|\/keep["'`]/);
+  assert.doesNotMatch(appJs, /app\.post\('\/chats\/:id\/keep'|store\.keepChat/);
+  assert.doesNotMatch(relayJs, /data-unpin-retention-keep|data-keep-url/);
+
+  // JSON save: invalid rejected, inherit saves null, Never shows in glance, period shows in glance.
+  const bad = await browser.request(`/chats/${chatId}/chat-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, chat_retention_days: '45' } });
+  assert.equal(bad.status, 400);
+  assert.equal(JSON.parse(bad.text).error, 'bad_retention');
+  const neverSave = await browser.request(`/chats/${chatId}/chat-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, chat_retention_days: '0' } });
+  assert.equal(neverSave.status, 200);
+  assert.equal(JSON.parse(neverSave.text).chat_retention_days, 0);
+  assert.equal(db.prepare('SELECT chat_retention_days FROM chats WHERE id = ?').get(chatId).chat_retention_days, 0);
+  let glance = await browser.request(`/chats/${chatId}`);
+  assert.match(glance.text, /aria-label="Chat retention: Never \(this chat\)"/);
+  const periodSave = await browser.request(`/chats/${chatId}/chat-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, chat_retention_days: '30' } });
+  assert.equal(JSON.parse(periodSave.text).chat_retention_days, 30);
+  glance = await browser.request(`/chats/${chatId}`);
+  assert.match(glance.text, /aria-label="Chat retention: 30 days \(this chat\)"/);
+  const inheritSave = await browser.request(`/chats/${chatId}/chat-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, chat_retention_days: 'inherit' } });
+  assert.equal(JSON.parse(inheritSave.text).chat_retention_days, null);
+  assert.equal(db.prepare('SELECT chat_retention_days FROM chats WHERE id = ?').get(chatId).chat_retention_days, null);
+  glance = await browser.request(`/chats/${chatId}`);
+  assert.match(glance.text, /aria-label="Chat retention: Indefinite"/);
+
+  // Public chats record the override but are never cleared by it; pinned chats are exempt too.
+  const publicId = await newFree('Public retention override');
+  await browser.request(`/chats/${publicId}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${publicId}/share`, { method: 'POST', form: { csrf } });
+  const oldIso = new Date(Date.now() - 40 * 86400000).toISOString();
+  db.prepare('UPDATE chats SET updated_at = ?, chat_retention_days = NULL WHERE id = ?').run(oldIso, publicId);
+  const publicSave = await browser.request(`/chats/${publicId}/chat-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, chat_retention_days: '7' } });
+  const publicBody = JSON.parse(publicSave.text);
+  assert.equal(publicBody.ok, true);
+  assert.equal(publicBody.public_excluded, true);
+  assert.equal(publicBody.deleted, 0);
+  assert.equal(db.prepare('SELECT chat_retention_days FROM chats WHERE id = ?').get(publicId).chat_retention_days, 7);
+  assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(publicId), 'public chat survives per-chat retention save');
+  const publicSettings = await browser.request(`/chats/${publicId}/settings`);
+  assert.match(publicSettings.text, /data-chat-public-chat-retention-note/);
+  assert.match(publicSettings.text, /Public chats are never cleared automatically/);
+  const pinnedId = await newFree('Pinned retention override');
+  await browser.request(`/chats/${pinnedId}/pin`, { method: 'POST', form: { csrf, pinned: '1', return_to: '/start' } });
+  db.prepare('UPDATE chats SET updated_at = ?, chat_retention_days = NULL WHERE id = ?').run(oldIso, pinnedId);
+  const pinnedSave = await browser.request(`/chats/${pinnedId}/chat-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, chat_retention_days: '7' } });
+  const pinnedBody = JSON.parse(pinnedSave.text);
+  assert.equal(pinnedBody.pinned_excluded, true);
+  assert.equal(pinnedBody.deleted, 0);
+  assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(pinnedId), 'pinned chat survives per-chat retention save');
+
+  // Global retention counts exclude chats with their own override.
+  const inheritOld = await newFree('Old inherited chat');
+  const overrideOld = await newFree('Old override chat');
+  db.prepare('UPDATE chats SET updated_at = ? WHERE id IN (?, ?)').run(oldIso, inheritOld, overrideOld);
+  db.prepare('UPDATE chats SET chat_retention_days = 0 WHERE id = ?').run(overrideOld);
+  const candidateCutoff = new Date(Date.now() - 30 * 86400000).toISOString();
+  const candidates = store.retentionCandidates(ownerId, candidateCutoff);
+  assert.ok(candidates.includes(inheritOld), 'inheriting old chat counted for global retention');
+  assert.ok(!candidates.includes(overrideOld), 'per-chat override excluded from global retention counts');
+  const settingsCounts = await browser.request('/settings?retention=7');
+  assert.match(settingsCounts.text, /data-retention-desc>.*active.*older|data-retention-desc>/s);
+  assert.match(settingsCounts.text, /Pinned, public chats and chats with their own override are not affected/);
+  assert.equal(typeof app.locals.runRetentionSweep, 'function');
+});
+
+test('5.1.0: presence working dots centre against text and pulse without vertical drift', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const dots = /\.presence-working-dots\s*\{([^}]*)\}/.exec(css)[1];
+  assert.match(dots, /display:\s*inline-flex;/);
+  assert.match(dots, /align-items:\s*center;/);
+  assert.match(dots, /transform:\s*translateY\(0\.05em\);/);
+  const pulse = /@keyframes presence-dot-pulse\s*\{([\s\S]*?)\n\}/.exec(css)[1];
+  assert.doesNotMatch(pulse, /translateY/, 'working-dot pulse no longer lifts the dots upward');
+  assert.match(pulse, /scale\(/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.presence-working-dots span\s*\{\s*animation:\s*none;\s*opacity:\s*0\.65;\s*transform:\s*none;\s*\}\s*\}/s);
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /dots\.className = 'presence-working-dots';/);
+  assert.match(js, /for \(var i = 0; i < 3; i \+= 1\) dots\.appendChild\(document\.createElement\('span'\)\);/);
+});
+
+test('5.1.0: End chat sits last in the chat actions menu after retention glance and Quick chats can close', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'End chat menu order', mode: 'turn', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id), String(instinct.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const panelOf = (html) => {
+    const start = html.indexOf('class="menu-panel menu-panel-up chat-actions-panel"');
+    const end = html.indexOf('</details>', start);
+    return html.slice(start, end);
+  };
+  const openPanel = panelOf((await browser.request(`/chats/${chatId}`)).text);
+  const ordered = ['Hand over to', 'Paste reply', 'Copy chat', 'Chat settings', 'Chat retention', 'Message retention', 'End chat'];
+  let previous = -1;
+  for (const label of ordered) {
+    const at = openPanel.indexOf(label);
+    assert.ok(at > previous, `${label} appears after the previous menu item`);
+    previous = at;
+  }
+  assert.match(openPanel, /<form method="post" action="\/chats\/\d+\/close" data-end-chat-form>/);
+  assert.match(openPanel, /<button class="menu-item is-danger" type="submit" data-end-chat-trigger>.*?<span>End chat<\/span><\/button>/);
+  assert.ok(openPanel.indexOf('data-end-chat-form') > openPanel.lastIndexOf('chat-glance-group'), 'End chat is separated below the retention glance');
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  const closedPanel = panelOf((await browser.request(`/chats/${chatId}`)).text);
+  assert.match(closedPanel, /Copy chat/);
+  assert.match(closedPanel, /Chat settings/);
+  assert.doesNotMatch(closedPanel, /data-end-chat-form|data-end-chat-trigger|End chat/, 'closed chats have no End chat item');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.chat-actions-panel \.menu-item\.is-danger\s*\{\s*color:\s*var\(--text-3\);\s*\}/s);
+  assert.match(css, /\.chat-actions-panel \.menu-item\.is-danger:hover,\s*\.chat-actions-panel \.menu-item\.is-danger:focus-visible\s*\{[^}]*color:\s*var\(--red\);/s);
+  // Quick chat gets the same End chat item last and can actually close without leaving Quick.
+  await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(muse.id), quick_retention_days: '7' } });
+  const quick = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Quick end chat test', client_token: 'quick-end-chat' } });
+  assert.match(quick.location, /^\/chats\/\d+$/);
+  const quickId = Number(quick.location.split('/').pop());
+  const quickPanel = panelOf((await browser.request(`/chats/${quickId}`)).text);
+  assert.ok(quickPanel.indexOf('End chat') > quickPanel.indexOf('Chat settings') && quickPanel.indexOf('End chat') > quickPanel.indexOf('chat-glance-group'));
+  const closeQuick = await browser.request(`/chats/${quickId}/close`, { method: 'POST', form: { csrf } });
+  assert.equal(closeQuick.location, `/chats/${quickId}`);
+  assert.equal(db.prepare('SELECT status, is_quick FROM chats WHERE id = ?').get(quickId).status, 'closed');
+  assert.equal(db.prepare('SELECT status, is_quick FROM chats WHERE id = ?').get(quickId).is_quick, 1);
+  const closedQuickPanel = panelOf((await browser.request(`/chats/${quickId}`)).text);
+  assert.doesNotMatch(closedQuickPanel, /data-end-chat-trigger|data-action="open-share-sheet"/);
+});
+
+test('5.1.0: first composer tap keeps safe-area padding until keyboard-open', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(css, /\.glass-composer-main \.composer\s*\{[^}]*padding:\s*0 24px calc\(8px \+ var\(--safe-bottom\)\);/s);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer\s*\{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ var\(--safe-bottom\)\);\s*padding-left:\s*12px;\s*\}\s*\}/s);
+  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*4px;\s*\}/s);
+  assert.doesNotMatch(css, /html\.chat-composer-open[^{}]*\{[^}]*padding/s, 'focus/composer-open never changes padding');
+  assert.doesNotMatch(css, /chat-composer-open[^{}]*\.glass-composer-main \.composer[^{}]*\{[^}]*padding/s);
+  // The JS focus/pointerdown signals still exist, but only for scroll/status tracking, not for padding.
+  assert.match(js, /if \(isComposerField\(event\.target\)\) updateChatComposerOpen\(true\);/);
+  assert.match(js, /root\.classList\.toggle\('chat-composer-open', open\);/);
+  assert.match(js, /if \(\(wasKeyboardOpen && !keyboardOpen\) \|\| layoutGrew\) \{\s*updateChatComposerOpen\(false\);/s);
 });
 
 function ownerQuick(db) {

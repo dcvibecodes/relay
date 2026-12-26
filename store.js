@@ -10,7 +10,7 @@ const { nowIso } = require('./auth');
  */
 function createStore(db) {
   const chatSelect = `
-    SELECT c.id, c.owner_id, c.title, c.status, c.current_turn_key_id, c.mode, c.pinned, c.is_quick, c.title_owner_set, c.group_id, c.message_retention_days, c.updated_at,
+    SELECT c.id, c.owner_id, c.title, c.status, c.current_turn_key_id, c.mode, c.pinned, c.is_quick, c.title_owner_set, c.group_id, c.chat_retention_days, c.message_retention_days, c.updated_at,
            c.owner_last_read_message_id, c.owner_prev_read_message_id,
            CASE WHEN m.author_kind = 'owner'
              THEN (SELECT display_name FROM owner WHERE owner.id = c.owner_id)
@@ -47,28 +47,34 @@ function createStore(db) {
     updateOwnerQuickChats: db.prepare('UPDATE owner SET quick_agent_key_id = ?, quick_retention_days = ?, quick_open_on = ? WHERE id = ?'),
     retentionCandidates: db.prepare(`
       SELECT c.id FROM chats c
-      WHERE c.owner_id = ? AND c.pinned = 0 AND c.is_quick = 0 AND c.updated_at < ?
+      WHERE c.owner_id = ? AND c.pinned = 0 AND c.is_quick = 0 AND c.chat_retention_days IS NULL AND c.updated_at < ?
         AND NOT EXISTS (SELECT 1 FROM chat_shares s WHERE s.chat_id = c.id)
       ORDER BY c.updated_at ASC`),
-    quickCandidates: db.prepare(`
-      SELECT c.id FROM chats c
-      WHERE c.owner_id = ? AND c.is_quick = 1 AND c.pinned = 0
-        AND COALESCE(
-          (SELECT MAX(m.created_at) FROM messages m WHERE m.chat_id = c.id AND m.owner_id = c.owner_id),
-          c.created_at
-        ) < ?
+    chatRetentionRows: db.prepare(`
+      SELECT c.id, c.is_quick, c.chat_retention_days, c.updated_at, c.created_at,
+             COALESCE(
+               (SELECT MAX(m.created_at) FROM messages m WHERE m.chat_id = c.id AND m.owner_id = c.owner_id),
+               c.created_at
+             ) AS last_at
+      FROM chats c
+      WHERE c.owner_id = ? AND c.pinned = 0
         AND NOT EXISTS (SELECT 1 FROM chat_shares s WHERE s.chat_id = c.id)
-      ORDER BY c.created_at ASC`),
+      ORDER BY c.id ASC`),
     ownersWithQuickChats: db.prepare(`
       SELECT DISTINCT o.id, o.quick_retention_days
       FROM owner o
       JOIN chats c ON c.owner_id = o.id AND c.is_quick = 1 AND c.pinned = 0`),
-    ownersWithRetention: db.prepare('SELECT id, chat_retention_days FROM owner WHERE chat_retention_days IS NOT NULL'),
+    ownersWithRetention: db.prepare(`
+      SELECT DISTINCT o.id, o.chat_retention_days
+      FROM owner o
+      LEFT JOIN chats c ON c.owner_id = o.id AND c.is_quick = 0 AND c.chat_retention_days IS NOT NULL
+      WHERE o.chat_retention_days IS NOT NULL OR c.id IS NOT NULL`),
     ownersWithMessageRetention: db.prepare(`
       SELECT DISTINCT o.id, o.message_retention_days
       FROM owner o
       LEFT JOIN chats c ON c.owner_id = o.id AND c.message_retention_days IS NOT NULL
       WHERE o.message_retention_days IS NOT NULL OR c.id IS NOT NULL`),
+    setChatChatRetention: db.prepare('UPDATE chats SET chat_retention_days = ? WHERE id = ? AND owner_id = ?'),
     setChatMessageRetention: db.prepare('UPDATE chats SET message_retention_days = ? WHERE id = ? AND owner_id = ?'),
     countMessagesOlderThan: db.prepare(
       'SELECT COUNT(*) AS n FROM messages WHERE owner_id = ? AND chat_id = ? AND created_at < ?',
@@ -347,7 +353,6 @@ function createStore(db) {
     setTurn: db.prepare('UPDATE chats SET current_turn_key_id = ? WHERE id = ? AND owner_id = ?'),
     setChatMode: db.prepare('UPDATE chats SET mode = ? WHERE id = ? AND owner_id = ?'),
     setChatPinned: db.prepare('UPDATE chats SET pinned = ? WHERE id = ? AND owner_id = ?'),
-    keepChat: db.prepare('UPDATE chats SET is_quick = 0, group_id = NULL, pinned = CASE WHEN ? = 1 THEN 0 ELSE pinned END WHERE id = ? AND owner_id = ? AND is_quick = 1'),
     renameChat: db.prepare('UPDATE chats SET title = ? WHERE id = ? AND owner_id = ?'),
     renameChatByOwner: db.prepare('UPDATE chats SET title = ?, title_owner_set = 1 WHERE id = ? AND owner_id = ?'),
     deleteChat: db.prepare('DELETE FROM chats WHERE id = ? AND owner_id = ?'),
@@ -610,12 +615,14 @@ function createStore(db) {
     updateOwnerRetention: (id, days) => q.updateOwnerRetention.run(days, id),
     updateOwnerMessageRetention: (id, days) => q.updateOwnerMessageRetention.run(days, id),
     retentionCandidates: (ownerId, cutoffIso) => q.retentionCandidates.all(ownerId, cutoffIso).map((row) => row.id),
-    quickCandidates: (ownerId, cutoffIso) => q.quickCandidates.all(ownerId, cutoffIso).map((row) => row.id),
+    chatRetentionRows: (ownerId) => q.chatRetentionRows.all(ownerId),
     ownersWithQuickChats: () => q.ownersWithQuickChats.all(),
     updateOwnerQuickChats: ({ ownerId, agentKeyId = null, retentionDays = 7, openOn = false }) =>
       q.updateOwnerQuickChats.run(agentKeyId ?? null, retentionDays, openOn ? 1 : 0, ownerId).changes > 0,
     ownersWithRetention: () => q.ownersWithRetention.all(),
     ownersWithMessageRetention: () => q.ownersWithMessageRetention.all(),
+    setChatChatRetention: (ownerId, chatId, days) =>
+      q.setChatChatRetention.run(days ?? null, chatId, ownerId).changes > 0,
     setChatMessageRetention: (ownerId, chatId, days) =>
       q.setChatMessageRetention.run(days ?? null, chatId, ownerId).changes > 0,
     countMessagesOlderThan: (ownerId, chatId, cutoffIso) =>
@@ -820,7 +827,6 @@ function createStore(db) {
       })(),
     setChatMode: (ownerId, chatId, mode) => q.setChatMode.run(mode === 'free' ? 'free' : 'turn', chatId, ownerId).changes > 0,
     setChatPinned: (ownerId, chatId, pinned) => q.setChatPinned.run(pinned ? 1 : 0, chatId, ownerId).changes > 0,
-    keepChat: (ownerId, chatId, unpin = false) => q.keepChat.run(unpin ? 1 : 0, chatId, ownerId).changes > 0,
     setTurn: (ownerId, chatId, keyId) => q.setTurn.run(keyId, chatId, ownerId),
     renameChat: (ownerId, chatId, title) => q.renameChat.run(title, chatId, ownerId).changes > 0,
     renameChatByOwner: (ownerId, chatId, title) => q.renameChatByOwner.run(title, chatId, ownerId).changes > 0,

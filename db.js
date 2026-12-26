@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS chats (
   mode                TEXT NOT NULL DEFAULT 'turn',
   pinned              INTEGER NOT NULL DEFAULT 0,
   is_quick            INTEGER NOT NULL DEFAULT 0,
+  chat_retention_days INTEGER,
   message_retention_days INTEGER,
   title_owner_set INTEGER NOT NULL DEFAULT 0,
   group_id            INTEGER REFERENCES chat_groups(id) ON DELETE SET NULL,
@@ -373,6 +374,9 @@ function migrateColumns(db) {
   }
   if (!chatColumns.has('group_id')) {
     db.exec('ALTER TABLE chats ADD COLUMN group_id INTEGER REFERENCES chat_groups(id) ON DELETE SET NULL');
+  }
+  if (!chatColumns.has('chat_retention_days')) {
+    db.exec('ALTER TABLE chats ADD COLUMN chat_retention_days INTEGER');
   }
   if (!chatColumns.has('message_retention_days')) {
     db.exec('ALTER TABLE chats ADD COLUMN message_retention_days INTEGER');

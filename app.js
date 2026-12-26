@@ -229,7 +229,7 @@ function redirectWithParams(res, returnTo, params, fallback = '/start') {
   const qAt = beforeHash.indexOf('?');
   const pathname = qAt === -1 ? beforeHash : beforeHash.slice(0, qAt);
   const search = new URLSearchParams(qAt === -1 ? '' : beforeHash.slice(qAt + 1));
-  for (const key of ['error', 'shortened', 'deleted', 'notice', 'message_retention']) search.delete(key);
+  for (const key of ['error', 'shortened', 'deleted', 'notice', 'message_retention', 'chat_retention']) search.delete(key);
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== null) search.set(key, String(value));
   }
@@ -929,14 +929,16 @@ function createApp(options = {}) {
           : `No messages older than ${retentionLabel(days)} to delete.`;
       }
     }
-    if (query.kept !== undefined && String(query.kept) === '1') {
-      return 'Chat kept in Private. Quick auto-delete is cancelled.';
-    }
     if (query.notice === 'message_retention_saved') {
       const deleted = Math.max(0, Number(query.deleted) || 0);
       return deleted > 0
         ? `Automatic message shortening saved. Deleted ${deleted} old message${deleted === 1 ? '' : 's'} now.`
         : 'Automatic message shortening saved.';
+    }
+    if (query.notice === 'chat_retention_saved') {
+      return Number(query.deleted) > 0
+        ? 'Chat retention saved. Cleared this chat now.'
+        : 'Chat retention saved.';
     }
     return noticeFor(query.error);
   }
@@ -948,12 +950,22 @@ function createApp(options = {}) {
     publish('chat', chatId, '', ownerId);
   }
   function runRetentionSweep(ownerId = null, days = null) {
-    const owners = ownerId ? [{ id: ownerId, chat_retention_days: days }] : store.ownersWithRetention();
+    const owners = ownerId
+      ? [{ id: ownerId, chat_retention_days: days !== null && days !== undefined ? days : (store.getOwner(ownerId)?.chat_retention_days ?? null) }]
+      : store.ownersWithRetention();
     let cleared = 0;
     for (const owner of owners) {
-      if (!RETENTION_DAYS.includes(owner.chat_retention_days)) continue;
-      for (const chatId of store.retentionCandidates(owner.id, retentionCutoff(owner.chat_retention_days))) {
-        deleteChatFully(owner.id, chatId);
+      const liveOwner = store.getOwner(owner.id) || { id: owner.id };
+      const effectiveOwner = {
+        ...liveOwner,
+        chat_retention_days: owner.chat_retention_days !== null && owner.chat_retention_days !== undefined ? owner.chat_retention_days : liveOwner.chat_retention_days,
+      };
+      for (const row of store.chatRetentionRows(owner.id)) {
+        if (row.is_quick) continue;
+        const effectiveDays = effectiveChatRetentionDays(effectiveOwner, row);
+        if (!effectiveDays) continue;
+        if (!chatRetentionOverAge(row, effectiveDays)) continue;
+        deleteChatFully(owner.id, row.id);
         cleared += 1;
       }
     }
@@ -961,14 +973,16 @@ function createApp(options = {}) {
   }
   function runQuickChatSweep(ownerId = null) {
     const owners = ownerId
-      ? [{ id: ownerId, quick_retention_days: store.getOwner(ownerId)?.quick_retention_days }]
+      ? [store.getOwner(ownerId)].filter(Boolean)
       : store.ownersWithQuickChats();
     let cleared = 0;
     for (const owner of owners) {
-      const days = quickRetentionDaysFor(owner);
-      if (!days) continue;
-      for (const chatId of store.quickCandidates(owner.id, retentionCutoff(days))) {
-        deleteChatFully(owner.id, chatId);
+      for (const row of store.chatRetentionRows(owner.id)) {
+        if (!row.is_quick) continue;
+        const effectiveDays = effectiveChatRetentionDays(owner, row);
+        if (!effectiveDays) continue;
+        if (!chatRetentionOverAge(row, effectiveDays)) continue;
+        deleteChatFully(owner.id, row.id);
         cleared += 1;
       }
     }
@@ -984,6 +998,29 @@ function createApp(options = {}) {
       publish('chat', chatId, origin, ownerId);
     }
     return deleted;
+  }
+  function effectiveChatRetentionDays(owner, chat) {
+    const raw = chat && chat.chat_retention_days;
+    if (raw !== null && raw !== undefined) {
+      const override = Number(raw);
+      if (override === 0) return null;
+      if (RETENTION_DAYS.includes(override)) return override;
+    }
+    if (chat && chat.is_quick) {
+      const quickDays = quickRetentionDaysFor(owner);
+      return quickDays > 0 ? quickDays : null;
+    }
+    const ownerDays = Number(owner && owner.chat_retention_days);
+    return RETENTION_DAYS.includes(ownerDays) ? ownerDays : null;
+  }
+  function chatRetentionAgeMs(chat) {
+    const stamp = chat && (chat.is_quick ? chat.last_at || chat.updated_at || chat.created_at : chat.updated_at);
+    const ms = Date.parse(stamp || '');
+    return Number.isFinite(ms) ? ms : Infinity;
+  }
+  function chatRetentionOverAge(chat, days, now = Date.now()) {
+    if (!days) return false;
+    return chatRetentionAgeMs(chat) < now - days * 86400000;
   }
   function effectiveMessageRetention(ownerDays, chatDays) {
     if (chatDays === 0) return null;
@@ -1191,6 +1228,7 @@ function createApp(options = {}) {
   app.locals.activeChatPresence = activeChatPresence;
   app.locals.agentPresence = agentPresence;
   app.locals.sweepAgentPresence = sweepAgentPresence;
+  app.locals.runRetentionSweep = runRetentionSweep;
   app.locals.runQuickChatSweep = runQuickChatSweep;
   app.locals.runMessageRetentionSweep = runMessageRetentionSweep;
 
@@ -1863,7 +1901,6 @@ function createApp(options = {}) {
         groups: store.listChatGroups(req.owner.id),
         activeId: -1,
         view,
-        forceTab: String(req.query.kept || '') === '1' ? 'private' : '',
         storage,
         csrf: req.csrf,
         main: newChatPane({
@@ -2384,7 +2421,6 @@ function createApp(options = {}) {
         groups: store.listChatGroups(req.owner.id),
         activeId: chat.id,
         chatStatus: chat.status,
-        forceTab: String(req.query.kept || '') === '1' ? 'private' : '',
         csrf: req.csrf,
         storage: storageInfo(req.owner),
         main: threadPaneFor(req, chat, {
@@ -2472,6 +2508,60 @@ function createApp(options = {}) {
       });
     }
     redirectWithParams(res, chatReturnTarget(returnTo, chatId), { notice: 'message_retention_saved', deleted }, `/chats/${chatId}`);
+  });
+
+  app.post('/chats/:id/chat-retention', requireOwner, checkCsrf, (req, res) => {
+    const chatId = Number(req.params.id);
+    const returnTo = req.body && req.body.return_to;
+    const wantsJson = /application\/json/i.test(String(req.get('accept') || ''));
+    const chat = store.getChat(req.owner.id, chatId);
+    if (!chat) {
+      if (wantsJson) return res.status(404).json({ ok: false, error: 'chat_not_found', message: 'That chat does not exist.' });
+      return res.redirect('/start');
+    }
+    const raw = String((req.body && req.body.chat_retention_days) ?? 'inherit').trim();
+    let value = null;
+    if (raw === '' || raw === 'inherit') {
+      value = null;
+    } else {
+      const days = Number(raw);
+      if (days === 0) value = 0;
+      else if (RETENTION_DAYS.includes(days)) value = days;
+      else if (wantsJson) return res.status(400).json({ ok: false, error: 'bad_retention', message: 'Pick a retention period from the list.' });
+      else return redirectWithQuery(res, returnTo, 'error', 'bad_retention', `/chats/${chatId}`);
+    }
+    if (!store.setChatChatRetention(req.owner.id, chatId, value)) {
+      if (wantsJson) return res.status(404).json({ ok: false, error: 'chat_not_found', message: 'That chat does not exist.' });
+      return res.redirect('/start');
+    }
+    const updated = store.getChat(req.owner.id, chatId) || chat;
+    const ownerDays = RETENTION_DAYS.includes(req.owner.chat_retention_days) ? req.owner.chat_retention_days : null;
+    const effectiveDays = effectiveChatRetentionDays(req.owner, updated);
+    const isPublic = Boolean(store.getShare(req.owner.id, chatId));
+    const pinned = Boolean(updated.pinned);
+    let deleted = 0;
+    if (effectiveDays && !isPublic && !pinned) {
+      const row = store.chatRetentionRows(req.owner.id).find((item) => item.id === chatId) || updated;
+      if (chatRetentionOverAge(row, effectiveDays)) {
+        deleteChatFully(req.owner.id, chatId);
+        deleted = 1;
+      }
+    }
+    if (!deleted) publish('chat', chatId, originOf(req), req.owner.id);
+    publish('retention', null, originOf(req), req.owner.id);
+    if (wantsJson) {
+      return res.json({
+        ok: true,
+        chat_retention_days: value,
+        global_days: ownerDays,
+        effective_days: effectiveDays,
+        deleted,
+        public_excluded: isPublic,
+        pinned_excluded: pinned,
+      });
+    }
+    if (deleted) return res.redirect('/start?notice=chat_retention_saved&deleted=1');
+    redirectWithParams(res, chatReturnTarget(returnTo, chatId), { notice: 'chat_retention_saved', deleted }, `/chats/${chatId}`);
   });
 
   app.post('/chats/:id/messages', requireOwner, multipartUpload, checkCsrfWithUpload, async (req, res) => {
@@ -2780,7 +2870,6 @@ function createApp(options = {}) {
     const chatId = Number(req.params.id);
     const chat = store.getChat(req.owner.id, chatId);
     if (!chat) return res.redirect('/start');
-    if (chat.is_quick) return res.redirect(`/chats/${chatId}?error=quick_locked`);
     if (store.closeChat(req.owner.id, chatId)) {
       clearAgentPresenceForChat(req.owner.id, chatId);
       publish('chat', chatId, originOf(req), req.owner.id);
@@ -2820,7 +2909,7 @@ function createApp(options = {}) {
     const notice =
       req.query.notice === 'saved'
         ? 'Chat settings saved.'
-        : req.query.shortened !== undefined || req.query.notice === 'message_retention_saved'
+        : req.query.shortened !== undefined || req.query.notice === 'message_retention_saved' || req.query.notice === 'chat_retention_saved'
           ? pageNotice(req.query)
           : '';
     const error =
@@ -2851,6 +2940,7 @@ function createApp(options = {}) {
           notice,
           error,
           storage: storageInfo(req.owner),
+          globalChatRetentionDays: req.owner.chat_retention_days || null,
           globalMessageRetentionDays: req.owner.message_retention_days || null,
           isPublic: Boolean(store.getShare(req.owner.id, chat.id)),
           quickRetentionDays: quickRetentionDaysFor(req.owner),
@@ -2915,19 +3005,6 @@ function createApp(options = {}) {
     res.redirect(`/chats/${chatId}/settings?notice=saved`);
   });
 
-  app.post('/chats/:id/keep', requireOwner, checkCsrf, (req, res) => {
-    const chatId = Number(req.params.id);
-    const chat = store.getChat(req.owner.id, chatId);
-    if (!chat) return res.redirect('/start');
-    if (chat.is_quick) {
-      const unpin = String((req.body && req.body.unpin) || '') === '1';
-      if (store.keepChat(req.owner.id, chatId, unpin)) publish('chat', chatId, originOf(req), req.owner.id);
-    }
-    const target = String((req.body && req.body.return_to) || '');
-    if (target.startsWith('/chats/' + chatId)) return res.redirect(`/chats/${chatId}?kept=1`);
-    return res.redirect('/start?kept=1');
-  });
-
   app.post('/chats/:id/pin', requireOwner, checkCsrf, (req, res) => {
     const chatId = Number(req.params.id);
     const chat = store.getChat(req.owner.id, chatId);
@@ -2937,18 +3014,21 @@ function createApp(options = {}) {
     if (raw === '1' || raw === 'true' || raw === 'on') pinned = true;
     else if (raw === '0' || raw === 'false') pinned = false;
     else pinned = !chat.pinned;
-    const retentionDays = req.owner.chat_retention_days || null;
-    const quickDays = quickRetentionDaysFor(req.owner);
-    const overAge = chat.is_quick
-      ? Boolean(quickDays && !store.getShare(req.owner.id, chatId) && quickLastActivityMs(req.owner.id, chatId, chat) < Date.now() - quickDays * 86400000)
-      : Boolean(retentionDays && !store.getShare(req.owner.id, chatId) && Date.parse(chat.updated_at) < Date.now() - retentionDays * 86400000);
+    const effectiveDays = effectiveChatRetentionDays(req.owner, chat);
+    const overAge = Boolean(
+      effectiveDays &&
+        !store.getShare(req.owner.id, chatId) &&
+        (chat.is_quick
+          ? quickLastActivityMs(req.owner.id, chatId, chat) < Date.now() - effectiveDays * 86400000
+          : Date.parse(chat.updated_at) < Date.now() - effectiveDays * 86400000),
+    );
     if (!pinned && chat.pinned && overAge && String(req.body.confirm_unpin || '') !== '1') {
       return res.redirect(safeReturnPath(req.body && req.body.return_to, `/chats/${chatId}`));
     }
     if (store.setChatPinned(req.owner.id, chatId, pinned)) {
       if (!pinned && overAge) {
         if (chat.is_quick) runQuickChatSweep(req.owner.id);
-        else runRetentionSweep(req.owner.id, retentionDays);
+        else runRetentionSweep(req.owner.id, req.owner.chat_retention_days || null);
       }
       publish('chat', chatId, originOf(req), req.owner.id);
     }
@@ -4549,13 +4629,13 @@ function noticeFor(code) {
     case 'share_closed_only':
       return 'Close the chat before sharing it.';
     case 'share_quick_blocked':
-      return 'Quick chats cannot be shared or published. Keep this chat in Private first.';
+      return 'Quick chats cannot be shared or published.';
     case 'quick_agent_required':
       return 'Choose an active quick chat agent in Settings before starting a quick chat.';
     case 'quick_agent_invalid':
       return 'That agent is not active. Choose another quick chat agent in Settings.';
     case 'quick_locked':
-      return 'This is a quick chat. Use Keep this chat first to edit its work-chat settings.';
+      return 'This is a quick chat. Its single-agent free setup stays locked; chat and message retention can be changed in Chat settings.';
     case 'notifications':
       return 'Notifications could not be saved for this device.';
     case 'bad_position':

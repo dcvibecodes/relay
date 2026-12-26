@@ -16,7 +16,6 @@ var ASSET_PATHS = [
   '/starter-noscript.css',
   '/relay-icon-dark.svg',
   '/relay-mark.svg',
-  '/hand.png',
   '/icon-dark-16.png',
   '/icon-dark-32.png',
   '/icon-dark-180.png',

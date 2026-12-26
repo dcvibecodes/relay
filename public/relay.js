@@ -2414,13 +2414,15 @@
         });
       }
     }
-    document.querySelectorAll('.thread-close-form').forEach(function (form) {
+    document.querySelectorAll('[data-end-chat-form]').forEach(function (form) {
       if (form._relayCloseBound) return;
       form._relayCloseBound = true;
-      var trigger = form.querySelector('.thread-close');
+      var trigger = form.querySelector('[data-end-chat-trigger]');
       if (!trigger || !endModal) return;
       trigger.addEventListener('click', function (event) {
         event.preventDefault();
+        var menu = trigger.closest('details.chat-actions');
+        if (menu) menu.removeAttribute('open');
         endModal._relayForm = form;
         endModal._relayTrigger = trigger;
         endModal._submitting = false;
@@ -2541,32 +2543,6 @@
         unpinModal._relayForm = null;
         document.body.classList.remove('modal-open');
       });
-      var unpinKeep = unpinModal.querySelector('[data-unpin-retention-keep]');
-      if (unpinKeep) unpinKeep.addEventListener('click', function () {
-        var target = unpinModal._relayForm;
-        if (!target) return;
-        var keepUrl = target.getAttribute('data-keep-url') || '';
-        if (!keepUrl) return;
-        var keepForm = document.createElement('form');
-        keepForm.method = 'post';
-        keepForm.action = keepUrl;
-        ['csrf', 'return_to'].forEach(function (name) {
-          var input = target.querySelector('input[name="' + name + '"]');
-          if (!input) return;
-          var copy = document.createElement('input');
-          copy.type = 'hidden';
-          copy.name = name;
-          copy.value = input.value || '';
-          keepForm.appendChild(copy);
-        });
-        var unpinFlag = document.createElement('input');
-        unpinFlag.type = 'hidden';
-        unpinFlag.name = 'unpin';
-        unpinFlag.value = '1';
-        keepForm.appendChild(unpinFlag);
-        document.body.appendChild(keepForm);
-        if (typeof keepForm.submit === 'function') keepForm.submit();
-      });
       var unpinConfirm = unpinModal.querySelector('[data-unpin-retention-confirm]');
       if (unpinConfirm) unpinConfirm.addEventListener('click', function () {
         var target = unpinModal._relayForm;
@@ -2587,14 +2563,12 @@
         if (pinForm.querySelector('input[name="confirm_unpin"]')) return;
         event.preventDefault();
         var desc = unpinModal.querySelector('[data-unpin-retention-desc]');
-        var keepBtn = unpinModal.querySelector('[data-unpin-retention-keep]');
         var confirmBtn = unpinModal.querySelector('[data-unpin-retention-confirm]');
         var quick = pinForm.getAttribute('data-retention-unpin-quick') === '1';
-        if (keepBtn) keepBtn.hidden = !quick;
         if (confirmBtn) confirmBtn.textContent = quick ? 'Unpin and delete' : 'Unpin and clear';
         if (desc) desc.textContent = quick
-          ? 'This quick chat is past its delete window and pinned. Unpinning it lets the next quick-chat sweep delete it. Keep this chat to move it to Private and cancel auto-delete.'
-          : 'Your retention period is ' + pinForm.getAttribute('data-retention-unpin') + ' and this chat has been inactive longer than that. Unpinning it will clear it. To keep it, keep it pinned or lengthen the retention period in Settings.';
+          ? 'This quick chat is past its delete window and pinned. Unpinning it lets the next quick-chat sweep delete it. To keep it, keep it pinned or set its chat retention to Never in Chat settings.'
+          : 'Your retention period is ' + pinForm.getAttribute('data-retention-unpin') + ' and this chat has been inactive longer than that. Unpinning it will clear it. To keep it, keep it pinned or change this chat\'s retention in Chat settings.';
         unpinModal._relayForm = pinForm;
         unpinModal.hidden = false;
         document.body.classList.add('modal-open');
@@ -11734,12 +11708,6 @@
       plan.title = newTitle.textContent;
       plan.changed = true;
     }
-    var oldClose = oldMain.querySelector(':scope > .thread-shell > .thread-close-form');
-    var newClose = newMain.querySelector(':scope > .thread-shell > .thread-close-form');
-    if (Boolean(oldClose) !== Boolean(newClose)) {
-      plan.close = newClose ? { mode: 'add', node: newClose } : { mode: 'remove' };
-      plan.changed = true;
-    }
     var oldFooter = oldMain.querySelector(':scope > .composer');
     var newFooter = newMain.querySelector(':scope > .composer');
     if (canonicalFooterHtml(oldFooter) !== canonicalFooterHtml(newFooter)) {
@@ -11845,15 +11813,6 @@
     var titleEl = oldMain.querySelector(':scope > .thread-head .pane-title');
     if (plan.title !== null && plan.title !== undefined && titleEl) titleEl.textContent = plan.title;
     if (plan.mainClassChanged) oldMain.className = newMain.className;
-    if (plan.close) {
-      var shell = oldMain.querySelector(':scope > .thread-shell');
-      var oldClose = oldMain.querySelector(':scope > .thread-shell > .thread-close-form');
-      if (plan.close.mode === 'remove' && oldClose) oldClose.remove();
-      else if (plan.close.mode === 'add' && shell) {
-        var jump = shell.querySelector(':scope > [data-jump-latest]');
-        shell.insertBefore(document.importNode(plan.close.node, true), jump || null);
-      }
-    }
     if (plan.footerChanged) {
       patchThreadFooter(oldMain, oldMain.querySelector(':scope > .composer'), newMain.querySelector(':scope > .composer'), opts || {});
     }
