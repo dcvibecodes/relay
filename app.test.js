@@ -4391,7 +4391,7 @@ test('sidebar tabs swipe left/right like Workspace with wrap and slide animation
   assert.match(css, /\.menu-panel \{[^}]*z-index:\s*60;[^}]*\}/s);
   assert.match(css, /\.chat-row-popover \.menu-item\.is-danger:hover,\s*\.chat-row-popover \.menu-item\.is-danger:focus-visible\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--red\) 12%, transparent\);[^}]*color:\s*var\(--red\);[^}]*\}/s);
   assert.match(css, /\.chat-row-popover \.menu-item\.is-confirm\s*\{[^}]*color:\s*var\(--red\);[^}]*background:\s*color-mix\(in srgb, var\(--red\) 14%, transparent\);[^}]*\}/s);
-  assert.match(css, /\.msg-delete-btn\s*\{[^}]*color:\s*var\(--text-3\);[^}]*opacity:\s*0\.6;[^}]*\}/s);
+  assert.match(css, /\.msg-delete-btn\s*\{[^}]*color:\s*var\(--text-2\);[^}]*opacity:\s*0\.86;[^}]*\}/s);
   assert.match(css, /\.msg-delete-btn:hover,\s*\.msg-delete-btn:focus-visible\s*\{[^}]*color:\s*var\(--red\);[^}]*background:\s*color-mix\(in srgb, var\(--red\) 12%, transparent\);[^}]*opacity:\s*1;[^}]*\}/s);
   assert.match(css, /\.msg-delete-btn\.is-confirm\s*\{[^}]*color:\s*var\(--red\);[^}]*background:\s*color-mix\(in srgb, var\(--red\) 14%, transparent\);[^}]*opacity:\s*1;[^}]*\}/s);
   const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
@@ -4815,7 +4815,7 @@ test('5.0.8: phone keyboard padding/status row + Invest More-style status bar co
   assert.doesNotMatch(css, /chat-composer-open[^{}]*\{[^}]*padding-bottom/s, 'composer focus/open class never changes composer padding before the keyboard arrives');
   assert.doesNotMatch(css, /html\.(?:chat-composer-open|keyboard-open) \.glass-composer-main \.composer \.move-line[\s\S]{0,120}display:\s*none;/, 'status row remains visible with keyboard open');
   assert.match(render, /<meta name="theme-color" content="#f5efe6">/);
-  assert.match(render, /<meta name="apple-mobile-web-app-status-bar-style" content="default">/);
+  assert.match(render, /<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/);
   assert.match(theme, /function syncThemeColor\(\) \{[\s\S]*?var dark = explicit\s*\? explicit === 'dark'\s*: Boolean\(window\.matchMedia && window\.matchMedia\('\(prefers-color-scheme: dark\)'\)\.matches\);[\s\S]*?meta\.setAttribute\('content', dark \? '#000000' : '#f5efe6'\);/s);
   assert.match(theme, /syncThemeColor\(\);\s*try \{\s*var darkQuery = window\.matchMedia\('\(prefers-color-scheme: dark\)'\);/s);
   assert.match(js, /function syncThemeColor\(\) \{[\s\S]*?meta\.setAttribute\('content', dark \? '#000000' : '#f5efe6'\);/s);
@@ -4841,10 +4841,10 @@ test('5.0.7: New chat footer row alignment/width and scroll-behind status-bar ve
   assert.match(css, /\.topic-card-actions \.pill\s*\{\s*margin:\s*0;\s*\}/s);
   assert.match(css, /\.new-chat-options \{[^}]*max-width:\s*880px;/s);
   assert.match(css, /form\.setup-collapsible \.chat-setup-row \{[^}]*max-width:\s*880px;/s);
-  assert.match(css, /\.app::before \{[^}]*height:\s*calc\(var\(--safe-top\) \+ 16px\);[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 calc\(100% - 16px\), transparent 100%\);/s, 'scroll content blurs behind the full safe strip and fades below it');
-  assert.match(render, /apple-mobile-web-app-status-bar-style" content="default"/);
+  assert.match(css, /\.app::before \{[^}]*height:\s*calc\(var\(--safe-top\) \+ 10px\);[^}]*background:\s*linear-gradient\(to bottom, color-mix\(in srgb, var\(--text\) 18%, transparent\), transparent 100%\);[^}]*backdrop-filter:\s*blur\(9px\) saturate\(1\.15\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 calc\(100% - 10px\), transparent 100%\);/s, 'scroll content blurs behind the safe strip with a slight fade and subtle warm tint');
+  assert.match(render, /apple-mobile-web-app-status-bar-style" content="black-translucent"/);
   assert.match(render, /<meta name="theme-color" content="#f5efe6">/);
-  assert.doesNotMatch(render, /theme-color" content="#faf6ee" media=|content="black-translucent"/);
+  assert.doesNotMatch(render, /theme-color" content="#faf6ee" media=/);
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer \{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ var\(--safe-bottom\)\);\s*padding-left:\s*12px;\s*\}/s);
 });
 
@@ -4863,7 +4863,7 @@ test('5.0.6: floating composer on desktop, Quick new glass composer, bare New ch
   assert.match(css, /\.topic-card-actions \.attach-toggle \{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;/s);
   assert.match(css, /\.new-chat-main \.new-chat-form > \.composer\s*\{\s*padding:\s*0;\s*border-top:\s*0;\s*background:\s*transparent;\s*\}/s);
   assert.doesNotMatch(css, /--glass-bg:[^;]*;[^}]*\}\s*\n\s*\.app > \.main\[data-chat-id\]/);
-  assert.match(css, /\.app::before \{[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);/s);
+  assert.match(css, /\.app::before \{[^}]*background:\s*linear-gradient\(to bottom, color-mix\(in srgb, var\(--text\) 18%, transparent\), transparent 100%\);[^}]*backdrop-filter:\s*blur\(9px\) saturate\(1\.15\);/s);
   assert.match(css, /\.thread-empty \{[^}]*padding:\s*calc\(24px \+ var\(--safe-top\)\) 24px 24px;/s, 'empty new/quick chat threads reserve safe top without a bar');
   assert.match(js, /function readingReadableBounds\(thread\) \{[\s\S]*?var composer = document\.querySelector\('\.app > \.main > \.composer'\);[\s\S]*?var readableBottom = composerRect\.top - 16;[\s\S]*?bottom = readableBottom;/s, 'floating composer overlay bounds apply on desktop and mobile with a small readable guard');
   assert.match(js, /markProgrammaticThreadScroll\(thread, thread\.scrollTop\);\s*if \(!lockActive\) syncJumpLatest\(\);/s, 'composer overlay does not reconcile a reading lock before it is restored');
@@ -4984,8 +4984,8 @@ test('5.0.5: pill list header collapse, tab unread dots, top safe veil and compa
   assert.match(css, /:root \{[\s\S]*?--safe-top: env\(safe-area-inset-top, 0px\);[\s\S]*?\}/s);
   assert.match(css, /\.pane-head \{[^}]*height:\s*calc\(61px \+ var\(--safe-top\)\);\s*padding:\s*var\(--safe-top\) 14px 0 8px;/s);
   assert.match(css, /\.thread \{[^}]*padding:\s*calc\(18px \+ var\(--safe-top\)\) 24px 16px;/s);
-  assert.match(css, /\.app::before \{[^}]*height:\s*calc\(var\(--safe-top\) \+ 16px\);[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 calc\(100% - 16px\), transparent 100%\);/s);
-  assert.doesNotMatch(css, /\.app::before \{[^}]*background:\s*linear-gradient/s, 'safe-area veil has no colored bar gradient');
+  assert.match(css, /\.app::before \{[^}]*height:\s*calc\(var\(--safe-top\) \+ 10px\);[^}]*background:\s*linear-gradient\(to bottom, color-mix\(in srgb, var\(--text\) 18%, transparent\), transparent 100%\);[^}]*backdrop-filter:\s*blur\(9px\) saturate\(1\.15\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 calc\(100% - 10px\), transparent 100%\);/s);
+  assert.doesNotMatch(css, /\.app::before \{[^}]*background:\s*var\(--/, 'safe-area veil stays translucent without a solid bar');
   assert.doesNotMatch(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\) \{\s*@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.app::before \{/s, 'no opaque fallback bar');
 
   // Compact bare one-line status row + three-dot centered above Send.
@@ -5202,7 +5202,7 @@ test('touch targets are enlarged across header, row and popover icon controls', 
     [/\.msg-reply-btn,\s*\.msg-copy-btn\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.msg-reply-btn and .msg-copy-btn desktop 34px'],
     [/\.msg-react-btn\s*\{[^}]*width:\s*34px;[^}]*height:\s*34px;/s, '.msg-react-btn desktop 34px'],
     [/\.msg-delete-btn\s*\{[^}]*min-width:\s*34px;[^}]*height:\s*34px;[^}]*padding:\s*0 8px;/s, '.msg-delete-btn desktop 34px'],
-    [/@media \(max-width: 720px\)\s*\{\s*\.msg-reply-btn,\s*\.msg-copy-btn,\s*\.msg-react-btn\s*\{\s*width:\s*38px;\s*height:\s*38px;\s*\}\s*\.msg-delete-btn\s*\{\s*min-width:\s*38px;\s*height:\s*38px;\s*padding:\s*0 10px;\s*\}\s*\}/s, 'message header actions including copy are 38px on phone'],
+    [/@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\)\s*\{\s*\.msg-bubble > \.msg-actions\s*\{\s*padding:\s*0 2px;\s*\}\s*\.msg-reply-btn,\s*\.msg-copy-btn,\s*\.msg-react-btn,\s*\.msg-delete-btn\s*\{\s*width:\s*44px;\s*height:\s*44px;\s*min-width:\s*44px;\s*padding:\s*0;\s*\}/s, 'message action pill uses 44px touch targets on phone'],
     [/\.msg-reply-btn svg,\s*\.msg-copy-btn svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/s, 'reply and copy icons are 18px'],
     [/\.msg-react-btn svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/s, '.msg-react-btn icon is 18px'],
     [/\.msg-delete-btn svg\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/s, '.msg-delete-btn icon is 18px'],
@@ -5968,7 +5968,7 @@ test('Keys page tabs keep Step 3 on Generate Key and list saved keys on Generate
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.admin-tabs,\s*\.keys-tabs\s*\{/);
   assert.match(css, /\.admin-tab,\s*\.keys-tab\s*\{/);
-  assert.match(css, /\.key-step-card\s*\{[^}]*margin:\s*14px 0;[^}]*padding:\s*16px 20px;[^}]*border:\s*1px solid var\(--line\);/s);
+  assert.match(css, /\.key-step-card\s*\{[^}]*margin:\s*10px 0;[^}]*padding:\s*15px 18px;[^}]*border:\s*1px solid var\(--line\);/s);
   assert.match(css, /\.key-step-eyebrow\s*\{[^}]*text-transform:\s*uppercase;/s);
   assert.match(css, /\.key-form-row\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*flex-end;[^}]*gap:\s*12px;/s);
   assert.match(css, /\.key-form-row \.field\s*\{[^}]*flex:\s*1 1 240px;[^}]*max-width:\s*440px;/s);
@@ -12324,8 +12324,8 @@ test('message timestamps show time, US date and weekday locally with a two-line 
   assert.match(css, /\.msg-meta\s*\{[^}]*display:\s*inline-flex;[^}]*align-items:\s*baseline;[^}]*gap:\s*6px;/s);
   assert.match(
     css,
-    /@media \(max-width: 720px\)\s*\{\s*:root\s*\{\s*--bubble-max:\s*88%;\s*\}\s*\.msg-head\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0, 1fr\) auto;\s*align-items:\s*center;\s*width:\s*max-content;\s*column-gap:\s*6px;\s*row-gap:\s*1px;\s*\}\s*\.msg-head > \.msg-author\s*\{\s*grid-column:\s*1;\s*grid-row:\s*1;\s*\}\s*\.msg-head > \.msg-head-actions\s*\{\s*grid-column:\s*2;\s*grid-row:\s*1;\s*order:\s*initial;\s*margin-left:\s*0;\s*justify-self:\s*end;\s*\}\s*\.msg-meta\s*\{\s*grid-column:\s*1 \/ -1;\s*grid-row:\s*2;\s*\}\s*\.msg\.is-mine \.msg-meta\s*\{\s*justify-self:\s*end;\s*\}\s*\.msg-meta > \.msg-dot:first-child\s*\{\s*display:\s*none;\s*\}\s*\}/s,
-    'phone message header is a two-line grid: author + actions, then timestamp and #id outside the bubble',
+    /@media \(max-width: 720px\)\s*\{\s*:root\s*\{\s*--bubble-max:\s*88%;\s*\}\s*\}/s,
+    'phone keeps the same single-row left-to-right metadata order: name, time, #id outside the bubble',
   );
   const timeJs = fs.readFileSync(path.join(__dirname, 'public', 'time.js'), 'utf8');
   assert.match(timeJs, /function formatMessageTime\(date\)/);
@@ -12909,7 +12909,7 @@ test('optimistic preview, unread highlight state, and multipart field handling a
   assert.match(js, /var overflows = body\.scrollHeight > body\.clientHeight \+ 1;/);
   assert.match(js, /toggle\.textContent = 'See less';/);
   assert.match(views, /<input type="hidden" data-owner-name value="\$\{esc\(ownerName\)\}">/);
-  assert.match(css, /\.msg\.is-sending \.msg-head-actions,\s*\.msg\.is-sending \.msg-reply-quote\s*\{\s*pointer-events:\s*none;\s*\}/s);
+  assert.match(css, /\.msg\.is-sending \.msg-actions,\s*\.msg\.is-sending \.msg-reply-quote\s*\{\s*pointer-events:\s*none;\s*\}/s);
   assert.match(js, /var state = document\.createElement\('span'\);\s*state\.className = 'msg-sending-state';\s*var loader = document\.createElement\('span'\);\s*loader\.className = 'line-loader';/);
   assert.match(css, /\.msg-sending-state \.line-loader\s*\{\s*width:\s*14px;\s*\}/);
   assert.match(css, /\.msg-sending-state\s*\{[^}]*display:\s*inline-flex;[^}]*align-self:\s*center;[^}]*line-height:\s*1\.5;/s, 'inline sending state matches the time meta height on phone');
@@ -13452,7 +13452,7 @@ test('copy message endpoint returns raw markdown or attachment lines; message bu
   const shareRow = db.prepare('SELECT token FROM chat_shares WHERE chat_id = ?').get(closedId);
   const shared = await browser.request(`/shared/${shareRow.token}`);
   assert.equal(shared.status, 200);
-  assert.ok(!/data-copy-message|data-copy-chat|msg-head-actions/.test(shared.text), 'public shared page gets no copy controls');
+  assert.ok(!/data-copy-message|data-copy-chat|msg-actions/.test(shared.text), 'public shared page gets no copy controls');
   const landing = await browser.request('/');
   assert.ok(!/data-copy-message|data-copy-chat/.test(landing.text), 'landing sample gets no copy controls');
 });
@@ -13577,7 +13577,7 @@ test('copy controls use shared clipboard fallbacks, announcements and delegated 
   assert.match(app, /message\.reply_to_message_id && !message\.reply_id|!message\.reply_to_message_id \|\| !message\.reply_id/, 'reply context only when the parent is present');
   // Markup: owner copy button only; shared/landing calls stay default-off.
   assert.match(views, /const copyButton =\s*allowOwnerDelete && !deleted && chatId && message\.id\s*\? `<button type="button" class="msg-copy-btn" data-copy-message="\$\{esc\(String\(message\.id\)\)\}" aria-label="Copy message" title="Copy message">/s);
-  assert.match(views, /const actions = replyButton \|\| copyButton \|\| reactButton \|\| deleteForm \? `<div class="msg-head-actions">\$\{replyButton\}\$\{copyButton\}\$\{reactButton\}\$\{deleteForm\}<\/div>` : '';/);
+  assert.match(views, /const actions = replyButton \|\| copyButton \|\| reactButton \|\| deleteForm \? `<div class="msg-actions" role="group" aria-label="Message actions">\$\{replyButton\}\$\{copyButton\}\$\{reactButton\}\$\{deleteForm\}<\/div>` : '';/);
   assert.match(views, /const copyChatItem = `<button class="menu-item" type="button" data-copy-chat="\$\{chat\.id\}">\$\{icon\('copy'\)\}<span>Copy chat<\/span><\/button>`;/);
   assert.match(views, /if \(handover\) groups\.push\(handover\);\s*groups\.push\(`\$\{paste\}\$\{copyChatItem\}\$\{settingsItem\}`\);\s*let html = groups\.join\(divider\);\s*if \(glance\) html \+= `\$\{divider\}\$\{glance\}`;\s*if \(endChatItem\) html \+= `\$\{divider\}\$\{endChatItem\}`;/s, 'actions come first, retention glance sits below, and End chat is last');
   assert.match(views, /<div class="shared-thread">\$\{messageList\(\{ messages \}\)\}<\/div>/, 'public shared page keeps copy controls off');
@@ -13601,12 +13601,12 @@ test('copy controls use shared clipboard fallbacks, announcements and delegated 
   const pointerHandler = /function setupCopyActions\(\) \{([\s\S]*?)\n  \}\n\n  function setupCopy\(\)/.exec(js)[1];
   assert.match(pointerHandler, /pointerdown[\s\S]*?closest\('\[data-copy-message\], \[data-copy-chat\]'\)[\s\S]*?event\.preventDefault\(\)/, 'copy taps do not steal composer focus');
   // CSS reuse: same sizes as neighbours, no wrap, floating feedback banner and legacy textarea offscreen.
-  assert.match(css, /\.msg-head-actions \{[^}]*flex-wrap:\s*nowrap;/s);
-  assert.match(css, /\.msg-head-actions > \* \{[^}]*flex:\s*none;/s);
+  assert.match(css, /\.msg-actions > \* \{[^}]*flex:\s*none;/s);
+  assert.match(css, /\.msg-actions \{[^}]*align-items:\s*center;[^}]*flex-wrap:\s*nowrap;/s);
   assert.match(css, /\.msg-reply-btn,\s*\.msg-copy-btn \{[^}]*width:\s*34px;[^}]*height:\s*34px;/s);
   assert.match(css, /\.msg-copy-btn\.is-copied \{[^}]*opacity:\s*1;/s);
   assert.match(css, /\.msg-copy-btn\.is-copy-error \{[^}]*color:\s*var\(--red\);/s);
-  assert.match(css, /@media \(max-width: 720px\) \{\s*\.msg-reply-btn,\s*\.msg-copy-btn,\s*\.msg-react-btn \{\s*width:\s*38px;\s*height:\s*38px;/s);
+  assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.msg-bubble > \.msg-actions \{\s*padding:\s*0 2px;\s*\}\s*\.msg-reply-btn,/s);
   assert.match(css, /\.composer > \.copy-feedback,[\s\S]*?position:\s*absolute;[\s\S]*?bottom:\s*calc\(100% \+ 8px\);[\s\S]*?pointer-events:\s*none;/s);
   assert.match(css, /\.copy-fallback \{[^}]*left:\s*-9999px;/s);
 });
@@ -13916,10 +13916,10 @@ test('reading lock is scrolled-up only, user-released and survives chat switches
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.jump-latest\.is-unread-pill \{\s*height:\s*44px;/s);
 });
 
-test('message sounds are generated WebAudio tones with per-device Settings and foreground-only hooks', async (t) => {
-  const base = await startApp(t);
+test('5.3.0: sounds play baked audio files first, with reaction tick, diagnostics, Test sounds and cache wiring', async (t) => {
+  const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
-  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Muse');
   const settings = await browser.request('/settings');
   assert.equal(settings.status, 200);
   const appearanceAt = settings.text.indexOf('<h2 class="card-title">Appearance</h2>');
@@ -13929,58 +13929,164 @@ test('message sounds are generated WebAudio tones with per-device Settings and f
   assert.match(soundsCard, /<h2 class="card-title">Sounds<\/h2>/);
   assert.match(soundsCard, /<input type="checkbox" data-sound-toggle="send" checked aria-describedby="sounds-hint">[\s\S]*?<span class="notifications-toggle-label">Send sound<\/span>/);
   assert.match(soundsCard, /<input type="checkbox" data-sound-toggle="receive" checked aria-describedby="sounds-hint">[\s\S]*?<span class="notifications-toggle-label">Received sound<\/span>/);
-  assert.match(soundsCard, /Saved on this device\./);
-  assert.match(soundsCard, /no audio files are downloaded/);
-  assert.match(soundsCard, /Android uses media volume, so Do Not Disturb or notification volume may not mute these in-app sounds\./);
-  assert.match(soundsCard, /id="sounds-hint"/);
+  assert.match(soundsCard, /<input type="checkbox" data-sound-toggle="reaction" checked aria-describedby="sounds-hint">[\s\S]*?<span class="notifications-toggle-label">Reaction sound<\/span>/);
+  assert.match(soundsCard, /<button type="button" class="pill pill-quiet" data-sounds-test>Test sounds<\/button>/);
   assert.match(soundsCard, /<p class="pane-note sounds-status" data-sounds-status id="sounds-status" role="status" aria-live="polite" hidden><\/p>/);
-  const settingsCard = /<section class="card settings-card sounds-card" data-sounds-card>([\s\S]*?)<\/section>/.exec(
-    fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8'),
-  );
-  assert.ok(settingsCard, 'Sounds card source exists');
+  assert.match(soundsCard, /id="sounds-hint"/);
+  assert.match(soundsCard, /Saved on this device\./);
+  assert.match(soundsCard, /audio files/);
+  assert.match(soundsCard, /reaction tick plays only when you react; removing a reaction is silent/i);
+  assert.match(soundsCard, /silent switch can mute these sounds/);
+  assert.match(soundsCard, /Android uses media volume, so Do Not Disturb or notification volume may not mute these in-app sounds\./);
+  assert.doesNotMatch(soundsCard, /no audio files are downloaded/);
+
+  // Baked WAV assets: exact levels, lengths and total size well under 100 KB.
+  const pkg = require('./package.json');
+  const expected = [
+    { name: 'send', duration: 0.26, dbfs: -7.9 },
+    { name: 'received', duration: 0.34, dbfs: -10.8 },
+    { name: 'reaction', duration: 0.06, dbfs: -12.0 },
+  ];
+  let totalBytes = 0;
+  for (const item of expected) {
+    const buffer = fs.readFileSync(path.join(__dirname, 'public', 'sounds', item.name + '.wav'));
+    totalBytes += buffer.length;
+    assert.equal(buffer.toString('ascii', 0, 4), 'RIFF');
+    assert.equal(buffer.toString('ascii', 8, 12), 'WAVE');
+    assert.equal(buffer.readUInt16LE(20), 1, 'PCM format');
+    assert.equal(buffer.readUInt16LE(22), 1, 'mono');
+    assert.equal(buffer.readUInt32LE(24), 44100, '44.1 kHz');
+    assert.equal(buffer.readUInt16LE(34), 16, '16-bit samples');
+    const dataLen = buffer.readUInt32LE(40);
+    assert.equal(dataLen, buffer.length - 44);
+    assert.ok(Math.abs(dataLen / 2 / 44100 - item.duration) < 0.001, `${item.name} duration matches`);
+    let peak = 0;
+    for (let offset = 44; offset < 44 + dataLen; offset += 2) {
+      peak = Math.max(peak, Math.abs(buffer.readInt16LE(offset)));
+    }
+    const dbfs = 20 * Math.log10(peak / 32768);
+    assert.ok(Math.abs(dbfs - item.dbfs) < 0.1, `${item.name} peak ${dbfs.toFixed(2)} dBFS is near ${item.dbfs} dBFS`);
+    const served = await fetch(`${base}/sounds/${item.name}.wav?v=${pkg.version}`);
+    assert.equal(served.status, 200);
+    assert.equal((await served.arrayBuffer()).byteLength, buffer.length);
+    assert.match(served.headers.get('cache-control') || '', /immutable/);
+  }
+  assert.ok(totalBytes < 100 * 1024, 'all sound files stay well under 100 KB');
 
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
-  assert.doesNotMatch(js, /new Audio\(|\.mp3\b|\.wav\b|\.ogg\b/i, 'no audio files or media elements');
-  assert.doesNotMatch(views, /<audio[\s>]/i);
-  assert.match(js, /var SOUND_RECEIVED_COOLDOWN_MS = 2000;/);
-  assert.match(js, /var SOUND_RECEIVED_RECOVERY_TIMEOUT_MS = 250;/);
-  assert.match(js, /var SOUND_GESTURE_RECOVERY_TIMEOUT_MS = 350;/);
-  assert.match(js, /var soundEngine = \{[\s\S]*?stateHandler: null,\s*resumePromise: null,\s*resumeCtx: null,\s*resumeGesture: false,\s*resumeStalledCtx: null,\s*recoveryPromise: null,\s*receivedPending: false,\s*needsGestureRecovery: false,\s*\};/s);
-  assert.match(js, /function loadSoundPrefs\(\) \{[\s\S]*?localStorage\.getItem\('relay-sound-send'\) !== '0'[\s\S]*?catch \(error\) \{\s*soundPrefs\.send = true;\s*\}[\s\S]*?localStorage\.getItem\('relay-sound-receive'\) !== '0'[\s\S]*?catch \(error\) \{\s*soundPrefs\.receive = true;/s);
-  assert.match(js, /function setSoundPreference\(kind, enabled\) \{[\s\S]*?if \(enabled\) window\.localStorage\.removeItem\(key\);\s*else window\.localStorage\.setItem\(key, '0'\);[\s\S]*?catch \(error\) \{\s*\/\* private mode: keep this page-session choice in memory \*\//s);
-  assert.match(js, /function soundContextConstructor\(\) \{\s*return window\.AudioContext \|\| window\.webkitAudioContext \|\| null;\s*\}/s);
-  assert.match(js, /function bindSoundContextState\(ctx\) \{[\s\S]*?ctx\.state === 'interrupted' \|\| ctx\.state === 'suspended' \|\| ctx\.state === 'closed'[\s\S]*?soundEngine\.needsGestureRecovery = true;[\s\S]*?ctx\.addEventListener\('statechange', handler\);/s, 'statechange marks the engine for gesture recovery');
-  assert.match(js, /function createSoundContext\(\) \{[\s\S]*?if \(!Ctor\) \{\s*soundEngine\.failed = true;\s*return null;\s*\}[\s\S]*?soundEngine\.ctx = ctx;[\s\S]*?bindSoundContextState\(ctx\);/s, 'one shared AudioContext with silent fallback');
-  assert.match(js, /function disposeSoundContext\(\) \{[\s\S]*?detachSoundContextState\(old\);[\s\S]*?old\.close\(\)[\s\S]*?function recreateSoundContext\(\) \{\s*disposeSoundContext\(\);\s*return createSoundContext\(\);\s*\}/s, 'dead contexts are closed and recreated');
-  assert.match(js, /function resumeSoundContext\(ctx, gesture\) \{[\s\S]*?Promise\.resolve\(ctx\.resume\(\)\)[\s\S]*?ctx\.state === 'running'[\s\S]*?soundEngine\.resumePromise = tracked;\s*soundEngine\.resumeCtx = ctx;\s*soundEngine\.resumeGesture = Boolean\(gesture\);\s*soundEngine\.resumeStalledCtx = null;/s);
-    assert.match(js, /function recoverSoundContext\(timeout\) \{[\s\S]*?if \(soundEngine\.ctx && soundEngine\.ctx\.state === 'running'\) return Promise\.resolve\(soundEngine\.ctx\);\s*var fresh = recreateSoundContext\(\);[\s\S]*?waitForSoundResume\(fresh, timeout, true\)[\s\S]*?soundEngine\.recoveryPromise = tracked;/s, 'recovery synchronously recreates and resumes a fresh context inside the gesture');
-  assert.match(js, /function waitForSoundResume\(ctx, timeout, gesture\) \{[\s\S]*?withSoundTimeout\(resumeSoundContext\(ctx, gesture\), timeout\)[\s\S]*?soundEngine\.resumeStalledCtx = ctx;/s, 'stalled resume is marked for the next gesture');
-  assert.match(js, /function ensureSoundRunning\(opts\) \{[\s\S]*?var createdNow = false;[\s\S]*?if \(gesture && allowRecreate && !createdNow\) \{\s*var gestureResumeInFlight = Boolean\([\s\S]*?if \(ctx\.state === 'interrupted' \|\| !gestureResumeInFlight\) \{\s*return recoverSoundContext\(timeout\);\s*\}\s*\}[\s\S]*?return waitForSoundResume\(ctx, timeout, gesture\)\.then\(function \(running\) \{[\s\S]*?if \(soundEngine\.ctx && soundEngine\.ctx !== ctx && soundEngine\.ctx\.state === 'running'\) \{[\s\S]*?soundEngine\.needsGestureRecovery = true;\s*if \(soundEngine\.ctx === ctx\) soundEngine\.resumeStalledCtx = ctx;\s*return null;/s, 'dead/stalled contexts are rebuilt synchronously in a gesture; timeouts only mark recovery');
-  assert.match(js, /function setupSoundUnlock\(\) \{[\s\S]*?\['pointerdown', 'keydown', 'touchstart', 'touchend', 'click'\]\.forEach\(function \(type\) \{\s*document\.addEventListener\(type, unlock, \{ capture: true, passive: true \}\);\s*\}\);/s);
-  assert.match(js, /setupSoundUnlock\(\);/);
-  assert.match(js, /setupSounds\(\);/);
-  assert.doesNotMatch(js, /scheduleSilentCancelIfSuspended/, 'no tones scheduled on a suspended clock and cancelled silently');
-  assert.match(js, /function playSendSound\(\) \{[\s\S]*?var current = soundEngine\.ctx;[\s\S]*?var ready = current && current\.state !== 'running'\s*\? recoverSoundContext\(SOUND_GESTURE_RECOVERY_TIMEOUT_MS\)\s*: ensureSoundRunning\(\{[\s\S]*?gesture: true,[\s\S]*?\}\);\s*return ready\.then\(function \(ctx\) \{\s*if \(!ctx \|\| soundEngine\.ctx !== ctx \|\| ctx\.state !== 'running' \|\| !soundEngine\.master\) return false;[\s\S]*?if \(soundEngine\.sendVoice\) stopSoundVoice\(soundEngine\.sendVoice, 0\.01\);[\s\S]*?var peak = 0\.45 \/ 1\.25;[\s\S]*?duration: firstLength,[\s\S]*?frequency: 740,[\s\S]*?frequency: 1480,[\s\S]*?offset: firstLength,\s*duration: secondLength,[\s\S]*?frequency: 1108\.7,[\s\S]*?frequency: 2217\.4,/s, 'send rebuilds a fresh context synchronously inside its gesture if non-running, then waits for running before playing the two-note rise');
-  assert.match(js, /var firstLength = 0\.09;[\s\S]*?var secondLength = 0\.17;/s, 'send tone lasts about 260ms');
-  assert.match(js, /function buildReceivedVoice\(ctx, start\) \{[\s\S]*?var peak = 0\.32 \/ 1\.47;[\s\S]*?duration: 0\.34,[\s\S]*?frequency: 1568,[\s\S]*?frequency: 3136, amount: 0\.35 \},[\s\S]*?frequency: 4704, amount: 0\.12 \},/s, 'received is a glass note with two partials');
-  assert.match(js, /function playReceivedSound\(preview\) \{[\s\S]*?if \(!prefs\.receive\) return Promise\.resolve\(false\);[\s\S]*?if \(!preview && document\.hidden\) return Promise\.resolve\(false\);[\s\S]*?if \(!preview\) \{\s*if \(engine\.receivedPending\) return Promise\.resolve\(false\);[\s\S]*?if \(!engine\.ctx\) return Promise\.resolve\(false\);[\s\S]*?engine\.receivedPending = true;\s*\}[\s\S]*?var options = preview\s*\? \{ gesture: true, allowCreate: true, recreate: true, timeout: SOUND_GESTURE_RECOVERY_TIMEOUT_MS \}\s*: \{ gesture: false, allowCreate: false, recreate: false, timeout: SOUND_RECEIVED_RECOVERY_TIMEOUT_MS \};\s*return ensureSoundRunning\(options\)\.then\(/s, 'received path attempts bounded resume instead of rejecting non-running contexts');
-  assert.doesNotMatch(js, /engine\.ctx\.state !== 'running' \|\| !engine\.master\) return false;\s*var nowMs/, 'received path no longer bails out before resume');
+  const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
+  assert.match(js, /var soundPrefs = \{ send: true, receive: true, reaction: true \};/);
+  assert.match(js, /var SOUND_STORAGE_KEYS = \{\s*send: 'relay-sound-send',\s*receive: 'relay-sound-receive',\s*reaction: 'relay-sound-reaction',\s*\};/s);
+  assert.match(js, /function loadSoundPrefs\(\) \{[\s\S]*?Object\.keys\(SOUND_KINDS\)\.forEach\(function \(kind\) \{\s*try \{\s*soundPrefs\[kind\] = window\.localStorage\.getItem\(SOUND_STORAGE_KEYS\[kind\]\) !== '0';/s);
+  assert.match(js, /function setSoundPreference\(kind, enabled\) \{[\s\S]*?window\.localStorage\.removeItem\(key\);\s*else window\.localStorage\.setItem\(key, '0'\);/s);
+  assert.match(js, /function soundUrl\(kind\) \{[\s\S]*?return '\/sounds\/' \+ spec\.file \+ \(version \? '\?v=' \+ encodeURIComponent\(version\) : ''\);/s);
+  assert.match(js, /function soundElement\(kind\) \{[\s\S]*?if \(!SOUND_KINDS\[kind\] \|\| typeof window\.Audio !== 'function'\) return null;[\s\S]*?var el = new window\.Audio\(\);[\s\S]*?el\.preload = 'auto';[\s\S]*?el\.src = soundUrl\(kind\);/s, 'audio elements preload the versioned files');
+  assert.match(js, /function preloadSounds\(\) \{[\s\S]*?Object\.keys\(SOUND_KINDS\)\.forEach/s);
+  assert.match(js, /function primeSoundElement\(kind\) \{[\s\S]*?el\.volume = 0;[\s\S]*?el\.play\(\)/s, 'first gesture primes elements silently');
+  assert.match(js, /function setupSoundUnlock\(\) \{[\s\S]*?\['pointerdown', 'keydown', 'touchstart', 'touchend', 'click'\]\.forEach\(function \(type\) \{[\s\S]*?document\.addEventListener\(type, unlock, \{ capture: true, passive: true \}\);/s);
+  assert.match(js, /document\.addEventListener\('visibilitychange', function \(\) \{\s*if \(document\.hidden\) soundNeedsReprime = true;\s*\}\);/s, 'long backgrounding re-primes on the next gesture');
+  assert.match(js, /function playSound\(kind, opts\) \{[\s\S]*?return playAudioFile\(kind\)[\s\S]*?\.then\(function \(result\) \{\s*if \(result\.ok\) return \{ ok: true, kind: kind, via: 'file', reason: '' \};[\s\S]*?return playFallbackTone\(kind\)/s, 'files are primary; Web Audio fallback only opens when the file fails');
+  assert.match(js, /function playAudioFile\(kind\) \{[\s\S]*?el\.play\(\)[\s\S]*?soundErrorReason\(error\)/s);
+  assert.match(js, /function soundErrorReason\(error\) \{[\s\S]*?NotAllowedError[\s\S]*?blocked by the browser until you tap the page/s);
+  assert.match(js, /function recordSoundResult\(kind, result\) \{[\s\S]*?saveSoundResult\(\{[\s\S]*?text: soundResultText\(kind, result\)/s, 'playback results record diagnostics');
+  assert.match(js, /function saveSoundResult\(result\) \{[\s\S]*?window\.localStorage\.setItem\(SOUND_LAST_RESULT_KEY, JSON\.stringify\(result\)\);[\s\S]*?updateSoundsStatus\(/s, 'diagnostics persist the last result locally and update the Settings card');
+  assert.match(js, /function updateSoundsStatus\(text\) \{[\s\S]*?var status = document\.querySelector\('\[data-sounds-status\]'\);[\s\S]*?status\.textContent = text \|\| '';[\s\S]*?status\.hidden = !text;/s);
+  assert.match(js, /function soundResultShort\(kind, result\) \{[\s\S]*?played \(audio file\)[\s\S]*?blocked: /s);
+  assert.match(js, /var kinds = \['send', 'receive', 'reaction'\];\s*var results = \[\];\s*var chain = Promise\.resolve\(\);/, 'Test sounds plays send, received and reaction sequentially');
+  assert.match(js, /playSound\(kind, \{ preview: true, ignorePref: true, silent: true \}\)\.then\(function \(result\) \{[\s\S]*?SOUND_KINDS\[kind\]\.duration \+ 170/s);
+  assert.match(js, /var text = 'Test sounds: ' \+ results\.map\(function \(item\) \{ return soundResultShort\(item\.kind, item\.result\); \}\)\.join\(' \\u00b7 '\) \+ '\.';/);
+  assert.match(js, /var testButton = card\.querySelector\('\[data-sounds-test\]'\);/);
+  assert.match(js, /playSound\(kind, \{ preview: true \}\);/);
+  assert.match(js, /function playSendSound\(\) \{[\s\S]*?return playSound\('send'\)/s);
+  assert.match(js, /function playReceivedSound\(preview\) \{[\s\S]*?return playSound\('receive', \{ preview: Boolean\(preview\) \}\)/s);
+  assert.match(js, /function playReactionSound\(preview\) \{[\s\S]*?return playSound\('reaction', \{ preview: Boolean\(preview\) \}\)/s);
   assert.match(js, /function noteReceivedAgentBatch\(count\) \{\s*if \(!count \|\| document\.hidden\) return;\s*playReceivedSound\(false\);\s*\}/s);
-  assert.match(js, /function playSendSoundForForm\(form\) \{[\s\S]*?var kind = sendKindForForm\(form\);\s*if \(kind !== 'message' && kind !== 'paste'\) return;[\s\S]*?if \(!field \|\| !field\.value\.trim\(\)\) return;[\s\S]*?if \(token && soundSentTokens\[token\]\) return;\s*if \(token\) soundSentTokens\[token\] = now;\s*playSendSound\(\);/s, 'send plays once only for real message/paste submits');
-  const submitFn = /async function submitFormAjax\(form, url, submitter\) \{([\s\S]*?)\n  \}/.exec(js)[1];
-  assert.match(submitFn, /if \(sendKind === 'message' \|\| sendKind === 'paste'\) playSendSoundForForm\(form\);/);
-  assert.match(js, /function setupSounds\(\) \{[\s\S]*?loadSoundPrefs\(\);[\s\S]*?var status = card\.querySelector\('\[data-sounds-status\]'\);[\s\S]*?input\.checked = kind === 'send' \? soundPrefs\.send !== false : soundPrefs\.receive !== false;[\s\S]*?input\.addEventListener\('change', function \(\) \{\s*var on = input\.checked;\s*setSoundPreference\(kind, on\);\s*if \(!on\) \{\s*setSoundStatus\(''\);\s*return;\s*\}\s*var preview = kind === 'send' \? playSendSound\(\) : playReceivedSound\(true\);\s*Promise\.resolve\(preview\)\.then\(function \(played\) \{[\s\S]*?Preview playing\. If you don't hear it, check the silent switch and volume\.[\s\S]*?Sound couldn't start on this device\. Check the silent switch and volume, then try again\./s, 'toggles apply immediately, preview once, and report an honest diagnostic hint');
-  const applyLive = /async function applyLiveChatFragments\(finalUrl, data, chatId, seq(?:, opts)?\) \{([\s\S]*?)\n  \}/.exec(js)[1];
-  assert.match(applyLive, /var awayArrival = Boolean\(document\.hidden \|\| liveState\.pendingAway\);/);
-  assert.match(applyLive, /addedAgentIds = plan\.additions\s*\.filter\(isRevealableAgentMessage\)/);
-  assert.match(applyLive, /if \(addedAgentIds\.length && !awayArrival && !\(opts && opts\.silent\)\) noteReceivedAgentBatch\(addedAgentIds\.length\);/);
-  assert.match(applyLive, /if \(sidebarNeeds && newSidebar && !awayArrival && !\(opts && opts\.silent\)\) \{\s*noteSidebarUnreadIncreases\(oldSidebar, newSidebar, chatIdKey\);/);
-  assert.match(js, /if \(sidebarNeeds && newSidebar\) \{\s*swapSidebarIntoApp\(oldApp, newSidebar\);/);
-  assert.match(js, /if \(!\(opts && opts\.silent\)\) noteSidebarUnreadIncreases\(oldSidebar, newSidebar, null\);/);
-  assert.match(js, /function noteSidebarUnreadIncreases\(oldSidebar, newSidebar, excludeChatId\) \{[\s\S]*?if \(excludeChatId !== null && excludeChatId !== undefined && String\(id\) === String\(excludeChatId\)\) return;[\s\S]*?if \(increased\) noteReceivedAgentBatch\(1\);/s);
-  assert.match(js, /applyLiveChatFragments\(new URL\(location\.href\), data, chatId, seq, \{\s*skipReveal: skipRevealForRefresh,\s*silent: liveOpeningChat,\s*opening: liveOpeningChat,\s*\}\);/s);
-  assert.match(js, /await replaceSidebarHtml\(sideHtml, \{ silent: Boolean\(liveState\.pendingAway \|\| document\.hidden\) \}\);/);
+  assert.match(js, /function playSendSoundForForm\(form\) \{[\s\S]*?playSendSound\(\);/s);
+  // Reaction tick only on the owner's optimistic add/change; removal is null and silent, incoming agent reactions never call it.
+  const submitReaction = /function submitReactionForm\(form, submitter\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(submitReaction, /var optimisticOwnerKey = applyOptimisticReaction\(message, key, label, ownerName\);\s*syncReactionPicker\(message, optimisticOwnerKey\);\s*if \(optimisticOwnerKey\) playReactionSound\(false\);/s);
+  const applyOptimistic = /function applyOptimisticReaction\(message, key, label, ownerName\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(applyOptimistic, /return removing \? null : key;/);
+  assert.equal((js.match(/playReactionSound\(/g) || []).length, 2, 'reaction tick has one owner-add hook and no incoming/agent hook');
+  assert.doesNotMatch(js, /soundEngine|SOUND_GESTURE_RECOVERY_TIMEOUT_MS|SOUND_RECEIVED_RECOVERY_TIMEOUT_MS|resumeSoundContext|recoverSoundContext|scheduleSilentCancelIfSuspended/, 'old WebAudio context recovery machinery is removed');
+
+  assert.match(sw, /'\/sounds\/send\.wav',\s*'\/sounds\/received\.wav',\s*'\/sounds\/reaction\.wav',/);
+  assert.match(sw, /\/\\\.\(\?:css\|js\|svg\|png\|ico\|webp\|woff2\?\|webmanifest\|wav\)\$\/i\.test\(url\.pathname\)/);
+  assert.match(sw, /var SW_VERSION = new URL\(self\.location\.href\)\.searchParams\.get\('v'\) \|\| 'dev';/);
+  assert.match(sw, /var ASSET_CACHE = 'relay-assets-' \+ SW_VERSION;/);
+  assert.match(sw, /key\.indexOf\('relay-assets-'\) === 0 && key !== ASSET_CACHE/);
+  assert.match(sw, /caches\.delete\(key\)/);
+});
+
+test('5.3.0: transparent iPhone status bar, phone back chevron, settings rhythm and uniform message action pill', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Polish contract', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const thread = await browser.request(`/chats/${chatId}`);
+  const newChat = await browser.request('/new');
+  const quickNew = await browser.request('/quick/new');
+  for (const page of [thread, newChat, quickNew]) {
+    assert.match(page.text, /<a class="icon-btn thread-mobile-back" href="\/start" aria-label="Back to chats" title="Back to chats">/);
+  }
+  const settings = await browser.request('/settings');
+  assert.doesNotMatch(settings.text, /thread-mobile-back/, 'Settings keeps its own header back button');
+  const landing = await client(base).request('/');
+  assert.match(thread.text, /<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/);
+  assert.doesNotMatch(landing.text, /apple-mobile-web-app-status-bar-style/, 'landing/auth pages stay without the app status-bar meta');
+  assert.match(thread.text, /<meta name="theme-color" content="#f5efe6">/);
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+  assert.match(render, /\$\{safeArea \? '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\\n' : ''\}/);
+  assert.match(css, /\.thread-mobile-back \{\s*display:\s*none;\s*\}/);
+  assert.match(css, /\.app > \.main\[data-chat-id\] > \.thread-head > a\.thread-mobile-back,[\s\S]*?display:\s*inline-flex !important;[\s\S]*?top:\s*calc\(var\(--safe-top\) \+ 5\.5px\);[\s\S]*?left:\s*8px;[\s\S]*?width:\s*44px;[\s\S]*?height:\s*44px;[\s\S]*?border-radius:\s*999px;/s);
+  assert.match(css, /\.app > \.main\[data-chat-id\] \.thread,\s*\.app > \.main\.new-chat-main \.thread,\s*\.app > \.main\.quick-new-main \.thread\s*\{\s*padding-top:\s*calc\(60px \+ var\(--safe-top\)\);\s*\}/s, 'phone chat threads clear the floating back chevron at rest');
+  assert.match(css, /height:\s*calc\(var\(--safe-top\) \+ 10px\);[\s\S]*?background:\s*linear-gradient\(to bottom, color-mix\(in srgb, var\(--text\) 18%, transparent\), transparent 100%\);[^}]*backdrop-filter:\s*blur\(9px\) saturate\(1\.15\);/s, 'status strip is lightly blurred and softly tinted, never a solid bar');
+  assert.match(css, /:root\[data-theme="dark"\] \.app::before\s*\{\s*background:\s*transparent;\s*\}/s);
+  assert.match(css, /--chat-head-stack:\s*calc\(56px \+ var\(--safe-top\)\);[\s\S]*?--chat-tabs-stack:\s*49px;/s);
+  assert.match(css, /body\.view-list \.chat-panels,\s*\.nav-snapshot\.sidebar \.chat-panels\s*\{\s*z-index:\s*1;\s*margin-top:\s*calc\(-1 \* \(var\(--chat-head-stack\) \+ var\(--chat-select-stack\) \+ var\(--chat-tabs-stack\)\)\);\s*\}/s, 'chat list scroll container extends behind the status area');
+  assert.match(css, /body\.view-list \.chat-list,\s*\.nav-snapshot\.sidebar \.chat-list\s*\{\s*padding-top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\) \+ var\(--chat-tabs-stack\) \+ 6px\);\s*\}/s);
+  assert.match(css, /body\.view-list \.sidebar-head,[\s\S]*?background:\s*linear-gradient\(to bottom, transparent 0, transparent var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) var\(--safe-top\)\);/s);
+
+  // Tightened settings rhythm, based on the main Settings card spacing.
+  assert.match(css, /\.settings-grid\s*\{\s*display:\s*grid;\s*gap:\s*10px;/s);
+  assert.match(css, /\.settings-card\s*\{\s*display:\s*flex;\s*flex-direction:\s*column;\s*gap:\s*9px;\s*margin:\s*0;\s*padding:\s*15px 18px 16px;\s*\}/s);
+  assert.match(css, /\.chat-settings-card\s*\{\s*display:\s*flex;\s*flex-direction:\s*column;\s*gap:\s*9px;\s*max-width:\s*640px;\s*padding:\s*15px 18px 16px;\s*\}/s);
+  assert.match(css, /\.chat-settings-card \.pane-note\s*\{\s*margin:\s*0;\s*\}/s);
+  assert.match(css, /\.chat-settings-form\s*\{\s*display:\s*flex;\s*flex-direction:\s*column;\s*gap:\s*9px;\s*\}/s);
+  assert.match(css, /\.chat-settings-head\s*\{[^}]*margin-bottom:\s*0;[^}]*\}/s);
+
+  // Uniform non-mirrored metadata and hidden-by-default floating action pill.
+  assert.match(views, /<header class="msg-head">\s*<span class="msg-author">[\s\S]*?<span class="msg-meta"><span class="msg-dot">·<\/span><time[^>]*>[\s\S]*?<\/time>\$\{messageNumber\}<\/span>\s*<\/header>/s);
+  assert.match(views, /<div class="msg-actions" role="group" aria-label="Message actions">\$\{replyButton\}\$\{copyButton\}\$\{reactButton\}\$\{deleteForm\}<\/div>/);
+  assert.doesNotMatch(css, /\.msg\.is-mine \.msg-head-actions|\.msg-head-actions|order:\s*-1/);
+  assert.doesNotMatch(css, /\.msg-bubble::after/);
+  assert.match(css, /\.msg-bubble\s*\{[^}]*border-radius:\s*20px;[^}]*background:\s*var\(--bubble-other-bg\);/s);
+  assert.doesNotMatch(css, /\.msg\.is-mine \.msg-bubble\s*\{[^}]*border-radius:/s);
+  assert.match(css, /\.msg-bubble > \.msg-actions\s*\{[^}]*position:\s*absolute;[^}]*backdrop-filter:\s*blur\(16px\) saturate\(1\.3\);[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.msg:hover \.msg-actions,\s*\.msg:focus-within \.msg-actions\s*\{\s*opacity:\s*1;\s*\}/s, 'desktop reveals actions on hover and keyboard focus');
+  assert.match(css, /\.msg\.is-actions-open \.msg-actions\s*\{\s*opacity:\s*1;\s*\}/s);
+  assert.match(css, /\.msg-actions button,\s*\.msg-actions summary\s*\{\s*pointer-events:\s*none;\s*\}/s);
+  assert.match(css, /\.msg-bubble-wrap:has\(> \.msg-reply-quote\) > \.msg-bubble > \.msg-actions\s*\{\s*top:\s*calc\(100% \+ 8px\);\s*bottom:\s*auto;\s*\}/s, 'quote cards push the pill below the bubble');
+  assert.match(css, /\.msg:not\(\.is-actions-below\):not\(\.is-mine\) \.msg-bubble-wrap:not\(:has\(> \.msg-reply-quote\)\) > \.msg-bubble:has\(> \.msg-reactions\) > \.msg-actions\s*\{\s*bottom:\s*calc\(100% \+ 18px\);\s*\}/s, 'incoming reaction badges stay uncovered');
+  assert.match(js, /function messageActionsTapEnabled\(\) \{[\s\S]*?\(hover: none\) and \(pointer: coarse\)[\s\S]*?navigator\.maxTouchPoints > 0 && isPhoneViewport\(\)\);/s);
+  assert.match(js, /function messageActionsTapAllowed\(target, msg\) \{[\s\S]*?\.msg-actions, \.msg-reply-quote[\s\S]*?a, button, summary, details, input, textarea, select, label, img, picture, video, audio, code, pre, table, \.msg-toggle, \.msg-attachments, \.msg-attachment, \.msg-reactions, \.msg-reaction-people/s);
+  assert.match(js, /function messageActionsHasSelection\(\) \{[\s\S]*?window\.getSelection[\s\S]*?!selection\.isCollapsed[\s\S]*?String\(selection\)\.length > 0/s);
+  assert.match(js, /if \(messageActionsHasSelection\(\)\) return;\s*if \(openMessageActionsMessage === msg\)/s, 'an active native selection suppresses tap toggling');
+  assert.match(js, /document\.addEventListener\('keydown', function \(event\) \{\s*if \(event\.key !== 'Escape' \|\| !openMessageActionsMessage\) return;\s*closeOpenMessageActions\(\);/s, 'Esc hides the phone action pill');
+  assert.match(js, /pillRect\.top < topLimit\) msg\.classList\.add\('is-actions-below'\)/s, 'pill flips below the bubble near the top/status area');
+  assert.match(js, /var baseRight = bubbleRect\.right - 7;[\s\S]*?if \(baseLeft < margin\) shift = margin - baseLeft;[\s\S]*?pill\.style\.setProperty\('--actions-x', Math\.round\(shift\) \+ 'px'\);/s, 'pill is clamped inside the viewport');
+  assert.match(js, /var actions = optimisticActionRow\(thread\);[\s\S]*?if \(actions\) bubble\.appendChild\(actions\);/, 'sending preview places the same hidden action pill inside the bubble');
+  assert.match(js, /var lastActions = thread\.querySelectorAll\('\.msg \.msg-actions'\);/);
+  const setupActionsFn = /function setupMessageActions\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.doesNotMatch(setupActionsFn, /contextmenu|pointerdown|touchstart|touchmove|mousedown/, 'message action setup never intercepts long-press/context-menu/selection gestures');
 });
 
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {
@@ -14450,7 +14556,7 @@ test('phone scroll panes and footers clear the iOS home indicator zone even when
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(
     css,
-    /\.pane-scroll\s*\{\s*padding:\s*14px 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s,
+    /\.pane-scroll\s*\{\s*padding:\s*12px 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s,
     'Settings/Keys/Chat settings/Admin shared pane keeps home-indicator clearance plus breathing room',
   );
   assert.match(
@@ -14461,7 +14567,7 @@ test('phone scroll panes and footers clear the iOS home indicator zone even when
   assert.match(css, /\.landing-foot\s*\{\s*padding:\s*16px 18px 50px;\s*padding-bottom:\s*calc\(16px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s, 'landing/guide footer clears the home indicator');
   assert.match(css, /\.view-guide \.landing-foot\s*\{\s*padding:\s*16px 18px 50px;\s*padding-bottom:\s*calc\(16px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s, 'guide footer clears the home indicator');
   assert.match(css, /\.sidebar-menu-body\s*\{[^}]*padding:\s*10px 10px 52px;[^}]*padding-bottom:\s*calc\(18px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);/s, 'sidebar menu scroll body clears the home indicator');
-  const desktopRule = /\.pane-scroll\s*\{[^}]*padding:\s*20px 24px 28px;/s;
+  const desktopRule = /\.pane-scroll\s*\{[^}]*padding:\s*16px 24px 24px;/s;
   assert.match(css, desktopRule, 'desktop pane padding is unchanged');
 });
 
@@ -15160,10 +15266,10 @@ test('5.2.0: messages render as aligned chat bubbles with outside metadata and w
   assert.match(css, /\.msg\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*align-items:\s*flex-start;[^}]*padding:\s*0 7px;[^}]*background:\s*transparent;/s);
   assert.match(css, /\.msg\.is-mine\s*\{\s*align-items:\s*flex-end;\s*\}/);
   assert.match(css, /\.msg-bubble-wrap\s*\{[^}]*display:\s*grid;[^}]*width:\s*max-content;[^}]*max-width:\s*var\(--bubble-max\);/s);
-  assert.match(css, /\.msg-bubble\s*\{[^}]*border-radius:\s*20px 20px 20px 7px;[^}]*background:\s*var\(--bubble-other-bg\);/s);
-  assert.match(css, /\.msg\.is-mine \.msg-bubble\s*\{[^}]*border-color:\s*var\(--bubble-own-border\);[^}]*border-radius:\s*20px 20px 7px 20px;[^}]*background:\s*var\(--bubble-own-bg\);/s);
-  assert.match(css, /\.msg-bubble::after\s*\{[^}]*bottom:\s*-2px;[^}]*left:\s*-7px;[^}]*border-bottom-left-radius:\s*10px 14px;[^}]*transform:\s*rotate\(14deg\) skewX\(-8deg\);/s, 'incoming bubbles have a pointed bottom-left tail');
-  assert.match(css, /\.msg\.is-mine \.msg-bubble::after\s*\{[^}]*right:\s*-7px;[^}]*border-bottom-right-radius:\s*10px 14px;[^}]*transform:\s*rotate\(-14deg\) skewX\(8deg\);/s, 'own bubbles mirror the tail bottom-right');
+  assert.match(css, /\.msg-bubble\s*\{[^}]*border-radius:\s*20px;[^}]*background:\s*var\(--bubble-other-bg\);/s);
+  assert.match(css, /\.msg\.is-mine \.msg-bubble\s*\{[^}]*border-color:\s*var\(--bubble-own-border\);[^}]*background:\s*var\(--bubble-own-bg\);/s);
+  assert.doesNotMatch(css, /\.msg-bubble::after/, 'bubble tail is removed; all corners stay evenly rounded');
+  assert.doesNotMatch(css, /\.msg\.is-mine \.msg-bubble\s*\{[^}]*border-radius/, 'own bubbles share the same all-round corners');
   assert.match(css, /\.msg-reply-quote\s*\{[^}]*z-index:\s*0;[^}]*width:\s*calc\(100% - 16px\);[^}]*margin:\s*0 8px -12px;[^}]*padding:\s*7px 10px 19px;[^}]*border-bottom:\s*0;/s, 'quote card is slightly narrower, peeks above and tucks behind the bubble');
   assert.match(css, /\.msg-bubble-wrap:has\(> \.msg-reply-quote\) > \.msg-bubble:has\(> \.msg-reactions\)\s*\{\s*margin-top:\s*0;\s*\}/s);
   assert.match(css, /\.msg-bubble > \.msg-reactions\s*\{[^}]*position:\s*absolute;[^}]*top:\s*-15px;[^}]*right:\s*14px;/s);

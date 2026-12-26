@@ -663,7 +663,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   </aside>`;
 }
 
-function threadHead({ title, chat, csrf, back = 'none', storage = null, backHref = '' }) {
+function threadHead({ title, chat, csrf, back = 'none', storage = null, backHref = '', floatingBack = false }) {
   // On a phone the drawer is the only way to the list, so a thread and the new
   // chat carry no back chevron: Settings and Keys keep theirs, because they have
   // a real parent to return to and are not part of the drawer's flow.
@@ -679,7 +679,11 @@ function threadHead({ title, chat, csrf, back = 'none', storage = null, backHref
     chat && chat.id
       ? `<span class="sync-indicator line-loader" data-sync-indicator role="status" aria-live="polite" hidden><span class="sr-only">Updating chat…</span></span>`
       : '';
+  const floatingBackLink = floatingBack
+    ? `<a class="icon-btn thread-mobile-back" href="/start" aria-label="Back to chats" title="Back to chats">${icon('back')}</a>`
+    : '';
   return `<header class="pane-head thread-head">
+    ${floatingBackLink}
     ${backLink || (chat && chat.id ? `<a class="icon-btn only-mobile" href="/start" aria-label="Back to chats">${icon('back')}</a>` : '')}
     <h2 class="pane-title">${esc(title)}</h2>
     ${chat && chat.id ? chatNumberLabel(chat.id) : ''}
@@ -869,7 +873,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
               <button class="msg-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
             </form>`
           : '';
-      const actions = replyButton || copyButton || reactButton || deleteForm ? `<div class="msg-head-actions">${replyButton}${copyButton}${reactButton}${deleteForm}</div>` : '';
+      const actions = replyButton || copyButton || reactButton || deleteForm ? `<div class="msg-actions" role="group" aria-label="Message actions">${replyButton}${copyButton}${reactButton}${deleteForm}</div>` : '';
       const reactionsHtml = !deleted ? reactionChips(message.reactions, { interactive: Boolean(allowReactions) }) : '';
       const hasNumber = message.id !== undefined && message.id !== null && message.id !== '';
       const messageNumber = hasNumber
@@ -882,7 +886,6 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
         <header class="msg-head">
           <span class="msg-author">${esc(name)}</span>
           <span class="msg-meta"><span class="msg-dot">·</span><time datetime="${esc(message.created_at)}" data-local-time="message">${esc(formatMessageTime(message.created_at))}</time>${messageNumber}</span>
-          ${actions}
         </header>
         <div class="msg-bubble-wrap">
           ${replyQuote}
@@ -891,6 +894,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
             ${collapsible && !deleted ? '<button type="button" class="msg-toggle" data-msg-toggle aria-expanded="false" hidden>See more</button>' : ''}
             ${reactionsHtml}
             ${attachmentChips(message, chatId, attachmentLinks && Boolean(chatId))}
+            ${actions}
           </div>
         </div>
       </article>`;
@@ -1222,7 +1226,7 @@ function threadPane({ chat, messages, keys, turn, csrf, notice = '', ownerName =
     sendTokens: true,
   });
   return `<main class="main glass-composer-main" data-chat-id="${esc(String(chat.id))}">
-    ${threadHead({ title: chat.title, chat, csrf, storage })}
+    ${threadHead({ title: chat.title, chat, csrf, storage, floatingBack: true })}
     <div class="thread-shell">
       <div class="thread"${unreadEarlier ? ' data-unread-earlier="1"' : ''}>${pagerLinks}${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messagesHtml}${threadIncomingLoader()}${pendingAttachmentArea()}</div>
       <button type="button" class="jump-latest" data-jump-latest hidden aria-label="Jump to latest" title="Jump to latest"><span class="jump-latest-count" data-jump-latest-count hidden></span>${icon('down')}</button>
@@ -1296,7 +1300,7 @@ function newChatPane({ keys, csrf, clientToken = '', notice = '', storage = null
       </div>`;
 
   return `<main class="main new-chat-main">
-    ${threadHead({ title: 'New chat', csrf, storage })}
+    ${threadHead({ title: 'New chat', csrf, storage, floatingBack: true })}
     <form class="new-chat-form" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/chats">
       <div class="thread thread-empty">${empty}</div>
       <footer class="composer">
@@ -1345,7 +1349,7 @@ function quickNewChatPane({ agent = null, quick = null, keys = [], quickRetentio
   const noticeHtml = notice ? `<p class="banner" role="status">${esc(notice)}</p>` : '';
   if (!agent) {
     return `<main class="main quick-new-main">
-    ${threadHead({ title: 'New quick chat', csrf, storage })}
+    ${threadHead({ title: 'New quick chat', csrf, storage, floatingBack: true })}
     <div class="thread thread-empty quick-thread-empty" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}">
       ${noticeHtml}
       <p class="pane-note quick-empty-note" data-quick-empty>${emptyLine}</p>
@@ -1364,7 +1368,7 @@ function quickNewChatPane({ agent = null, quick = null, keys = [], quickRetentio
         ${composer}
       </footer>`;
   return `<main class="main quick-new-main glass-composer-main">
-    ${threadHead({ title: 'New quick chat', csrf, storage })}
+    ${threadHead({ title: 'New quick chat', csrf, storage, floatingBack: true })}
     <form class="new-chat-form quick-chat-form" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/quick/new">${formBody}</form>
     ${chatDropOverlay()}
   </main>`;
@@ -1585,8 +1589,16 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
           <span class="notifications-toggle-track" aria-hidden="true"></span>
           <span class="notifications-toggle-label">Received sound</span>
         </label>
+        <label class="notifications-toggle">
+          <input type="checkbox" data-sound-toggle="reaction" checked aria-describedby="sounds-hint">
+          <span class="notifications-toggle-track" aria-hidden="true"></span>
+          <span class="notifications-toggle-label">Reaction sound</span>
+        </label>
+        <div class="settings-actions sounds-actions">
+          <button type="button" class="pill pill-quiet" data-sounds-test>Test sounds</button>
+        </div>
         <p class="pane-note sounds-status" data-sounds-status id="sounds-status" role="status" aria-live="polite" hidden></p>
-        <p class="pane-note" id="sounds-hint">Saved on this device. Relay generates both tones, so no audio files are downloaded. Device volume and silent mode still apply; Android uses media volume, so Do Not Disturb or notification volume may not mute these in-app sounds.</p>
+        <p class="pane-note" id="sounds-hint">Saved on this device. Relay plays three tiny built-in tones from audio files: a send rise, a received glass note and a short reaction tick. The reaction tick plays only when you react; removing a reaction is silent. Device volume and silent mode still apply: on iPhone the silent switch can mute these sounds, and Android uses media volume, so Do Not Disturb or notification volume may not mute these in-app sounds.</p>
       </section>
 
       <section class="card settings-card quick-settings-card" id="quick-chats" data-quick-settings data-quick-settings-agent="${esc(quickChats && quickChats.key ? quickChats.key.name : '')}">

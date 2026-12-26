@@ -95,28 +95,23 @@
   var readingLocks = {};
   var READING_TRUE_BOTTOM_PX = 2;
   var readingAnnounceTimer = 0;
-  var soundPrefs = { send: true, receive: true };
+  var soundPrefs = { send: true, receive: true, reaction: true };
   var soundPrefsLoaded = false;
-  var soundEngine = {
-    ctx: null,
-    master: null,
-    sendVoice: null,
-    failed: false,
-    bound: false,
-    lastReceivedAt: 0,
-    stateHandler: null,
-    resumePromise: null,
-    resumeCtx: null,
-    resumeGesture: false,
-    resumeStalledCtx: null,
-    recoveryPromise: null,
-    receivedPending: false,
-    needsGestureRecovery: false,
-  };
+  var soundElements = {};
+  var soundUnlockBound = false;
+  var soundPrimed = false;
+  var soundPriming = false;
+  var soundNeedsReprime = false;
+  var soundReceivedPending = false;
+  var soundLastReceivedAt = 0;
+  var soundLastResult = null;
   var soundSentTokens = {};
   var SOUND_RECEIVED_COOLDOWN_MS = 2000;
-  var SOUND_RECEIVED_RECOVERY_TIMEOUT_MS = 250;
-  var SOUND_GESTURE_RECOVERY_TIMEOUT_MS = 350;
+  var SOUND_KINDS = {
+    send: { file: 'send.wav', label: 'Send', duration: 260 },
+    receive: { file: 'received.wav', label: 'Received', duration: 340 },
+    reaction: { file: 'reaction.wav', label: 'Reaction', duration: 60 },
+  };
   var declaredPresence = new Map();
   var presenceExpiryTimer = 0;
   var REVEAL_MIN_MS = 300;
@@ -130,6 +125,8 @@
   var SEND_GLIDE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
   var activeReply = null;
   var replyBound = false;
+  var openMessageActionsMessage = null;
+  var messageActionsBound = false;
   var pendingReactionMessages = new Set();
   var REACTION_ORDER = ['thumbs_up', 'thumbs_down', 'heart'];
   var REACTION_NAMES_VISIBLE = 3;
@@ -2209,6 +2206,7 @@
     clearReactionError();
     var optimisticOwnerKey = applyOptimisticReaction(message, key, label, ownerName);
     syncReactionPicker(message, optimisticOwnerKey);
+    if (optimisticOwnerKey) playReactionSound(false);
 
     var body = new URLSearchParams();
     body.append('csrf', ((form.querySelector('input[name="csrf"]') || {}).value || ''));
@@ -4229,6 +4227,135 @@
     syncThreadScrollState();
     syncVisualViewport();
     if (isComposerField(document.activeElement)) updateChatComposerOpen(true);
+  }
+
+  function closeOpenMessageActions() {
+    if (!openMessageActionsMessage) return false;
+    var msg = openMessageActionsMessage;
+    openMessageActionsMessage = null;
+    if (msg && msg.classList) msg.classList.remove('is-actions-open');
+    return true;
+  }
+
+  function messageActionsTapEnabled() {
+    try {
+      if (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches) return true;
+    } catch (error) {
+      /* matchMedia unavailable */
+    }
+    return Boolean(navigator.maxTouchPoints > 0 && isPhoneViewport());
+  }
+
+  function messageActionsHasSelection() {
+    try {
+      var selection = window.getSelection ? window.getSelection() : null;
+      return Boolean(selection && selection.rangeCount && !selection.isCollapsed && String(selection).length > 0);
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function messageActionsTapAllowed(target, msg) {
+    if (!target || !target.closest || !msg) return false;
+    if (target.closest('.msg-actions, .msg-reply-quote')) return false;
+    var inHead = Boolean(target.closest('.msg-head'));
+    var bubble = messageBubbleEl(msg);
+    var inBubble = Boolean(bubble && bubble.contains(target));
+    if (!inHead && !inBubble) return false;
+    if (inBubble && target.closest('a, button, summary, details, input, textarea, select, label, img, picture, video, audio, code, pre, table, .msg-toggle, .msg-attachments, .msg-attachment, .msg-reactions, .msg-reaction-people')) {
+      return false;
+    }
+    if (inHead && target.closest('a, button, summary, details, input, textarea, select, label')) return false;
+    return true;
+  }
+
+  function positionMessageActions(msg) {
+    var pill = msg ? msg.querySelector('.msg-actions') : null;
+    var bubble = messageBubbleEl(msg);
+    if (!pill || !bubble) return;
+    msg.classList.remove('is-actions-below');
+    pill.style.setProperty('--actions-x', '0px');
+    var bubbleRect = bubble.getBoundingClientRect();
+    if (!bubbleRect.width && !bubbleRect.height) return;
+    var pillRect = pill.getBoundingClientRect();
+    var pillWidth = pillRect.width || 140;
+    var topLimit = 8;
+    var safeTop = 0;
+    try {
+      safeTop = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0;
+    } catch (error) {
+      safeTop = 0;
+    }
+    var back = document.querySelector('.thread-mobile-back');
+    if (back && back.offsetParent !== null) {
+      var backRect = back.getBoundingClientRect();
+      if (backRect.height > 0) topLimit = Math.max(topLimit, backRect.bottom + 6);
+    } else if (safeTop > 0) {
+      topLimit = Math.max(topLimit, safeTop + 8);
+    }
+    var hasQuote = Boolean(msg.querySelector('.msg-reply-quote'));
+    if (!hasQuote && pillRect.top < topLimit) msg.classList.add('is-actions-below');
+    var baseRight = bubbleRect.right - 7;
+    var baseLeft = baseRight - pillWidth;
+    var viewportRight = window.innerWidth || document.documentElement.clientWidth || 0;
+    var margin = 8;
+    var shift = 0;
+    if (baseLeft < margin) shift = margin - baseLeft;
+    else if (viewportRight && baseRight > viewportRight - margin) shift = viewportRight - margin - baseRight;
+    pill.style.setProperty('--actions-x', Math.round(shift) + 'px');
+  }
+
+  function setupMessageActions() {
+    if (messageActionsBound) return;
+    messageActionsBound = true;
+    document.addEventListener('pointerover', function (event) {
+      if (!event.target || !event.target.closest || event.pointerType === 'touch') return;
+      var msg = event.target.closest('.msg');
+      if (msg) positionMessageActions(msg);
+    });
+    document.addEventListener('focusin', function (event) {
+      var msg = event.target && event.target.closest ? event.target.closest('.msg') : null;
+      if (msg) positionMessageActions(msg);
+    });
+    document.addEventListener('click', function (event) {
+      if (!messageActionsTapEnabled()) return;
+      var target = event.target;
+      if (!target || !target.closest) return;
+      var msg = target.closest('.msg');
+      if (!msg) {
+        closeOpenMessageActions();
+        return;
+      }
+      if (target.closest('.msg-actions')) return;
+      if (openMessageActionsMessage && openMessageActionsMessage !== msg) closeOpenMessageActions();
+      if (!messageActionsTapAllowed(target, msg)) {
+        if (openMessageActionsMessage) closeOpenMessageActions();
+        return;
+      }
+      if (messageActionsHasSelection()) return;
+      if (openMessageActionsMessage === msg) {
+        closeOpenMessageActions();
+        return;
+      }
+      closeOpenMessageActions();
+      positionMessageActions(msg);
+      msg.classList.add('is-actions-open');
+      openMessageActionsMessage = msg;
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || !openMessageActionsMessage) return;
+      closeOpenMessageActions();
+    });
+    document.addEventListener(
+      'scroll',
+      function () {
+        if (openMessageActionsMessage) closeOpenMessageActions();
+      },
+      true,
+    );
+    window.addEventListener('resize', function () {
+      if (openMessageActionsMessage) closeOpenMessageActions();
+    });
   }
 
   function setupReply() {
@@ -6653,7 +6780,7 @@
   }
 
   function optimisticActionRow(thread) {
-    var lastActions = thread.querySelectorAll('.msg .msg-head-actions');
+    var lastActions = thread.querySelectorAll('.msg .msg-actions');
     if (!lastActions.length) return null;
     var actions = lastActions[lastActions.length - 1].cloneNode(true);
     actions.setAttribute('aria-hidden', 'true');
@@ -7230,7 +7357,6 @@
         head.appendChild(author);
         head.appendChild(meta);
         var actions = optimisticActionRow(thread);
-        if (actions) head.appendChild(actions);
         card.appendChild(head);
         var bubbleWrap = document.createElement('div');
         bubbleWrap.className = 'msg-bubble-wrap';
@@ -7295,6 +7421,7 @@
           if (attachmentChip) bubble.insertBefore(toggle, attachmentChip);
           else bubble.appendChild(toggle);
         }
+        if (actions) bubble.appendChild(actions);
         if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
         var ownChatId = currentMainChatId();
         if (ownChatId && readingLocks[String(ownChatId)]) delete readingLocks[String(ownChatId)];
@@ -7884,30 +8011,34 @@
     });
   }
 
-  // ---------- Relay message sounds (WebAudio, no files) ----------
+  // ---------- Relay message sounds (tiny audio files, HTMLAudioElement primary) ----------
+
+  var SOUND_STORAGE_KEYS = {
+    send: 'relay-sound-send',
+    receive: 'relay-sound-receive',
+    reaction: 'relay-sound-reaction',
+  };
+  var SOUND_LAST_RESULT_KEY = 'relay-sound-last-result';
 
   function loadSoundPrefs() {
     if (soundPrefsLoaded) return soundPrefs;
     soundPrefsLoaded = true;
-    try {
-      soundPrefs.send = window.localStorage.getItem('relay-sound-send') !== '0';
-    } catch (error) {
-      soundPrefs.send = true;
-    }
-    try {
-      soundPrefs.receive = window.localStorage.getItem('relay-sound-receive') !== '0';
-    } catch (error) {
-      soundPrefs.receive = true;
-    }
+    Object.keys(SOUND_KINDS).forEach(function (kind) {
+      try {
+        soundPrefs[kind] = window.localStorage.getItem(SOUND_STORAGE_KEYS[kind]) !== '0';
+      } catch (error) {
+        soundPrefs[kind] = true;
+      }
+    });
     return soundPrefs;
   }
 
   function setSoundPreference(kind, enabled) {
     loadSoundPrefs();
-    if (kind === 'send') soundPrefs.send = Boolean(enabled);
-    else if (kind === 'receive') soundPrefs.receive = Boolean(enabled);
+    if (!SOUND_STORAGE_KEYS[kind]) return;
+    soundPrefs[kind] = Boolean(enabled);
     try {
-      var key = kind === 'send' ? 'relay-sound-send' : 'relay-sound-receive';
+      var key = SOUND_STORAGE_KEYS[kind];
       if (enabled) window.localStorage.removeItem(key);
       else window.localStorage.setItem(key, '0');
     } catch (error) {
@@ -7915,524 +8046,397 @@
     }
   }
 
-  function soundContextConstructor() {
-    return window.AudioContext || window.webkitAudioContext || null;
+  function soundAssetVersion() {
+    var meta = document.querySelector('meta[name="relay-asset-version"]');
+    return meta ? meta.getAttribute('content') || '' : '';
   }
 
-  function bindSoundContextState(ctx) {
-    if (!ctx || typeof ctx.addEventListener !== 'function') return;
-    var handler = function () {
-      if (soundEngine.ctx !== ctx) return;
-      if (ctx.state === 'running') {
-        soundEngine.needsGestureRecovery = false;
-      } else if (ctx.state === 'interrupted' || ctx.state === 'suspended' || ctx.state === 'closed') {
-        soundEngine.needsGestureRecovery = true;
-      }
-    };
+  function soundUrl(kind) {
+    var spec = SOUND_KINDS[kind];
+    if (!spec) return '';
+    var version = soundAssetVersion();
+    return '/sounds/' + spec.file + (version ? '?v=' + encodeURIComponent(version) : '');
+  }
+
+  function soundElement(kind) {
+    if (soundElements[kind]) return soundElements[kind];
+    if (!SOUND_KINDS[kind] || typeof window.Audio !== 'function') return null;
     try {
-      ctx.addEventListener('statechange', handler);
-      soundEngine.stateHandler = handler;
-    } catch (error) {
-      soundEngine.stateHandler = null;
-    }
-  }
-
-  function detachSoundContextState(ctx) {
-    if (ctx && soundEngine.stateHandler && typeof ctx.removeEventListener === 'function') {
+      var el = new window.Audio();
+      el.preload = 'auto';
+      el.src = soundUrl(kind);
+      soundElements[kind] = el;
       try {
-        ctx.removeEventListener('statechange', soundEngine.stateHandler);
+        el.load();
       } catch (error) {
-        /* already detached */
+        /* preload is best-effort */
       }
-    }
-    soundEngine.stateHandler = null;
-  }
-
-  function createSoundContext() {
-    var Ctor = soundContextConstructor();
-    if (!Ctor) {
-      soundEngine.failed = true;
-      return null;
-    }
-    try {
-      var ctx = new Ctor();
-      var master = ctx.createGain();
-      master.gain.value = 0.9;
-      master.connect(ctx.destination);
-      soundEngine.ctx = ctx;
-      soundEngine.master = master;
-      soundEngine.failed = false;
-      soundEngine.needsGestureRecovery = ctx.state !== 'running';
-      bindSoundContextState(ctx);
-      return ctx;
+      return el;
     } catch (error) {
-      soundEngine.failed = true;
       return null;
     }
   }
 
-  function getSoundContext() {
-    if (soundEngine.ctx) return soundEngine.ctx;
-    if (soundEngine.failed) return null;
-    return createSoundContext();
+  function preloadSounds() {
+    Object.keys(SOUND_KINDS).forEach(function (kind) {
+      soundElement(kind);
+    });
   }
 
-  function disposeSoundContext() {
-    var old = soundEngine.ctx;
-    detachSoundContextState(old);
-    soundEngine.ctx = null;
-    soundEngine.master = null;
-    soundEngine.sendVoice = null;
-    soundEngine.resumePromise = null;
-    soundEngine.resumeCtx = null;
-    soundEngine.resumeGesture = false;
-    soundEngine.resumeStalledCtx = null;
-    soundEngine.recoveryPromise = null;
-    soundEngine.needsGestureRecovery = true;
-    if (old) {
+  function primeSoundElement(kind) {
+    var el = soundElement(kind);
+    if (!el) return Promise.resolve(false);
+    try {
+      el.pause();
+      el.currentTime = 0;
+      el.volume = 0;
+      var played = el.play();
+      var restore = function () {
+        try {
+          el.pause();
+          el.currentTime = 0;
+        } catch (error) {
+          /* already reset */
+        }
+        try {
+          el.volume = 1;
+        } catch (error) {
+          /* volume not writable */
+        }
+      };
+      if (played && typeof played.then === 'function') {
+        return played.then(
+          function () {
+            restore();
+            return true;
+          },
+          function () {
+            try {
+              el.volume = 1;
+            } catch (error) {
+              /* volume not writable */
+            }
+            return false;
+          },
+        );
+      }
+      window.setTimeout(restore, 0);
+      return Promise.resolve(true);
+    } catch (error) {
       try {
-        var closing = typeof old.close === 'function' ? old.close() : null;
-        if (closing && typeof closing.catch === 'function') closing.catch(function () {});
-      } catch (error) {
-        /* already closed */
+        el.volume = 1;
+      } catch (volumeError) {
+        /* volume not writable */
       }
+      return Promise.resolve(false);
     }
   }
 
-  function recreateSoundContext() {
-    disposeSoundContext();
-    return createSoundContext();
-  }
-
-  // Recreate and resume synchronously inside the calling user gesture. iOS may
-  // refuse to resume a context created outside a gesture, so recovery must never
-  // wait for a timeout before rebuilding it.
-  function recoverSoundContext(timeout) {
-    if (soundEngine.ctx && soundEngine.ctx.state === 'running') return Promise.resolve(soundEngine.ctx);
-    var fresh = recreateSoundContext();
-    if (!fresh) return Promise.resolve(null);
-    if (fresh.state === 'running') {
-      soundEngine.needsGestureRecovery = false;
-      return Promise.resolve(fresh);
-    }
-    var tracked = waitForSoundResume(fresh, timeout, true).then(function (ran) {
-      if (soundEngine.recoveryPromise === tracked) soundEngine.recoveryPromise = null;
-      return ran;
-    });
-    soundEngine.recoveryPromise = tracked;
-    return tracked;
-  }
-
-  function resumeSoundContext(ctx, gesture) {
-    if (!ctx) return Promise.resolve(null);
-    if (ctx.state === 'running') {
-      if (soundEngine.ctx === ctx) soundEngine.needsGestureRecovery = false;
-      return Promise.resolve(ctx);
-    }
-    if (soundEngine.resumePromise && soundEngine.resumeCtx === ctx) return soundEngine.resumePromise;
-    var initial;
-    try {
-      initial = Promise.resolve(ctx.resume());
-    } catch (error) {
-      initial = Promise.reject(error);
-    }
-    var tracked = initial
-      .then(function () {
-        if (soundEngine.ctx !== ctx) return null;
-        if (ctx.state === 'running') {
-          soundEngine.needsGestureRecovery = false;
-          return ctx;
-        }
-        return null;
-      })
-      .catch(function () {
-        return null;
-      })
-      .then(function (result) {
-        if (soundEngine.resumePromise === tracked) {
-          soundEngine.resumePromise = null;
-          soundEngine.resumeCtx = null;
-          soundEngine.resumeGesture = false;
-        }
-        return result;
-      });
-    soundEngine.resumePromise = tracked;
-    soundEngine.resumeCtx = ctx;
-    soundEngine.resumeGesture = Boolean(gesture);
-    soundEngine.resumeStalledCtx = null;
-    return tracked;
-  }
-
-  function waitForSoundResume(ctx, timeout, gesture) {
-    return withSoundTimeout(resumeSoundContext(ctx, gesture), timeout).then(function (running) {
-      if (running && running.state === 'running' && soundEngine.ctx === running) {
-        soundEngine.needsGestureRecovery = false;
-        soundEngine.resumeStalledCtx = null;
-        return running;
+  function primeSounds() {
+    if (soundPriming) return;
+    soundPriming = true;
+    var kinds = Object.keys(SOUND_KINDS);
+    Promise.all(kinds.map(primeSoundElement)).then(function (results) {
+      soundPriming = false;
+      if (results.some(Boolean)) {
+        soundPrimed = true;
+        soundNeedsReprime = false;
       }
-      if (soundEngine.ctx === ctx && ctx.state !== 'running') {
-        soundEngine.needsGestureRecovery = true;
-        soundEngine.resumeStalledCtx = ctx;
-      }
-      return null;
-    });
-  }
-
-  function withSoundTimeout(promise, ms) {
-    return new Promise(function (resolve) {
-      var settled = false;
-      var timer = window.setTimeout(function () {
-        if (settled) return;
-        settled = true;
-        resolve(null);
-      }, ms);
-      Promise.resolve(promise).then(
-        function (value) {
-          if (settled) return;
-          settled = true;
-          window.clearTimeout(timer);
-          resolve(value);
-        },
-        function () {
-          if (settled) return;
-          settled = true;
-          window.clearTimeout(timer);
-          resolve(null);
-        },
-      );
-    });
-  }
-
-  // Resolve only once the shared AudioContext is actually running. Never schedule
-  // tones on a suspended/interrupted clock. Inside a user gesture, any dead or
-  // stalled context is recreated synchronously before awaiting resume; after a
-  // timeout we only mark recovery for the next gesture (never recreate outside
-  // the gesture, which iOS may leave permanently suspended).
-  function ensureSoundRunning(opts) {
-    opts = opts || {};
-    var gesture = Boolean(opts.gesture);
-    var allowCreate = opts.allowCreate !== false;
-    var allowRecreate = opts.recreate !== false;
-    var timeout = typeof opts.timeout === 'number' ? opts.timeout : SOUND_GESTURE_RECOVERY_TIMEOUT_MS;
-    var Ctor = soundContextConstructor();
-    if (!Ctor) {
-      soundEngine.failed = true;
-      return Promise.resolve(null);
-    }
-    var ctx = soundEngine.ctx;
-    var createdNow = false;
-    if (ctx && ctx.state === 'closed') {
-      if (!gesture || !allowRecreate) {
-        soundEngine.needsGestureRecovery = true;
-        return Promise.resolve(null);
-      }
-      disposeSoundContext();
-      ctx = null;
-    }
-    if (!ctx) {
-      if (!allowCreate) return Promise.resolve(null);
-      ctx = getSoundContext();
-      if (!ctx) return Promise.resolve(null);
-      createdNow = true;
-    }
-    if (ctx.state === 'running') {
-      soundEngine.needsGestureRecovery = false;
-      soundEngine.resumeStalledCtx = null;
-      return Promise.resolve(ctx);
-    }
-    if (gesture && allowRecreate && !createdNow) {
-      var gestureResumeInFlight = Boolean(
-        soundEngine.resumePromise &&
-          soundEngine.resumeCtx === ctx &&
-          soundEngine.resumeGesture &&
-          soundEngine.resumeStalledCtx !== ctx,
-      );
-      if (ctx.state === 'interrupted' || !gestureResumeInFlight) {
-        return recoverSoundContext(timeout);
-      }
-    }
-    return waitForSoundResume(ctx, timeout, gesture).then(function (running) {
-      if (running && running.state === 'running' && soundEngine.ctx === running) return running;
-      if (soundEngine.ctx && soundEngine.ctx !== ctx && soundEngine.ctx.state === 'running') {
-        soundEngine.needsGestureRecovery = false;
-        soundEngine.resumeStalledCtx = null;
-        return soundEngine.ctx;
-      }
-      soundEngine.needsGestureRecovery = true;
-      if (soundEngine.ctx === ctx) soundEngine.resumeStalledCtx = ctx;
-      return null;
-    });
-  }
-
-  function unlockSoundContext() {
-    var prefs = loadSoundPrefs();
-    if (!prefs.send && !prefs.receive) return Promise.resolve(null);
-    return ensureSoundRunning({
-      gesture: true,
-      allowCreate: true,
-      recreate: true,
-      timeout: SOUND_GESTURE_RECOVERY_TIMEOUT_MS,
     });
   }
 
   function setupSoundUnlock() {
-    if (soundEngine.bound) return;
-    soundEngine.bound = true;
+    preloadSounds();
+    if (soundUnlockBound) return;
+    soundUnlockBound = true;
     var unlock = function () {
       var prefs = loadSoundPrefs();
-      if (!prefs.send && !prefs.receive) return;
-      var ctx = soundEngine.ctx;
-      if (ctx && ctx.state === 'running' && !soundEngine.needsGestureRecovery) return;
-      unlockSoundContext();
+      if (!prefs.send && !prefs.receive && !prefs.reaction) return;
+      if (soundPrimed && !soundNeedsReprime) return;
+      primeSounds();
     };
     ['pointerdown', 'keydown', 'touchstart', 'touchend', 'click'].forEach(function (type) {
       document.addEventListener(type, unlock, { capture: true, passive: true });
     });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) soundNeedsReprime = true;
+    });
   }
 
-  function soundEnvelope(duration, fn, steps) {
-    var count = steps || 96;
-    var curve = new Float32Array(count + 1);
-    for (var i = 0; i <= count; i += 1) {
-      var t = (duration * i) / count;
-      var value = Number(fn(t, duration));
-      curve[i] = Number.isFinite(value) && value > 0 ? value : 0;
+  function soundErrorReason(error) {
+    if (!error) return 'audio could not start';
+    var name = error.name || '';
+    if (name === 'NotAllowedError') return 'blocked by the browser until you tap the page';
+    if (name === 'NotSupportedError') return 'audio format or source not supported';
+    if (name === 'AbortError') return 'playback was interrupted';
+    var message = error.message ? String(error.message) : '';
+    if (name && message) return name + ': ' + message;
+    return name || message || 'audio could not start';
+  }
+
+  function mediaErrorReason(el) {
+    var error = el && el.error;
+    if (!error) return 'audio element reported an error';
+    if (error.code === 1) return 'playback was aborted';
+    if (error.code === 2) return 'audio file could not be loaded';
+    if (error.code === 3) return 'audio file could not be decoded';
+    if (error.code === 4) return 'audio file format or source is not supported';
+    return 'audio file could not play';
+  }
+
+  function playAudioFile(kind) {
+    return new Promise(function (resolve) {
+      var el = soundElement(kind);
+      if (!el) {
+        resolve({ ok: false, via: 'file', reason: 'HTML audio is unavailable' });
+        return;
+      }
+      var settled = false;
+      function cleanup() {
+        window.clearTimeout(timer);
+        try {
+          el.removeEventListener('error', onError);
+        } catch (error) {
+          /* listener already gone */
+        }
+      }
+      function finish(result) {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(result);
+      }
+      function onError() {
+        finish({ ok: false, via: 'file', reason: mediaErrorReason(el) });
+      }
+      var timer = window.setTimeout(function () {
+        finish({ ok: true, via: 'file' });
+      }, 900);
+      try {
+        el.addEventListener('error', onError);
+      } catch (error) {
+        /* error event unsupported: play() rejection still reports */
+      }
+      try {
+        el.pause();
+      } catch (error) {
+        /* not playing */
+      }
+      try {
+        el.currentTime = 0;
+      } catch (error) {
+        /* not seekable yet */
+      }
+      try {
+        el.volume = 1;
+      } catch (error) {
+        /* volume not writable */
+      }
+      var played;
+      try {
+        played = el.play();
+      } catch (error) {
+        finish({ ok: false, via: 'file', reason: soundErrorReason(error) });
+        return;
+      }
+      if (!played || typeof played.then !== 'function') {
+        finish({ ok: true, via: 'file' });
+        return;
+      }
+      played.then(
+        function () {
+          finish({ ok: true, via: 'file' });
+        },
+        function (error) {
+          finish({ ok: false, via: 'file', reason: soundErrorReason(error) });
+        },
+      );
+    });
+  }
+
+  function fallbackNotes(kind) {
+    if (kind === 'send') {
+      return [
+        { offset: 0, duration: 0.09, peak: 0.36, attack: 0.012, partials: [{ frequency: 740, amount: 1 }, { frequency: 1480, amount: 0.25 }] },
+        { offset: 0.09, duration: 0.17, peak: 0.36, attack: 0.004, partials: [{ frequency: 1108.7, amount: 1 }, { frequency: 2217.4, amount: 0.25 }] },
+      ];
     }
-    curve[count] = 0;
-    return curve;
+    if (kind === 'receive') {
+      return [
+        { offset: 0, duration: 0.34, peak: 0.22, attack: 0.004, partials: [{ frequency: 1568, amount: 1 }, { frequency: 3136, amount: 0.35 }, { frequency: 4704, amount: 0.12 }] },
+      ];
+    }
+    return [
+      { offset: 0, duration: 0.06, peak: 0.25, attack: 0.003, partials: [{ frequency: 2200, amount: 1 }, { frequency: 4400, amount: 0.15 }] },
+    ];
   }
 
-  function stopSoundVoice(voice, fade) {
-    if (!voice || voice.stopped) return;
-    voice.stopped = true;
-    var ctx = voice.ctx || soundEngine.ctx;
-    var now = ctx ? ctx.currentTime : 0;
-    var fadeSeconds = fade === undefined ? 0.012 : fade;
+  function playFallbackTone(kind) {
+    var Ctor = window.AudioContext || window.webkitAudioContext || null;
+    if (!Ctor) return Promise.resolve({ ok: false, via: 'tone', reason: 'Web Audio is unavailable' });
+    var ctx = null;
     try {
-      if (voice.gain) {
-        voice.gain.gain.cancelScheduledValues(now);
-        voice.gain.gain.setValueAtTime(voice.gain.gain.value || 0, now);
-        voice.gain.gain.linearRampToValueAtTime(0, now + fadeSeconds);
-      }
+      ctx = new Ctor();
+      var master = ctx.createGain();
+      master.gain.value = 0.9;
+      master.connect(ctx.destination);
+      var notes = fallbackNotes(kind);
+      var start = ctx.currentTime + 0.01;
+      notes.forEach(function (note) {
+        (note.partials || []).forEach(function (partial) {
+          var osc = ctx.createOscillator();
+          var gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = partial.frequency;
+          var peak = Math.max(0.0002, note.peak * (partial.amount === undefined ? 1 : partial.amount));
+          var noteStart = start + note.offset;
+          gain.gain.setValueAtTime(0.0001, noteStart);
+          gain.gain.exponentialRampToValueAtTime(peak, noteStart + note.attack);
+          gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + note.duration);
+          osc.connect(gain);
+          gain.connect(master);
+          osc.start(noteStart);
+          osc.stop(noteStart + note.duration + 0.02);
+        });
+      });
+      var resumed = ctx.state === 'running'
+        ? Promise.resolve()
+        : typeof ctx.resume === 'function'
+          ? Promise.resolve(ctx.resume()).catch(function () {})
+          : Promise.resolve();
+      return resumed.then(function () {
+        if (ctx.state !== 'running') {
+          try {
+            ctx.close();
+          } catch (error) {
+            /* already closed */
+          }
+          return { ok: false, via: 'tone', reason: 'Web Audio is suspended until you tap the page' };
+        }
+        window.setTimeout(function () {
+          try {
+            ctx.close();
+          } catch (error) {
+            /* already closed */
+          }
+        }, SOUND_KINDS[kind].duration + 120);
+        return { ok: true, via: 'tone' };
+      });
     } catch (error) {
-      /* already stopped */
+      if (ctx) {
+        try {
+          ctx.close();
+        } catch (closeError) {
+          /* already closed */
+        }
+      }
+      return Promise.resolve({ ok: false, via: 'tone', reason: soundErrorReason(error) });
     }
-    voice.nodes.forEach(function (node, index) {
-      try {
-        node.stop(now + fadeSeconds + 0.008 + index * 0.0005);
-      } catch (error) {
-        /* already stopped */
-      }
-    });
-    window.setTimeout(function () {
-      voice.nodes.forEach(function (node) {
-        try {
-          node.disconnect();
-        } catch (error) {
-          /* disconnected */
-        }
-      });
-      try {
-        if (voice.gain) voice.gain.disconnect();
-      } catch (error) {
-        /* disconnected */
-      }
-      voice.envelopes.forEach(function (envelope) {
-        try {
-          envelope.disconnect();
-        } catch (error) {
-          /* disconnected */
-        }
-      });
-      voice.partials.forEach(function (partial) {
-        try {
-          partial.disconnect();
-        } catch (error) {
-          /* disconnected */
-        }
-      });
-    }, Math.round((fadeSeconds + 0.12) * 1000));
   }
 
-  function buildLabelledVoice(ctx, start, notes, peak) {
-    var gain = ctx.createGain();
-    gain.gain.value = 1;
-    gain.connect(soundEngine.master);
-    var voice = { ctx: ctx, gain: gain, nodes: [], envelopes: [], partials: [], stopped: false };
-    notes.forEach(function (note) {
-      var envelope = ctx.createGain();
-      var curve = soundEnvelope(note.duration, note.envelope, 96);
-      envelope.gain.setValueCurveAtTime(curve, start + note.offset, note.duration);
-      envelope.connect(gain);
-      voice.envelopes.push(envelope);
-      note.partials.forEach(function (partial) {
-        var osc = ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(partial.frequency, start + note.offset);
-        var partialGain = ctx.createGain();
-        partialGain.gain.value = partial.amount;
-        osc.connect(partialGain);
-        partialGain.connect(envelope);
-        osc.start(start + note.offset);
-        osc.stop(start + note.offset + note.duration + 0.015);
-        osc.onended = function () {
-          if (!voice.stopped && voice.nodes.indexOf(osc) === voice.nodes.length - 1) {
-            voice.stopped = true;
-            window.setTimeout(function () {
-              voice.nodes.forEach(function (node) {
-                try {
-                  node.disconnect();
-                } catch (error) {
-                  /* disconnected */
-                }
-              });
-              try {
-                gain.disconnect();
-              } catch (error) {
-                /* disconnected */
-              }
-            }, 20);
-          }
-        };
-        voice.nodes.push(osc);
-        voice.partials.push(partialGain);
-      });
+  function soundResultShort(kind, result) {
+    var label = SOUND_KINDS[kind] ? SOUND_KINDS[kind].label : kind;
+    if (result && result.ok) {
+      if (result.via === 'tone') {
+        return label + ' played (Web Audio fallback; audio file failed: ' + (result.reason || 'unknown error') + ')';
+      }
+      return label + ' played (audio file)';
+    }
+    return label + ' blocked: ' + ((result && result.reason) || 'audio could not start');
+  }
+
+  function soundResultText(kind, result) {
+    var short = soundResultShort(kind, result);
+    if (result && result.ok) return short + ". If you don't hear it, check the silent switch and volume.";
+    return short + '.';
+  }
+
+  function updateSoundsStatus(text) {
+    var status = document.querySelector('[data-sounds-status]');
+    if (!status) return;
+    status.textContent = text || '';
+    status.hidden = !text;
+  }
+
+  function saveSoundResult(result) {
+    soundLastResult = result;
+    try {
+      window.localStorage.setItem(SOUND_LAST_RESULT_KEY, JSON.stringify(result));
+    } catch (error) {
+      /* private mode: keep the last result for this page only */
+    }
+    updateSoundsStatus(result && result.text ? result.text : '');
+  }
+
+  function recordSoundResult(kind, result) {
+    saveSoundResult({
+      kind: kind,
+      ok: Boolean(result && result.ok),
+      via: (result && result.via) || 'file',
+      reason: (result && result.reason) || '',
+      text: soundResultText(kind, result),
+      at: Date.now(),
     });
-    return voice;
+  }
+
+  function playSound(kind, opts) {
+    opts = opts || {};
+    if (!SOUND_KINDS[kind]) return Promise.resolve({ ok: false, skipped: true, reason: 'unknown sound' });
+    var prefs = loadSoundPrefs();
+    if (!opts.ignorePref && !prefs[kind]) return Promise.resolve({ ok: false, skipped: true, reason: 'turned off in Settings' });
+    if (kind === 'receive' && !opts.preview) {
+      if (document.hidden) return Promise.resolve({ ok: false, skipped: true, reason: 'app in background' });
+      if (soundReceivedPending) return Promise.resolve({ ok: false, skipped: true, reason: 'already playing' });
+      var now = Date.now();
+      if (soundLastReceivedAt && now - soundLastReceivedAt < SOUND_RECEIVED_COOLDOWN_MS) {
+        return Promise.resolve({ ok: false, skipped: true, reason: 'cooldown' });
+      }
+      soundReceivedPending = true;
+    }
+    return playAudioFile(kind)
+      .then(function (result) {
+        if (result.ok) return { ok: true, kind: kind, via: 'file', reason: '' };
+        var fileReason = result.reason || 'audio file failed';
+        return playFallbackTone(kind).then(function (fallback) {
+          if (fallback.ok) return { ok: true, kind: kind, via: 'tone', reason: fileReason };
+          return {
+            ok: false,
+            kind: kind,
+            via: fallback.via || 'tone',
+            reason: fileReason + '; Web Audio fallback: ' + (fallback.reason || 'unavailable'),
+          };
+        });
+      })
+      .then(function (result) {
+        if (kind === 'receive' && !opts.preview) soundReceivedPending = false;
+        if (result.ok) {
+          soundPrimed = true;
+          soundNeedsReprime = false;
+        } else if (/blocked by the browser|until you tap|NotAllowedError/i.test(result.reason || '')) {
+          soundPrimed = false;
+          soundNeedsReprime = true;
+        }
+        if (!opts.silent) recordSoundResult(kind, result);
+        return result;
+      });
   }
 
   function playSendSound() {
-    var prefs = loadSoundPrefs();
-    if (!prefs.send) return Promise.resolve(false);
-    // Send is called from the submit/click/keydown gesture itself. If the
-    // current context is not running, rebuild a fresh one synchronously right
-    // here instead of sharing a pointerdown resume that may be stuck forever.
-    var current = soundEngine.ctx;
-    var ready = current && current.state !== 'running'
-      ? recoverSoundContext(SOUND_GESTURE_RECOVERY_TIMEOUT_MS)
-      : ensureSoundRunning({
-          gesture: true,
-          allowCreate: true,
-          recreate: true,
-          timeout: SOUND_GESTURE_RECOVERY_TIMEOUT_MS,
-        });
-    return ready.then(function (ctx) {
-      if (!ctx || soundEngine.ctx !== ctx || ctx.state !== 'running' || !soundEngine.master) return false;
-      if (!loadSoundPrefs().send) return false;
-      try {
-        if (soundEngine.sendVoice) stopSoundVoice(soundEngine.sendVoice, 0.01);
-        var start = ctx.currentTime + 0.008;
-        var peak = 0.45 / 1.25;
-        var firstLength = 0.09;
-        var secondLength = 0.17;
-        var voice = buildLabelledVoice(
-          ctx,
-          start,
-          [
-            {
-              offset: 0,
-              duration: firstLength,
-              envelope: function (t, length) {
-                var s = Math.sin((Math.PI * t) / length);
-                return Math.pow(Math.max(0, s), 0.7) * peak;
-              },
-              partials: [
-                { frequency: 740, amount: 1 },
-                { frequency: 1480, amount: 0.25 },
-              ],
-            },
-            {
-              offset: firstLength,
-              duration: secondLength,
-              envelope: function (t, length) {
-                var fadeIn = Math.min(1, t / 0.004);
-                var fadeOut = Math.max(0, Math.min(1, (length - t) / 0.012));
-                return Math.exp(-14 * t) * fadeIn * fadeOut * peak;
-              },
-              partials: [
-                { frequency: 1108.7, amount: 1 },
-                { frequency: 2217.4, amount: 0.25 },
-              ],
-            },
-          ],
-          peak,
-        );
-        soundEngine.sendVoice = voice;
-        var firstNode = voice.nodes[0];
-        if (firstNode) {
-          firstNode.addEventListener('ended', function () {
-            if (soundEngine.sendVoice === voice) soundEngine.sendVoice = null;
-          });
-        }
-        return true;
-      } catch (error) {
-        return false;
-      }
-    }, function () {
-      return false;
+    return playSound('send').then(function (result) {
+      return Boolean(result && result.ok);
     });
   }
 
-  function buildReceivedVoice(ctx, start) {
-    var peak = 0.32 / 1.47;
-    return buildLabelledVoice(
-      ctx,
-      start,
-      [
-        {
-          offset: 0,
-          duration: 0.34,
-          envelope: function (t, length) {
-            var attack = 1 - Math.exp(-300 * t);
-            var fadeOut = Math.max(0, Math.min(1, (length - t) / 0.012));
-            return Math.exp(-11 * t) * attack * fadeOut * peak;
-          },
-          partials: [
-            { frequency: 1568, amount: 1 },
-            { frequency: 3136, amount: 0.35 },
-            { frequency: 4704, amount: 0.12 },
-          ],
-        },
-      ],
-      peak,
-    );
+  function playReceivedSound(preview) {
+    return playSound('receive', { preview: Boolean(preview) }).then(function (result) {
+      return Boolean(result && result.ok);
+    });
   }
 
-  function playReceivedSound(preview) {
-    var prefs = loadSoundPrefs();
-    if (!prefs.receive) return Promise.resolve(false);
-    if (!preview && document.hidden) return Promise.resolve(false);
-    var engine = soundEngine;
-    if (!preview) {
-      if (engine.receivedPending) return Promise.resolve(false);
-      var nowMs = Date.now();
-      if (engine.lastReceivedAt && nowMs - engine.lastReceivedAt < SOUND_RECEIVED_COOLDOWN_MS) return Promise.resolve(false);
-      if (!engine.ctx) return Promise.resolve(false);
-      engine.receivedPending = true;
-    }
-    var options = preview
-      ? { gesture: true, allowCreate: true, recreate: true, timeout: SOUND_GESTURE_RECOVERY_TIMEOUT_MS }
-      : { gesture: false, allowCreate: false, recreate: false, timeout: SOUND_RECEIVED_RECOVERY_TIMEOUT_MS };
-    return ensureSoundRunning(options).then(
-      function (ctx) {
-        if (!preview) engine.receivedPending = false;
-        if (!ctx || soundEngine.ctx !== ctx || ctx.state !== 'running' || !soundEngine.master) return false;
-        if (!loadSoundPrefs().receive) return false;
-        if (!preview && document.hidden) return false;
-        try {
-          var start = ctx.currentTime + 0.008;
-          buildReceivedVoice(ctx, start);
-          if (!preview) engine.lastReceivedAt = Date.now();
-          return true;
-        } catch (error) {
-          return false;
-        }
-      },
-      function () {
-        if (!preview) engine.receivedPending = false;
-        return false;
-      },
-    );
+  function playReactionSound(preview) {
+    return playSound('reaction', { preview: Boolean(preview) }).then(function (result) {
+      return Boolean(result && result.ok);
+    });
   }
 
   function noteReceivedAgentBatch(count) {
@@ -8460,35 +8464,83 @@
     var card = document.querySelector('[data-sounds-card]');
     if (!card) return;
     loadSoundPrefs();
-    var status = card.querySelector('[data-sounds-status]');
-    function setSoundStatus(text) {
-      if (!status) return;
-      status.textContent = text || '';
-      status.hidden = !text;
+    if (!soundLastResult) {
+      try {
+        var stored = window.localStorage.getItem(SOUND_LAST_RESULT_KEY);
+        if (stored) {
+          var parsed = JSON.parse(stored);
+          if (parsed && typeof parsed.text === 'string') {
+            soundLastResult = parsed;
+            updateSoundsStatus(parsed.text);
+          }
+        }
+      } catch (error) {
+        /* ignore an unreadable stored result */
+      }
+    } else if (soundLastResult.text) {
+      updateSoundsStatus(soundLastResult.text);
     }
     card.querySelectorAll('[data-sound-toggle]').forEach(function (input) {
-      var kind = input.getAttribute('data-sound-toggle') === 'send' ? 'send' : 'receive';
-      input.checked = kind === 'send' ? soundPrefs.send !== false : soundPrefs.receive !== false;
+      var kind = input.getAttribute('data-sound-toggle') || '';
+      if (!SOUND_KINDS[kind]) return;
+      input.checked = soundPrefs[kind] !== false;
       if (input._relaySoundBound) return;
       input._relaySoundBound = true;
       input.addEventListener('change', function () {
         var on = input.checked;
         setSoundPreference(kind, on);
         if (!on) {
-          setSoundStatus('');
+          updateSoundsStatus('');
           return;
         }
-        var preview = kind === 'send' ? playSendSound() : playReceivedSound(true);
-        Promise.resolve(preview).then(function (played) {
-          if (!input.checked) return;
-          if (played) {
-            setSoundStatus("Preview playing. If you don't hear it, check the silent switch and volume.");
-          } else {
-            setSoundStatus("Sound couldn't start on this device. Check the silent switch and volume, then try again.");
-          }
-        });
+        playSound(kind, { preview: true });
       });
     });
+    var testButton = card.querySelector('[data-sounds-test]');
+    if (testButton && !testButton._relaySoundBound) {
+      testButton._relaySoundBound = true;
+      testButton.addEventListener('click', function () {
+        if (testButton._relayTestBusy) return;
+        testButton._relayTestBusy = true;
+        testButton.disabled = true;
+        var label = testButton.textContent;
+        testButton.textContent = 'Testing\u2026';
+        updateSoundsStatus('Testing send, received and reaction sounds\u2026');
+        var kinds = ['send', 'receive', 'reaction'];
+        var results = [];
+        var chain = Promise.resolve();
+        kinds.forEach(function (kind) {
+          chain = chain.then(function () {
+            return playSound(kind, { preview: true, ignorePref: true, silent: true }).then(function (result) {
+              results.push({ kind: kind, result: result });
+              return new Promise(function (resolve) {
+                window.setTimeout(resolve, SOUND_KINDS[kind].duration + 170);
+              });
+            });
+          });
+        });
+        chain
+          .then(function () {
+            var allOk = results.every(function (item) {
+              return item.result && item.result.ok;
+            });
+            var text = 'Test sounds: ' + results.map(function (item) { return soundResultShort(item.kind, item.result); }).join(' \u00b7 ') + '.';
+            saveSoundResult({
+              kind: 'test',
+              ok: allOk,
+              via: results.every(function (item) { return item.result && item.result.via === 'file'; }) ? 'file' : 'mixed',
+              reason: results.filter(function (item) { return !(item.result && item.result.ok); }).map(function (item) { return soundResultShort(item.kind, item.result); }).join('; '),
+              text: text,
+              at: Date.now(),
+            });
+          })
+          .then(function () {
+            testButton.disabled = false;
+            testButton.textContent = label;
+            testButton._relayTestBusy = false;
+          });
+      });
+    }
   }
 
   function setupQuickSettings() {
@@ -13234,6 +13286,7 @@
     setupStatusMentions();
     setupNotificationRepairOnLoad();
     setupSoundUnlock();
+    setupMessageActions();
     setupIncomingReveal();
     setupActiveChatPresence();
     window.setInterval(syncPresence, 15000);
