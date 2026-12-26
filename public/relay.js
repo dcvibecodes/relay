@@ -3989,6 +3989,7 @@
       main.style.removeProperty('--composer-space');
       main.style.removeProperty('--composer-send-width');
     }
+    resetStatusRowVisibility();
   }
 
   function syncComposerSendWidth() {
@@ -4022,6 +4023,7 @@
       composerOverlay.threadTarget = null;
       composerOverlayMetrics = { chatId: '', thread: null, clientHeight: 0, composerHeight: 0, visibleHeight: 0 };
       if (main) main.style.removeProperty('--composer-space');
+      scheduleStatusRowVisibility();
       return;
     }
     if (composerOverlay.target !== composer || composerOverlay.threadTarget !== thread) {
@@ -4077,6 +4079,7 @@
       composerHeight: height,
       visibleHeight: thread ? thread.clientHeight - height - metricPadTop : 0,
     };
+    scheduleStatusRowVisibility();
   }
 
   function scheduleComposerOverlaySpace() {
@@ -4087,6 +4090,132 @@
     });
   }
 
+  var statusRowHide = { bound: false, frame: 0, thread: null, observer: null };
+  var STATUS_ROW_COLLISION_SELECTOR = '.msg-head, .msg-bubble-wrap, .agent-start, .unread-divider';
+
+  function statusRowMain() {
+    return document.querySelector('.app > .main.glass-composer-main');
+  }
+
+  // Reads the stable layout box of .move-line (offsetTop/offsetHeight ignore
+  // the hide transform) and checks visible message content against it.
+  function statusRowCollides(main, composer, line, thread) {
+    if (!main || !composer || !line || !thread) return false;
+    if (line.querySelector('.chat-actions[open]')) return false;
+    var lineHeight = line.offsetHeight;
+    var lineWidth = line.offsetWidth;
+    if (lineHeight <= 0 || lineWidth <= 0) return false;
+    var composerRect = composer.getBoundingClientRect();
+    var bandTop = composerRect.top + line.offsetTop;
+    var bandBottom = bandTop + lineHeight;
+    var bandLeft = composerRect.left + line.offsetLeft;
+    var bandRight = bandLeft + lineWidth;
+    if (bandBottom <= 0 || bandTop >= (window.innerHeight || document.documentElement.clientHeight || 0)) return false;
+    var nodes = thread.querySelectorAll(STATUS_ROW_COLLISION_SELECTOR);
+    for (var i = 0; i < nodes.length; i += 1) {
+      var node = nodes[i];
+      if (!node || node.hidden) continue;
+      var rect = node.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      if (
+        rect.bottom > bandTop + 0.5 &&
+        rect.top < bandBottom - 0.5 &&
+        rect.right > bandLeft + 0.5 &&
+        rect.left < bandRight - 0.5
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function syncStatusRowVisibility() {
+    var main = statusRowMain();
+    if (!main) return;
+    var composer = main.querySelector(':scope > .composer');
+    var line = composer ? composer.querySelector(':scope > .move-line') : null;
+    var thread = main.querySelector('.thread');
+    var hidden = statusRowCollides(main, composer, line, thread);
+    if (main.classList.contains('status-row-hidden') !== hidden) {
+      main.classList.toggle('status-row-hidden', hidden);
+    }
+  }
+
+  function scheduleStatusRowVisibility() {
+    if (statusRowHide.frame) return;
+    statusRowHide.frame = window.requestAnimationFrame(function () {
+      statusRowHide.frame = 0;
+      syncStatusRowVisibility();
+    });
+  }
+
+  function resetStatusRowVisibility() {
+    if (statusRowHide.frame) {
+      window.cancelAnimationFrame(statusRowHide.frame);
+      statusRowHide.frame = 0;
+    }
+    if (statusRowHide.observer) {
+      statusRowHide.observer.disconnect();
+      statusRowHide.observer = null;
+    }
+    statusRowHide.thread = null;
+    var main = statusRowMain();
+    if (main) main.classList.remove('status-row-hidden');
+  }
+
+  function setupStatusRowVisibility() {
+    var main = statusRowMain();
+    var thread = main ? main.querySelector('.thread') : null;
+    if (!main || !thread) {
+      if (statusRowHide.observer) {
+        statusRowHide.observer.disconnect();
+        statusRowHide.observer = null;
+      }
+      statusRowHide.thread = null;
+      if (main) main.classList.remove('status-row-hidden');
+      return;
+    }
+    if (statusRowHide.thread !== thread || !statusRowHide.observer) {
+      if (statusRowHide.observer) statusRowHide.observer.disconnect();
+      statusRowHide.thread = thread;
+      if (window.MutationObserver) {
+        statusRowHide.observer = new MutationObserver(function () {
+          scheduleStatusRowVisibility();
+        });
+        statusRowHide.observer.observe(thread, {
+          childList: true,
+          subtree: true,
+          characterData: true,
+          attributes: true,
+          attributeFilter: ['hidden', 'open', 'class', 'style'],
+        });
+      }
+    }
+    if (!statusRowHide.bound) {
+      statusRowHide.bound = true;
+      window.addEventListener('resize', scheduleStatusRowVisibility);
+      window.addEventListener('orientationchange', scheduleStatusRowVisibility);
+      window.addEventListener('load', scheduleStatusRowVisibility);
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', scheduleStatusRowVisibility);
+        window.visualViewport.addEventListener('scroll', scheduleStatusRowVisibility);
+      }
+      document.addEventListener(
+        'scroll',
+        function (event) {
+          var target = event.target;
+          if (target && target.classList && target.classList.contains('thread')) {
+            scheduleStatusRowVisibility();
+          }
+        },
+        { capture: true, passive: true },
+      );
+      document.addEventListener('toggle', scheduleStatusRowVisibility, true);
+      document.addEventListener('click', scheduleStatusRowVisibility, { capture: true, passive: true });
+    }
+    syncStatusRowVisibility();
+  }
+
   function setupComposerOverlay() {
     if (!composerOverlay.bound) {
       composerOverlay.bound = true;
@@ -4094,6 +4223,7 @@
       window.addEventListener('orientationchange', scheduleComposerOverlaySpace);
     }
     syncComposerOverlaySpace();
+    setupStatusRowVisibility();
   }
 
   function syncVisualViewport() {
