@@ -13916,106 +13916,39 @@ test('reading lock is scrolled-up only, user-released and survives chat switches
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.jump-latest\.is-unread-pill \{\s*height:\s*44px;/s);
 });
 
-test('5.3.0: sounds play baked audio files first, with reaction tick, diagnostics, Test sounds and cache wiring', async (t) => {
+test('5.3.3: in-app message sounds are removed completely from UI, code, assets and cache', async (t) => {
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   await makeKey(browser, csrf, 'Muse');
   const settings = await browser.request('/settings');
   assert.equal(settings.status, 200);
-  const appearanceAt = settings.text.indexOf('<h2 class="card-title">Appearance</h2>');
-  const soundsAt = settings.text.indexOf('data-sounds-card');
-  assert.ok(appearanceAt > -1 && soundsAt > appearanceAt, 'Sounds card sits after Appearance');
-  const soundsCard = /<section class="card settings-card sounds-card" data-sounds-card>([\s\S]*?)<\/section>/.exec(settings.text)[1];
-  assert.match(soundsCard, /<h2 class="card-title">Sounds<\/h2>/);
-  assert.match(soundsCard, /<input type="checkbox" data-sound-toggle="send" checked aria-describedby="sounds-hint">[\s\S]*?<span class="notifications-toggle-label">Send sound<\/span>/);
-  assert.match(soundsCard, /<input type="checkbox" data-sound-toggle="receive" checked aria-describedby="sounds-hint">[\s\S]*?<span class="notifications-toggle-label">Received sound<\/span>/);
-  assert.match(soundsCard, /<input type="checkbox" data-sound-toggle="reaction" checked aria-describedby="sounds-hint">[\s\S]*?<span class="notifications-toggle-label">Reaction sound<\/span>/);
-  assert.match(soundsCard, /<button type="button" class="pill pill-quiet" data-sounds-test>Test sounds<\/button>/);
-  assert.match(soundsCard, /<p class="pane-note sounds-status" data-sounds-status id="sounds-status" role="status" aria-live="polite" hidden><\/p>/);
-  assert.match(soundsCard, /id="sounds-hint"/);
-  assert.match(soundsCard, /Saved on this device\./);
-  assert.match(soundsCard, /audio files/);
-  assert.match(soundsCard, /reaction tick plays only when you react; removing a reaction is silent/i);
-  assert.match(soundsCard, /silent switch can mute these sounds/);
-  assert.match(soundsCard, /Android uses media volume, so Do Not Disturb or notification volume may not mute these in-app sounds\./);
-  assert.doesNotMatch(soundsCard, /no audio files are downloaded/);
-
-  // Baked WAV assets: exact levels, lengths and total size well under 100 KB.
-  const pkg = require('./package.json');
-  const expected = [
-    { name: 'send', duration: 0.26, dbfs: -7.9 },
-    { name: 'received', duration: 0.34, dbfs: -10.8 },
-    { name: 'reaction', duration: 0.06, dbfs: -12.0 },
-  ];
-  let totalBytes = 0;
-  for (const item of expected) {
-    const buffer = fs.readFileSync(path.join(__dirname, 'public', 'sounds', item.name + '.wav'));
-    totalBytes += buffer.length;
-    assert.equal(buffer.toString('ascii', 0, 4), 'RIFF');
-    assert.equal(buffer.toString('ascii', 8, 12), 'WAVE');
-    assert.equal(buffer.readUInt16LE(20), 1, 'PCM format');
-    assert.equal(buffer.readUInt16LE(22), 1, 'mono');
-    assert.equal(buffer.readUInt32LE(24), 44100, '44.1 kHz');
-    assert.equal(buffer.readUInt16LE(34), 16, '16-bit samples');
-    const dataLen = buffer.readUInt32LE(40);
-    assert.equal(dataLen, buffer.length - 44);
-    assert.ok(Math.abs(dataLen / 2 / 44100 - item.duration) < 0.001, `${item.name} duration matches`);
-    let peak = 0;
-    for (let offset = 44; offset < 44 + dataLen; offset += 2) {
-      peak = Math.max(peak, Math.abs(buffer.readInt16LE(offset)));
-    }
-    const dbfs = 20 * Math.log10(peak / 32768);
-    assert.ok(Math.abs(dbfs - item.dbfs) < 0.1, `${item.name} peak ${dbfs.toFixed(2)} dBFS is near ${item.dbfs} dBFS`);
-    const served = await fetch(`${base}/sounds/${item.name}.wav?v=${pkg.version}`);
-    assert.equal(served.status, 200);
-    assert.equal((await served.arrayBuffer()).byteLength, buffer.length);
-    assert.match(served.headers.get('cache-control') || '', /immutable/);
-  }
-  assert.ok(totalBytes < 100 * 1024, 'all sound files stay well under 100 KB');
+  assert.match(settings.text, /<h2 class="card-title">Appearance<\/h2>/);
+  assert.doesNotMatch(settings.text, /data-sounds-card|data-sound-toggle|data-sounds-test|data-sounds-status|sounds-hint|<h2 class="card-title">Sounds<\/h2>/, 'Settings has no Sounds card or sound controls');
+  assert.doesNotMatch(settings.text, /Send sound|Received sound|Reaction sound|Test sounds/);
 
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
-  assert.match(js, /var soundPrefs = \{ send: true, receive: true, reaction: true \};/);
-  assert.match(js, /var SOUND_STORAGE_KEYS = \{\s*send: 'relay-sound-send',\s*receive: 'relay-sound-receive',\s*reaction: 'relay-sound-reaction',\s*\};/s);
-  assert.match(js, /function loadSoundPrefs\(\) \{[\s\S]*?Object\.keys\(SOUND_KINDS\)\.forEach\(function \(kind\) \{\s*try \{\s*soundPrefs\[kind\] = window\.localStorage\.getItem\(SOUND_STORAGE_KEYS\[kind\]\) !== '0';/s);
-  assert.match(js, /function setSoundPreference\(kind, enabled\) \{[\s\S]*?window\.localStorage\.removeItem\(key\);\s*else window\.localStorage\.setItem\(key, '0'\);/s);
-  assert.match(js, /function soundUrl\(kind\) \{[\s\S]*?return '\/sounds\/' \+ spec\.file \+ \(version \? '\?v=' \+ encodeURIComponent\(version\) : ''\);/s);
-  assert.match(js, /function soundElement\(kind\) \{[\s\S]*?if \(!SOUND_KINDS\[kind\] \|\| typeof window\.Audio !== 'function'\) return null;[\s\S]*?var el = new window\.Audio\(\);[\s\S]*?el\.preload = 'auto';[\s\S]*?el\.src = soundUrl\(kind\);/s, 'audio elements preload the versioned files');
-  assert.match(js, /function preloadSounds\(\) \{[\s\S]*?Object\.keys\(SOUND_KINDS\)\.forEach/s);
-  assert.match(js, /function primeSoundElement\(kind\) \{[\s\S]*?el\.volume = 0;[\s\S]*?el\.play\(\)/s, 'first gesture primes elements silently');
-  assert.match(js, /function setupSoundUnlock\(\) \{[\s\S]*?\['pointerdown', 'keydown', 'touchstart', 'touchend', 'click'\]\.forEach\(function \(type\) \{[\s\S]*?document\.addEventListener\(type, unlock, \{ capture: true, passive: true \}\);/s);
-  assert.match(js, /document\.addEventListener\('visibilitychange', function \(\) \{\s*if \(document\.hidden\) soundNeedsReprime = true;\s*\}\);/s, 'long backgrounding re-primes on the next gesture');
-  assert.match(js, /function playSound\(kind, opts\) \{[\s\S]*?return playAudioFile\(kind\)[\s\S]*?\.then\(function \(result\) \{\s*if \(result\.ok\) return \{ ok: true, kind: kind, via: 'file', reason: '' \};[\s\S]*?return playFallbackTone\(kind\)/s, 'files are primary; Web Audio fallback only opens when the file fails');
-  assert.match(js, /function playAudioFile\(kind\) \{[\s\S]*?el\.play\(\)[\s\S]*?soundErrorReason\(error\)/s);
-  assert.match(js, /function soundErrorReason\(error\) \{[\s\S]*?NotAllowedError[\s\S]*?blocked by the browser until you tap the page/s);
-  assert.match(js, /function recordSoundResult\(kind, result\) \{[\s\S]*?saveSoundResult\(\{[\s\S]*?text: soundResultText\(kind, result\)/s, 'playback results record diagnostics');
-  assert.match(js, /function saveSoundResult\(result\) \{[\s\S]*?window\.localStorage\.setItem\(SOUND_LAST_RESULT_KEY, JSON\.stringify\(result\)\);[\s\S]*?updateSoundsStatus\(/s, 'diagnostics persist the last result locally and update the Settings card');
-  assert.match(js, /function updateSoundsStatus\(text\) \{[\s\S]*?var status = document\.querySelector\('\[data-sounds-status\]'\);[\s\S]*?status\.textContent = text \|\| '';[\s\S]*?status\.hidden = !text;/s);
-  assert.match(js, /function soundResultShort\(kind, result\) \{[\s\S]*?played \(audio file\)[\s\S]*?blocked: /s);
-  assert.match(js, /var kinds = \['send', 'receive', 'reaction'\];\s*var results = \[\];\s*var chain = Promise\.resolve\(\);/, 'Test sounds plays send, received and reaction sequentially');
-  assert.match(js, /playSound\(kind, \{ preview: true, ignorePref: true, silent: true \}\)\.then\(function \(result\) \{[\s\S]*?SOUND_KINDS\[kind\]\.duration \+ 170/s);
-  assert.match(js, /var text = 'Test sounds: ' \+ results\.map\(function \(item\) \{ return soundResultShort\(item\.kind, item\.result\); \}\)\.join\(' \\u00b7 '\) \+ '\.';/);
-  assert.match(js, /var testButton = card\.querySelector\('\[data-sounds-test\]'\);/);
-  assert.match(js, /playSound\(kind, \{ preview: true \}\);/);
-  assert.match(js, /function playSendSound\(\) \{[\s\S]*?return playSound\('send'\)/s);
-  assert.match(js, /function playReceivedSound\(preview\) \{[\s\S]*?return playSound\('receive', \{ preview: Boolean\(preview\) \}\)/s);
-  assert.match(js, /function playReactionSound\(preview\) \{[\s\S]*?return playSound\('reaction', \{ preview: Boolean\(preview\) \}\)/s);
-  assert.match(js, /function noteReceivedAgentBatch\(count\) \{\s*if \(!count \|\| document\.hidden\) return;\s*playReceivedSound\(false\);\s*\}/s);
-  assert.match(js, /function playSendSoundForForm\(form\) \{[\s\S]*?playSendSound\(\);/s);
-  // Reaction tick only on the owner's optimistic add/change; removal is null and silent, incoming agent reactions never call it.
+  for (const [name, text] of [['relay.js', js], ['views.js', views]]) {
+    assert.doesNotMatch(text, /soundPrefs|SOUND_KINDS|SOUND_STORAGE_KEYS|relay-sound-|setupSounds?|setupSoundUnlock|playSendSound|playReceivedSound|playReactionSound|noteReceivedAgentBatch|playAudioFile|playFallbackTone|new window\.Audio\(|AudioContext|webkitAudioContext/i, name + ' has no sound code left');
+  }
+  assert.doesNotMatch(css, /sounds-card|sounds-status|sounds-actions/);
+  assert.doesNotMatch(sw, /\/sounds\/|\.wav\b|wav\)/i, 'service worker no longer precaches or handles sound files');
+  assert.equal(fs.existsSync(path.join(__dirname, 'public', 'sounds')), false, 'sound asset folder removed');
+  assert.equal(fs.existsSync(path.join(__dirname, 'tools', 'generate-sounds.js')), false, 'sound generator removed');
+  for (const name of ['send', 'received', 'reaction']) {
+    const res = await fetch(`${base}/sounds/${name}.wav`);
+    assert.equal(res.status, 404, `${name}.wav is gone from the served app`);
+  }
+  // Reaction handling itself remains intact without any tick sound hook.
   const submitReaction = /function submitReactionForm\(form, submitter\) \{([\s\S]*?)\n  \}/.exec(js)[1];
-  assert.match(submitReaction, /var optimisticOwnerKey = applyOptimisticReaction\(message, key, label, ownerName\);\s*syncReactionPicker\(message, optimisticOwnerKey\);\s*if \(optimisticOwnerKey\) playReactionSound\(false\);/s);
-  const applyOptimistic = /function applyOptimisticReaction\(message, key, label, ownerName\) \{([\s\S]*?)\n  \}/.exec(js)[1];
-  assert.match(applyOptimistic, /return removing \? null : key;/);
-  assert.equal((js.match(/playReactionSound\(/g) || []).length, 2, 'reaction tick has one owner-add hook and no incoming/agent hook');
-  assert.doesNotMatch(js, /soundEngine|SOUND_GESTURE_RECOVERY_TIMEOUT_MS|SOUND_RECEIVED_RECOVERY_TIMEOUT_MS|resumeSoundContext|recoverSoundContext|scheduleSilentCancelIfSuspended/, 'old WebAudio context recovery machinery is removed');
-
-  assert.match(sw, /'\/sounds\/send\.wav',\s*'\/sounds\/received\.wav',\s*'\/sounds\/reaction\.wav',/);
-  assert.match(sw, /\/\\\.\(\?:css\|js\|svg\|png\|ico\|webp\|woff2\?\|webmanifest\|wav\)\$\/i\.test\(url\.pathname\)/);
-  assert.match(sw, /var SW_VERSION = new URL\(self\.location\.href\)\.searchParams\.get\('v'\) \|\| 'dev';/);
-  assert.match(sw, /var ASSET_CACHE = 'relay-assets-' \+ SW_VERSION;/);
-  assert.match(sw, /key\.indexOf\('relay-assets-'\) === 0 && key !== ASSET_CACHE/);
-  assert.match(sw, /caches\.delete\(key\)/);
+  assert.match(submitReaction, /var optimisticOwnerKey = applyOptimisticReaction\(message, key, label, ownerName\);\s*syncReactionPicker\(message, optimisticOwnerKey\);/s);
+  assert.doesNotMatch(submitReaction, /Sound|sound/);
+  // Background/live refresh code no longer calls sound triggers.
+  assert.doesNotMatch(js, /noteReceivedAgentBatch|noteSidebarUnreadIncreases/);
+  assert.match(js, /function applyLiveChatFragments\(finalUrl, data, chatId, seq/);
+  assert.match(js, /setupCopyActions\(\);\s*setupStatusMentions\(\);\s*setupNotificationRepairOnLoad\(\);\s*setupMessageActions\(\);/s);
 });
 
 test('5.3.0: transparent iPhone status bar, phone back chevron, settings rhythm and uniform message action pill', async (t) => {
@@ -14433,7 +14366,7 @@ test('quick-add status mention buttons are delegated and reuse composer insertio
   assert.match(setupFn, /if \(document\._relayStatusMentionsBound\) return;\s*document\._relayStatusMentionsBound = true;/);
   assert.match(setupFn, /document\.addEventListener\('mousedown', function \(event\) \{[\s\S]*?if \(event\.button && event\.button !== 0\) return;[\s\S]*?closest\('\.move-status \[data-status-agent\]\[data-mention-agent\]'\)[\s\S]*?if \(!chip \|\| !statusMentionTarget\(chip\)\) return;\s*event\.preventDefault\(\);/s);
   assert.match(setupFn, /document\.addEventListener\('click', function \(event\) \{[\s\S]*?closest\('\.move-status \[data-status-agent\]\[data-mention-agent\]'\)[\s\S]*?if \(quickAddMentionFromStatusChip\(chip\)\) event\.preventDefault\(\);/s);
-  assert.match(js, /setupAppGlobals\(\) \{[\s\S]*?setupCopyActions\(\);\s*setupStatusMentions\(\);\s*setupNotificationRepairOnLoad\(\);\s*setupSoundUnlock\(\);/s);
+  assert.match(js, /setupAppGlobals\(\) \{[\s\S]*?setupCopyActions\(\);\s*setupStatusMentions\(\);\s*setupNotificationRepairOnLoad\(\);\s*setupMessageActions\(\);/s);
 
   // Presence/status labels keep the mention action and status together; data-mention-agent is never lost.
   assert.match(js, /function statusMentionLabel\(line, full\) \{\s*var mentionName = line\.getAttribute\('data-mention-agent'\) \|\| '';\s*return mentionName \? 'Mention ' \+ mentionName \+ ' — ' \+ full : full;\s*\}/s);

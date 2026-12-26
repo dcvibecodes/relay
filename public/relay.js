@@ -95,23 +95,6 @@
   var readingLocks = {};
   var READING_TRUE_BOTTOM_PX = 2;
   var readingAnnounceTimer = 0;
-  var soundPrefs = { send: true, receive: true, reaction: true };
-  var soundPrefsLoaded = false;
-  var soundElements = {};
-  var soundUnlockBound = false;
-  var soundPrimed = false;
-  var soundPriming = false;
-  var soundNeedsReprime = false;
-  var soundReceivedPending = false;
-  var soundLastReceivedAt = 0;
-  var soundLastResult = null;
-  var soundSentTokens = {};
-  var SOUND_RECEIVED_COOLDOWN_MS = 2000;
-  var SOUND_KINDS = {
-    send: { file: 'send.wav', label: 'Send', duration: 260 },
-    receive: { file: 'received.wav', label: 'Received', duration: 340 },
-    reaction: { file: 'reaction.wav', label: 'Reaction', duration: 60 },
-  };
   var declaredPresence = new Map();
   var presenceExpiryTimer = 0;
   var REVEAL_MIN_MS = 300;
@@ -2210,7 +2193,6 @@
     clearReactionError();
     var optimisticOwnerKey = applyOptimisticReaction(message, key, label, ownerName);
     syncReactionPicker(message, optimisticOwnerKey);
-    if (optimisticOwnerKey) playReactionSound(false);
 
     var body = new URLSearchParams();
     body.append('csrf', ((form.querySelector('input[name="csrf"]') || {}).value || ''));
@@ -8079,538 +8061,6 @@
     });
   }
 
-  // ---------- Relay message sounds (tiny audio files, HTMLAudioElement primary) ----------
-
-  var SOUND_STORAGE_KEYS = {
-    send: 'relay-sound-send',
-    receive: 'relay-sound-receive',
-    reaction: 'relay-sound-reaction',
-  };
-  var SOUND_LAST_RESULT_KEY = 'relay-sound-last-result';
-
-  function loadSoundPrefs() {
-    if (soundPrefsLoaded) return soundPrefs;
-    soundPrefsLoaded = true;
-    Object.keys(SOUND_KINDS).forEach(function (kind) {
-      try {
-        soundPrefs[kind] = window.localStorage.getItem(SOUND_STORAGE_KEYS[kind]) !== '0';
-      } catch (error) {
-        soundPrefs[kind] = true;
-      }
-    });
-    return soundPrefs;
-  }
-
-  function setSoundPreference(kind, enabled) {
-    loadSoundPrefs();
-    if (!SOUND_STORAGE_KEYS[kind]) return;
-    soundPrefs[kind] = Boolean(enabled);
-    try {
-      var key = SOUND_STORAGE_KEYS[kind];
-      if (enabled) window.localStorage.removeItem(key);
-      else window.localStorage.setItem(key, '0');
-    } catch (error) {
-      /* private mode: keep this page-session choice in memory */
-    }
-  }
-
-  function soundAssetVersion() {
-    var meta = document.querySelector('meta[name="relay-asset-version"]');
-    return meta ? meta.getAttribute('content') || '' : '';
-  }
-
-  function soundUrl(kind) {
-    var spec = SOUND_KINDS[kind];
-    if (!spec) return '';
-    var version = soundAssetVersion();
-    return '/sounds/' + spec.file + (version ? '?v=' + encodeURIComponent(version) : '');
-  }
-
-  function soundElement(kind) {
-    if (soundElements[kind]) return soundElements[kind];
-    if (!SOUND_KINDS[kind] || typeof window.Audio !== 'function') return null;
-    try {
-      var el = new window.Audio();
-      el.preload = 'auto';
-      el.src = soundUrl(kind);
-      soundElements[kind] = el;
-      try {
-        el.load();
-      } catch (error) {
-        /* preload is best-effort */
-      }
-      return el;
-    } catch (error) {
-      return null;
-    }
-  }
-
-  function preloadSounds() {
-    Object.keys(SOUND_KINDS).forEach(function (kind) {
-      soundElement(kind);
-    });
-  }
-
-  function primeSoundElement(kind) {
-    var el = soundElement(kind);
-    if (!el) return Promise.resolve(false);
-    try {
-      el.pause();
-      el.currentTime = 0;
-      el.volume = 0;
-      var played = el.play();
-      var restore = function () {
-        try {
-          el.pause();
-          el.currentTime = 0;
-        } catch (error) {
-          /* already reset */
-        }
-        try {
-          el.volume = 1;
-        } catch (error) {
-          /* volume not writable */
-        }
-      };
-      if (played && typeof played.then === 'function') {
-        return played.then(
-          function () {
-            restore();
-            return true;
-          },
-          function () {
-            try {
-              el.volume = 1;
-            } catch (error) {
-              /* volume not writable */
-            }
-            return false;
-          },
-        );
-      }
-      window.setTimeout(restore, 0);
-      return Promise.resolve(true);
-    } catch (error) {
-      try {
-        el.volume = 1;
-      } catch (volumeError) {
-        /* volume not writable */
-      }
-      return Promise.resolve(false);
-    }
-  }
-
-  function primeSounds() {
-    if (soundPriming) return;
-    soundPriming = true;
-    var kinds = Object.keys(SOUND_KINDS);
-    Promise.all(kinds.map(primeSoundElement)).then(function (results) {
-      soundPriming = false;
-      if (results.some(Boolean)) {
-        soundPrimed = true;
-        soundNeedsReprime = false;
-      }
-    });
-  }
-
-  function setupSoundUnlock() {
-    preloadSounds();
-    if (soundUnlockBound) return;
-    soundUnlockBound = true;
-    var unlock = function () {
-      var prefs = loadSoundPrefs();
-      if (!prefs.send && !prefs.receive && !prefs.reaction) return;
-      if (soundPrimed && !soundNeedsReprime) return;
-      primeSounds();
-    };
-    ['pointerdown', 'keydown', 'touchstart', 'touchend', 'click'].forEach(function (type) {
-      document.addEventListener(type, unlock, { capture: true, passive: true });
-    });
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) soundNeedsReprime = true;
-    });
-  }
-
-  function soundErrorReason(error) {
-    if (!error) return 'audio could not start';
-    var name = error.name || '';
-    if (name === 'NotAllowedError') return 'blocked by the browser until you tap the page';
-    if (name === 'NotSupportedError') return 'audio format or source not supported';
-    if (name === 'AbortError') return 'playback was interrupted';
-    var message = error.message ? String(error.message) : '';
-    if (name && message) return name + ': ' + message;
-    return name || message || 'audio could not start';
-  }
-
-  function mediaErrorReason(el) {
-    var error = el && el.error;
-    if (!error) return 'audio element reported an error';
-    if (error.code === 1) return 'playback was aborted';
-    if (error.code === 2) return 'audio file could not be loaded';
-    if (error.code === 3) return 'audio file could not be decoded';
-    if (error.code === 4) return 'audio file format or source is not supported';
-    return 'audio file could not play';
-  }
-
-  function playAudioFile(kind) {
-    return new Promise(function (resolve) {
-      var el = soundElement(kind);
-      if (!el) {
-        resolve({ ok: false, via: 'file', reason: 'HTML audio is unavailable' });
-        return;
-      }
-      var settled = false;
-      function cleanup() {
-        window.clearTimeout(timer);
-        try {
-          el.removeEventListener('error', onError);
-        } catch (error) {
-          /* listener already gone */
-        }
-      }
-      function finish(result) {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        resolve(result);
-      }
-      function onError() {
-        finish({ ok: false, via: 'file', reason: mediaErrorReason(el) });
-      }
-      var timer = window.setTimeout(function () {
-        finish({ ok: true, via: 'file' });
-      }, 900);
-      try {
-        el.addEventListener('error', onError);
-      } catch (error) {
-        /* error event unsupported: play() rejection still reports */
-      }
-      try {
-        el.pause();
-      } catch (error) {
-        /* not playing */
-      }
-      try {
-        el.currentTime = 0;
-      } catch (error) {
-        /* not seekable yet */
-      }
-      try {
-        el.volume = 1;
-      } catch (error) {
-        /* volume not writable */
-      }
-      var played;
-      try {
-        played = el.play();
-      } catch (error) {
-        finish({ ok: false, via: 'file', reason: soundErrorReason(error) });
-        return;
-      }
-      if (!played || typeof played.then !== 'function') {
-        finish({ ok: true, via: 'file' });
-        return;
-      }
-      played.then(
-        function () {
-          finish({ ok: true, via: 'file' });
-        },
-        function (error) {
-          finish({ ok: false, via: 'file', reason: soundErrorReason(error) });
-        },
-      );
-    });
-  }
-
-  function fallbackNotes(kind) {
-    if (kind === 'send') {
-      return [
-        { offset: 0, duration: 0.09, peak: 0.36, attack: 0.012, partials: [{ frequency: 740, amount: 1 }, { frequency: 1480, amount: 0.25 }] },
-        { offset: 0.09, duration: 0.17, peak: 0.36, attack: 0.004, partials: [{ frequency: 1108.7, amount: 1 }, { frequency: 2217.4, amount: 0.25 }] },
-      ];
-    }
-    if (kind === 'receive') {
-      return [
-        { offset: 0, duration: 0.34, peak: 0.22, attack: 0.004, partials: [{ frequency: 1568, amount: 1 }, { frequency: 3136, amount: 0.35 }, { frequency: 4704, amount: 0.12 }] },
-      ];
-    }
-    return [
-      { offset: 0, duration: 0.06, peak: 0.25, attack: 0.003, partials: [{ frequency: 2200, amount: 1 }, { frequency: 4400, amount: 0.15 }] },
-    ];
-  }
-
-  function playFallbackTone(kind) {
-    var Ctor = window.AudioContext || window.webkitAudioContext || null;
-    if (!Ctor) return Promise.resolve({ ok: false, via: 'tone', reason: 'Web Audio is unavailable' });
-    var ctx = null;
-    try {
-      ctx = new Ctor();
-      var master = ctx.createGain();
-      master.gain.value = 0.9;
-      master.connect(ctx.destination);
-      var notes = fallbackNotes(kind);
-      var start = ctx.currentTime + 0.01;
-      notes.forEach(function (note) {
-        (note.partials || []).forEach(function (partial) {
-          var osc = ctx.createOscillator();
-          var gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.value = partial.frequency;
-          var peak = Math.max(0.0002, note.peak * (partial.amount === undefined ? 1 : partial.amount));
-          var noteStart = start + note.offset;
-          gain.gain.setValueAtTime(0.0001, noteStart);
-          gain.gain.exponentialRampToValueAtTime(peak, noteStart + note.attack);
-          gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + note.duration);
-          osc.connect(gain);
-          gain.connect(master);
-          osc.start(noteStart);
-          osc.stop(noteStart + note.duration + 0.02);
-        });
-      });
-      var resumed = ctx.state === 'running'
-        ? Promise.resolve()
-        : typeof ctx.resume === 'function'
-          ? Promise.resolve(ctx.resume()).catch(function () {})
-          : Promise.resolve();
-      return resumed.then(function () {
-        if (ctx.state !== 'running') {
-          try {
-            ctx.close();
-          } catch (error) {
-            /* already closed */
-          }
-          return { ok: false, via: 'tone', reason: 'Web Audio is suspended until you tap the page' };
-        }
-        window.setTimeout(function () {
-          try {
-            ctx.close();
-          } catch (error) {
-            /* already closed */
-          }
-        }, SOUND_KINDS[kind].duration + 120);
-        return { ok: true, via: 'tone' };
-      });
-    } catch (error) {
-      if (ctx) {
-        try {
-          ctx.close();
-        } catch (closeError) {
-          /* already closed */
-        }
-      }
-      return Promise.resolve({ ok: false, via: 'tone', reason: soundErrorReason(error) });
-    }
-  }
-
-  function soundResultShort(kind, result) {
-    var label = SOUND_KINDS[kind] ? SOUND_KINDS[kind].label : kind;
-    if (result && result.ok) {
-      if (result.via === 'tone') {
-        return label + ' played (Web Audio fallback; audio file failed: ' + (result.reason || 'unknown error') + ')';
-      }
-      return label + ' played (audio file)';
-    }
-    return label + ' blocked: ' + ((result && result.reason) || 'audio could not start');
-  }
-
-  function soundResultText(kind, result) {
-    var short = soundResultShort(kind, result);
-    if (result && result.ok) return short + ". If you don't hear it, check the silent switch and volume.";
-    return short + '.';
-  }
-
-  function updateSoundsStatus(text) {
-    var status = document.querySelector('[data-sounds-status]');
-    if (!status) return;
-    status.textContent = text || '';
-    status.hidden = !text;
-  }
-
-  function saveSoundResult(result) {
-    soundLastResult = result;
-    try {
-      window.localStorage.setItem(SOUND_LAST_RESULT_KEY, JSON.stringify(result));
-    } catch (error) {
-      /* private mode: keep the last result for this page only */
-    }
-    updateSoundsStatus(result && result.text ? result.text : '');
-  }
-
-  function recordSoundResult(kind, result) {
-    saveSoundResult({
-      kind: kind,
-      ok: Boolean(result && result.ok),
-      via: (result && result.via) || 'file',
-      reason: (result && result.reason) || '',
-      text: soundResultText(kind, result),
-      at: Date.now(),
-    });
-  }
-
-  function playSound(kind, opts) {
-    opts = opts || {};
-    if (!SOUND_KINDS[kind]) return Promise.resolve({ ok: false, skipped: true, reason: 'unknown sound' });
-    var prefs = loadSoundPrefs();
-    if (!opts.ignorePref && !prefs[kind]) return Promise.resolve({ ok: false, skipped: true, reason: 'turned off in Settings' });
-    if (kind === 'receive' && !opts.preview) {
-      if (document.hidden) return Promise.resolve({ ok: false, skipped: true, reason: 'app in background' });
-      if (soundReceivedPending) return Promise.resolve({ ok: false, skipped: true, reason: 'already playing' });
-      var now = Date.now();
-      if (soundLastReceivedAt && now - soundLastReceivedAt < SOUND_RECEIVED_COOLDOWN_MS) {
-        return Promise.resolve({ ok: false, skipped: true, reason: 'cooldown' });
-      }
-      soundReceivedPending = true;
-    }
-    return playAudioFile(kind)
-      .then(function (result) {
-        if (result.ok) return { ok: true, kind: kind, via: 'file', reason: '' };
-        var fileReason = result.reason || 'audio file failed';
-        return playFallbackTone(kind).then(function (fallback) {
-          if (fallback.ok) return { ok: true, kind: kind, via: 'tone', reason: fileReason };
-          return {
-            ok: false,
-            kind: kind,
-            via: fallback.via || 'tone',
-            reason: fileReason + '; Web Audio fallback: ' + (fallback.reason || 'unavailable'),
-          };
-        });
-      })
-      .then(function (result) {
-        if (kind === 'receive' && !opts.preview) soundReceivedPending = false;
-        if (result.ok) {
-          soundPrimed = true;
-          soundNeedsReprime = false;
-        } else if (/blocked by the browser|until you tap|NotAllowedError/i.test(result.reason || '')) {
-          soundPrimed = false;
-          soundNeedsReprime = true;
-        }
-        if (!opts.silent) recordSoundResult(kind, result);
-        return result;
-      });
-  }
-
-  function playSendSound() {
-    return playSound('send').then(function (result) {
-      return Boolean(result && result.ok);
-    });
-  }
-
-  function playReceivedSound(preview) {
-    return playSound('receive', { preview: Boolean(preview) }).then(function (result) {
-      return Boolean(result && result.ok);
-    });
-  }
-
-  function playReactionSound(preview) {
-    return playSound('reaction', { preview: Boolean(preview) }).then(function (result) {
-      return Boolean(result && result.ok);
-    });
-  }
-
-  function noteReceivedAgentBatch(count) {
-    if (!count || document.hidden) return;
-    playReceivedSound(false);
-  }
-
-  function playSendSoundForForm(form) {
-    var kind = sendKindForForm(form);
-    if (kind !== 'message' && kind !== 'paste') return;
-    var field = form.querySelector('textarea.composer-input');
-    if (!field || !field.value.trim()) return;
-    var tokenInput = form.querySelector('input[name="client_token"]');
-    var token = tokenInput ? tokenInput.value : '';
-    var now = Date.now();
-    Object.keys(soundSentTokens).forEach(function (key) {
-      if (now - soundSentTokens[key] > 10 * 60 * 1000) delete soundSentTokens[key];
-    });
-    if (token && soundSentTokens[token]) return;
-    if (token) soundSentTokens[token] = now;
-    playSendSound();
-  }
-
-  function setupSounds() {
-    var card = document.querySelector('[data-sounds-card]');
-    if (!card) return;
-    loadSoundPrefs();
-    if (!soundLastResult) {
-      try {
-        var stored = window.localStorage.getItem(SOUND_LAST_RESULT_KEY);
-        if (stored) {
-          var parsed = JSON.parse(stored);
-          if (parsed && typeof parsed.text === 'string') {
-            soundLastResult = parsed;
-            updateSoundsStatus(parsed.text);
-          }
-        }
-      } catch (error) {
-        /* ignore an unreadable stored result */
-      }
-    } else if (soundLastResult.text) {
-      updateSoundsStatus(soundLastResult.text);
-    }
-    card.querySelectorAll('[data-sound-toggle]').forEach(function (input) {
-      var kind = input.getAttribute('data-sound-toggle') || '';
-      if (!SOUND_KINDS[kind]) return;
-      input.checked = soundPrefs[kind] !== false;
-      if (input._relaySoundBound) return;
-      input._relaySoundBound = true;
-      input.addEventListener('change', function () {
-        var on = input.checked;
-        setSoundPreference(kind, on);
-        if (!on) {
-          updateSoundsStatus('');
-          return;
-        }
-        playSound(kind, { preview: true });
-      });
-    });
-    var testButton = card.querySelector('[data-sounds-test]');
-    if (testButton && !testButton._relaySoundBound) {
-      testButton._relaySoundBound = true;
-      testButton.addEventListener('click', function () {
-        if (testButton._relayTestBusy) return;
-        testButton._relayTestBusy = true;
-        testButton.disabled = true;
-        var label = testButton.textContent;
-        testButton.textContent = 'Testing\u2026';
-        updateSoundsStatus('Testing send, received and reaction sounds\u2026');
-        var kinds = ['send', 'receive', 'reaction'];
-        var results = [];
-        var chain = Promise.resolve();
-        kinds.forEach(function (kind) {
-          chain = chain.then(function () {
-            return playSound(kind, { preview: true, ignorePref: true, silent: true }).then(function (result) {
-              results.push({ kind: kind, result: result });
-              return new Promise(function (resolve) {
-                window.setTimeout(resolve, SOUND_KINDS[kind].duration + 170);
-              });
-            });
-          });
-        });
-        chain
-          .then(function () {
-            var allOk = results.every(function (item) {
-              return item.result && item.result.ok;
-            });
-            var text = 'Test sounds: ' + results.map(function (item) { return soundResultShort(item.kind, item.result); }).join(' \u00b7 ') + '.';
-            saveSoundResult({
-              kind: 'test',
-              ok: allOk,
-              via: results.every(function (item) { return item.result && item.result.via === 'file'; }) ? 'file' : 'mixed',
-              reason: results.filter(function (item) { return !(item.result && item.result.ok); }).map(function (item) { return soundResultShort(item.kind, item.result); }).join('; '),
-              text: text,
-              at: Date.now(),
-            });
-          })
-          .then(function () {
-            testButton.disabled = false;
-            testButton.textContent = label;
-            testButton._relayTestBusy = false;
-          });
-      });
-    }
-  }
-
   function setupQuickSettings() {
     var card = document.querySelector('[data-quick-settings]');
     if (!card || card._relayQuickSettingsBound) return;
@@ -8915,7 +8365,6 @@
     setupTextSize();
     setupTheme();
     setupCopy();
-    setupSounds();
     setupQuickSettings();
     setupDeleteConfirm();
     setupInvite();
@@ -10943,7 +10392,6 @@
     var isPasteForm = form.classList.contains('paste-form');
     var isNewChatForm = form.classList.contains('new-chat-form');
     var sendKind = sendKindForForm(form);
-    if (sendKind === 'message' || sendKind === 'paste') playSendSoundForForm(form);
     var pendingRecord = null;
     if (sendKind) {
       var fieldSnapshot = form.querySelector('textarea.composer-input, textarea.topic-input');
@@ -11582,19 +11030,6 @@
     return Number.isFinite(number) ? number : 1;
   }
 
-  function noteSidebarUnreadIncreases(oldSidebar, newSidebar, excludeChatId) {
-    if (!oldSidebar || !newSidebar) return false;
-    var before = sidebarUnreadState(oldSidebar);
-    var after = sidebarUnreadState(newSidebar);
-    var increased = false;
-    Object.keys(after).forEach(function (id) {
-      if (excludeChatId !== null && excludeChatId !== undefined && String(id) === String(excludeChatId)) return;
-      if (sidebarUnreadCount(after[id]) > sidebarUnreadCount(before[id])) increased = true;
-    });
-    if (increased) noteReceivedAgentBatch(1);
-    return increased;
-  }
-
   function markStalePanesFromSidebar(oldSidebar, newSidebar) {
     var before = sidebarUnreadState(oldSidebar);
     var after = sidebarUnreadState(newSidebar);
@@ -11652,7 +11087,6 @@
     var filterWasFocused = Boolean(oldFilter && document.activeElement === oldFilter);
     var oldSearch = oldSidebar.querySelector('[data-sidebar-search]');
     var searchWasOpen = Boolean(oldSearch && oldSearch.classList.contains('open'));
-    if (!(opts && opts.silent)) noteSidebarUnreadIncreases(oldSidebar, newSidebar, null);
     swapSidebarIntoApp(oldApp, newSidebar);
     lastSidebarRawHtml = raw;
     initSidebarDom();
@@ -12182,7 +11616,6 @@
     }
     if (!preserveThread && incomingReveal.active) finishIncomingRevealInstant();
     if (sidebarNeeds && newSidebar && !awayArrival && !(opts && opts.silent)) {
-      noteSidebarUnreadIncreases(oldSidebar, newSidebar, chatIdKey);
     }
     if (sidebarNeeds && newSidebar) {
       swapSidebarIntoApp(oldApp, newSidebar);
@@ -12233,7 +11666,6 @@
         }
       }
       if (lockAfter && lockInfoAfter && addedAgentIds.length && !awayArrival) announceReadingLock(addedAgentIds.length, lockInfoAfter.count);
-      if (addedAgentIds.length && !awayArrival && !(opts && opts.silent)) noteReceivedAgentBatch(addedAgentIds.length);
       syncJumpLatest();
       syncPresence();
       if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
@@ -13353,7 +12785,6 @@
     setupCopyActions();
     setupStatusMentions();
     setupNotificationRepairOnLoad();
-    setupSoundUnlock();
     setupMessageActions();
     setupIncomingReveal();
     setupActiveChatPresence();

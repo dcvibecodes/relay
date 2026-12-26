@@ -1842,11 +1842,6 @@ svg {
   margin: 0;
 }
 
-.settings-card > .sounds-status {
-  margin: 0;
-  color: var(--text-2);
-}
-
 .settings-card > form,
 .settings-card form.inline-form {
   display: flex;
@@ -9328,10 +9323,6 @@ html.keyboard-open .glass-composer-main .composer {
   align-items: center;
   gap: 8px;
   margin-top: 2px;
-}
-
-.sounds-card .settings-actions {
-  margin-top: 0;
 }
 
 .settings-actions .pill {

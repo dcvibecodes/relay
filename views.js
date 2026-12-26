@@ -1577,30 +1577,6 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <div class="segmented" role="group" aria-label="Theme">${themes}</div>
       </section>
 
-      <section class="card settings-card sounds-card" data-sounds-card>
-        <h2 class="card-title">Sounds</h2>
-        <label class="notifications-toggle">
-          <input type="checkbox" data-sound-toggle="send" checked aria-describedby="sounds-hint">
-          <span class="notifications-toggle-track" aria-hidden="true"></span>
-          <span class="notifications-toggle-label">Send sound</span>
-        </label>
-        <label class="notifications-toggle">
-          <input type="checkbox" data-sound-toggle="receive" checked aria-describedby="sounds-hint">
-          <span class="notifications-toggle-track" aria-hidden="true"></span>
-          <span class="notifications-toggle-label">Received sound</span>
-        </label>
-        <label class="notifications-toggle">
-          <input type="checkbox" data-sound-toggle="reaction" checked aria-describedby="sounds-hint">
-          <span class="notifications-toggle-track" aria-hidden="true"></span>
-          <span class="notifications-toggle-label">Reaction sound</span>
-        </label>
-        <div class="settings-actions sounds-actions">
-          <button type="button" class="pill pill-quiet" data-sounds-test>Test sounds</button>
-        </div>
-        <p class="pane-note sounds-status" data-sounds-status id="sounds-status" role="status" aria-live="polite" hidden></p>
-        <p class="pane-note" id="sounds-hint">Saved on this device. Relay plays three tiny built-in tones from audio files: a send rise, a received glass note and a short reaction tick. The reaction tick plays only when you react; removing a reaction is silent. Device volume and silent mode still apply: on iPhone the silent switch can mute these sounds, and Android uses media volume, so Do Not Disturb or notification volume may not mute these in-app sounds.</p>
-      </section>
-
       <section class="card settings-card quick-settings-card" id="quick-chats" data-quick-settings data-quick-settings-agent="${esc(quickChats && quickChats.key ? quickChats.key.name : '')}">
         <h2 class="card-title">Quick chats</h2>
         <form method="post" action="/settings/quick-chats" data-quick-settings-form>
