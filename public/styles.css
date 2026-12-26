@@ -4199,8 +4199,8 @@ body.drawer-open .pane-scroll {
 
 @media (max-width: 720px) {
   .sidebar-menu-head {
-    height: 56px;
-    padding: 0 8px 0 14px;
+    height: calc(56px + var(--safe-top));
+    padding: var(--safe-top) 8px 0 14px;
   }
 
   .sidebar-menu-body .menu-item {
@@ -9020,7 +9020,11 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 }
 
 /* Transparent iPhone status strip: content scrolls behind the clock and
-   Dynamic Island with a slight edge blur and a faint warm tint in light mode. */
+   Dynamic Island with only a slight edge blur and a soft bottom fade. No tint. */
+.top-scroll-zone {
+  display: none;
+}
+
 @media (max-width: 720px), (hover: none) and (pointer: coarse) {
   .app::before {
     content: "";
@@ -9031,21 +9035,36 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     z-index: 46;
     height: calc(var(--safe-top) + 10px);
     pointer-events: none;
-    background: linear-gradient(to bottom, color-mix(in srgb, var(--text) 18%, transparent), transparent 100%);
-    -webkit-backdrop-filter: blur(9px) saturate(1.15);
-    backdrop-filter: blur(9px) saturate(1.15);
+    background: transparent;
+    -webkit-backdrop-filter: blur(9px);
+    backdrop-filter: blur(9px);
     -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 10px), transparent 100%);
     mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 10px), transparent 100%);
   }
 
-  :root[data-theme="dark"] .app::before {
+  .top-scroll-zone {
+    position: fixed;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 47;
+    display: block;
+    height: var(--safe-top);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    outline: none;
     background: transparent;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .app::before {
-      background: transparent;
-    }
+    color: transparent;
+    -webkit-appearance: none;
+    appearance: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+    pointer-events: auto;
   }
 
   .search-bar-overlay {
@@ -9077,8 +9096,8 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   .nav-snapshot.sidebar .sidebar-head {
     z-index: 32;
     background: linear-gradient(to bottom, transparent 0, transparent var(--safe-top), color-mix(in srgb, var(--bg) 84%, transparent) var(--safe-top));
-    -webkit-backdrop-filter: blur(10px) saturate(1.15);
-    backdrop-filter: blur(10px) saturate(1.15);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
   }
 
   body.view-list .chat-select-bar,
@@ -9424,6 +9443,7 @@ html.keyboard-open .glass-composer-main .composer {
     top: 0;
     right: 0;
     left: 0;
+    z-index: 49;
     width: auto;
     height: 0;
     min-height: 0;

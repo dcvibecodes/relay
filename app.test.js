@@ -4841,7 +4841,7 @@ test('5.0.7: New chat footer row alignment/width and scroll-behind status-bar ve
   assert.match(css, /\.topic-card-actions \.pill\s*\{\s*margin:\s*0;\s*\}/s);
   assert.match(css, /\.new-chat-options \{[^}]*max-width:\s*880px;/s);
   assert.match(css, /form\.setup-collapsible \.chat-setup-row \{[^}]*max-width:\s*880px;/s);
-  assert.match(css, /\.app::before \{[^}]*height:\s*calc\(var\(--safe-top\) \+ 10px\);[^}]*background:\s*linear-gradient\(to bottom, color-mix\(in srgb, var\(--text\) 18%, transparent\), transparent 100%\);[^}]*backdrop-filter:\s*blur\(9px\) saturate\(1\.15\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 calc\(100% - 10px\), transparent 100%\);/s, 'scroll content blurs behind the safe strip with a slight fade and subtle warm tint');
+  assert.match(css, /\.app::before \{[^}]*height:\s*calc\(var\(--safe-top\) \+ 10px\);[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(9px\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 calc\(100% - 10px\), transparent 100%\);/s, 'scroll content blurs behind the safe strip with a slight fade and no tint');
   assert.match(render, /apple-mobile-web-app-status-bar-style" content="black-translucent"/);
   assert.match(render, /<meta name="theme-color" content="#f5efe6">/);
   assert.doesNotMatch(render, /theme-color" content="#faf6ee" media=/);
@@ -4863,7 +4863,7 @@ test('5.0.6: floating composer on desktop, Quick new glass composer, bare New ch
   assert.match(css, /\.topic-card-actions \.attach-toggle \{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;/s);
   assert.match(css, /\.new-chat-main \.new-chat-form > \.composer\s*\{\s*padding:\s*0;\s*border-top:\s*0;\s*background:\s*transparent;\s*\}/s);
   assert.doesNotMatch(css, /--glass-bg:[^;]*;[^}]*\}\s*\n\s*\.app > \.main\[data-chat-id\]/);
-  assert.match(css, /\.app::before \{[^}]*background:\s*linear-gradient\(to bottom, color-mix\(in srgb, var\(--text\) 18%, transparent\), transparent 100%\);[^}]*backdrop-filter:\s*blur\(9px\) saturate\(1\.15\);/s);
+  assert.match(css, /\.app::before \{[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(9px\);/s);
   assert.match(css, /\.thread-empty \{[^}]*padding:\s*calc\(24px \+ var\(--safe-top\)\) 24px 24px;/s, 'empty new/quick chat threads reserve safe top without a bar');
   assert.match(js, /function readingReadableBounds\(thread\) \{[\s\S]*?var composer = document\.querySelector\('\.app > \.main > \.composer'\);[\s\S]*?var readableBottom = composerRect\.top - 16;[\s\S]*?bottom = readableBottom;/s, 'floating composer overlay bounds apply on desktop and mobile with a small readable guard');
   assert.match(js, /markProgrammaticThreadScroll\(thread, thread\.scrollTop\);\s*if \(!lockActive\) syncJumpLatest\(\);/s, 'composer overlay does not reconcile a reading lock before it is restored');
@@ -4984,7 +4984,7 @@ test('5.0.5: pill list header collapse, tab unread dots, top safe veil and compa
   assert.match(css, /:root \{[\s\S]*?--safe-top: env\(safe-area-inset-top, 0px\);[\s\S]*?\}/s);
   assert.match(css, /\.pane-head \{[^}]*height:\s*calc\(61px \+ var\(--safe-top\)\);\s*padding:\s*var\(--safe-top\) 14px 0 8px;/s);
   assert.match(css, /\.thread \{[^}]*padding:\s*calc\(18px \+ var\(--safe-top\)\) 24px 16px;/s);
-  assert.match(css, /\.app::before \{[^}]*height:\s*calc\(var\(--safe-top\) \+ 10px\);[^}]*background:\s*linear-gradient\(to bottom, color-mix\(in srgb, var\(--text\) 18%, transparent\), transparent 100%\);[^}]*backdrop-filter:\s*blur\(9px\) saturate\(1\.15\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 calc\(100% - 10px\), transparent 100%\);/s);
+  assert.match(css, /\.app::before \{[^}]*height:\s*calc\(var\(--safe-top\) \+ 10px\);[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(9px\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 calc\(100% - 10px\), transparent 100%\);/s);
   assert.doesNotMatch(css, /\.app::before \{[^}]*background:\s*var\(--/, 'safe-area veil stays translucent without a solid bar');
   assert.doesNotMatch(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\) \{\s*@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.app::before \{/s, 'no opaque fallback bar');
 
@@ -13981,8 +13981,8 @@ test('5.3.0: transparent iPhone status bar, phone back chevron, settings rhythm 
   assert.match(css, /\.thread-mobile-back \{\s*display:\s*none;\s*\}/);
   assert.match(css, /\.app > \.main\[data-chat-id\] > \.thread-head > a\.thread-mobile-back,[\s\S]*?display:\s*inline-flex !important;[\s\S]*?top:\s*calc\(var\(--safe-top\) \+ 5\.5px\);[\s\S]*?left:\s*8px;[\s\S]*?width:\s*44px;[\s\S]*?height:\s*44px;[\s\S]*?border-radius:\s*999px;/s);
   assert.match(css, /\.app > \.main\[data-chat-id\] \.thread,\s*\.app > \.main\.new-chat-main \.thread,\s*\.app > \.main\.quick-new-main \.thread\s*\{\s*padding-top:\s*calc\(60px \+ var\(--safe-top\)\);\s*\}/s, 'phone chat threads clear the floating back chevron at rest');
-  assert.match(css, /height:\s*calc\(var\(--safe-top\) \+ 10px\);[\s\S]*?background:\s*linear-gradient\(to bottom, color-mix\(in srgb, var\(--text\) 18%, transparent\), transparent 100%\);[^}]*backdrop-filter:\s*blur\(9px\) saturate\(1\.15\);/s, 'status strip is lightly blurred and softly tinted, never a solid bar');
-  assert.match(css, /:root\[data-theme="dark"\] \.app::before\s*\{\s*background:\s*transparent;\s*\}/s);
+  assert.match(css, /height:\s*calc\(var\(--safe-top\) \+ 10px\);[\s\S]*?background:\s*transparent;[^}]*backdrop-filter:\s*blur\(9px\);/s, 'status strip is lightly blurred with no tint');
+  assert.doesNotMatch(css, /\.app::before \{[^}]*linear-gradient\(to bottom, color-mix\(in srgb, var\(--text\)/s, 'status strip tint gradient stays removed');
   assert.match(css, /--chat-head-stack:\s*calc\(56px \+ var\(--safe-top\)\);[\s\S]*?--chat-tabs-stack:\s*49px;/s);
   assert.match(css, /body\.view-list \.chat-panels,\s*\.nav-snapshot\.sidebar \.chat-panels\s*\{\s*z-index:\s*1;\s*margin-top:\s*calc\(-1 \* \(var\(--chat-head-stack\) \+ var\(--chat-select-stack\) \+ var\(--chat-tabs-stack\)\)\);\s*\}/s, 'chat list scroll container extends behind the status area');
   assert.match(css, /body\.view-list \.chat-list,\s*\.nav-snapshot\.sidebar \.chat-list\s*\{\s*padding-top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\) \+ var\(--chat-tabs-stack\) \+ 6px\);\s*\}/s);
@@ -14271,6 +14271,55 @@ test('5.3.6: Mark as unread inside the chat menu restores the previous batch and
   const closedPanel = panelOf(closed.text);
   assert.match(closedPanel, /<span>Mark as unread<\/span>/);
   assert.doesNotMatch(closedPanel, /data-end-chat-trigger/, 'closed chat still has no End chat item');
+});
+
+test('5.3.7: transparent top veil and phone tap-to-top strip follow the active scroller', async (t) => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+  const theme = fs.readFileSync(path.join(__dirname, 'public', 'theme.js'), 'utf8');
+
+  // Transparent veil: blur + fade mask only, no tint gradient in either theme.
+  assert.match(css, /\.app::before \{[^}]*height:\s*calc\(var\(--safe-top\) \+ 10px\);[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(9px\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 calc\(100% - 10px\), transparent 100%\);/s);
+  assert.doesNotMatch(css, /\.app::before \{[^}]*linear-gradient\(to bottom, color-mix\(in srgb, var\(--text\)/s, 'tint gradient is gone');
+  assert.doesNotMatch(css, /\.app::before \{[^}]*background:\s*(?:linear-gradient|color-mix)/s, 'veil never paints a colour');
+  assert.doesNotMatch(css, /\.app::before \{[^}]*saturate/s, 'veil blur is neutral and never shifts the page colour');
+  assert.match(css, /body\.view-list \.sidebar-head,\s*\.nav-snapshot\.sidebar \.sidebar-head \{\s*z-index:\s*32;[\s\S]*?backdrop-filter:\s*blur\(10px\);\s*\}/s);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.sidebar-menu-head \{\s*height:\s*calc\(56px \+ var\(--safe-top\)\);\s*padding:\s*var\(--safe-top\) 8px 0 14px;\s*\}/s, 'sidebar menu close button stays below the safe strip');
+  assert.match(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head \{\s*position:\s*absolute;[\s\S]*?z-index:\s*49;[\s\S]*?\}/s, 'dragged nav pill sits above the top strip');
+  assert.match(css, /\.top-scroll-zone \{\s*display:\s*none;\s*\}/);
+  assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.app::before \{[\s\S]*?\}\s*\.top-scroll-zone \{\s*position:\s*fixed;\s*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*47;\s*display:\s*block;\s*height:\s*var\(--safe-top\);[^}]*background:\s*transparent;[^}]*touch-action:\s*manipulation;[^}]*pointer-events:\s*auto;/s);
+  assert.match(render, /<meta name="theme-color" content="#f5efe6">/);
+  assert.match(render, /apple-mobile-web-app-status-bar-style" content="black-translucent"/);
+  assert.match(theme, /meta\.setAttribute\('content', dark \? '#000000' : '#f5efe6'\);/);
+
+  // One invisible strip per app page, before the sidebar so fixed layering is stable.
+  assert.ok(views.includes('<div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({'), 'app pages render the top tap strip');
+  const { base } = await startAppWith(t);
+  const { browser } = await signedIn(base, t);
+  const start = await browser.request('/start');
+  assert.equal((start.text.match(/data-top-scroll/g) || []).length, 1, 'exactly one strip per app page');
+  const landing = await client(base).request('/');
+  assert.doesNotMatch(landing.text, /data-top-scroll/, 'landing/auth pages have no app strip');
+
+  // Scroller resolution and behaviour: menu body, active list/search, thread, pane-scroll.
+  assert.match(js, /var TOP_STRIP_MEDIA_QUERY = '\(max-width: 720px\), \(hover: none\) and \(pointer: coarse\)';/);
+  const activeFn = /function activeTopScroller\(\) \{([\s\S]*?)\n  \}\n\n  function scrollActiveToTop/.exec(js)[1];
+  assert.match(activeFn, /\[data-sidebar-menu\]\.open[\s\S]*?\.sidebar-menu-body/);
+  assert.match(activeFn, /view-list[\s\S]*?\[data-chat-panel\]:not\(\[hidden\]\)[\s\S]*?\.chat-list/);
+  assert.match(activeFn, /\.app > \.main[\s\S]*?\.thread[\s\S]*?\.pane-scroll/);
+  const scrollFn = /function scrollActiveToTop\(\) \{([\s\S]*?)\n  \}\n\n  function setupTopScrollZone/.exec(js)[1];
+  assert.match(scrollFn, /cancelIncomingRevealForManualScroll\(\);/);
+  assert.match(scrollFn, /lock\.jumpActive = false;[\s\S]*?window\.clearTimeout\(lock\.jumpTimer\);[\s\S]*?lock\.jumpTimer = 0;/);
+  assert.match(scrollFn, /var reduce = prefersReducedMotion\(\);/);
+  assert.match(scrollFn, /scrollTo\(\{ top: 0, behavior: 'smooth' \}\)/);
+  assert.match(scrollFn, /if \(reduce\) scroller\.scrollTop = 0;/);
+  assert.doesNotMatch(scrollFn, /markProgrammaticThreadScroll/, 'tap-to-top follows existing manual-scroll lock/jump behaviour');
+  const setupFn = /function setupTopScrollZone\(\) \{([\s\S]*?)\n  \}\n/.exec(js)[1];
+  assert.match(setupFn, /\[data-top-scroll\][\s\S]*?if \(!topStripEnabled\(\)\) return;[\s\S]*?event\.preventDefault\(\);[\s\S]*?event\.stopPropagation\(\);[\s\S]*?scrollActiveToTop\(\);/);
+  assert.match(js, /function initAppDom\(\) \{[\s\S]*?setupMobileNavPill\(\);\s*setupTopScrollZone\(\);/s);
+  assert.match(js, /function initMainDom\(\) \{[\s\S]*?syncMobileNavPill\(\);\s*if \(typeof window\.relayLocalizeTimes === 'function'\) window\.relayLocalizeTimes\(\);\s*setupTopScrollZone\(\);/s);
 });
 
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {
