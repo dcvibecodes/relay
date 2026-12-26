@@ -1960,15 +1960,23 @@
     box.textContent = message || 'Reaction was not saved. Try again.';
   }
 
+  function messageBubbleEl(message) {
+    return (message && message.querySelector(':scope > .msg-bubble-wrap > .msg-bubble')) || message;
+  }
+
   function insertReactionContainer(message, node) {
-    var attachments = message.querySelector(':scope > .msg-attachments');
-    if (attachments) message.insertBefore(node, attachments);
-    else message.appendChild(node);
+    var bubble = messageBubbleEl(message);
+    if (!bubble) return;
+    var attachments = bubble.querySelector(':scope > .msg-attachments');
+    if (attachments) bubble.insertBefore(node, attachments);
+    else bubble.appendChild(node);
   }
 
   function readReactionGroups(message) {
+    var bubble = messageBubbleEl(message);
     var groups = {};
-    message.querySelectorAll(':scope > .msg-reactions .msg-reaction-chip').forEach(function (chip) {
+    if (!bubble) return groups;
+    bubble.querySelectorAll(':scope > .msg-reactions .msg-reaction-chip').forEach(function (chip) {
       var key = chip.getAttribute('data-reaction') || '';
       if (!key) return;
       var actors = [];
@@ -1993,7 +2001,8 @@
   }
 
   function currentOwnerReaction(message) {
-    var chip = message.querySelector(':scope > .msg-reactions .msg-reaction-chip.is-owner');
+    var bubble = messageBubbleEl(message);
+    var chip = bubble ? bubble.querySelector(':scope > .msg-reactions .msg-reaction-chip.is-owner') : null;
     return chip ? chip.getAttribute('data-reaction') || null : null;
   }
 
@@ -2127,7 +2136,8 @@
   }
 
   function restoreReactions(message, snapshot) {
-    var current = message.querySelector(':scope > .msg-reactions');
+    var bubble = messageBubbleEl(message);
+    var current = bubble ? bubble.querySelector(':scope > .msg-reactions') : null;
     if (snapshot && snapshot.html) {
       var template = document.createElement('template');
       template.innerHTML = snapshot.html;
@@ -2160,7 +2170,8 @@
       next.ownerReacted = true;
       groups[key] = next;
     }
-    var existing = message.querySelector(':scope > .msg-reactions');
+    var bubble = messageBubbleEl(message);
+    var existing = bubble ? bubble.querySelector(':scope > .msg-reactions') : null;
     var hasAny = REACTION_ORDER.some(function (orderKey) {
       return Boolean(groups[orderKey]);
     });
@@ -2186,7 +2197,8 @@
     var label = button.getAttribute('data-reaction-label') || key;
     var menu = form.closest('details.msg-react-menu');
     var ownerName = menu ? menu.getAttribute('data-owner-name') || '' : '';
-    var current = message.querySelector(':scope > .msg-reactions');
+    var messageBubble = messageBubbleEl(message);
+    var current = messageBubble ? messageBubble.querySelector(':scope > .msg-reactions') : null;
     var snapshot = current ? { html: current.outerHTML } : null;
     var previousOwnerKey = currentOwnerReaction(message);
     if (menu) menu.removeAttribute('open');
@@ -2228,7 +2240,8 @@
           return;
         }
         if (!message.isConnected) return;
-        var existing = message.querySelector(':scope > .msg-reactions');
+        var bubbleNow = messageBubbleEl(message);
+        var existing = bubbleNow ? bubbleNow.querySelector(':scope > .msg-reactions') : null;
         var html = result.data.reactions_html || '';
         if (html) {
           var template = document.createElement('template');
@@ -3873,6 +3886,7 @@
       if (label) label.textContent = 'Replying to ' + activeReply.author;
       var text = bar.querySelector('[data-reply-text]');
       if (text) text.textContent = activeReply.excerpt;
+      bar.setAttribute('data-reply-meta', activeReply.meta || '');
     });
   }
 
@@ -4248,6 +4262,7 @@
         id: trigger.getAttribute('data-reply-to') || '',
         author: trigger.getAttribute('data-reply-author') || '',
         excerpt: trigger.getAttribute('data-reply-excerpt') || '',
+        meta: trigger.getAttribute('data-reply-meta') || '',
       };
       syncReplyBar();
       revealReplyComposer();
@@ -6918,8 +6933,10 @@
       runSendGlideFallback(glide, dest, bodyCs);
       return;
     }
-    var cardRect = glide.card.getBoundingClientRect();
-    var cardCs = window.getComputedStyle(glide.card);
+    var wrapperRect = glide.card.getBoundingClientRect();
+    var glideBubble = glide.card.querySelector('.msg-bubble') || glide.card;
+    var cardRect = glideBubble.getBoundingClientRect();
+    var cardCs = window.getComputedStyle(glideBubble);
     if (!glide.card.animate || cardRect.width < 2 || cardRect.height < 2) {
       finishSendGlide(glide.token);
       return;
@@ -6987,10 +7004,10 @@
     shell.className = 'msg is-mine is-sending send-glide-shell';
     shell.setAttribute('aria-hidden', 'true');
     shell.inert = true;
-    shell.style.left = cardRect.left + 'px';
-    shell.style.top = cardRect.top + 'px';
-    shell.style.width = cardRect.width + 'px';
-    shell.style.height = cardRect.height + 'px';
+    shell.style.left = wrapperRect.left + 'px';
+    shell.style.top = wrapperRect.top + 'px';
+    shell.style.width = wrapperRect.width + 'px';
+    shell.style.height = wrapperRect.height + 'px';
     document.body.appendChild(shell);
     glide.shellClone = shell;
     glide.shellAnim = shell.animate(
@@ -7215,33 +7232,49 @@
         var actions = optimisticActionRow(thread);
         if (actions) head.appendChild(actions);
         card.appendChild(head);
+        var bubbleWrap = document.createElement('div');
+        bubbleWrap.className = 'msg-bubble-wrap';
         var replyBar = document.querySelector('.app > .main [data-reply-preview]:not([hidden])');
         if (replyBar) {
           var quote = document.createElement('span');
           quote.className = 'msg-reply-quote';
+          var qHead = document.createElement('span');
+          qHead.className = 'msg-reply-head';
           var qLabel = document.createElement('span');
           qLabel.className = 'msg-reply-label';
           var barLabel = replyBar.querySelector('[data-reply-label]');
           qLabel.textContent = barLabel ? barLabel.textContent : '';
+          qHead.appendChild(qLabel);
+          var replyMeta = replyBar.getAttribute('data-reply-meta') || '';
+          if (replyMeta) {
+            var qMeta = document.createElement('span');
+            qMeta.className = 'msg-reply-meta';
+            qMeta.textContent = replyMeta;
+            qHead.appendChild(qMeta);
+          }
           var qText = document.createElement('span');
           qText.className = 'msg-reply-text';
           var barText = replyBar.querySelector('[data-reply-text]');
           qText.textContent = barText ? barText.textContent : '';
-          quote.appendChild(qLabel);
+          quote.appendChild(qHead);
           quote.appendChild(qText);
-          card.appendChild(quote);
+          bubbleWrap.appendChild(quote);
         }
+        var bubble = document.createElement('div');
+        bubble.className = 'msg-bubble';
+        bubbleWrap.appendChild(bubble);
+        card.appendChild(bubbleWrap);
         var body = document.createElement('div');
         body.className = 'msg-body';
         body.innerHTML = optimisticRenderBodyHtml(bodyText, optimisticMentionNames(form));
-        card.appendChild(body);
+        bubble.appendChild(body);
         var attachmentChip = optimisticAttachmentChip(form, thread);
         var status = thread.querySelector(':scope > [data-attach-status]:not([hidden])');
         var loader = thread.querySelector('[data-thread-incoming]');
         if (loader) thread.insertBefore(card, loader);
         else thread.appendChild(card);
         if (attachmentChip) {
-          card.appendChild(attachmentChip);
+          bubble.appendChild(attachmentChip);
           if (status) {
             status.hidden = true;
             status.setAttribute('data-optimistic-hidden', '1');
@@ -7259,8 +7292,8 @@
           toggle.tabIndex = -1;
           toggle.setAttribute('aria-hidden', 'true');
           toggle.textContent = 'See less';
-          if (attachmentChip) card.insertBefore(toggle, attachmentChip);
-          else card.appendChild(toggle);
+          if (attachmentChip) bubble.insertBefore(toggle, attachmentChip);
+          else bubble.appendChild(toggle);
         }
         if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
         var ownChatId = currentMainChatId();
@@ -10439,7 +10472,7 @@
 
   function replySnapshot() {
     if (!activeReply) return null;
-    return { id: activeReply.id, author: activeReply.author, excerpt: activeReply.excerpt };
+    return { id: activeReply.id, author: activeReply.author, excerpt: activeReply.excerpt, meta: activeReply.meta || '' };
   }
 
   function restoreReplySnapshot(snapshot, chatId) {
@@ -10449,6 +10482,7 @@
       id: snapshot.id || '',
       author: snapshot.author || '',
       excerpt: snapshot.excerpt || '',
+      meta: snapshot.meta || '',
     };
     syncReplyBar();
   }

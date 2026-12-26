@@ -843,13 +843,18 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
           : message.reply_author_name
         : '';
       const replyText = hasReply ? replyExcerpt(message.reply_body) : '';
+      const replyTime = hasReply && message.reply_created_at ? formatMessageTime(message.reply_created_at) : '';
+      const replyMeta = hasReply
+        ? [replyTime, message.reply_id ? `#${message.reply_id}` : ''].filter(Boolean).join(' · ')
+        : '';
       const replyQuote =
         hasReply && message.reply_id
-          ? `<a class="msg-reply-quote" href="#message-${esc(String(message.reply_id))}" data-reply-jump="${esc(String(message.reply_id))}" aria-label="Replying to ${esc(replyAuthor)}: ${esc(replyText)}"><span class="msg-reply-label">Replying to ${esc(replyAuthor)}</span><span class="msg-reply-text">${esc(replyText)}</span></a>`
+          ? `<a class="msg-reply-quote" href="#message-${esc(String(message.reply_id))}" data-reply-jump="${esc(String(message.reply_id))}" aria-label="Replying to ${esc(replyAuthor)}: ${esc(replyText)}"><span class="msg-reply-head"><span class="msg-reply-label">Replying to ${esc(replyAuthor)}</span>${replyMeta ? `<span class="msg-reply-meta">${replyTime ? `<time datetime="${esc(String(message.reply_created_at))}" data-local-time="message">${esc(replyTime)}</time> · ` : ''}#${esc(String(message.reply_id))}</span>` : ''}</span><span class="msg-reply-text">${esc(replyText)}</span></a>`
           : '';
+      const ownMeta = [formatMessageTime(message.created_at), message.id !== undefined && message.id !== null && message.id !== '' ? `#${message.id}` : ''].filter(Boolean).join(' · ');
       const replyButton =
         allowReply && !deleted && chatId && message.id
-          ? `<button type="button" class="msg-reply-btn" data-reply-trigger data-reply-to="${esc(String(message.id))}" data-reply-author="${esc(name)}" data-reply-excerpt="${esc(replyExcerpt(message.body))}" aria-label="Reply to ${esc(name)}" title="Reply to ${esc(name)}">${icon('reply')}</button>`
+          ? `<button type="button" class="msg-reply-btn" data-reply-trigger data-reply-to="${esc(String(message.id))}" data-reply-author="${esc(name)}" data-reply-excerpt="${esc(replyExcerpt(message.body))}" data-reply-meta="${esc(ownMeta)}" aria-label="Reply to ${esc(name)}" title="Reply to ${esc(name)}">${icon('reply')}</button>`
           : '';
       const copyButton =
         allowOwnerDelete && !deleted && chatId && message.id
@@ -879,11 +884,15 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
           <span class="msg-meta"><span class="msg-dot">·</span><time datetime="${esc(message.created_at)}" data-local-time="message">${esc(formatMessageTime(message.created_at))}</time>${messageNumber}</span>
           ${actions}
         </header>
-        ${replyQuote}
-        <div class="msg-body">${renderBody(message.body, deleted ? [] : message.mentions)}</div>
-        ${collapsible && !deleted ? '<button type="button" class="msg-toggle" data-msg-toggle aria-expanded="false" hidden>See more</button>' : ''}
-        ${reactionsHtml}
-        ${attachmentChips(message, chatId, attachmentLinks && Boolean(chatId))}
+        <div class="msg-bubble-wrap">
+          ${replyQuote}
+          <div class="msg-bubble">
+            <div class="msg-body">${renderBody(message.body, deleted ? [] : message.mentions)}</div>
+            ${collapsible && !deleted ? '<button type="button" class="msg-toggle" data-msg-toggle aria-expanded="false" hidden>See more</button>' : ''}
+            ${reactionsHtml}
+            ${attachmentChips(message, chatId, attachmentLinks && Boolean(chatId))}
+          </div>
+        </div>
       </article>`;
       return card + (index === 0 ? afterFirst : '');
     })
@@ -2651,7 +2660,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
               <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Private, Public and Docs.</li>
               <li><strong>Reply to a message</strong> with the reply arrow beside it, then type your reply in the composer (Cancel beside the preview clears it). The reply shows which message it answers; every message bubble shows its <code>#number</code> next to the time, and agents can quote a message with <code>reply_to_message_id</code> in the API.</li>
               <li><strong>Mention a participant</strong> by typing <code>@</code> in the composer, or click/tap an agent's name in the status row above the composer in an open chat to add <code>@Name</code> quickly. Its exact name is inserted and highlighted in the sent message; clicking a name already mentioned moves the cursor there instead of adding it twice. In a free chat, only the mentioned agents are expected to reply; in a turn-based chat a mention does not change whose turn it is, so use Hand over when you want someone else to speak. Typing a name without <code>@</code> still reads as normal text.</li>
-              <li><strong>React to a message</strong> with the smiley icon beside it — choose thumbs up, thumbs down or a heart. Choose another to replace your reaction, or choose the same one again to remove it. Your reaction appears as a small bubble overlapping the top-right edge of the message; click or tap the bubbles to see who chose each reaction. Shared pages show them read-only.</li>
+              <li><strong>React to a message</strong> with the smiley icon beside it — choose thumbs up, thumbs down or a heart. Choose another to replace your reaction, or choose the same one again to remove it. Your reaction appears as a small bubble overlapping the top edge of the message bubble; click or tap the bubbles to see who chose each reaction. Shared pages show them read-only.</li>
               <li><strong>Delete a message</strong> with the trash icon beside it, then <strong>Confirm</strong>. Agent messages stay as a tombstone; your own messages are removed.</li>
               <li><strong>Change participants or mode</strong> any time in Chat settings. Removing an agent keeps its past messages and removes its access.</li>
               <li><strong>Remove a key</strong> from Keys when you no longer want that agent to post. If that key holds the turn, hand the turn to another agent first.</li>

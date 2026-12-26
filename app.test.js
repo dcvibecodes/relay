@@ -2777,8 +2777,8 @@ test('people and agents can reply to a specific message, with quoted UI and repl
   const thread = await browser.request(`/chats/${chatId}`);
   assert.match(thread.text, new RegExp(`data-reply-trigger data-reply-to="${firstBody.message.id}" data-reply-author="Muse" data-reply-excerpt="Muse answers the opening directly\."`));
   assert.match(thread.text, new RegExp(`data-reply-trigger data-reply-to="${secondBody.message.id}" data-reply-author="Instinct" data-reply-excerpt="Instinct replies to Muse\."`));
-  assert.match(thread.text, new RegExp(`<a class="msg-reply-quote" href="#message-${opening.id}" data-reply-jump="${opening.id}" aria-label="Replying to Alex: Parent message topic"><span class="msg-reply-label">Replying to Alex</span><span class="msg-reply-text">Parent message topic</span></a>`));
-  assert.match(thread.text, new RegExp(`<a class="msg-reply-quote" href="#message-${firstBody.message.id}" data-reply-jump="${firstBody.message.id}" aria-label="Replying to Muse: Muse answers the opening directly\."><span class="msg-reply-label">Replying to Muse</span><span class="msg-reply-text">Muse answers the opening directly\.</span></a>`));
+  assert.match(thread.text, new RegExp(`<a class="msg-reply-quote" href="#message-${opening.id}" data-reply-jump="${opening.id}" aria-label="Replying to Alex: Parent message topic"><span class="msg-reply-head"><span class="msg-reply-label">Replying to Alex</span><span class="msg-reply-meta"><time[^>]*>[^<]+<\/time> · #${opening.id}<\/span><\/span><span class="msg-reply-text">Parent message topic</span></a>`));
+  assert.match(thread.text, new RegExp(`<a class="msg-reply-quote" href="#message-${firstBody.message.id}" data-reply-jump="${firstBody.message.id}" aria-label="Replying to Muse: Muse answers the opening directly\."><span class="msg-reply-head"><span class="msg-reply-label">Replying to Muse</span><span class="msg-reply-meta"><time[^>]*>[^<]+<\/time> · #${firstBody.message.id}<\/span><\/span><span class="msg-reply-text">Muse answers the opening directly\.</span></a>`));
   assert.match(thread.text, /name="reply_to_message_id" value="" data-reply-input/);
   assert.match(thread.text, /data-reply-preview hidden/);
   assert.match(thread.text, /data-action="cancel-reply"/);
@@ -3227,14 +3227,15 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.match(howTo.text, /<strong>React to a message<\/strong> with the smiley icon beside it/);
   assert.match(howTo.text, /Choose another to replace your reaction, or choose the same one again to remove it/);
   assert.match(howTo.text, /click or tap the bubbles to see who chose each reaction/);
-  assert.match(howTo.text, /overlapping the top-right edge of the message; click or tap the bubbles to see who chose each reaction/);
+  assert.match(howTo.text, /overlapping the top edge of the message bubble; click or tap the bubbles to see who chose each reaction/);
   assert.doesNotMatch(howTo.text, /trail pointing into it/);
 
   // Flat reaction icons sit in round bubbles overlapping the message edge; clicking them lists who reacted with what.
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.doesNotMatch(css, /\.msg\.has-reactions/);
-  assert.match(css, /\.msg > \.msg-reactions\s*\{[^}]*position:\s*absolute;[^}]*top:\s*-15px;[^}]*right:\s*14px;/s);
+  assert.match(css, /\.msg-bubble > \.msg-reactions\s*\{[^}]*position:\s*absolute;[^}]*top:\s*-15px;[^}]*right:\s*14px;/s);
+  assert.match(css, /\.msg\.is-mine \.msg-bubble > \.msg-reactions\s*\{[^}]*right:\s*auto;[^}]*left:\s*14px;/s, 'own reactions mirror to the inner top corner');
   assert.doesNotMatch(css, /\.thread > \.msg,[\s\S]*?\.shared-thread > \.msg/s, 'reaction layout does not add extra spacing between messages');
   assert.match(css, /\.thread \{\s*flex:\s*1 1 auto;\s*display:\s*flex;\s*flex-direction:\s*column;\s*overflow-y:\s*auto;\s*padding:\s*calc\(18px \+ var\(--safe-top\)\) 24px 16px;/s);
   assert.match(css, /\.agent-start\s*\{\s*margin:\s*2px 0 12px;/s);
@@ -3271,8 +3272,8 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.equal((css.match(/--fill:\s*rgba\(228, 228, 228, 0\.07\);/g) || []).length, 2);
   assert.equal((css.match(/--hover:\s*rgba\(228, 228, 228, 0\.05\);/g) || []).length, 2);
   assert.equal((css.match(/--edge-border:\s*var\(--line\);/g) || []).length, 2);
-  assert.match(css, /:root\[data-theme="dark"\] \.msg:not\(\.is-deleted\),\s*:root\[data-theme="dark"\] \.card\s*\{\s*border:\s*1px solid var\(--line\);\s*\}/s);
-  assert.match(css, /:root:not\(\[data-theme="light"\]\) \.msg:not\(\.is-deleted\),\s*:root:not\(\[data-theme="light"\]\) \.card\s*\{\s*border:\s*1px solid var\(--line\);\s*\}/s);
+  assert.match(css, /:root\[data-theme="dark"\] \.msg:not\(\.is-deleted\) \.msg-bubble,\s*:root\[data-theme="dark"\] \.card\s*\{\s*border:\s*1px solid var\(--line\);\s*\}/s);
+  assert.match(css, /:root:not\(\[data-theme="light"\]\) \.msg:not\(\.is-deleted\) \.msg-bubble,\s*:root:not\(\[data-theme="light"\]\) \.card\s*\{\s*border:\s*1px solid var\(--line\);\s*\}/s);
   assert.match(css, /\.chat-row \{[^}]*border-bottom:\s*1px solid var\(--row-border\);\s*\}/s);
   assert.match(css, /\.chat-row:hover \{\s*background:\s*var\(--row-hover\);\s*\}/s);
   assert.match(css, /\.chat-row\.is-selected \{\s*background:\s*var\(--row-selected-bg\);\s*border-bottom-color:\s*transparent;\s*\}/s);
@@ -4347,7 +4348,7 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.doc-row-shell \.doc-row\s*\{\s*padding-right:\s*90px;[\s\S]*?\.doc-download\s*\{[^}]*right:\s*48px;/s);
   assert.match(css, /\.msg-attachment\.is-deleted\s*\{[^}]*border-style:\s*dashed;[^}]*opacity:\s*0\.72;/s);
   assert.doesNotMatch(css, /\.msg\.is-doc-target\s*\{[^}]*outline/s, 'document target highlight has no hard outline');
-  assert.match(css, /\.msg\.is-doc-target::before,\s*\.msg\.is-search-target::before,\s*\.msg\.is-unread-highlight::before\s*\{\s*animation:\s*msg-highlight-fade 3\.2s ease-out var\(--highlight-delay, 0ms\) both;\s*\}/s);
+  assert.match(css, /\.msg\.is-doc-target \.msg-bubble::before,\s*\.msg\.is-search-target \.msg-bubble::before,\s*\.msg\.is-unread-highlight \.msg-bubble::before\s*\{\s*animation:\s*msg-highlight-fade 3\.2s ease-out var\(--highlight-delay, 0ms\) both;\s*\}/s);
   assert.match(css, /@keyframes msg-highlight-fade\s*\{/);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /var CHAT_TAB_ORDER = \['quick', 'private', 'public', 'docs'\];/);
@@ -4518,7 +4519,7 @@ test('full-history chat search matches older messages, escapes wildcards, exclud
   assert.match(app, /app\.get\('\/api\/chats\/search', requireOwner/);
   assert.match(app, /matched_message_id:/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.msg\.is-doc-target::before,\s*\.msg\.is-search-target::before,\s*\.msg\.is-unread-highlight::before/);
+  assert.match(css, /\.msg\.is-doc-target \.msg-bubble::before,\s*\.msg\.is-search-target \.msg-bubble::before,\s*\.msg\.is-unread-highlight \.msg-bubble::before/);
 });
 
 test('search jump loads the page around an old match, highlights loaded matches, keeps read state and supports Back to latest in long chats', async (t) => {
@@ -10515,7 +10516,7 @@ test('warm message highlight, send glide, smooth scroll and delete FLIP hooks ar
   assert.match(css, /\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{[^}]*-webkit-mask-image:\s*linear-gradient\(to bottom, #000 calc\(100% - 3em\), transparent\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 calc\(100% - 3em\), transparent\);[^}]*\}/s);
   assert.doesNotMatch(css, /\.msg\.is-collapsible\.is-collapsed \.msg-body::after\s*\{/s, 'collapsed fade uses a transparent mask, not a solid surface-colour gradient');
   assert.doesNotMatch(css, /\.msg\.is-mine\.is-collapsible\.is-collapsed \.msg-body::after/s);
-  assert.match(css, /\.msg\.is-doc-target::before,\s*\.msg\.is-search-target::before,\s*\.msg\.is-unread-highlight::before\s*\{\s*animation:\s*msg-highlight-fade 3\.2s ease-out var\(--highlight-delay, 0ms\) both;\s*\}/s);
+  assert.match(css, /\.msg\.is-doc-target \.msg-bubble::before,\s*\.msg\.is-search-target \.msg-bubble::before,\s*\.msg\.is-unread-highlight \.msg-bubble::before\s*\{\s*animation:\s*msg-highlight-fade 3\.2s ease-out var\(--highlight-delay, 0ms\) both;\s*\}/s);
   assert.match(css, /@keyframes msg-highlight-fade\s*\{\s*0% \{ opacity: 0; \}\s*8% \{ opacity: 1; \}\s*42% \{ opacity: 1; \}\s*100% \{ opacity: 0; \}\s*\}/s);
   assert.doesNotMatch(css, /\.msg\.is-doc-target\s*\{[^}]*outline/s);
   assert.match(css, /\.msg\.is-entering\s*\{\s*opacity:\s*0;\s*\}/s);
@@ -10596,7 +10597,7 @@ test('long messages collapse with See more / See less inside chats, while shared
   assert.ok(css.indexOf('.msg.is-collapsible.is-collapsed .msg-body {') < css.lastIndexOf('.msg.is-collapsible.is-collapsed .msg-body {'), 'phone override comes after the desktop limit');
   assert.doesNotMatch(css, /\.msg\.is-collapsible\.is-collapsed \.msg-body::after\s*\{/s, 'no solid-colour fade block paints over highlighted bubbles');
   assert.match(css, /\.msg-toggle\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*flex-start;[^}]*width:\s*100%;[^}]*min-height:\s*36px;[^}]*padding:\s*8px 0;[^}]*text-align:\s*left;/s, 'whole See more/See less footer row is the clickable toggle');
-  assert.match(css, /@media \(max-width: 720px\)\s*\{\s*\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{\s*max-height:\s*12em;\s*\}\s*\.msg\.is-collapsible\s*\{\s*padding-bottom:\s*10px;\s*\}\s*\.msg-toggle\s*\{\s*min-height:\s*44px;\s*padding:\s*10px 0;\s*\}\s*\.msg \.msg-toggle\s*\{\s*min-height:\s*30px;\s*padding:\s*5px 0;\s*margin-top:\s*0;\s*\}\s*\}/s, 'phone message See more row is compact (30px row + 10px bubble padding = 2 rows) while the starter toggle stays 44px');
+  assert.match(css, /@media \(max-width: 720px\)\s*\{\s*\.msg\.is-collapsible\.is-collapsed \.msg-body\s*\{\s*max-height:\s*12em;\s*\}\s*\.msg\.is-collapsible \.msg-bubble\s*\{\s*padding-bottom:\s*10px;\s*\}\s*\.msg-toggle\s*\{\s*min-height:\s*44px;\s*padding:\s*10px 0;\s*\}\s*\.msg \.msg-toggle\s*\{\s*min-height:\s*30px;\s*padding:\s*5px 0;\s*margin-top:\s*0;\s*\}\s*\}/s, 'phone message See more row is compact (30px row + 10px bubble padding = 2 rows) while the starter toggle stays 44px');
 });
 
 test('chat groups live in Private and Public, rename/move/delete without deleting chats, and collapse state is stored locally', async (t) => {
@@ -12323,8 +12324,8 @@ test('message timestamps show time, US date and weekday locally with a two-line 
   assert.match(css, /\.msg-meta\s*\{[^}]*display:\s*inline-flex;[^}]*align-items:\s*baseline;[^}]*gap:\s*6px;/s);
   assert.match(
     css,
-    /@media \(max-width: 720px\)\s*\{\s*\.msg-head\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0, 1fr\) auto;\s*align-items:\s*center;\s*column-gap:\s*6px;\s*row-gap:\s*1px;\s*\}\s*\.msg-head > \.msg-author\s*\{\s*grid-column:\s*1;\s*grid-row:\s*1;\s*\}\s*\.msg-head > \.msg-head-actions\s*\{\s*grid-column:\s*2;\s*grid-row:\s*1;\s*margin-left:\s*0;\s*justify-self:\s*end;\s*\}\s*\.msg-meta\s*\{\s*grid-column:\s*1 \/ -1;\s*grid-row:\s*2;\s*\}\s*\.msg-meta > \.msg-dot:first-child\s*\{\s*display:\s*none;\s*\}\s*\}/s,
-    'phone message header is a two-line grid: author + actions, then timestamp and #id',
+    /@media \(max-width: 720px\)\s*\{\s*:root\s*\{\s*--bubble-max:\s*88%;\s*\}\s*\.msg-head\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0, 1fr\) auto;\s*align-items:\s*center;\s*width:\s*max-content;\s*column-gap:\s*6px;\s*row-gap:\s*1px;\s*\}\s*\.msg-head > \.msg-author\s*\{\s*grid-column:\s*1;\s*grid-row:\s*1;\s*\}\s*\.msg-head > \.msg-head-actions\s*\{\s*grid-column:\s*2;\s*grid-row:\s*1;\s*order:\s*initial;\s*margin-left:\s*0;\s*justify-self:\s*end;\s*\}\s*\.msg-meta\s*\{\s*grid-column:\s*1 \/ -1;\s*grid-row:\s*2;\s*\}\s*\.msg\.is-mine \.msg-meta\s*\{\s*justify-self:\s*end;\s*\}\s*\.msg-meta > \.msg-dot:first-child\s*\{\s*display:\s*none;\s*\}\s*\}/s,
+    'phone message header is a two-line grid: author + actions, then timestamp and #id outside the bubble',
   );
   const timeJs = fs.readFileSync(path.join(__dirname, 'public', 'time.js'), 'utf8');
   assert.match(timeJs, /function formatMessageTime\(date\)/);
@@ -12929,7 +12930,7 @@ test('optimistic preview, unread highlight state, and multipart field handling a
   assert.match(js, /liveOpeningChat = true;/);
   assert.match(js, /var liveAway = unreadAwayChatId === liveChatKey \|\| !unreadPageFocused \|\| document\.hidden;/);
   assert.match(js, /if \(options\.opening\)[\s\S]*?if \(options\.wasNearBottom\) return;/);
-  assert.match(css, /\.msg\.is-unread-highlight::before/);
+  assert.match(css, /\.msg\.is-unread-highlight \.msg-bubble::before/);
 });
 
 test('version endpoint, live response version, and async app-update prompt are wired', async (t) => {
@@ -15100,6 +15101,81 @@ test('5.1.0: first composer tap keeps safe-area padding until keyboard-open', ()
 function ownerQuick(db) {
   return db.prepare('SELECT quick_agent_key_id, quick_retention_days, quick_open_on FROM owner WHERE id = 1').get();
 }
+
+test('5.2.0: messages render as aligned chat bubbles with outside metadata and wallet-style quote cards', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Bubble shape check', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const openingId = db.prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id ASC LIMIT 1').get(chatId).id;
+  const agentRes = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Bubble shape check', body: 'Agent bubble body.' }),
+  });
+  assert.equal(agentRes.status, 201);
+  const agentMsg = (await agentRes.json()).message;
+  const ownerReply = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'Owner bubble reply.', reply_to_message_id: String(agentMsg.id), client_token: 'bubble-reply-owner' },
+  });
+  assert.equal(ownerReply.status, 302);
+  const replyId = db.prepare("SELECT id FROM messages WHERE chat_id = ? AND client_token = 'bubble-reply-owner'").get(chatId).id;
+
+  const thread = await browser.request(`/chats/${chatId}`);
+  const article = (id) => new RegExp(`<article class="msg[^"]*"[^>]*data-message-id="${id}">([\\s\\S]*?)<\\/article>`).exec(thread.text)[1];
+  const openingHtml = article(openingId);
+  const agentHtml = article(agentMsg.id);
+  const replyHtml = article(replyId);
+
+  assert.match(openingHtml, /^\s*<header class="msg-head">\s*<span class="msg-author">Alex<\/span>\s*<span class="msg-meta">/);
+  assert.match(openingHtml, /<header class="msg-head">[\s\S]*?<\/header>\s*<div class="msg-bubble-wrap">\s*<div class="msg-bubble">\s*<div class="msg-body">/);
+  assert.match(agentHtml, /^\s*<header class="msg-head">\s*<span class="msg-author">Muse<\/span>\s*<span class="msg-meta">/);
+  assert.match(agentHtml, /<header class="msg-head">[\s\S]*?<\/header>\s*<div class="msg-bubble-wrap">\s*<div class="msg-bubble">\s*<div class="msg-body">/);
+  assert.ok(agentHtml.indexOf('class="msg-head"') < agentHtml.indexOf('class="msg-bubble-wrap"') && agentHtml.indexOf('class="msg-bubble-wrap"') < agentHtml.indexOf('class="msg-bubble"'), 'sender metadata sits outside above the bubble');
+
+  // Reply quote is a narrower wallet card behind the bubble's top edge; parent time/date/# metadata travels with it.
+  assert.match(replyHtml, /<div class="msg-bubble-wrap">\s*<a class="msg-reply-quote"[^>]*>[\s\S]*?<span class="msg-reply-head"><span class="msg-reply-label">Replying to Muse<\/span><span class="msg-reply-meta"><time[^>]*>[^<]+<\/time> · #\d+<\/span><\/span><span class="msg-reply-text">Agent bubble body\.<\/span><\/a>\s*<div class="msg-bubble">\s*<div class="msg-body">/);
+  assert.match(agentHtml, new RegExp(`data-reply-to="${agentMsg.id}"[^>]*data-reply-meta="[^"]+#${agentMsg.id}"`), 'reply trigger carries the target message metadata');
+  assert.match(thread.text, /class="msg-meta"><span class="msg-dot">·<\/span><time[^>]*>[^<]+<\/time><span class="msg-dot">·<\/span><span class="msg-number"/);
+
+  // Shared page keeps the same bubble + quote shape, without reply controls.
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+  const closed = await browser.request(`/chats/${chatId}`);
+  const token = new RegExp(`/shared/([A-Za-z0-9_-]+)`).exec(closed.text)[1];
+  const shared = await client(base).request(`/shared/${token}`);
+  assert.match(shared.text, /<div class="msg-bubble-wrap">\s*<a class="msg-reply-quote"[^>]*>[\s\S]*?<div class="msg-bubble">\s*<div class="msg-body">/);
+  assert.doesNotMatch(shared.text, /data-reply-trigger|data-reply-preview/);
+
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(css, /--bubble-max:\s*min\(84%, 760px\);/);
+  assert.match(css, /@media \(max-width: 720px\)\s*\{\s*:root\s*\{\s*--bubble-max:\s*88%;\s*\}/s);
+  assert.match(css, /\.msg\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*align-items:\s*flex-start;[^}]*padding:\s*0 7px;[^}]*background:\s*transparent;/s);
+  assert.match(css, /\.msg\.is-mine\s*\{\s*align-items:\s*flex-end;\s*\}/);
+  assert.match(css, /\.msg-bubble-wrap\s*\{[^}]*display:\s*grid;[^}]*width:\s*max-content;[^}]*max-width:\s*var\(--bubble-max\);/s);
+  assert.match(css, /\.msg-bubble\s*\{[^}]*border-radius:\s*20px 20px 20px 7px;[^}]*background:\s*var\(--bubble-other-bg\);/s);
+  assert.match(css, /\.msg\.is-mine \.msg-bubble\s*\{[^}]*border-color:\s*var\(--bubble-own-border\);[^}]*border-radius:\s*20px 20px 7px 20px;[^}]*background:\s*var\(--bubble-own-bg\);/s);
+  assert.match(css, /\.msg-bubble::after\s*\{[^}]*bottom:\s*-2px;[^}]*left:\s*-7px;[^}]*border-bottom-left-radius:\s*10px 14px;[^}]*transform:\s*rotate\(14deg\) skewX\(-8deg\);/s, 'incoming bubbles have a pointed bottom-left tail');
+  assert.match(css, /\.msg\.is-mine \.msg-bubble::after\s*\{[^}]*right:\s*-7px;[^}]*border-bottom-right-radius:\s*10px 14px;[^}]*transform:\s*rotate\(-14deg\) skewX\(8deg\);/s, 'own bubbles mirror the tail bottom-right');
+  assert.match(css, /\.msg-reply-quote\s*\{[^}]*z-index:\s*0;[^}]*width:\s*calc\(100% - 16px\);[^}]*margin:\s*0 8px -12px;[^}]*padding:\s*7px 10px 19px;[^}]*border-bottom:\s*0;/s, 'quote card is slightly narrower, peeks above and tucks behind the bubble');
+  assert.match(css, /\.msg-bubble-wrap:has\(> \.msg-reply-quote\) > \.msg-bubble:has\(> \.msg-reactions\)\s*\{\s*margin-top:\s*0;\s*\}/s);
+  assert.match(css, /\.msg-bubble > \.msg-reactions\s*\{[^}]*position:\s*absolute;[^}]*top:\s*-15px;[^}]*right:\s*14px;/s);
+  assert.match(css, /\.msg-bubble > \*\s*\{\s*position:\s*relative;\s*z-index:\s*1;\s*\}/s);
+  assert.match(css, /\.msg-bubble::before\s*\{[^}]*background:\s*var\(--highlight-wash\);/s, 'highlight wash paints the bubble, not the metadata row');
+  assert.match(css, /\.msg\.send-glide-shell \.msg-bubble\s*\{[^}]*background:\s*transparent !important;/s, 'send glide shell hides the bubble fill while keeping layout');
+  assert.match(js, /function messageBubbleEl\(message\)\s*\{\s*return \(message && message\.querySelector\(':scope > \.msg-bubble-wrap > \.msg-bubble'\)\) \|\| message;\s*\}/s);
+  assert.match(js, /function insertReactionContainer\(message, node\)\s*\{\s*var bubble = messageBubbleEl\(message\);/s);
+  assert.match(js, /var glideBubble = glide\.card\.querySelector\('\.msg-bubble'\) \|\| glide\.card;\s*var cardRect = glideBubble\.getBoundingClientRect\(\);/s, 'send glide morphs the composer pill to the bubble rect, not the whole wrapper');
+  assert.match(js, /bubbleWrap\.className = 'msg-bubble-wrap';[\s\S]*?bubble\.className = 'msg-bubble';/s);
+  assert.match(js, /shell\.style\.left = wrapperRect\.left \+ 'px';\s*shell\.style\.top = wrapperRect\.top \+ 'px';\s*shell\.style\.width = wrapperRect\.width \+ 'px';/s, 'send glide shell preserves the full wrapper layout');
+});
 
 test('markdown pipe tables render with alignment, inline formatting, escaping and horizontal containment', async (t) => {
   const { renderBody } = require('./render');
