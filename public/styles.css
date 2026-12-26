@@ -2151,8 +2151,22 @@ svg {
   }
 
   .pane-scroll {
-    padding: 12px 16px 56px;
+    padding: calc(56px + var(--safe-top) + 12px) 16px 56px;
     padding-bottom: calc(22px + max(env(safe-area-inset-bottom, 0px), 34px));
+  }
+
+  .app > .main:has(> .pane-scroll) > .pane-head {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 32;
+    width: auto;
+    height: calc(56px + var(--safe-top));
+    padding: var(--safe-top) 10px 0 8px;
+    background: linear-gradient(to bottom, transparent 0, transparent var(--safe-top), color-mix(in srgb, var(--bg) 84%, transparent) var(--safe-top));
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
   }
 
   .key-row {
@@ -2574,6 +2588,19 @@ svg {
 .thread-shell > .thread {
   flex: 1 1 auto;
   min-width: 0;
+  min-height: 0;
+}
+
+.app > .main.glass-composer-main > .thread-shell {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.app > .main.glass-composer-main > .thread-shell > .thread {
+  height: 100%;
   min-height: 0;
 }
 
@@ -8595,7 +8622,19 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   .nav-skeleton:not([data-skeleton="list"]) .skel-sidebar { display: none; }
   .nav-skeleton:not([data-skeleton="list"]) .skel-main { display: flex; width: 100%; }
 
+  .app-skeleton,
+  .skel-sidebar,
+  .skel-main { background: var(--bg); }
   .skel-sidebar-head { height: calc(56px + var(--safe-top)); padding: var(--safe-top) 10px 0 8px; gap: 4px; }
+  .skel-main-head {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 3;
+    background: transparent;
+    border-bottom: 0;
+  }
   .skel-head-icons { gap: 0; }
   .skel-wordmark { width: 82px; height: 22px; }
   .skel-icon { width: 44px; height: 44px; }
@@ -8611,7 +8650,7 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   .skel-new-pane { max-width: 420px; padding-top: 0; gap: 14px; }
   .skel-new-topic { padding: 13px 14px 12px; }
   .skel-new-topic-line { height: 12px; }
-  .skel-settings-body { gap: 8px; padding: 12px 16px calc(24px + var(--safe-bottom)); }
+  .skel-settings-body { gap: 8px; padding: calc(56px + var(--safe-top) + 12px) 16px calc(24px + var(--safe-bottom)); }
   .skel-card { gap: 8px; padding: 13px 14px 14px; }
 }
 
@@ -9072,9 +9111,19 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   }
 }
 
-/* Phone chat list scrolls behind the transparent status area while the title
-   controls and tabs stay clear of the Dynamic Island. */
+/* Phone chat list: full-height row-1 scroller from y=0, with the head/tabs/
+   selection bar as glass overlays. Grid rows keep the agent strip below the
+   scroller without any negative-margin/flex-ratio guesswork. */
 @media (max-width: 720px) {
+  body.view-list .sidebar,
+  .nav-snapshot.sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
   body.view-list .sidebar,
   .nav-snapshot.sidebar:not(.nav-snapshot-pill) {
     --chat-head-stack: calc(56px + var(--safe-top));
@@ -9092,37 +9141,65 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     --chat-select-stack: 41px;
   }
 
-  body.view-list .sidebar-head,
-  .nav-snapshot.sidebar .sidebar-head {
+  body.view-list .sidebar > .sidebar-head,
+  .nav-snapshot.sidebar > .sidebar-head {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
     z-index: 32;
+    width: auto;
     background: linear-gradient(to bottom, transparent 0, transparent var(--safe-top), color-mix(in srgb, var(--bg) 84%, transparent) var(--safe-top));
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
   }
 
-  body.view-list .chat-select-bar,
-  .nav-snapshot.sidebar .chat-select-bar {
-    position: relative;
+  body.view-list .sidebar > .chat-select-bar,
+  .nav-snapshot.sidebar > .chat-select-bar {
+    position: absolute;
+    top: var(--chat-head-stack);
+    right: 0;
+    left: 0;
     z-index: 27;
+    width: auto;
     height: 41px;
     background: color-mix(in srgb, var(--bg) 84%, transparent);
-    -webkit-backdrop-filter: blur(10px) saturate(1.15);
-    backdrop-filter: blur(10px) saturate(1.15);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
   }
 
-  body.view-list .chat-tabs,
-  .nav-snapshot.sidebar .chat-tabs {
-    position: relative;
+  body.view-list .sidebar > .chat-tabs,
+  .nav-snapshot.sidebar > .chat-tabs {
+    position: absolute;
+    top: calc(var(--chat-head-stack) + var(--chat-select-stack));
+    right: 0;
+    left: 0;
     z-index: 26;
+    width: auto;
     background: color-mix(in srgb, var(--bg) 84%, transparent);
-    -webkit-backdrop-filter: blur(10px) saturate(1.15);
-    backdrop-filter: blur(10px) saturate(1.15);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
   }
 
-  body.view-list .chat-panels,
-  .nav-snapshot.sidebar .chat-panels {
+  body.view-list.mobile-nav-pill-active:not(.sidebar-search-open) .sidebar > .chat-tabs,
+  .nav-snapshot.sidebar.nav-snapshot-pill > .chat-tabs {
+    background: linear-gradient(to bottom, transparent 0, transparent var(--safe-top), color-mix(in srgb, var(--bg) 84%, transparent) var(--safe-top));
+  }
+
+  body.view-list .sidebar > .chat-panels,
+  .nav-snapshot.sidebar > .chat-panels {
+    grid-row: 1;
+    grid-column: 1;
+    min-height: 0;
+    margin-top: 0;
     z-index: 1;
-    margin-top: calc(-1 * (var(--chat-head-stack) + var(--chat-select-stack) + var(--chat-tabs-stack)));
+  }
+
+  body.view-list .sidebar > .agent-strip-wrap,
+  .nav-snapshot.sidebar > .agent-strip-wrap {
+    grid-row: 2;
+    grid-column: 1;
+    z-index: 2;
   }
 
   body.view-list .chat-list,

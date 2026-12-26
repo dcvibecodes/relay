@@ -13984,9 +13984,13 @@ test('5.3.0: transparent iPhone status bar, phone back chevron, settings rhythm 
   assert.match(css, /height:\s*calc\(var\(--safe-top\) \+ 10px\);[\s\S]*?background:\s*transparent;[^}]*backdrop-filter:\s*blur\(9px\);/s, 'status strip is lightly blurred with no tint');
   assert.doesNotMatch(css, /\.app::before \{[^}]*linear-gradient\(to bottom, color-mix\(in srgb, var\(--text\)/s, 'status strip tint gradient stays removed');
   assert.match(css, /--chat-head-stack:\s*calc\(56px \+ var\(--safe-top\)\);[\s\S]*?--chat-tabs-stack:\s*49px;/s);
-  assert.match(css, /body\.view-list \.chat-panels,\s*\.nav-snapshot\.sidebar \.chat-panels\s*\{\s*z-index:\s*1;\s*margin-top:\s*calc\(-1 \* \(var\(--chat-head-stack\) \+ var\(--chat-select-stack\) \+ var\(--chat-tabs-stack\)\)\);\s*\}/s, 'chat list scroll container extends behind the status area');
+  assert.match(css, /body\.view-list \.sidebar,\s*\.nav-snapshot\.sidebar \{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0, 1fr\);\s*grid-template-rows:\s*minmax\(0, 1fr\) auto;\s*min-height:\s*0;\s*overflow:\s*hidden;\s*\}/s, 'phone list grid gives row 1 to the full-height scroller');
+  assert.match(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{\s*grid-row:\s*1;\s*grid-column:\s*1;\s*min-height:\s*0;\s*margin-top:\s*0;\s*z-index:\s*1;\s*\}/s, 'chat list scroll container starts at y=0 without negative flex margins');
+  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head,\s*\.nav-snapshot\.sidebar > \.sidebar-head \{[^}]*position:\s*absolute;[^}]*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*32;/s, 'sidebar head overlays the full-height scroller');
+  assert.match(css, /body\.view-list \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar > \.chat-tabs \{[^}]*position:\s*absolute;[^}]*top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\)\);[^}]*z-index:\s*26;/s, 'tabs overlay the full-height scroller');
+  assert.match(css, /body\.view-list \.sidebar > \.agent-strip-wrap,\s*\.nav-snapshot\.sidebar > \.agent-strip-wrap \{\s*grid-row:\s*2;\s*grid-column:\s*1;\s*z-index:\s*2;\s*\}/s, 'agent strip footer sits in the second grid row below the scroller');
   assert.match(css, /body\.view-list \.chat-list,\s*\.nav-snapshot\.sidebar \.chat-list\s*\{\s*padding-top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\) \+ var\(--chat-tabs-stack\) \+ 6px\);\s*\}/s);
-  assert.match(css, /body\.view-list \.sidebar-head,[\s\S]*?background:\s*linear-gradient\(to bottom, transparent 0, transparent var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) var\(--safe-top\)\);/s);
+  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head,[\s\S]*?background:\s*linear-gradient\(to bottom, transparent 0, transparent var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) var\(--safe-top\)\);/s);
 
   // Tightened settings rhythm, based on the main Settings card spacing.
   assert.match(css, /\.settings-grid\s*\{\s*display:\s*grid;\s*gap:\s*10px;/s);
@@ -14285,7 +14289,7 @@ test('5.3.7: transparent top veil and phone tap-to-top strip follow the active s
   assert.doesNotMatch(css, /\.app::before \{[^}]*linear-gradient\(to bottom, color-mix\(in srgb, var\(--text\)/s, 'tint gradient is gone');
   assert.doesNotMatch(css, /\.app::before \{[^}]*background:\s*(?:linear-gradient|color-mix)/s, 'veil never paints a colour');
   assert.doesNotMatch(css, /\.app::before \{[^}]*saturate/s, 'veil blur is neutral and never shifts the page colour');
-  assert.match(css, /body\.view-list \.sidebar-head,\s*\.nav-snapshot\.sidebar \.sidebar-head \{\s*z-index:\s*32;[\s\S]*?backdrop-filter:\s*blur\(10px\);\s*\}/s);
+  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head,\s*\.nav-snapshot\.sidebar > \.sidebar-head \{[^}]*z-index:\s*32;[\s\S]*?backdrop-filter:\s*blur\(10px\);\s*\}/s);
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.sidebar-menu-head \{\s*height:\s*calc\(56px \+ var\(--safe-top\)\);\s*padding:\s*var\(--safe-top\) 8px 0 14px;\s*\}/s, 'sidebar menu close button stays below the safe strip');
   assert.match(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head \{\s*position:\s*absolute;[\s\S]*?z-index:\s*49;[\s\S]*?\}/s, 'dragged nav pill sits above the top strip');
   assert.match(css, /\.top-scroll-zone \{\s*display:\s*none;\s*\}/);
@@ -14320,6 +14324,32 @@ test('5.3.7: transparent top veil and phone tap-to-top strip follow the active s
   assert.match(setupFn, /\[data-top-scroll\][\s\S]*?if \(!topStripEnabled\(\)\) return;[\s\S]*?event\.preventDefault\(\);[\s\S]*?event\.stopPropagation\(\);[\s\S]*?scrollActiveToTop\(\);/);
   assert.match(js, /function initAppDom\(\) \{[\s\S]*?setupMobileNavPill\(\);\s*setupTopScrollZone\(\);/s);
   assert.match(js, /function initMainDom\(\) \{[\s\S]*?syncMobileNavPill\(\);\s*if \(typeof window\.relayLocalizeTimes === 'function'\) window\.relayLocalizeTimes\(\);\s*setupTopScrollZone\(\);/s);
+});
+
+test('5.4.0: phone scrollers are full-height y=0 layers under overlaid chrome', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  // Phone list: grid row 1 scroller from y=0, overlays, footer row 2, no negative margin.
+  assert.match(css, /body\.view-list \.sidebar,\s*\.nav-snapshot\.sidebar \{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0, 1fr\);\s*grid-template-rows:\s*minmax\(0, 1fr\) auto;\s*min-height:\s*0;\s*overflow:\s*hidden;\s*\}/s);
+  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head,\s*\.nav-snapshot\.sidebar > \.sidebar-head \{\s*position:\s*absolute;\s*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*32;/s);
+  assert.match(css, /body\.view-list \.sidebar > \.chat-select-bar,\s*\.nav-snapshot\.sidebar > \.chat-select-bar \{\s*position:\s*absolute;\s*top:\s*var\(--chat-head-stack\);\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*27;/s);
+  assert.match(css, /body\.view-list \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar > \.chat-tabs \{\s*position:\s*absolute;\s*top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\)\);\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*26;[\s\S]*?backdrop-filter:\s*blur\(10px\);/s);
+  assert.match(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{\s*grid-row:\s*1;\s*grid-column:\s*1;\s*min-height:\s*0;\s*margin-top:\s*0;\s*z-index:\s*1;\s*\}/s);
+  assert.match(css, /body\.view-list \.sidebar > \.agent-strip-wrap,\s*\.nav-snapshot\.sidebar > \.agent-strip-wrap \{\s*grid-row:\s*2;\s*grid-column:\s*1;\s*z-index:\s*2;\s*\}/s);
+  assert.match(css, /body\.view-list \.chat-list,\s*\.nav-snapshot\.sidebar \.chat-list \{\s*padding-top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\) \+ var\(--chat-tabs-stack\) \+ 6px\);\s*\}/s);
+  assert.doesNotMatch(css, /margin-top:\s*calc\(-1 \* \(var\(--chat-head-stack\)/, 'no negative-margin list pull-up remains');
+  assert.match(css, /body\.view-list\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill > \.chat-tabs \{\s*background:\s*linear-gradient\(to bottom, transparent 0, transparent var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) var\(--safe-top\)\);\s*\}/s, 'pill-mode tabs do not paint the safe band');
+
+  // Thread: explicit absolute full-height shell; thread height 100%.
+  assert.match(css, /\.app > \.main\.glass-composer-main > \.thread-shell \{\s*position:\s*absolute;\s*top:\s*0;\s*right:\s*0;\s*bottom:\s*0;\s*left:\s*0;\s*\}/s);
+  assert.match(css, /\.app > \.main\.glass-composer-main > \.thread-shell > \.thread \{\s*height:\s*100%;\s*min-height:\s*0;\s*\}/s);
+
+  // Settings/other app panes: full-height pane-scroll + absolute glass header.
+  assert.match(css, /\.pane-scroll \{\s*padding:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s);
+  assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head \{\s*position:\s*absolute;\s*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*32;[\s\S]*?background:\s*linear-gradient\(to bottom, transparent 0, transparent var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) var\(--safe-top\)\);[\s\S]*?backdrop-filter:\s*blur\(10px\);/s);
+
+  // Skeleton parity: phone backgrounds use --bg; settings head overlays body with reserved top padding.
+  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.app-skeleton,\s*\.skel-sidebar,\s*\.skel-main \{ background: var\(--bg\); \}[\s\S]*?\.skel-main-head \{\s*position:\s*absolute;\s*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*3;\s*background:\s*transparent;\s*border-bottom:\s*0;\s*\}/s);
+  assert.match(css, /\.skel-settings-body \{ gap: 8px; padding: calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px calc\(24px \+ var\(--safe-bottom\)\); \}/);
 });
 
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {
@@ -14789,8 +14819,8 @@ test('phone scroll panes and footers clear the iOS home indicator zone even when
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(
     css,
-    /\.pane-scroll\s*\{\s*padding:\s*12px 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s,
-    'Settings/Keys/Chat settings/Admin shared pane keeps home-indicator clearance plus breathing room',
+    /\.pane-scroll\s*\{\s*padding:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(env\(safe-area-inset-bottom, 0px\), 34px\)\);\s*\}/s,
+    'Settings/Keys/Chat settings/Admin full-height pane keeps top header reserve and home-indicator clearance',
   );
   assert.match(
     css,
