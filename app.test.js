@@ -14158,6 +14158,13 @@ test('5.3.1: pill attaches to its bubble, clears the composer, re-clamps the nav
   assert.match(css, /@media \(max-width: 380px\) \{\s*\.skel-sidebar-head \{[^}]*padding-left:\s*6px;[^}]*\}[\s\S]*?\.skel-wordmark \{\s*width:\s*66px;\s*\}/s);
 });
 
+test('5.3.2: reaction picker opens above the action pill and stays above the composer', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.msg-react-panel \{\s*position:\s*absolute;\s*top:\s*auto;\s*right:\s*0;\s*bottom:\s*calc\(100% \+ 6px\);\s*z-index:\s*20;/s, 'reaction panel opens upward from the action pill instead of under the composer');
+  assert.doesNotMatch(css, /\.msg-react-panel \{[^}]*top:\s*calc\(100% \+ 6px\);/s, 'old downward panel placement is gone');
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.msg-react-option \{\s*width:\s*38px;\s*height:\s*38px;\s*\}\s*\.msg-react-panel \{\s*gap:\s*4px;\s*padding:\s*4px;\s*\}/s);
+});
+
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {
   const { base } = await startAppWith(t);
   const { browser } = await signedIn(base, t);
