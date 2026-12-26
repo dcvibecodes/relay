@@ -14446,6 +14446,33 @@ test('5.4.2: phone shell fills the screen, body uses page bg, bottom bars clear 
   assert.match(css, /\.top-veil \{[\s\S]*?height:\s*calc\(var\(--safe-top\) \+ 10px\);[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(9px\);/s);
 });
 
+test('5.4.3: Workspace-style segmented tab track and clearly raised active pill; unread dot stays unused on active tab', async (t) => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+
+  // Track is a real segmented background behind the buttons, with no layout height change.
+  assert.match(css, /\.chat-tabs \{\s*--tab-track-bg:\s*color-mix\(in srgb, var\(--text\) 8%, transparent\);\s*--tab-active-bg:\s*var\(--elev\);\s*--tab-active-shadow:\s*0 1px 2px rgba\(0, 0, 0, 0\.12\);\s*position:\s*relative;\s*isolation:\s*isolate;\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\);\s*gap:\s*4px;\s*flex:\s*none;\s*padding:\s*6px 10px;\s*border-bottom:\s*1px solid var\(--line-soft\);\s*\}/s, 'segmented track variables + existing grid/padding preserved');
+  assert.match(css, /\.chat-tabs::after \{\s*content:\s*"";\s*position:\s*absolute;\s*top:\s*calc\(var\(--tabs-glass-top, 0px\) \+ 6px\);\s*right:\s*10px;\s*bottom:\s*6px;\s*left:\s*10px;\s*z-index:\s*0;\s*border-radius:\s*8px;\s*background:\s*var\(--tab-track-bg\);\s*pointer-events:\s*none;\s*\}/s, 'track starts at the tab content top (below safe-top in pill mode), inset by strip padding, and is inert');
+  assert.match(css, /\.chat-tab \{[^}]*position:\s*relative;[^}]*z-index:\s*1;[^}]*height:\s*34px;[^}]*border-radius:\s*8px;[^}]*color:\s*var\(--text-2\);[^}]*font-weight:\s*500;[^}]*transition:\s*background-color 0\.15s ease, color 0\.15s ease, box-shadow 0\.15s ease;/s, 'tabs sit above the track with unchanged height and legible inactive text');
+  assert.match(css, /\.chat-tab\.is-active \{\s*background:\s*var\(--tab-active-bg\);\s*color:\s*var\(--text\);\s*font-weight:\s*600;\s*box-shadow:\s*var\(--tab-active-shadow\);\s*\}/s, 'active tab is a raised opaque pill');
+  assert.doesNotMatch(css, /\.chat-tab\.is-active \{[^}]*background:\s*var\(--bg\);/s, 'old nearly-invisible active background is gone');
+
+  // Dark theme adapts the raised pill to Relay tokens so it stays lighter than the track.
+  assert.match(css, /:root\[data-theme="dark"\] \.chat-tabs \{\s*--tab-track-bg:\s*color-mix\(in srgb, var\(--text\) 9%, transparent\);\s*--tab-active-bg:\s*color-mix\(in srgb, var\(--elev\) 84%, var\(--text\) 16%\);\s*--tab-active-shadow:\s*0 1px 2px rgba\(0, 0, 0, 0\.45\);\s*\}/s);
+  assert.match(css, /@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme="light"\]\) \.chat-tabs \{\s*--tab-track-bg:\s*color-mix\(in srgb, var\(--text\) 9%, transparent\);\s*--tab-active-bg:\s*color-mix\(in srgb, var\(--elev\) 84%, var\(--text\) 16%\);\s*--tab-active-shadow:\s*0 1px 2px rgba\(0, 0, 0, 0\.45\);\s*\}\s*\}/s);
+
+  // Glass overlay and phone/pill geometry still let the track start at tab content top.
+  assert.match(css, /body\.view-list \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar > \.chat-tabs \{\s*--tabs-glass-top:\s*0px;/s);
+  assert.match(css, /body\.view-list\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill > \.chat-tabs \{\s*--tabs-glass-top:\s*var\(--safe-top\);\s*\}/s);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.chat-tab \{\s*height:\s*36px;\s*font-size:\s*13px;\s*\}/s, 'phone tab height stays 36px');
+
+  // Unread dot semantics unchanged: visible only on inactive unread tabs, never active.
+  assert.match(views, /<span class="chat-tab-dot" data-tab-unread-dot aria-hidden="true"><\/span>/);
+  assert.match(css, /\.chat-tab-dot\s*\{\s*display:\s*inline-block;[^}]*width:\s*6px;\s*height:\s*6px;\s*border-radius:\s*50%;\s*background:\s*#111111;\s*\}/s);
+  assert.match(css, /\.chat-tab\.is-active \.chat-tab-dot\s*\{\s*display:\s*none;\s*\}/s);
+  assert.match(views, /class="chat-tab\$\{activeTab === name \? ' is-active' : ''\}\$\{hasUnread \? ' has-unread' : ''\}"/);
+});
+
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {
   const { base } = await startAppWith(t);
   const { browser } = await signedIn(base, t);

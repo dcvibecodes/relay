@@ -4397,6 +4397,11 @@ body.drawer-open .pane-scroll {
 }
 
 .chat-tabs {
+  --tab-track-bg: color-mix(in srgb, var(--text) 8%, transparent);
+  --tab-active-bg: var(--elev);
+  --tab-active-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
@@ -4405,20 +4410,38 @@ body.drawer-open .pane-scroll {
   border-bottom: 1px solid var(--line-soft);
 }
 
+/* Workspace-style segmented track behind the four tabs. It does not affect
+   layout height: in phone overlays it starts with the tab content below the
+   glass layer (and below the safe-top band in nav-pill mode). */
+.chat-tabs::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--tabs-glass-top, 0px) + 6px);
+  right: 10px;
+  bottom: 6px;
+  left: 10px;
+  z-index: 0;
+  border-radius: 8px;
+  background: var(--tab-track-bg);
+  pointer-events: none;
+}
+
 .chat-tab {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   height: 34px;
   padding: 0 8px;
-  border-radius: 9px;
-  color: var(--text-3);
+  border-radius: 8px;
+  color: var(--text-2);
   font-size: 12.5px;
   font-weight: 500;
   line-height: 1.2;
   white-space: nowrap;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .chat-tab:hover {
@@ -4426,9 +4449,24 @@ body.drawer-open .pane-scroll {
 }
 
 .chat-tab.is-active {
-  background: var(--bg);
+  background: var(--tab-active-bg);
   color: var(--text);
   font-weight: 600;
+  box-shadow: var(--tab-active-shadow);
+}
+
+:root[data-theme="dark"] .chat-tabs {
+  --tab-track-bg: color-mix(in srgb, var(--text) 9%, transparent);
+  --tab-active-bg: color-mix(in srgb, var(--elev) 84%, var(--text) 16%);
+  --tab-active-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .chat-tabs {
+    --tab-track-bg: color-mix(in srgb, var(--text) 9%, transparent);
+    --tab-active-bg: color-mix(in srgb, var(--elev) 84%, var(--text) 16%);
+    --tab-active-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  }
 }
 
 .chat-tab-dot {
