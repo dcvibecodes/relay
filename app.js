@@ -1249,7 +1249,7 @@ function createApp(options = {}) {
 
   function notificationsConfig(owner) {
     return {
-      enabled: Boolean(owner && owner.notifications_enabled && store.listPushSubscriptions(owner.id).length > 0),
+      accountEnabled: Boolean(owner && owner.notifications_enabled),
       vapidPublicKey: getVapidKeys(store).publicKey,
       swUrl: `/sw.js?v=${encodeURIComponent(pkg.version)}`,
     };
@@ -3608,10 +3608,10 @@ function createApp(options = {}) {
       const endpoint = String(req.body.endpoint || sub.endpoint || '').trim();
       if (endpoint) store.deletePushSubscription(req.owner.id, endpoint);
       const remaining = store.listPushSubscriptions(req.owner.id);
-      const enabled = remaining.length > 0;
-      store.setOwnerNotificationsEnabled(req.owner.id, enabled);
+      const accountEnabled = remaining.length > 0;
+      store.setOwnerNotificationsEnabled(req.owner.id, accountEnabled);
       return json
-        ? res.json({ enabled, remaining: remaining.length })
+        ? res.json({ enabled: accountEnabled, accountEnabled, remaining: remaining.length })
         : res.redirect('/settings?changed=notifications');
     }
     const sub = req.body.subscription || {};
@@ -3631,7 +3631,7 @@ function createApp(options = {}) {
     store.setOwnerNotificationsEnabled(req.owner.id, true);
     const remaining = store.listPushSubscriptions(req.owner.id);
     return json
-      ? res.json({ enabled: true, remaining: remaining.length })
+      ? res.json({ enabled: true, accountEnabled: true, remaining: remaining.length })
       : res.redirect('/settings?changed=notifications');
   });
 

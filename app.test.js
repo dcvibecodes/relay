@@ -2154,8 +2154,8 @@ test('the owner changes the display name shown on their messages', async (t) => 
   assert.match(settings.text, /value="New Name"/);
 
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /msg-author">New Name</);
-  assert.doesNotMatch(thread.text, /msg-author">Alex</);
+  assert.match(thread.text, /class="msg-author msg-author-toggle"[^>]*>New Name<\/button>/);
+  assert.doesNotMatch(thread.text, /class="msg-author msg-author-toggle"[^>]*>Alex<\/button>/);
 
   const list = await browser.request('/start');
   assert.match(list.text, new RegExp(`data-search="#${chatId} New Name:`));
@@ -2463,7 +2463,7 @@ test('owner can rename active keys; new name updates surfaces, API and mentions 
   assert.match(chatPage.text, /data-sheet-agent[^>]*data-name="DeepSeek \(4\.1F\)"/);
   assert.match(chatPage.text, /data-mention-name="DeepSeek \(4\.1F\)"/);
   assert.match(chatPage.text, /class="agent-picker-option"[^>]*title="DeepSeek \(4\.1F\)"/);
-  assert.match(chatPage.text, /<span class="msg-author">Muse<\/span>/, 'old message keeps the original author name');
+  assert.match(chatPage.text, /class="msg-author msg-author-toggle"[^>]*>Muse<\/button>/, 'old message keeps the original author name');
   assert.match(chatPage.text, /<span class="msg-mention">@Muse<\/span>/, 'old mention stays highlighted as stored');
 
   // New messages use the new name and mentions resolve the new exact name (spaces + parentheses).
@@ -2777,8 +2777,8 @@ test('people and agents can reply to a specific message, with quoted UI and repl
   const thread = await browser.request(`/chats/${chatId}`);
   assert.match(thread.text, new RegExp(`data-reply-trigger data-reply-to="${firstBody.message.id}" data-reply-author="Muse" data-reply-excerpt="Muse answers the opening directly\."`));
   assert.match(thread.text, new RegExp(`data-reply-trigger data-reply-to="${secondBody.message.id}" data-reply-author="Instinct" data-reply-excerpt="Instinct replies to Muse\."`));
-  assert.match(thread.text, new RegExp(`<a class="msg-reply-quote" href="#message-${opening.id}" data-reply-jump="${opening.id}" aria-label="Replying to Alex: Parent message topic"><span class="msg-reply-head"><span class="msg-reply-label">Replying to Alex</span><span class="msg-reply-meta"><time[^>]*>[^<]+<\/time> · #${opening.id}<\/span><\/span><span class="msg-reply-text">Parent message topic</span></a>`));
-  assert.match(thread.text, new RegExp(`<a class="msg-reply-quote" href="#message-${firstBody.message.id}" data-reply-jump="${firstBody.message.id}" aria-label="Replying to Muse: Muse answers the opening directly\."><span class="msg-reply-head"><span class="msg-reply-label">Replying to Muse</span><span class="msg-reply-meta"><time[^>]*>[^<]+<\/time> · #${firstBody.message.id}<\/span><\/span><span class="msg-reply-text">Muse answers the opening directly\.</span></a>`));
+  assert.match(thread.text, new RegExp(`<div class="msg-reply-quote" data-reply-quote data-reply-id="${opening.id}"><span class="msg-reply-head"><span class="msg-reply-headline"><span class="msg-reply-label">Replying to</span> <button type="button" class="msg-reply-name" data-quote-number-toggle[^>]*>Alex<\/button><\/span><time class="msg-reply-time"[^>]*>[^<]+<\/time><span class="msg-reply-number"[^>]*>#${opening.id}<\/span><\/span><a class="msg-reply-jump" href="#message-${opening.id}" data-reply-jump="${opening.id}"[^>]*><span class="msg-reply-text">Parent message topic<\/span><\/a><\/div>`));
+  assert.match(thread.text, new RegExp(`<div class="msg-reply-quote" data-reply-quote data-reply-id="${firstBody.message.id}"><span class="msg-reply-head"><span class="msg-reply-headline"><span class="msg-reply-label">Replying to</span> <button type="button" class="msg-reply-name" data-quote-number-toggle[^>]*>Muse<\/button><\/span><time class="msg-reply-time"[^>]*>[^<]+<\/time><span class="msg-reply-number"[^>]*>#${firstBody.message.id}<\/span><\/span><a class="msg-reply-jump" href="#message-${firstBody.message.id}" data-reply-jump="${firstBody.message.id}"[^>]*><span class="msg-reply-text">Muse answers the opening directly\.<\/span><\/a><\/div>`));
   assert.match(thread.text, /name="reply_to_message_id" value="" data-reply-input/);
   assert.match(thread.text, /data-reply-preview hidden/);
   assert.match(thread.text, /data-action="cancel-reply"/);
@@ -2819,8 +2819,8 @@ test('people and agents can reply to a specific message, with quoted UI and repl
   const closed = await browser.request(`/chats/${chatId}`);
   const token = /\/shared\/([A-Za-z0-9_-]+)/.exec(closed.text)[1];
   const shared = await client(base).request(`/shared/${token}`);
-  assert.match(shared.text, new RegExp(`<a class="msg-reply-quote" href="#message-${opening.id}" data-reply-jump="${opening.id}"`));
-  assert.match(shared.text, /Replying to Muse/);
+  assert.match(shared.text, new RegExp(`<div class="msg-reply-quote" data-reply-quote data-reply-id="${firstBody.message.id}">[\\s\\S]*?data-reply-jump="${firstBody.message.id}"`));
+  assert.match(shared.text, /Replying to<\/span> <button[^>]*>Muse<\/button>/);
   assert.doesNotMatch(shared.text, /data-reply-trigger|data-reply-preview/);
 
   // Deleting a referenced owner message clears the quote link without breaking the reply.
@@ -4163,7 +4163,7 @@ test('agent keys can attach files to replies, download them, and failed posts le
   const threadAfter = await browser.request(`/chats/${chatId}`);
   assert.match(threadAfter.text, /agent-report\.pdf/);
   assert.match(threadAfter.text, new RegExp(`href="/chats/${chatId}/attachments/${agentRow.id}"`));
-  assert.match(threadAfter.text, /msg-author">Muse</);
+  assert.match(threadAfter.text, /class="msg-author msg-author-toggle"[^>]*>Muse<\/button>/);
 
   // A failed post (out of turn) removes the uploaded file and writes no attachment row.
   const attachmentCountBefore = db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE chat_id = ?').get(Number(chatId)).n;
@@ -6485,7 +6485,7 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
     },
   });
   assert.equal(enable.status, 200);
-  assert.deepEqual(JSON.parse(enable.text), { enabled: true, remaining: 1 });
+  assert.deepEqual(JSON.parse(enable.text), { enabled: true, accountEnabled: true, remaining: 1 });
   assert.equal(db.prepare('SELECT notifications_enabled FROM owner WHERE id = 1').get().notifications_enabled, 1);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE owner_id = 1').get().n, 1);
 
@@ -6520,7 +6520,7 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
     },
   });
   assert.equal(enableB.status, 200);
-  assert.deepEqual(JSON.parse(enableB.text), { enabled: true, remaining: 2 });
+  assert.deepEqual(JSON.parse(enableB.text), { enabled: true, accountEnabled: true, remaining: 2 });
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE owner_id = 1').get().n, 2);
 
   // The setting is per account: another signed-in session sees it enabled.
@@ -6540,7 +6540,7 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
     json: { csrf, enabled: false, endpoint: endpointA },
   });
   assert.equal(disableA.status, 200);
-  assert.deepEqual(JSON.parse(disableA.text), { enabled: true, remaining: 1 });
+  assert.deepEqual(JSON.parse(disableA.text), { enabled: true, accountEnabled: true, remaining: 1 });
   assert.equal(db.prepare('SELECT notifications_enabled FROM owner WHERE id = 1').get().notifications_enabled, 1);
   assert.equal(db.prepare('SELECT endpoint FROM push_subscriptions WHERE owner_id = 1').get().endpoint, endpointB);
   const noEndpoint = await browser.request('/settings/notifications', {
@@ -6548,7 +6548,7 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
     json: { csrf, enabled: false },
   });
   assert.equal(noEndpoint.status, 200);
-  assert.deepEqual(JSON.parse(noEndpoint.text), { enabled: true, remaining: 1 });
+  assert.deepEqual(JSON.parse(noEndpoint.text), { enabled: true, accountEnabled: true, remaining: 1 });
 
   // Point the remaining stored subscription at the local receiver so the
   // encrypted request headers and body can be verified end to end.
@@ -6671,7 +6671,7 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
     json: { csrf, enabled: false, endpoint: localEndpoint },
   });
   assert.equal(disableB.status, 200);
-  assert.deepEqual(JSON.parse(disableB.text), { enabled: false, remaining: 0 });
+  assert.deepEqual(JSON.parse(disableB.text), { enabled: false, accountEnabled: false, remaining: 0 });
   assert.equal(db.prepare('SELECT notifications_enabled FROM owner WHERE id = 1').get().notifications_enabled, 0);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE owner_id = 1').get().n, 0);
 
@@ -8692,7 +8692,7 @@ test('orchestrator agent opens turn-based and free chats with chosen participant
   assert.equal(afterReply.chat.current_turn.name, 'Muse');
 
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /msg-author">Muse</);
+  assert.match(thread.text, /class="msg-author msg-author-toggle"[^>]*>Muse<\/button>/);
   assert.match(thread.text, /class="agent-start is-collapsed"/, 'the starter bubble still appears after an orchestrator opening message');
   assert.match(thread.text, new RegExp(topic));
 
@@ -10481,18 +10481,18 @@ test('collapsed groups show aggregate unread badges on the header, and message b
   const firstMessageHtml = new RegExp(`<article[^>]*data-message-id="${firstReplyBody.message.id}"[\\s\\S]*?</article>`).exec(opened.text)[0];
   assert.match(
     firstMessageHtml,
-    new RegExp(`<time[^>]*>[^<]+<\\/time>\\s*<span class="msg-dot">·<\\/span><span class="msg-number" title="Message #${firstReplyBody.message.id}">#${firstReplyBody.message.id}<\\/span>`),
+    new RegExp(`<time[^>]*>[^<]+<\\/time><span class="msg-number" id="msg-number-${firstReplyBody.message.id}" data-msg-number title="Message #${firstReplyBody.message.id}" aria-hidden="true">#${firstReplyBody.message.id}<\\/span>`),
     'message #id appears next to the time',
   );
   assert.match(firstMessageHtml, new RegExp(`data-message-id="${firstReplyBody.message.id}"`));
-  assert.match(new RegExp(`<article[^>]*data-message-id="${secondReplyBody.message.id}"[\\s\\S]*?</article>`).exec(opened.text)[0], new RegExp(`class="msg-number" title="Message #${secondReplyBody.message.id}">#${secondReplyBody.message.id}<`));
+  assert.match(new RegExp(`<article[^>]*data-message-id="${secondReplyBody.message.id}"[\\s\\S]*?</article>`).exec(opened.text)[0], new RegExp(`class="msg-number" id="msg-number-${secondReplyBody.message.id}" data-msg-number title="Message #${secondReplyBody.message.id}" aria-hidden="true">#${secondReplyBody.message.id}<`));
 
   await browser.request(`/chats/${chatOne}/close`, { method: 'POST', form: { csrf } });
   await browser.request(`/chats/${chatOne}/share`, { method: 'POST', form: { csrf } });
   const closed = await browser.request(`/chats/${chatOne}`);
   const token = /\/shared\/([A-Za-z0-9_-]+)/.exec(closed.text)[1];
   const shared = await client(base).request(`/shared/${token}`);
-  assert.match(shared.text, new RegExp(`data-message-id="${firstReplyBody.message.id}"[\\s\\S]*?<span class="msg-number" title="Message #${firstReplyBody.message.id}">#${firstReplyBody.message.id}<\\/span>`), 'shared messages show the same message number');
+  assert.match(shared.text, new RegExp(`data-message-id="${firstReplyBody.message.id}"[\\s\\S]*?<span class="msg-number" id="msg-number-${firstReplyBody.message.id}" data-msg-number title="Message #${firstReplyBody.message.id}" aria-hidden="true">#${firstReplyBody.message.id}<\\/span>`), 'shared messages show the same hidden message number');
   const landing = await client(base).request('/');
   assert.doesNotMatch(landing.text, /class="msg-number"/, 'landing sample messages have no message number');
   assert.ok(thirdReplyBody.message.id > secondReplyBody.message.id);
@@ -10502,7 +10502,7 @@ test('collapsed groups show aggregate unread badges on the header, and message b
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(js, /var unread = group\.querySelector\('\[data-group-unread\]'\);/);
   assert.match(js, /if \(unread\) unread\.hidden = !collapsed;/);
-  assert.match(css, /\.msg-number\s*\{[^}]*flex:\s*none;[^}]*font-variant-numeric:\s*tabular-nums;/s);
+  assert.match(css, /\.msg-number,\s*\.msg-reply-number\s*\{[^}]*flex:\s*none;[^}]*font-variant-numeric:\s*tabular-nums;/s);
   assert.match(css, /\.chat-group-unread\s*\{[^}]*min-width:\s*20px;[^}]*height:\s*20px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--send\);[^}]*color:\s*var\(--send-ink\);/s);
 });
 
@@ -12259,6 +12259,7 @@ test('message timestamps show time, US date and weekday locally with a two-line 
     const sandbox = {
       document: {
         readyState: 'complete',
+        addEventListener() {},
         querySelectorAll(selector) { return selector === 'time[data-local-time]' ? [node] : []; },
       },
       console,
@@ -12298,7 +12299,7 @@ test('message timestamps show time, US date and weekday locally with a two-line 
   const midnight = db.prepare("SELECT id FROM messages WHERE chat_id = ? AND body = 'Timestamp message'").get(chatId);
   db.prepare('UPDATE messages SET created_at = ? WHERE id = ?').run('2026-12-24T04:30:00.000Z', midnight.id);
 
-  const stamp = /<span class="msg-meta"><span class="msg-dot">·<\/span><time datetime="2026-12-24T04:30:00\.000Z" data-local-time="message">4:30 am · 12\/24\/26 · Thu<\/time><span class="msg-dot">·<\/span><span class="msg-number" title="Message #\d+">#\d+<\/span><\/span>/;
+  const stamp = /<span class="msg-meta"><time datetime="2026-12-24T04:30:00\.000Z" data-local-time="message">4:30 am · 12\/24\/26 · Thu<\/time><span class="msg-number" id="msg-number-\d+" data-msg-number title="Message #\d+" aria-hidden="true">#\d+<\/span><\/span>/;
   const thread = await browser.request(`/chats/${chatId}`);
   assert.match(thread.text, stamp, 'app message header renders time, date, weekday and #id inside .msg-meta');
   assert.doesNotMatch(thread.text, /data-local-time="clock"/, 'message headers no longer use the old time-only clock kind');
@@ -12320,8 +12321,10 @@ test('message timestamps show time, US date and weekday locally with a two-line 
   assert.match(views, /data-local-time="message"/);
   assert.doesNotMatch(views, /data-local-time="clock"/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.msg-head > \.msg-dot,\s*\.msg-head > time,\s*\.msg-meta\s*\{[^}]*flex:\s*none;[^}]*white-space:\s*nowrap;/s);
-  assert.match(css, /\.msg-meta\s*\{[^}]*display:\s*inline-flex;[^}]*align-items:\s*baseline;[^}]*gap:\s*6px;/s);
+  assert.match(css, /\.msg-head > time,\s*\.msg-meta\s*\{[^}]*flex:\s*none;[^}]*white-space:\s*nowrap;/s);
+  assert.match(css, /\.msg-meta\s*\{[^}]*display:\s*inline-flex;[^}]*align-items:\s*baseline;[^}]*gap:\s*0;[^}]*min-width:\s*0;/s);
+  assert.match(css, /\.msg-number,\s*\.msg-reply-number\s*\{[^}]*max-width:\s*0;[^}]*opacity:\s*0;[^}]*visibility:\s*hidden;/s);
+  assert.match(css, /\.msg\.is-number-open \.msg-number,\s*\.msg-reply-quote\.is-quote-number-open \.msg-reply-number\s*\{[^}]*max-width:\s*8ch;[^}]*opacity:\s*1;[^}]*visibility:\s*visible;/s);
   assert.match(
     css,
     /@media \(max-width: 720px\)\s*\{\s*:root\s*\{\s*--bubble-max:\s*88%;\s*\}\s*\}/s,
@@ -12984,7 +12987,19 @@ test('version endpoint, live response version, and async app-update prompt are w
   assert.match(js, /function resetUpdateReloadState\(\)/);
   assert.match(js, /resetUpdateReloadState\(\);/);
   const resetReload = /function resetUpdateReloadState\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
-  assert.match(resetReload, /ready\.disabled = false;\s*clearButtonBusy\(ready\);/);
+  assert.match(js, /var UPDATE_DISMISS_KEY = 'relay-update-dismissed-version';/);
+  assert.match(resetReload, /cancelUpdateReloadAttempt\(\);/);
+  assert.doesNotMatch(resetReload, /showPrompt\(/, 'watchdog never reopens the prompt');
+  assert.match(resetReload, /updateState\.dismissed \|\| \(updateState\.version && updateState\.dismissedVersion === updateState\.version\)/);
+  const dismissFn = /function dismissUpdatePrompt\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(dismissFn, /cancelUpdateReloadAttempt\(\);/);
+  assert.match(dismissFn, /writeDismissedUpdateVersion\(updateState\.dismissedVersion\);/);
+  assert.match(dismissFn, /ready\.hidden = false;/);
+  const showPromptFn = /function showUpdatePrompt\(version\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(showPromptFn, /updateState\.dismissedVersion === updateState\.version/);
+  assert.match(showPromptFn, /updateState\.dismissed\) \{\s*if \(modal\) modal\.hidden = true;\s*if \(ready\) ready\.hidden = false;/s);
+  assert.match(hardReload[1], /navigator\.onLine === false/);
+  assert.match(hardReload[1], /UPDATE_OFFLINE_HINT_HTML/);
   assert.match(hardReload[1], /ready\.disabled = true;\s*markButtonBusy\(ready\);/);
   assert.match(js, /data-update-reload-hint/);
   const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
@@ -14002,7 +14017,9 @@ test('5.3.0: transparent iPhone status bar, phone back chevron, settings rhythm 
   assert.match(css, /\.chat-settings-head\s*\{[^}]*margin-bottom:\s*0;[^}]*\}/s);
 
   // Uniform non-mirrored metadata and hidden-by-default floating action pill.
-  assert.match(views, /<header class="msg-head">\s*<span class="msg-author">[\s\S]*?<span class="msg-meta"><span class="msg-dot">·<\/span><time[^>]*>[\s\S]*?<\/time>\$\{messageNumber\}<\/span>\s*<\/header>/s);
+  assert.match(views, /<header class="msg-head">\s*\$\{authorHtml\}\s*<span class="msg-meta"><time[^>]*>[\s\S]*?<\/time>\$\{messageNumber\}<\/span>\s*<\/header>/s);
+  assert.match(views, /<button type="button" class="msg-author msg-author-toggle" data-msg-number-toggle[^>]*>\$\{esc\(name\)\}<\/button>/);
+  assert.match(views, /<span class="msg-number" id="msg-number-\$\{esc\(messageIdKey\)\}" data-msg-number[^>]*aria-hidden="true">#/);
   assert.match(views, /<div class="msg-actions" role="group" aria-label="Message actions">\$\{replyButton\}\$\{copyButton\}\$\{reactButton\}\$\{deleteForm\}<\/div>/);
   assert.doesNotMatch(css, /\.msg\.is-mine \.msg-head-actions|\.msg-head-actions|order:\s*-1/);
   assert.doesNotMatch(css, /\.msg-bubble::after/);
@@ -14017,7 +14034,11 @@ test('5.3.0: transparent iPhone status bar, phone back chevron, settings rhythm 
   assert.match(js, /function messageActionsTapEnabled\(\) \{[\s\S]*?\(hover: none\) and \(pointer: coarse\)[\s\S]*?navigator\.maxTouchPoints > 0 && isPhoneViewport\(\)\);/s);
   assert.match(js, /function messageActionsTapAllowed\(target, msg\) \{[\s\S]*?\.msg-actions, \.msg-reply-quote[\s\S]*?a, button, summary, details, input, textarea, select, label, img, picture, video, audio, code, pre, table, \.msg-toggle, \.msg-attachments, \.msg-attachment, \.msg-reactions, \.msg-reaction-people/s);
   assert.match(js, /function messageActionsHasSelection\(\) \{[\s\S]*?window\.getSelection[\s\S]*?!selection\.isCollapsed[\s\S]*?String\(selection\)\.length > 0/s);
-  assert.match(js, /if \(messageActionsHasSelection\(\)\) return;\s*if \(openMessageActionsMessage === msg\)/s, 'an active native selection suppresses tap toggling');
+  assert.match(js, /function setupMessageActionSheet\(\)/);
+  assert.match(js, /var MESSAGE_LONG_PRESS_MS = 450;/);
+  assert.match(js, /function openMessageActionSheet\(message\)/);
+  assert.match(js, /function openMessageContextMenu\(message, x, y\)/);
+  assert.match(js, /function selectMessageText\(message\)/);
   assert.match(js, /document\.addEventListener\('keydown', function \(event\) \{\s*if \(event\.key !== 'Escape'\) return;\s*if \(!openMessageActionsMessage && !hoverMessageActionsMessage\) return;\s*closeOpenMessageActions\(\);\s*closeHoverMessageActions\(\);/s, 'Esc hides both the phone tap pill and desktop hover pill');
   assert.match(js, /var HOVER_MESSAGE_ACTIONS_CLOSE_MS = 280;/);
   assert.match(js, /function openHoverMessageActions\(msg\) \{[\s\S]*?msg\.classList\.add\('is-actions-hover'\);\s*positionMessageActions\(msg\);/s, 'desktop hover opens with a sticky hover-intent class');
@@ -14471,6 +14492,105 @@ test('5.4.3: Workspace-style segmented tab track and clearly raised active pill;
   assert.match(css, /\.chat-tab-dot\s*\{\s*display:\s*inline-block;[^}]*width:\s*6px;\s*height:\s*6px;\s*border-radius:\s*50%;\s*background:\s*#111111;\s*\}/s);
   assert.match(css, /\.chat-tab\.is-active \.chat-tab-dot\s*\{\s*display:\s*none;\s*\}/s);
   assert.match(views, /class="chat-tab\$\{activeTab === name \? ' is-active' : ''\}\$\{hasUnread \? ' has-unread' : ''\}"/);
+});
+
+test('5.4.4: notifications separate account and device state with loading + retry; update prompt dismisses offline without reappearing', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  // Server truth: accountEnabled is the account preference, independent of subscription rows.
+  assert.match(appJs, /function notificationsConfig\(owner\) \{\s*return \{\s*accountEnabled: Boolean\(owner && owner\.notifications_enabled\),\s*vapidPublicKey: getVapidKeys\(store\)\.publicKey,/s);
+  assert.match(appJs, /res\.json\(\{ enabled: accountEnabled, accountEnabled, remaining: remaining\.length \}\)/);
+  assert.match(appJs, /res\.json\(\{ enabled: true, accountEnabled: true, remaining: remaining\.length \}\)/);
+  // Server-rendered settings card shows account state and a checking state instead of false-off flash.
+  assert.match(views, /data-account-enabled="\$\{notifications && notifications\.accountEnabled \? '1' : '0'\}" data-device-state="\$\{notifications && notifications\.accountEnabled \? 'checking' : 'off'\}"/);
+  assert.match(views, /data-notifications-account-status>\$\{notifications && notifications\.accountEnabled \? 'On' : 'Off'\}<\/strong>/);
+  assert.match(views, /data-notifications-device-status>\$\{notifications && notifications\.accountEnabled \? 'Checking…' : 'Off'\}<\/strong>/);
+  assert.match(views, /data-notifications-retry hidden>Try again<\/button>/);
+  assert.match(views, /const notificationAttrs = notifications\s*\? ` data-notifications-account-enabled="\$\{notifications\.accountEnabled \? '1' : '0'\}"/s);
+  // Client states + retry + distinct copy.
+  assert.match(js, /function setAccountEnabled\(value\)/);
+  assert.match(js, /function setDeviceState\(state, line, options\)/);
+  assert.match(js, /card\.setAttribute\('data-device-state', state\);/);
+  assert.match(js, /state === 'needs-permission'/);
+  assert.match(js, /setDeviceState\('repair-failed', null, \{ retry: true \}\)/);
+  assert.match(js, /function retryDeviceConnection\(\) \{\s*notificationRepairPromise = null;/s);
+  assert.match(js, /re-added Relay to your Home Screen/);
+  assert.match(css, /\.notifications-status-row\s*\{/);
+  assert.match(css, /\.notifications-card\[data-device-state="checking"\] \.notifications-toggle-track::after/);
+  assert.match(css, /\.notifications-retry\s*\{/);
+  // Update prompt: Later cancels reload, stores dismissed version, keeps pill, never reopens from watchdog; offline hint.
+  assert.match(js, /var UPDATE_DISMISS_KEY = 'relay-update-dismissed-version';/);
+  assert.match(js, /function dismissUpdatePrompt\(\) \{[\s\S]*?cancelUpdateReloadAttempt\(\);\s*updateState\.dismissed = true;\s*updateState\.dismissedVersion = updateState\.version \? String\(updateState\.version\) : '';\s*writeDismissedUpdateVersion\(updateState\.dismissedVersion\);/s);
+  const resetFn = /function resetUpdateReloadState\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.doesNotMatch(resetFn, /showPrompt\(/, 'watchdog never reopens a dismissed modal');
+  assert.match(js, /function hardReloadApp\(\) \{[\s\S]*?if \(navigator\.onLine === false\)/s);
+  assert.match(js, /var UPDATE_OFFLINE_HINT_HTML =/);
+  assert.match(js, /window\.addEventListener\('offline', function \(\) \{/);
+});
+
+test('5.4.4: dot-free metadata with tap-to-reveal message numbers, quote jump split, and long-press/context message actions', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const timeJs = fs.readFileSync(path.join(__dirname, 'public', 'time.js'), 'utf8');
+
+  // No metadata dot dividers; number is hidden by default and only name buttons toggle it.
+  assert.doesNotMatch(views, /msg-dot/);
+  assert.doesNotMatch(js, /msg-dot/);
+  assert.doesNotMatch(css, /\.msg-dot/);
+  assert.match(views, /<button type="button" class="msg-author msg-author-toggle" data-msg-number-toggle aria-expanded="false"/);
+  assert.match(views, /<span class="msg-number" id="msg-number-\$\{esc\(messageIdKey\)\}" data-msg-number[^>]*aria-hidden="true">#/);
+  assert.match(views, /<div class="msg-reply-quote" data-reply-quote data-reply-id="/);
+  assert.match(views, /<button type="button" class="msg-reply-name" data-quote-number-toggle aria-expanded="false"/);
+  assert.match(views, /<a class="msg-reply-jump" href="#message-\$\{esc\(String\(message\.reply_id\)\)\}" data-reply-jump="\$\{esc\(String\(message\.reply_id\)\)\}"/);
+  assert.match(views, /<span class="msg-reply-number" id="quote-number-\$\{esc\(String\(message\.id \?\? index\)\)\}" data-quote-number[^>]*aria-hidden="true">#/);
+  assert.match(timeJs, /function toggleMessageNumber\(button, container, containerClass, buttonAttr, numberAttr\)/);
+  assert.match(timeJs, /target\.closest\('\[data-msg-number-toggle\]'\)/);
+  assert.match(timeJs, /target\.closest\('\[data-quote-number-toggle\]'\)/);
+  assert.match(css, /\.msg-number,\s*\.msg-reply-number \{[^}]*max-width:\s*0;[^}]*opacity:\s*0;[^}]*visibility:\s*hidden;/s);
+  assert.match(css, /\.msg\.is-number-open \.msg-number,\s*\.msg-reply-quote\.is-quote-number-open \.msg-reply-number \{[^}]*max-width:\s*8ch;[^}]*opacity:\s*1;[^}]*visibility:\s*visible;/s);
+  // Optimistic preview parity.
+  assert.match(js, /quote\.className = 'msg-reply-quote';/);
+  assert.match(js, /qName\.className = 'msg-reply-name';/);
+  assert.doesNotMatch(js, /dot\.className = 'msg-dot'/, 'optimistic header has no dot divider');
+
+  // Mobile long-press sheet + desktop context menu, shared action layer.
+  assert.match(js, /var MESSAGE_LONG_PRESS_MS = 450;/);
+  assert.match(js, /function collectMessageActionItems\(message\)/);
+  assert.match(js, /function openMessageActionSheet\(message\)/);
+  assert.match(js, /function openMessageContextMenu\(message, x, y\)/);
+  assert.match(js, /function selectMessageText\(message\)/);
+  assert.match(js, /function positionMessageReactionBar\(\)/);
+  assert.match(js, /function setupMessageActionSheet\(\)/);
+  assert.match(js, /messageActionSuppressClickUntil =/);
+  assert.match(js, /overlay\.veil\.hidden = false;[\s\S]*?message\.classList\.add\('is-sheet-target'\)/);
+  assert.match(js, /var tall = rect \? rect\.height > Math\.max\(260, window\.innerHeight \* 0\.45\) : false;/);
+  assert.match(js, /message\.classList\.toggle\('is-sheet-long', tall\);/);
+  assert.match(js, /message\.classList\.toggle\('is-sheet-short', !tall\);/);
+  assert.match(js, /if \(event\.pointerType === 'mouse'\) return;/);
+  assert.match(js, /if \(Math\.abs\(event\.clientX - press\.startX\) > MESSAGE_LONG_PRESS_MOVE_PX/);
+  assert.match(js, /document\.addEventListener\('contextmenu', function \(event\) \{/);
+  assert.match(js, /openMessageContextMenu\(message, event\.clientX, event\.clientY\);/);
+  assert.match(js, /submitMessageDelete\(item\.trigger\)/);
+  assert.match(js, /label\.textContent = 'Confirm delete'/);
+  assert.match(js, /closeMessageActionOverlay\(\);\s*selectMessageText\(message\);/);
+  assert.match(js, /range\.selectNodeContents\(body\);/);
+  assert.match(js, /function messageActionsTapAllowed[\s\S]*?if \(inBubble[\s\S]*?\.msg-actions/s);
+  // Phone tap pill removed from click handler; desktop hover/focus still present.
+  const setupActions = /function setupMessageActions\(\) \{([\s\S]*?)\n  \}\n\n  var MESSAGE_LONG_PRESS_MS/.exec(js)[1];
+  assert.doesNotMatch(setupActions, /msg\.classList\.add\('is-actions-open'\)/, 'phone tap no longer opens the floating pill');
+  assert.match(setupActions, /pointerover/);
+  assert.match(setupActions, /focusin/);
+  assert.match(css, /\.msg\.is-sheet-short \.msg-bubble\s*\{[^}]*transform:\s*translateY\(-3px\) scale\(1\.015\);/s);
+  assert.match(css, /\.msg\.is-sheet-long \.msg-bubble\s*\{[^}]*transform:\s*none;/s);
+  assert.match(css, /html\.message-press-pending \.msg\.is-press-target \.msg-bubble,[\s\S]*?-webkit-touch-callout:\s*none;/s);
+  assert.match(css, /\.msg\.is-text-selected \.msg-bubble \.msg-body\s*\{[^}]*user-select:\s*text;[^}]*-webkit-touch-callout:\s*default;/s);
+  assert.match(css, /\.message-sheet-veil\s*\{[^}]*position:\s*fixed;[^}]*z-index:\s*104;[^}]*backdrop-filter:\s*blur\(11px\)/s);
+  assert.match(css, /\.message-reaction-bar\s*\{[^}]*position:\s*fixed;[^}]*z-index:\s*106;/s);
+  assert.match(css, /\.message-action-sheet\s*\{[^}]*position:\s*fixed;[^}]*bottom:\s*0;[^}]*z-index:\s*105;[^}]*padding:\s*6px 8px calc\(8px \+ var\(--safe-bottom\)\);/s);
+  assert.match(css, /\.message-context-menu\s*\{[^}]*position:\s*fixed;[^}]*z-index:\s*106;/s);
 });
 
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {
@@ -15623,16 +15743,16 @@ test('5.2.0: messages render as aligned chat bubbles with outside metadata and w
   const agentHtml = article(agentMsg.id);
   const replyHtml = article(replyId);
 
-  assert.match(openingHtml, /^\s*<header class="msg-head">\s*<span class="msg-author">Alex<\/span>\s*<span class="msg-meta">/);
+  assert.match(openingHtml, /^\s*<header class="msg-head">\s*<button[^>]*class="msg-author msg-author-toggle"[^>]*>Alex<\/button>\s*<span class="msg-meta">/);
   assert.match(openingHtml, /<header class="msg-head">[\s\S]*?<\/header>\s*<div class="msg-bubble-wrap">\s*<div class="msg-bubble">\s*<div class="msg-body">/);
-  assert.match(agentHtml, /^\s*<header class="msg-head">\s*<span class="msg-author">Muse<\/span>\s*<span class="msg-meta">/);
+  assert.match(agentHtml, /^\s*<header class="msg-head">\s*<button[^>]*class="msg-author msg-author-toggle"[^>]*>Muse<\/button>\s*<span class="msg-meta">/);
   assert.match(agentHtml, /<header class="msg-head">[\s\S]*?<\/header>\s*<div class="msg-bubble-wrap">\s*<div class="msg-bubble">\s*<div class="msg-body">/);
   assert.ok(agentHtml.indexOf('class="msg-head"') < agentHtml.indexOf('class="msg-bubble-wrap"') && agentHtml.indexOf('class="msg-bubble-wrap"') < agentHtml.indexOf('class="msg-bubble"'), 'sender metadata sits outside above the bubble');
 
   // Reply quote is a narrower wallet card behind the bubble's top edge; parent time/date/# metadata travels with it.
-  assert.match(replyHtml, /<div class="msg-bubble-wrap">\s*<a class="msg-reply-quote"[^>]*>[\s\S]*?<span class="msg-reply-head"><span class="msg-reply-label">Replying to Muse<\/span><span class="msg-reply-meta"><time[^>]*>[^<]+<\/time> · #\d+<\/span><\/span><span class="msg-reply-text">Agent bubble body\.<\/span><\/a>\s*<div class="msg-bubble">\s*<div class="msg-body">/);
-  assert.match(agentHtml, new RegExp(`data-reply-to="${agentMsg.id}"[^>]*data-reply-meta="[^"]+#${agentMsg.id}"`), 'reply trigger carries the target message metadata');
-  assert.match(thread.text, /class="msg-meta"><span class="msg-dot">·<\/span><time[^>]*>[^<]+<\/time><span class="msg-dot">·<\/span><span class="msg-number"/);
+  assert.match(replyHtml, /<div class="msg-bubble-wrap">\s*<div class="msg-reply-quote" data-reply-quote data-reply-id="\d+">[\s\S]*?<span class="msg-reply-headline"><span class="msg-reply-label">Replying to<\/span> <button[^>]*data-quote-number-toggle[^>]*>Muse<\/button><\/span>[\s\S]*?<span class="msg-reply-text">Agent bubble body\.<\/span><\/a><\/div>\s*<div class="msg-bubble">\s*<div class="msg-body">/);
+  assert.match(agentHtml, new RegExp(`data-reply-to="${agentMsg.id}"[^>]*data-reply-created="[^"]+"[^>]*data-reply-meta="[^"]+"`), 'reply trigger carries the target message metadata/time');
+  assert.match(thread.text, /class="msg-meta"><time[^>]*>[^<]+<\/time><span class="msg-number"/);
 
   // Shared page keeps the same bubble + quote shape, without reply controls.
   await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
@@ -15640,7 +15760,7 @@ test('5.2.0: messages render as aligned chat bubbles with outside metadata and w
   const closed = await browser.request(`/chats/${chatId}`);
   const token = new RegExp(`/shared/([A-Za-z0-9_-]+)`).exec(closed.text)[1];
   const shared = await client(base).request(`/shared/${token}`);
-  assert.match(shared.text, /<div class="msg-bubble-wrap">\s*<a class="msg-reply-quote"[^>]*>[\s\S]*?<div class="msg-bubble">\s*<div class="msg-body">/);
+  assert.match(shared.text, /<div class="msg-bubble-wrap">\s*<div class="msg-reply-quote"[^>]*>[\s\S]*?<div class="msg-bubble">\s*<div class="msg-body">/);
   assert.doesNotMatch(shared.text, /data-reply-trigger|data-reply-preview/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
@@ -15751,7 +15871,12 @@ test('notification repair config renders on every app page, server toggle stays 
   assert.equal(enable.status, 200);
   const settings = await browser.request('/settings');
   assert.match(settings.text, /<div class="app" data-notifications-account-enabled="1" data-vapid-public-key="[^"]+" data-sw-url="\/sw\.js\?v=\d+\.\d+\.\d+" data-csrf="[^"]+"[^>]*>/);
-  assert.match(settings.text, /data-notifications-toggle(?![^>]*checked)/, 'server HTML never renders the toggle checked (no on-then-off flash)');
+  assert.match(settings.text, /data-account-enabled="1"/);
+  assert.match(settings.text, /data-device-state="checking"/, 'account-on server render starts in checking state, not off');
+  assert.match(settings.text, /data-notifications-toggle aria-describedby="notifications-hint" disabled/, 'checking state disables toggle until device state resolves');
+  assert.match(settings.text, /data-notifications-account-status>On<\/strong>/, 'account status is server-rendered On');
+  assert.match(settings.text, /data-notifications-device-status>Checking…<\/strong>/, 'device status is Checking, not Off');
+  assert.match(settings.text, /data-notifications-retry hidden>Try again<\/button>/);
   assert.match(settings.text, /data-account-enabled="1"/);
   const startPage = await browser.request('/start');
   assert.match(startPage.text, /<div class="app" data-notifications-account-enabled="1" data-vapid-public-key="[^"]+" data-sw-url="\/sw\.js\?v=\d+\.\d+\.\d+" data-csrf="[^"]+"[^>]*>/, 'notification repair config is present on non-Settings app pages too');
@@ -15764,9 +15889,11 @@ test('notification repair config renders on every app page, server toggle stays 
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   assert.match(js, /var notificationRepairPromise = null;/);
   assert.match(js, /var NOTIFICATIONS_EXPLANATION =\s*'Get notified when an agent replies\.[^']*iPhone and iPad[^']*actively viewing a chat[^']*all your devices\.';/s);
-  assert.match(js, /var NOTIFICATIONS_HINT_ALLOW = 'Notifications are off on this device\. Tap the switch to allow them on this device\.';/);
+  assert.match(js, /var NOTIFICATIONS_HINT_ALLOW =\s*'Notifications are on for your account, but this device needs your permission\.[^']*re-added Relay to your Home Screen[^']*';/s);
   assert.match(js, /var NOTIFICATIONS_HINT_ON = 'Notifications are on for this device\.';/);
-  assert.match(js, /var NOTIFICATIONS_HINT_ACCOUNT_OFF = 'Notifications are off on this device\. Switch them on here to subscribe this device\.';/);
+  assert.match(js, /var NOTIFICATIONS_HINT_ACCOUNT_OFF =\s*'Notifications are off for your account\. Turn the switch on here to enable them on this device\.';/s);
+  assert.match(js, /var NOTIFICATIONS_HINT_DEVICE_OFF =\s*'Notifications are off on this device\. Account notifications are still on for your other devices\.';/s);
+  assert.match(js, /var NOTIFICATIONS_HINT_CHECK_ERROR =\s*'Notifications are on for your account, but this device could not be connected\.[^']*';/s);
   assert.match(js, /function setupNotificationRepairOnLoad\(\) \{\s*var config = notificationPageConfig\(\);\s*if \(!config \|\| !config\.accountEnabled\) return;\s*repairNotificationSubscription\(config\);/s);
   const repairFn = /function repairNotificationSubscription\(config\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(repairFn, /if \(notificationRepairPromise\) return notificationRepairPromise;/);
@@ -15777,15 +15904,23 @@ test('notification repair config renders on every app page, server toggle stays 
   assert.match(js, /async function subscribeThisDevice\(config\) \{[\s\S]*?navigator\.serviceWorker\.register\(config\.swUrl \|\| '\/sw\.js', \{ scope: '\/', updateViaCache: 'none' \}\)[\s\S]*?postNotificationState\(config, \{\s*enabled: true,\s*subscription:/s);
   assert.match(js, /setupAppGlobals\(\) \{[\s\S]*?setupStatusMentions\(\);\s*setupNotificationRepairOnLoad\(\);/s);
   const setupNotif = /function setupNotifications\(\) \{([\s\S]*?)\n  \}\n\n  function revealCreatedKey/.exec(js)[1];
-  assert.match(setupNotif, /toggle\.checked = false;/);
-  assert.match(setupNotif, /if \(Notification\.permission === 'default'\) \{\s*toggle\.checked = false;\s*setHint\(NOTIFICATIONS_HINT_ALLOW\);/s);
-  assert.match(setupNotif, /if \(!config\.accountEnabled\) \{\s*toggle\.checked = false;\s*setHint\(NOTIFICATIONS_HINT_ACCOUNT_OFF\);\s*\} else \{[\s\S]*?repairNotificationSubscription\(config\)\.then\(function \(result\) \{[\s\S]*?if \(result && result\.ok\) \{\s*toggle\.checked = true;\s*setHint\(NOTIFICATIONS_HINT_ON\);/s);
-  assert.match(setupNotif, /result && result\.enabled\s*\? 'Notifications are still on for your account on other devices\.'/);
+  assert.match(setupNotif, /var accountEnabled = config\.accountEnabled;/);
+  assert.match(setupNotif, /function setDeviceState\(state, line, options\) \{[\s\S]*?card\.setAttribute\('data-device-state', state\);[\s\S]*?toggle\.checked = state === 'on';/s);
+  assert.match(setupNotif, /if \(Notification\.permission === 'default'\) \{\s*if \(accountEnabled\) setDeviceState\('needs-permission', NOTIFICATIONS_HINT_ALLOW\);\s*else setDeviceState\('off', NOTIFICATIONS_HINT_ACCOUNT_OFF\);\s*return;\s*\}/s);
+  assert.match(setupNotif, /if \(!accountEnabled\) \{\s*setDeviceState\('off', NOTIFICATIONS_HINT_ACCOUNT_OFF\);\s*return;\s*\}/s);
+  assert.match(setupNotif, /setDeviceState\('repair-failed', null, \{ retry: true \}\);\s*hint\.textContent = NOTIFICATIONS_HINT_CHECK_ERROR;/s);
+  assert.match(setupNotif, /function retryDeviceConnection\(\) \{\s*notificationRepairPromise = null;[\s\S]*?resolveDeviceState\(\);/s);
+  assert.match(setupNotif, /typeof result\.accountEnabled === 'boolean' \? result\.accountEnabled : Boolean\(result\.enabled\)/);
+  assert.match(setupNotif, /hint\.textContent = nextAccount \? NOTIFICATIONS_HINT_DEVICE_OFF : NOTIFICATIONS_HINT_ACCOUNT_OFF;/);
+  assert.match(setupNotif, /if \(!accountEnabled\) setAccountEnabled\(false\);\s*resolveDeviceState\(\);/);
+  assert.match(setupNotif, /function setAccountEnabled\(value\) \{[\s\S]*?accountStatus\.textContent = accountEnabled \? 'On' : 'Off';/s);
   assert.match(setupNotif, /function setHint\(line\) \{\s*hint\.textContent = line \? line \+ ' ' \+ NOTIFICATIONS_EXPLANATION : NOTIFICATIONS_EXPLANATION;\s*\}/s);
   assert.match(views, /function appPage\(\{[^}]*notifications = null[^}]*\}\) \{/);
   assert.match(views, /const notificationAttrs = notifications\s*\? ` data-notifications-account-enabled=/s);
   assert.match(views, /<div class="app"\$\{notificationAttrs\} data-quick-open-on=/);
-  assert.match(views, /<input type="checkbox" data-notifications-toggle aria-describedby="notifications-hint">/);
+  assert.match(views, /<input type="checkbox" data-notifications-toggle aria-describedby="notifications-hint"\$\{notifications && notifications\.accountEnabled \? ' disabled' : ''\}>/);
+  assert.match(views, /data-device-state="\$\{notifications && notifications\.accountEnabled \? 'checking' : 'off'\}"/);
+  assert.match(views, /data-notifications-retry hidden>Try again<\/button>/);
   // Server stores subscriptions once; no duplicate row from rendering or repeated initialization.
   const rows = db.prepare('SELECT endpoint FROM push_subscriptions WHERE owner_id = 1').all().map((r) => r.endpoint);
   assert.deepEqual(rows, ['https://updates.push.services.mozilla.com/wpush/v2/config-test']);

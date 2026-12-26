@@ -633,14 +633,36 @@ html.keyboard-open .app {
   color: var(--text);
 }
 
-.msg-dot,
+.msg-author-toggle {
+  flex: 0 1 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.msg-author-toggle:hover,
+.msg-author-toggle:focus-visible {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
 .msg-head time,
 .msg-number {
   font-size: 12px;
   color: var(--text-3);
 }
 
-.msg-head > .msg-dot,
 .msg-head > time,
 .msg-meta {
   flex: none;
@@ -650,13 +672,53 @@ html.keyboard-open .app {
 .msg-meta {
   display: inline-flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 0;
   min-width: 0;
 }
 
-.msg-number {
+/* Message numbers stay hidden by default and slide out only when the name is tapped. */
+.msg-number,
+.msg-reply-number {
+  display: inline-block;
   flex: none;
+  overflow: hidden;
+  max-width: 0;
+  margin-left: 0;
+  color: var(--text-3);
+  opacity: 0;
+  transform: translateX(-4px);
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
+  transition: max-width 0.18s ease, margin-left 0.18s ease, opacity 0.14s ease, transform 0.18s ease, visibility 0s linear 0.18s;
+}
+
+.msg-number {
+  font-size: 12px;
+}
+
+.msg-reply-number {
+  font-size: 10.5px;
+}
+
+.msg.is-number-open .msg-number,
+.msg-reply-quote.is-quote-number-open .msg-reply-number {
+  max-width: 8ch;
+  margin-left: 6px;
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  transition: max-width 0.18s ease, margin-left 0.18s ease, opacity 0.14s ease, transform 0.18s ease, visibility 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-number,
+  .msg-reply-number,
+  .msg.is-number-open .msg-number,
+  .msg-reply-quote.is-quote-number-open .msg-reply-number {
+    transition: none;
+  }
 }
 
 @media (max-width: 720px) {
@@ -4866,7 +4928,6 @@ html[data-text-size="5"] { --text-add: 5px; }
 
 /* Text size only scales the chat messages; nav, sidebar, controls and cards stay fixed. */
 .app .msg-author { font-size: calc(12px + var(--text-add)); }
-.app .msg-dot,
 .app .msg-head time { font-size: calc(12px + var(--text-add)); }
 .app .msg-body { font-size: calc(14px + var(--text-add)); }
 
@@ -5530,7 +5591,7 @@ body.share-sheet-open {
 }
 
 .msg-reply-quote:hover,
-.msg-reply-quote:focus-visible {
+.msg-reply-quote:focus-within {
   color: var(--text);
   border-color: var(--text-3);
 }
@@ -5539,22 +5600,63 @@ body.share-sheet-open {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 6px;
+  gap: 0;
+  min-width: 0;
+}
+
+.msg-reply-headline {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
   min-width: 0;
 }
 
 .msg-reply-label {
-  font-weight: 600;
-  color: var(--text);
+  font-weight: 500;
+  color: var(--text-2);
 }
 
-.msg-reply-meta {
+.msg-reply-name {
   min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.msg-reply-name:hover,
+.msg-reply-name:focus-visible {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.msg-reply-time {
+  flex: none;
+  margin-left: 6px;
   font-size: 10.5px;
   color: var(--text-3);
+}
+
+.msg-reply-jump {
+  display: block;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.msg-reply-jump:focus-visible .msg-reply-text {
+  color: var(--text);
 }
 
 .msg-reply-text {
@@ -5682,6 +5784,270 @@ body.share-sheet-open {
   }
 }
 
+
+/* ---------- message long-press sheet + desktop context menu ---------- */
+
+html.message-press-pending .msg.is-press-target .msg-bubble,
+html.message-press-pending .msg.is-press-target .msg-bubble *,
+html.message-sheet-open .msg.is-sheet-target .msg-bubble,
+html.message-sheet-open .msg.is-sheet-target .msg-bubble * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.msg.is-text-selected .msg-bubble .msg-body {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+.msg.is-sheet-short .msg-bubble {
+  transform: translateY(-3px) scale(1.015);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--text) 16%, transparent), 0 16px 34px rgba(0, 0, 0, 0.18);
+}
+
+.msg.is-sheet-long .msg-bubble {
+  transform: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--text) 16%, transparent);
+}
+
+.msg.is-sheet-short .msg-bubble,
+.msg.is-sheet-long .msg-bubble {
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.message-sheet-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 104;
+  background: rgba(0, 0, 0, 0.42);
+  -webkit-backdrop-filter: blur(11px) saturate(0.9);
+  backdrop-filter: blur(11px) saturate(0.9);
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+
+.message-reaction-bar {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  z-index: 106;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  backdrop-filter: blur(22px) saturate(1.3);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.2);
+  transform: translateX(-50%);
+}
+
+.message-reaction-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.message-reaction-option:hover,
+.message-reaction-option:focus-visible {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.message-reaction-option:active {
+  transform: scale(0.96);
+}
+
+.message-reaction-option.is-active {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+
+.message-reaction-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.message-action-sheet {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 105;
+  width: min(100%, 440px);
+  max-height: 70vh;
+  margin: 0 auto;
+  padding: 6px 8px calc(8px + var(--safe-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid color-mix(in srgb, var(--line) 84%, transparent);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+  backdrop-filter: blur(24px) saturate(1.25);
+  box-shadow: 0 -14px 42px rgba(0, 0, 0, 0.24);
+}
+
+.message-action-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.message-action-row:last-child {
+  border-bottom: 0;
+}
+
+.message-action-row:hover,
+.message-action-row:focus-visible {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.message-action-row.is-danger,
+.message-action-row.is-danger .message-action-icon {
+  color: var(--red);
+}
+
+.message-action-row.is-confirming {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+  font-weight: 600;
+}
+
+.message-action-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--text-2);
+}
+
+.message-action-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.message-context-menu {
+  position: fixed;
+  z-index: 106;
+  min-width: 224px;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--elev);
+  color: var(--text);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.24);
+}
+
+.message-context-reactions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 4px 6px;
+}
+
+.message-context-reactions .message-reaction-option {
+  width: 44px;
+  height: 44px;
+}
+
+.message-context-reactions .message-reaction-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.message-context-divider {
+  height: 1px;
+  margin: 2px 4px 6px;
+  background: var(--line-soft);
+}
+
+.message-context-actions {
+  display: flex;
+  flex-direction: column;
+}
+
+.message-context-menu .message-action-row {
+  min-height: 40px;
+  padding: 0 10px;
+  border-bottom: 0;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.message-context-menu .message-action-row:hover,
+.message-context-menu .message-action-row:focus-visible {
+  background: var(--control-hover);
+}
+
+:root[data-theme="dark"] .message-reaction-bar,
+:root[data-theme="dark"] .message-action-sheet {
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.5);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .message-reaction-bar,
+  :root:not([data-theme="light"]) .message-action-sheet {
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.5);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .message-sheet-veil {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .message-reaction-bar,
+  .message-action-sheet {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--surface);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg.is-sheet-short .msg-bubble,
+  .msg.is-sheet-long .msg-bubble,
+  .message-reaction-option {
+    transition: none;
+  }
+}
 
 /* ---------- orchestrator file attachments ---------- */
 
@@ -6489,6 +6855,28 @@ html[data-platform="mac"] .shortcut-key-other {
 
 /* ---------- notifications settings toggle ---------- */
 
+.notifications-status {
+  display: grid;
+  gap: 4px;
+  margin: 2px 0 2px;
+}
+
+.notifications-status-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.notifications-status-row strong {
+  color: var(--text);
+  font-weight: 600;
+  text-align: right;
+}
+
 .notifications-toggle {
   display: flex;
   align-items: center;
@@ -6497,6 +6885,39 @@ html[data-platform="mac"] .shortcut-key-other {
   font-size: 13px;
   color: var(--text);
   cursor: pointer;
+}
+
+.notifications-card[data-device-state="checking"] .notifications-toggle {
+  cursor: default;
+}
+
+.notifications-card[data-device-state="checking"] .notifications-toggle-track {
+  opacity: 0.72;
+}
+
+.notifications-card[data-device-state="checking"] .notifications-toggle-track::after {
+  animation: notifications-track-checking 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes notifications-track-checking {
+  from { opacity: 0.4; }
+  to { opacity: 1; }
+}
+
+.notifications-retry {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.notifications-retry[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notifications-card[data-device-state="checking"] .notifications-toggle-track::after {
+    animation: none;
+  }
 }
 
 .notifications-toggle input {

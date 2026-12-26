@@ -849,17 +849,14 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
         : '';
       const replyText = hasReply ? replyExcerpt(message.reply_body) : '';
       const replyTime = hasReply && message.reply_created_at ? formatMessageTime(message.reply_created_at) : '';
-      const replyMeta = hasReply
-        ? [replyTime, message.reply_id ? `#${message.reply_id}` : ''].filter(Boolean).join(' · ')
-        : '';
       const replyQuote =
         hasReply && message.reply_id
-          ? `<a class="msg-reply-quote" href="#message-${esc(String(message.reply_id))}" data-reply-jump="${esc(String(message.reply_id))}" aria-label="Replying to ${esc(replyAuthor)}: ${esc(replyText)}"><span class="msg-reply-head"><span class="msg-reply-label">Replying to ${esc(replyAuthor)}</span>${replyMeta ? `<span class="msg-reply-meta">${replyTime ? `<time datetime="${esc(String(message.reply_created_at))}" data-local-time="message">${esc(replyTime)}</time> · ` : ''}#${esc(String(message.reply_id))}</span>` : ''}</span><span class="msg-reply-text">${esc(replyText)}</span></a>`
+          ? `<div class="msg-reply-quote" data-reply-quote data-reply-id="${esc(String(message.reply_id))}"><span class="msg-reply-head"><span class="msg-reply-headline"><span class="msg-reply-label">Replying to</span> <button type="button" class="msg-reply-name" data-quote-number-toggle aria-expanded="false" aria-controls="quote-number-${esc(String(message.id ?? index))}" aria-label="Show parent message #${esc(String(message.reply_id))}">${esc(replyAuthor)}</button></span>${replyTime ? `<time class="msg-reply-time" datetime="${esc(String(message.reply_created_at))}" data-local-time="message">${esc(replyTime)}</time>` : ''}<span class="msg-reply-number" id="quote-number-${esc(String(message.id ?? index))}" data-quote-number title="Message #${esc(String(message.reply_id))}" aria-hidden="true">#${esc(String(message.reply_id))}</span></span><a class="msg-reply-jump" href="#message-${esc(String(message.reply_id))}" data-reply-jump="${esc(String(message.reply_id))}" aria-label="Jump to message #${esc(String(message.reply_id))}: ${esc(replyText)}"><span class="msg-reply-text">${esc(replyText)}</span></a></div>`
           : '';
-      const ownMeta = [formatMessageTime(message.created_at), message.id !== undefined && message.id !== null && message.id !== '' ? `#${message.id}` : ''].filter(Boolean).join(' · ');
+      const ownMeta = formatMessageTime(message.created_at);
       const replyButton =
         allowReply && !deleted && chatId && message.id
-          ? `<button type="button" class="msg-reply-btn" data-reply-trigger data-reply-to="${esc(String(message.id))}" data-reply-author="${esc(name)}" data-reply-excerpt="${esc(replyExcerpt(message.body))}" data-reply-meta="${esc(ownMeta)}" aria-label="Reply to ${esc(name)}" title="Reply to ${esc(name)}">${icon('reply')}</button>`
+          ? `<button type="button" class="msg-reply-btn" data-reply-trigger data-reply-to="${esc(String(message.id))}" data-reply-author="${esc(name)}" data-reply-excerpt="${esc(replyExcerpt(message.body))}" data-reply-created="${esc(message.created_at)}" data-reply-meta="${esc(ownMeta)}" aria-label="Reply to ${esc(name)}" title="Reply to ${esc(name)}">${icon('reply')}</button>`
           : '';
       const copyButton =
         allowOwnerDelete && !deleted && chatId && message.id
@@ -877,16 +874,19 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
       const actions = replyButton || copyButton || reactButton || deleteForm ? `<div class="msg-actions" role="group" aria-label="Message actions">${replyButton}${copyButton}${reactButton}${deleteForm}</div>` : '';
       const reactionsHtml = !deleted ? reactionChips(message.reactions, { interactive: Boolean(allowReactions) }) : '';
       const hasNumber = message.id !== undefined && message.id !== null && message.id !== '';
-      const messageNumber = hasNumber
-        ? `<span class="msg-dot">·</span><span class="msg-number" title="Message #${esc(String(message.id))}">#${esc(String(message.id))}</span>`
-        : '';
       const messageIdKey = String(message.id ?? index);
+      const messageNumber = hasNumber
+        ? `<span class="msg-number" id="msg-number-${esc(messageIdKey)}" data-msg-number title="Message #${esc(String(message.id))}" aria-hidden="true">#${esc(String(message.id))}</span>`
+        : '';
+      const authorHtml = hasNumber
+        ? `<button type="button" class="msg-author msg-author-toggle" data-msg-number-toggle aria-expanded="false" aria-controls="msg-number-${esc(messageIdKey)}" aria-label="Show message #${esc(String(message.id))}">${esc(name)}</button>`
+        : `<span class="msg-author">${esc(name)}</span>`;
       const searchMatch = Boolean(searchMatches && !deleted && searchMatches.has(messageIdKey));
       const sendToken = sendTokens && mine && message.client_token ? ` data-client-token="${esc(String(message.client_token))}"` : '';
       const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ' data-collapsible' : ''}${unreadAgent ? ' data-unread-message' : ''}${searchMatch ? ' data-search-match="1"' : ''}${sendToken} data-message-id="${esc(messageIdKey)}">
         <header class="msg-head">
-          <span class="msg-author">${esc(name)}</span>
-          <span class="msg-meta"><span class="msg-dot">·</span><time datetime="${esc(message.created_at)}" data-local-time="message">${esc(formatMessageTime(message.created_at))}</time>${messageNumber}</span>
+          ${authorHtml}
+          <span class="msg-meta"><time datetime="${esc(message.created_at)}" data-local-time="message">${esc(formatMessageTime(message.created_at))}</time>${messageNumber}</span>
         </header>
         <div class="msg-bubble-wrap">
           ${replyQuote}
@@ -1574,14 +1574,19 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
     <div class="pane-scroll">
       ${banner}
       <div class="settings-grid">
-      <section class="card settings-card settings-wide notifications-card" data-notifications data-account-enabled="${notifications && notifications.enabled ? '1' : '0'}" data-vapid-public-key="${esc(notifications && notifications.vapidPublicKey ? notifications.vapidPublicKey : '')}" data-sw-url="/sw.js?v=${esc(version)}" data-csrf="${esc(csrf)}">
+      <section class="card settings-card settings-wide notifications-card" data-notifications data-account-enabled="${notifications && notifications.accountEnabled ? '1' : '0'}" data-device-state="${notifications && notifications.accountEnabled ? 'checking' : 'off'}" data-vapid-public-key="${esc(notifications && notifications.vapidPublicKey ? notifications.vapidPublicKey : '')}" data-sw-url="/sw.js?v=${esc(version)}" data-csrf="${esc(csrf)}"${notifications && notifications.accountEnabled ? ' aria-busy="true"' : ''}>
         <h2 class="card-title">Notifications</h2>
+        <div class="notifications-status" data-notifications-status>
+          <p class="notifications-status-row"><span>Account notifications</span><strong data-notifications-account-status>${notifications && notifications.accountEnabled ? 'On' : 'Off'}</strong></p>
+          <p class="notifications-status-row"><span>This device</span><strong data-notifications-device-status>${notifications && notifications.accountEnabled ? 'Checking…' : 'Off'}</strong></p>
+        </div>
         <label class="notifications-toggle">
-          <input type="checkbox" data-notifications-toggle aria-describedby="notifications-hint">
+          <input type="checkbox" data-notifications-toggle aria-describedby="notifications-hint"${notifications && notifications.accountEnabled ? ' disabled' : ''}>
           <span class="notifications-toggle-track" aria-hidden="true"></span>
-          <span class="notifications-toggle-label">Notify me when an agent replies or a chat starts</span>
+          <span class="notifications-toggle-label">Notify me on this device when an agent replies or a chat starts</span>
         </label>
-        <p class="pane-note" id="notifications-hint" data-notifications-hint>Get notified when an agent replies. Notifications can arrive on every device where you turn them on, even when Relay is closed (on iPhone and iPad, after adding Relay to your Home Screen). If you are actively viewing a chat on any device, Relay skips notifications for that chat on all your devices.</p>
+        <p class="pane-note" id="notifications-hint" data-notifications-hint>${notifications && notifications.accountEnabled ? 'Checking this device’s notification status… ' : ''}Get notified when an agent replies. Notifications can arrive on every device where you turn them on, even when Relay is closed (on iPhone and iPad, after adding Relay to your Home Screen). If you are actively viewing a chat on any device, Relay skips notifications for that chat on all your devices.</p>
+        <button type="button" class="pill pill-quiet notifications-retry" data-notifications-retry hidden>Try again</button>
       </section>
 
       <section class="card settings-card">
@@ -2951,7 +2956,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
   const invite = inviteText(baseUrl);
   const landingUrl = invite.slice(invite.indexOf('\n') + 1);
   const notificationAttrs = notifications
-    ? ` data-notifications-account-enabled="${notifications.enabled ? '1' : '0'}" data-vapid-public-key="${esc(notifications.vapidPublicKey || '')}" data-sw-url="${esc(notifications.swUrl || '/sw.js')}" data-csrf="${esc(csrf)}"`
+    ? ` data-notifications-account-enabled="${notifications.accountEnabled ? '1' : '0'}" data-vapid-public-key="${esc(notifications.vapidPublicKey || '')}" data-sw-url="${esc(notifications.swUrl || '/sw.js')}" data-csrf="${esc(csrf)}"`
     : '';
   const quickOpenOn = Boolean(owner && owner.quick_open_on);
   const quickRetentionDays = owner && [7, 30, 0].includes(Number(owner.quick_retention_days)) ? Number(owner.quick_retention_days) : 7;

@@ -175,6 +175,33 @@
     exactList: formatList,
     relativeAge: relativeAge,
   };
+  function toggleMessageNumber(button, container, containerClass, buttonAttr, numberAttr) {
+    if (!button || !container) return;
+    var open = !container.classList.contains(containerClass);
+    container.classList.toggle(containerClass, open);
+    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    var number = container.querySelector('[' + numberAttr + ']');
+    if (number) number.setAttribute('aria-hidden', open ? 'false' : 'true');
+  }
+
+  document.addEventListener('click', function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    var authorButton = target.closest('[data-msg-number-toggle]');
+    if (authorButton) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      toggleMessageNumber(authorButton, authorButton.closest('.msg'), 'is-number-open', 'data-msg-number-toggle', 'data-msg-number');
+      return;
+    }
+    var quoteButton = target.closest('[data-quote-number-toggle]');
+    if (quoteButton) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      toggleMessageNumber(quoteButton, quoteButton.closest('.msg-reply-quote'), 'is-quote-number-open', 'data-quote-number-toggle', 'data-quote-number');
+    }
+  });
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', localizeAll);
   else localizeAll();
 })();
