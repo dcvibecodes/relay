@@ -2778,7 +2778,7 @@ function feedbackPage({ signedIn=false, xHandle='' }={}) {
   return layout({title:'Relay · Send feedback',bodyClass:'view-landing view-guide',appScript:false,feedbackScript:true,body:`<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">How to Use It</a><a class="pill pill-primary" href="${returnHref}">Open Relay</a></div></header>
   <main class="guide-body"><header class="guide-intro"><p class="guide-kicker">Feedback</p><h1 class="guide-title">Send feedback</h1><p>Bug, feature request, or anything else. Private, nothing appears publicly.</p></header>
   <form id="feedback-form" class="feedback-form" method="post" action="/api/contact">
-  <select name="type" aria-label="Feedback type"><option value="bug">Bug</option><option value="feature">Feature request</option><option value="other">Other</option></select>
+  <span class="select-wrap feedback-select"><select name="type" aria-label="Feedback type"><option value="bug">Bug</option><option value="feature">Feature request</option><option value="other">Other</option></select>${icon('chevron')}</span>
   <textarea name="message" required maxlength="5000" rows="5" aria-label="Message" placeholder="What happened, or what would help?"></textarea>
   <input name="email" type="email" maxlength="200" autocomplete="email" aria-label="Email, optional" placeholder="Email, optional">
   <input class="feedback-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">

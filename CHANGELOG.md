@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.11 — 27 December 2026
+
+- **Feedback dropdown matches the form.** The type select now uses the app's `.select-wrap` chevron treatment: appearance reset, 50px height matching the inputs, 16px text, 14px radius, surface fill and a 42px right padding reserve so the custom chevron never overlaps the label. Covered by markup/CSS guards in app.test.js.
+
 ## 5.11.10 — 27 December 2026
 
 - **Feedback form accessibility and states.** Feedback controls use 16px text so iPhone Safari does not zoom on focus, the optional email field offers `autocomplete="email"`, focus-visible outlines are visible in both themes, the sent/error status uses distinct success/error colours, and feedback.js announces failures with `role="alert"` and maps validation/429/503 messages. The backend form-post fallback also accepts normal form encoding and HTML responses.

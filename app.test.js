@@ -6414,7 +6414,8 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
   assert.match(feedback.text, /<script src="\/feedback\.js\?v=[\d.]+" defer><\/script>/, 'feedback handler is an external CSP-safe script');
   assert.doesNotMatch(feedback.text, /<script>document\.getElementById\('feedback-form'\)/, 'no inline script blocked by script-src self');
   assert.doesNotMatch(feedback.text, /style="/, 'no inline styles blocked by style-src self');
-  assert.match(feedback.text, /aria-label="Feedback type"/);
+  assert.match(feedback.text, /class="select-wrap feedback-select"><select name="type" aria-label="Feedback type">/);
+  assert.match(feedback.text, /<span class="select-wrap feedback-select">[\s\S]*?<svg[\s\S]*?<\/span>\n  <textarea/);
   assert.match(feedback.text, /aria-label="Message"/);
   assert.match(feedback.text, /aria-label="Email, optional"/);
   assert.match(feedback.text, /autocomplete="email"/);
@@ -16204,6 +16205,8 @@ test('5.11.1 audit fixes: PNG binaries, auto-dark glitter, pill clearance, FLIP 
   assert.match(feedbackJs, /show\('Sent\. Thank you\.', 'success'\)/);
   assert.match(feedbackJs, /show\([^\n]+, 'error'\)/);
   assert.match(css, /\.feedback-form select,\.feedback-form textarea,\.feedback-form input\{[^}]*font-size:16px/);
+  assert.match(css, /\.feedback-form \.feedback-select select\{height:50px;[^}]*font-size:16px/);
+  assert.match(css, /\.feedback-form \.feedback-select svg\{right:14px;width:16px;height:16px\}/);
   assert.match(css, /\.feedback-status\.is-error\{color:var\(--form-error\)\}/);
   assert.match(css, /\.feedback-status\.is-success\{color:var\(--form-success\)\}/);
 });

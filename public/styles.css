@@ -10488,6 +10488,10 @@ button.move-status-chip:focus-visible {
 /* feedback form, native palette both themes */
 .feedback-form{display:grid;gap:12px;max-width:560px;margin-top:24px}
 .feedback-form select,.feedback-form textarea,.feedback-form input{width:100%;padding:12px 14px;border-radius:var(--radius);border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:16px;line-height:1.5}
+.feedback-form .feedback-select{width:100%}
+.feedback-form .feedback-select select{height:50px;padding:0 42px 0 14px;border-radius:var(--radius);background:var(--surface);font-size:16px;line-height:1.5;cursor:pointer}
+.feedback-form .feedback-select svg{right:14px;width:16px;height:16px}
+.feedback-form .feedback-select select:hover{border-color:var(--text-3)}
 .feedback-form textarea{resize:vertical;min-height:132px}
 .feedback-form input::placeholder,.feedback-form textarea::placeholder{color:var(--text-3);opacity:1}
 .feedback-form select:focus-visible,.feedback-form textarea:focus-visible,.feedback-form input:focus-visible{outline:2px solid var(--text-3);outline-offset:2px;border-color:var(--text-3);box-shadow:none}
