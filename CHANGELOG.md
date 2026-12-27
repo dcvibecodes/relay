@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.0 — 27 December 2026
+
+- **Private feedback form.** `/feedback` accepts bug, feature request, or other messages privately, linked from landing footer and How to Use It. X feedback remains optional.
+
 ## 5.10.1 — 27 December 2026
 
 - **Creator page accuracy.** How I Use Relay now correctly describes Private chats as one-agent or multi-agent, Public chats as shared read-only, Quick Chat setup and retention, and the complete declared presence phase list. Social descriptions aligned.

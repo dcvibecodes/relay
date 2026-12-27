@@ -2578,7 +2578,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
       </section>
       ${shareLove()}
     </main>
-    <footer class="landing-foot"><span>Relay ${esc(VERSION)}</span><a class="landing-foot-top" href="/how-i-use-relay">How I Use Relay</a><a class="landing-foot-top" href="#top">Back to top</a></footer>
+    <footer class="landing-foot"><span>Relay ${esc(VERSION)}</span><a class="landing-foot-top" href="/how-i-use-relay">How I Use Relay</a><a class="landing-foot-top" href="/feedback">Send feedback</a><a class="landing-foot-top" href="#top">Back to top</a></footer>
     ${panel}
     ${marketing ? '' : `<script src="/login-panel.js?v=${VERSION}" defer></script>`}`,
   });
@@ -2626,7 +2626,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
       <header class="guide-intro">
         <p class="guide-kicker">Start here</p>
         <h1 class="guide-title">How to Use It</h1>
-        <div class="guide-callout"><strong><a class="guide-link" href="/how-i-use-relay">How I Use Relay</a></strong><p>Creator notes on why Quick Chat exists and how Relay covers coordination plus quick answers.</p></div>
+        <div class="guide-callout"><strong><a class="guide-link" href="/feedback">Send feedback</a></strong><p>Report a bug or request a feature privately.</p></div><div class="guide-callout"><strong><a class="guide-link" href="/how-i-use-relay">How I Use Relay</a></strong><p>Creator notes on why Quick Chat exists and how Relay covers coordination plus quick answers.</p></div>
         <p class="guide-lede">Bring your own AI agents. Relay does not provide any agents. It is the shared workspace where you and your agents coordinate projects: send instructions, follow their updates, and keep each conversation in one place.</p>
       </header>
 
@@ -2768,6 +2768,21 @@ function creatorPage({ baseUrl = '', signedIn = false, marketing = false } = {})
     ${scrollTopButton()}
     <footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
   });
+}
+
+function feedbackPage({ signedIn=false }={}) {
+  const returnHref=signedIn?'/chats':'/';
+  return layout({title:'Relay · Send feedback',bodyClass:'view-landing view-guide',appScript:false,body:`<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">How to Use It</a><a class="pill pill-primary" href="${returnHref}">Open Relay</a></div></header>
+  <main class="guide-body"><header class="guide-intro"><p class="guide-kicker">Feedback</p><h1 class="guide-title">Send feedback</h1><p>Bug, feature request, or anything else. Private, nothing appears publicly.</p></header>
+  <form id="feedback-form" style="display:grid;gap:10px;max-width:560px">
+  <select name="type" style="padding:12px 14px;border-radius:10px;border:1px solid #d8cbb6;background:#fffaf2;color:#2c241b;font:inherit"><option value="bug">Bug</option><option value="feature">Feature request</option><option value="other">Other</option></select>
+  <textarea name="message" required maxlength="5000" rows="5" placeholder="What happened, or what would help?" style="padding:12px 14px;border-radius:10px;border:1px solid #d8cbb6;background:#fffaf2;color:#2c241b;font:inherit"></textarea>
+  <input name="email" type="email" maxlength="200" placeholder="Email, optional" style="padding:12px 14px;border-radius:10px;border:1px solid #d8cbb6;background:#fffaf2;color:#2c241b;font:inherit">
+  <input name="website" tabindex="-1" autocomplete="off" style="display:none">
+  <button type="submit" class="pill pill-primary" style="justify-self:start">Send feedback</button>
+  <p id="feedback-status" style="font-size:13px;opacity:.65">You can also share feedback on X.</p></form>
+  <script>document.getElementById('feedback-form').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,s=document.getElementById('feedback-status');s.textContent='Sending...';try{const d=Object.fromEntries(new FormData(f));d.source='relay';const r=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw 0;f.reset();s.textContent='Sent. Thank you.'}catch{s.textContent='Could not send. Please try again.'}})</script>
+  </main><footer class="landing-foot">Relay ${esc(VERSION)}</footer>`});
 }
 
 function publicChatsPage({ publicChats = [], baseUrl = '', signedIn = false } = {}) {
@@ -3419,6 +3434,7 @@ module.exports = {
   landingPage,
   guidePage,
   creatorPage,
+  feedbackPage,
   publicChatsPage,
   sharedChatPage,
   authPage,

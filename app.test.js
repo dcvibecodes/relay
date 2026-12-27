@@ -6397,7 +6397,7 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
   assert.match(landing.text, /<header class="landing-head" id="top">/);
   assert.match(
     landing.text,
-    new RegExp(`<footer class="landing-foot"><span>Relay ${version.replace(/\./g, '\\.')}<\\/span><a class="landing-foot-top" href="/how-i-use-relay">How I Use Relay</a><a class="landing-foot-top" href="#top">Back to top</a></footer>`),
+    new RegExp(`<footer class="landing-foot"><span>Relay ${version.replace(/\./g, '\\.')}<\\/span><a class="landing-foot-top" href="/how-i-use-relay">How I Use Relay</a><a class="landing-foot-top" href="/feedback">Send feedback</a><a class="landing-foot-top" href="#top">Back to top</a></footer>`),
   );
   assert.doesNotMatch(landing.text, /to-top\.js|class="to-top"/, 'landing uses the footer link, not the floating arrow');
   assert.doesNotMatch(landing.text, /jump-latest/);
