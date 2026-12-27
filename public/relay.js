@@ -12780,111 +12780,10 @@
     return Boolean(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
   }
 
-  var MOBILE_NAV_PILL_HOLD_MS = 350;
-  var MOBILE_NAV_PILL_MOVE_TOLERANCE = 8;
-  var mobileNavPillDrag = null;
   var mobileNavPillGlobalBound = false;
-  var mobileNavPillSuppressClickUntil = 0;
 
   function mobileNavPillElement() {
     return document.querySelector('.sidebar-head .head-actions[data-mobile-nav-pill="1"]');
-  }
-
-  function mobileNavPillSafeInset(edge) {
-    var prop = edge === 'top' ? 'top' : 'bottom';
-    var probe = document.createElement('div');
-    probe.style.cssText = 'position:fixed;left:0;' + prop + ':0;width:0;height:env(safe-area-inset-' + edge + ',0px);visibility:hidden;pointer-events:none';
-    document.body.appendChild(probe);
-    var height = probe.getBoundingClientRect().height || 0;
-    probe.remove();
-    return height;
-  }
-
-  function mobileNavPillSafeBottom() {
-    return mobileNavPillSafeInset('bottom');
-  }
-
-  function mobileNavPillSafeTop() {
-    return mobileNavPillSafeInset('top');
-  }
-
-  function mobileNavPillBounds(pill) {
-    var margin = 10;
-    var topMargin = margin + mobileNavPillSafeTop();
-    var width = pill.offsetWidth;
-    var height = pill.offsetHeight;
-    var vw = window.innerWidth;
-    var vh = window.innerHeight;
-    return {
-      margin: margin,
-      topMargin: topMargin,
-      width: width,
-      height: height,
-      maxX: Math.max(margin, vw - width - margin),
-      maxY: Math.max(topMargin, vh - height - margin),
-      vw: vw,
-      vh: vh,
-    };
-  }
-
-  function clampMobileNavPillNumber(value, min, max) {
-    return Math.min(max, Math.max(min, value));
-  }
-
-  function readMobileNavPillData(pill) {
-    var rawX = pill.getAttribute('data-mobile-nav-pill-x');
-    var rawY = pill.getAttribute('data-mobile-nav-pill-y');
-    var x = rawX === null || rawX === '' ? NaN : Number(rawX);
-    var y = rawY === null || rawY === '' ? NaN : Number(rawY);
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-    x = clampMobileNavPillNumber(x, 0, 1);
-    if (y < 0) return { x: x, bottomGap: Math.min(100000, -y), legacy: false };
-    if (y > 1) return { x: x, top: Math.min(100000, y), legacy: false };
-    return { x: x, legacyY: clampMobileNavPillNumber(y, 0, 1), legacy: true };
-  }
-
-  function mobileNavPillDefaultY(bounds) {
-    var strip = document.querySelector('.app > .sidebar .agent-strip-wrap') || document.querySelector('.agent-strip-wrap');
-    var stripTop = strip ? strip.getBoundingClientRect().top : NaN;
-    if (Number.isFinite(stripTop) && stripTop > bounds.topMargin + bounds.height) {
-      return Math.max(bounds.topMargin, stripTop - 12 - bounds.height);
-    }
-    var safeBottom = mobileNavPillSafeBottom();
-    return Math.max(bounds.topMargin, bounds.vh - bounds.height - 18 - safeBottom);
-  }
-
-  function mobileNavPillCoords(pill) {
-    var bounds = mobileNavPillBounds(pill);
-    var saved = readMobileNavPillData(pill);
-    if (saved) {
-      var savedY;
-      if (saved.bottomGap !== undefined) savedY = bounds.vh - bounds.height - saved.bottomGap;
-      else if (saved.top !== undefined) savedY = saved.top;
-      else savedY = bounds.topMargin + saved.legacyY * (bounds.maxY - bounds.topMargin);
-      return {
-        x: bounds.margin + saved.x * (bounds.maxX - bounds.margin),
-        y: clampMobileNavPillNumber(savedY, bounds.topMargin, bounds.maxY),
-        bounds: bounds,
-        upgradeLegacy: saved.legacy,
-      };
-    }
-    return {
-      x: Math.max(bounds.margin, (bounds.vw - bounds.width) / 2),
-      y: mobileNavPillDefaultY(bounds),
-      bounds: bounds,
-      upgradeLegacy: false,
-    };
-  }
-
-  function setMobileNavPillCoords(pill, x, y) {
-    // Inline transform keeps dragging on the compositor instead of touching layout
-    // or inherited custom properties on every pointer move.
-    pill.style.transform = 'translate3d(' + Math.round(x * 100) / 100 + 'px, ' + Math.round(y * 100) / 100 + 'px, 0)';
-  }
-
-  function clearMobileNavPillCoords(pill) {
-    pill.style.removeProperty('transform');
-    pill.classList.remove('is-dragging');
   }
 
   function positionMobileNavNewGroupPanel() {
@@ -12925,150 +12824,22 @@
     panel.style.transform = 'none';
   }
 
-  function cleanupMobileNavPillPress(press, save) {
-    if (!press) return;
-    if (press.timer) {
-      window.clearTimeout(press.timer);
-      press.timer = null;
-    }
-    if (mobileNavPillDrag === press) mobileNavPillDrag = null;
-    press.pill.classList.remove('is-dragging');
-    document.body.classList.remove('mobile-nav-pill-dragging');
-    if (press.dragging) {
-      mobileNavPillSuppressClickUntil = performance.now() + 500;
-      if (save && press.moved) saveMobileNavPillPosition(press.pill, press.x, press.y);
-    }
-    try {
-      if (press.pill.hasPointerCapture && press.pill.hasPointerCapture(press.id)) press.pill.releasePointerCapture(press.id);
-    } catch (error) {
-      /* pointer capture is optional */
-    }
-  }
-
-  function cancelMobileNavPillPress(save) {
-    cleanupMobileNavPillPress(mobileNavPillDrag, Boolean(save));
-  }
-
-  function beginMobileNavPillDrag(press) {
-    if (mobileNavPillDrag !== press) return;
-    if (!isPhoneViewport() || !document.body.classList.contains('view-list')) {
-      cancelMobileNavPillPress(false);
-      return;
-    }
-    press.timer = null;
-    press.dragging = true;
-    press.startX = press.lastX;
-    press.startY = press.lastY;
-    var rect = press.pill.getBoundingClientRect();
-    press.originX = rect.left;
-    press.originY = rect.top;
-    press.x = rect.left;
-    press.y = rect.top;
-    press.bounds = mobileNavPillBounds(press.pill);
-    closeOpenPanel();
-    press.pill.classList.add('is-dragging');
-    document.body.classList.add('mobile-nav-pill-dragging');
-    try {
-      press.pill.setPointerCapture(press.id);
-    } catch (error) {
-      /* pointer capture is optional */
-    }
-  }
-
-  function onMobileNavPillPointerMove(event) {
-    var press = mobileNavPillDrag;
-    if (!press || event.pointerId !== press.id) return;
-    if (!isPhoneViewport() || !document.body.classList.contains('view-list')) {
-      cancelMobileNavPillPress(false);
-      return;
-    }
-    press.lastX = event.clientX;
-    press.lastY = event.clientY;
-    var dx = event.clientX - press.startX;
-    var dy = event.clientY - press.startY;
-    if (!press.dragging) {
-      if (Math.abs(dx) + Math.abs(dy) > MOBILE_NAV_PILL_MOVE_TOLERANCE) cancelMobileNavPillPress(false);
-      return;
-    }
-    if (event.cancelable) event.preventDefault();
-    var bounds = press.bounds;
-    press.x = Math.min(bounds.maxX, Math.max(bounds.margin, press.originX + dx));
-    press.y = Math.min(bounds.maxY, Math.max(bounds.topMargin, press.originY + dy));
-    press.moved = true;
-    setMobileNavPillCoords(press.pill, press.x, press.y);
-  }
-
-  function finishMobileNavPillPress(event) {
-    var press = mobileNavPillDrag;
-    if (!press) return;
-    if (event && event.pointerId !== undefined && event.pointerId !== press.id) return;
-    if (press.dragging && event && event.cancelable) event.preventDefault();
-    cleanupMobileNavPillPress(press, true);
-  }
-
   function syncMobileNavPill() {
-    if (mobileNavPillDrag && !document.body.contains(mobileNavPillDrag.pill)) cancelMobileNavPillPress(false);
     var pill = mobileNavPillElement();
-    if (!pill) {
-      cancelMobileNavPillPress(false);
-      document.body.classList.remove('mobile-nav-pill-active');
-      return;
-    }
-    var active = isPhoneViewport() && document.body.classList.contains('view-list');
-    if (!active) {
-      cancelMobileNavPillPress(false);
-      document.body.classList.remove('mobile-nav-pill-active');
-      pill.classList.remove('is-dragging');
-      clearMobileNavPillCoords(pill);
-      return;
-    }
-    document.body.classList.add('mobile-nav-pill-active');
-    if (mobileNavPillDrag && mobileNavPillDrag.dragging && mobileNavPillDrag.pill === pill) return;
-    var coords = mobileNavPillCoords(pill);
-    setMobileNavPillCoords(pill, coords.x, coords.y);
-    if (coords.upgradeLegacy) saveMobileNavPillPosition(pill, coords.x, coords.y);
-    if (pill.querySelector('[data-new-group-menu][open]')) positionMobileNavNewGroupPanel();
-  }
-
-  function mobileNavPillStorageY(y, bounds) {
-    var clampedY = clampMobileNavPillNumber(y, bounds.topMargin, bounds.maxY);
-    var bottomAnchored = clampedY + bounds.height / 2 > bounds.vh / 2;
-    if (bottomAnchored) {
-      var bottomGap = Math.max(bounds.margin, bounds.vh - (clampedY + bounds.height));
-      return -Math.round(bottomGap * 100) / 100;
-    }
-    return Math.round(clampedY * 100) / 100;
-  }
-
-  function saveMobileNavPillPosition(pill, x, y) {
-    var bounds = mobileNavPillBounds(pill);
-    var rangeX = bounds.maxX - bounds.margin;
-    var normX = rangeX > 0 ? clampMobileNavPillNumber((x - bounds.margin) / rangeX, 0, 1) : 0;
-    normX = Math.round(normX * 10000) / 10000;
-    var storedY = mobileNavPillStorageY(y, bounds);
-    pill.setAttribute('data-mobile-nav-pill-x', String(normX));
-    pill.setAttribute('data-mobile-nav-pill-y', String(storedY));
-    var csrf = pill.getAttribute('data-csrf') || '';
-    if (!csrf) return;
-    fetch('/settings/mobile-nav-pill/position', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ csrf: csrf, x: normX, y: storedY }),
-    }).catch(function () {});
+    var active = Boolean(pill) && isPhoneViewport() && document.body.classList.contains('view-list');
+    document.body.classList.toggle('mobile-nav-pill-active', active);
+    if (active && pill.querySelector('[data-new-group-menu][open]')) positionMobileNavNewGroupPanel();
   }
 
   function setupMobileNavPill() {
     if (!mobileNavPillGlobalBound) {
       mobileNavPillGlobalBound = true;
       window.addEventListener('resize', function () {
-        cancelMobileNavPillPress(false);
         syncMobileNavPill();
         positionMobileNavNewGroupPanel();
       });
       window.addEventListener('orientationchange', function () {
         window.setTimeout(function () {
-          cancelMobileNavPillPress(false);
           syncMobileNavPill();
           positionMobileNavNewGroupPanel();
         }, 60);
@@ -13077,74 +12848,6 @@
         window.visualViewport.addEventListener('resize', positionMobileNavNewGroupPanel);
         window.visualViewport.addEventListener('scroll', positionMobileNavNewGroupPanel);
       }
-      document.addEventListener('pointermove', onMobileNavPillPointerMove, { passive: false });
-      document.addEventListener('pointerup', finishMobileNavPillPress);
-      document.addEventListener('pointercancel', finishMobileNavPillPress);
-      window.addEventListener('blur', function () {
-        cancelMobileNavPillPress(true);
-      });
-    }
-    var pill = mobileNavPillElement();
-    if (!pill) {
-      cancelMobileNavPillPress(false);
-      document.body.classList.remove('mobile-nav-pill-active');
-      return;
-    }
-    if (!pill._relayNavPillBound) {
-      pill._relayNavPillBound = true;
-      pill.addEventListener('pointerdown', function (event) {
-        if (!isPhoneViewport() || !document.body.classList.contains('view-list') || !document.body.classList.contains('mobile-nav-pill-active')) return;
-        if (event.isPrimary === false) return;
-        if (event.pointerType === 'mouse' && event.button !== 0) return;
-        if (event.target && event.target.closest && event.target.closest('[data-new-group-panel]')) return;
-        if (mobileNavPillDrag) return;
-        var rect = pill.getBoundingClientRect();
-        var press = {
-          id: event.pointerId,
-          pointerType: event.pointerType || '',
-          startX: event.clientX,
-          startY: event.clientY,
-          lastX: event.clientX,
-          lastY: event.clientY,
-          originX: rect.left,
-          originY: rect.top,
-          x: rect.left,
-          y: rect.top,
-          moved: false,
-          dragging: false,
-          pill: pill,
-          timer: null,
-          bounds: mobileNavPillBounds(pill),
-        };
-        press.timer = window.setTimeout(function () {
-          beginMobileNavPillDrag(press);
-        }, MOBILE_NAV_PILL_HOLD_MS);
-        mobileNavPillDrag = press;
-      });
-      pill.addEventListener(
-        'click',
-        function (event) {
-          if (performance.now() >= mobileNavPillSuppressClickUntil) return;
-          mobileNavPillSuppressClickUntil = 0;
-          event.preventDefault();
-          event.stopPropagation();
-          event.stopImmediatePropagation();
-        },
-        true,
-      );
-      pill.addEventListener('contextmenu', function (event) {
-        if (!document.body.classList.contains('mobile-nav-pill-active')) return;
-        if (event.target && event.target.closest && event.target.closest('[data-new-group-panel]')) return;
-        event.preventDefault();
-      });
-      pill.addEventListener('dragstart', function (event) {
-        if (document.body.classList.contains('mobile-nav-pill-active')) event.preventDefault();
-      });
-      pill.addEventListener('lostpointercapture', function (event) {
-        if (mobileNavPillDrag && mobileNavPillDrag.pill === pill && event.pointerId === mobileNavPillDrag.id) {
-          finishMobileNavPillPress(event);
-        }
-      });
     }
     syncMobileNavPill();
   }

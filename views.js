@@ -305,11 +305,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   const groupNameById = new Map(groups.map((group) => [String(group.id), group.name]));
   const sortedGroups = sortGroupsAlphabetically(groups);
   const navPillEnabled = Boolean(mobileNavPill && mobileNavPill.enabled);
-  const navPillX = mobileNavPill && mobileNavPill.x != null && Number.isFinite(Number(mobileNavPill.x)) ? String(mobileNavPill.x) : '';
-  const navPillY = mobileNavPill && mobileNavPill.y != null && Number.isFinite(Number(mobileNavPill.y)) ? String(mobileNavPill.y) : '';
-  const navPillAttrs = navPillEnabled
-    ? ` data-mobile-nav-pill="1" data-mobile-nav-pill-x="${esc(navPillX)}" data-mobile-nav-pill-y="${esc(navPillY)}" data-csrf="${esc(csrf)}"`
-    : '';
+  const navPillAttrs = navPillEnabled ? ' data-mobile-nav-pill="1"' : '';
   const renderRows = (items, emptyText = '', showGroupLabel = false) => {
     const rows = items
       .map((chat) => {
@@ -1657,10 +1653,9 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
             <span class="notifications-toggle-track" aria-hidden="true"></span>
             <span class="notifications-toggle-label">Show the floating pill on my phone</span>
           </label>
-          <p class="pane-note" id="mobile-nav-pill-hint">Adds a semi-transparent, draggable pill of chat-list shortcuts — Search, New chat, New group, Collapse/expand groups and Menu — near the bottom of the phone chat list, just above the agent status bar, within thumb reach. Touch and hold the pill anywhere to drag it. It applies on phones only: desktop keeps the normal top toolbar, and while the pill is on, those controls leave the top row next to the Relay title and move into the pill. Saved to your account.</p>
+          <p class="pane-note" id="mobile-nav-pill-hint">Adds a semi-transparent pill of chat-list shortcuts — Search, New chat, New group, Collapse/expand groups and Menu — fixed at the bottom-right of the phone chat list, just above the agent status bar, within thumb reach. It applies on phones only: desktop keeps the normal top toolbar, and while the pill is on, those controls leave the top row next to the Relay title and move into the pill. Saved to your account.</p>
           <div class="settings-actions">
             <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
-            <button class="pill pill-quiet" type="submit" formaction="/settings/mobile-nav-pill/reset" formmethod="post" formnovalidate data-busy-label="Resetting…">Reset pill position</button>
           </div>
         </form>
       </section>
@@ -2670,7 +2665,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <div class="guide-step-body">
             <h2>Manage it</h2>
             <ul class="guide-list">
-              <li><strong>Open the sidebar menu</strong> with the hamburger icon in the sidebar header to reach Keys, Settings, Admin, Invite someone, How to Use It, Keyboard shortcuts and Storage. On a phone, Settings also has a <strong>Floating mobile navigation pill</strong> toggle: when on, Search, New chat, New group, Collapse/expand groups and Menu move from the top row into a semi-transparent, draggable pill at the bottom of the chat list (phones only; desktop keeps the top toolbar).</li> The whole sidebar (or chat list screen on a phone) turns into the menu; close it with the X, Esc, by clicking the main area on desktop, or on a phone by swiping left to right. On a phone in an open chat, use the back arrow to return to the chat list first.</li>
+              <li><strong>Open the sidebar menu</strong> with the hamburger icon in the sidebar header to reach Keys, Settings, Admin, Invite someone, How to Use It, Keyboard shortcuts and Storage. On a phone, Settings also has a <strong>Floating mobile navigation pill</strong> toggle: when on, Search, New chat, New group, Collapse/expand groups and Menu move from the top row into a semi-transparent pill fixed at the bottom-right of the chat list, just above the agent status bar (phones only; desktop keeps the top toolbar).</li> The whole sidebar (or chat list screen on a phone) turns into the menu; close it with the X, Esc, by clicking the main area on desktop, or on a phone by swiping left to right. On a phone in an open chat, use the back arrow to return to the chat list first.</li>
               <li><strong>Rename a chat</strong> from the chat's menu in the sidebar whenever you want a clearer title.</li>
               <li><strong>Organize chats</strong> into groups inside Private or Public: use the <strong>folder-plus New group</strong> button in the sidebar header (shown on Private and Public tabs) to create one, then <strong>Move to group</strong> in a chat's menu to add chats, or press the <strong>+</strong> beside a group name to start a new chat already in that group. Rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device. The double-chevron button in the sidebar header (or the E key) collapses or expands the Unread, Pinned and group sections at once. Groups are always sorted alphabetically (A to Z), and pinned chats stay above them. When a group is collapsed, its header shows the total number of unread messages across the chats in that group.</li>
               <li><strong>Pin a chat</strong> to keep it at the top of its Private or Public panel. An <strong>Unread</strong> section appears at the very top only while a chat in that panel has unread messages, pinned chats included, and disappears completely once everything is read. Pinned chats appear in a collapsible <strong>Pinned</strong> section below it, even when they belong to a group; their group name shows in the small meta line under the title. Unpinning returns the chat to its group or the ungrouped list.</li>

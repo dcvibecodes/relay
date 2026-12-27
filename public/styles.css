@@ -36,6 +36,7 @@
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "DejaVu Sans", Arial, sans-serif;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --agent-strip-height: 52px;
   --bubble-other-bg: #fffdf8;
   --bubble-other-border: #e8ddd0;
   --bubble-own-bg: #ece3d6;
@@ -8478,7 +8479,7 @@ body.chat-selection-mode .chat-list {
 .agent-strip-wrap { position: relative; flex: none; border-top: 1px solid var(--line-edge); }
 .agent-strip {
   display: flex; flex-wrap: wrap; align-content: center; gap: 2px 12px;
-  width: 100%; min-height: 52px;
+  width: 100%; min-height: var(--agent-strip-height);
   padding: 6px 14px; background: none; border: 0; cursor: pointer;
   font: inherit; font-size: 12.5px; color: var(--text-2); text-align: left;
 }
@@ -9900,10 +9901,7 @@ html.keyboard-open .glass-composer-main .composer {
   }
 }
 
-/* ---------- floating mobile navigation pill (3.5.0) ---------- */
-.mobile-nav-pill-card > form[data-mobile-nav-pill-reset] {
-  margin-top: 0;
-}
+/* ---------- floating mobile navigation pill (fixed position, 5.7.0) ---------- */
 
 @media (max-width: 720px) {
   body.mobile-nav-pill-active:not(.sidebar-search-open) .sidebar-head,
@@ -9948,10 +9946,10 @@ html.keyboard-open .glass-composer-main .composer {
   .nav-snapshot.sidebar .head-actions[data-mobile-nav-pill="1"] {
     position: fixed;
     z-index: 50;
-    top: 0;
-    left: 0;
-    right: auto;
-    bottom: auto;
+    top: auto;
+    left: auto;
+    right: 10px;
+    bottom: calc(var(--agent-strip-height) + 13px + var(--safe-bottom));
     display: flex;
     align-items: center;
     gap: 0;
@@ -9965,10 +9963,7 @@ html.keyboard-open .glass-composer-main .composer {
     -webkit-backdrop-filter: blur(18px) saturate(1.35);
     backdrop-filter: blur(18px) saturate(1.35);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
-    transform: translate3d(var(--mobile-nav-pill-x, 0px), var(--mobile-nav-pill-y, 0px), 0);
     transition: opacity 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
-    will-change: transform;
-    touch-action: none;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
@@ -9998,16 +9993,6 @@ html.keyboard-open .glass-composer-main .composer {
     opacity: 1;
   }
 
-  body.mobile-nav-pill-active .sidebar-head .head-actions[data-mobile-nav-pill="1"].is-dragging,
-  .nav-snapshot.sidebar .head-actions[data-mobile-nav-pill="1"].is-dragging {
-    background: color-mix(in srgb, var(--surface) 82%, transparent);
-    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.22), 0 3px 8px rgba(0, 0, 0, 0.08);
-  }
-
-  body.mobile-nav-pill-dragging {
-    user-select: none;
-    -webkit-user-select: none;
-  }
 
   body.mobile-nav-pill-active.chat-selection-mode .sidebar-head .head-actions[data-mobile-nav-pill="1"],
   body.mobile-nav-pill-active.sidebar-menu-open .sidebar-head .head-actions[data-mobile-nav-pill="1"],
