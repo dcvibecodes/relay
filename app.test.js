@@ -16165,3 +16165,13 @@ test('5.11.1 audit fixes: PNG binaries, auto-dark glitter, pill clearance, FLIP 
   assert.match(js, /agent-sheet-open/);
   assert.match(js, /--agent-strip-measured-height/);
 });
+
+
+test('5.11.2 topic composer attachment and send share vertical centre', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.topic-card-actions \{ display: flex; align-items: center; align-self: center;/);
+  assert.match(css, /\.topic-card-actions \.attach-toggle \{[^}]*width: 44px; height: 44px;/);
+  assert.match(css, /\.topic-card-actions \.attach-toggle svg \{ display: block; width: 20px; height: 20px; \}/);
+  assert.match(css, /\.topic-card-actions \.send-btn \{ flex: 0 0 44px; width: 44px; height: 44px;/);
+  assert.match(css, /\.topic-card-actions \.send-btn \.send-icon \{ display: block; width: 20px; height: 20px; \}/);
+});

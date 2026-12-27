@@ -7339,11 +7339,12 @@ html[data-platform="mac"] .shortcut-key-other {
 .new-chat-setup .empty-line { font-size: 26px; }
 .topic-card { display: flex; flex-direction: column; width: 100%; max-width: 880px; margin-top: 20px; padding: 16px 18px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--elev); text-align: left; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
 .topic-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
-.topic-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: none; margin: 0; }
+.topic-card-actions { display: flex; align-items: center; align-self: center; justify-content: flex-end; gap: 8px; flex: none; margin: 0; }
 .topic-card-actions .pill { margin: 0; }
 .topic-card-actions .attach-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; margin: 0; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text-2); }
 .topic-card-actions .attach-toggle:hover,
 .topic-card-actions .attach-toggle:focus-within { color: var(--text); background: var(--bg); }
+.topic-card-actions .attach-toggle svg { display: block; width: 20px; height: 20px; }
 .topic-card-actions .send-btn { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; margin: 0; border-radius: 999px; }
 .topic-card-actions .send-btn .send-label { display: none; }
 .topic-card-actions .send-btn .send-icon { display: block; width: 20px; height: 20px; }

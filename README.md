@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.11.2** — New chat attachment and send buttons share vertical centre and icon size.
 - **5.11.1** — Audit fixes: real social PNG binaries, Auto-dark glitter contrast, pill clearance and measured agent strip, rapid tab animation and cookie guards.
 - **5.11.0** — Private feedback form at `/feedback` for bugs and feature requests.
 - **5.10.1** — Creator page wording corrected for Private/Public chats, Quick Chat retention and presence phases.
