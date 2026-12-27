@@ -7504,6 +7504,86 @@ html, body { overscroll-behavior: none; }
 .quick-settings-card .field {
   width: 100%;
 }
+
+/* Quick chat: swipe past the end to start a new quick chat. The indicator
+   rides the native overscroll gap above the composer and never takes pointer
+   events or moves the thread. */
+.quick-pull-new {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--composer-space, calc(92px + var(--safe-bottom))) + 12px);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-3);
+  font-family: var(--sans);
+  line-height: 1.2;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%) scale(0.94);
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0s linear 0.14s;
+}
+
+.quick-pull-new.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) scale(1);
+  transition: opacity 0.08s ease, transform 0.08s ease, visibility 0s;
+}
+
+.quick-pull-ring {
+  display: block;
+  overflow: visible;
+  transform: rotate(-90deg);
+}
+
+.quick-pull-track {
+  stroke: color-mix(in srgb, var(--text) 16%, transparent);
+}
+
+.quick-pull-arc {
+  stroke: var(--text);
+}
+
+.quick-pull-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.quick-pull-new.is-ready .quick-pull-label {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.quick-pull-new.is-ready .quick-pull-ring {
+  animation: quick-pull-ready-pulse 0.16s ease-out;
+}
+
+@keyframes quick-pull-ready-pulse {
+  0% { transform: rotate(-90deg) scale(1); }
+  50% { transform: rotate(-90deg) scale(1.08); }
+  100% { transform: rotate(-90deg) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-pull-new,
+  .quick-pull-new.is-visible {
+    transition: none;
+  }
+  .quick-pull-new.is-ready .quick-pull-ring {
+    animation: none;
+  }
+}
+
 /* Mobile landing is the chat list (2.1.0) */
 @media (max-width: 720px) {
   body.view-list .sidebar {

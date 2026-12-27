@@ -1099,6 +1099,16 @@ function threadMessageItems({ chat, messages, ownerName = '', csrf = '', baseUrl
   });
 }
 
+function quickPullNewIndicator() {
+  return `<div class="quick-pull-new" data-quick-pull-new hidden aria-hidden="true">
+    <svg class="quick-pull-ring" viewBox="0 0 40 40" width="36" height="36" aria-hidden="true" focusable="false">
+      <circle class="quick-pull-track" cx="20" cy="20" r="16" fill="none" stroke-width="3"></circle>
+      <circle class="quick-pull-arc" cx="20" cy="20" r="16" fill="none" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"></circle>
+    </svg>
+    <span class="quick-pull-label">New chat</span>
+  </div>`;
+}
+
 function threadPane({ chat, chatSummary = null, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', pasteClientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, unreadEarlier = false, hasOlder = false, oldestId = null, showLatestLink = false, searchMatchIds = null, chatRetentionDays = null, messageRetentionDays = null, quickRetentionDays = 7 }) {
   const closed = chat.status !== 'open';
   const isQuick = Boolean(chat.is_quick);
@@ -1238,10 +1248,11 @@ function threadPane({ chat, chatSummary = null, messages, keys, turn, csrf, noti
     searchMatchIds,
     sendTokens: true,
   });
-  return `<main class="main glass-composer-main" data-chat-id="${esc(String(chat.id))}">
+  return `<main class="main glass-composer-main${isQuick ? ' quick-chat-main' : ''}" data-chat-id="${esc(String(chat.id))}">
     ${threadHead({ title: chat.title, chat, csrf, storage, floatingBack: true })}
     <div class="thread-shell">
       <div class="thread"${unreadEarlier ? ' data-unread-earlier="1"' : ''}>${pagerLinks}${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messagesHtml}${threadIncomingLoader()}${pendingAttachmentArea()}</div>
+      ${isQuick ? quickPullNewIndicator() : ''}
       <button type="button" class="jump-latest" data-jump-latest hidden aria-label="Jump to latest" title="Jump to latest"><span class="jump-latest-count" data-jump-latest-count hidden></span>${icon('down')}</button>
     </div>
     <footer class="composer${closed ? ' composer-closed' : ''}">${notice ? `<p class="banner" role="status">${esc(notice)}</p>` : ''}${moveLine ? `<div class="move-line">${moveLine}</div>` : ''}${shareBar}${replyBar}${composer}</footer>

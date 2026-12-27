@@ -4852,7 +4852,7 @@ test('5.0.6: floating composer on desktop, Quick new glass composer, bare New ch
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
-  assert.match(views, /<main class="main glass-composer-main" data-chat-id=/);
+  assert.match(views, /<main class="main glass-composer-main\$\{isQuick \? ' quick-chat-main' : ''\}" data-chat-id=/);
   assert.doesNotMatch(views, /has-thread-close|thread-close-form/);
   assert.match(views, /<main class="main quick-new-main glass-composer-main">/);
   assert.match(views, /<div class="topic-card-actions">\s*\$\{attachmentInput\(\)\}\s*<button class="pill pill-primary send-btn"/s);
@@ -14621,6 +14621,81 @@ test('5.5.3: active action pill layers above jump-to-latest without lifting the 
   // Still no layout-affecting reaction rules.
   assert.doesNotMatch(css, /:has\(> \.msg-actions\)/);
   assert.doesNotMatch(css, /:has\(> \.msg-reactions\)/);
+});
+
+test('5.6.0: Quick chat pull-up new-chat ring, drag gates and draft/short-chat decisions', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const deep = await makeKey(browser, csrf, 'DeepSeek');
+  const saved = await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(deep.id), quick_retention_days: '7' } });
+  assert.equal(saved.status, 302);
+  const created = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Quick pull gesture opening message.', client_token: 'quick-pull-test' } });
+  assert.equal(created.status, 302);
+  const quickId = Number(created.location.split('/').pop());
+  const quickPage = await browser.request(`/chats/${quickId}`);
+  assert.equal(quickPage.status, 200);
+  assert.match(quickPage.text, /<main class="main glass-composer-main quick-chat-main" data-chat-id="\d+">/);
+  assert.match(quickPage.text, /<div class="quick-pull-new" data-quick-pull-new hidden aria-hidden="true">/);
+  assert.match(quickPage.text, /<svg class="quick-pull-ring"[\s\S]*?pathLength="100"[\s\S]*?stroke-dashoffset="100"/);
+  assert.match(quickPage.text, /<span class="quick-pull-label">New chat<\/span>/);
+  const normalChat = db.prepare("SELECT id FROM chats WHERE is_quick = 0 ORDER BY id DESC LIMIT 1").get();
+  if (normalChat) {
+    const normalPage = await browser.request(`/chats/${normalChat.id}`);
+    assert.doesNotMatch(normalPage.text, /quick-chat-main|data-quick-pull-new/);
+  }
+  const quickNewPage = await browser.request('/quick/new');
+  assert.doesNotMatch(quickNewPage.text, /quick-chat-main|data-quick-pull-new/);
+
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(views, /function quickPullNewIndicator\(\) \{[\s\S]*?data-quick-pull-new[\s\S]*?quick-pull-ring[\s\S]*?quick-pull-label">New chat/s);
+  assert.match(views, /<main class="main glass-composer-main\$\{isQuick \? ' quick-chat-main' : ''\}" data-chat-id=/);
+  assert.match(views, /\$\{isQuick \? quickPullNewIndicator\(\) : ''\}/);
+  // State machine and gesture contract.
+  assert.match(js, /var QUICK_PULL_SLOP_PX = 8;/);
+  assert.match(js, /var QUICK_PULL_TRIGGER_PX = 96;/);
+  assert.match(js, /var QUICK_PULL_SETTLE_MS = 120;/);
+  assert.match(js, /function setupQuickChatPull\(\) \{[\s\S]*?document\.addEventListener\(\s*'touchstart'[\s\S]*?\{ passive: true \}/s);
+  const setupPull = /function setupQuickChatPull\(\) \{([\s\S]*?)\n  \}\n\n  function quickPullTouchTouches/.exec(js)[1];
+  assert.doesNotMatch(setupPull, /preventDefault|setInterval|scrollTo\(|scrollTop\s*=|style\.transform|translateY/);
+  assert.match(setupPull, /touchmove['"][\s\S]*?\{ passive: true \}/);
+  assert.match(js, /setupAppGlobals\(\) \{[\s\S]*?setupQuickChatPull\(\);/s);
+  const blocked = /function quickPullBlocked\(main, thread\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  for (const part of [
+    /location\.pathname === '\/quick\/new'/,
+    /modal-open/,
+    /drawer-open/,
+    /sidebar-search-open/,
+    /isUpdatePending\(\)/,
+    /keyboard-open/,
+    /chat-composer-open/,
+    /incomingReveal\.active \|\| incomingReveal\.pending/,
+    /data-thread-incoming/,
+    /\.msg\.is-sending/,
+    /data-presence-state="working"/,
+    /readingLockForChat\(chatId\)/,
+    /String\(field\.value \|\| ''\)\.trim\(\) !== ''/,
+    /token[\s\S]*?data-attach-token/,
+    /data-attach-status/,
+    /data-reply-preview/,
+    /\.paste-form/,
+    /activeReply/,
+  ]) assert.match(blocked, part);
+  assert.match(js, /function quickPullTargetAllowed\(target, thread\) \{[\s\S]*?button, a, summary, details, input, textarea, select, label, img, picture, video, audio, code, pre, table, \.msg-actions/s);
+  assert.match(js, /if \(thread\.scrollHeight <= thread\.clientHeight \+ 2\) return;/);
+  assert.match(js, /if \(!threadAtTrueBottom\(thread\)\) return;/);
+  assert.match(js, /Date\.now\(\) - quickPullState\.lastScrollAt < QUICK_PULL_SETTLE_MS/);
+  assert.match(js, /function quickPullProgressFor\(touch, startX, startY\) \{[\s\S]*?dy > 0 \|\| Math\.abs\(dx\) > Math\.abs\(dy\) \* 1\.2[\s\S]*?Math\.min\(1, \(pull - QUICK_PULL_SLOP_PX\) \/ \(QUICK_PULL_TRIGGER_PX - QUICK_PULL_SLOP_PX\)\)/s);
+  assert.match(js, /function finishQuickPull\(event, cancelled\) \{[\s\S]*?hideQuickPullIndicator\(main\);[\s\S]*?openNewQuickChat\(\);/s);
+  assert.match(js, /function scheduleLiveRefresh\(delay\) \{[\s\S]*?cancelQuickPullGesture\(\);/s);
+  assert.match(js, /async function runLiveRefresh\(force\) \{[\s\S]*?cancelQuickPullGesture\(\);/s);
+  // Indicator style: Relay ink tokens, above-composer anchor, no pointer events.
+  assert.match(css, /\.quick-pull-new \{[^}]*position: absolute;[^}]*left: 50%;[^}]*bottom: calc\(var\(--composer-space,[^}]*z-index: 2;[^}]*pointer-events: none;/s);
+  assert.match(css, /\.quick-pull-track \{[^}]*stroke: color-mix\(in srgb, var\(--text\) 16%, transparent\);/s);
+  assert.match(css, /\.quick-pull-arc \{[^}]*stroke: var\(--text\);/s);
+  assert.match(css, /\.quick-pull-new\.is-ready \.quick-pull-ring \{[^}]*animation: quick-pull-ready-pulse/s);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.quick-pull-new\.is-ready \.quick-pull-ring \{\s*animation: none;/s);
 });
 
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {

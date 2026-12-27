@@ -141,6 +141,24 @@
   var hoverMessageActionsTimer = 0;
   var HOVER_MESSAGE_ACTIONS_CLOSE_MS = 280;
   var messageActionsBound = false;
+
+  var QUICK_PULL_SLOP_PX = 8;
+  var QUICK_PULL_TRIGGER_PX = 96;
+  var QUICK_PULL_SETTLE_MS = 120;
+  var quickPullState = {
+    bound: false,
+    touchId: null,
+    thread: null,
+    main: null,
+    startX: 0,
+    startY: 0,
+    progress: 0,
+    pendingProgress: 0,
+    ready: false,
+    frame: 0,
+    lastScrollAt: 0,
+    navigating: false,
+  };
   var pendingReactionMessages = new Set();
   var REACTION_ORDER = ['thumbs_up', 'thumbs_down', 'heart'];
   var REACTION_NAMES_VISIBLE = 3;
@@ -4694,6 +4712,275 @@
     window.addEventListener('blur', function () {
       closeHoverMessageActions();
     });
+  }
+
+  function quickPullEnabled() {
+    if (!isPhoneViewport()) return false;
+    try {
+      if (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches) return true;
+    } catch (error) {
+      /* matchMedia unavailable */
+    }
+    return navigator.maxTouchPoints > 0;
+  }
+
+  function quickPullTargetAllowed(target, thread) {
+    if (!target || !target.closest || !thread || !thread.contains(target)) return false;
+    if (target.closest('button, a, summary, details, input, textarea, select, label, img, picture, video, audio, code, pre, table, .msg-actions, .msg-reply-quote, .msg-reactions, .msg-attachments, .msg-attachment, .attach-toggle, .jump-latest, .quick-pull-new, .composer, .thread-incoming, [data-thread-incoming], .quick-pull-new')) return false;
+    return true;
+  }
+
+  function quickPullBlocked(main, thread) {
+    if (!main || !thread || !document.body.contains(main) || !document.body.contains(thread)) return true;
+    if (location.pathname === '/quick/new') return true;
+    if (document.body.classList.contains('modal-open') || hasOpenModal()) return true;
+    if (document.body.classList.contains('drawer-open') || sidebarMenuOpen()) return true;
+    if (shareSheetOpen || document.body.classList.contains('share-sheet-open')) return true;
+    if (document.body.classList.contains('sidebar-search-open') || document.querySelector('.sidebar-search-open, [data-sidebar-search].open, .search-bar-overlay.open')) return true;
+    if (document.body.classList.contains('nav-animating')) return true;
+    if (isUpdatePending()) return true;
+    if (document.documentElement.classList.contains('keyboard-open') || document.documentElement.classList.contains('chat-composer-open')) return true;
+    if (typingInField(document.activeElement) || isComposerField(document.activeElement)) return true;
+    if (messageActionsHasSelection()) return true;
+    if (incomingReveal.active || incomingReveal.pending) return true;
+    if (chatSyncState.pendingChatId || chatSyncState.attempt) return true;
+    if (main.querySelector('[data-thread-incoming]:not([hidden]), .thread-incoming:not([hidden])')) return true;
+    if (main.querySelector('.msg.is-sending, [data-optimistic-message], .send-glide, form[data-submitting="1"]')) return true;
+    if (main.querySelector('.move-status [data-presence-state="working"], .move-status [data-presence-state="working-elsewhere"], [data-status-agent][data-presence-state="working"], [data-status-agent][data-presence-state="working-elsewhere"]')) return true;
+    var chatId = main.getAttribute('data-chat-id') || '';
+    if (chatId && readingLockForChat(chatId) && !chatIsClosedNow()) return true;
+    var field = main.querySelector('.composer-row .composer-input');
+    if (!field) return true;
+    if (String(field.value || '').trim() !== '') return true;
+    if (activeReply) return true;
+    var composer = field.closest('.composer');
+    if (composer) {
+      var token = composer.querySelector('[data-attach-token]');
+      if (token && String(token.value || '').trim() !== '') return true;
+      if (composer.querySelector('[data-attach-status]:not([hidden]), .pending-upload:not([hidden]), [data-attach-error]:not([hidden])')) return true;
+      if (composer.querySelector('[data-reply-preview]:not([hidden]), .paste-form:not([hidden])')) return true;
+    }
+    return false;
+  }
+
+  function quickPullIndicator(main) {
+    if (!main) return null;
+    return main.querySelector('[data-quick-pull-new]');
+  }
+
+  function hideQuickPullIndicator(main) {
+    if (quickPullState.frame) {
+      window.cancelAnimationFrame(quickPullState.frame);
+      quickPullState.frame = 0;
+    }
+    var targetMain = main || quickPullState.main || document.querySelector('.app > .main.quick-chat-main');
+    var indicator = quickPullIndicator(targetMain);
+    if (indicator) {
+      indicator.hidden = true;
+      indicator.classList.remove('is-visible', 'is-ready');
+      indicator.style.removeProperty('--quick-pull-progress');
+      var arc = indicator.querySelector('.quick-pull-arc');
+      if (arc) arc.style.strokeDashoffset = '100';
+    }
+    quickPullState.progress = 0;
+    quickPullState.pendingProgress = 0;
+    quickPullState.ready = false;
+  }
+
+  function paintQuickPull(main, progress) {
+    var indicator = quickPullIndicator(main);
+    if (!indicator) return;
+    var clamped = Math.max(0, Math.min(1, progress));
+    var ready = clamped >= 1;
+    quickPullState.progress = clamped;
+    quickPullState.ready = ready;
+    indicator.hidden = false;
+    indicator.classList.add('is-visible');
+    indicator.classList.toggle('is-ready', ready);
+    indicator.style.setProperty('--quick-pull-progress', clamped.toFixed(3));
+    var arc = indicator.querySelector('.quick-pull-arc');
+    if (arc) arc.style.strokeDashoffset = String(100 - clamped * 100);
+  }
+
+  function scheduleQuickPullPaint(main, progress) {
+    quickPullState.pendingProgress = progress;
+    if (quickPullState.frame) return;
+    quickPullState.frame = window.requestAnimationFrame(function () {
+      quickPullState.frame = 0;
+      if (quickPullState.touchId === null || !quickPullState.main) return;
+      paintQuickPull(quickPullState.main, quickPullState.pendingProgress);
+    });
+  }
+
+  function quickPullProgressFor(touch, startX, startY) {
+    if (!touch) return null;
+    var dx = touch.clientX - startX;
+    var dy = touch.clientY - startY;
+    if (dy > 0 || Math.abs(dx) > Math.abs(dy) * 1.2) return 0;
+    var pull = -dy;
+    if (pull <= QUICK_PULL_SLOP_PX) return 0;
+    return Math.min(1, (pull - QUICK_PULL_SLOP_PX) / (QUICK_PULL_TRIGGER_PX - QUICK_PULL_SLOP_PX));
+  }
+
+  function quickPullTouch(event, id) {
+    if (!event.touches) return null;
+    for (var i = 0; i < event.touches.length; i += 1) {
+      if (event.touches[i].identifier === id) return event.touches[i];
+    }
+    return null;
+  }
+
+  function resetQuickPullTouch() {
+    quickPullState.touchId = null;
+    quickPullState.thread = null;
+    quickPullState.main = null;
+    quickPullState.startX = 0;
+    quickPullState.startY = 0;
+    quickPullState.progress = 0;
+    quickPullState.pendingProgress = 0;
+    quickPullState.ready = false;
+  }
+
+  function cancelQuickPullGesture() {
+    var activeMain = quickPullState.main;
+    var hadTouch = quickPullState.touchId !== null;
+    hideQuickPullIndicator(activeMain);
+    if (hadTouch) resetQuickPullTouch();
+  }
+
+  function finishQuickPull(event, cancelled) {
+    if (quickPullState.touchId === null) return;
+    var main = quickPullState.main;
+    var thread = quickPullState.thread;
+    var startX = quickPullState.startX;
+    var startY = quickPullState.startY;
+    var changed = event.changedTouches && event.changedTouches[0];
+    var computed = changed ? quickPullProgressFor(changed, startX, startY) : null;
+    var progress = cancelled ? 0 : computed === null ? quickPullState.progress : computed;
+    var canTrigger = !cancelled && progress >= 1 && main && thread && !quickPullBlocked(main, thread);
+    if (quickPullState.frame) {
+      window.cancelAnimationFrame(quickPullState.frame);
+      quickPullState.frame = 0;
+    }
+    hideQuickPullIndicator(main);
+    resetQuickPullTouch();
+    if (!canTrigger) return;
+    if (quickPullState.navigating) return;
+    quickPullState.navigating = true;
+    openNewQuickChat();
+    window.setTimeout(function () {
+      quickPullState.navigating = false;
+    }, 1000);
+  }
+
+  function setupQuickChatPull() {
+    if (quickPullState.bound) return;
+    quickPullState.bound = true;
+    document.addEventListener(
+      'scroll',
+      function (event) {
+        var target = event.target;
+        if (!target || !target.classList || !target.classList.contains('thread')) return;
+        if (!target.closest('.quick-chat-main')) return;
+        quickPullState.lastScrollAt = Date.now();
+        if (quickPullState.thread === target && quickPullState.touchId !== null && !threadAtTrueBottom(target)) cancelQuickPullGesture();
+      },
+      { capture: true, passive: true },
+    );
+    document.addEventListener(
+      'touchstart',
+      function (event) {
+        if (event.touches && event.touches.length !== 1) {
+          cancelQuickPullGesture();
+          return;
+        }
+        var target = event.target;
+        var main = target && target.closest ? target.closest('.main.quick-chat-main') : null;
+        if (!main || !quickPullEnabled()) {
+          if (quickPullState.touchId !== null) cancelQuickPullGesture();
+          return;
+        }
+        var thread = main.querySelector('.thread-shell > .thread');
+        if (!thread || !quickPullTargetAllowed(target, thread)) {
+          if (quickPullState.touchId !== null) cancelQuickPullGesture();
+          return;
+        }
+        if (quickPullBlocked(main, thread)) return;
+        if (thread.scrollHeight <= thread.clientHeight + 2) return;
+        if (!threadAtTrueBottom(thread)) return;
+        if (Date.now() - quickPullState.lastScrollAt < QUICK_PULL_SETTLE_MS) return;
+        var touch = event.touches[0];
+        quickPullState.touchId = touch.identifier;
+        quickPullState.thread = thread;
+        quickPullState.main = main;
+        quickPullState.startX = touch.clientX;
+        quickPullState.startY = touch.clientY;
+        quickPullState.progress = 0;
+        quickPullState.pendingProgress = 0;
+        quickPullState.ready = false;
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'touchmove',
+      function (event) {
+        if (quickPullState.touchId === null) return;
+        var touch = quickPullTouch(event, quickPullState.touchId);
+        if (!touch) return;
+        var main = quickPullState.main;
+        var thread = quickPullState.thread;
+        if (!main || !thread || quickPullBlocked(main, thread)) {
+          cancelQuickPullGesture();
+          return;
+        }
+        var progress = quickPullProgressFor(touch, quickPullState.startX, quickPullState.startY);
+        if (!progress) {
+          hideQuickPullIndicator(main);
+          return;
+        }
+        scheduleQuickPullPaint(main, progress);
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'touchend',
+      function (event) {
+        if (quickPullState.touchId === null) return;
+        if (!quickPullTouchTouches(event, quickPullState.touchId)) return;
+        finishQuickPull(event, false);
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'touchcancel',
+      function (event) {
+        if (quickPullState.touchId === null) return;
+        finishQuickPull(event, true);
+      },
+      { passive: true },
+    );
+    document.addEventListener('focusin', function (event) {
+      if (quickPullState.touchId !== null && (isComposerField(event.target) || typingInField(event.target))) cancelQuickPullGesture();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) cancelQuickPullGesture();
+    });
+    window.addEventListener('blur', function () {
+      cancelQuickPullGesture();
+    });
+    window.addEventListener('resize', function () {
+      if (quickPullState.touchId !== null) cancelQuickPullGesture();
+    });
+  }
+
+  function quickPullTouchTouches(event, id) {
+    if (!event) return true;
+    if (event.touches && event.touches.length) {
+      for (var i = 0; i < event.touches.length; i += 1) {
+        if (event.touches[i].identifier === id) return false;
+      }
+    }
+    return true;
   }
 
   function setupReply() {
@@ -11197,6 +11484,7 @@
 
   function scheduleLiveRefresh(delay) {
     if (!document.querySelector('.app') || !livePath()) return;
+    cancelQuickPullGesture();
     if (!liveRefreshSafe()) {
       liveState.pending = true;
       return;
@@ -12056,6 +12344,7 @@
 
   async function runLiveRefresh(force) {
     if (!document.querySelector('.app') || !livePath()) return;
+    cancelQuickPullGesture();
     if (isUpdatePending()) return;
     if (document.querySelector('[data-optimistic-message]')) {
       liveState.pending = true;
@@ -12215,6 +12504,7 @@
       liveState.connectedOnce = true;
     });
     source.addEventListener('update', function (event) {
+      cancelQuickPullGesture();
       var payload = null;
       try {
         payload = JSON.parse(event.data);
@@ -12293,6 +12583,7 @@
   }
 
   function handleLivePushMessage(event) {
+    cancelQuickPullGesture();
     var data = event && event.data;
     if (!data || data.type !== 'relay-push') return;
     if (data.open) handlePushOpen(data);
@@ -13157,6 +13448,7 @@
     setupShareSheet();
     setupDrawer();
     setupPhoneSwipe();
+    setupQuickChatPull();
     setupTabSwipe();
     setupNavigation();
     setupReply();
