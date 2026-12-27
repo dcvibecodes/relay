@@ -13747,14 +13747,34 @@ test('agent presence API validates, coalesces, expires, clears on lifecycle even
   assert.deepEqual(current.presence, first.body.presence);
   assert.equal((await getPresence()).keys.find((key) => key.id === instinct.id).presence, null);
 
+  // Activity: working carries a sanitized, capped phase; reading clears it.
+  const searching = await postPresence(muse, { chat_id: chatA, state: 'working', activity: '  searching   the <web>  ' });
+  assert.equal(searching.body.changed, true);
+  assert.equal(searching.body.presence.activity, 'searching the web');
+  const capped = await postPresence(muse, { chat_id: chatA, state: 'working', activity: 'x'.repeat(80) });
+  assert.equal(capped.body.presence.activity.length, 40);
+  const almost = await postPresence(muse, { chat_id: chatA, state: 'working', activity: 'almost done' });
+  assert.equal(almost.body.presence.activity, 'almost done');
+  assert.equal((await getPresence()).keys.find((key) => key.id === muse.id).presence.activity, 'almost done');
+  const readingClears = await postPresence(muse, { chat_id: chatA, state: 'reading', activity: 'searching the web' });
+  assert.equal(readingClears.body.presence.activity, '');
+  const agentsMd = await (await fetch(`${base}/agents.md`)).text();
+  assert.match(agentsMd, /Presence activity is mandatory, not optional/);
+  assert.match(agentsMd, /MUST declare your phase activity and update it on every phase change/);
+  assert.match(agentsMd, /ALWAYS declare .*almost done.*first, every time, no exceptions/);
+  assert.match(agentsMd, /searching the web/);
+  assert.match(agentsMd, /Never invent progress/);
+  const relayJsText = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public/relay.js'), 'utf8');
+  assert.match(relayJsText, /presence\.activity/);
+
   // Identical heartbeat inside the coalesce window neither extends expiry nor publishes SSE.
   const coalesced = await postPresence(muse, { chat_id: chatA, state: 'reading' });
   assert.equal(coalesced.status, 200);
   assert.equal(coalesced.body.changed, false);
   assert.equal(coalesced.body.refreshed, false);
-  assert.equal(coalesced.body.presence.expires_at, first.body.presence.expires_at);
+  assert.equal(coalesced.body.presence.expires_at, readingClears.body.presence.expires_at);
   await new Promise((resolve) => setTimeout(resolve, 60));
-  assert.equal(presenceFrames().length, 1, 'coalesced heartbeat publishes no presence SSE');
+  assert.equal(presenceFrames().length, 5, 'coalesced heartbeat publishes no presence SSE');
 
   // After the coalesce window the same heartbeat extends TTL without an SSE frame.
   await new Promise((resolve) => setTimeout(resolve, 130));
@@ -13763,23 +13783,23 @@ test('agent presence API validates, coalesces, expires, clears on lifecycle even
   assert.equal(heartbeat.body.refreshed, true);
   assert.ok(Date.parse(heartbeat.body.presence.expires_at) > Date.parse(first.body.presence.expires_at));
   await new Promise((resolve) => setTimeout(resolve, 60));
-  assert.equal(presenceFrames().length, 1, 'heartbeat refreshes TTL without presence SSE');
+  assert.equal(presenceFrames().length, 5, 'heartbeat refreshes TTL without presence SSE');
 
   // State change is accepted immediately and publishes exactly one frame.
   const working = await postPresence(muse, { chat_id: chatA, state: 'working' });
   assert.equal(working.body.changed, true);
   assert.equal(working.body.refreshed, true);
-  await waitFor(() => presenceFrames().length === 2, 'state change presence frame');
+  await waitFor(() => presenceFrames().length === 6, 'state change presence frame');
   assert.equal((await getPresence()).keys.find((key) => key.id === muse.id).presence.state, 'working');
 
   // Posting clears working but acking never clears reading.
   const posted = await postAgentMessage(chatA, muse, 'Presence API reply clears working.');
   assert.equal(posted.status, 201);
   await waitFor(async () => (await getPresence()).keys.find((key) => key.id === muse.id).presence === null, 'posting clears working');
-  await waitFor(() => presenceFrames().length === 3, 'working clear presence frame');
+  await waitFor(() => presenceFrames().length === 7, 'working clear presence frame');
   const readingAgain = await postPresence(muse, { chat_id: chatA, state: 'reading' });
   assert.equal(readingAgain.body.changed, true);
-  await waitFor(() => presenceFrames().length === 4, 'reading presence frame');
+  await waitFor(() => presenceFrames().length === 8, 'reading presence frame');
   const ack = await fetch(`${base}/api/chats/${chatA}/ack`, {
     method: 'POST',
     headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
@@ -13788,43 +13808,43 @@ test('agent presence API validates, coalesces, expires, clears on lifecycle even
   assert.equal(ack.status, 200);
   await new Promise((resolve) => setTimeout(resolve, 70));
   assert.equal((await getPresence()).keys.find((key) => key.id === muse.id).presence.state, 'reading');
-  assert.equal(presenceFrames().length, 4, 'ack keeps reading and publishes no presence change');
+  assert.equal(presenceFrames().length, 8, 'ack keeps reading and publishes no presence change');
 
   // Moving to another chat replaces the one current presence.
   const moved = await postPresence(muse, { chat_id: chatB, state: 'reading' });
   assert.equal(moved.body.changed, true);
   assert.equal(moved.body.presence.chat_id, chatB);
-  await waitFor(() => presenceFrames().length === 5, 'chat switch presence frame');
-  assert.equal(presenceFrames()[4].chat_id, chatB);
+  await waitFor(() => presenceFrames().length === 9, 'chat switch presence frame');
+  assert.equal(presenceFrames()[8].chat_id, chatB);
   const afterMove = (await getPresence()).keys.find((key) => key.id === muse.id).presence;
   assert.equal(afterMove.chat_id, chatB);
 
   // TTL expiry clears the map, GET and emits one expiry frame.
-  await waitFor(() => presenceFrames().length === 6, 'expiry presence frame');
-  assert.equal(presenceFrames()[5].chat_id, chatB);
+  await waitFor(() => presenceFrames().length === 10, 'expiry presence frame');
+  assert.equal(presenceFrames()[9].chat_id, chatB);
   assert.equal((await getPresence()).keys.find((key) => key.id === muse.id).presence, null);
   await new Promise((resolve) => setTimeout(resolve, 160));
-  assert.equal(presenceFrames().length, 6, 'expired presence is published only once');
+  assert.equal(presenceFrames().length, 10, 'expired presence is published only once');
 
   // Idle clears immediately (extra beats are silent no-ops).
   const readA = await postPresence(muse, { chat_id: chatA, state: 'reading' });
   assert.equal(readA.body.changed, true);
-  await waitFor(() => presenceFrames().length === 7, 'reading before idle');
+  await waitFor(() => presenceFrames().length === 11, 'reading before idle');
   const idle = await postPresence(muse, { state: 'idle' });
   assert.equal(idle.status, 200);
   assert.equal(idle.body.presence, null);
   assert.equal(idle.body.changed, true);
-  await waitFor(() => presenceFrames().length === 8, 'idle presence frame');
+  await waitFor(() => presenceFrames().length === 12, 'idle presence frame');
   assert.equal((await getPresence()).keys.find((key) => key.id === muse.id).presence, null);
   const idleAgain = await postPresence(muse, { state: 'idle' });
   assert.equal(idleAgain.body.changed, false);
   await new Promise((resolve) => setTimeout(resolve, 60));
-  assert.equal(presenceFrames().length, 8, 'idle with no presence publishes nothing');
+  assert.equal(presenceFrames().length, 12, 'idle with no presence publishes nothing');
 
   // Removing a participant clears only that key's presence; kept keys stay shown.
   assert.equal((await postPresence(muse, { chat_id: chatB, state: 'working' })).body.changed, true);
   assert.equal((await postPresence(instinct, { chat_id: chatB, state: 'reading' })).body.changed, true);
-  await waitFor(() => presenceFrames().length === 10, 'two keys present');
+  await waitFor(() => presenceFrames().length === 14, 'two keys present');
   const beforeRemove = presenceFrames().length;
   const removed = await browser.request(`/chats/${chatB}/settings`, {
     method: 'POST',
@@ -14810,9 +14830,9 @@ test('declared agent presence UI ranks working over reading, stays compact and d
   assert.match(js, /function compareStatusChipNodes\(a, b\) \{\s*var aRank = presenceChipRank\(a\);\s*var bRank = presenceChipRank\(b\);\s*if \(aRank !== bRank\) return aRank - bRank;/s);
   assert.match(js, /function presenceChatTitle\(chatId\) \{[\s\S]*?\.sidebar \.chat-row-shell\[data-chat-id="' \+ safe \+ '"\] \.chat-title/s);
   assert.match(js, /function updateWorkingDots\(line, on\) \{[\s\S]*?dots\.className = 'presence-working-dots';[\s\S]*?dots\.setAttribute\('data-working-dots', ''\);[\s\S]*?for \(var i = 0; i < 3; i \+= 1\) dots\.appendChild\(document\.createElement\('span'\)\);/s);
-  assert.match(js, /function syncPresence\(\) \{[\s\S]*?if \(presence\) \{\s*var here = Boolean\(currentChatId && String\(presence\.chatId\) === String\(currentChatId\)\);\s*var working = presence\.state === 'working';[\s\S]*?if \(here\) \{\s*pText = name \+ ' is ' \+ presence\.state;[\s\S]*?line\.setAttribute\('data-presence-state', presence\.state\);[\s\S]*?\} else \{\s*var chatTitle = presenceChatTitle\(presence\.chatId\);\s*pText = name \+ ' · in chat ' \+ presence\.chatId;[\s\S]*?line\.setAttribute\('data-presence-state', working \? 'working-elsewhere' : 'reading-elsewhere'\);\s*\}[\s\S]*?updateWorkingDots\(line, working\);[\s\S]*?if \(line\.getAttribute\('title'\) !== pFull\) line\.setAttribute\('title', pFull\);/s, 'current chat says is reading/working, other chats show compact chat id with title tooltip');
+  assert.match(js, /function syncPresence\(\) \{[\s\S]*?if \(presence\) \{\s*var here = Boolean\(currentChatId && String\(presence\.chatId\) === String\(currentChatId\)\);\s*var working = presence\.state === 'working';[\s\S]*?if \(here\) \{\s*var activity = working && presence\.activity \? presence\.activity : presence\.state;\s*pText = name \+ ' is ' \+ activity;[\s\S]*?line\.setAttribute\('data-presence-state', presence\.state\);[\s\S]*?\} else \{\s*var chatTitle = presenceChatTitle\(presence\.chatId\);\s*pText = name \+ ' · in chat ' \+ presence\.chatId;[\s\S]*?line\.setAttribute\('data-presence-state', working \? 'working-elsewhere' : 'reading-elsewhere'\);\s*\}[\s\S]*?updateWorkingDots\(line, working\);[\s\S]*?if \(line\.getAttribute\('title'\) !== pFull\) line\.setAttribute\('title', pFull\);/s, 'current chat says is reading/working, other chats show compact chat id with title tooltip');
   assert.match(js, /if \(kind === 'turn-extra'\) \{\s*line\.hidden = true;\s*line\.setAttribute\('data-status-empty', ''\);/s);
-  assert.match(js, /entry && entry\.chat_id !== null && entry\.chat_id !== undefined && \(entry\.state === 'reading' \|\| entry\.state === 'working'\)[\s\S]*?var expires = Date\.parse\(entry\.expires_at \|\| ''\);[\s\S]*?if \(Number\.isFinite\(expires\) && expires > now\) \{\s*presence\.set\(mapKey, \{ chatId: entry\.chat_id, state: entry\.state, expiresAt: expires \}\);/s);
+  assert.match(js, /entry && entry\.chat_id !== null && entry\.chat_id !== undefined && \(entry\.state === 'reading' \|\| entry\.state === 'working'\)[\s\S]*?var expires = Date\.parse\(entry\.expires_at \|\| ''\);[\s\S]*?if \(Number\.isFinite\(expires\) && expires > now\) \{\s*presence\.set\(mapKey, \{ chatId: entry\.chat_id, state: entry\.state, activity: typeof entry\.activity === 'string' \? entry\.activity\.slice\(0, 40\) : '', expiresAt: expires \}\);/s);
   assert.match(js, /if \(payload\.type === 'presence'\) \{\s*if \(!document\.hidden\) refreshPresence\(\);\s*return;\s*\}/);
   assert.match(js, /payload\.type !== 'chat' && payload\.type !== 'keys' && payload\.type !== 'retention' && payload\.type !== 'presence'/);
   assert.match(views, /function turnPresenceHints\(\{ keys = \[\], turn = null, now = Date\.now\(\) \}\) \{[\s\S]*?filter\(\(key\) => key && Number\(key\.id\) !== holderId\)[\s\S]*?<button type="button" class="move-status-chip move-status-mention"[^`]*data-status-kind="turn-extra"[^`]*data-agent-key-id="\$\{esc\(key\.id\)\}"[^`]*data-mention-agent="\$\{esc\(key\.name\)\}"[^`]*hidden>/s);

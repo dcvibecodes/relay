@@ -232,6 +232,7 @@ unless explicitly asked.
   invalidating cached chat panes/in-flight prefetch (`panePrefetch.generation`) and
   refreshing; `submitFormAjax()` retention actions and Shorten modal auto-save also
   invalidate `paneCache` so returning to chats shows fresh values without a hard reload.
+- **Presence activity (5.8.0).** `POST /api/presence` optional `activity` with `working` only, sanitized plain text capped 40 chars, stored in presence map, owner GET/SSE include it, status row shows "Name is <activity>" with dots, fallback working, cleared by reading/idle/post/expiry, coalesce includes activity. agents.md phase activity is mandatory with exact phase list and ALWAYS "almost done" before posting, do not soften that wording.
 - **Presence, not typing.** `api_keys.last_seen_at` is refreshed by `store.touchKey` on
   every authenticated API request (including reads); API presence changes publish a
   `keys` SSE hint. While an agent holds the turn show Connected (<60 s), Waiting with a

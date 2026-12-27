@@ -7049,13 +7049,14 @@
         var pText;
         var pFull;
         if (here) {
-          pText = name + ' is ' + presence.state;
-          pFull = name + ' is ' + presence.state + '.';
+          var activity = working && presence.activity ? presence.activity : presence.state;
+          pText = name + ' is ' + activity;
+          pFull = name + ' is ' + activity + '.';
           line.setAttribute('data-presence-state', presence.state);
         } else {
           var chatTitle = presenceChatTitle(presence.chatId);
           pText = name + ' · in chat ' + presence.chatId;
-          pFull = name + ' is in chat ' + presence.chatId + (chatTitle ? ': ' + chatTitle : '') + '.';
+          pFull = name + ' is ' + (working && presence.activity ? presence.activity : presence.state) + ' in chat ' + presence.chatId + (chatTitle ? ': ' + chatTitle : '') + '.';
           line.setAttribute('data-presence-state', working ? 'working-elsewhere' : 'reading-elsewhere');
         }
         if (textNode && textNode.textContent !== pText) textNode.textContent = pText;
@@ -7211,7 +7212,7 @@
           if (entry && entry.chat_id !== null && entry.chat_id !== undefined && (entry.state === 'reading' || entry.state === 'working')) {
             var expires = Date.parse(entry.expires_at || '');
             if (Number.isFinite(expires) && expires > now) {
-              presence.set(mapKey, { chatId: entry.chat_id, state: entry.state, expiresAt: expires });
+              presence.set(mapKey, { chatId: entry.chat_id, state: entry.state, activity: typeof entry.activity === 'string' ? entry.activity.slice(0, 40) : '', expiresAt: expires });
             }
           }
         });

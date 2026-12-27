@@ -1173,11 +1173,17 @@ function createApp(options = {}) {
     return state === 'working' ? AGENT_PRESENCE_WORKING_TTL_MS : AGENT_PRESENCE_TTL_MS;
   }
 
+  function cleanPresenceActivity(value, state) {
+    if (state !== 'working' || typeof value !== 'string') return '';
+    return value.replace(/[<>\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).trim();
+  }
+
   function presenceShape(entry) {
     if (!entry) return null;
     return {
       chat_id: entry.chatId,
       state: entry.state,
+      activity: entry.activity || '',
       expires_at: new Date(entry.expiresAt).toISOString(),
     };
   }
@@ -2344,7 +2350,7 @@ function createApp(options = {}) {
     if (!state) {
       return res.status(400).json({
         error: 'invalid_state',
-        message: 'Send JSON {"chat_id": N, "state": "reading" | "working" | "idle"}. Nothing was changed.',
+        message: 'Send JSON {"chat_id": N, "state": "reading" | "working" | "idle", "activity": "searching the web"}. Nothing was changed.',
         agents_md: `${base}/agents.md`,
       });
     }
@@ -2386,18 +2392,20 @@ function createApp(options = {}) {
         agents_md: `${base}/agents.md`,
       });
     }
+    const activity = cleanPresenceActivity(body.activity, state);
     const existing = activeAgentPresence(keyId, now);
-    const same = Boolean(existing && existing.chatId === chatId && existing.state === state);
+    const same = Boolean(existing && existing.chatId === chatId && existing.state === state && (existing.activity || '') === activity);
     if (same && now - existing.lastAcceptedAt < AGENT_PRESENCE_COALESCE_MS) {
       res.set('Cache-Control', 'no-store');
       return res.json({ ok: true, presence: presenceShape(existing), changed: false, refreshed: false });
     }
-    const changed = !existing || existing.chatId !== chatId || existing.state !== state;
+    const changed = !existing || existing.chatId !== chatId || existing.state !== state || (existing.activity || '') !== activity;
     const entry = {
       ownerId,
       keyId,
       chatId,
       state,
+      activity,
       updatedAt: changed ? now : existing.updatedAt || now,
       expiresAt: now + agentPresenceTtlForState(state),
       lastAcceptedAt: now,
