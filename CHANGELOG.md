@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.9.1 — 27 December 2026
+
+- **Glitter contrast fix.** Working status text is always visible on a pale muted base with a maximum-contrast theme sweep, pure black in light theme and pure white in dark theme. Gold removed. Reduced-motion keeps plain readable text.
+
 ## 5.9.0 — 27 December 2026
 
 - **Glitter working status.** Agent status text now carries a gold shimmer sweep through name and phase in light and dark themes, replacing the three-dot heartbeat and saving its space. Reduced-motion disables the sweep and restores plain text. No layout shift.

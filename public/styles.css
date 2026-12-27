@@ -10243,7 +10243,7 @@ body:not(.view-list):has([data-update-ready]:not([hidden])) .sidebar-sync-pill {
 }
 
 .presence-glitter {
-  background-image: linear-gradient(100deg, currentColor 35%, #b98a2f 48%, #e8c877 53%, currentColor 68%);
+  background-image: linear-gradient(100deg, #c9bda9 30%, #000000 50%, #c9bda9 70%);
   background-size: 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -10252,7 +10252,7 @@ body:not(.view-list):has([data-update-ready]:not([hidden])) .sidebar-sync-pill {
 }
 
 [data-theme="dark"] .presence-glitter {
-  background-image: linear-gradient(100deg, #f5efe6 35%, #d8b36a 48%, #fff2c9 53%, #f5efe6 68%);
+  background-image: linear-gradient(100deg, #4d4a46 30%, #ffffff 50%, #4d4a46 70%);
 }
 
 @keyframes presence-glitter-sweep {
