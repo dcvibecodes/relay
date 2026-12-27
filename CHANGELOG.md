@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.4 — 27 December 2026
+
+- **Feedback form native style.** Form controls use Relay surface, line and text variables in both themes instead of fixed cream inline styles.
+
 ## 5.11.3 — 27 December 2026
 
 - **New chat true centre.** Mobile new-chat bottom padding matches the 60px plus safe-top back-button reserve, so the topic block centres on the page instead of sitting below centre. Keyboard-open shrinks both reserves equally. Attachment and send are identical locked 44px circles with matching borders, paperclip glyph optically nudged.
