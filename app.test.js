@@ -14655,8 +14655,8 @@ test('5.6.0: Quick chat pull-up new-chat ring, drag gates and draft/short-chat d
   assert.match(views, /\$\{isQuick \? quickPullNewIndicator\(\) : ''\}/);
   // State machine and gesture contract.
   assert.match(js, /var QUICK_PULL_SLOP_PX = 8;/);
-  assert.match(js, /var QUICK_PULL_TRIGGER_PX = 96;/);
-  assert.match(js, /var QUICK_PULL_SETTLE_MS = 120;/);
+  assert.match(js, /var QUICK_PULL_TRIGGER_PX = 128;/);
+  assert.doesNotMatch(js, /QUICK_PULL_SETTLE_MS|lastScrollAt/);
   assert.match(js, /function setupQuickChatPull\(\) \{[\s\S]*?document\.addEventListener\(\s*'touchstart'[\s\S]*?\{ passive: true \}/s);
   const setupPull = /function setupQuickChatPull\(\) \{([\s\S]*?)\n  \}\n\n  function quickPullTouchTouches/.exec(js)[1];
   assert.doesNotMatch(setupPull, /preventDefault|setInterval|scrollTo\(|scrollTop\s*=|style\.transform|translateY/);
@@ -14670,12 +14670,10 @@ test('5.6.0: Quick chat pull-up new-chat ring, drag gates and draft/short-chat d
     /sidebar-search-open/,
     /isUpdatePending\(\)/,
     /keyboard-open/,
-    /chat-composer-open/,
     /incomingReveal\.active \|\| incomingReveal\.pending/,
     /data-thread-incoming/,
     /\.msg\.is-sending/,
     /data-presence-state="working"/,
-    /readingLockForChat\(chatId\)/,
     /String\(field\.value \|\| ''\)\.trim\(\) !== ''/,
     /token[\s\S]*?data-attach-token/,
     /data-attach-status/,
@@ -14683,10 +14681,9 @@ test('5.6.0: Quick chat pull-up new-chat ring, drag gates and draft/short-chat d
     /\.paste-form/,
     /activeReply/,
   ]) assert.match(blocked, part);
-  assert.match(js, /function quickPullTargetAllowed\(target, thread\) \{[\s\S]*?button, a, summary, details, input, textarea, select, label, img, picture, video, audio, code, pre, table, \.msg-actions/s);
+  assert.match(js, /function quickPullTargetAllowed\(target, main\) \{[\s\S]*?target\.closest\('\.main\.quick-chat-main'\) !== main[\s\S]*?target\.closest\('\.composer, \.thread-head, \.quick-pull-new'\)/s);
   assert.match(js, /if \(thread\.scrollHeight <= thread\.clientHeight \+ 2\) return;/);
   assert.match(js, /if \(!threadAtTrueBottom\(thread\)\) return;/);
-  assert.match(js, /Date\.now\(\) - quickPullState\.lastScrollAt < QUICK_PULL_SETTLE_MS/);
   assert.match(js, /function quickPullProgressFor\(touch, startX, startY\) \{[\s\S]*?dy > 0 \|\| Math\.abs\(dx\) > Math\.abs\(dy\) \* 1\.2[\s\S]*?Math\.min\(1, \(pull - QUICK_PULL_SLOP_PX\) \/ \(QUICK_PULL_TRIGGER_PX - QUICK_PULL_SLOP_PX\)\)/s);
   assert.match(js, /function finishQuickPull\(event, cancelled\) \{[\s\S]*?hideQuickPullIndicator\(main\);[\s\S]*?openNewQuickChat\(\);/s);
   assert.match(js, /function scheduleLiveRefresh\(delay\) \{[\s\S]*?cancelQuickPullGesture\(\);/s);
@@ -14738,6 +14735,38 @@ test('5.6.1: Connection problem Dismiss collapses to a retry pill without reopen
   assert.match(css, /\.msg\.is-actions-open \.msg-bubble > \.msg-actions[\s\S]*?z-index:\s*9;/s);
   assert.match(css, /\.msg-bubble \{[^}]*z-index:\s*5;/s);
   assert.match(css, /\.sidebar-sync-popover[^}]*|z-index:\s*130/);
+});
+
+test('5.6.2: quick pull no longer locks after bounce/scroll, arms from anywhere in chat, and needs 128px', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+
+  // Trigger distance increased 96 -> 128px (+33%) with 8px slop.
+  assert.match(js, /var QUICK_PULL_SLOP_PX = 8;/);
+  assert.match(js, /var QUICK_PULL_TRIGGER_PX = 128;/);
+  const progressFn = /function quickPullProgressFor\(touch, startX, startY\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(progressFn, /Math\.min\(1, \(pull - QUICK_PULL_SLOP_PX\) \/ \(QUICK_PULL_TRIGGER_PX - QUICK_PULL_SLOP_PX\)\)/);
+
+  // Recent scroll/bounce events no longer reject the next gesture; start-at-bottom check is the fast-scroll guard.
+  assert.doesNotMatch(js, /QUICK_PULL_SETTLE_MS|lastScrollAt/);
+  const setupPull = /function setupQuickChatPull\(\) \{([\s\S]*?)\n  \}\n\n  function quickPullTouchTouches/.exec(js)[1];
+  const startFn = /document\.addEventListener\(\s*'touchstart',[\s\S]*?\n      \{ passive: true \},\s*\n    \);/m.exec(setupPull)[0];
+  assert.match(startFn, /if \(thread\.scrollHeight <= thread\.clientHeight \+ 2\) return;/);
+  assert.match(startFn, /if \(!threadAtTrueBottom\(thread\)\) return;/);
+  assert.doesNotMatch(startFn, /lastScroll|SETTLE|Date\.now\(\) -/);
+  // Scroll listener still cancels only if an active pull scrolls away from bottom.
+  assert.match(setupPull, /if \(quickPullState\.thread === target && quickPullState\.touchId !== null && !threadAtTrueBottom\(target\)\) cancelQuickPullGesture\(\);/);
+
+  // No reading-lock or generic refresh-attempt gate; any target in the quick chat main except composer/header/indicator.
+  const blocked = /function quickPullBlocked\(main, thread\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.doesNotMatch(blocked, /readingLockForChat|chatSyncState\.attempt/);
+  // Keyboard must actually be open; merely keeping focus in a closed composer does not lock the gesture.
+  assert.match(blocked, /document\.documentElement\.classList\.contains\('keyboard-open'\)/);
+  assert.doesNotMatch(blocked, /chat-composer-open|isComposerField\(document\.activeElement\)|typingInField\(document\.activeElement\)/);
+  assert.match(js, /function quickPullTargetAllowed\(target, main\) \{[\s\S]*?target\.closest\('\.main\.quick-chat-main'\) !== main[\s\S]*?target\.closest\('\.composer, \.thread-head, \.quick-pull-new'\)[\s\S]*?return true;/s);
+  // In-flight live refresh applying new fragments cancels any active pull.
+  assert.match(js, /async function applyLiveChatFragments\(finalUrl, data, chatId, seq\) \{\s*var opts = arguments\[4\] \|\| null;\s*cancelQuickPullGesture\(\);/s);
+  // Required safety gates remain.
+  for (const keep of [/data-thread-incoming/, /\.msg\.is-sending/, /data-presence-state="working"/, /String\(field\.value \|\| ''\)\.trim\(\) !== ''/, /data-attach-token/, /data-reply-preview/, /activeReply/, /keyboard-open/, /modal-open/]) assert.match(blocked, keep);
 });
 
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {

@@ -143,8 +143,7 @@
   var messageActionsBound = false;
 
   var QUICK_PULL_SLOP_PX = 8;
-  var QUICK_PULL_TRIGGER_PX = 96;
-  var QUICK_PULL_SETTLE_MS = 120;
+  var QUICK_PULL_TRIGGER_PX = 128;
   var quickPullState = {
     bound: false,
     touchId: null,
@@ -156,7 +155,6 @@
     pendingProgress: 0,
     ready: false,
     frame: 0,
-    lastScrollAt: 0,
     navigating: false,
   };
   var pendingReactionMessages = new Set();
@@ -4724,9 +4722,10 @@
     return navigator.maxTouchPoints > 0;
   }
 
-  function quickPullTargetAllowed(target, thread) {
-    if (!target || !target.closest || !thread || !thread.contains(target)) return false;
-    if (target.closest('button, a, summary, details, input, textarea, select, label, img, picture, video, audio, code, pre, table, .msg-actions, .msg-reply-quote, .msg-reactions, .msg-attachments, .msg-attachment, .attach-toggle, .jump-latest, .quick-pull-new, .composer, .thread-incoming, [data-thread-incoming], .quick-pull-new')) return false;
+  function quickPullTargetAllowed(target, main) {
+    if (!target || !target.closest || !main) return false;
+    if (target.closest('.main.quick-chat-main') !== main) return false;
+    if (target.closest('.composer, .thread-head, .quick-pull-new')) return false;
     return true;
   }
 
@@ -4739,16 +4738,13 @@
     if (document.body.classList.contains('sidebar-search-open') || document.querySelector('.sidebar-search-open, [data-sidebar-search].open, .search-bar-overlay.open')) return true;
     if (document.body.classList.contains('nav-animating')) return true;
     if (isUpdatePending()) return true;
-    if (document.documentElement.classList.contains('keyboard-open') || document.documentElement.classList.contains('chat-composer-open')) return true;
-    if (typingInField(document.activeElement) || isComposerField(document.activeElement)) return true;
+    if (document.documentElement.classList.contains('keyboard-open')) return true;
     if (messageActionsHasSelection()) return true;
     if (incomingReveal.active || incomingReveal.pending) return true;
-    if (chatSyncState.pendingChatId || chatSyncState.attempt) return true;
+    if (chatSyncState.pendingChatId) return true;
     if (main.querySelector('[data-thread-incoming]:not([hidden]), .thread-incoming:not([hidden])')) return true;
     if (main.querySelector('.msg.is-sending, [data-optimistic-message], .send-glide, form[data-submitting="1"]')) return true;
     if (main.querySelector('.move-status [data-presence-state="working"], .move-status [data-presence-state="working-elsewhere"], [data-status-agent][data-presence-state="working"], [data-status-agent][data-presence-state="working-elsewhere"]')) return true;
-    var chatId = main.getAttribute('data-chat-id') || '';
-    if (chatId && readingLockForChat(chatId) && !chatIsClosedNow()) return true;
     var field = main.querySelector('.composer-row .composer-input');
     if (!field) return true;
     if (String(field.value || '').trim() !== '') return true;
@@ -4882,7 +4878,6 @@
         var target = event.target;
         if (!target || !target.classList || !target.classList.contains('thread')) return;
         if (!target.closest('.quick-chat-main')) return;
-        quickPullState.lastScrollAt = Date.now();
         if (quickPullState.thread === target && quickPullState.touchId !== null && !threadAtTrueBottom(target)) cancelQuickPullGesture();
       },
       { capture: true, passive: true },
@@ -4901,14 +4896,13 @@
           return;
         }
         var thread = main.querySelector('.thread-shell > .thread');
-        if (!thread || !quickPullTargetAllowed(target, thread)) {
+        if (!thread || !quickPullTargetAllowed(target, main)) {
           if (quickPullState.touchId !== null) cancelQuickPullGesture();
           return;
         }
         if (quickPullBlocked(main, thread)) return;
         if (thread.scrollHeight <= thread.clientHeight + 2) return;
         if (!threadAtTrueBottom(thread)) return;
-        if (Date.now() - quickPullState.lastScrollAt < QUICK_PULL_SETTLE_MS) return;
         var touch = event.touches[0];
         quickPullState.touchId = touch.identifier;
         quickPullState.thread = thread;
@@ -12252,6 +12246,7 @@
 
   async function applyLiveChatFragments(finalUrl, data, chatId, seq) {
     var opts = arguments[4] || null;
+    cancelQuickPullGesture();
     var oldApp = document.querySelector('.app');
     if (!oldApp) return false;
     if (seq !== undefined && seq !== requestSeq) return false;
