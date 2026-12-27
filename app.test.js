@@ -6401,6 +6401,11 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
   );
   assert.doesNotMatch(landing.text, /to-top\.js|class="to-top"/, 'landing uses the footer link, not the floating arrow');
   assert.doesNotMatch(landing.text, /jump-latest/);
+  const settingsPage = await browser.request('/settings');
+  assert.match(settingsPage.text, /<h2 class="card-title">Feedback<\/h2>[\s\S]*?<a class="pill pill-quiet" href="\/feedback">Send feedback<\/a>/);
+  const feedback = await visitor.request('/feedback');
+  assert.match(feedback.text, /class="feedback-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"/);
+  assert.match(fs.readFileSync(path.join(__dirname,'public/styles.css'),'utf8'), /\.feedback-form \.feedback-honeypot\{display:none!important\}/);
 
   const guide = await visitor.request('/how-to-use');
   assert.match(guide.text, /<button type="button" class="to-top" data-to-top aria-label="Scroll to top" title="Scroll to top" tabindex="-1"><svg[^>]*>.*?<path d="M12 19V5M6 11l6-6 6 6"\/>/s);

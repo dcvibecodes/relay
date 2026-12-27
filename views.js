@@ -1699,6 +1699,12 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         </div>
       </section>
 
+      <section class="card settings-card">
+        <h2 class="card-title">Feedback</h2>
+        <p class="pane-note">Report a bug, request a feature, or send anything else privately.</p>
+        <div class="created-actions"><a class="pill pill-quiet" href="/feedback">Send feedback</a></div>
+      </section>
+
       <form class="card settings-card settings-wide starter-card" method="post" action="/settings/starter-message">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <h2 class="card-title">Messages for your agent</h2>
@@ -2778,7 +2784,7 @@ function feedbackPage({ signedIn=false }={}) {
   <select name="type"><option value="bug">Bug</option><option value="feature">Feature request</option><option value="other">Other</option></select>
   <textarea name="message" required maxlength="5000" rows="5" placeholder="What happened, or what would help?"></textarea>
   <input name="email" type="email" maxlength="200" placeholder="Email, optional">
-  <input name="website" tabindex="-1" autocomplete="off" style="display:none">
+  <input class="feedback-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
   <button type="submit" class="pill pill-primary" style="justify-self:start">Send feedback</button>
   <p id="feedback-status" class="feedback-status">You can also share feedback on X.</p></form>
   <script>document.getElementById('feedback-form').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,s=document.getElementById('feedback-status');s.textContent='Sending...';try{const d=Object.fromEntries(new FormData(f));d.source='relay';const r=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw 0;f.reset();s.textContent='Sent. Thank you.'}catch{s.textContent='Could not send. Please try again.'}})</script>

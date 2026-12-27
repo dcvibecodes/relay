@@ -10449,3 +10449,4 @@ button.move-status-chip:focus-visible {
 .feedback-form select:focus,.feedback-form textarea:focus,.feedback-form input:focus{outline:none;border-color:var(--text-3);box-shadow:0 0 0 3px var(--fill)}
 .feedback-form button{justify-self:start}
 .feedback-status{font-size:13px;color:var(--text-2);margin:0}
+.feedback-form .feedback-honeypot{display:none!important}

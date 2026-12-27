@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.6 — 27 December 2026
+
+- **Settings feedback link.** Logged-in Settings has a Feedback card linking to the private form. The form honeypot is locked hidden in CSS.
+
 ## 5.11.5 — 27 December 2026
 
 - **Attachment button visual weight.** Topic card and chat composer attachment circles use stronger native fill, border, shadow and centred glyph so they read same size as filled send circle in light and dark themes.
