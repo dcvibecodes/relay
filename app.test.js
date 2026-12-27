@@ -12747,7 +12747,7 @@ test('mobile navigation pill setting and position are stored per account and onl
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.doesNotMatch(css, /\.mobile-nav-grip/, 'grip styles are gone');
-  assert.match(css, /left:\s*50%;[^}]*bottom:\s*calc\(var\(--agent-strip-height\) \+ 19px \+ var\(--safe-bottom\)\);[^}]*transform:\s*translateX\(-50%\);[\s\S]*?transition:[^}]*width 0\.3s/, 'pill is centred above the agent strip with fluid width transition');
+  assert.match(css, /left:\s*50%;[^}]*bottom:\s*calc\(var\(--agent-strip-measured-height, var\(--agent-strip-height\)\) \+ 19px \+ var\(--safe-bottom\)\);[^}]*transform:\s*translateX\(-50%\);[\s\S]*?transition:[^}]*width 0\.3s/, 'pill is centred above the agent strip with fluid width transition');
   assert.match(js, /new ResizeObserver\(mobileNavPillWidthChanged\)/, 'pill width changes are observed for fluid re-centering');
   assert.match(js, /prefers-reduced-motion: reduce/, 'fluid re-centering respects reduced motion');
   assert.doesNotMatch(js, /mobileNavPillDrag|beginMobileNavPillDrag|saveMobileNavPillPosition|data-mobile-nav-pill-x/, 'no drag handlers or saved-position use remain');
@@ -13780,8 +13780,8 @@ test('agent presence API validates, coalesces, expires, clears on lifecycle even
   const agentsMd = await (await fetch(`${base}/agents.md`)).text();
   assert.match(agentsMd, /Presence activity is mandatory, not optional/);
   assert.match(agentsMd, /MUST declare your phase activity and update it on every phase change/);
-  assert.match(agentsMd, /When final answer generation starts, ALWAYS declare .*almost done.*, every time, no exceptions/);
-  assert.match(agentsMd, /visible during final generation, not only in the instant before posting/);
+  assert.match(agentsMd, /Declare almost done only when no further tool or search round can follow/);
+  assert.match(agentsMd, /Between tool rounds declare thinking/);
   assert.match(agentsMd, /never delay the response just to display it/);
   assert.doesNotMatch(agentsMd, /Immediately before posting your response, ALWAYS declare/);
   assert.match(agentsMd, /searching the web/);
@@ -14763,10 +14763,10 @@ test('5.6.1: Connection problem Dismiss collapses to a retry pill without reopen
   assert.match(css, /\.sidebar-sync-popover[^}]*|z-index:\s*130/);
 });
 
-test('5.6.2: quick pull no longer locks after bounce/scroll, arms from anywhere in chat, and needs 128px', () => {
+test('5.6.2: quick pull no longer locks after bounce/scroll, arms from anywhere in chat, and needs 256px', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
 
-  // Trigger distance increased 96 -> 128px (+33%) with 8px slop.
+  // Trigger distance increased 96 -> 128px in 5.6.2, then doubled to 256px in 5.6.3 with 8px slop.
   assert.match(js, /var QUICK_PULL_SLOP_PX = 8;/);
   assert.match(js, /var QUICK_PULL_TRIGGER_PX = 256;/);
   const progressFn = /function quickPullProgressFor\(touch, startX, startY\) \{([\s\S]*?)\n  \}/.exec(js)[1];
@@ -15835,8 +15835,8 @@ test('5.1.0: per-chat chat retention overrides mirror message retention without 
 
 test('5.9.2: ChatGPT-style neutral glitter replaces working dots', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.presence-glitter \{[\s\S]*?linear-gradient\(100deg, #8e8e8e 38%, #111111 50%, #8e8e8e 62%\)[\s\S]*?background-clip: text;/s);
-  assert.match(css, /\[data-theme="dark"\] \.presence-glitter \{\s*background-image: linear-gradient\(100deg, #8e8e8e 38%, #ffffff 50%, #8e8e8e 62%\);/s);
+  assert.match(css, /\.presence-glitter \{[\s\S]*?linear-gradient\(100deg, #595959 38%, #111111 50%, #595959 62%\)[\s\S]*?background-clip: text;/s);
+  assert.match(css, /\[data-theme="dark"\] \.presence-glitter \{\s*background-image: linear-gradient\(100deg, #a8a8a8 38%, #ffffff 50%, #a8a8a8 62%\);/s);
   assert.doesNotMatch(css, /#b98a2f|#e8c877|#d8b36a|#fff2c9/);
   assert.match(css, /animation: presence-glitter-sweep 2\.2s linear infinite;/);
   assert.match(css, /@keyframes presence-glitter-sweep/);
@@ -16143,4 +16143,25 @@ test('saved chat tab cookie renders first paint, invalid falls back, quick-open 
   assert.match(js, /relay_chat_tab_' \+ \(ownerId \|\| 'default'\)/);
   assert.match(js, /Max-Age=31536000; SameSite=Lax/);
   assert.match(js, /if \(!cookieTab\) persistChatTab\(saved\)/, 'localStorage migrates to cookie');
+});
+
+test('5.11.1 audit fixes: PNG binaries, auto-dark glitter, pill clearance, FLIP and cookie guards', () => {
+  for (const name of ['og-how-i-use-relay.png', 'og-how-to-use.png']) {
+    const buf = fs.readFileSync(path.join(__dirname, 'public', name));
+    assert.deepEqual([...buf.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    assert.equal(buf.readUInt32BE(16), 1200);
+    assert.equal(buf.readUInt32BE(20), 630);
+  }
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(css, /@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme="light"\]\) \.presence-glitter/);
+  assert.match(css, /body\.mobile-nav-pill-active\.view-list \.chat-list \{ padding-bottom: 92px; \}/);
+  assert.match(css, /body\.mobile-nav-pill-active\.agent-sheet-open/);
+  assert.match(css, /--agent-strip-measured-height/);
+  assert.match(js, /mobileNavPillFlipGeneration/);
+  assert.match(js, /clearTimeout\(mobileNavPillFlipTimer\)/);
+  assert.match(js, /try \{ value = decodeURIComponent/);
+  assert.match(js, /window\.location\.protocol === 'https:' \? '; Secure'/);
+  assert.match(js, /agent-sheet-open/);
+  assert.match(js, /--agent-strip-measured-height/);
 });

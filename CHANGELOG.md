@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.1 — 27 December 2026
+
+- **Audit fixes.** Social card PNGs are real 1200x630 binaries with validity tests. Glitter works in Auto-dark with AA light base. Floating pill clears last chat row, follows measured wrapped agent strip height, hides while agent sheet open. Rapid tab width animation cancels stale timers, malformed tab cookie cannot break setup, cookie Secure on HTTPS. Quick pull docs/tests corrected to 256px.
+
 ## 5.11.0 — 27 December 2026
 
 - **Private feedback form.** `/feedback` accepts bug, feature request, or other messages privately, linked from landing footer and How to Use It. X feedback remains optional.

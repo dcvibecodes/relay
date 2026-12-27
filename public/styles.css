@@ -9967,7 +9967,7 @@ html.keyboard-open .glass-composer-main .composer {
     top: auto;
     left: 50%;
     right: auto;
-    bottom: calc(var(--agent-strip-height) + 19px + var(--safe-bottom));
+    bottom: calc(var(--agent-strip-measured-height, var(--agent-strip-height)) + 19px + var(--safe-bottom));
     transform: translateX(-50%);
     display: flex;
     align-items: center;
@@ -10261,7 +10261,7 @@ body:not(.view-list):has([data-update-ready]:not([hidden])) .sidebar-sync-pill {
 }
 
 .presence-glitter {
-  background-image: linear-gradient(100deg, #8e8e8e 38%, #111111 50%, #8e8e8e 62%);
+  background-image: linear-gradient(100deg, #595959 38%, #111111 50%, #595959 62%);
   background-size: 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -10270,7 +10270,13 @@ body:not(.view-list):has([data-update-ready]:not([hidden])) .sidebar-sync-pill {
 }
 
 [data-theme="dark"] .presence-glitter {
-  background-image: linear-gradient(100deg, #8e8e8e 38%, #ffffff 50%, #8e8e8e 62%);
+  background-image: linear-gradient(100deg, #a8a8a8 38%, #ffffff 50%, #a8a8a8 62%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .presence-glitter {
+    background-image: linear-gradient(100deg, #a8a8a8 38%, #ffffff 50%, #a8a8a8 62%);
+  }
 }
 
 @keyframes presence-glitter-sweep {
@@ -10393,4 +10399,9 @@ button.move-status-chip:focus-visible {
   flex: none;
   font-weight: 600;
   white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  body.mobile-nav-pill-active.view-list .chat-list { padding-bottom: 92px; }
+  body.mobile-nav-pill-active.agent-sheet-open .sidebar-head .head-actions[data-mobile-nav-pill="1"] { opacity: 0; pointer-events: none; }
 }

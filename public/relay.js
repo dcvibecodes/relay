@@ -1148,7 +1148,7 @@
     for (var i = 0; i < parts.length; i += 1) {
       var part = parts[i].trim();
       if (part.indexOf(prefix) === 0) {
-        var value = decodeURIComponent(part.slice(prefix.length));
+        var value = ''; try { value = decodeURIComponent(part.slice(prefix.length)); } catch (error) { return ''; }
         return CHAT_TAB_ORDER.indexOf(value) !== -1 ? value : '';
       }
     }
@@ -1161,7 +1161,7 @@
     } catch (error) {
       /* storage unavailable: keep this page-session tab in memory */
     }
-    document.cookie = chatTabCookieName() + '=' + encodeURIComponent(name) + '; Path=/; Max-Age=31536000; SameSite=Lax';
+    document.cookie = chatTabCookieName() + '=' + encodeURIComponent(name) + '; Path=/; Max-Age=31536000; SameSite=Lax' + (window.location.protocol === 'https:' ? '; Secure' : '');
   }
 
   function readPersistedChatTab() {
@@ -8129,6 +8129,7 @@
   function closeAgentSheet(strip, sheet) {
     if (!sheet || sheet.hidden) return;
     sheet.hidden = true;
+    document.body.classList.remove('agent-sheet-open');
     if (strip) strip.setAttribute('aria-expanded', 'false');
     resumePendingLiveRefresh();
   }
@@ -8171,12 +8172,23 @@
     var strip = document.querySelector('[data-agent-strip]');
     var sheet = document.querySelector('[data-agent-sheet]');
     if (!strip || !sheet) return;
+    var measureStrip = function () {
+      var wrap = strip.closest('.agent-strip-wrap') || strip;
+      var height = wrap.getBoundingClientRect().height;
+      if (height) document.documentElement.style.setProperty('--agent-strip-measured-height', height + 'px');
+    };
+    measureStrip();
+    if (typeof ResizeObserver === 'function' && !strip._relayStripObserver) {
+      strip._relayStripObserver = new ResizeObserver(measureStrip);
+      strip._relayStripObserver.observe(strip.closest('.agent-strip-wrap') || strip);
+    }
     if (!strip._relayStripBound) {
       strip._relayStripBound = true;
       var close = function () { closeAgentSheet(strip, sheet); };
       strip.addEventListener('click', function () {
         var opening = sheet.hidden;
         sheet.hidden = !opening;
+        document.body.classList.toggle('agent-sheet-open', opening);
         strip.setAttribute('aria-expanded', opening ? 'true' : 'false');
         if (!opening) resumePendingLiveRefresh();
       });
@@ -12795,6 +12807,8 @@
   var mobileNavPillObserver = null;
   var mobileNavPillObserved = null;
   var mobileNavPillLastWidth = null;
+  var mobileNavPillFlipTimer = null;
+  var mobileNavPillFlipGeneration = 0;
 
   // Fluid re-centering: CSS keeps the pill centred (left 50% + translateX(-50%)),
   // so a tab switch that changes pill width would snap its edges to the new
@@ -12803,11 +12817,16 @@
   // width, so both edges slide fluidly while the centre stays put.
   function mobileNavPillWidthChanged() {
     var pill = mobileNavPillElement();
-    if (!pill || !document.body.classList.contains('mobile-nav-pill-active')) return;
-    if (pill.style.width) return;
+    if (!pill || !document.body.classList.contains('mobile-nav-pill-active')) {
+      mobileNavPillFlipGeneration += 1;
+      if (mobileNavPillFlipTimer) window.clearTimeout(mobileNavPillFlipTimer);
+      mobileNavPillFlipTimer = null;
+      mobileNavPillLastWidth = null;
+      return;
+    }
     var width = pill.getBoundingClientRect().width;
     if (!width) return;
-    var prevWidth = mobileNavPillLastWidth;
+    var prevWidth = pill.style.width ? width : mobileNavPillLastWidth;
     mobileNavPillLastWidth = width;
     if (prevWidth === null || prevWidth === width) return;
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -12817,7 +12836,11 @@
     void pill.offsetWidth;
     pill.style.removeProperty('transition');
     pill.style.width = width + 'px';
-    window.setTimeout(function () {
+    var generation = ++mobileNavPillFlipGeneration;
+    if (mobileNavPillFlipTimer) window.clearTimeout(mobileNavPillFlipTimer);
+    mobileNavPillFlipTimer = window.setTimeout(function () {
+      if (generation !== mobileNavPillFlipGeneration) return;
+      mobileNavPillFlipTimer = null;
       pill.style.removeProperty('width');
       pill.style.removeProperty('overflow');
       mobileNavPillLastWidth = pill.getBoundingClientRect().width || width;
