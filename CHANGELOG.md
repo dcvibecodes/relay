@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.3 — 27 December 2026
+
+- **New chat true centre.** Mobile new-chat bottom padding matches the 60px plus safe-top back-button reserve, so the topic block centres on the page instead of sitting below centre. Keyboard-open shrinks both reserves equally. Attachment and send are identical locked 44px circles with matching borders, paperclip glyph optically nudged.
+
 ## 5.11.2 — 27 December 2026
 
 - **New chat button alignment.** Attachment and send circles in the topic composer share the same vertical centre and 20px icon size, even when the setup summary wraps.

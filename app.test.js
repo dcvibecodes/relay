@@ -16171,7 +16171,17 @@ test('5.11.2 topic composer attachment and send share vertical centre', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.topic-card-actions \{ display: flex; align-items: center; align-self: center;/);
   assert.match(css, /\.topic-card-actions \.attach-toggle \{[^}]*width: 44px; height: 44px;/);
-  assert.match(css, /\.topic-card-actions \.attach-toggle svg \{ display: block; width: 20px; height: 20px; \}/);
+  assert.match(css, /\.topic-card-actions \.attach-toggle svg \{ display: block; width: 20px; height: 20px;/);
   assert.match(css, /\.topic-card-actions \.send-btn \{ flex: 0 0 44px; width: 44px; height: 44px;/);
   assert.match(css, /\.topic-card-actions \.send-btn \.send-icon \{ display: block; width: 20px; height: 20px; \}/);
+});
+
+
+test('5.11.3 new chat true centre and identical topic buttons', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.app > \.main\.new-chat-main \.thread-empty \{\s*padding-bottom: calc\(60px \+ var\(--safe-top\)\);/);
+  assert.match(css, /html\.keyboard-open \.app > \.main\.new-chat-main \.thread-empty \{\s*padding-top: calc\(24px \+ var\(--safe-top\)\);\s*padding-bottom: calc\(24px \+ var\(--safe-top\)\);/);
+  assert.match(css, /\.topic-card-actions \.attach-toggle \{[^}]*min-width: 44px; min-height: 44px; max-width: 44px; max-height: 44px; aspect-ratio: 1; box-sizing: border-box;/);
+  assert.match(css, /\.topic-card-actions \.send-btn \{[^}]*min-width: 44px; min-height: 44px; max-width: 44px; max-height: 44px; aspect-ratio: 1; box-sizing: border-box;[^}]*border: 1px solid transparent;/);
+  assert.match(css, /\.topic-card-actions \.attach-toggle svg \{[^}]*transform: translate\(-0\.5px, -0\.5px\);/);
 });
