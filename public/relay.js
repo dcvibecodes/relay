@@ -12781,6 +12781,48 @@
   }
 
   var mobileNavPillGlobalBound = false;
+  var mobileNavPillObserver = null;
+  var mobileNavPillObserved = null;
+  var mobileNavPillLastWidth = null;
+
+  // Fluid re-centering: CSS keeps the pill centred (left 50% + translateX(-50%)),
+  // so a tab switch that changes pill width would snap its edges to the new
+  // width. ResizeObserver catches the width change after layout, pins the pill
+  // back to its previous width instantly, then transitions width to the new
+  // width, so both edges slide fluidly while the centre stays put.
+  function mobileNavPillWidthChanged() {
+    var pill = mobileNavPillElement();
+    if (!pill || !document.body.classList.contains('mobile-nav-pill-active')) return;
+    if (pill.style.width) return;
+    var width = pill.getBoundingClientRect().width;
+    if (!width) return;
+    var prevWidth = mobileNavPillLastWidth;
+    mobileNavPillLastWidth = width;
+    if (prevWidth === null || prevWidth === width) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    pill.style.transition = 'none';
+    pill.style.width = prevWidth + 'px';
+    pill.style.overflow = 'hidden';
+    void pill.offsetWidth;
+    pill.style.removeProperty('transition');
+    pill.style.width = width + 'px';
+    window.setTimeout(function () {
+      pill.style.removeProperty('width');
+      pill.style.removeProperty('overflow');
+      mobileNavPillLastWidth = pill.getBoundingClientRect().width || width;
+    }, 320);
+  }
+
+  function observeMobileNavPill(pill) {
+    if (!pill || mobileNavPillObserved === pill) return;
+    if (mobileNavPillObserver) mobileNavPillObserver.disconnect();
+    mobileNavPillObserved = pill;
+    mobileNavPillLastWidth = null;
+    if (typeof ResizeObserver === 'function') {
+      mobileNavPillObserver = new ResizeObserver(mobileNavPillWidthChanged);
+      mobileNavPillObserver.observe(pill);
+    }
+  }
 
   function mobileNavPillElement() {
     return document.querySelector('.sidebar-head .head-actions[data-mobile-nav-pill="1"]');
@@ -12828,6 +12870,7 @@
     var pill = mobileNavPillElement();
     var active = Boolean(pill) && isPhoneViewport() && document.body.classList.contains('view-list');
     document.body.classList.toggle('mobile-nav-pill-active', active);
+    if (active) observeMobileNavPill(pill);
     if (active && pill.querySelector('[data-new-group-menu][open]')) positionMobileNavNewGroupPanel();
   }
 

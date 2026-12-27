@@ -12619,7 +12619,7 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(settings.text, /data-mobile-nav-pill-card/);
   assert.match(settings.text, /<form method="post" action="\/settings\/mobile-nav-pill" data-mobile-nav-pill-form>/);
   assert.match(settings.text, /name="mobile_nav_pill" value="1" data-mobile-nav-pill-toggle aria-describedby="mobile-nav-pill-hint">/, 'toggle is unchecked by default');
-  assert.match(settings.text, /Adds a semi-transparent pill of chat-list shortcuts[\s\S]*?fixed at the bottom-right of the phone chat list, just above the agent status bar[\s\S]*?It applies on phones only: desktop keeps the normal top toolbar/, 'settings hint explains fixed position and phone-only behaviour');
+  assert.match(settings.text, /Adds a semi-transparent pill of chat-list shortcuts[\s\S]*?fixed at the bottom-centre of the phone chat list, just above the agent status bar[\s\S]*?It applies on phones only: desktop keeps the normal top toolbar/, 'settings hint explains fixed position and phone-only behaviour');
   assert.doesNotMatch(settings.text, /Reset pill position/, 'fixed pill has no reset position control');
 
   const enabled = await browser.request('/settings/mobile-nav-pill', { method: 'POST', form: { csrf, mobile_nav_pill: '1' } });
@@ -12728,7 +12728,9 @@ test('mobile navigation pill setting and position are stored per account and onl
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.doesNotMatch(css, /\.mobile-nav-grip/, 'grip styles are gone');
-  assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*\.nav-snapshot\.sidebar \.head-actions\[data-mobile-nav-pill="1"\]\s*\{[^}]*position:\s*fixed;[^}]*right:\s*10px;[^}]*bottom:\s*calc\(var\(--agent-strip-height\) \+ 19px \+ var\(--safe-bottom\)\);[^}]*border-radius:\s*999px;[^}]*background:\s*color-mix\(in srgb, var\(--surface\) 52%, transparent\);[^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);[^}]*user-select:\s*none;[^}]*webkit-touch-callout:\s*none;/s, 'pill is fixed bottom-right above the agent strip');
+  assert.match(css, /left:\s*50%;[^}]*bottom:\s*calc\(var\(--agent-strip-height\) \+ 19px \+ var\(--safe-bottom\)\);[^}]*transform:\s*translateX\(-50%\);[\s\S]*?transition:[^}]*width 0\.3s/, 'pill is centred above the agent strip with fluid width transition');
+  assert.match(js, /new ResizeObserver\(mobileNavPillWidthChanged\)/, 'pill width changes are observed for fluid re-centering');
+  assert.match(js, /prefers-reduced-motion: reduce/, 'fluid re-centering respects reduced motion');
   assert.doesNotMatch(js, /mobileNavPillDrag|beginMobileNavPillDrag|saveMobileNavPillPosition|data-mobile-nav-pill-x/, 'no drag handlers or saved-position use remain');
   assert.doesNotMatch(css, /--mobile-nav-pill-x|is-dragging|mobile-nav-pill-dragging/, 'no drag CSS remains');
   assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\] \.new-group-panel,[\s\S]*?user-select:\s*text;[^}]*webkit-touch-callout:\s*default;/s, 'new group panel keeps text selection usable inside the pill');
