@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.15 — 27 December 2026
+
+- **Keyboard-open composer padding to 0.** With keyboard detection fixed, the remaining 4px bottom padding sat on top of the iOS accessory bar's own top inset, making the composer gap slightly larger than the gap below the bar. `html.keyboard-open .glass-composer-main .composer` now uses `padding-bottom: 0`; keyboard-closed stays `4px + safe-area` and the 0.22s transition (disabled under reduced motion) is unchanged.
+- **Verification.** Local Node suite passes; Playwright keyboard simulation verifies focus alone stays at 38px with a simulated 34px safe area, keyboard-open settles at 0px, and keyboard-close restores 38px. Real iPhone visual check still recommended.
+
 ## 5.11.14 — 27 December 2026
 
 - **Feedback inbox dependency documented.** README Deployment section now states `/feedback` posts to `POST /api/contact`, Relay does not provide that endpoint, and a clone needs a separate private inbox service or compatible backend on the same domain or submissions fail. `RELAY_FEEDBACK_X_HANDLE` remains optional display configuration only.

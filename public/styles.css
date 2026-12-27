@@ -9932,7 +9932,7 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
    indicator, drop its safe-area padding so the composer sits close to the
    keyboard like ChatGPT. Focus/composer-open alone must not move it. */
 html.keyboard-open .glass-composer-main .composer {
-  padding-bottom: 4px;
+  padding-bottom: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

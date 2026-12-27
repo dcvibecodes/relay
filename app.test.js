@@ -4834,7 +4834,7 @@ test('5.0.8: phone keyboard padding/status row + Invest More-style status bar co
   assert.match(css, /:root \{[\s\S]*?--safe-bottom: env\(safe-area-inset-bottom, 0px\);[\s\S]*?\}/s);
   assert.match(css, /\.glass-composer-main \.composer\s*\{[^}]*padding:\s*0 24px calc\(8px \+ var\(--safe-bottom\)\);/s);
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer\s*\{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ var\(--safe-bottom\)\);\s*padding-left:\s*12px;\s*\}/s);
-  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*4px;\s*\}/s, 'only the truly open keyboard removes the home-indicator safe padding');
+  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*0;\s*\}/s, 'only the truly open keyboard removes the home-indicator safe padding');
   assert.doesNotMatch(css, /chat-composer-open[^{}]*\{[^}]*padding-bottom/s, 'composer focus/open class never changes composer padding before the keyboard arrives');
   assert.doesNotMatch(css, /html\.(?:chat-composer-open|keyboard-open) \.glass-composer-main \.composer \.move-line[\s\S]{0,120}display:\s*none;/, 'status row remains visible with keyboard open');
   assert.match(render, /<meta name="theme-color" content="#f5efe6">/);
@@ -4965,7 +4965,7 @@ test('chat and new-chat headers are hidden on desktop and mobile; first message 
   assert.match(headerless, /\.app > \.main\[data-chat-id\] > \.thread-head \.sync-indicator\s*\{\s*top:\s*var\(--safe-top\);\s*bottom:\s*auto;\s*z-index:\s*48;\s*\}/s);
   assert.match(headerless, /@media \(min-width: 721px\) \{[\s\S]*?\.sidebar-toggle\s*\{[^}]*position:\s*absolute;[^}]*top:\s*10px;[^}]*left:\s*10px;[^}]*width:\s*32px;[^}]*height:\s*32px;[^}]*pointer-events:\s*auto;/s, 'desktop floating sidebar toggle sits top-left of chat pane');
   assert.doesNotMatch(css, /html\.(?:chat-composer-open|keyboard-open) \.glass-composer-main \.composer \.move-line[\s\S]{0,120}display:\s*none;/, 'agent status row stays visible when keyboard/composer is open');
-  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*4px;\s*\}/s, 'phone keyboard drops home-indicator safe padding under the composer');
+  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*0;\s*\}/s, 'phone keyboard drops composer bottom padding to 0 against the iOS bar');
   assert.doesNotMatch(css, /html\.chat-composer-open \.glass-composer-main \.composer/, 'focus/open alone does not drop padding before the keyboard');
   assert.doesNotMatch(css, /--chat-title-space|--chat-title-offset|--chat-title-full-height|--chat-status-offset|--chat-status-progress|--chat-icon-offset|chat-status-hidden|chat-title-hidden|chat-header-instant/, 'scroll-hide style hooks are removed');
   assert.doesNotMatch(css, /\.app > \.main\[data-chat-id\] > \.thread-shell > \.thread\s*\{\s*padding-top:/s, 'thread keeps normal top padding with no title-bar reservation');
@@ -15927,7 +15927,7 @@ test('5.1.0: first composer tap keeps safe-area padding until keyboard-open', ()
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(css, /\.glass-composer-main \.composer\s*\{[^}]*padding:\s*0 24px calc\(8px \+ var\(--safe-bottom\)\);/s);
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer\s*\{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ var\(--safe-bottom\)\);\s*padding-left:\s*12px;\s*\}\s*\}/s);
-  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*4px;\s*\}/s);
+  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*0;\s*\}/s);
   assert.doesNotMatch(css, /html\.chat-composer-open[^{}]*\{[^}]*padding/s, 'focus/composer-open never changes padding');
   assert.doesNotMatch(css, /chat-composer-open[^{}]*\.glass-composer-main \.composer[^{}]*\{[^}]*padding/s);
   // The JS focus/pointerdown signals still exist, but only for scroll/status tracking, not for padding.
@@ -16255,6 +16255,6 @@ test('5.11.13 phone keyboard detection works when the layout viewport also shrin
   assert.match(js, /activeComposer && baseline - vv\.height > 90/);
   assert.match(js, /!wasKeyboardOpen && !activeComposer\) baseline = vv\.height/);
   assert.match(css, /\.glass-composer-main \.composer \{[^}]*transition: padding-bottom 0\.22s ease;/s);
-  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer \{\s*padding-bottom: 4px;/);
+  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer \{\s*padding-bottom: 0;/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.glass-composer-main \.composer \{\s*transition: none;/s);
 });
