@@ -14655,7 +14655,7 @@ test('5.6.0: Quick chat pull-up new-chat ring, drag gates and draft/short-chat d
   assert.match(views, /\$\{isQuick \? quickPullNewIndicator\(\) : ''\}/);
   // State machine and gesture contract.
   assert.match(js, /var QUICK_PULL_SLOP_PX = 8;/);
-  assert.match(js, /var QUICK_PULL_TRIGGER_PX = 128;/);
+  assert.match(js, /var QUICK_PULL_TRIGGER_PX = 256;/);
   assert.doesNotMatch(js, /QUICK_PULL_SETTLE_MS|lastScrollAt/);
   assert.match(js, /function setupQuickChatPull\(\) \{[\s\S]*?document\.addEventListener\(\s*'touchstart'[\s\S]*?\{ passive: true \}/s);
   const setupPull = /function setupQuickChatPull\(\) \{([\s\S]*?)\n  \}\n\n  function quickPullTouchTouches/.exec(js)[1];
@@ -14742,7 +14742,7 @@ test('5.6.2: quick pull no longer locks after bounce/scroll, arms from anywhere 
 
   // Trigger distance increased 96 -> 128px (+33%) with 8px slop.
   assert.match(js, /var QUICK_PULL_SLOP_PX = 8;/);
-  assert.match(js, /var QUICK_PULL_TRIGGER_PX = 128;/);
+  assert.match(js, /var QUICK_PULL_TRIGGER_PX = 256;/);
   const progressFn = /function quickPullProgressFor\(touch, startX, startY\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(progressFn, /Math\.min\(1, \(pull - QUICK_PULL_SLOP_PX\) \/ \(QUICK_PULL_TRIGGER_PX - QUICK_PULL_SLOP_PX\)\)/);
 

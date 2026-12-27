@@ -143,7 +143,7 @@
   var messageActionsBound = false;
 
   var QUICK_PULL_SLOP_PX = 8;
-  var QUICK_PULL_TRIGGER_PX = 128;
+  var QUICK_PULL_TRIGGER_PX = 256;
   var quickPullState = {
     bound: false,
     touchId: null,
