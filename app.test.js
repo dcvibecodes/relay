@@ -4912,7 +4912,7 @@ test('floating glass chat composer works on mobile and desktop with measured thr
   assert.match(css, /\.glass-composer-main \.composer > \*\s*\{\s*pointer-events:\s*auto;\s*\}/);
   assert.match(css, /\.glass-composer-main \.composer-row\s*\{[^}]*background:\s*transparent;/s);
   assert.match(css, /\.glass-composer-main \.composer-row \.composer-input\s*\{[^}]*border-radius:\s*22px;[^}]*background:\s*var\(--glass-bg\);[^}]*-webkit-backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
-  assert.match(css, /\.glass-composer-main \.composer-row \.attach-toggle\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--glass-bg\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
+  assert.match(css, /\.glass-composer-main \.composer-row \.attach-toggle\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;[^}]*background:\s*color-mix\(in srgb, var\(--surface\) 78%, var\(--text\) 22%\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
   assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;/s);
   assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary \.send-label\s*\{\s*display:\s*none;\s*\}/s);
   assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary \.send-icon\s*\{\s*display:\s*block;\s*width:\s*20px;\s*height:\s*20px;\s*\}/s);
@@ -16184,4 +16184,13 @@ test('5.11.3 new chat true centre and identical topic buttons', () => {
   assert.match(css, /\.topic-card-actions \.attach-toggle \{[^}]*min-width: 44px; min-height: 44px; max-width: 44px; max-height: 44px; aspect-ratio: 1; box-sizing: border-box;/);
   assert.match(css, /\.topic-card-actions \.send-btn \{[^}]*min-width: 44px; min-height: 44px; max-width: 44px; max-height: 44px; aspect-ratio: 1; box-sizing: border-box;[^}]*border: 1px solid transparent;/);
   assert.match(css, /\.topic-card-actions \.attach-toggle svg \{[^}]*transform: translate\(-0\.5px, -0\.5px\);/);
+});
+
+
+test('attachment circles match send visual weight in topic and chat composers', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.topic-card-actions \.attach-toggle \{[^}]*border: 1\.5px solid color-mix\(in srgb, var\(--text\) 46%, var\(--line\)\);[^}]*background: color-mix\(in srgb, var\(--surface\) 78%, var\(--text\) 22%\);[^}]*box-shadow: 0 2px 8px rgba\(0, 0, 0, 0\.18\); color: var\(--text\);/);
+  assert.match(css, /\.glass-composer-main \.composer-row \.attach-toggle \{[^}]*flex: 0 0 44px;[^}]*min-width: 44px;[^}]*max-height: 44px;[^}]*border: 1\.5px solid color-mix\(in srgb, var\(--text\) 46%, var\(--line\)\);[^}]*background: color-mix\(in srgb, var\(--surface\) 78%, var\(--text\) 22%\);[^}]*box-shadow: 0 6px 18px rgba\(0, 0, 0, 0\.22\);/s);
+  assert.match(css, /\.glass-composer-main \.composer-row \.attach-toggle svg \{[^}]*display: block;[^}]*width: 20px;[^}]*height: 20px;[^}]*transform: translate\(-0\.5px, -0\.5px\);/s);
+  assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary \{[^}]*flex: 0 0 44px;[^}]*min-width: 44px;[^}]*max-height: 44px;[^}]*border: 1\.5px solid transparent;[^}]*box-shadow: 0 6px 18px rgba\(0, 0, 0, 0\.22\);/s);
 });

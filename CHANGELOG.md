@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.5 — 27 December 2026
+
+- **Attachment button visual weight.** Topic card and chat composer attachment circles use stronger native fill, border, shadow and centred glyph so they read same size as filled send circle in light and dark themes.
+
 ## 5.11.4 — 27 December 2026
 
 - **Feedback form native style.** Form controls use Relay surface, line and text variables in both themes instead of fixed cream inline styles.

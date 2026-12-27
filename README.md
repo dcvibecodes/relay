@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.11.5** — Attachment circles match send visual weight in topic and chat composers.
 - **5.11.4** — Feedback form controls follow Relay palette in light and dark themes.
 - **5.11.3** — New chat block centres on true page centre on phone; attachment and send buttons identical 44px circles.
 - **5.11.2** — New chat attachment and send buttons share vertical centre and icon size.
