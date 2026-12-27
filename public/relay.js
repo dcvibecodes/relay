@@ -181,6 +181,8 @@
   var messageCollapseBound = false;
   var messageCollapseResizeTimer = null;
   var agentStripBound = false;
+  var agentStripObserver = null;
+  var agentStripObserved = null;
   function attachStorageKey() { return 'relay-attach:' + location.pathname; }
   function saveStagedAttachment(data) {
     try { window.sessionStorage.setItem(attachStorageKey(), JSON.stringify(data)); } catch (e) {}
@@ -8172,15 +8174,23 @@
     var strip = document.querySelector('[data-agent-strip]');
     var sheet = document.querySelector('[data-agent-sheet]');
     if (!strip || !sheet) return;
+    var stripWrap = strip.closest('.agent-strip-wrap') || strip;
     var measureStrip = function () {
       var wrap = strip.closest('.agent-strip-wrap') || strip;
-      var height = wrap.getBoundingClientRect().height;
+      var styles = window.getComputedStyle(wrap);
+      var paddingBottom = parseFloat(styles.paddingBottom) || 0;
+      var borderTop = parseFloat(styles.borderTopWidth) || 0;
+      // Measure the strip itself, not the phone safe-area padding beneath it:
+      // CSS adds var(--safe-bottom) separately (and the fallback excludes border).
+      var height = Math.max(0, wrap.getBoundingClientRect().height - paddingBottom - borderTop);
       if (height) document.documentElement.style.setProperty('--agent-strip-measured-height', height + 'px');
     };
     measureStrip();
-    if (typeof ResizeObserver === 'function' && !strip._relayStripObserver) {
-      strip._relayStripObserver = new ResizeObserver(measureStrip);
-      strip._relayStripObserver.observe(strip.closest('.agent-strip-wrap') || strip);
+    if (typeof ResizeObserver === 'function' && agentStripObserved !== stripWrap) {
+      if (agentStripObserver) agentStripObserver.disconnect();
+      agentStripObserved = stripWrap;
+      agentStripObserver = new ResizeObserver(measureStrip);
+      agentStripObserver.observe(stripWrap);
     }
     if (!strip._relayStripBound) {
       strip._relayStripBound = true;
@@ -12810,6 +12820,16 @@
   var mobileNavPillFlipTimer = null;
   var mobileNavPillFlipGeneration = 0;
 
+  function resetMobileNavPillWidthTransition(pill) {
+    mobileNavPillFlipGeneration += 1;
+    if (mobileNavPillFlipTimer) window.clearTimeout(mobileNavPillFlipTimer);
+    mobileNavPillFlipTimer = null;
+    if (pill) {
+      pill.style.removeProperty('width');
+      pill.style.removeProperty('overflow');
+    }
+  }
+
   // Fluid re-centering: CSS keeps the pill centred (left 50% + translateX(-50%)),
   // so a tab switch that changes pill width would snap its edges to the new
   // width. ResizeObserver catches the width change after layout, pins the pill
@@ -12818,9 +12838,7 @@
   function mobileNavPillWidthChanged() {
     var pill = mobileNavPillElement();
     if (!pill || !document.body.classList.contains('mobile-nav-pill-active')) {
-      mobileNavPillFlipGeneration += 1;
-      if (mobileNavPillFlipTimer) window.clearTimeout(mobileNavPillFlipTimer);
-      mobileNavPillFlipTimer = null;
+      resetMobileNavPillWidthTransition(pill);
       mobileNavPillLastWidth = null;
       return;
     }
@@ -12904,6 +12922,14 @@
     var pill = mobileNavPillElement();
     var active = Boolean(pill) && isPhoneViewport() && document.body.classList.contains('view-list');
     document.body.classList.toggle('mobile-nav-pill-active', active);
+    if (!active) {
+      resetMobileNavPillWidthTransition(pill);
+      mobileNavPillLastWidth = null;
+    } else if (pill && (pill.style.width || mobileNavPillFlipTimer)) {
+      // A tab/group change arrived mid-animation: drop the old target and let
+      // ResizeObserver apply a fresh FLIP from the currently rendered width.
+      resetMobileNavPillWidthTransition(pill);
+    }
     if (active) observeMobileNavPill(pill);
     if (active && pill.querySelector('[data-new-group-menu][open]')) positionMobileNavNewGroupPanel();
   }

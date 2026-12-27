@@ -1363,7 +1363,7 @@ function createApp(options = {}) {
     if (req.method !== 'GET') return null;
     const pathname = req.path;
     if (isMarketingHost(req)) {
-      return pathname === '/' || pathname === '/how-to-use' || pathname === '/how-i-use-relay' ? 'marketing' : null;
+      return pathname === '/' || pathname === '/how-to-use' || pathname === '/how-i-use-relay' || pathname === '/feedback' ? 'marketing' : null;
     }
     if (
       pathname === '/' ||
@@ -1371,6 +1371,7 @@ function createApp(options = {}) {
       pathname === '/register' ||
       pathname === '/how-to-use' ||
       pathname === '/how-i-use-relay' ||
+      pathname === '/feedback' ||
       pathname === '/public-chats' ||
       pathname === '/setup' ||
       pathname === '/forgot' ||
@@ -1451,7 +1452,7 @@ function createApp(options = {}) {
     if ((req.method === 'GET' || req.method === 'HEAD') && req.path === '/') {
       return res.send(landingPage({ marketing: true, baseUrl: baseUrlOf(req) }));
     }
-    if ((req.method === 'GET' || req.method === 'HEAD') && (req.path === '/how-to-use' || req.path === '/how-i-use-relay' || req.path === '/agents.md' || req.path === '/agents' || req.path === '/public-chats')) {
+    if ((req.method === 'GET' || req.method === 'HEAD') && (req.path === '/how-to-use' || req.path === '/how-i-use-relay' || req.path === '/feedback' || req.path === '/agents.md' || req.path === '/agents' || req.path === '/public-chats')) {
       return next();
     }
     return res.status(404).type('text/plain; charset=utf-8').send('Not found');

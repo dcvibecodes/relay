@@ -9753,6 +9753,12 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     border-color: color-mix(in srgb, var(--text) 14%, transparent);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.24);
   }
+  :root:not([data-theme="light"]) .topic-card-actions .attach-toggle:hover,
+  :root:not([data-theme="light"]) .topic-card-actions .attach-toggle:focus-within,
+  :root:not([data-theme="light"]) .glass-composer-main .composer-row .attach-toggle:hover,
+  :root:not([data-theme="light"]) .glass-composer-main .composer-row .attach-toggle:focus-within {
+    background: color-mix(in srgb, var(--elev) 74%, transparent);
+  }
 }
 
 :root[data-theme="dark"] .topic-card-actions .attach-toggle,
@@ -9761,13 +9767,19 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   border-color: color-mix(in srgb, var(--text) 14%, transparent);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.24);
 }
+:root[data-theme="dark"] .topic-card-actions .attach-toggle:hover,
+:root[data-theme="dark"] .topic-card-actions .attach-toggle:focus-within,
+:root[data-theme="dark"] .glass-composer-main .composer-row .attach-toggle:hover,
+:root[data-theme="dark"] .glass-composer-main .composer-row .attach-toggle:focus-within {
+  background: color-mix(in srgb, var(--elev) 74%, transparent);
+}
 
 @media (prefers-reduced-transparency: reduce) {
   .topic-card-actions .attach-toggle,
   .glass-composer-main .composer-row .attach-toggle {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: var(--surface);
+    background: var(--surface) !important;
   }
 }
 
@@ -10464,7 +10476,7 @@ button.move-status-chip:focus-visible {
 
 @media (max-width: 720px) {
   body.mobile-nav-pill-active.view-list .chat-list { padding-bottom: 92px; }
-  body.mobile-nav-pill-active.agent-sheet-open .sidebar-head .head-actions[data-mobile-nav-pill="1"] { opacity: 0; pointer-events: none; }
+  body.mobile-nav-pill-active.agent-sheet-open .sidebar-head .head-actions[data-mobile-nav-pill="1"] { opacity: 0; visibility: hidden; pointer-events: none; }
 }
 
 /* feedback form, native palette both themes */

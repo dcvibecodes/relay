@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.11.9** — Feedback form works under the strict CSP via an external script, posts safely with no URL leak, and `/feedback` works on the marketing host. Fixed pill follows the real safe-area-aware agent strip height, hides fully while the agent sheet is open, and retargets rapid tab width animations cleanly. Attachment buttons keep dark hover feedback and obey reduced transparency.
 - **5.11.8** — Feedback X handle is configurable with `RELAY_FEEDBACK_X_HANDLE`; unset clones hide the X line.
 - **5.11.7** — Attachment circles translucent like floating navigation pill, no bright borders. Feedback link in burger menu.
 - **5.11.6** — Settings feedback card for logged-in users, honeypot locked hidden.

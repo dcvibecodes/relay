@@ -1630,6 +1630,10 @@ test('a separate marketing host serves the public page with GitHub links and no 
   assert.match(guide.text, /Download from GitHub/);
   assert.doesNotMatch(guide.text, /\b(webhook|bearer|endpoint|polling)\b/i);
   assert.doesNotMatch(guide.text, /login-toggle|login-card|<form|relay\.js/);
+  const marketingFeedback = await getWithHost('/feedback', 'relay-marketing.example.com');
+  assert.equal(marketingFeedback.status, 200);
+  assert.match(marketingFeedback.text, /<h1 class="guide-title">Send feedback<\/h1>/);
+  assert.match(marketingFeedback.text, /<script src="\/feedback\.js\?v=/);
   const briefing = await getWithHost('/agents.md', 'relay-marketing.example.com');
   assert.equal(briefing.status, 200);
   assert.match(briefing.text, /## Checking for your turn/);
@@ -6406,6 +6410,13 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
   assert.match(settingsPage.text, /<a class="menu-item" href="\/feedback">[\s\S]*?<span>Send feedback<\/span><\/a>/);
   const feedback = await visitor.request('/feedback');
   assert.match(feedback.text, /class="feedback-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"/);
+  assert.match(feedback.text, /<form id="feedback-form" class="feedback-form" method="post" action="\/api\/contact">/, 'form posts safely even without JS');
+  assert.match(feedback.text, /<script src="\/feedback\.js\?v=[\d.]+" defer><\/script>/, 'feedback handler is an external CSP-safe script');
+  assert.doesNotMatch(feedback.text, /<script>document\.getElementById\('feedback-form'\)/, 'no inline script blocked by script-src self');
+  assert.doesNotMatch(feedback.text, /style="/, 'no inline styles blocked by style-src self');
+  assert.match(feedback.text, /aria-label="Feedback type"/);
+  assert.match(feedback.text, /aria-label="Message"/);
+  assert.match(feedback.text, /aria-label="Email, optional"/);
   assert.doesNotMatch(feedback.text, /share feedback on X/, 'clone default hides X line without configured handle');
   const configuredBase = await startApp(t, { feedbackXHandle: '@example_handle' });
   const configuredFeedback = await client(configuredBase).request('/feedback');
@@ -16177,6 +16188,18 @@ test('5.11.1 audit fixes: PNG binaries, auto-dark glitter, pill clearance, FLIP 
   assert.match(js, /window\.location\.protocol === 'https:' \? '; Secure'/);
   assert.match(js, /agent-sheet-open/);
   assert.match(js, /--agent-strip-measured-height/);
+  assert.match(js, /wrap\.getBoundingClientRect\(\)\.height - paddingBottom - borderTop/, 'measured strip height excludes safe-area padding and border');
+  assert.match(css, /body\.mobile-nav-pill-active\.agent-sheet-open \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\] \{ opacity: 0; visibility: hidden; pointer-events: none; \}/);
+  assert.match(js, /function resetMobileNavPillWidthTransition\(pill\)/);
+  assert.match(js, /pill\.style\.width \|\| mobileNavPillFlipTimer/);
+  assert.match(js, /agentStripObserver\.disconnect\(\)/);
+  assert.match(css, /:root\[data-theme="dark"\] \.topic-card-actions \.attach-toggle:hover/);
+  assert.match(css, /background: var\(--surface\) !important;/);
+  const feedbackJs = fs.readFileSync(path.join(__dirname, 'public', 'feedback.js'), 'utf8');
+  assert.match(feedbackJs, /fetch\('\/api\/contact'/);
+  assert.match(feedbackJs, /data\.source = 'relay'/);
+  assert.match(feedbackJs, /event\.preventDefault\(\)/);
+  assert.match(feedbackJs, /response\.status === 429/);
 });
 
 

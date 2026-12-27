@@ -376,7 +376,7 @@ function reactionIcon(key, className = '') {
   return `<svg class="${cls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">${body}</svg>`;
 }
 
-function layout({ title, body, bodyClass = '', appScript = true, landingScript = false, authScript = false, toTopScript = false, social = null, appSkeleton = false, safeArea = false }) {
+function layout({ title, body, bodyClass = '', appScript = true, landingScript = false, authScript = false, toTopScript = false, feedbackScript = false, social = null, appSkeleton = false, safeArea = false }) {
   const v = encodeURIComponent(ASSET_VERSION);
   const socialTags = social
     ? `
@@ -423,7 +423,7 @@ function layout({ title, body, bodyClass = '', appScript = true, landingScript =
 </head>
 <body class="${esc(bodyClass)}">
 ${body}
-${appScript ? `<script src="/shortcuts.js?v=${v}" defer></script>\n<script src="/fuzzy-search.js?v=${v}" defer></script>\n<script src="/relay.js?v=${v}" defer></script>` : ''}${landingScript ? `\n<script src="/landing.js?v=${v}" defer></script>` : ''}${authScript ? `\n<script src="/auth.js?v=${v}" defer></script>` : ''}${toTopScript ? `\n<script src="/to-top.js?v=${v}" defer></script>` : ''}
+${appScript ? `<script src="/shortcuts.js?v=${v}" defer></script>\n<script src="/fuzzy-search.js?v=${v}" defer></script>\n<script src="/relay.js?v=${v}" defer></script>` : ''}${landingScript ? `\n<script src="/landing.js?v=${v}" defer></script>` : ''}${authScript ? `\n<script src="/auth.js?v=${v}" defer></script>` : ''}${toTopScript ? `\n<script src="/to-top.js?v=${v}" defer></script>` : ''}${feedbackScript ? `\n<script src="/feedback.js?v=${v}" defer></script>` : ''}
 </body>
 </html>`;
 }

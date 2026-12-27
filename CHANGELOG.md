@@ -2,6 +2,13 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.9 — 27 December 2026
+
+- **Feedback form works under CSP and no longer leaks fields.** The submit handler moved from an inline script blocked by `script-src 'self'` to external `public/feedback.js?v=<version>` (loaded through `layout({feedbackScript:true})`). The form now uses `method="post" action="/api/contact"` so a blocked/failed script cannot submit message and optional email via GET into the URL, history or access logs. Fields have accessible labels; the button disables with **Sending…**, handles HTTP 429, and restores on failure. `/feedback` is now allowed on the marketing host too.
+- **Fixed pill safe-area and animation corrections.** `measureStrip()` subtracts the wrap's computed `padding-bottom` and `border-top`, so the iPhone safe-area inset is no longer counted twice (which floated the pill ~34px too high and reduced last-row clearance). One shared `ResizeObserver` replaces leaked per-refresh observers. Agent-sheet hiding now also sets `visibility:hidden`. Rapid tab/group width changes call `resetMobileNavPillWidthTransition()` so the FLIP retargets cleanly and leaves no inline width/overflow.
+- **Translucent attachment buttons.** Dark-theme hover/focus background overrides added, and reduced-transparency mode now forces the solid surface background in every theme.
+- **Verification.** Local Node suite passes; Playwright hardening check covers feedback CSP/JSON/no URL leak/429, computed glitter colors for auto/explicit light/dark, simulated 34px safe-area pill gap and 92px clearances, agent-sheet visibility, dark hover, and rapid tab FLIP cleanup; regressions 5.6.1/5.5.3/5.5.2 pass. Real iPhone WebKit still required for native bounce/safe-area feel.
+
 ## 5.11.8 — 27 December 2026
 
 - **Configurable feedback X handle.** Set `RELAY_FEEDBACK_X_HANDLE` to show a linked handle on `/feedback`; unset or invalid values hide the X line, so clones do not inherit another owner handle.
