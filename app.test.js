@@ -4912,7 +4912,7 @@ test('floating glass chat composer works on mobile and desktop with measured thr
   assert.match(css, /\.glass-composer-main \.composer > \*\s*\{\s*pointer-events:\s*auto;\s*\}/);
   assert.match(css, /\.glass-composer-main \.composer-row\s*\{[^}]*background:\s*transparent;/s);
   assert.match(css, /\.glass-composer-main \.composer-row \.composer-input\s*\{[^}]*border-radius:\s*22px;[^}]*background:\s*var\(--glass-bg\);[^}]*-webkit-backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
-  assert.match(css, /\.glass-composer-main \.composer-row \.attach-toggle\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;[^}]*background:\s*color-mix\(in srgb, var\(--surface\) 78%, var\(--text\) 22%\);[^}]*backdrop-filter:\s*blur\(20px\) saturate\(1\.35\);/s);
+  assert.match(css, /\.glass-composer-main \.composer-row \.attach-toggle\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;[^}]*background:\s*color-mix\(in srgb, var\(--surface\) 52%, transparent\);[^}]*backdrop-filter:\s*blur\(18px\) saturate\(1\.35\);/s);
   assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*border-radius:\s*999px;/s);
   assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary \.send-label\s*\{\s*display:\s*none;\s*\}/s);
   assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary \.send-icon\s*\{\s*display:\s*block;\s*width:\s*20px;\s*height:\s*20px;\s*\}/s);
@@ -6402,7 +6402,8 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
   assert.doesNotMatch(landing.text, /to-top\.js|class="to-top"/, 'landing uses the footer link, not the floating arrow');
   assert.doesNotMatch(landing.text, /jump-latest/);
   const settingsPage = await browser.request('/settings');
-  assert.match(settingsPage.text, /<h2 class="card-title">Feedback<\/h2>[\s\S]*?<a class="pill pill-quiet" href="\/feedback">Send feedback<\/a>/);
+  assert.doesNotMatch(settingsPage.text, /<h2 class="card-title">Feedback<\/h2>/);
+  assert.match(settingsPage.text, /<a class="menu-item" href="\/feedback">[\s\S]*?<span>Send feedback<\/span><\/a>/);
   const feedback = await visitor.request('/feedback');
   assert.match(feedback.text, /class="feedback-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"/);
   assert.match(fs.readFileSync(path.join(__dirname,'public/styles.css'),'utf8'), /\.feedback-form \.feedback-honeypot\{display:none!important\}/);
@@ -16194,8 +16195,8 @@ test('5.11.3 new chat true centre and identical topic buttons', () => {
 
 test('attachment circles match send visual weight in topic and chat composers', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.topic-card-actions \.attach-toggle \{[^}]*border: 1\.5px solid color-mix\(in srgb, var\(--text\) 46%, var\(--line\)\);[^}]*background: color-mix\(in srgb, var\(--surface\) 78%, var\(--text\) 22%\);[^}]*box-shadow: 0 2px 8px rgba\(0, 0, 0, 0\.18\); color: var\(--text\);/);
-  assert.match(css, /\.glass-composer-main \.composer-row \.attach-toggle \{[^}]*flex: 0 0 44px;[^}]*min-width: 44px;[^}]*max-height: 44px;[^}]*border: 1\.5px solid color-mix\(in srgb, var\(--text\) 46%, var\(--line\)\);[^}]*background: color-mix\(in srgb, var\(--surface\) 78%, var\(--text\) 22%\);[^}]*box-shadow: 0 6px 18px rgba\(0, 0, 0, 0\.22\);/s);
+  assert.match(css, /\.topic-card-actions \.attach-toggle \{[^}]*border: 1px solid color-mix\(in srgb, var\(--text\) 10%, transparent\);[^}]*background: color-mix\(in srgb, var\(--surface\) 52%, transparent\);[^}]*backdrop-filter: blur\(18px\) saturate\(1\.35\);[^}]*color: var\(--text-2\);/);
+  assert.match(css, /\.glass-composer-main \.composer-row \.attach-toggle \{[^}]*flex: 0 0 44px;[^}]*min-width: 44px;[^}]*max-height: 44px;[^}]*border: 1px solid color-mix\(in srgb, var\(--text\) 10%, transparent\);[^}]*background: color-mix\(in srgb, var\(--surface\) 52%, transparent\);[^}]*box-shadow: 0 10px 28px rgba\(0, 0, 0, 0\.16\), 0 2px 6px rgba\(0, 0, 0, 0\.06\);/s);
   assert.match(css, /\.glass-composer-main \.composer-row \.attach-toggle svg \{[^}]*display: block;[^}]*width: 20px;[^}]*height: 20px;[^}]*transform: translate\(-0\.5px, -0\.5px\);/s);
   assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary \{[^}]*flex: 0 0 44px;[^}]*min-width: 44px;[^}]*max-height: 44px;[^}]*border: 1\.5px solid transparent;[^}]*box-shadow: 0 6px 18px rgba\(0, 0, 0, 0\.22\);/s);
 });

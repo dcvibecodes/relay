@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.7 — 27 December 2026
+
+- **Attachment button translucent.** Topic card and chat composer attachment circles use the floating navigation pill treatment, translucent surface, faint border, blur, no bright fill. Feedback link moves from Settings card to burger menu.
+
 ## 5.11.6 — 27 December 2026
 
 - **Settings feedback link.** Logged-in Settings has a Feedback card linking to the private form. The form honeypot is locked hidden in CSS.
