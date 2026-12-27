@@ -2780,7 +2780,7 @@ function feedbackPage({ signedIn=false, xHandle='' }={}) {
   <form id="feedback-form" class="feedback-form" method="post" action="/api/contact">
   <select name="type" aria-label="Feedback type"><option value="bug">Bug</option><option value="feature">Feature request</option><option value="other">Other</option></select>
   <textarea name="message" required maxlength="5000" rows="5" aria-label="Message" placeholder="What happened, or what would help?"></textarea>
-  <input name="email" type="email" maxlength="200" aria-label="Email, optional" placeholder="Email, optional">
+  <input name="email" type="email" maxlength="200" autocomplete="email" aria-label="Email, optional" placeholder="Email, optional">
   <input class="feedback-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
   <button type="submit" class="pill pill-primary" data-busy-label="Sending…">Send feedback</button>
   <p id="feedback-status" class="feedback-status" role="status" aria-live="polite"></p>${xLine}</form>

@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.10 — 27 December 2026
+
+- **Feedback form accessibility and states.** Feedback controls use 16px text so iPhone Safari does not zoom on focus, the optional email field offers `autocomplete="email"`, focus-visible outlines are visible in both themes, the sent/error status uses distinct success/error colours, and feedback.js announces failures with `role="alert"` and maps validation/429/503 messages. The backend form-post fallback also accepts normal form encoding and HTML responses.
+
 ## 5.11.9 — 27 December 2026
 
 - **Feedback form works under CSP and no longer leaks fields.** The submit handler moved from an inline script blocked by `script-src 'self'` to external `public/feedback.js?v=<version>` (loaded through `layout({feedbackScript:true})`). The form now uses `method="post" action="/api/contact"` so a blocked/failed script cannot submit message and optional email via GET into the URL, history or access logs. Fields have accessible labels; the button disables with **Sending…**, handles HTTP 429, and restores on failure. `/feedback` is now allowed on the marketing host too.

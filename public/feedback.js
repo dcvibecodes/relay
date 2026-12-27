@@ -9,8 +9,20 @@
   var label = button ? button.textContent : 'Send feedback';
   var sending = false;
 
-  function show(text) {
-    if (status) status.textContent = text;
+  function show(text, state) {
+    if (!status) return;
+    status.classList.remove('is-error', 'is-success');
+    if (state) status.classList.add('is-' + state);
+    status.setAttribute('role', state === 'error' ? 'alert' : 'status');
+    status.textContent = text;
+  }
+
+  function errorText(code) {
+    if (code === 'type') return 'Please choose a feedback type.';
+    if (code === 'message') return 'Please enter a message of 5,000 characters or fewer.';
+    if (code === 'email') return 'Please enter a valid email address, or leave it blank.';
+    if (code === 'spam') return 'That message has too many links. Please shorten it and try again.';
+    return 'Could not send. Please try again.';
   }
 
   form.addEventListener('submit', function (event) {
@@ -25,7 +37,7 @@
       button.disabled = true;
       button.textContent = button.getAttribute('data-busy-label') || 'Sending…';
     }
-    show('Sending…');
+    show('Sending…', '');
     var data = {};
     new FormData(form).forEach(function (value, key) {
       data[key] = value;
@@ -38,15 +50,26 @@
       body: JSON.stringify(data),
     })
       .then(function (response) {
-        if (response.ok) {
-          form.reset();
-          show('Sent. Thank you.');
-          return;
-        }
-        show(response.status === 429 ? 'Too many messages. Please try again later.' : 'Could not send. Please try again.');
+        return response
+          .json()
+          .catch(function () {
+            return {};
+          })
+          .then(function (payload) {
+            if (response.ok) {
+              form.reset();
+              show('Sent. Thank you.', 'success');
+              return;
+            }
+            if (response.status === 429) {
+              show('Too many messages. Please try again later.', 'error');
+              return;
+            }
+            show(response.status === 503 ? 'The inbox is busy. Please try again in a moment.' : errorText(payload && payload.error), 'error');
+          });
       })
       .catch(function () {
-        show('Could not send. Please try again.');
+        show('Could not send. Please check your connection and try again.', 'error');
       })
       .finally(function () {
         sending = false;

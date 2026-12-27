@@ -6417,6 +6417,7 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
   assert.match(feedback.text, /aria-label="Feedback type"/);
   assert.match(feedback.text, /aria-label="Message"/);
   assert.match(feedback.text, /aria-label="Email, optional"/);
+  assert.match(feedback.text, /autocomplete="email"/);
   assert.doesNotMatch(feedback.text, /share feedback on X/, 'clone default hides X line without configured handle');
   const configuredBase = await startApp(t, { feedbackXHandle: '@example_handle' });
   const configuredFeedback = await client(configuredBase).request('/feedback');
@@ -16200,6 +16201,11 @@ test('5.11.1 audit fixes: PNG binaries, auto-dark glitter, pill clearance, FLIP 
   assert.match(feedbackJs, /data\.source = 'relay'/);
   assert.match(feedbackJs, /event\.preventDefault\(\)/);
   assert.match(feedbackJs, /response\.status === 429/);
+  assert.match(feedbackJs, /show\('Sent\. Thank you\.', 'success'\)/);
+  assert.match(feedbackJs, /show\([^\n]+, 'error'\)/);
+  assert.match(css, /\.feedback-form select,\.feedback-form textarea,\.feedback-form input\{[^}]*font-size:16px/);
+  assert.match(css, /\.feedback-status\.is-error\{color:var\(--form-error\)\}/);
+  assert.match(css, /\.feedback-status\.is-success\{color:var\(--form-success\)\}/);
 });
 
 
