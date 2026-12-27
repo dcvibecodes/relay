@@ -39,6 +39,13 @@ const { resolveMentions } = require('./mentions');
 const { createActiveChatPresence } = require('./active-chat');
 
 const SESSION_COOKIE = 'relay_session';
+const CHAT_TABS = ['quick', 'private', 'public', 'docs'];
+
+function savedChatTab(req) {
+  if (!req.owner) return '';
+  const value = parseCookies(req)[`relay_chat_tab_${req.owner.id}`];
+  return CHAT_TABS.includes(value) ? value : '';
+}
 const TITLE_MAX = 80;
 const STORAGE_LIMIT_BYTES = 25 * 1024 * 1024;
 const PAGE_MESSAGE_LIMIT = 50;
@@ -735,6 +742,7 @@ function createApp(options = {}) {
       retentionDays: req.owner ? req.owner.chat_retention_days || null : null,
       quickRetentionDays: req.owner ? quickRetentionDaysFor(req.owner) : 7,
       quickOpenOn: Boolean(req.owner && req.owner.quick_open_on),
+      initialTab: req.owner && req.owner.quick_open_on ? '' : savedChatTab(req),
       mobileNavPill: req.owner
         ? {
             enabled: Boolean(req.owner.mobile_nav_pill),
@@ -1893,6 +1901,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         notifications: notificationsConfig(req.owner),
+        savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner: req.owner,
@@ -1930,6 +1939,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         notifications: notificationsConfig(owner),
+        savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner,
@@ -2413,6 +2423,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         notifications: notificationsConfig(req.owner),
+        savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner: req.owner,
@@ -2922,6 +2933,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         notifications: notificationsConfig(req.owner),
+        savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner: req.owner,
@@ -3180,6 +3192,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         notifications: notificationsConfig(req.owner),
+        savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner: req.owner,
@@ -3215,6 +3228,7 @@ function createApp(options = {}) {
       return res.send(
         appPage({
           notifications: notificationsConfig(req.owner),
+        savedTab: savedChatTab(req),
           returnTo: req.originalUrl,
           baseUrl: baseUrlOf(req),
           owner: req.owner,
@@ -3246,6 +3260,7 @@ function createApp(options = {}) {
       return res.send(
         appPage({
           notifications: notificationsConfig(req.owner),
+        savedTab: savedChatTab(req),
           returnTo: req.originalUrl,
           baseUrl: baseUrlOf(req),
           owner: req.owner,
@@ -3273,6 +3288,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         notifications: notificationsConfig(req.owner),
+        savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner: req.owner,
@@ -3358,6 +3374,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         notifications: notificationsConfig(req.owner),
+        savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner,
@@ -3567,6 +3584,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         notifications: notificationsConfig(req.owner),
+        savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner,
@@ -3650,6 +3668,7 @@ function createApp(options = {}) {
     res.send(
       appPage({
         notifications: notificationsConfig(req.owner),
+        savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
         baseUrl: baseUrlOf(req),
         owner: req.owner,

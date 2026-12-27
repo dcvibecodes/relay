@@ -1136,12 +1136,32 @@
     return 'relay-chat-tab:' + (ownerId || 'default');
   }
 
+  function chatTabCookieName() {
+    var sidebar = document.querySelector('.app > .sidebar, .sidebar');
+    var ownerId = sidebar ? sidebar.getAttribute('data-owner-id') || '' : '';
+    return 'relay_chat_tab_' + (ownerId || 'default');
+  }
+
+  function readChatTabCookie() {
+    var prefix = chatTabCookieName() + '=';
+    var parts = document.cookie ? document.cookie.split(';') : [];
+    for (var i = 0; i < parts.length; i += 1) {
+      var part = parts[i].trim();
+      if (part.indexOf(prefix) === 0) {
+        var value = decodeURIComponent(part.slice(prefix.length));
+        return CHAT_TAB_ORDER.indexOf(value) !== -1 ? value : '';
+      }
+    }
+    return '';
+  }
+
   function persistChatTab(name) {
     try {
       if (window.localStorage) window.localStorage.setItem(chatTabStorageKey(), name);
     } catch (error) {
       /* storage unavailable: keep this page-session tab in memory */
     }
+    document.cookie = chatTabCookieName() + '=' + encodeURIComponent(name) + '; Path=/; Max-Age=31536000; SameSite=Lax';
   }
 
   function readPersistedChatTab() {
@@ -1250,11 +1270,13 @@
     if (!chatTabsInitialized) {
       chatTabsInitialized = true;
       var quickOpen = Boolean(app && app.getAttribute('data-quick-open-on') === '1');
-      var saved = readPersistedChatTab();
+      var cookieTab = readChatTabCookie();
+      var saved = cookieTab || readPersistedChatTab();
       if (quickOpen) {
         activeChatTab = 'quick';
       } else if (saved) {
         activeChatTab = saved;
+        if (!cookieTab) persistChatTab(saved);
       } else {
         activeChatTab = 'private';
       }

@@ -2954,7 +2954,7 @@ function appSkeleton(kind = 'list') {
   return `<div class="app-skeleton" data-skeleton="${kind}" aria-hidden="true">${sidebar}<main class="skel-main">${head}${content}</main></div>`;
 }
 
-function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null, agentKeys = [], paneCache = [], skeleton = '', notifications = null, forceTab = '' }) {
+function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null, agentKeys = [], paneCache = [], skeleton = '', notifications = null, forceTab = '', savedTab = '' }) {
   const bodyClass = view ? `view-${view}` : activeId ? 'view-thread' : 'view-list';
   const skeletonKind = skeleton || (view === 'new' ? 'new' : activeId && activeId > 0 ? 'thread' : view === 'thread' ? 'settings' : 'list');
   const skeletonTemplates = ['list', 'new', 'thread', 'settings']
@@ -2967,7 +2967,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     : '';
   const quickOpenOn = Boolean(owner && owner.quick_open_on);
   const quickRetentionDays = owner && [7, 30, 0].includes(Number(owner.quick_retention_days)) ? Number(owner.quick_retention_days) : 7;
-  const resolvedInitialTab = forceTab || (quickOpenOn ? 'quick' : '');
+  const resolvedInitialTab = forceTab || (quickOpenOn ? 'quick' : ['quick', 'private', 'public', 'docs'].includes(savedTab) ? savedTab : '');
   const paneCacheMarkup =
     paneCache && paneCache.length
       ? `<div class="pane-cache" hidden aria-hidden="true">${paneCache

@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.7.4 — 27 December 2026
+
+- Chat tab flicker fixed: active tab persisted in per-owner cookie `relay_chat_tab_<id>` (SameSite=Lax, one year) alongside localStorage, server renders saved tab on first paint and in live-refresh sidebar fragments. Precedence unchanged: force tab, then Open on Quick, then saved tab, then Private. Invalid cookie falls back to Private, localStorage-only saved tab migrates to cookie on load.
+
 ## 5.7.3 — 27 December 2026
 
 - **Floating mobile navigation pill is now centred.** Horizontally centred (`left: 50%`, `translateX(-50%)`) at the same 18px gap above the agent status strip, look and transparency unchanged. Tabs with fewer pill controls change pill width, so a ResizeObserver FLIP pins the previous width then transitions width over 0.3s, edges sliding fluidly while centre stays put, instead of jumping. Reduced motion skips the animation. No drag returns.

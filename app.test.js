@@ -16080,3 +16080,21 @@ test('notification repair config renders on every app page, server toggle stays 
   const rows = db.prepare('SELECT endpoint FROM push_subscriptions WHERE owner_id = 1').all().map((r) => r.endpoint);
   assert.deepEqual(rows, ['https://updates.push.services.mozilla.com/wpush/v2/config-test']);
 });
+
+test('saved chat tab cookie renders first paint, invalid falls back, quick-open wins', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser } = await signedIn(base, t);
+  const get = async (tab) => {
+    const res = await fetch(base + '/start', { headers: { cookie: `${browser.cookie()}; relay_chat_tab_1=${tab}` } });
+    return res.text();
+  };
+  assert.match(await get('quick'), /class="chat-tab is-active"[^>]*data-chat-tab="quick"/);
+  assert.match(await get('docs'), /class="chat-tab is-active"[^>]*data-chat-tab="docs"/);
+  assert.match(await get('bogus'), /class="chat-tab is-active"[^>]*data-chat-tab="private"/);
+  db.prepare('UPDATE owner SET quick_open_on = 1 WHERE id = 1').run();
+  assert.match(await get('docs'), /class="chat-tab is-active"[^>]*data-chat-tab="quick"/, 'quickOpenOn wins over saved tab');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /relay_chat_tab_' \+ \(ownerId \|\| 'default'\)/);
+  assert.match(js, /Max-Age=31536000; SameSite=Lax/);
+  assert.match(js, /if \(!cookieTab\) persistChatTab\(saved\)/, 'localStorage migrates to cookie');
+});
