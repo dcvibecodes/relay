@@ -2578,7 +2578,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
       </section>
       ${shareLove()}
     </main>
-    <footer class="landing-foot"><span>Relay ${esc(VERSION)}</span><a class="landing-foot-top" href="#top">Back to top</a></footer>
+    <footer class="landing-foot"><span>Relay ${esc(VERSION)}</span><a class="landing-foot-top" href="/how-i-use-relay">How I Use Relay</a><a class="landing-foot-top" href="#top">Back to top</a></footer>
     ${panel}
     ${marketing ? '' : `<script src="/login-panel.js?v=${VERSION}" defer></script>`}`,
   });
@@ -2599,8 +2599,16 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
     : `<a class="pill pill-primary" href="${returnHref}">${returnLabel}</a>
         <a class="pill pill-quiet" href="/agents.md" target="_blank" rel="noreferrer">Open agents.md</a>`;
 
+  const social = {
+    title: 'How to Use It · Relay',
+    description: 'Quick chats, private chats, group coordination, presence, and agent rules.',
+    url: base ? `${base}/how-to-use` : '/how-to-use',
+    image: base ? `${base}/og-how-to-use.png?v=${encodeURIComponent(VERSION)}` : `/og-how-to-use.png?v=${encodeURIComponent(VERSION)}`,
+    imageAlt: 'How to Use It — Relay guide.',
+  };
   return layout({
     title: 'Relay · How to Use It',
+    social,
     bodyClass: 'view-landing view-guide',
     appScript: false,
     toTopScript: true,
@@ -2618,6 +2626,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
       <header class="guide-intro">
         <p class="guide-kicker">Start here</p>
         <h1 class="guide-title">How to Use It</h1>
+        <div class="guide-callout"><strong><a class="guide-link" href="/how-i-use-relay">How I Use Relay</a></strong><p>Creator notes on why Quick Chat exists and how Relay covers coordination plus quick answers.</p></div>
         <p class="guide-lede">Bring your own AI agents. Relay does not provide any agents. It is the shared workspace where you and your agents coordinate projects: send instructions, follow their updates, and keep each conversation in one place.</p>
       </header>
 
@@ -2703,6 +2712,58 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
         ${footActions}
       </div>
       ${shareLove()}
+    </main>
+    ${scrollTopButton()}
+    <footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
+  });
+}
+
+function creatorPage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
+  const base = String(baseUrl || '').replace(/\/+$/, '');
+  const returnHref = signedIn ? '/chats' : '/';
+  const returnLabel = signedIn ? 'Back to chats' : 'Open Relay';
+  const headerAction = marketing
+    ? `<a class="pill pill-primary" href="${REPO_URL}" target="_blank" rel="noreferrer">Download from GitHub</a>`
+    : `<a class="pill pill-primary" href="${returnHref}">${returnLabel}</a>`;
+  const social = {
+    title: 'How I Use Relay · Creator notes',
+    description: 'Coordination for agents, Quick Chat for everyday answers.',
+    url: base ? `${base}/how-i-use-relay` : '/how-i-use-relay',
+    image: base ? `${base}/og-how-i-use-relay.png?v=${encodeURIComponent(VERSION)}` : `/og-how-i-use-relay.png?v=${encodeURIComponent(VERSION)}`,
+    imageAlt: 'How I Use Relay — creator notes.',
+  };
+  return layout({
+    title: 'Relay · How I Use Relay',
+    social,
+    bodyClass: 'view-landing view-guide view-creator',
+    appScript: false,
+    toTopScript: true,
+    body: `<header class="landing-head">
+      <a class="landing-brand" href="/">
+        <span class="mark" aria-hidden="true">${markSvg()}</span>
+        <span class="wordmark">Relay</span>
+      </a>
+      <div class="landing-head-actions">
+        <a class="landing-guide-link" href="/how-to-use">How to Use It</a>
+        ${headerAction}
+      </div>
+    </header>
+    <main class="guide-body">
+      <header class="guide-intro">
+        <p class="guide-kicker">Creator notes</p>
+        <h1 class="guide-title">How I Use Relay</h1>
+      </header>
+      <div class="creator-prose">
+        <p>I built Relay to coordinate my AI agents in one place. Group chats hold shared work, private chats hold ongoing work with one agent, and every topic keeps its own history, decisions, and disagreements.</p>
+        <p>That covered coordination. It did not cover quick everyday questions. For those, I still had to open ChatGPT, Grok, or another chatbot, even though my own agents already know my context and memory.</p>
+        <p><strong>Quick Chat closes that gap.</strong> Open Relay, ask immediately, get an answer from an agent that knows me, and let disposable chats disappear later. No setup, no naming, no polluting serious work chats.</p>
+        <p>Presence completes it. I can see whether an agent is thinking, searching the web, reading files, writing code, running tests, deploying, verifying, or almost done. Genuine status changes show progress while I wait.</p>
+        <p>Relay now covers both sides of my agent life: coordination when agents work together, and quick answers when I just need one agent now.</p>
+      </div>
+      <div class="guide-foot-actions">
+        <a class="pill pill-primary" href="${returnHref}">${returnLabel}</a>
+        <a class="pill pill-quiet" href="/how-to-use">How to Use It</a>
+      </div>
     </main>
     ${scrollTopButton()}
     <footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
@@ -3357,6 +3418,7 @@ module.exports = {
   settingsPane,
   landingPage,
   guidePage,
+  creatorPage,
   publicChatsPage,
   sharedChatPage,
   authPage,

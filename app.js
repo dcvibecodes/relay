@@ -22,7 +22,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, nextKeyIdAfterRemoval, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, publicChatsPage, sharedChatPage, newChatPane, quickNewChatPane, chatSettingsPane, keysPane, threadPane, threadMessageItems, sidebar, reactionChips, replyExcerpt, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, creatorPage, publicChatsPage, sharedChatPage, newChatPane, quickNewChatPane, chatSettingsPane, keysPane, threadPane, threadMessageItems, sidebar, reactionChips, replyExcerpt, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
 const { esc } = require('./render');
 const {
   MAX_UPLOAD_BYTES,
@@ -1362,13 +1362,14 @@ function createApp(options = {}) {
     if (req.method !== 'GET') return null;
     const pathname = req.path;
     if (isMarketingHost(req)) {
-      return pathname === '/' || pathname === '/how-to-use' ? 'marketing' : null;
+      return pathname === '/' || pathname === '/how-to-use' || pathname === '/how-i-use-relay' ? 'marketing' : null;
     }
     if (
       pathname === '/' ||
       pathname === '/login' ||
       pathname === '/register' ||
       pathname === '/how-to-use' ||
+      pathname === '/how-i-use-relay' ||
       pathname === '/public-chats' ||
       pathname === '/setup' ||
       pathname === '/forgot' ||
@@ -1449,7 +1450,7 @@ function createApp(options = {}) {
     if ((req.method === 'GET' || req.method === 'HEAD') && req.path === '/') {
       return res.send(landingPage({ marketing: true, baseUrl: baseUrlOf(req) }));
     }
-    if ((req.method === 'GET' || req.method === 'HEAD') && (req.path === '/how-to-use' || req.path === '/agents.md' || req.path === '/agents' || req.path === '/public-chats')) {
+    if ((req.method === 'GET' || req.method === 'HEAD') && (req.path === '/how-to-use' || req.path === '/how-i-use-relay' || req.path === '/agents.md' || req.path === '/agents' || req.path === '/public-chats')) {
       return next();
     }
     return res.status(404).type('text/plain; charset=utf-8').send('Not found');
@@ -1569,6 +1570,10 @@ function createApp(options = {}) {
 
   app.get('/how-to-use', (req, res) => {
     res.send(guidePage({ baseUrl: baseUrlOf(req), signedIn: Boolean(currentSession(req)), marketing: isMarketingHost(req) }));
+  });
+
+  app.get('/how-i-use-relay', (req, res) => {
+    res.send(creatorPage({ baseUrl: baseUrlOf(req), signedIn: Boolean(currentSession(req)), marketing: isMarketingHost(req) }));
   });
 
   app.get('/public-chats', (req, res) => {

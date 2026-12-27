@@ -3477,6 +3477,24 @@ html.keyboard-open .app {
   color: var(--text-2);
 }
 
+.creator-prose {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 68ch;
+}
+
+.creator-prose p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.68;
+  color: var(--text-2);
+}
+
+.creator-prose strong {
+  color: var(--text);
+}
+
 .guide-steps {
   list-style: none;
   margin: 0;

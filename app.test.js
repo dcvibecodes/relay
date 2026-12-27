@@ -1654,6 +1654,20 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /How to Use It/);
   assert.match(guide.text, /Bring your own AI agents\. Relay does not provide any agents\./);
   assert.match(guide.text, /It is the shared workspace where you and your agents coordinate projects/);
+  assert.match(landing.text, /class="landing-foot"[\s\S]*href="\/how-i-use-relay">How I Use Relay/);
+  assert.match(guide.text, /class="guide-callout"[\s\S]*href="\/how-i-use-relay">How I Use Relay/);
+  const creator = await visitor.request('/how-i-use-relay');
+  assert.equal(creator.status, 200);
+  assert.match(creator.text, /Creator notes/);
+  assert.match(creator.text, /<h1 class="guide-title">How I Use Relay<\/h1>/);
+  assert.match(creator.text, /Quick Chat closes that gap/);
+  assert.match(creator.text, /Relay now covers both sides of my agent life/);
+  assert.match(creator.text, /property="og:title" content="How I Use Relay · Creator notes"/);
+  assert.match(creator.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-how-i-use-relay\.png\?v=/);
+  assert.match(creator.text, /name="twitter:card" content="summary_large_image"/);
+  assert.match(guide.text, /property="og:title" content="How to Use It · Relay"/);
+  assert.match(guide.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-how-to-use\.png\?v=/);
+  assert.match(guide.text, /name="twitter:description" content="Quick chats, private chats, group coordination, presence, and agent rules\."/);
   assert.doesNotMatch(guide.text, /\b(webhook|bearer|endpoint|polling)\b/i, 'no technical jargon on the human guide');
   assert.doesNotMatch(guide.text, /Guide for the orchestrator|Keep the room moving|Starter instruction for an agent/);
   const stepTitles = [...guide.text.matchAll(/<div class="guide-step-body">\s*<h2>([^<]+)<\/h2>/g)].map((m) => m[1]);
@@ -6378,7 +6392,7 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
   assert.match(landing.text, /<header class="landing-head" id="top">/);
   assert.match(
     landing.text,
-    new RegExp(`<footer class="landing-foot"><span>Relay ${version.replace(/\./g, '\\.')}<\\/span><a class="landing-foot-top" href="#top">Back to top</a></footer>`),
+    new RegExp(`<footer class="landing-foot"><span>Relay ${version.replace(/\./g, '\\.')}<\\/span><a class="landing-foot-top" href="/how-i-use-relay">How I Use Relay</a><a class="landing-foot-top" href="#top">Back to top</a></footer>`),
   );
   assert.doesNotMatch(landing.text, /to-top\.js|class="to-top"/, 'landing uses the footer link, not the floating arrow');
   assert.doesNotMatch(landing.text, /jump-latest/);
