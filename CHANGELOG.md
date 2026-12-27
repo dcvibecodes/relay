@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.14 — 27 December 2026
+
+- **Feedback inbox dependency documented.** README Deployment section now states `/feedback` posts to `POST /api/contact`, Relay does not provide that endpoint, and a clone needs a separate private inbox service or compatible backend on the same domain or submissions fail. `RELAY_FEEDBACK_X_HANDLE` remains optional display configuration only.
+
 ## 5.11.13 — 27 December 2026
 
 - **Phone keyboard composer gap.** Root cause: `html.keyboard-open` was detected only from `window.innerHeight - visualViewport.height > 90`; when iOS shrinks the layout viewport along with the keyboard, that difference is ~0 and the keyboard-open padding never applied, leaving the composer 38px (`4px + 34px` safe bottom) above the iOS accessory bar. `public/theme.js` now records the pre-keyboard visual viewport height before autofocus can open it, and `syncVisualViewport()` compares a live baseline (also captured on composer focus) against the current visual viewport height while a composer field is focused. The existing keyboard-open rule drops padding to 4px next to the iOS bar; `.glass-composer-main .composer` now transitions `padding-bottom` over 0.22s (disabled under reduced motion) so the spacing returns smoothly to the closed-state 4px + safe bottom. Focus alone still cannot drop the composer before the keyboard actually shrinks the viewport.

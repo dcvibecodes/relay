@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.11.14** — README now states the feedback form needs a separate private inbox service or compatible `POST /api/contact` backend; clones without one cannot accept submissions.
 - **5.11.13** — Phone keyboard-open detection now uses a pre-keyboard visual viewport baseline, so the composer sits close to the iOS bar even when the layout viewport also shrinks; keyboard-open padding eases smoothly to 4px and back to the keyboard-closed spacing.
 - **5.11.12** — Feedback text and email fields drop the inconsistent thick focus outline and use the same subtle border shift as other Relay fields; the dropdown keeps the existing keyboard-only `.select-wrap` ring.
 - **5.11.11** — Feedback type dropdown uses the app's chevron select pattern and matches the 50px height, 16px text, radius and surface fill of the other feedback fields instead of rendering as a squat native select.
@@ -510,6 +511,13 @@ the same checks again.
 It needs `make` and `g++` on the box when `better-sqlite3` has no prebuilt binary for the installed Node; on a box without them `apt-get install -y --no-install-recommends build-essential` first, or `npm ci` fails while compiling.
 
 Upload compression uses ImageMagick and Ghostscript when present (`apt-get install -y imagemagick ghostscript`; without them uploads still work and the original files are stored unchanged).
+
+**Feedback form dependency:** `/feedback` is only the front end. Submissions post to
+`POST /api/contact`, which Relay itself does not provide. A deployment needs a separate
+private inbox service, or another compatible backend, routed at that path on the same
+domain. Without one, the form renders but submissions fail and nothing is stored.
+`RELAY_FEEDBACK_X_HANDLE` is optional and only controls the X contact line shown on the
+form; it does not provide the inbox.
 
 It never restarts or reconfigures another site. nginx is only reloaded after `nginx -t`
 passes, and if the test fails the new site is removed again. The Relay nginx site allows
