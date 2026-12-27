@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.9.0 — 27 December 2026
+
+- **Glitter working status.** Agent status text now carries a gold shimmer sweep through name and phase in light and dark themes, replacing the three-dot heartbeat and saving its space. Reduced-motion disables the sweep and restores plain text. No layout shift.
+- **More genuine presence phases.** Added thinking, writing code, verifying and waiting for approval to the mandatory exact phase list in agents.md, with boundaries: thinking decides, composing writes, verifying checks the result after tests or deployment, waiting for approval only when genuinely blocked on the person. Never fake progress.
+
 ## 5.8.1 — 27 December 2026
 
 - agents.md "almost done" timing aligned: declare it when final answer generation starts so it is visible during generation, not only immediately before posting, and never delay the response just to display it. Mandatory exact phase list unchanged.

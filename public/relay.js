@@ -6983,19 +6983,9 @@
     return title ? String(title.textContent || '').trim() : '';
   }
 
-  function updateWorkingDots(line, on) {
-    var dots = line.querySelector('[data-working-dots]');
-    if (!on) {
-      if (dots) dots.remove();
-      return;
-    }
-    if (dots) return;
-    dots = document.createElement('span');
-    dots.className = 'presence-working-dots';
-    dots.setAttribute('data-working-dots', '');
-    dots.setAttribute('aria-hidden', 'true');
-    for (var i = 0; i < 3; i += 1) dots.appendChild(document.createElement('span'));
-    line.appendChild(dots);
+  function updateWorkingGlitter(line, on) {
+    var text = line.querySelector('[data-status-text]');
+    if (text) text.classList.toggle('presence-glitter', Boolean(on));
   }
 
   function expireDeclaredPresence(now) {
@@ -7061,7 +7051,7 @@
         }
         if (textNode && textNode.textContent !== pText) textNode.textContent = pText;
         if (dot) dot.className = 'status-dot is-connected';
-        updateWorkingDots(line, working);
+        updateWorkingGlitter(line, working);
         line.hidden = false;
         line.removeAttribute('data-status-empty');
         var pLabel = statusMentionLabel(line, pFull);
@@ -7073,13 +7063,13 @@
         line.hidden = true;
         line.setAttribute('data-status-empty', '');
         line.removeAttribute('data-presence-state');
-        updateWorkingDots(line, false);
+        updateWorkingGlitter(line, false);
         if (textNode) textNode.textContent = '';
         return;
       }
       line.removeAttribute('data-presence-state');
       line.removeAttribute('data-status-empty');
-      updateWorkingDots(line, false);
+      updateWorkingGlitter(line, false);
       var lastText = line.getAttribute('data-last-seen') || '';
       var last = lastText ? Date.parse(lastText) : NaN;
       var age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
@@ -11937,9 +11927,7 @@
       line.removeAttribute('data-status-empty');
       line.removeAttribute('data-status-overflow');
       line.removeAttribute('hidden');
-      line.querySelectorAll('[data-working-dots], .presence-working-dots').forEach(function (dots) {
-        dots.remove();
-      });
+      line.querySelectorAll('[data-status-text]').forEach(function (el) { el.classList.remove('presence-glitter'); });
       line.querySelectorAll('[data-status-text]').forEach(function (el) {
         el.textContent = '';
       });

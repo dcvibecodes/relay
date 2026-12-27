@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.9.0** — Glitter working status replaces dots, phases add thinking, writing code, verifying, waiting for approval.
 - **5.8.1** — "Almost done" declared when final answer generation starts, visible during generation, response never delayed to display it.
 - **5.8.0** — Presence activity phases in status row, mandatory phase rules in agents.md, always "almost done" in final phase.
 - **5.7.4** — Saved chat tab renders on first paint via cookie, no Private flicker.

@@ -10242,41 +10242,28 @@ body:not(.view-list):has([data-update-ready]:not([hidden])) .sidebar-sync-pill {
   text-overflow: ellipsis;
 }
 
-.presence-working-dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: 1px;
-  transform: translateY(0.05em);
+.presence-glitter {
+  background-image: linear-gradient(100deg, currentColor 35%, #b98a2f 48%, #e8c877 53%, currentColor 68%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: presence-glitter-sweep 1.8s linear infinite;
 }
 
-.presence-working-dots span {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.35;
-  animation: presence-dot-pulse 1s ease-in-out infinite;
+[data-theme="dark"] .presence-glitter {
+  background-image: linear-gradient(100deg, #f5efe6 35%, #d8b36a 48%, #fff2c9 53%, #f5efe6 68%);
 }
 
-.presence-working-dots span:nth-child(2) {
-  animation-delay: 0.15s;
-}
-
-.presence-working-dots span:nth-child(3) {
-  animation-delay: 0.3s;
-}
-
-@keyframes presence-dot-pulse {
-  0%, 60%, 100% { opacity: 0.3; transform: scale(0.86); }
-  30% { opacity: 1; transform: scale(1); }
+@keyframes presence-glitter-sweep {
+  to { background-position: -220% 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .presence-working-dots span {
+  .presence-glitter {
     animation: none;
-    opacity: 0.65;
-    transform: none;
+    background-image: none;
+    color: inherit;
   }
 }
 

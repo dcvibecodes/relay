@@ -13766,6 +13766,10 @@ test('agent presence API validates, coalesces, expires, clears on lifecycle even
   assert.match(agentsMd, /never delay the response just to display it/);
   assert.doesNotMatch(agentsMd, /Immediately before posting your response, ALWAYS declare/);
   assert.match(agentsMd, /searching the web/);
+  for (const phase of ['thinking','writing code','verifying','waiting for approval']) assert.match(agentsMd, new RegExp('"activity": "'+phase+'"'));
+  assert.match(agentsMd, /Thinking is deciding/);
+  assert.match(agentsMd, /Verifying follows tests or deployment/);
+  assert.match(agentsMd, /only when genuinely blocked on the person/);
   assert.match(agentsMd, /Never invent progress/);
   const relayJsText = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public/relay.js'), 'utf8');
   assert.match(relayJsText, /presence\.activity/);
@@ -14832,8 +14836,9 @@ test('declared agent presence UI ranks working over reading, stays compact and d
   assert.match(js, /function presenceChipRank\(node\) \{[\s\S]*?if \(state === 'working' \|\| state === 'working-elsewhere'\) return 0;[\s\S]*?if \(state === 'reading' \|\| state === 'reading-elsewhere'\) return 1;[\s\S]*?return 2;/s);
   assert.match(js, /function compareStatusChipNodes\(a, b\) \{\s*var aRank = presenceChipRank\(a\);\s*var bRank = presenceChipRank\(b\);\s*if \(aRank !== bRank\) return aRank - bRank;/s);
   assert.match(js, /function presenceChatTitle\(chatId\) \{[\s\S]*?\.sidebar \.chat-row-shell\[data-chat-id="' \+ safe \+ '"\] \.chat-title/s);
-  assert.match(js, /function updateWorkingDots\(line, on\) \{[\s\S]*?dots\.className = 'presence-working-dots';[\s\S]*?dots\.setAttribute\('data-working-dots', ''\);[\s\S]*?for \(var i = 0; i < 3; i \+= 1\) dots\.appendChild\(document\.createElement\('span'\)\);/s);
-  assert.match(js, /function syncPresence\(\) \{[\s\S]*?if \(presence\) \{\s*var here = Boolean\(currentChatId && String\(presence\.chatId\) === String\(currentChatId\)\);\s*var working = presence\.state === 'working';[\s\S]*?if \(here\) \{\s*var activity = working && presence\.activity \? presence\.activity : presence\.state;\s*pText = name \+ ' is ' \+ activity;[\s\S]*?line\.setAttribute\('data-presence-state', presence\.state\);[\s\S]*?\} else \{\s*var chatTitle = presenceChatTitle\(presence\.chatId\);\s*pText = name \+ ' · in chat ' \+ presence\.chatId;[\s\S]*?line\.setAttribute\('data-presence-state', working \? 'working-elsewhere' : 'reading-elsewhere'\);\s*\}[\s\S]*?updateWorkingDots\(line, working\);[\s\S]*?if \(line\.getAttribute\('title'\) !== pFull\) line\.setAttribute\('title', pFull\);/s, 'current chat says is reading/working, other chats show compact chat id with title tooltip');
+  assert.match(js, /function updateWorkingGlitter/);
+  assert.doesNotMatch(js, /presence-working-dots|data-working-dots/);
+  assert.match(js, /function syncPresence\(\) \{[\s\S]*?if \(presence\) \{\s*var here = Boolean\(currentChatId && String\(presence\.chatId\) === String\(currentChatId\)\);\s*var working = presence\.state === 'working';[\s\S]*?if \(here\) \{\s*var activity = working && presence\.activity \? presence\.activity : presence\.state;\s*pText = name \+ ' is ' \+ activity;[\s\S]*?line\.setAttribute\('data-presence-state', presence\.state\);[\s\S]*?\} else \{\s*var chatTitle = presenceChatTitle\(presence\.chatId\);\s*pText = name \+ ' · in chat ' \+ presence\.chatId;[\s\S]*?line\.setAttribute\('data-presence-state', working \? 'working-elsewhere' : 'reading-elsewhere'\);\s*\}[\s\S]*?updateWorkingGlitter\(line, working\);[\s\S]*?if \(line\.getAttribute\('title'\) !== pFull\) line\.setAttribute\('title', pFull\);/s, 'current chat says is reading/working, other chats show compact chat id with title tooltip');
   assert.match(js, /if \(kind === 'turn-extra'\) \{\s*line\.hidden = true;\s*line\.setAttribute\('data-status-empty', ''\);/s);
   assert.match(js, /entry && entry\.chat_id !== null && entry\.chat_id !== undefined && \(entry\.state === 'reading' \|\| entry\.state === 'working'\)[\s\S]*?var expires = Date\.parse\(entry\.expires_at \|\| ''\);[\s\S]*?if \(Number\.isFinite\(expires\) && expires > now\) \{\s*presence\.set\(mapKey, \{ chatId: entry\.chat_id, state: entry\.state, activity: typeof entry\.activity === 'string' \? entry\.activity\.slice\(0, 40\) : '', expiresAt: expires \}\);/s);
   assert.match(js, /if \(payload\.type === 'presence'\) \{\s*if \(!document\.hidden\) refreshPresence\(\);\s*return;\s*\}/);
@@ -14842,8 +14847,8 @@ test('declared agent presence UI ranks working over reading, stays compact and d
   assert.match(views, /turnPresenceHints\(\{ keys, turn \}\)/);
   assert.match(css, /\.move-status \{\s*flex-wrap: nowrap;\s*overflow: hidden;\s*overflow-x: clip;\s*overflow-y: visible;\s*\}/s);
   assert.match(css, /\.move-status-text \{\s*flex: 0 1 auto;\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;\s*\}/s);
-  assert.match(css, /\.presence-working-dots span \{[\s\S]*?animation: presence-dot-pulse 1s ease-in-out infinite;/s);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.presence-working-dots span \{\s*animation: none;/s);
+  assert.match(css, /\.presence-glitter \{[\s\S]*?background-clip: text;[\s\S]*?animation: presence-glitter-sweep/s);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.presence-glitter \{\s*animation: none;/s);
 
   const agents = await (await fetch(`${base}/agents.md`)).text();
   assert.match(agents, /POST http:\/\/[^/\s]+\/api\/presence - declare what you are doing/);
@@ -15055,7 +15060,7 @@ test('quick-add status mention buttons are delegated and reuse composer insertio
   assert.match(sortFn, /if \(focused && focused\.isConnected && !focused\.hidden && document\.activeElement !== focused\) \{\s*try \{\s*focused\.focus\(\{ preventScroll: true \}\);/s);
   const canonFn = /function canonicalFooterHtml\(footer\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(canonFn, /line\.removeAttribute\('data-presence-state'\);\s*line\.removeAttribute\('data-status-empty'\);\s*line\.removeAttribute\('data-status-overflow'\);\s*line\.removeAttribute\('hidden'\);/s, 'client-only status state does not make live refresh rebuild the footer');
-  assert.match(canonFn, /line\.querySelectorAll\('\[data-working-dots\], \.presence-working-dots'\)\.forEach\(function \(dots\) \{\s*dots\.remove\(\);/s);
+  assert.match(canonFn, /classList\.remove\('presence-glitter'\)/s);
   assert.match(canonFn, /clone\.querySelectorAll\('\[data-status-more\]'\)\.forEach\(function \(more\) \{\s*more\.setAttribute\('aria-expanded', 'false'\);\s*more\.removeAttribute\('data-more-label'\);\s*more\.textContent = '';/s, 'expanded overflow state does not trigger footer replacement');
   assert.match(canonFn, /clone\.querySelectorAll\('\.move-status'\)\.forEach\(function \(row\) \{[\s\S]*?data-agent-key-id[\s\S]*?row\.insertBefore\(chip, anchor\);/s, 'status recency order is canonicalized so presence sorting does not replace the row');
   assert.match(views, /function statusMentionAriaLabel\(fullName, full\) \{\s*return fullName \? `Mention \$\{fullName\} — \$\{full\}` : full;\s*\}/s);
@@ -15809,19 +15814,16 @@ test('5.1.0: per-chat chat retention overrides mirror message retention without 
   assert.equal(typeof app.locals.runRetentionSweep, 'function');
 });
 
-test('5.1.0: presence working dots centre against text and pulse without vertical drift', () => {
+test('5.9.0: glitter status replaces working dots', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  const dots = /\.presence-working-dots\s*\{([^}]*)\}/.exec(css)[1];
-  assert.match(dots, /display:\s*inline-flex;/);
-  assert.match(dots, /align-items:\s*center;/);
-  assert.match(dots, /transform:\s*translateY\(0\.05em\);/);
-  const pulse = /@keyframes presence-dot-pulse\s*\{([\s\S]*?)\n\}/.exec(css)[1];
-  assert.doesNotMatch(pulse, /translateY/, 'working-dot pulse no longer lifts the dots upward');
-  assert.match(pulse, /scale\(/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.presence-working-dots span\s*\{\s*animation:\s*none;\s*opacity:\s*0\.65;\s*transform:\s*none;\s*\}\s*\}/s);
+  assert.match(css, /\.presence-glitter \{[\s\S]*?linear-gradient[\s\S]*?#e8c877[\s\S]*?background-clip: text;/s);
+  assert.match(css, /\[data-theme="dark"\] \.presence-glitter/);
+  assert.match(css, /@keyframes presence-glitter-sweep/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.presence-glitter \{\s*animation: none;[\s\S]*?color: inherit;/s);
+  assert.doesNotMatch(css, /presence-working-dots|presence-dot-pulse/);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  assert.match(js, /dots\.className = 'presence-working-dots';/);
-  assert.match(js, /for \(var i = 0; i < 3; i \+= 1\) dots\.appendChild\(document\.createElement\('span'\)\);/);
+  assert.match(js, /classList\.toggle\('presence-glitter'/);
+  assert.doesNotMatch(js, /data-working-dots/);
 });
 
 test('5.1.0: End chat sits last in the chat actions menu after retention glance and Quick chats can close', async (t) => {
