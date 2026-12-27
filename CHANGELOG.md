@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.7.1 — 27 December 2026
+
+- Fixed floating navigation pill bottom gap increased by 16px to match DC favourite position: bottom offset 13px to 29px above agent strip token. Right gap, look and transparency unchanged.
+
 ## 5.7.0 — 27 December 2026
 
 - **Floating mobile navigation pill is now fixed, not draggable.** When enabled it always sits bottom-right, 10px from the right edge and 12px above the agent status strip (`bottom: calc(var(--agent-strip-height) + 13px + var(--safe-bottom))`, strip height token 52px). Removed drag handlers, coordinate maths, saved-position use in the client and the Reset pill position button, so a shrunken keyboard viewport can no longer strand the pill mid-screen. Disabled still means top header controls. Server position endpoint and DB columns stay unused for revert safety. Pill look, buttons, panels, search/selection hiding and New group panel placement unchanged.
