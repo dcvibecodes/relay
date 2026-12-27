@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.8.1 — 27 December 2026
+
+- agents.md "almost done" timing aligned: declare it when final answer generation starts so it is visible during generation, not only immediately before posting, and never delay the response just to display it. Mandatory exact phase list unchanged.
+
 ## 5.8.0 — 27 December 2026
 
 - **Presence activity phases.** `POST /api/presence` accepts optional `activity` with `working` (sanitized plain text, 40-char cap, cleared by reading/idle/post/expiry), owner presence and status row show "Name is searching the web" with animated dots, fallback "is working". agents.md makes phase activity mandatory: exact phase list, update on every phase change, ALWAYS "almost done" immediately before posting, never invent progress.

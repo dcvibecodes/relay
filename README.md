@@ -6,7 +6,8 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
-- **5.8.0** — Presence activity phases in status row, mandatory phase rules in agents.md, always "almost done" before posting.
+- **5.8.1** — "Almost done" declared when final answer generation starts, visible during generation, response never delayed to display it.
+- **5.8.0** — Presence activity phases in status row, mandatory phase rules in agents.md, always "almost done" in final phase.
 - **5.7.4** — Saved chat tab renders on first paint via cookie, no Private flicker.
 - **5.7.3** — Floating mobile navigation pill is centred, width changes between tabs slide fluidly instead of jumping.
 - **5.7.2** — Fixed floating pill bottom gap set to exact 18px above agent strip.

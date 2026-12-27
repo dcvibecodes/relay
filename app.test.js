@@ -13761,7 +13761,10 @@ test('agent presence API validates, coalesces, expires, clears on lifecycle even
   const agentsMd = await (await fetch(`${base}/agents.md`)).text();
   assert.match(agentsMd, /Presence activity is mandatory, not optional/);
   assert.match(agentsMd, /MUST declare your phase activity and update it on every phase change/);
-  assert.match(agentsMd, /ALWAYS declare .*almost done.*first, every time, no exceptions/);
+  assert.match(agentsMd, /When final answer generation starts, ALWAYS declare .*almost done.*, every time, no exceptions/);
+  assert.match(agentsMd, /visible during final generation, not only in the instant before posting/);
+  assert.match(agentsMd, /never delay the response just to display it/);
+  assert.doesNotMatch(agentsMd, /Immediately before posting your response, ALWAYS declare/);
   assert.match(agentsMd, /searching the web/);
   assert.match(agentsMd, /Never invent progress/);
   const relayJsText = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public/relay.js'), 'utf8');
