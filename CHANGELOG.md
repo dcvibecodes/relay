@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.5.3 — 27 December 2026
+
+- **Message action pill layers above jump-to-latest.** `.msg-bubble` carries `z-index: 5` and therefore owns a stacking layer, so the pill’s `z-index: 6` could never rise above the jump-to-latest arrow (`z-index: 7`); the arrow intercepted taps where they overlapped. While a message pill is active (`.is-actions-open`, `.is-actions-hover`, or `:focus-within`), the bubble now drops to `z-index: auto` and only `.msg-actions` rises to `z-index: 9`. The arrow stays above normal bubble content and below the active pill, while `.msg-react-panel` remains at `z-index: 20` above the pill. No markup, JS, geometry, composer-clamping or tap/hover behavior changed.
+- **Verification and rollout.** Local Node tests and new Playwright overlap check cover desktop + phone, light/dark: every pill control and Delete Confirm receives taps at its center while overlapping the arrow, outside-pill arrow areas still hit the arrow, reaction picker stays above the pill, and composer clearance is unchanged. Real iPhone WebKit verification still needed. No deploy without explicit go.
+
 ## 5.5.2 — 26 December 2026
 
 - **Desktop action pill now opens only for the actual message content.** `setupMessageActions()` previously treated `event.target.closest('.msg')` as the hover target, and `.msg` spans the full thread row, so hovering the empty left/right part of any message row revealed the pill attached to that message. Hover now targets `.msg-head` (name/time) or `.msg-bubble-wrap` (quote card, bubble, reactions, action pill). `messageHoverSurface()` / `messageHoverInside()` keep the pill open across those two areas and the pill itself, but leaving them for blank `.msg` row space (or another message) starts the existing 280ms grace close; re-entering cancels it. Phone tap behavior is unchanged because `messageActionsTapAllowed()` already accepted only the name row and bubble.

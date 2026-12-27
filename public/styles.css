@@ -5111,6 +5111,21 @@ body.share-sheet-open {
 
 /* ---------- floating message action pill ---------- */
 
+/* While a message's pill is active, release the bubble's own stacking layer
+   and lift only the pill: above jump-latest (7) and below the reaction picker
+   (20), while the bubble background/content stays under the arrow. */
+.msg.is-actions-open .msg-bubble,
+.msg.is-actions-hover .msg-bubble,
+.msg:focus-within .msg-bubble {
+  z-index: auto;
+}
+
+.msg.is-actions-open .msg-bubble > .msg-actions,
+.msg.is-actions-hover .msg-bubble > .msg-actions,
+.msg:focus-within .msg-bubble > .msg-actions {
+  z-index: 9;
+}
+
 .msg-bubble > .msg-actions {
   --actions-out: 14px;
   position: absolute;

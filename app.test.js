@@ -14608,6 +14608,21 @@ test('5.5.2: hover pill only on message content; message numbers retract after 3
   assert.doesNotMatch(css, /\.msg-reply-name:hover,\s*\.msg-reply-name:focus-visible\s*\{[^}]*text-decoration:\s*underline/s);
 });
 
+test('5.5.3: active action pill layers above jump-to-latest without lifting the bubble over the arrow', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+
+  // Active message pill releases the bubble's own stacking layer and lifts only the pill.
+  assert.match(css, /\.msg\.is-actions-open \.msg-bubble,\s*\.msg\.is-actions-hover \.msg-bubble,\s*\.msg:focus-within \.msg-bubble \{\s*z-index:\s*auto;\s*\}/s);
+  assert.match(css, /\.msg\.is-actions-open \.msg-bubble > \.msg-actions,\s*\.msg\.is-actions-hover \.msg-bubble > \.msg-actions,\s*\.msg:focus-within \.msg-bubble > \.msg-actions \{\s*z-index:\s*9;\s*\}/s);
+  assert.match(css, /\.jump-latest \{[^}]*z-index:\s*7;/s);
+  assert.match(css, /\.msg-react-panel \{[^}]*z-index:\s*20;/s);
+  assert.match(css, /\.msg-bubble > \.msg-actions \{[^}]*z-index:\s*6;/s);
+  assert.match(css, /\.msg-bubble \{[^}]*z-index:\s*5;/s);
+  // Still no layout-affecting reaction rules.
+  assert.doesNotMatch(css, /:has\(> \.msg-actions\)/);
+  assert.doesNotMatch(css, /:has\(> \.msg-reactions\)/);
+});
+
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {
   const { base } = await startAppWith(t);
   const { browser } = await signedIn(base, t);
