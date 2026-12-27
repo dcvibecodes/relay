@@ -10067,14 +10067,40 @@ html.keyboard-open .glass-composer-main .composer {
 }
 
 /* ---------- app update prompt (3.8.0) ---------- */
-.update-ready-pill {
+.update-ready-pill,
+.sidebar-sync-pill {
   position: fixed;
-  top: calc(8px + env(safe-area-inset-top));
   left: 50%;
-  z-index: 95;
   transform: translateX(-50%);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
   white-space: nowrap;
+}
+
+.update-ready-pill {
+  top: calc(8px + env(safe-area-inset-top));
+  z-index: 95;
+}
+
+/* Connection notice pill: above message content (bubbles z5) but below the
+   jump arrow (7), active action pill (9), reaction picker (20), header/tabs
+   (26+) and modals (120/130), so it can never cover those controls. */
+.sidebar-sync-pill {
+  top: calc(12px + env(safe-area-inset-top));
+  z-index: 6;
+  max-width: calc(100vw - 24px);
+}
+
+body:not(.view-list):has([data-update-ready]:not([hidden])) .sidebar-sync-pill {
+  top: calc(48px + env(safe-area-inset-top));
+}
+
+@media (max-width: 720px) {
+  body.view-list .sidebar-sync-pill {
+    top: calc(var(--safe-top) + 112px);
+  }
+  body.view-list.mobile-nav-pill-active .sidebar-sync-pill {
+    top: calc(var(--safe-top) + 54px);
+  }
 }
 
 .update-card .update-reload-hint {

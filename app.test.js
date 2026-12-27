@@ -13020,7 +13020,8 @@ test('version endpoint, live response version, and async app-update prompt are w
   assert.match(js, /if \(isUpdatePending\(\)\) \{\s*window\.location\.href = url\.href;\s*return true;\s*\}/s);
   assert.match(js, /if \(isUpdatePending\(\)\) \{\s*window\.location\.href = '\/start';\s*return true;\s*\}/s);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.update-ready-pill\s*\{[^}]*position:\s*fixed;[^}]*top:\s*calc\(8px \+ env\(safe-area-inset-top\)\);[^}]*z-index:\s*95;/s);
+  assert.match(css, /\.update-ready-pill,\s*\.sidebar-sync-pill \{[^}]*position:\s*fixed;[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);/s);
+  assert.match(css, /\.update-ready-pill \{\s*top:\s*calc\(8px \+ env\(safe-area-inset-top\)\);\s*z-index:\s*95;\s*\}/s);
   assert.match(css, /\.update-card \.update-reload-hint\s*\{[^}]*border:\s*1px solid color-mix\(in srgb, var\(--red\) 28%, var\(--line\)\);/s);
 });
 
@@ -13073,7 +13074,7 @@ test('sidebar refresh uses a header line and centered Connection problem popover
   assert.match(js, /data-sidebar-sync-dismiss>Dismiss</);
   assert.match(js, /data-sidebar-sync-retry>Try again</);
   assert.match(js, /if \(sidebarSyncState\.failed && !sidebarSyncPopoverOpen\(\)\) \{/);
-  assert.match(js, /finishSidebarSyncIndicator\(attempt, ok\)[\s\S]*?if \(ok\) closeSidebarSyncPopover\(false\);\s*else openSidebarSyncPopover\(\);/);
+  assert.match(js, /finishSidebarSyncIndicator\(attempt, ok\)[\s\S]*?if \(ok\) clearSidebarSyncOutage\(\);\s*else noteSidebarSyncFailure\(\);/);
   assert.match(js, /if \(dismissSidebarSyncPopover\(true\)\) \{/);
   assert.match(js, /var filterWasFocused = Boolean\(oldFilter && document\.activeElement === oldFilter\)/);
   assert.match(js, /if \(searchWasOpen\) setSearchOverlay\(true, \{ focus: filterWasFocused \}\);/);
@@ -14696,6 +14697,47 @@ test('5.6.0: Quick chat pull-up new-chat ring, drag gates and draft/short-chat d
   assert.match(css, /\.quick-pull-arc \{[^}]*stroke: var\(--text\);/s);
   assert.match(css, /\.quick-pull-new\.is-ready \.quick-pull-ring \{[^}]*animation: quick-pull-ready-pulse/s);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.quick-pull-new\.is-ready \.quick-pull-ring \{\s*animation: none;/s);
+});
+
+test('5.6.1: Connection problem Dismiss collapses to a retry pill without reopening the modal loop', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+
+  assert.match(js, /var sidebarSyncState = \{ timer: null, token: 0, abort: null, failed: false, immediate: false, outage: false, collapsed: false \};/);
+  assert.match(js, /function sidebarSyncPillLabel\(\) \{\s*return navigator\.onLine === false \? 'Offline — Try again' : 'Connection problem — Try again';\s*\}/s);
+  assert.match(js, /function ensureSidebarSyncPill\(\) \{[\s\S]*?button\.className = 'pill pill-primary sidebar-sync-pill';[\s\S]*?data-sidebar-sync-pill[\s\S]*?data-busy-label', 'Connecting…'[\s\S]*?retrySidebarSync\(button\);/s);
+  assert.match(js, /function showSidebarSyncPill\(busy\) \{[\s\S]*?button\.hidden = false;[\s\S]*?markButtonBusy\(button\);[\s\S]*?button\.textContent = sidebarSyncPillLabel\(\);/s);
+  assert.match(js, /function hideSidebarSyncPill\(\) \{[\s\S]*?clearButtonBusy\(button\);[\s\S]*?button\.hidden = true;/s);
+  assert.match(js, /function updateSidebarSyncPillLabel\(\) \{[\s\S]*?button\.hidden \|\| button\._relayBusyTarget/s);
+  assert.match(js, /function noteSidebarSyncFailure\(\) \{[\s\S]*?if \(!sidebarSyncState\.outage\) \{[\s\S]*?sidebarSyncState\.outage = true;[\s\S]*?if \(openSidebarSyncPopover\(\)\) \{[\s\S]*?hideSidebarSyncPill\(\);[\s\S]*?\}\s*sidebarSyncState\.collapsed = true;\s*showSidebarSyncPill\(false\);[\s\S]*?if \(sidebarSyncPopoverOpen\(\)\) return;[\s\S]*?sidebarSyncState\.collapsed = true;\s*showSidebarSyncPill\(false\);/s);
+  assert.match(js, /function clearSidebarSyncOutage\(\) \{[\s\S]*?sidebarSyncState\.outage = false;\s*sidebarSyncState\.collapsed = false;\s*closeSidebarSyncPopover\(false\);\s*hideSidebarSyncPill\(\);/s);
+  assert.match(js, /function finishSidebarSyncIndicator\(attempt, ok\) \{[\s\S]*?if \(ok\) clearSidebarSyncOutage\(\);\s*else noteSidebarSyncFailure\(\);/s);
+  const dismissFn = /function dismissSidebarSyncPopover\(restoreFocus\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(dismissFn, /if \(sidebarSyncState\.outage\) \{\s*sidebarSyncState\.collapsed = true;\s*showSidebarSyncPill\(false\);\s*\}/);
+  assert.doesNotMatch(dismissFn, /sidebarSyncState\.failed = false/);
+  assert.match(dismissFn, /resumePendingLiveRefresh\(\);/);
+  const retryFn = /function retrySidebarSync\(button\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(retryFn, /if \(!row \|\| isUpdatePending\(\)\) return false;/);
+  assert.match(retryFn, /if \(activeFormSubmission\(\) \|\| document\.querySelector\('\[data-optimistic-message\]'\)\)/);
+  assert.match(retryFn, /if \(sidebarSyncState\.outage\) \{\s*sidebarSyncState\.collapsed = true;\s*closeSidebarSyncPopover\(false\);\s*showSidebarSyncPill\(true\);\s*\}/);
+  assert.match(retryFn, /runLiveRefresh\(true\);/);
+  // No new polling/timers; only existing live refresh/online/offline hooks.
+  assert.match(js, /window\.addEventListener\('online', function \(\) \{\s*updateSidebarSyncPillLabel\(\);/);
+  assert.match(js, /window\.addEventListener\('offline', function \(\) \{\s*updateSidebarSyncPillLabel\(\);/);
+  assert.doesNotMatch(js, /setInterval\([^\n]*sidebarSync|sidebarSync[^\n]*setInterval/);
+
+  // CSS: shared update-ready geometry, non-covering layer, safe/list offsets.
+  assert.match(css, /\.update-ready-pill,\s*\.sidebar-sync-pill \{\s*position: fixed;[\s\S]*?left: 50%;[\s\S]*?transform: translateX\(-50%\);[\s\S]*?white-space: nowrap;\s*\}/s);
+  assert.match(css, /\.update-ready-pill \{\s*top: calc\(8px \+ env\(safe-area-inset-top\)\);\s*z-index: 95;\s*\}/s);
+  assert.match(css, /\.sidebar-sync-pill \{\s*top: calc\(12px \+ env\(safe-area-inset-top\)\);\s*z-index: 6;\s*max-width: calc\(100vw - 24px\);\s*\}/s);
+  assert.match(css, /body:not\(\.view-list\):has\(\[data-update-ready\]:not\(\[hidden\]\)\) \.sidebar-sync-pill \{\s*top: calc\(48px \+ env\(safe-area-inset-top\)\);\s*\}/s);
+  assert.match(css, /body\.view-list \.sidebar-sync-pill \{\s*top: calc\(var\(--safe-top\) \+ 112px\);\s*\}/s);
+  assert.match(css, /body\.view-list\.mobile-nav-pill-active \.sidebar-sync-pill \{\s*top: calc\(var\(--safe-top\) \+ 54px\);\s*\}/s);
+  // Layering below arrow/action pill/tabs and modal; above normal bubbles.
+  assert.match(css, /\.jump-latest \{[^}]*z-index:\s*7;/s);
+  assert.match(css, /\.msg\.is-actions-open \.msg-bubble > \.msg-actions[\s\S]*?z-index:\s*9;/s);
+  assert.match(css, /\.msg-bubble \{[^}]*z-index:\s*5;/s);
+  assert.match(css, /\.sidebar-sync-popover[^}]*|z-index:\s*130/);
 });
 
 test('versioned asset URLs and service-worker cache invalidation stay wired to the running version', async (t) => {

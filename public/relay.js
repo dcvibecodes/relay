@@ -81,7 +81,7 @@
   var SYNC_INDICATOR_DELAY_MS = 150;
   var chatSyncState = { pendingChatId: null, pendingIncoming: false, pendingIncomingImmediate: false, attempt: null, timer: null, token: 0 };
   var SIDEBAR_REFRESH_TIMEOUT_MS = 10000;
-  var sidebarSyncState = { timer: null, token: 0, abort: null, failed: false, immediate: false };
+  var sidebarSyncState = { timer: null, token: 0, abort: null, failed: false, immediate: false, outage: false, collapsed: false };
   var relayAppReady = false;
   var chatRouteSeq = 0;
   var scrollActivity = { threadAt: 0, sidebarAt: 0 };
@@ -9530,11 +9530,94 @@
     return true;
   }
 
+  function sidebarSyncPillEl() {
+    return document.querySelector('[data-sidebar-sync-pill]');
+  }
+
+  function sidebarSyncPillLabel() {
+    return navigator.onLine === false ? 'Offline — Try again' : 'Connection problem — Try again';
+  }
+
+  function ensureSidebarSyncPill() {
+    var existing = sidebarSyncPillEl();
+    if (existing) return existing;
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'pill pill-primary sidebar-sync-pill';
+    button.setAttribute('data-sidebar-sync-pill', '');
+    button.setAttribute('data-busy-label', 'Connecting…');
+    button.hidden = true;
+    button.textContent = sidebarSyncPillLabel();
+    button.addEventListener('click', function (event) {
+      event.preventDefault();
+      retrySidebarSync(button);
+    });
+    document.body.appendChild(button);
+    return button;
+  }
+
+  function showSidebarSyncPill(busy) {
+    var button = ensureSidebarSyncPill();
+    button.hidden = false;
+    if (busy) {
+      button.disabled = true;
+      markButtonBusy(button);
+    } else {
+      clearButtonBusy(button);
+      button.disabled = false;
+      button.textContent = sidebarSyncPillLabel();
+    }
+  }
+
+  function hideSidebarSyncPill() {
+    var button = sidebarSyncPillEl();
+    if (!button) return;
+    clearButtonBusy(button);
+    button.disabled = false;
+    button.hidden = true;
+    button.textContent = sidebarSyncPillLabel();
+  }
+
+  function updateSidebarSyncPillLabel() {
+    var button = sidebarSyncPillEl();
+    if (!button || button.hidden || button._relayBusyTarget) return;
+    button.textContent = sidebarSyncPillLabel();
+  }
+
+  function noteSidebarSyncFailure() {
+    if (!document.querySelector('.app > .sidebar')) return;
+    if (!sidebarSyncState.outage) {
+      sidebarSyncState.outage = true;
+      sidebarSyncState.collapsed = false;
+      if (openSidebarSyncPopover()) {
+        hideSidebarSyncPill();
+        return;
+      }
+      sidebarSyncState.collapsed = true;
+      showSidebarSyncPill(false);
+      return;
+    }
+    if (sidebarSyncPopoverOpen()) return;
+    sidebarSyncState.collapsed = true;
+    showSidebarSyncPill(false);
+  }
+
+  function clearSidebarSyncOutage() {
+    sidebarSyncState.outage = false;
+    sidebarSyncState.collapsed = false;
+    closeSidebarSyncPopover(false);
+    hideSidebarSyncPill();
+  }
+
   function dismissSidebarSyncPopover(restoreFocus) {
     var closed = closeSidebarSyncPopover(restoreFocus);
-    sidebarSyncState.failed = false;
-    if (closed) resumePendingLiveRefresh();
-    return closed;
+    if (!closed) return false;
+    if (sidebarSyncState.outage) {
+      sidebarSyncState.collapsed = true;
+      showSidebarSyncPill(false);
+    }
+    resumePendingLiveRefresh();
+    return true;
   }
 
   function startSidebarSyncIndicator(immediate) {
@@ -9569,8 +9652,8 @@
     var row = sidebarSyncEl();
     if (row) setSidebarSyncState(row, 'hidden');
     else setAppRefreshLine(false);
-    if (ok) closeSidebarSyncPopover(false);
-    else openSidebarSyncPopover();
+    if (ok) clearSidebarSyncOutage();
+    else noteSidebarSyncFailure();
   }
 
   function cancelSidebarSyncIndicator(attempt) {
@@ -9585,6 +9668,10 @@
     if (row) setSidebarSyncState(row, 'hidden');
     else setAppRefreshLine(false);
     closeSidebarSyncPopover(false);
+    if (sidebarSyncState.outage) {
+      sidebarSyncState.collapsed = true;
+      showSidebarSyncPill(false);
+    }
   }
 
   function resetSidebarSyncIndicator() {
@@ -9607,16 +9694,26 @@
     if (row) setSidebarSyncState(row, 'hidden');
     else setAppRefreshLine(false);
     closeSidebarSyncPopover(false);
+    if (sidebarSyncState.outage) {
+      sidebarSyncState.collapsed = true;
+      showSidebarSyncPill(false);
+    }
   }
 
   function retrySidebarSync(button) {
     var row = sidebarSyncEl();
     if (!row || isUpdatePending()) return false;
-    if (activeFormSubmission()) {
+    if (activeFormSubmission() || document.querySelector('[data-optimistic-message]')) {
       liveState.pending = true;
       return false;
     }
-    closeSidebarSyncPopover(false);
+    if (sidebarSyncState.outage) {
+      sidebarSyncState.collapsed = true;
+      closeSidebarSyncPopover(false);
+      showSidebarSyncPill(true);
+    } else {
+      closeSidebarSyncPopover(false);
+    }
     setSidebarSyncState(row, 'loading');
     sidebarSyncState.failed = false;
     sidebarSyncState.immediate = true;
@@ -12642,10 +12739,14 @@
       requestResumeRefresh(0);
     });
     window.addEventListener('online', function () {
+      updateSidebarSyncPillLabel();
       if (document.hidden) return;
       openLiveSource(true);
       refreshPresence();
       requestResumeRefresh(0);
+    });
+    window.addEventListener('offline', function () {
+      updateSidebarSyncPillLabel();
     });
     if (!livePushBound && navigator.serviceWorker && typeof navigator.serviceWorker.addEventListener === 'function') {
       livePushBound = true;
