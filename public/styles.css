@@ -10494,7 +10494,7 @@ button.move-status-chip:focus-visible {
 .feedback-form .feedback-select select:hover{border-color:var(--text-3)}
 .feedback-form textarea{resize:vertical;min-height:132px}
 .feedback-form input::placeholder,.feedback-form textarea::placeholder{color:var(--text-3);opacity:1}
-.feedback-form select:focus-visible,.feedback-form textarea:focus-visible,.feedback-form input:focus-visible{outline:2px solid var(--text-3);outline-offset:2px;border-color:var(--text-3);box-shadow:none}
+.feedback-form textarea:focus,.feedback-form input:focus{outline:none;border-color:color-mix(in srgb,var(--text-3) 65%,transparent)}
 .feedback-form button{justify-self:start}
 .feedback-form button:disabled{opacity:.65;cursor:wait}
 .feedback-status{font-size:13px;line-height:1.5;color:var(--text-2);margin:0}

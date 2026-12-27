@@ -16207,6 +16207,9 @@ test('5.11.1 audit fixes: PNG binaries, auto-dark glitter, pill clearance, FLIP 
   assert.match(css, /\.feedback-form select,\.feedback-form textarea,\.feedback-form input\{[^}]*font-size:16px/);
   assert.match(css, /\.feedback-form \.feedback-select select\{height:50px;[^}]*font-size:16px/);
   assert.match(css, /\.feedback-form \.feedback-select svg\{right:14px;width:16px;height:16px\}/);
+  assert.match(css, /\.feedback-form textarea:focus,\.feedback-form input:focus\{outline:none;border-color:color-mix\(in srgb,var\(--text-3\) 65%,transparent\)\}/);
+  assert.doesNotMatch(css, /\.feedback-form select:focus-visible,\.feedback-form textarea:focus-visible/, 'feedback fields must not add the thick outline used nowhere else for text inputs');
+  assert.match(css, /\.select-wrap select:focus-visible \{ outline: 2px solid var\(--text-3\); outline-offset: 1px; \}/, 'dropdown keeps the existing keyboard-only select-wrap focus ring');
   assert.match(css, /\.feedback-status\.is-error\{color:var\(--form-error\)\}/);
   assert.match(css, /\.feedback-status\.is-success\{color:var\(--form-success\)\}/);
 });

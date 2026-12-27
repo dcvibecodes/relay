@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.12 — 27 December 2026
+
+- **Feedback text fields use the app's subtle focus treatment.** Removed the 5.11.10 `:focus-visible` 2px outline from feedback input, textarea and select. Text/email/message fields now match the rest of Relay: no outline, just a soft `--text-3` border shift on focus. The type dropdown keeps only the existing `.select-wrap select:focus-visible` keyboard ring used by other app dropdowns, with no ring on mouse selection. CSS guards added to app.test.js.
+
 ## 5.11.11 — 27 December 2026
 
 - **Feedback dropdown matches the form.** The type select now uses the app's `.select-wrap` chevron treatment: appearance reset, 50px height matching the inputs, 16px text, 14px radius, surface fill and a 42px right padding reserve so the custom chevron never overlaps the label. Covered by markup/CSS guards in app.test.js.

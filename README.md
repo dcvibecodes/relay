@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.11.12** — Feedback text and email fields drop the inconsistent thick focus outline and use the same subtle border shift as other Relay fields; the dropdown keeps the existing keyboard-only `.select-wrap` ring.
 - **5.11.11** — Feedback type dropdown uses the app's chevron select pattern and matches the 50px height, 16px text, radius and surface fill of the other feedback fields instead of rendering as a squat native select.
 - **5.11.10** — Feedback form keeps iPhone from zooming on focus (16px controls), adds email autocomplete and clear success/error colours, announces errors with `role="alert"`, and explains validation, rate-limit and busy responses. The no-JavaScript POST fallback now lands as a normal form submission.
 - **5.11.9** — Feedback form works under the strict CSP via an external script, posts safely with no URL leak, and `/feedback` works on the marketing host. Fixed pill follows the real safe-area-aware agent strip height, hides fully while the agent sheet is open, and retargets rapid tab width animations cleanly. Attachment buttons keep dark hover feedback and obey reduced transparency.
