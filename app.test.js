@@ -15814,11 +15814,12 @@ test('5.1.0: per-chat chat retention overrides mirror message retention without 
   assert.equal(typeof app.locals.runRetentionSweep, 'function');
 });
 
-test('5.9.1: maximum-contrast theme glitter replaces working dots', () => {
+test('5.9.2: ChatGPT-style neutral glitter replaces working dots', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.presence-glitter \{[\s\S]*?linear-gradient\(100deg, #c9bda9 30%, #000000 50%, #c9bda9 70%\)[\s\S]*?background-clip: text;/s);
-  assert.match(css, /\[data-theme="dark"\] \.presence-glitter \{\s*background-image: linear-gradient\(100deg, #4d4a46 30%, #ffffff 50%, #4d4a46 70%\);/s);
+  assert.match(css, /\.presence-glitter \{[\s\S]*?linear-gradient\(100deg, #8e8e8e 38%, #111111 50%, #8e8e8e 62%\)[\s\S]*?background-clip: text;/s);
+  assert.match(css, /\[data-theme="dark"\] \.presence-glitter \{\s*background-image: linear-gradient\(100deg, #8e8e8e 38%, #ffffff 50%, #8e8e8e 62%\);/s);
   assert.doesNotMatch(css, /#b98a2f|#e8c877|#d8b36a|#fff2c9/);
+  assert.match(css, /animation: presence-glitter-sweep 2\.2s linear infinite;/);
   assert.match(css, /@keyframes presence-glitter-sweep/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.presence-glitter \{\s*animation: none;[\s\S]*?color: inherit;/s);
   assert.doesNotMatch(css, /presence-working-dots|presence-dot-pulse/);

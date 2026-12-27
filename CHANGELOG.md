@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.9.2 — 27 December 2026
+
+- **ChatGPT-style glitter.** Working status text uses a neutral grey base in both themes with a soft sweep, near-black in light theme and white in dark theme, slower 2.2s cycle. Whole text always visible. Reduced-motion keeps plain readable text.
+
 ## 5.9.1 — 27 December 2026
 
 - **Glitter contrast fix.** Working status text is always visible on a pale muted base with a maximum-contrast theme sweep, pure black in light theme and pure white in dark theme. Gold removed. Reduced-motion keeps plain readable text.

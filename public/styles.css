@@ -10243,16 +10243,16 @@ body:not(.view-list):has([data-update-ready]:not([hidden])) .sidebar-sync-pill {
 }
 
 .presence-glitter {
-  background-image: linear-gradient(100deg, #c9bda9 30%, #000000 50%, #c9bda9 70%);
+  background-image: linear-gradient(100deg, #8e8e8e 38%, #111111 50%, #8e8e8e 62%);
   background-size: 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: presence-glitter-sweep 1.8s linear infinite;
+  animation: presence-glitter-sweep 2.2s linear infinite;
 }
 
 [data-theme="dark"] .presence-glitter {
-  background-image: linear-gradient(100deg, #4d4a46 30%, #ffffff 50%, #4d4a46 70%);
+  background-image: linear-gradient(100deg, #8e8e8e 38%, #ffffff 50%, #8e8e8e 62%);
 }
 
 @keyframes presence-glitter-sweep {
