@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.7.2 — 27 December 2026
+
+- Fixed floating navigation pill bottom gap set to exact DC saved position: bottom offset 29px to 19px, giving 18px gap above agent strip. Right gap, look and transparency unchanged.
+
 ## 5.7.1 — 27 December 2026
 
 - Fixed floating navigation pill bottom gap increased by 16px to match DC favourite position: bottom offset 13px to 29px above agent strip token. Right gap, look and transparency unchanged.

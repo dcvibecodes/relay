@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.7.2** — Fixed floating pill bottom gap set to exact 18px above agent strip.
 - **5.7.1** — Fixed floating pill bottom gap raised 16px to DC favourite position.
 - **5.7.0** — Floating mobile navigation pill is fixed bottom-right just above the agent status bar, no longer draggable, so it cannot strand mid-screen after keyboard viewport changes. Turning it off returns controls to the top header.
 - **5.6.2** — Quick chat pull-to-New-chat now appears reliably on every pull, including immediately after a cancelled pull. It no longer waits 120 ms of scroll quiet first (native elastic bounce scroll events were silently rejecting the next gesture), and it can start anywhere in the quick chat content — message text, links, quote cards, attachments or controls — without blocking normal taps. Reading lock no longer gates the gesture, and an in-flight generic refresh no longer blocks it while live message updates still cancel it. The pull distance was raised from 96px to 128px (+33%; 8px slop, full ring at 128px finger travel) so creating a new chat takes a deliberate longer pull. Draft/open-keyboard, incoming/working, short/empty and non-quick chat rules are unchanged; a composer that still has focus after the keyboard is closed no longer locks the gesture.

@@ -9949,7 +9949,7 @@ html.keyboard-open .glass-composer-main .composer {
     top: auto;
     left: auto;
     right: 10px;
-    bottom: calc(var(--agent-strip-height) + 29px + var(--safe-bottom));
+    bottom: calc(var(--agent-strip-height) + 19px + var(--safe-bottom));
     display: flex;
     align-items: center;
     gap: 0;
