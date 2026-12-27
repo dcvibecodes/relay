@@ -9672,6 +9672,7 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   border-top: 0;
   background: transparent;
   pointer-events: none;
+  transition: padding-bottom 0.22s ease;
 }
 
 @media (max-width: 720px) {
@@ -9932,6 +9933,12 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
    keyboard like ChatGPT. Focus/composer-open alone must not move it. */
 html.keyboard-open .glass-composer-main .composer {
   padding-bottom: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-composer-main .composer {
+    transition: none;
+  }
 }
 
 .settings-actions {

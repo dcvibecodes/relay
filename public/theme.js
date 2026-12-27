@@ -8,6 +8,24 @@
   } catch (error) {
     document.documentElement.dataset.platform = 'other';
   }
+  // Remember the visual viewport before any keyboard opens. On iOS the layout
+  // viewport may also shrink with the keyboard, so a later innerHeight gap is
+  // not reliable; this early baseline is captured before autofocus can open it.
+  try {
+    var initialVv = window.visualViewport;
+    window.__relayInitialViewportHeight = initialVv ? initialVv.height : window.innerHeight;
+    document.addEventListener(
+      'focusin',
+      function () {
+        if (window.__relayInitialFocusHeight != null) return;
+        var focusVv = window.visualViewport;
+        window.__relayInitialFocusHeight = focusVv ? focusVv.height : window.innerHeight;
+      },
+      { capture: true, once: true },
+    );
+  } catch (error) {
+    /* optional keyboard baseline */
+  }
   // iOS Home Screen / standalone PWAs can report 100dvh shorter than the real
   // screen; expose a root flag so CSS can pin the shell to 100lvh instead.
   try {

@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.13 — 27 December 2026
+
+- **Phone keyboard composer gap.** Root cause: `html.keyboard-open` was detected only from `window.innerHeight - visualViewport.height > 90`; when iOS shrinks the layout viewport along with the keyboard, that difference is ~0 and the keyboard-open padding never applied, leaving the composer 38px (`4px + 34px` safe bottom) above the iOS accessory bar. `public/theme.js` now records the pre-keyboard visual viewport height before autofocus can open it, and `syncVisualViewport()` compares a live baseline (also captured on composer focus) against the current visual viewport height while a composer field is focused. The existing keyboard-open rule drops padding to 4px next to the iOS bar; `.glass-composer-main .composer` now transitions `padding-bottom` over 0.22s (disabled under reduced motion) so the spacing returns smoothly to the closed-state 4px + safe bottom. Focus alone still cannot drop the composer before the keyboard actually shrinks the viewport.
+- **Verification.** Local Node suite passes; Playwright simulated both layout and visual viewport shrinking together (focus alone stays at 38px with 34px safe bottom, open settles to 4px, close restores 38px, 0.22s transition declared). Real iPhone verification still required for the OS accessory bar feel.
+
 ## 5.11.12 — 27 December 2026
 
 - **Feedback text fields use the app's subtle focus treatment.** Removed the 5.11.10 `:focus-visible` 2px outline from feedback input, textarea and select. Text/email/message fields now match the rest of Relay: no outline, just a soft `--text-3` border shift on focus. The type dropdown keeps only the existing `.select-wrap select:focus-visible` keyboard ring used by other app dropdowns, with no ring on mouse selection. CSS guards added to app.test.js.

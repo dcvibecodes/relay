@@ -4060,7 +4060,7 @@
 
   var viewportHeightBound = false;
   var viewportHeightFrame = null;
-  var viewportMetrics = { height: 0, width: 0 };
+  var viewportMetrics = { height: 0, width: 0, baselineHeight: 0 };
 
   function threadNearBottom(thread) {
     if (!thread) return false;
@@ -4450,8 +4450,17 @@
     var previousWidth = viewportMetrics.width;
     viewportMetrics.height = layoutHeight;
     viewportMetrics.width = layoutWidth;
-    var keyboardOpen = layoutHeight - vv.height > 90;
     var wasKeyboardOpen = root.classList.contains('keyboard-open');
+    var activeComposer = isComposerField(document.activeElement);
+    var widthChanged = previousWidth > 0 && Math.abs(layoutWidth - previousWidth) > 1;
+    var baseline = viewportMetrics.baselineHeight;
+    if (!baseline || (widthChanged && !wasKeyboardOpen)) baseline = vv.height;
+    if (!wasKeyboardOpen && !activeComposer) baseline = vv.height;
+    viewportMetrics.baselineHeight = baseline;
+    // On iOS the layout viewport can shrink with the keyboard too, making
+    // innerHeight - vv.height near zero. Compare against the pre-keyboard
+    // baseline while the composer is focused as well.
+    var keyboardOpen = layoutHeight - vv.height > 90 || (activeComposer && baseline - vv.height > 90);
     var layoutGrew = previousHeight > 0 && previousWidth === layoutWidth && layoutHeight - previousHeight > 120;
     if (keyboardOpen) {
       root.style.setProperty('--relay-visual-height', Math.round(vv.height) + 'px');
@@ -4503,6 +4512,12 @@
     document.addEventListener('focusin', function (event) {
       var field = event.target && event.target.closest ? event.target.closest('.composer-row .composer-input, .paste-form .composer-input') : null;
       if (field) {
+        var root = document.documentElement;
+        if (!root.classList.contains('keyboard-open')) {
+          var currentVv = window.visualViewport;
+          var currentHeight = currentVv ? currentVv.height : window.innerHeight;
+          if (currentHeight > 0) viewportMetrics.baselineHeight = Math.max(viewportMetrics.baselineHeight || 0, currentHeight);
+        }
         var thread = document.querySelector('.app > .main .thread');
         if (thread) {
           if (!threadScrollState.initialized) syncThreadScrollState();
@@ -4530,6 +4545,12 @@
       }, 0);
     });
     syncThreadScrollState();
+    if (!viewportMetrics.baselineHeight) {
+      var initialVv = window.visualViewport;
+      var startHeight = initialVv ? initialVv.height : window.innerHeight;
+      var earlyBaseline = Number(window.__relayInitialFocusHeight) || Number(window.__relayInitialViewportHeight);
+      viewportMetrics.baselineHeight = earlyBaseline > 0 ? earlyBaseline : startHeight;
+    }
     syncVisualViewport();
     if (isComposerField(document.activeElement)) updateChatComposerOpen(true);
   }

@@ -5057,7 +5057,7 @@ test('reply composer reveal and phone keyboard viewport are wired', async (t) =>
   assert.doesNotMatch(replyClick, /preventScroll: true/, 'reply click lets the browser bring the focused composer into view');
   assert.match(replyClick, /syncReplyBar\(\);\s*revealReplyComposer\(\);/);
   assert.match(js, /function setupVisualViewport\(\)/);
-  assert.match(js, /var keyboardOpen = layoutHeight - vv\.height > 90;/);
+  assert.match(js, /var keyboardOpen = layoutHeight - vv\.height > 90 \|\| \(activeComposer && baseline - vv\.height > 90\);/);
   assert.match(js, /vv\.addEventListener\('resize', schedule\)/);
   assert.match(js, /vv\.addEventListener\('scroll', schedule\)/);
   assert.match(js, /setupReply\(\);\s*setupPendingSendRecovery\(\);\s*setupVisualViewport\(\);/);
@@ -16241,4 +16241,20 @@ test('attachment circles match send visual weight in topic and chat composers', 
   assert.match(css, /\.glass-composer-main \.composer-row \.attach-toggle \{[^}]*flex: 0 0 44px;[^}]*min-width: 44px;[^}]*max-height: 44px;[^}]*border: 1px solid color-mix\(in srgb, var\(--text\) 10%, transparent\);[^}]*background: color-mix\(in srgb, var\(--surface\) 52%, transparent\);[^}]*box-shadow: 0 10px 28px rgba\(0, 0, 0, 0\.16\), 0 2px 6px rgba\(0, 0, 0, 0\.06\);/s);
   assert.match(css, /\.glass-composer-main \.composer-row \.attach-toggle svg \{[^}]*display: block;[^}]*width: 20px;[^}]*height: 20px;[^}]*transform: translate\(-0\.5px, -0\.5px\);/s);
   assert.match(css, /\.glass-composer-main \.composer-row \.pill-primary \{[^}]*flex: 0 0 44px;[^}]*min-width: 44px;[^}]*max-height: 44px;[^}]*border: 1\.5px solid transparent;[^}]*box-shadow: 0 6px 18px rgba\(0, 0, 0, 0\.22\);/s);
+});
+
+
+test('5.11.13 phone keyboard detection works when the layout viewport also shrinks and composer padding animates', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const theme = fs.readFileSync(path.join(__dirname, 'public', 'theme.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(theme, /__relayInitialViewportHeight/);
+  assert.match(theme, /__relayInitialFocusHeight/);
+  assert.match(js, /baselineHeight: 0/);
+  assert.match(js, /viewportMetrics\.baselineHeight = Math\.max\(viewportMetrics\.baselineHeight \|\| 0, currentHeight\)/);
+  assert.match(js, /activeComposer && baseline - vv\.height > 90/);
+  assert.match(js, /!wasKeyboardOpen && !activeComposer\) baseline = vv\.height/);
+  assert.match(css, /\.glass-composer-main \.composer \{[^}]*transition: padding-bottom 0\.22s ease;/s);
+  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer \{\s*padding-bottom: 4px;/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.glass-composer-main \.composer \{\s*transition: none;/s);
 });
