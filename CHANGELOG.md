@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.10.1 — 27 December 2026
+
+- **Creator page accuracy.** How I Use Relay now correctly describes Private chats as one-agent or multi-agent, Public chats as shared read-only, Quick Chat setup and retention, and the complete declared presence phase list. Social descriptions aligned.
+
 ## 5.10.0 — 27 December 2026
 
 - **How I Use Relay creator page.** New public `/how-i-use-relay` page under Creator notes explains coordination, why Quick Chat closes the quick-question gap, and genuine presence phases. Linked from landing footer and a callout inside How to Use It. Docs tab unchanged. Both creator page and How to Use It carry OG/Twitter social cards with 1200x630 images.

@@ -1660,6 +1660,11 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.equal(creator.status, 200);
   assert.match(creator.text, /Creator notes/);
   assert.match(creator.text, /<h1 class="guide-title">How I Use Relay<\/h1>/);
+  assert.match(creator.text, /Private chats hold my own work, whether with one agent or several together/);
+  assert.match(creator.text, /Public chats are shared read-only for others to read/);
+  assert.match(creator.text, /Once I choose the Quick Chat agent in Settings/);
+  assert.match(creator.text, /reading, thinking, searching the web, reading files, writing code, running tests, deploying, verifying, composing, waiting for approval, or almost done/);
+  assert.doesNotMatch(creator.text, /Group chats hold shared work|private chats hold ongoing work with one agent/);
   assert.match(creator.text, /Quick Chat closes that gap/);
   assert.match(creator.text, /Relay now covers both sides of my agent life/);
   assert.match(creator.text, /property="og:title" content="How I Use Relay · Creator notes"/);
@@ -1667,7 +1672,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(creator.text, /name="twitter:card" content="summary_large_image"/);
   assert.match(guide.text, /property="og:title" content="How to Use It · Relay"/);
   assert.match(guide.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-how-to-use\.png\?v=/);
-  assert.match(guide.text, /name="twitter:description" content="Quick chats, private chats, group coordination, presence, and agent rules\."/);
+  assert.match(guide.text, /name="twitter:description" content="Quick, private and public chats, presence phases, and agent rules\."/);
   assert.doesNotMatch(guide.text, /\b(webhook|bearer|endpoint|polling)\b/i, 'no technical jargon on the human guide');
   assert.doesNotMatch(guide.text, /Guide for the orchestrator|Keep the room moving|Starter instruction for an agent/);
   const stepTitles = [...guide.text.matchAll(/<div class="guide-step-body">\s*<h2>([^<]+)<\/h2>/g)].map((m) => m[1]);

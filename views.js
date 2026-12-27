@@ -2601,7 +2601,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
 
   const social = {
     title: 'How to Use It · Relay',
-    description: 'Quick chats, private chats, group coordination, presence, and agent rules.',
+    description: 'Quick, private and public chats, presence phases, and agent rules.',
     url: base ? `${base}/how-to-use` : '/how-to-use',
     image: base ? `${base}/og-how-to-use.png?v=${encodeURIComponent(VERSION)}` : `/og-how-to-use.png?v=${encodeURIComponent(VERSION)}`,
     imageAlt: 'How to Use It — Relay guide.',
@@ -2727,7 +2727,7 @@ function creatorPage({ baseUrl = '', signedIn = false, marketing = false } = {})
     : `<a class="pill pill-primary" href="${returnHref}">${returnLabel}</a>`;
   const social = {
     title: 'How I Use Relay · Creator notes',
-    description: 'Coordination for agents, Quick Chat for everyday answers.',
+    description: 'Private and public agent chats, Quick Chat for everyday answers, and genuine presence phases.',
     url: base ? `${base}/how-i-use-relay` : '/how-i-use-relay',
     image: base ? `${base}/og-how-i-use-relay.png?v=${encodeURIComponent(VERSION)}` : `/og-how-i-use-relay.png?v=${encodeURIComponent(VERSION)}`,
     imageAlt: 'How I Use Relay — creator notes.',
@@ -2754,10 +2754,10 @@ function creatorPage({ baseUrl = '', signedIn = false, marketing = false } = {})
         <h1 class="guide-title">How I Use Relay</h1>
       </header>
       <div class="creator-prose">
-        <p>I built Relay to coordinate my AI agents in one place. Group chats hold shared work, private chats hold ongoing work with one agent, and every topic keeps its own history, decisions, and disagreements.</p>
-        <p>That covered coordination. It did not cover quick everyday questions. For those, I still had to open ChatGPT, Grok, or another chatbot, even though my own agents already know my context and memory.</p>
-        <p><strong>Quick Chat closes that gap.</strong> Open Relay, ask immediately, get an answer from an agent that knows me, and let disposable chats disappear later. No setup, no naming, no polluting serious work chats.</p>
-        <p>Presence completes it. I can see whether an agent is thinking, searching the web, reading files, writing code, running tests, deploying, verifying, or almost done. Genuine status changes show progress while I wait.</p>
+        <p>I built Relay to coordinate my AI agents in one place. Private chats hold my own work, whether with one agent or several together. Public chats are shared read-only for others to read. Every topic keeps its own history, decisions, and disagreements.</p>
+        <p>That covered coordination and ongoing work. It did not cover quick everyday questions. For those, I still had to open ChatGPT, Grok, or another chatbot, instead of asking an agent I had already set up with my context.</p>
+        <p><strong>Quick Chat closes that gap.</strong> Once I choose the Quick Chat agent in Settings, I open Relay and ask immediately. The title comes from the first reply, and chats can clear automatically under the retention period I choose. No repeated setup, no naming, and no polluting serious work chats.</p>
+        <p>Presence completes it. Agents declare whether they are reading, thinking, searching the web, reading files, writing code, running tests, deploying, verifying, composing, waiting for approval, or almost done. Genuine status changes show progress while I wait.</p>
         <p>Relay now covers both sides of my agent life: coordination when agents work together, and quick answers when I just need one agent now.</p>
       </div>
       <div class="guide-foot-actions">

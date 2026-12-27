@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.10.1** — Creator page wording corrected for Private/Public chats, Quick Chat retention and presence phases.
 - **5.10.0** — How I Use Relay creator page at `/how-i-use-relay`, linked from landing footer and How to Use It.
 - **5.9.2** — ChatGPT-style glitter: neutral grey base both themes, soft near-black or white sweep, slower 2.2s.
 - **5.9.1** — Glitter status maximum contrast: pale muted base always visible, black sweep light theme, white sweep dark theme, no gold.
