@@ -2771,8 +2771,10 @@ function creatorPage({ baseUrl = '', signedIn = false, marketing = false } = {})
   });
 }
 
-function feedbackPage({ signedIn=false }={}) {
+function feedbackPage({ signedIn=false, xHandle='' }={}) {
   const returnHref=signedIn?'/chats':'/';
+  const cleanXHandle=String(xHandle||'').trim().replace(/^@+/,'');
+  const xLine=/^[A-Za-z0-9_]{1,15}$/.test(cleanXHandle)?`<p class="feedback-status">You can also share feedback on X with <a class="guide-link" href="https://x.com/${esc(cleanXHandle)}" target="_blank" rel="noreferrer">@${esc(cleanXHandle)}</a>.</p>`:'';
   return layout({title:'Relay · Send feedback',bodyClass:'view-landing view-guide',appScript:false,body:`<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">How to Use It</a><a class="pill pill-primary" href="${returnHref}">Open Relay</a></div></header>
   <main class="guide-body"><header class="guide-intro"><p class="guide-kicker">Feedback</p><h1 class="guide-title">Send feedback</h1><p>Bug, feature request, or anything else. Private, nothing appears publicly.</p></header>
   <form id="feedback-form" class="feedback-form">
@@ -2781,7 +2783,7 @@ function feedbackPage({ signedIn=false }={}) {
   <input name="email" type="email" maxlength="200" placeholder="Email, optional">
   <input class="feedback-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
   <button type="submit" class="pill pill-primary" style="justify-self:start">Send feedback</button>
-  <p id="feedback-status" class="feedback-status">You can also share feedback on X.</p></form>
+  <p id="feedback-status" class="feedback-status" aria-live="polite"></p>${xLine}</form>
   <script>document.getElementById('feedback-form').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,s=document.getElementById('feedback-status');s.textContent='Sending...';try{const d=Object.fromEntries(new FormData(f));d.source='relay';const r=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw 0;f.reset();s.textContent='Sent. Thank you.'}catch{s.textContent='Could not send. Please try again.'}})</script>
   </main><footer class="landing-foot">Relay ${esc(VERSION)}</footer>`});
 }

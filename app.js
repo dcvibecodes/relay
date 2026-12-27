@@ -1084,6 +1084,7 @@ function createApp(options = {}) {
   const adminUser = options.admin?.username ?? process.env.RELAY_ADMIN_USER ?? '';
   const adminPassword = options.admin?.password ?? process.env.RELAY_ADMIN_PASSWORD ?? '';
   const adminName = options.admin?.displayName ?? process.env.RELAY_ADMIN_NAME ?? 'You';
+  const feedbackXHandle = options.feedbackXHandle ?? process.env.RELAY_FEEDBACK_X_HANDLE ?? '';
   const marketingHost = String(options.marketingHost ?? process.env.RELAY_MARKETING_HOST ?? '')
     .trim()
     .toLowerCase();
@@ -1576,7 +1577,7 @@ function createApp(options = {}) {
     res.send(creatorPage({ baseUrl: baseUrlOf(req), signedIn: Boolean(currentSession(req)), marketing: isMarketingHost(req) }));
   });
 
-  app.get('/feedback', (req,res)=>{res.send(feedbackPage({signedIn:Boolean(currentSession(req))}));});
+  app.get('/feedback', (req,res)=>{res.send(feedbackPage({signedIn:Boolean(currentSession(req)), xHandle:feedbackXHandle}));});
   app.get('/public-chats', (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.send(

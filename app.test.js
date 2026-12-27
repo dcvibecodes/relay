@@ -6406,6 +6406,13 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
   assert.match(settingsPage.text, /<a class="menu-item" href="\/feedback">[\s\S]*?<span>Send feedback<\/span><\/a>/);
   const feedback = await visitor.request('/feedback');
   assert.match(feedback.text, /class="feedback-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"/);
+  assert.doesNotMatch(feedback.text, /share feedback on X/, 'clone default hides X line without configured handle');
+  const configuredBase = await startApp(t, { feedbackXHandle: '@example_handle' });
+  const configuredFeedback = await client(configuredBase).request('/feedback');
+  assert.match(configuredFeedback.text, /You can also share feedback on X with <a class="guide-link" href="https:\/\/x\.com\/example_handle" target="_blank" rel="noreferrer">@example_handle<\/a>\./);
+  const invalidBase = await startApp(t, { feedbackXHandle: 'bad handle!' });
+  const invalidFeedback = await client(invalidBase).request('/feedback');
+  assert.doesNotMatch(invalidFeedback.text, /share feedback on X/, 'invalid configured handle hides X line');
   assert.match(fs.readFileSync(path.join(__dirname,'public/styles.css'),'utf8'), /\.feedback-form \.feedback-honeypot\{display:none!important\}/);
 
   const guide = await visitor.request('/how-to-use');

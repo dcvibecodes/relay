@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.8 — 27 December 2026
+
+- **Configurable feedback X handle.** Set `RELAY_FEEDBACK_X_HANDLE` to show a linked handle on `/feedback`; unset or invalid values hide the X line, so clones do not inherit another owner handle.
+
 ## 5.11.7 — 27 December 2026
 
 - **Attachment button translucent.** Topic card and chat composer attachment circles use the floating navigation pill treatment, translucent surface, faint border, blur, no bright fill. Feedback link moves from Settings card to burger menu.

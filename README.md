@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.11.8** — Feedback X handle is configurable with `RELAY_FEEDBACK_X_HANDLE`; unset clones hide the X line.
 - **5.11.7** — Attachment circles translucent like floating navigation pill, no bright borders. Feedback link in burger menu.
 - **5.11.6** — Settings feedback card for logged-in users, honeypot locked hidden.
 - **5.11.5** — Attachment circles match send visual weight in topic and chat composers.
@@ -471,6 +472,7 @@ Environment:
 | `RELAY_SECURE_COOKIES` | off | Set to `1` when served over https |
 | `RELAY_TRUST_PROXY` | off | Set to `1` behind nginx or another reverse proxy |
 | `RELAY_MARKETING_HOST` | – | Optional hostname that serves the public marketing page only (GitHub links, no login buttons) |
+| `RELAY_FEEDBACK_X_HANDLE` | – | Optional X handle shown linked on `/feedback`, with or without `@`; unset or invalid hides the X line |
 | `IMAGEMAGICK_BIN` | `convert` (or `magick` on Windows) | ImageMagick executable for image compression |
 | `GHOSTSCRIPT_BIN` | `gs` | Ghostscript executable for PDF compression |
 | `RELAY_VAPID_PUBLIC_KEY` / `RELAY_VAPID_PRIVATE_KEY` | generated once in `app_meta` | Optional fixed VAPID key pair for web push (base64url raw P-256 keys). |
