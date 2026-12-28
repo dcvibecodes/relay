@@ -13137,6 +13137,39 @@
     return String(event.key || '').toLowerCase() === String(match.key || '').toLowerCase();
   }
 
+  function inHorizontalScroller(target) {
+    var el = target && target.nodeType === 1 ? target : null;
+    while (el && el !== document.body && el !== document.documentElement) {
+      var style = window.getComputedStyle(el);
+      if (/(auto|scroll)/.test(style.overflowX) && el.scrollWidth > el.clientWidth + 1) return true;
+      el = el.parentElement;
+    }
+    var root = document.scrollingElement || document.documentElement;
+    return Boolean(root && root.scrollWidth > root.clientWidth + 1);
+  }
+
+  function hasNonEmptyTextSelection() {
+    var selection = window.getSelection ? window.getSelection() : null;
+    return Boolean(selection && !selection.isCollapsed && String(selection).trim());
+  }
+
+  function tabShortcutBlocked(target) {
+    if (typingInField(target) || typingInField(document.activeElement)) return true;
+    if (hasOpenModal() || chatSelection.active) return true;
+    if (document.body.classList.contains('share-sheet-open') || document.body.classList.contains('sidebar-menu-open') || document.body.classList.contains('drawer-open')) return true;
+    var searchOverlay = document.querySelector('[data-sidebar-search]');
+    if (searchOverlay && searchOverlay.classList.contains('open')) return true;
+    var searchPanel = document.querySelector('[data-chat-panel="search"]');
+    if (searchPanel && !searchPanel.hidden) return true;
+    var filter = document.getElementById('chat-filter');
+    if (filter && filter.value.trim() !== '') return true;
+    if (document.querySelector('details.menu[open], details.chat-row-menu[open], details.new-group-menu[open]')) return true;
+    var paste = document.querySelector('.paste-form');
+    if (paste && !paste.hidden) return true;
+    if (hasNonEmptyTextSelection()) return true;
+    return inHorizontalScroller(target);
+  }
+
   function closeNewChatGroupChooser(restoreFocus) {
     var modal = document.querySelector('[data-group-picker-modal]');
     if (!modal || modal.hidden) return false;
@@ -13274,6 +13307,20 @@
           // the shortcut sheet there until the user starts typing a topic.
           var emptyTopic = item.id === 'shortcuts' && active && active.id === 'topic' && active.value === '';
           if (!emptyTopic) continue;
+        }
+        if (item.id === 'prev-tab' || item.id === 'next-tab') {
+          if (tabShortcutBlocked(event.target)) continue;
+          var direction = item.id === 'next-tab' ? 1 : -1;
+          var tabIndex = CHAT_TAB_ORDER.indexOf(activeChatTab);
+          if (tabIndex === -1) tabIndex = 0;
+          var nextTab = CHAT_TAB_ORDER[(tabIndex + direction + CHAT_TAB_ORDER.length) % CHAT_TAB_ORDER.length];
+          event.preventDefault();
+          activateChatTab(nextTab, { direction: direction });
+          if (active && active.closest && active.closest('.chat-tabs')) {
+            var nextTabButton = document.querySelector('[data-chat-tab="' + nextTab + '"]');
+            if (nextTabButton) nextTabButton.focus({ preventScroll: true });
+          }
+          return;
         }
         if (item.id === 'search') {
           event.preventDefault();

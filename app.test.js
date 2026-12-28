@@ -4694,6 +4694,36 @@ test('shortcut sheet is built from the keybinding map in the hamburger menu and 
   assert.match(relayJs, /function openShortcuts\([\s\S]*?data-shortcuts-modal/);
 });
 
+test('desktop Left and Right arrows switch chat tabs and appear in the shortcut sheet', () => {
+  const shortcuts = require('./public/shortcuts');
+  const items = shortcuts.groups.flatMap((group) => group.items);
+  const prev = items.find((item) => item.id === 'prev-tab');
+  const next = items.find((item) => item.id === 'next-tab');
+  assert.deepEqual(prev, {
+    id: 'prev-tab',
+    mac: '←',
+    other: '←',
+    action: 'Previous tab',
+    match: { key: 'ArrowLeft', mod: false, desktopOnly: true },
+  });
+  assert.deepEqual(next, {
+    id: 'next-tab',
+    mac: '→',
+    other: '→',
+    action: 'Next tab',
+    match: { key: 'ArrowRight', mod: false, desktopOnly: true },
+  });
+  const nav = shortcuts.groups.find((group) => group.title === 'Navigation');
+  assert.ok(nav.items.some((item) => item.id === 'prev-tab') && nav.items.some((item) => item.id === 'next-tab'), 'arrows live in the Navigation shortcut group');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /var CHAT_TAB_ORDER = \['quick', 'private', 'public', 'docs'\];/);
+  assert.match(js, /if \(item\.id === 'prev-tab' \|\| item\.id === 'next-tab'\) \{\s*if \(tabShortcutBlocked\(event\.target\)\) continue;/s);
+  assert.match(js, /var nextTab = CHAT_TAB_ORDER\[\(tabIndex \+ direction \+ CHAT_TAB_ORDER\.length\) % CHAT_TAB_ORDER\.length\];/);
+  assert.match(js, /activateChatTab\(nextTab, \{ direction: direction \}\);/);
+  assert.match(js, /if \(active && active\.closest && active\.closest\('\.chat-tabs'\)\) \{\s*var nextTabButton = document\.querySelector\('\[data-chat-tab="' \+ nextTab \+ '"\]'\);\s*if \(nextTabButton\) nextTabButton\.focus\(\{ preventScroll: true \}\);/s);
+  assert.match(js, /function tabShortcutBlocked\(target\) \{[\s\S]*?typingInField\(target\)[\s\S]*?hasOpenModal\(\)[\s\S]*?chatSelection\.active[\s\S]*?share-sheet-open[\s\S]*?sidebar-menu-open[\s\S]*?drawer-open[\s\S]*?details\.menu\[open\][\s\S]*?\.paste-form[\s\S]*?hasNonEmptyTextSelection\(\)[\s\S]*?inHorizontalScroller\(target\)/s);
+});
+
 test('app pages gate the shell behind a CSP-safe skeleton until Relay is ready', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);

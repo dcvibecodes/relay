@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.30 — 29 December 2026
+
+- **Desktop arrow shortcuts switch chat tabs.** Bare **←** and **→** move to the previous/next tab in Quick → Private → Public → Docs order, wrapping at both ends and reusing `activateChatTab()` for direction animation, persistence, unread dots and nav-pill sync. Both entries live in `public/shortcuts.js` under Navigation so they appear in the `?` Keyboard shortcuts sheet; desktop-only like the other window shortcut.
+- **Guards:** ignored while focus is in inputs, textareas, selects, contenteditable/composer fields, during IME composition, with any modifier keys, when a modal/menu/search overlay/share sheet/drawer/paste form/bulk selection is open, with a non-empty text selection, or over horizontally scrollable content. If focus is on a tab, focus moves with the selection. Node suite 313 pass.
+
 ## 5.11.29 — 28 December 2026
 
 - **Interface copy pass using the ui-copy skill.** Settings notes, Keys, chat settings, retention hints, feedback intro, landing lede and guide copy are shorter and stop reteaching the product. Renamed the visible **How to Use It** label to **How to use Relay** (URL `/how-to-use` unchanged); all menu, header, link, page-title and test references updated. Removed the guide callout descriptions, repeated save-button suffixes (`Save` is used), the Workspace comparison in Appearance, the feedback kicker/intro (one `Private.` line remains), and the repeated Username helper. Error copy is terser (`Copy failed`, `Not sent. Check connection.`, `Reaction not saved`, `Current password is wrong`, `Form expired. Go back.`) and the offline update hint is just `Offline` beside its Dismiss/Reload buttons. Presence uses `No check-in for 24 hours` / `Muse: no check-in for 24 hours` across dots, chips, sheet and runtime labels. Guide keeps all setup actions, key-safety steps and `agents.md` detail while removing menu inventories, linked-page explanations and group/Docs mechanics; the automatic chat-number line moved there from Settings. Copy only — no CSS, layout, feature or route changes. Node suite 312 pass.

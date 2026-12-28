@@ -39,6 +39,20 @@
           action: 'Expand or collapse all groups',
           match: { key: 'e', mod: false },
         },
+        {
+          id: 'prev-tab',
+          mac: '←',
+          other: '←',
+          action: 'Previous tab',
+          match: { key: 'ArrowLeft', mod: false, desktopOnly: true },
+        },
+        {
+          id: 'next-tab',
+          mac: '→',
+          other: '→',
+          action: 'Next tab',
+          match: { key: 'ArrowRight', mod: false, desktopOnly: true },
+        },
       ],
     },
     {
