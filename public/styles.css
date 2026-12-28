@@ -7822,14 +7822,13 @@ html, body { overscroll-behavior: none; }
 }
 
 .chat-group-toggle {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   gap: 5px;
   min-width: 0;
   height: 32px;
-  margin-right: 42px;
-  padding: 0 4px 0 6px;
+  padding: 0 42px 0 6px;
   border-radius: 8px;
   color: var(--text-2);
   font-size: 13.5px;
@@ -7904,10 +7903,6 @@ html, body { overscroll-behavior: none; }
   color: var(--text-3);
 }
 
-.chat-group-head .chat-group-add {
-  margin-left: auto;
-}
-
 .chat-group-add:hover,
 .chat-group-add:focus-visible {
   background: var(--control-hover);
@@ -7920,6 +7915,10 @@ html, body { overscroll-behavior: none; }
 }
 
 @media (hover: none), (max-width: 720px) {
+  .chat-group-toggle {
+    padding-right: 46px;
+  }
+
   .chat-group-add {
     width: 38px;
     height: 38px;

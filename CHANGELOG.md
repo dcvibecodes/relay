@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.28 — 28 December 2026
+
+- **Whole section header is clickable.** The header toggle now fills all space before the `+` button instead of stopping after the label. The old right margin became inner padding, so blank header space, label, chevron and unread badge all toggle the section while long names still stop before the menu. Phone padding matches the larger 38px controls.
+- **Actions stay separate.** `+` and `…` remain sibling controls above the toggle hit area; clicking them opens the new-chat route or group menu without collapsing the section. Applies to Unread, Pinned and custom groups.
+- **Verification.** Local Node suite 279/279 passes; Playwright desktop 1280 and phone 390, light/dark, confirms blank-gap hit area and toggling, label/chevron/badge toggling, Pinned blank space, `+` navigation leaving the group expanded, `…` opening without collapse, and long-label ellipsis without overlap.
+
 ## 5.11.27 — 28 December 2026
 
 - **Bare section headers.** Unread, Pinned and custom group headings drop the rounded background bar, border and shadow. They are now clean text labels with a trailing chevron — down when expanded, right when collapsed. The system chat/pin icons are removed from headings, leaving label, chevron and optional unread badge.
