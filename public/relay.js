@@ -13170,6 +13170,52 @@
     return inHorizontalScroller(target);
   }
 
+  function sidebarNavigableRows() {
+    var panel = document.querySelector('[data-chat-panel="' + activeChatTab + '"]:not([hidden])');
+    if (!panel) return [];
+    var selector = activeChatTab === 'docs' ? '.doc-row-shell[data-doc-id] > a.doc-row' : '.chat-row-shell[data-chat-id] > a.chat-row';
+    return Array.prototype.filter.call(panel.querySelectorAll(selector), function (row) {
+      return row.getClientRects().length > 0;
+    });
+  }
+
+  function focusAdjacentSidebarRow(direction) {
+    var rows = sidebarNavigableRows();
+    if (!rows.length) return false;
+    var active = document.activeElement;
+    var index = rows.indexOf(active);
+    if (index === -1) {
+      for (var i = 0; i < rows.length; i += 1) {
+        var shell = rows[i].closest('.chat-row-shell, .doc-row-shell');
+        if (rows[i].classList.contains('is-selected') || (shell && shell.classList.contains('is-selected'))) {
+          index = i;
+          break;
+        }
+      }
+    }
+    var nextIndex = index === -1 ? (direction > 0 ? 0 : rows.length - 1) : (index + direction + rows.length) % rows.length;
+    rows[nextIndex].focus({ preventScroll: true });
+    rows[nextIndex].scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+
+  function rowShortcutBlocked(target) {
+    var active = document.activeElement;
+    if (!active || !active.closest || !active.closest('.sidebar')) return true;
+    if (typingInField(target) || typingInField(active)) return true;
+    if (hasOpenModal() || chatSelection.active) return true;
+    if (document.body.classList.contains('share-sheet-open') || document.body.classList.contains('sidebar-menu-open') || document.body.classList.contains('drawer-open')) return true;
+    var searchOverlay = document.querySelector('[data-sidebar-search]');
+    if (searchOverlay && searchOverlay.classList.contains('open')) return true;
+    var searchPanel = document.querySelector('[data-chat-panel="search"]');
+    if (searchPanel && !searchPanel.hidden) return true;
+    var filter = document.getElementById('chat-filter');
+    if (filter && filter.value.trim() !== '') return true;
+    if (document.querySelector('details.menu[open], details.chat-row-menu[open], details.new-group-menu[open]')) return true;
+    if (hasNonEmptyTextSelection()) return true;
+    return false;
+  }
+
   function closeNewChatGroupChooser(restoreFocus) {
     var modal = document.querySelector('[data-group-picker-modal]');
     if (!modal || modal.hidden) return false;
@@ -13320,6 +13366,12 @@
             var nextTabButton = document.querySelector('[data-chat-tab="' + nextTab + '"]');
             if (nextTabButton) nextTabButton.focus({ preventScroll: true });
           }
+          return;
+        }
+        if (item.id === 'prev-chat' || item.id === 'next-chat') {
+          if (rowShortcutBlocked(event.target)) continue;
+          var rowDirection = item.id === 'next-chat' ? 1 : -1;
+          if (focusAdjacentSidebarRow(rowDirection)) event.preventDefault();
           return;
         }
         if (item.id === 'search') {

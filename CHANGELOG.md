@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.31 — 29 December 2026
+
+- **Desktop Up/Down arrows move through sidebar rows.** When focus is inside the sidebar, ↑/↓ focus and highlight the previous/next visible canonical chat or doc row in the active tab, wrapping at both ends and scrolling the row into view. Starts from the focused row, otherwise the selected chat, then first/last. Enter opens the focused row; arrowing never navigates or reloads.
+- **Scope and sheet:** skips grouped/collapsed hidden rows, pinned ghosts and Unread duplicate rows; Docs uses only `.doc-row` links, not download/menu controls. Both shortcuts appear under Navigation in the `?` sheet, desktop-only. Same guards as tab arrows (fields, modals, menus, search, share sheet, drawer, paste, bulk selection, text selection); active row gets a focus-visible outline using existing row highlight colours. Node suite 313 pass.
+
 ## 5.11.30 — 29 December 2026
 
 - **Desktop arrow shortcuts switch chat tabs.** Bare **←** and **→** move to the previous/next tab in Quick → Private → Public → Docs order, wrapping at both ends and reusing `activateChatTab()` for direction animation, persistence, unread dots and nav-pill sync. Both entries live in `public/shortcuts.js` under Navigation so they appear in the `?` Keyboard shortcuts sheet; desktop-only like the other window shortcut.
