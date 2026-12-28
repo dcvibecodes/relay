@@ -417,19 +417,31 @@ html.keyboard-open .app {
   position: absolute;
   inset: 0;
   z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.search-bar-inner {
   display: flex;
   align-items: center;
   gap: 4px;
+  width: 100%;
+  height: 100%;
   padding: 0 4px 0 8px;
   background: var(--surface);
-  clip-path: inset(0 0 0 100%);
+  transform: translateX(100%);
   opacity: 0;
   pointer-events: none;
-  transition: clip-path 0.22s ease, opacity 0.16s ease;
+  will-change: transform, opacity;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
 }
 
 .search-bar-overlay.open {
-  clip-path: inset(0);
+  pointer-events: auto;
+}
+
+.search-bar-overlay.open .search-bar-inner {
+  transform: translateX(0);
   opacity: 1;
   pointer-events: auto;
 }
@@ -447,7 +459,7 @@ html.keyboard-open .app {
   font-size: 13px;
 }
 
-.sidebar-head > .search-bar-overlay > .search-close-btn {
+.sidebar-head > .search-bar-overlay > .search-bar-inner > .search-close-btn {
   flex: none;
   background: transparent;
   color: var(--text-2);
@@ -455,15 +467,15 @@ html.keyboard-open .app {
   transition: color 0.15s ease, opacity 0.15s ease;
 }
 
-.sidebar-head > .search-bar-overlay > .search-close-btn:hover,
-.sidebar-head > .search-bar-overlay > .search-close-btn:focus-visible {
+.sidebar-head > .search-bar-overlay > .search-bar-inner > .search-close-btn:hover,
+.sidebar-head > .search-bar-overlay > .search-bar-inner > .search-close-btn:focus-visible {
   background: transparent;
   color: var(--text);
   opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .search-bar-overlay {
+  .search-bar-inner {
     transition: none;
   }
 }

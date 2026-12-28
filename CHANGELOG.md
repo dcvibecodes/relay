@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.23 — 28 December 2026
+
+- **Search bar opens in one smooth slide on phone.** The search panel now has an inner `.search-bar-inner` track that slides with `transform: translateX(100%) → translateX(0)` and opacity over the same 0.22s/0.16s timing inside an overflow-hidden overlay, replacing the non-composited `clip-path` wipe. This avoids the paint-heavy clip-path animation that iOS paused/re-ran while the keyboard opened.
+- **Search focus no longer relayouts the phone list shell.** `syncVisualViewport()` now skips `keyboard-open` / fixed `.app` height changes on `view-list`, so opening search with its synchronous input focus keeps the shell stable while the keyboard rises. Composer keyboard handling on chat/new screens is unchanged.
+- **Verification.** Local Node suite 308/308 passes; Playwright phone light/dark rAF sampling shows one continuous transform slide with fixed geometry, closed state is clipped/inert with no pointer events, reduced-motion removes the transition, and the 5.11.22 in-app swipe-close suite still passes. Real iPhone visual acceptance by DC required.
+
 ## 5.11.22 — 28 December 2026
 
 - **Phone search closes on Relay's in-app back swipe.** With the search bar open on the phone list, swiping left-to-right now calls the same `closeSearch()` path as Escape/X: clears the query, closes the overlay, restores focus to the search trigger, and stays on the same tab/list/scroll position. This extends `setupPhoneSwipe()` so the list is swipeable only while search is open, instead of returning early on `view-list`; no browser history entries or popstate hooks are added. Closed-search tab swipes, chat/Settings/Keys swipe-back, desktop Escape and X remain unchanged.

@@ -4452,15 +4452,17 @@
     viewportMetrics.width = layoutWidth;
     var wasKeyboardOpen = root.classList.contains('keyboard-open');
     var activeComposer = isComposerField(document.activeElement);
+    var onListView = document.body.classList.contains('view-list');
     var widthChanged = previousWidth > 0 && Math.abs(layoutWidth - previousWidth) > 1;
     var baseline = viewportMetrics.baselineHeight;
     if (!baseline || (widthChanged && !wasKeyboardOpen)) baseline = vv.height;
-    if (!wasKeyboardOpen && !activeComposer) baseline = vv.height;
+    if (!wasKeyboardOpen && !activeComposer && !onListView) baseline = vv.height;
     viewportMetrics.baselineHeight = baseline;
     // On iOS the layout viewport can shrink with the keyboard too, making
     // innerHeight - vv.height near zero. Compare against the pre-keyboard
-    // baseline while the composer is focused as well.
-    var keyboardOpen = layoutHeight - vv.height > 90 || (activeComposer && baseline - vv.height > 90);
+    // baseline while the composer is focused as well. The phone list search
+    // field must not pin/re-height the whole shell during its slide.
+    var keyboardOpen = !onListView && (layoutHeight - vv.height > 90 || (activeComposer && baseline - vv.height > 90));
     var layoutGrew = previousHeight > 0 && previousWidth === layoutWidth && layoutHeight - previousHeight > 120;
     if (keyboardOpen) {
       root.style.setProperty('--relay-visual-height', Math.round(vv.height) + 'px');

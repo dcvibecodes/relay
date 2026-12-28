@@ -585,8 +585,10 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
         <button type="button" class="icon-btn sidebar-menu-toggle" data-action="open-sidebar-menu" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="sidebar-menu">${icon('menu')}</button>
       </div>
       <div class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert>
-        <input id="chat-filter" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
-        <button type="button" class="icon-btn search-close-btn" data-action="close-search" aria-label="Close search" title="Close search">${icon('close')}</button>
+        <div class="search-bar-inner">
+          <input id="chat-filter" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
+          <button type="button" class="icon-btn search-close-btn" data-action="close-search" aria-label="Close search" title="Close search">${icon('close')}</button>
+        </div>
       </div>
       <div class="thread-incoming sidebar-sync line-loader" data-sidebar-sync hidden><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…</span></div>
     </header>

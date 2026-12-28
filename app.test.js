@@ -5061,7 +5061,7 @@ test('reply composer reveal and phone keyboard viewport are wired', async (t) =>
   assert.doesNotMatch(replyClick, /preventScroll: true/, 'reply click lets the browser bring the focused composer into view');
   assert.match(replyClick, /syncReplyBar\(\);\s*revealReplyComposer\(\);/);
   assert.match(js, /function setupVisualViewport\(\)/);
-  assert.match(js, /var keyboardOpen = layoutHeight - vv\.height > 90 \|\| \(activeComposer && baseline - vv\.height > 90\);/);
+  assert.match(js, /var keyboardOpen = !onListView && \(layoutHeight - vv\.height > 90 \|\| \(activeComposer && baseline - vv\.height > 90\)\);/);
   assert.match(js, /vv\.addEventListener\('resize', schedule\)/);
   assert.match(js, /vv\.addEventListener\('scroll', schedule\)/);
   assert.match(js, /setupReply\(\);\s*setupPendingSendRecovery\(\);\s*setupVisualViewport\(\);/);
@@ -5241,7 +5241,7 @@ test('header icon buttons use the bare Workspace glyph hover while action button
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.pane-head > \.head-actions > \.icon-btn,\s*\.pane-head > \.head-actions > \.menu > summary\.icon-btn,\s*\.pane-head > \.icon-btn\s*\{[^}]*background:\s*transparent;[^}]*color:\s*var\(--text-2\);[^}]*opacity:\s*0\.75;[^}]*transition:\s*color 0\.15s ease, opacity 0\.15s ease;/s);
   assert.match(css, /\.pane-head > \.head-actions > \.icon-btn:hover,[\s\S]*?\.pane-head > \.icon-btn:focus-visible\s*\{[^}]*background:\s*transparent;[^}]*color:\s*var\(--text\);[^}]*opacity:\s*1;/s);
-  assert.match(css, /\.sidebar-head > \.search-bar-overlay > \.search-close-btn\s*\{[^}]*background:\s*transparent;[^}]*color:\s*var\(--text-2\);[^}]*opacity:\s*0\.75;/s);
+  assert.match(css, /\.sidebar-head > \.search-bar-overlay > \.search-bar-inner > \.search-close-btn\s*\{[^}]*background:\s*transparent;[^}]*color:\s*var\(--text-2\);[^}]*opacity:\s*0\.75;/s);
   assert.match(css, /\.icon-btn:hover\s*\{[^}]*background:\s*var\(--control-hover\);/s, 'non-header action icons keep their hover fill');
   assert.match(css, /\.msg-delete-btn:hover,\s*\.msg-delete-btn:focus-visible\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--red\) 12%, transparent\);/s, 'delete/confirm hover surfaces stay unchanged');
   assert.match(css, /\.msg-delete-btn\.is-confirm\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--red\) 14%, transparent\);/s, 'confirm keeps the Workspace-style tinted surface');
@@ -5399,7 +5399,7 @@ test('sidebar search is a header icon overlay and the phone attach icon is cente
   const newBtn = head.indexOf('href="/new"');
   assert.ok(searchBtn !== -1 && newBtn !== -1 && searchBtn < newBtn, 'search icon sits before New chat');
   assert.match(head, /class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert/);
-  assert.match(head, /<div class="search-bar-overlay"[^>]*>\s*<input id="chat-filter" type="search" placeholder="Search chats"[^>]*>\s*<button type="button" class="icon-btn search-close-btn" data-action="close-search" aria-label="Close search" title="Close search">[\s\S]*?<\/button>\s*<\/div>/, 'search overlay has input + close X only');
+  assert.match(head, /<div class="search-bar-overlay"[^>]*>\s*<div class="search-bar-inner">\s*<input id="chat-filter" type="search" placeholder="Search chats"[^>]*>\s*<button type="button" class="icon-btn search-close-btn" data-action="close-search" aria-label="Close search" title="Close search">[\s\S]*?<\/button>\s*<\/div>\s*<\/div>/, 'search overlay has input + close X only inside the animated inner track');
   assert.doesNotMatch(head, /search-overlay-ic/, 'no magnifier inside the search overlay');
   const js = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /overlay\.querySelectorAll\('\[data-action="close-search"\]'\)/);
@@ -5408,11 +5408,12 @@ test('sidebar search is a header icon overlay and the phone attach icon is cente
   assert.match(page.text, /data-search-empty hidden>No matching chats\.<\/p>/);
   assert.doesNotMatch(page.text, /data-filter-empty/, 'one combined empty state covers both tabs during search');
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.search-bar-overlay\s*\{[^}]*clip-path:\s*inset\(0 0 0 100%\)[^}]*transition:\s*clip-path/s);
-  assert.match(css, /\.search-bar-overlay\.open\s*\{[^}]*clip-path:\s*inset\(0\)/s);
+  assert.match(css, /\.search-bar-overlay\s*\{[^}]*overflow:\s*hidden;[^}]*pointer-events:\s*none;[^}]*\}/s);
+  assert.match(css, /\.search-bar-inner\s*\{[^}]*transform:\s*translateX\(100%\);[^}]*opacity:\s*0;[^}]*transition:\s*transform 0\.22s cubic-bezier\(0\.22, 1, 0\.36, 1\), opacity 0\.16s ease;/s);
+  assert.match(css, /\.search-bar-overlay\.open \.search-bar-inner\s*\{[^}]*transform:\s*translateX\(0\);[^}]*opacity:\s*1;/s);
   assert.match(css, /\.search-bar-overlay input::-webkit-search-cancel-button[^}]*appearance:\s*none/s, 'no native search cross');
-  assert.match(css, /\.sidebar-head > \.search-bar-overlay > \.search-close-btn\s*\{[^}]*flex:\s*none;[^}]*background:\s*transparent;[^}]*color:\s*var\(--text-2\);[^}]*opacity:\s*0\.75;/s, 'shared bare close X');
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.search-bar-overlay\s*\{\s*transition:\s*none;\s*\}\s*\}/s);
+  assert.match(css, /\.sidebar-head > \.search-bar-overlay > \.search-bar-inner > \.search-close-btn\s*\{[^}]*flex:\s*none;[^}]*background:\s*transparent;[^}]*color:\s*var\(--text-2\);[^}]*opacity:\s*0\.75;/s, 'shared bare close X');
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.search-bar-inner\s*\{\s*transition:\s*none;\s*\}\s*\}/s);
   const attach = /\.composer-row \.attach-toggle\s*\{([^}]*)\}/.exec(css)[1];
   assert.match(attach, /justify-content:\s*center/, 'paperclip stays centered in its phone pill');
   assert.doesNotMatch(attach, /flex-end/);
@@ -16268,7 +16269,7 @@ test('5.11.13 phone keyboard detection works when the layout viewport also shrin
   assert.match(js, /baselineHeight: 0/);
   assert.match(js, /viewportMetrics\.baselineHeight = Math\.max\(viewportMetrics\.baselineHeight \|\| 0, currentHeight\)/);
   assert.match(js, /activeComposer && baseline - vv\.height > 90/);
-  assert.match(js, /!wasKeyboardOpen && !activeComposer\) baseline = vv\.height/);
+  assert.match(js, /!wasKeyboardOpen && !activeComposer && !onListView\) baseline = vv\.height/);
   assert.match(css, /\.glass-composer-main \.composer \{[^}]*transition: padding-bottom 0\.22s ease;/s);
   assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer \{\s*padding-bottom: 0;/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.glass-composer-main \.composer \{\s*transition: none;/s);
@@ -16337,4 +16338,17 @@ test('5.11.22 phone in-app swipe right closes open search like Escape/X without 
   assert.match(closeSearchFn, /setSearchOverlay\(false\);/);
   assert.doesNotMatch(js, /searchHistory|pushSearchHistory|spendSearchHistory|consumeSearchHistory|handleSearchPopState|relaySearchSpent|relaySearch: 1/, 'no 5.11.20 browser history state machine returns');
   assert.doesNotMatch(js, /addEventListener\('popstate'[\s\S]{0,200}handleSearchPopState/, 'search close does not hook browser popstate');
+});
+
+test('5.11.23 search bar slides with transform and list keyboard resize does not relayout the shell', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(views, /<div class="search-bar-overlay"[^>]*>\s*<div class="search-bar-inner">\s*<input id="chat-filter"/, 'search bar content moves in a clipped inner track');
+  assert.doesNotMatch(css, /\.search-bar-overlay\s*\{[^}]*clip-path/s, 'search overlay no longer animates clip-path');
+  assert.match(css, /\.search-bar-inner\s*\{[^}]*width:\s*100%;\s*height:\s*100%;[^}]*transform:\s*translateX\(100%\);[^}]*opacity:\s*0;[^}]*will-change:\s*transform, opacity;[^}]*transition:\s*transform 0\.22s cubic-bezier\(0\.22, 1, 0\.36, 1\), opacity 0\.16s ease;/s);
+  assert.match(css, /\.search-bar-overlay\.open \.search-bar-inner\s*\{\s*transform:\s*translateX\(0\);\s*opacity:\s*1;\s*pointer-events:\s*auto;\s*\}/s);
+  assert.match(js, /var onListView = document\.body\.classList\.contains\('view-list'\);/);
+  assert.match(js, /if \(!wasKeyboardOpen && !activeComposer && !onListView\) baseline = vv\.height;/);
+  assert.match(js, /var keyboardOpen = !onListView && \(layoutHeight - vv\.height > 90 \|\| \(activeComposer && baseline - vv\.height > 90\)\);/, 'phone list search keyboard cannot pin the app shell to visual viewport height');
 });
