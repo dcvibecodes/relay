@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.32 — 29 December 2026
+
+- **Up/Down row shortcuts work anywhere outside fields.** Removed the sidebar-focus requirement added in 5.11.31 — opening a chat resets focus to the page body, so arrows did nothing in normal use. Plain ↑/↓ now focus/highlight the previous/next visible row in the active tab from the chat view, starting at the selected chat when present, and Enter opens. Same guards as tab arrows; keyboard Up/Down on the page now drives sidebar rows instead of scrolling the thread (wheel/trackpad/PageUp/PageDown/Space still scroll). Shortcut labels are **Previous chat or item** / **Next chat or item**. Node suite 313 pass.
+
 ## 5.11.31 — 29 December 2026
 
 - **Desktop Up/Down arrows move through sidebar rows.** When focus is inside the sidebar, ↑/↓ focus and highlight the previous/next visible canonical chat or doc row in the active tab, wrapping at both ends and scrolling the row into view. Starts from the focused row, otherwise the selected chat, then first/last. Enter opens the focused row; arrowing never navigates or reloads.

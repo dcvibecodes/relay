@@ -13200,9 +13200,7 @@
   }
 
   function rowShortcutBlocked(target) {
-    var active = document.activeElement;
-    if (!active || !active.closest || !active.closest('.sidebar')) return true;
-    if (typingInField(target) || typingInField(active)) return true;
+    if (typingInField(target) || typingInField(document.activeElement)) return true;
     if (hasOpenModal() || chatSelection.active) return true;
     if (document.body.classList.contains('share-sheet-open') || document.body.classList.contains('sidebar-menu-open') || document.body.classList.contains('drawer-open')) return true;
     var searchOverlay = document.querySelector('[data-sidebar-search]');
