@@ -562,3 +562,7 @@ unless explicitly asked.
   leaves no row or file, staging a second file replaces the first, and no staged
   orphan may sit invisible on the server. Run the attachment tests and add a
   regression test for the exact failure before deploying.
+
+## UI Copy (read the skill every time)
+- Before writing, editing, or reviewing any user-visible interface text — labels, hints, helper text, empty states, confirmations, errors, notices, tooltips and aria labels — read and apply the complete ui-copy skill (`~/.agents/skills/ui-copy/SKILL.md`) every time.
+- Two tests for every line: (1) does the screen already say it? Cut the line. (2) does it explain how the system works? Cut that clause. Keep destructive/irreversible consequences, key-safety steps and one clear meaning. Copy-only work does not change features, layout or styling.
