@@ -9828,7 +9828,7 @@ test('sidebar header carries the Menu icon on all widths and opens the full side
   assert.match(js, /function setupSidebarMenu\(\)/);
   assert.match(js, /if \(setupSidebarMenu\._bound\) return;/);
   assert.match(js, /else\s*\{\s*menu\.classList\.remove\('open'\);\s*menu\.setAttribute\('aria-hidden', 'true'\);\s*menu\.setAttribute\('inert', ''\);\s*document\.body\.classList\.remove\('sidebar-menu-open'\);/s);
-  assert.match(js, /function openSearch\(options\)\s*\{\s*options = options \|\| \{\};\s*closeSidebarMenu\(false\);/s);
+  assert.match(js, /function openSearch\(options\)\s*\{\s*options = options \|\| \{\};\s*if \(searchHistory\.consuming\) \{[^}]*\}\s*closeSidebarMenu\(false\);/s);
   assert.match(js, /if \(document\.body\.classList\.contains\('sidebar-menu-open'\)\) return false;/);
   assert.match(js, /if \(closeSidebarMenu\(true\)\) \{\s*event\.preventDefault\(\);\s*return;\s*\}/s);
   assert.match(js, /setupMenus\(\);\s*setupSidebarMenu\(\);/s);
@@ -14243,7 +14243,7 @@ test('5.3.6: desktop early-hide margin, plus visibility by tab, synchronous phon
   // 3. Phone search: no deferred focus/openDrawer; stale phone list drawer state is cleared; tab swipe ignores it on list.
   const openSearchFn = /function openSearch\(options\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.doesNotMatch(openSearchFn, /openDrawer\(|requestAnimationFrame/);
-  assert.match(openSearchFn, /if \(!document\.body\.classList\.contains\('view-list'\)\) \{\s*navigateTo\('\/start#search'\);\s*return;\s*\}\s*clearStalePhoneListDrawerState\(\);\s*setSearchOverlay\(true, options\);\s*return;/s);
+  assert.match(openSearchFn, /if \(!document\.body\.classList\.contains\('view-list'\)\) \{\s*navigateTo\('\/start#search'\);\s*return;\s*\}\s*clearStalePhoneListDrawerState\(\);\s*setSearchOverlay\(true, options\);\s*pushSearchHistory\(\);\s*return;/s);
   assert.match(js, /function clearStalePhoneListDrawerState\(\) \{[\s\S]*?if \(drawerOpen\(\)\) closeDrawer\(\);[\s\S]*?document\.body\.classList\.remove\('drawer-open'\);[\s\S]*?backdrop\.hidden = true;\s*\}/s);
   const closeSearchFn = /function closeSearch\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(closeSearchFn, /setSearchOverlay\(false\);\s*clearStalePhoneListDrawerState\(\);/);
@@ -16300,4 +16300,96 @@ test('5.11.19 row grouping meta hugs title, clear space below meta', () => {
   assert.match(css, /\.doc-title \{[\s\S]*?line-height: 1\.15;/);
   assert.match(css, /\.doc-meta \{[^}]*margin-top: -2px;[^}]*line-height: 1\.2;/s);
   assert.doesNotMatch(css, /\.sidebar \.chat-row \{[^}]*border-bottom/s);
+});
+
+test('5.11.20 phone search back gesture closes search, history state machine', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  // Wiring guards: phone-only push, consume on manual close, spend on
+  // navigation, popstate handled before chat routing, desktop untouched.
+  assert.match(js, /function pushSearchHistory\(\) \{\s*if \(searchHistory\.active \|\| !isPhoneViewport\(\) \|\| !document\.body\.classList\.contains\('view-list'\)\) return;/);
+  assert.match(js, /history\.pushState\(\{ relaySearch: 1 \}, '', location\.pathname \+ location\.search\)/);
+  assert.match(js, /if \(wasOpen && options\.history !== 'none'\) consumeSearchHistory\(\);/);
+  assert.match(js, /function updateHistory\(finalUrl, mode\) \{[^}]*spendSearchHistory\(\);/s);
+  assert.match(js, /window\.addEventListener\('popstate', function \(\) \{\s*if \(handleSearchPopState\(\)\) return;/);
+  assert.match(js, /history\.replaceState\(\{ relaySearchSpent: 1 \}/);
+
+  // Behavioural test: extract the shipped state machine and drive it
+  // against a simulated history stack.
+  const start = js.indexOf('var searchHistory =');
+  const end = js.indexOf('function setSearchOverlay(open, options)');
+  assert.ok(start > 0 && end > start, 'search history block found');
+  const block = js.slice(start, end);
+  function harness() {
+    const stack = [{ state: null, url: '/start' }];
+    let index = 0;
+    let overlayOpen = false;
+    const events = [];
+    const sandbox = {
+      isPhoneViewport: () => true,
+      document: {
+        body: { classList: { contains: (c) => c === 'view-list' } },
+        querySelector: () => ({ classList: { contains: () => overlayOpen } }),
+      },
+      location: { pathname: '/start', search: '' },
+      window: { setTimeout, clearTimeout },
+      closeSidebarMenu: () => {},
+      setSearchOverlay: (open) => { overlayOpen = Boolean(open); },
+      closeSearchOverlay: () => { overlayOpen = false; },
+      navigateTo: (url) => events.push('nav:' + url),
+      openSearch: () => { overlayOpen = true; sandbox.pushSearchHistory(); },
+      history: {
+        get state() { return stack[index].state; },
+        pushState(state, _t, url) { stack.splice(index + 1); stack.push({ state, url }); index += 1; },
+        replaceState(state, _t, url) { stack[index] = { state, url }; },
+        back() { if (index > 0) { index -= 1; sandbox.handleSearchPopState(); } },
+        forward() { if (index < stack.length - 1) { index += 1; sandbox.handleSearchPopState(); } },
+      },
+    };
+    const vm = require('node:vm');
+    vm.createContext(sandbox);
+    vm.runInContext(block, sandbox);
+    return {
+      sandbox, stack, events,
+      get index() { return index; },
+      get overlayOpen() { return overlayOpen; },
+      setOverlay(v) { overlayOpen = v; },
+      pushEntry(url) { sandbox.history.pushState({}, '', url); },
+    };
+  }
+
+  // Back gesture closes search and stays on the list entry.
+  let h = harness();
+  h.setOverlay(true); h.sandbox.pushSearchHistory();
+  assert.equal(h.stack.length, 2);
+  h.sandbox.history.back();
+  assert.equal(h.overlayOpen, false, 'back closes search');
+  assert.equal(h.index, 0, 'back lands on list entry, no navigation');
+  // Forward reopens search on its entry; back closes again.
+  h.sandbox.history.forward();
+  assert.equal(h.overlayOpen, true, 'forward reopens search');
+  h.sandbox.history.back();
+  assert.equal(h.overlayOpen, false);
+
+  // Manual close (X/Escape) consumes the entry; repeated cycles do not stack.
+  h = harness();
+  for (let i = 0; i < 3; i += 1) {
+    h.setOverlay(true); h.sandbox.pushSearchHistory();
+    h.setOverlay(false); h.sandbox.consumeSearchHistory();
+    assert.equal(h.index, 0, 'manual close returns to list entry');
+  }
+  assert.equal(h.stack.length, 2, 'no entry accumulation across cycles');
+
+  // Opening a result spends the entry; Back from the chat skips it to the
+  // list, next Back leaves, Forward returns through to the chat.
+  h = harness();
+  h.stack[0].url = '/chats/1'; h.pushEntry('/start'); // arrived at list from a chat
+  h.setOverlay(true); h.sandbox.pushSearchHistory();
+  h.sandbox.spendSearchHistory();
+  assert.equal(h.overlayOpen, false, 'spend closes overlay');
+  h.pushEntry('/chats/2');
+  h.sandbox.history.back(); // spent entry auto-skips to list
+  assert.equal(h.stack[h.index].url, '/start', 'back from result lands on list');
+  assert.equal(h.overlayOpen, false, 'search does not reopen on spent entry');
+  h.sandbox.history.forward(); // through spent entry to the chat
+  assert.equal(h.stack[h.index].url, '/chats/2', 'forward returns to chat');
 });

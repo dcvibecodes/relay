@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.11.20** — Phone search closes with the back gesture, like Escape, staying on the chat list. Desktop unchanged.
 - **5.11.19** — Chat row grouping fixed properly: grey meta hugs its title, clear space below the meta before the next title, all tabs, desktop and mobile. Compact rows, no dividers.
 - **5.11.18** — Chat list grouping is clearer: grey meta stays the same distance from its title, with 6px more space before the next title, desktop and mobile, all tabs. Compact rows, no dividers.
 - **5.11.17** — Floating-pill phone list keeps the Relay title bar visible; only the nav actions move into the bottom pill. Bulk selection bar sits below the title bar with Select all / Clear all and Cancel visible and tappable. Compact rows keep true 44px height on phones, Docs rows keep a 44px floor, and skeleton rows match.

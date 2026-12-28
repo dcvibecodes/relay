@@ -3390,6 +3390,114 @@
     }
   }
 
+  // Phone search owns one same-URL history entry while open, so the iOS
+  // back gesture (a history traversal) closes search like Escape instead
+  // of leaving the list. Manual close consumes the entry with history.back
+  // (suppressed in popstate); navigating away marks it spent so Back from
+  // the destination skips it. Desktop never pushes an entry.
+  var searchHistory = { active: false, consuming: false, spentSkip: false, pendingNav: null, pendingReopen: false, timer: null };
+
+  function searchOverlayOpen() {
+    var overlay = document.querySelector('[data-sidebar-search]');
+    return Boolean(overlay && overlay.classList.contains('open'));
+  }
+
+  function pushSearchHistory() {
+    if (searchHistory.active || !isPhoneViewport() || !document.body.classList.contains('view-list')) return;
+    try {
+      history.pushState({ relaySearch: 1 }, '', location.pathname + location.search);
+      searchHistory.active = true;
+      searchHistory.spentSkip = false;
+    } catch (error) {
+      /* history may be unavailable in a sandbox; search still works */
+    }
+  }
+
+  function spendSearchHistory() {
+    if (!searchHistory.active) return;
+    searchHistory.active = false;
+    try {
+      history.replaceState({ relaySearchSpent: 1 }, '', location.pathname + location.search);
+    } catch (error) {
+      /* ignore */
+    }
+    if (searchOverlayOpen()) closeSearchOverlay({ clear: true, restoreFocus: false, history: 'none' });
+  }
+
+  function finishSearchHistoryConsume() {
+    if (searchHistory.timer) {
+      window.clearTimeout(searchHistory.timer);
+      searchHistory.timer = null;
+    }
+    searchHistory.consuming = false;
+    var nav = searchHistory.pendingNav;
+    var reopen = searchHistory.pendingReopen;
+    searchHistory.pendingNav = null;
+    searchHistory.pendingReopen = false;
+    if (nav) navigateTo(nav);
+    else if (reopen) openSearch();
+  }
+
+  function consumeSearchHistory() {
+    if (!searchHistory.active) return;
+    searchHistory.active = false;
+    searchHistory.consuming = true;
+    if (searchHistory.timer) window.clearTimeout(searchHistory.timer);
+    // Safety: if the traversal never reports, do not wedge navigation.
+    searchHistory.timer = window.setTimeout(finishSearchHistoryConsume, 1000);
+    try {
+      history.back();
+    } catch (error) {
+      finishSearchHistoryConsume();
+    }
+  }
+
+  function handleSearchPopState() {
+    var state = null;
+    try {
+      state = history.state;
+    } catch (error) {
+      state = null;
+    }
+    if (searchHistory.consuming) {
+      finishSearchHistoryConsume();
+      return true;
+    }
+    if (state && state.relaySearchSpent) {
+      searchHistory.active = false;
+      if (searchOverlayOpen()) closeSearchOverlay({ clear: true, restoreFocus: false, history: 'none' });
+      if (searchHistory.spentSkip) {
+        // Forward again after the auto-skip: continue to the destination.
+        searchHistory.spentSkip = false;
+        try { history.forward(); } catch (error) { /* ignore */ }
+      } else {
+        // Back from a chat/result landed on the spent search entry: skip
+        // it so one Back reaches the list and the next reaches before it.
+        searchHistory.spentSkip = true;
+        try { history.back(); } catch (error) { searchHistory.spentSkip = false; }
+      }
+      return true;
+    }
+    if (state && state.relaySearch) {
+      // Forward into the search entry, or Back into it from a page opened
+      // without spending it: search is the state this entry represents.
+      if (isPhoneViewport() && document.body.classList.contains('view-list')) {
+        searchHistory.active = true;
+        closeSidebarMenu(false);
+        if (!searchOverlayOpen()) setSearchOverlay(true, { focus: false });
+        return true;
+      }
+      return false;
+    }
+    if (searchHistory.active) {
+      // Back gesture while search was open: close it, stay on the list.
+      searchHistory.active = false;
+      if (searchOverlayOpen()) closeSearchOverlay({ clear: true, restoreFocus: false, history: 'none' });
+      return true;
+    }
+    return false;
+  }
+
   function setSearchOverlay(open, options) {
     options = options || {};
     var overlay = document.querySelector('[data-sidebar-search]');
@@ -3432,6 +3540,10 @@
 
   function openSearch(options) {
     options = options || {};
+    if (searchHistory.consuming) {
+      searchHistory.pendingReopen = true;
+      return;
+    }
     closeSidebarMenu(false);
     if (isPhoneViewport()) {
       // On phones the list is a page (not a drawer). Focus has to happen
@@ -3442,6 +3554,7 @@
       }
       clearStalePhoneListDrawerState();
       setSearchOverlay(true, options);
+      pushSearchHistory();
       return;
     }
     if (sidebarHidden()) toggleSidebar();
@@ -3459,6 +3572,7 @@
     }
     setSearchOverlay(false);
     clearStalePhoneListDrawerState();
+    if (wasOpen && options.history !== 'none') consumeSearchHistory();
     if (wasOpen && options.restoreFocus) {
       var trigger = document.querySelector('[data-action="open-search"]');
       if (trigger) trigger.focus({ preventScroll: true });
@@ -3631,6 +3745,11 @@
 
   function setupSearchLanding() {
     if (window.location.hash !== '#search') return;
+    try {
+      history.replaceState({}, '', location.pathname + location.search);
+    } catch (error) {
+      /* ignore */
+    }
     openSearch();
   }
 
@@ -3667,6 +3786,7 @@
     }
     setSearchOverlay(false);
     clearStalePhoneListDrawerState();
+    consumeSearchHistory();
     var trigger = document.querySelector('[data-action="open-search"]');
     if (trigger) trigger.focus({ preventScroll: true });
     return true;
@@ -6862,6 +6982,7 @@
     syncActiveChatPresence(false);
     document.title = 'Relay';
     if (opts.history === 'push') {
+      searchHistory.spentSkip = false;
       try {
         history.pushState({}, '', '/start');
       } catch (error) {
@@ -9844,6 +9965,8 @@
 
   function updateHistory(finalUrl, mode) {
     if (!mode || mode === 'none') return;
+    if (mode === 'push') searchHistory.spentSkip = false;
+    spendSearchHistory();
     var dest = finalUrl.pathname + finalUrl.search + finalUrl.hash;
     try {
       if (mode === 'push') history.pushState({}, '', dest);
@@ -11487,6 +11610,11 @@
       var url = new URL(link.href, location.href);
       if (url.origin !== location.origin) return;
       if (url.pathname.indexOf('/api/') === 0 || url.pathname === '/agents.md') return;
+      if (searchHistory.consuming) {
+        event.preventDefault();
+        searchHistory.pendingNav = url.href;
+        return;
+      }
       if ((url.pathname === '/start' || (url.pathname === '/chats' && !url.search)) && popToPhoneList({ history: 'push' })) {
         event.preventDefault();
         return;
@@ -11550,6 +11678,7 @@
     });
 
     window.addEventListener('popstate', function () {
+      if (handleSearchPopState()) return;
       chatRouteSeq += 1;
       if (location.pathname === '/start' && popToPhoneList({ history: 'none' })) return;
       var popUrl = new URL(location.href);
