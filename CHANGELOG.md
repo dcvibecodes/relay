@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.21 — 28 December 2026
+
+- **Single-line chat and Docs rows.** Removed the grey meta line from every tab. Chat rows now show the title on the left and `#id` right-aligned before the unread badge/three-dot reserve, with small pin and closed-lock icons beside the `#`. Docs rows show the filename and `#chat` only (author metadata removed). Time, group label, quick expiry label, `Closed` text pill and `Pinned above` note are no longer rendered in list rows.
+- **44px centered parity.** Chat rows, Docs rows and skeleton rows share a centered single-line 44px height on desktop and phone. Row padding is symmetric; controls stay centered on the text, and the old 5.11.18/5.11.19 meta-line grouping hacks, negative margin and asymmetric padding are removed.
+- **Verification.** Local Node suite 306/306 passes; Playwright check verifies 44px heights and centering across desktop/phone, light/dark, all four tabs, unread/pinned/grouped/closed rows, selection mode, search results and skeleton; long titles clip cleanly without overlapping the #/icons. Real iPhone visual verification still recommended.
+
 ## 5.11.19 — 28 December 2026
 
 - **Chat row grouping fixed properly.** The 5.11.18 6px nudge left the grey meta floating. Now the meta hugs its title: title line-height 1.25 to 1.15, meta line-height 1.3 to 1.2 with a -2px pull-up, and phone rows top-align instead of centring so min-height slack lands below the meta. Clear space sits between meta and the next title in Quick, Private, Public and Docs, desktop and mobile. Rows stay compact with no dividers; doc rows and skeleton match.

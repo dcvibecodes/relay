@@ -7,7 +7,7 @@ const VERSION = require('./package.json').version;
 const REPO_URL = 'https://github.com/dcvibecodes/relay';
 const INSTALL_URL = `${REPO_URL}#run-it-locally`;
 
-const { esc, formatListTime, formatMoment, formatMessageTime, renderBody, icon, reactionIcon, layout } = require('./render');
+const { esc, formatMoment, formatMessageTime, renderBody, icon, reactionIcon, layout } = require('./render');
 const { REACTIONS } = require('./reactions');
 const { groups: SHORTCUT_GROUPS } = require('./public/shortcuts');
 const {
@@ -303,11 +303,11 @@ function sortGroupsAlphabetically(groups = []) {
 }
 
 function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, quickRetentionDays = 7, quickOpenOn = false, initialTab = '', storage = null, ownerId = null, agentKeys = [], mobileNavPill = null }) {
-  const groupNameById = new Map(groups.map((group) => [String(group.id), group.name]));
   const sortedGroups = sortGroupsAlphabetically(groups);
+  const chatRowSide = (chat) => `<span class="chat-side"><span class="chat-id">#${chat.id}</span>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}${chat.status !== 'open' ? `<span class="chat-closed" title="Closed" aria-label="Closed">${icon('lock')}</span>` : ''}</span>`;
   const navPillEnabled = Boolean(mobileNavPill && mobileNavPill.enabled);
   const navPillAttrs = navPillEnabled ? ' data-mobile-nav-pill="1"' : '';
-  const renderRows = (items, emptyText = '', showGroupLabel = false) => {
+  const renderRows = (items, emptyText = '') => {
     const rows = items
       .map((chat) => {
         const selected = chat.id === activeId;
@@ -315,10 +315,8 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
         const unread = Math.max(0, Number(chat.unread_count) || 0);
         const unreadText = unread > 99 ? '99+' : String(unread);
         const unreadLabel = `${unreadText} new message${unread === 1 ? '' : 's'}`;
-        const groupLabel = showGroupLabel && chat.group_id ? groupNameById.get(String(chat.group_id)) || '' : '';
         const quickDays = effectiveQuickRetentionDays(chat, quickRetentionDays);
         const privateDays = effectivePrivateRetentionDays(chat, retentionDays);
-        const quickLabel = quickChatLabel(chat, quickDays);
         const quickOverAge = Boolean(chat.is_quick && chat.pinned && quickDays && !chat.share_token && Date.parse(chat.last_at || chat.updated_at || chat.created_at || '') < Date.now() - quickDays * 86400000);
         const privateOverAge = Boolean(!chat.is_quick && chat.pinned && privateDays && !chat.share_token && Date.parse(chat.updated_at) < Date.now() - privateDays * 86400000);
         const moveMenu = chat.is_quick
@@ -349,7 +347,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
           <span class="selection-check" aria-hidden="true">${icon('check')}</span>
           <a class="chat-row${selected ? ' is-selected' : ''}" href="/chats/${chat.id}">
             <span class="chat-title">${esc(chat.title)}</span>
-            <span class="chat-meta"><span class="chat-id">#${chat.id}</span><time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}${chat.status !== 'open' ? '<span class="chat-closed-label">Closed</span>' : ''}${groupLabel ? `<span class="chat-group-label" title="${esc(groupLabel)}">${esc(groupLabel)}</span>` : ''}${quickLabel ? `<span class="chat-quick-left" title="${esc(quickLabel)}">${esc(quickLabel)}</span>` : ''}</span>
+            ${chatRowSide(chat)}
             ${unread > 0 ? `<span class="chat-unread" title="${esc(unreadLabel)}" aria-label="${esc(unreadLabel)}">${esc(unreadText)}</span>` : ''}
           </a>
           <details class="chat-row-menu">
@@ -396,10 +394,9 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   const renderUnreadRow = (chat) => {
     const unread = Math.max(0, Number(chat.unread_count) || 0);
     const unreadText = unread > 99 ? '99+' : String(unread);
-    const groupLabel = chat.group_id ? groupNameById.get(String(chat.group_id)) || '' : '';
     return `<a class="chat-row chat-unread-row${chat.id === activeId ? ' is-selected' : ''}" href="/chats/${chat.id}" data-unread-chat="${chat.id}">
       <span class="chat-title">${esc(chat.title)}</span>
-      <span class="chat-meta"><span class="chat-id">#${chat.id}</span><time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}${chat.status !== 'open' ? '<span class="chat-closed-label">Closed</span>' : ''}${groupLabel ? `<span class="chat-group-label" title="${esc(groupLabel)}">${esc(groupLabel)}</span>` : ''}</span>
+      ${chatRowSide(chat)}
       <span class="chat-unread" title="${esc(unreadText)} new message${unread === 1 ? '' : 's'}" aria-label="${esc(unreadText)} new message${unread === 1 ? '' : 's'}">${esc(unreadText)}</span>
     </a>`;
   };
@@ -428,7 +425,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   const renderPinnedGhost = (chat) => `<div class="chat-pinned-ghost" data-pinned-ghost="${chat.id}" aria-hidden="true">
     <div class="chat-row">
       <span class="chat-title">${esc(chat.title)}</span>
-      <span class="chat-meta"><span class="chat-id">#${chat.id}</span><time class="chat-time" datetime="${esc(chat.updated_at)}" data-local-time="list">${esc(formatListTime(chat.updated_at))}</time><span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span><span class="chat-pinned-note">Pinned above</span></span>
+      ${chatRowSide(chat)}
     </div>
   </div>`;
 
@@ -505,7 +502,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
           kind: 'pinned',
           title: 'Pinned',
           iconName: 'pin',
-          rowsHtml: renderRows(pinnedChats, '', true),
+          rowsHtml: renderRows(pinnedChats, ''),
           unreadTotal: pinnedChats.reduce((sum, chat) => sum + Math.max(0, Number(chat.unread_count) || 0), 0),
         })
       : '';
@@ -517,14 +514,13 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   const renderDocs = (items) => {
     const rows = items
       .map((doc) => {
-        const author = doc.author_kind === 'owner' ? 'You' : doc.author_name;
         const href = `/chats/${doc.chat_id}/attachments/${doc.id}`;
         const chatHref = `/chats/${doc.chat_id}?doc=${doc.id}#message-${doc.message_id}`;
         return `<div class="chat-row-shell doc-row-shell" data-doc-id="${doc.id}">
           <span class="selection-check" aria-hidden="true">${icon('check')}</span>
           <a class="doc-row" href="${chatHref}" title="Open chat at this message">
             <span class="doc-title">${esc(doc.filename)}</span>
-            <span class="doc-meta"><span class="doc-chat">#${doc.chat_id}</span><span class="doc-sep" aria-hidden="true">·</span><span class="doc-author">${esc(author)}</span></span>
+            <span class="doc-chat">#${doc.chat_id}</span>
           </a>
           <a class="doc-download" href="${href}" download aria-label="Download ${esc(doc.filename)}" title="Download ${esc(doc.filename)}">${icon('download')}</a>
           <details class="chat-row-menu doc-row-menu">
@@ -2988,7 +2984,7 @@ function appSkeleton(kind = 'list') {
   const rows = widths
     .map(
       () =>
-        `<div class="skel-chat-row"><span class="skel skel-chat-title"></span><span class="skel skel-chat-meta"></span></div>`,
+        `<div class="skel-chat-row"><span class="skel skel-chat-title"></span><span class="skel skel-chat-id"></span></div>`,
     )
     .join('');
   const sidebar = `<aside class="skel-sidebar">

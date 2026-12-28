@@ -3297,7 +3297,7 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.equal((css.match(/--edge-border:\s*var\(--line\);/g) || []).length, 2);
   assert.match(css, /:root\[data-theme="dark"\] \.msg:not\(\.is-deleted\) \.msg-bubble,\s*:root\[data-theme="dark"\] \.card\s*\{\s*border:\s*1px solid var\(--line\);\s*\}/s);
   assert.match(css, /:root:not\(\[data-theme="light"\]\) \.msg:not\(\.is-deleted\) \.msg-bubble,\s*:root:not\(\[data-theme="light"\]\) \.card\s*\{\s*border:\s*1px solid var\(--line\);\s*\}/s);
-  assert.match(css, /\.chat-row \{\s*display: block;\s*padding: 6px 10px;\s*border-radius: var\(--radius-sm\);\s*\}/s, 'compact chat rows have no divider');
+  assert.match(css, /\.chat-row \{\s*display: flex;\s*align-items: center;\s*gap: 8px;\s*min-height: 44px;\s*padding: 0 10px;\s*box-sizing: border-box;\s*border-radius: var\(--radius-sm\);\s*\}/s, 'compact single-line chat rows have no divider');
   assert.match(css, /\.chat-row:hover \{\s*background:\s*var\(--row-hover\);\s*\}/s);
   assert.match(css, /\.chat-row\.is-selected \{\s*background:\s*var\(--row-selected-bg\);\s*\}/s);
   assert.match(css, /\.sidebar \{[^}]*border-right:\s*1px solid var\(--edge-border\);\s*\}/s);
@@ -4299,9 +4299,10 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   const docsPanel = start.text.slice(docsStart, searchStart);
   assert.match(docsPanel, /class="chat-list doc-list"/);
   assert.match(docsPanel, /agent-report\.pdf/);
-  assert.match(docsPanel, new RegExp(`<span class="doc-chat">#${secondId}<\\/span>[\\s\\S]*?<span class="doc-author">Muse<\\/span>`));
+  assert.match(docsPanel, new RegExp(`<span class="doc-title">agent-report\\.pdf<\\/span>\\s*<span class="doc-chat">#${secondId}<\\/span>`));
   assert.match(docsPanel, /owner-brief\.txt/);
-  assert.match(docsPanel, new RegExp(`<span class="doc-chat">#${firstId}<\\/span>[\\s\\S]*?<span class="doc-author">You<\\/span>`));
+  assert.match(docsPanel, new RegExp(`<span class="doc-title">owner-brief\\.txt<\\/span>\\s*<span class="doc-chat">#${firstId}<\\/span>`));
+  assert.doesNotMatch(docsPanel, /doc-meta|doc-author|doc-sep/, 'Docs rows show filename and #chat only');
   assert.match(
     docsPanel,
     new RegExp(`<div class="chat-row-shell doc-row-shell" data-doc-id="${agentRow.id}">[\\s\\S]*?<a class="doc-row" href="/chats/${secondId}\\?doc=${agentRow.id}#message-${agentRow.message_id}" title="Open chat at this message">[\\s\\S]*?<a class="doc-download" href="/chats/${secondId}/attachments/${agentRow.id}" download[\\s\\S]*?<details class="chat-row-menu doc-row-menu">`),
@@ -9733,7 +9734,7 @@ test('new chat topic box auto-grows to a capped height', () => {
   assert.match(css, /\.topic-input \{ max-height: 40dvh; overflow-y: auto; \}/);
 });
 
-test('chat list shows title then muted number and time, header shows number', async (t) => {
+test('chat list shows title with # on the same line, header shows number', async (t) => {
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
@@ -9744,7 +9745,8 @@ test('chat list shows title then muted number and time, header shows number', as
   });
   const chatId = created.location.split('/').pop();
   const list = await browser.request('/start');
-  assert.match(list.text, new RegExp(`chat-title">Numbered chat</span>\\s*<span class="chat-meta"><span class="chat-id">#${chatId}</span>`));
+  assert.match(list.text, new RegExp(`chat-title">Numbered chat</span>\\s*<span class="chat-side"><span class="chat-id">#${chatId}</span>`));
+  assert.doesNotMatch(list.text, /chat-meta|chat-time|data-local-time="list"/, 'chat rows no longer render a meta line or list time');
   assert.doesNotMatch(list.text, /chat-preview/);
   const thread = await browser.request(`/chats/${chatId}`);
   assert.doesNotMatch(thread.text, /chat-id-head/);
@@ -9752,13 +9754,13 @@ test('chat list shows title then muted number and time, header shows number', as
   assert.match(css, /\.sidebar \{ width: min\(92vw, 360px\); \}/);
 });
 
-test('chat meta line is regular weight with even row spacing and a solid pin', () => {
+test('single-line chat rows keep the 44px touch floor and a solid pin', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.chat-meta \{ margin-top: -2px; font-weight: 400;/);
-  assert.match(css, /\.sidebar \.chat-row \{ gap: 0; min-height: 44px; padding-top: 5px; padding-bottom: 11px; box-sizing: border-box; \}/, 'compact rows keep the 44px touch floor');
+  assert.match(css, /\.sidebar \.chat-row \{ flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; min-height: 44px; padding-top: 0; padding-bottom: 0; box-sizing: border-box; \}/, 'compact rows keep the 44px touch floor');
   assert.doesNotMatch(css, /\.doc-row-shell \.doc-row \{[^}]*border-bottom/s, 'compact doc rows have no divider');
   assert.doesNotMatch(css, /\.skel-chat-row \{[^}]*border-bottom/s, 'compact skeleton rows have no divider');
-  assert.match(css, /\.chat-meta \.chat-pin svg \{ width: 14px; height: 14px; \}/);
+  assert.match(css, /\.chat-side \.chat-pin svg,\s*\.chat-side \.chat-closed svg \{ width: 14px; height: 14px; \}/);
+  assert.doesNotMatch(css, /\.chat-meta\b|\.doc-meta\b|\.chat-closed-label\b|\.chat-pinned-note\b|\.chat-group-label\b|\.chat-quick-left\b/, 'old meta-line selectors are gone');
 });
 
 test('mobile landing is the chat list with a New chat button, /new opens composer', async (t) => {
@@ -10180,14 +10182,14 @@ test('sidebar menu has no Chats item and the thread header has no hamburger', as
   assert.match(js, /if \(!popToPhoneList\(\{ history: 'push' \}\)\) navigateTo\('\/start'\);/);
 });
 
-test('pinned chat icon is a polished slanted pushpin aligned with the chat meta line', async (t) => {
+test('pinned chat icon is a polished slanted pushpin on the title row beside #', async (t) => {
   const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(render, /pin: '<g transform="rotate\(38 12 12\)"><path d="M12 17v5"\/><path d="M9 10\.76a2 2 0 0 1-1\.11 1\.79l-1\.78\.9A2 2 0 0 0 5 15\.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-\.76a2 2 0 0 0-1\.11-1\.79l-1\.78-\.9A2 2 0 0 1 15 10\.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"\/><\/g>'/);
   assert.doesNotMatch(render, /pin: '<path d="M9 4\.5h6/, 'old unpolished pin path is gone');
-  assert.match(css, /\.chat-meta \{[^}]*display:\s*flex;[^}]*align-items:\s*center;/s);
-  assert.match(css, /\.chat-meta \.chat-pin \{[^}]*display:\s*inline-flex;[^}]*align-items:\s*center;[^}]*align-self:\s*center;[^}]*justify-content:\s*center;[^}]*height:\s*14px;[^}]*line-height:\s*0;/s);
-  assert.match(css, /\.chat-meta \.chat-pin svg \{ width: 14px; height: 14px; \}/);
+  assert.match(css, /\.chat-side \{[^}]*display:\s*inline-flex;[^}]*align-items:\s*center;[^}]*flex:\s*none;[^}]*margin-left:\s*auto;/s);
+  assert.match(css, /\.chat-pin,\s*\.chat-closed \{[^}]*display:\s*inline-flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;[^}]*flex:\s*none;[^}]*height:\s*14px;[^}]*line-height:\s*0;/s);
+  assert.match(css, /\.chat-side \.chat-pin svg,\s*\.chat-side \.chat-closed svg \{ width: 14px; height: 14px; \}/);
 
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
@@ -10200,8 +10202,8 @@ test('pinned chat icon is a polished slanted pushpin aligned with the chat meta 
   const chatId = Number(created.location.split('/').pop());
   await browser.request(`/chats/${chatId}/pin`, { method: 'POST', form: { csrf, pinned: '1', return_to: '/start' } });
   const list = await browser.request('/start');
-  const row = new RegExp(`chat-meta"><span class="chat-id">#${chatId}<\\/span><time[^>]*>[^<]+<\\/time><span class="chat-pin"[^>]*><svg[^>]*><g transform="rotate\\(38 12 12\\)"`).exec(list.text);
-  assert.ok(row, 'pinned chat row renders the slanted pin inside the meta line after the time');
+  const row = new RegExp(`chat-side"><span class="chat-id">#${chatId}<\\/span><span class="chat-pin"[^>]*><svg[^>]*><g transform="rotate\\(38 12 12\\)"`).exec(list.text);
+  assert.ok(row, 'pinned chat row renders the slanted pin beside the # on the title row');
 });
 
 test('Chats menu icon is a clean bubble without dots and shortcut hint is desktop-web only', () => {
@@ -10590,7 +10592,7 @@ test('warm message highlight, send glide, smooth scroll and delete FLIP hooks ar
 
 test('unread badge sits before a vertically centred three-dot control on the whole chat row', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.chat-row-more\s*\{[^}]*top:\s*50%;[^}]*transform:\s*translateY\(-50%\);[^}]*\}/s, 'three-dot menu is centred against the whole two-line row');
+  assert.match(css, /\.chat-row-more\s*\{[^}]*top:\s*50%;[^}]*transform:\s*translateY\(-50%\);[^}]*\}/s, 'three-dot menu is centred against the single-line row');
   assert.match(css, /\.chat-unread\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*44px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--send\);[^}]*transform:\s*translateY\(-50%\);/s);
   assert.match(css, /\.chat-row-shell\.has-unread \.chat-row\s*\{[^}]*padding-right:\s*80px;/s);
   assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.chat-row-shell\.has-unread \.chat-row,\s*\.chat-unread-chats \.chat-unread-row\s*\{\s*padding-right:\s*84px;[^}]*\}[\s\S]*?\.chat-unread\s*\{\s*right:\s*48px;/s);
@@ -11481,7 +11483,7 @@ test('automatic message retention sweeps old messages on startup and respects ov
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'startup-longer-45'").get().n, 1, 'longer override keeps 45-day message');
 });
 
-test('pinned chats render in a top Pinned section once, with group label in the meta row, and return to groups when unpinned', async (t) => {
+test('pinned chats render in a top Pinned section once, without meta/group labels, and return to groups when unpinned', async (t) => {
   const { base, db } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
@@ -11568,27 +11570,29 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   const pGroupedEnd = pinnedSection.indexOf('data-chat-id="', pGroupedStart + 1);
   const pGroupedRow = pinnedSection.slice(pGroupedStart, pGroupedEnd === -1 ? undefined : pGroupedEnd);
   assert.match(pGroupedRow, /<span class="chat-title">Pinned grouped plan<\/span>/);
-  assert.match(pGroupedRow, /<span class="chat-meta"><span class="chat-id">#\d+<\/span><time[^>]*>[^<]+<\/time><span class="chat-pin"[^>]*>[\s\S]*?<\/span><span class="chat-group-label" title="Research">Research<\/span><\/span>/, 'group label sits in the second meta row after the pin icon');
-  assert.doesNotMatch(pGroupedRow, /<span class="chat-title">[^<]*Research/, 'group label is not next to the title');
+  assert.match(pGroupedRow, /<span class="chat-side"><span class="chat-id">#\d+<\/span><span class="chat-pin"[^>]*>[\s\S]*?<\/span><\/span>/, 'pinned row shows # with the pin icon on the title line');
+  assert.doesNotMatch(pGroupedRow, /chat-meta|chat-group-label|Research<\/span><\/span>/, 'pinned rows no longer show the group label in a meta line');
 
   const pUngroupedStart = pinnedSection.indexOf(`data-chat-id="${pUngrouped}"`);
   const pUngroupedEnd = pinnedSection.indexOf('data-chat-id="', pUngroupedStart + 1);
   const pUngroupedRow = pinnedSection.slice(pUngroupedStart, pUngroupedEnd);
   assert.doesNotMatch(pUngroupedRow, /chat-group-label/, 'ungrouped pinned chat has no group label');
-  assert.match(pinnedSection, /<span class="chat-group-label" title="Solo">Solo<\/span>/, 'pinned chat in a pinned-only group shows its group label');
+  assert.doesNotMatch(pinnedSection, /chat-group-label/, 'pinned section rows never show group labels');
 
   const researchSection = new RegExp(`<section class="chat-group" data-group-id="${research.id}"[\\s\\S]*?</section>`).exec(priv)[0];
   assert.doesNotMatch(researchSection, /chat-group-count/, 'group headers no longer show a chat count pill');
   assert.match(researchSection, /Group chat one/);
   assert.match(researchSection, /Group chat two/);
   assert.match(researchSection, new RegExp(`<div class="chat-pinned-ghost" data-pinned-ghost="${pGrouped}" aria-hidden="true">`), 'pinned chat appears as a faded ghost row in its group');
-  assert.match(researchSection, /<span class="chat-title">Pinned grouped plan<\/span>[\s\S]*?<span class="chat-pinned-note">Pinned above<\/span>/);
+  assert.match(researchSection, /<span class="chat-title">Pinned grouped plan<\/span>[\s\S]*?<span class="chat-side"><span class="chat-id">#\d+<\/span><span class="chat-pin"/);
+  assert.doesNotMatch(researchSection, /chat-pinned-note|Pinned above/, 'ghost row has no pinned note meta text');
   assert.doesNotMatch(researchSection, new RegExp(`data-chat-id="${pGrouped}"`), 'ghost row is not an interactive duplicate');
   assert.equal(rowCount(researchSection, pGrouped), 0);
   const soloSection = new RegExp(`<section class="chat-group" data-group-id="${solo.id}"[\\s\\S]*?</section>`).exec(priv)[0];
   assert.match(soloSection, /<span class="chat-group-name">Solo<\/span>/);
   assert.match(soloSection, new RegExp(`<div class="chat-pinned-ghost" data-pinned-ghost="${pSolo}" aria-hidden="true">`), 'pinned-only group shows a faded ghost row below its header');
-  assert.match(soloSection, /Pinned solo plan[\s\S]*?Pinned above/);
+  assert.match(soloSection, /Pinned solo plan/);
+  assert.doesNotMatch(soloSection, /chat-pinned-note|Pinned above/);
   assert.doesNotMatch(soloSection, /data-chat-id=/, 'pinned chat is not repeated as an interactive row inside the group');
 
   const pubPinnedSection = /<section class="chat-group chat-system-section chat-pinned-section"[^>]*data-pinned-section>[\s\S]*?<\/section>/.exec(pub)[0];
@@ -11596,13 +11600,14 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   const pubPinnedTitles = [...pubPinnedSection.matchAll(/class="chat-title">([^<]+)</g)].map((match) => match[1]);
   assert.deepEqual(pubPinnedTitles, ['Public pinned plan'], 'public Pinned section only shows public pinned chats');
   assert.doesNotMatch(pub, /Pinned ungrouped plan|Pinned grouped plan|Pinned solo plan/);
-  assert.match(pubPinnedSection, /<span class="chat-group-label" title="Cross">Cross<\/span>/);
+  assert.doesNotMatch(pubPinnedSection, /chat-group-label/);
   assert.equal(rowCount(pub, pubPinned), 1, 'public pinned chat appears once');
   assert.equal(rowCount(priv, pubPinned), 0, 'public pinned chat is not in the private panel');
   const crossSection = new RegExp(`<section class="chat-group" data-group-id="${cross.id}"[\\s\\S]*?</section>`).exec(pub)[0];
   assert.doesNotMatch(crossSection, /chat-group-count/);
   assert.match(crossSection, new RegExp(`<div class="chat-pinned-ghost" data-pinned-ghost="${pubPinned}" aria-hidden="true">`), 'public pinned-only group shows a faded ghost row below its header');
-  assert.match(crossSection, /Public pinned plan[\s\S]*?Pinned above/);
+  assert.match(crossSection, /Public pinned plan/);
+  assert.doesNotMatch(crossSection, /chat-pinned-note|Pinned above/);
   assert.doesNotMatch(crossSection, /data-chat-id=/, 'public pinned-only group has no interactive duplicate row');
   assert.ok(pub.indexOf('data-pinned-section') < pub.indexOf('Public ungrouped plan'));
   assert.ok(pub.indexOf(`data-group-id="${cross.id}"`) < pub.indexOf('Public ungrouped plan'));
@@ -11619,7 +11624,7 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.doesNotMatch(afterResearch, new RegExp(`data-pinned-ghost="${pGrouped}"`), 'ghost row disappears after unpinning');
   assert.equal(rowCount(afterPriv, pGrouped), 1);
   const unpinnedGroupedRow = afterResearch.slice(afterResearch.indexOf(`data-chat-id="${pGrouped}"`));
-  assert.doesNotMatch(unpinnedGroupedRow.slice(0, 700), /chat-group-label/, 'group rows below do not repeat the meta label');
+  assert.doesNotMatch(unpinnedGroupedRow.slice(0, 700), /chat-group-label|chat-meta/, 'group rows below have no meta/group label');
 
   // Unpinning every private pinned chat removes the private Pinned section; public keeps its own.
   await pin(pUngrouped, '0');
@@ -11650,15 +11655,14 @@ test('pinned chats render in a top Pinned section once, with group label in the 
   assert.doesNotMatch(splitPubCross, /chat-group-count/);
   assert.match(splitPubCross, new RegExp(`<div class="chat-pinned-ghost" data-pinned-ghost="${pubPinned}" aria-hidden="true">`));
   assert.doesNotMatch(splitPubCross, /data-chat-id=/, 'public pinned chat has no interactive duplicate in public group rows');
-  assert.match(splitPub, /<span class="chat-group-label" title="Cross">Cross<\/span>/);
+  assert.doesNotMatch(splitPub, /chat-group-label/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   assert.match(css, /\.chat-system-section\s*\{/);
   assert.match(css, /\.chat-pinned-title\s*\{[^}]*height:\s*30px;[^}]*color:\s*var\(--text-2\);[^}]*font-size:\s*12\.5px;[^}]*font-weight:\s*600;[^}]*letter-spacing:\s*0;[^}]*text-transform:\s*none;/s);
-  assert.match(css, /\.chat-meta \.chat-group-label\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;[^}]*color:\s*var\(--text-3\);/s);
+  assert.doesNotMatch(css, /\.chat-meta \.chat-group-label\b|\.chat-pinned-note\b/);
   assert.match(css, /\.chat-pinned-ghost\s*\{[^}]*opacity:\s*0\.5;[^}]*pointer-events:\s*none;[^}]*user-select:\s*none;/s);
-  assert.match(css, /\.chat-pinned-note\s*\{[^}]*color:\s*var\(--text-2\);[^}]*font-weight:\s*500;/s);
   assert.doesNotMatch(css, /\.chat-panel-toolbar\s*\{|\s\.chat-panel-toolbar\b/);
   assert.doesNotMatch(css, /\.chat-group-create\s*\{|\s\.chat-group-create\b/);
   assert.match(css, /\.new-group-panel\s*\{[^}]*width:\s*272px;[^}]*max-width:\s*calc\(100vw - 20px\);/s);
@@ -11834,11 +11838,14 @@ test('expanded messages survive a full reload via session storage', () => {
   assert.match(js, /collapsedMessageIds\[key\] = true;/);
 });
 
-test('closed chats carry a Closed label in the list meta row', () => {
+test('closed chats carry a small lock icon in the row side cluster', () => {
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
-  assert.match(views, /chat\.status !== 'open' \? '<span class="chat-closed-label">Closed<\/span>'/);
+  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.chat-closed-label \{/);
+  assert.match(views, /chat\.status !== 'open' \? `<span class="chat-closed" title="Closed" aria-label="Closed">\$\{icon\('lock'\)\}<\/span>` : ''/);
+  assert.match(render, /lock: '<rect x="5" y="10\.5" width="14" height="10" rx="2"\/><path d="M8 10\.5V7\.5a4 4 0 0 1 8 0v3"\/><circle cx="12" cy="15\.5" r="1\.2" fill="currentColor" stroke="none"\/>'/);
+  assert.match(css, /\.chat-pin,\s*\.chat-closed \{[^}]*display:\s*inline-flex;/s);
+  assert.doesNotMatch(css, /\.chat-closed-label\b/);
   assert.match(css, /@keyframes send-busy-rise/);
   assert.match(css, /\.send-btn\.is-busy \.send-icon \{[^}]*animation: send-busy-rise/);
 });
@@ -12353,7 +12360,7 @@ test('message timestamps show time, US date and weekday locally with a two-line 
   const thread = await browser.request(`/chats/${chatId}`);
   assert.match(thread.text, stamp, 'app message header renders time, date, weekday and #id inside .msg-meta');
   assert.doesNotMatch(thread.text, /data-local-time="clock"/, 'message headers no longer use the old time-only clock kind');
-  assert.match(thread.text, /<time class="chat-time" datetime="[^"]+" data-local-time="list">/, 'chat list time column keeps its list format');
+  assert.doesNotMatch(thread.text, /<time class="chat-time"[^>]*data-local-time="list">/, 'chat rows no longer render a list time column');
 
   await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
   await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
@@ -15401,7 +15408,7 @@ test('Quick chats: settings, clean creation, isolation, Docs, retention override
   };
   const quickPanel = panelOf('quick');
   assert.match(quickPanel, new RegExp(`data-chat-id="${quickId}"`));
-  assert.match(quickPanel, /class="chat-quick-left"[^>]*>deletes in \d+[dh]</);
+  assert.doesNotMatch(quickPanel, /chat-quick-left|deletes in \d+[dh]/, 'quick rows keep the compact title+# layout without expiry meta text');
   assert.doesNotMatch(panelOf('private'), new RegExp(`data-chat-id="${quickId}"`), 'quick chat absent from Private');
   assert.doesNotMatch(panelOf('public'), new RegExp(`data-chat-id="${quickId}"`), 'quick chat absent from Public');
   assert.equal((start.text.match(new RegExp(`data-unread-chat="${quickId}"`, 'g')) || []).length, 0, 'quick chat never enters Unread sections');
@@ -16283,21 +16290,35 @@ test('5.11.17 pill mode keeps the title bar and selection controls; compact rows
   // Pill stays fixed and hides only itself in selection/search/menu.
   assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\][\s\S]*?position:\s*fixed;[^}]*bottom:\s*calc\(var\(--agent-strip-measured-height, var\(--agent-strip-height\)\) \+ 19px \+ var\(--safe-bottom\)\);/s);
   assert.match(css, /body\.mobile-nav-pill-active\.chat-selection-mode \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*body\.mobile-nav-pill-active\.sidebar-menu-open \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*body\.mobile-nav-pill-active\.sidebar-search-open \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\]\s*\{\s*opacity:\s*0;\s*visibility:\s*hidden;\s*pointer-events:\s*none;\s*\}/s);
-  // 5.11.16 audit follow-ups: docs keep a 44px touch floor; skeleton row height matches compact rows.
-  assert.match(css, /\.doc-row-shell \.doc-row \{\s*display:\s*block;\s*min-height:\s*44px;\s*box-sizing:\s*border-box;\s*padding:\s*5px 80px 11px 10px;/s);
-  assert.match(css, /\.skel-chat-row \{\s*display:\s*flex;\s*flex-direction:\s*column;\s*gap:\s*3px;\s*padding:\s*6px 10px 12px;\s*\}/s);
-  assert.match(css, /\.sidebar \.chat-row \{ justify-content: flex-start; min-height: 48px; padding-top: 4px; padding-bottom: 10px; \}/, 'phone rows put grouping space below meta');
-  assert.match(css, /@media \(max-width: 720px\) \{\s*\.skel-chat-row \{ padding: 6px 10px 12px; \}\s*\}/s, 'phone skeleton rows match grouping spacing');
+  // 5.11.21: single-line rows share the 44px touch floor across chat, Docs and skeleton.
+  assert.match(css, /\.doc-row-shell \.doc-row \{\s*display:\s*flex;\s*align-items:\s*center;\s*gap:\s*8px;\s*min-height:\s*44px;\s*box-sizing:\s*border-box;\s*padding:\s*0 80px 0 10px;/s);
+  assert.match(css, /\.skel-chat-row \{\s*display:\s*flex;\s*align-items:\s*center;\s*justify-content:\s*space-between;\s*gap:\s*10px;\s*min-height:\s*44px;\s*padding:\s*0 10px;\s*box-sizing:\s*border-box;\s*\}/s);
+  assert.match(css, /\.sidebar \.chat-row \{ flex-direction:\s*row;\s*align-items:\s*center;\s*justify-content:\s*flex-start;\s*gap:\s*8px;\s*min-height:\s*44px;\s*padding-top:\s*0;\s*padding-bottom:\s*0;\s*box-sizing:\s*border-box;\s*\}/s, 'chat rows stay a centered 44px single line');
 });
 
 
-test('5.11.19 row grouping meta hugs title, clear space below meta', () => {
+test('5.11.21 single-line rows show title + # with state icons, no meta line, 44px parity', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.sidebar \.chat-row \{ gap: 0; min-height: 44px; padding-top: 5px; padding-bottom: 11px;/);
-  assert.match(css, /\.sidebar \.chat-row \{ justify-content: flex-start; min-height: 48px; padding-top: 4px; padding-bottom: 10px; \}/);
-  assert.match(css, /\.chat-title \{ line-height: 1\.15; \}/);
-  assert.match(css, /\.chat-meta \{ margin-top: -2px; font-weight: 400; line-height: 1\.2; \}/);
-  assert.match(css, /\.doc-title \{[\s\S]*?line-height: 1\.15;/);
-  assert.match(css, /\.doc-meta \{[^}]*margin-top: -2px;[^}]*line-height: 1\.2;/s);
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+  // Markup: title + right-side #id + small pin/lock icons; no meta line in any tab.
+  assert.match(views, /const chatRowSide = \(chat\) => `<span class="chat-side"><span class="chat-id">#\$\{chat\.id\}<\/span>/);
+  assert.match(views, /chat\.pinned \? `<span class="chat-pin" title="Pinned" aria-label="Pinned">\$\{icon\('pin'\)\}<\/span>` : ''/);
+  assert.match(views, /chat\.status !== 'open' \? `<span class="chat-closed" title="Closed" aria-label="Closed">\$\{icon\('lock'\)\}<\/span>` : ''/);
+  assert.match(views, /<span class="chat-title">\$\{esc\(chat\.title\)\}<\/span>\s*\$\{chatRowSide\(chat\)\}/);
+  assert.match(views, /<span class="doc-title">\$\{esc\(doc\.filename\)\}<\/span>\s*<span class="doc-chat">#\$\{doc\.chat_id\}<\/span>/);
+  assert.match(views, /<div class="skel-chat-row"><span class="skel skel-chat-title"><\/span><span class="skel skel-chat-id"><\/span><\/div>/);
+  assert.match(render, /lock: '<rect x="5" y="10\.5" width="14" height="10" rx="2"\/>/);
+  assert.doesNotMatch(views, /chat-meta|doc-meta|doc-author|doc-sep|chat-pinned-note|chat-closed-label|chat-group-label|chat-quick-left/, 'old meta-line markup is gone');
+  // CSS: single-line title, right-aligned side cluster, 44px parity for docs and skeleton.
+  assert.match(css, /\.chat-title \{[^}]*display:\s*block;[^}]*flex:\s*1 1 auto;[^}]*min-width:\s*0;[^}]*line-height:\s*1\.2;[^}]*white-space:\s*nowrap;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*\}/s);
+  assert.match(css, /\.chat-side \{[^}]*display:\s*inline-flex;[^}]*align-items:\s*center;[^}]*gap:\s*6px;[^}]*flex:\s*none;[^}]*margin-left:\s*auto;[^}]*\}/s);
+  assert.match(css, /\.chat-id \{[^}]*flex:\s*none;[^}]*font-size:\s*12px;[^}]*color:\s*var\(--text-3\);[^}]*\}/s);
+  assert.match(css, /\.doc-title \{[^}]*display:\s*block;[^}]*flex:\s*1 1 auto;[^}]*line-height:\s*1\.2;[^}]*white-space:\s*nowrap;[^}]*text-overflow:\s*ellipsis;[^}]*\}/s);
+  assert.match(css, /\.doc-chat \{[^}]*flex:\s*none;[^}]*margin-left:\s*auto;[^}]*font-size:\s*12px;[^}]*color:\s*var\(--text-3\);[^}]*\}/s);
+  assert.match(css, /\.skel-chat-id \{[^}]*width:\s*26px;[^}]*height:\s*10px;[^}]*flex:\s*none;[^}]*\}/s);
+  assert.doesNotMatch(css, /\.chat-meta\b|\.doc-meta\b|\.doc-author\b|\.chat-pinned-note\b|\.chat-closed-label\b|\.chat-group-label\b|\.chat-quick-left\b/, 'old meta-line CSS is gone');
+  assert.doesNotMatch(css, /\.chat-meta\s*\{[^}]*margin-top:\s*-2px|\.doc-meta\s*\{[^}]*margin-top:\s*-2px/s, 'no negative meta pull-up remains');
   assert.doesNotMatch(css, /\.sidebar \.chat-row \{[^}]*border-bottom/s);
+  assert.doesNotMatch(css, /\.skel-chat-row \{[^}]*border-bottom/s);
 });
