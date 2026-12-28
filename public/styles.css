@@ -2868,6 +2868,23 @@ html.keyboard-open .app {
   overscroll-behavior: contain;
 }
 
+.chat-row-popover-chat {
+  min-width: min(240px, calc(100vw - 16px));
+  max-width: min(280px, calc(100vw - 16px));
+}
+
+.chat-row-popover-title {
+  padding: 7px 9px 8px;
+  margin: 0 2px 3px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .chat-row-menu.opens-up .chat-row-popover {
   top: auto;
   bottom: calc(100% - 2px);

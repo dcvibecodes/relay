@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.11.24** — The three-dot menu on a chat row now starts with the complete chat title, wrapped above the actions, so long truncated titles can be read in full on phone and desktop.
 - **5.11.23** — Phone search bar slides in smoothly with a compositor-friendly transform instead of a clip-path wipe; focusing search on the phone list no longer triggers the keyboard-open shell resize that split the animation in two.
 - **5.11.22** — Phone search closes with Relay's in-app left-to-right swipe (the same back gesture used on Settings, Keys and chats), matching Escape/X: query cleared, same tab/list/scroll, no browser history entries.
 - **5.11.21** — Chat list rows across Quick, Private, Public and Docs are single-line: title on the left, #id right-aligned with small pin and closed-lock icons, no grey meta line. Rows, Docs and skeleton share a centered 44px height on desktop and phone.

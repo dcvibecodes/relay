@@ -352,7 +352,8 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
           </a>
           <details class="chat-row-menu">
             <summary class="chat-row-more" aria-label="Actions for ${esc(chat.title)}" title="Chat actions">${icon('more')}</summary>
-            <div class="chat-row-popover">
+            <div class="chat-row-popover chat-row-popover-chat">
+              <div class="chat-row-popover-title">${esc(chat.title)}</div>
               <button type="button" class="menu-item" data-select-item data-select-type="chats" data-select-id="${chat.id}">${icon('check')}<span>Select</span></button>
               <button type="button" class="menu-item" data-rename-trigger>${icon('edit')}<span>Rename</span></button>
               ${move}

@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.24 — 28 December 2026
+
+- **Complete chat title in the row menu.** Chat-row popovers now start with a `.chat-row-popover-title` header showing the full escaped title, wrapped across lines above Select/Rename/etc. Chat popovers use a bounded `240–280px` width; Docs and group menus are unchanged. No chat header title was added; long titles remain truncated in the single-line row.
+- **Verification.** Local Node suite 309/309 passes; Playwright checks the long-title menu header in desktop/phone light/dark, wrapping and viewport fit, action order and existing row-menu behavior.
+
 ## 5.11.23 — 28 December 2026
 
 - **Search bar opens in one smooth slide on phone.** The search panel now has an inner `.search-bar-inner` track that slides with `transform: translateX(100%) → translateX(0)` and opacity over the same 0.22s/0.16s timing inside an overflow-hidden overlay, replacing the non-composited `clip-path` wipe. This avoids the paint-heavy clip-path animation that iOS paused/re-ran while the keyboard opened.

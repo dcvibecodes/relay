@@ -7190,7 +7190,7 @@ test('chat settings add and remove participants, enforce two on turn-based, and 
 
   const threadPage = await browser.request(`/chats/${chatId}`);
   assert.match(threadPage.text, new RegExp(`class="move-line"[\\s\\S]*?href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a>`), 'chat settings is reachable from the status-row chat actions menu');
-  assert.match(threadPage.text, new RegExp(`<div class="chat-row-popover">[\\s\\S]*?href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a>`));
+  assert.match(threadPage.text, new RegExp(`<div class="chat-row-popover chat-row-popover-chat">[\\s\\S]*?href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a>`));
   assert.match(threadPage.text, new RegExp(`action="/chats/${chatId}/pin"[\\s\\S]*?<span>Pin</span>`));
 
   const settings = await browser.request(`/chats/${chatId}/settings`);
@@ -16351,4 +16351,14 @@ test('5.11.23 search bar slides with transform and list keyboard resize does not
   assert.match(js, /var onListView = document\.body\.classList\.contains\('view-list'\);/);
   assert.match(js, /if \(!wasKeyboardOpen && !activeComposer && !onListView\) baseline = vv\.height;/);
   assert.match(js, /var keyboardOpen = !onListView && \(layoutHeight - vv\.height > 90 \|\| \(activeComposer && baseline - vv\.height > 90\)\);/, 'phone list search keyboard cannot pin the app shell to visual viewport height');
+});
+
+test('5.11.24 chat row menu shows the complete title above its actions', () => {
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(views, /<div class="chat-row-popover chat-row-popover-chat">\s*<div class="chat-row-popover-title">\$\{esc\(chat\.title\)\}<\/div>\s*<button type="button" class="menu-item" data-select-item data-select-type="chats"/, 'full title header sits above the chat row menu actions');
+  assert.match(css, /\.chat-row-popover-chat\s*\{\s*min-width:\s*min\(240px, calc\(100vw - 16px\)\);\s*max-width:\s*min\(280px, calc\(100vw - 16px\)\);\s*\}/s);
+  assert.match(css, /\.chat-row-popover-title\s*\{[^}]*padding:\s*7px 9px 8px;[^}]*margin:\s*0 2px 3px;[^}]*border-bottom:\s*1px solid var\(--line\);[^}]*color:\s*var\(--text\);[^}]*font-size:\s*13px;[^}]*font-weight:\s*600;[^}]*line-height:\s*1\.35;[^}]*white-space:\s*normal;[^}]*overflow-wrap:\s*anywhere;[^}]*\}/s);
+  assert.doesNotMatch(views, /<div class="chat-row-popover chat-row-popover-chat">(?![\s\S]*?chat-row-popover-title)[\s\S]*?data-select-item data-select-type="chats"/, 'chat menus always include the title header');
+  assert.equal((views.match(/class="chat-row-popover-title"/g) || []).length, 1, 'header is only added to chat row menus, not Docs or group menus');
 });
