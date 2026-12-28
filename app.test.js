@@ -4715,7 +4715,29 @@ test('desktop Left and Right arrows switch chat tabs and appear in the shortcut 
   });
   const nav = shortcuts.groups.find((group) => group.title === 'Navigation');
   assert.ok(nav.items.some((item) => item.id === 'prev-tab') && nav.items.some((item) => item.id === 'next-tab'), 'arrows live in the Navigation shortcut group');
+  assert.deepEqual(items.find((item) => item.id === 'prev-chat'), {
+    id: 'prev-chat',
+    mac: '↑',
+    other: '↑',
+    action: 'Previous chat or item',
+    match: { key: 'ArrowUp', mod: false, desktopOnly: true },
+  });
+  assert.deepEqual(items.find((item) => item.id === 'next-chat'), {
+    id: 'next-chat',
+    mac: '↓',
+    other: '↓',
+    action: 'Next chat or item',
+    match: { key: 'ArrowDown', mod: false, desktopOnly: true },
+  });
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /if \(item\.id === 'prev-chat' \|\| item\.id === 'next-chat'\) \{\s*if \(rowShortcutBlocked\(event\.target\)\) continue;\s*var rowDirection = item\.id === 'next-chat' \? 1 : -1;\s*if \(focusAdjacentSidebarRow\(rowDirection\)\) event\.preventDefault\(\);/s);
+  assert.match(js, /function sidebarNavigableRows\(\) \{[\s\S]*?\.doc-row-shell\[data-doc-id\] > a\.doc-row[\s\S]*?\.chat-row-shell\[data-chat-id\] > a\.chat-row[\s\S]*?getClientRects\(\)\.length > 0/s);
+  assert.match(js, /function focusAdjacentSidebarRow\(direction\) \{[\s\S]*?rows\.indexOf\(active\)[\s\S]*?classList\.contains\('is-selected'\)[\s\S]*?\(index \+ direction \+ rows\.length\) % rows\.length;[\s\S]*?scrollIntoView\(\{ block: 'nearest' \}\);/s);
+  assert.match(js, /function rowShortcutBlocked\(target\) \{\s*if \(typingInField\(target\) \|\| typingInField\(document\.activeElement\)\) return true;[\s\S]*?hasOpenModal\(\)[\s\S]*?chatSelection\.active[\s\S]*?searchOverlay[\s\S]*?details\.menu\[open\][\s\S]*?hasNonEmptyTextSelection\(\)/s);
+  assert.doesNotMatch(js, /function rowShortcutBlocked\(target\) \{[\s\S]*?active\.closest\('\.sidebar'\)[\s\S]*?return true;/, 'Up/Down must work when focus is on the page body after opening a chat');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.chat-row:focus-visible,\s*\.doc-row:focus-visible \{\s*outline: none;\s*background: var\(--row-hover\);\s*\}/s);
+  assert.match(css, /\.chat-row\.is-selected:focus-visible \{\s*background: var\(--row-selected-bg\);\s*\}/s);
   assert.match(js, /var CHAT_TAB_ORDER = \['quick', 'private', 'public', 'docs'\];/);
   assert.match(js, /if \(item\.id === 'prev-tab' \|\| item\.id === 'next-tab'\) \{\s*if \(tabShortcutBlocked\(event\.target\)\) continue;/s);
   assert.match(js, /var nextTab = CHAT_TAB_ORDER\[\(tabIndex \+ direction \+ CHAT_TAB_ORDER\.length\) % CHAT_TAB_ORDER\.length\];/);

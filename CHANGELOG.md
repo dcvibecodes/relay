@@ -2,9 +2,18 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
-## 5.11.33 — 29 December 2026
+## 5.11.34 — 29 December 2026
 
-- **Reverted Up/Down row shortcuts.** Removed the 5.11.31 and 5.11.32 Up/Down sidebar navigation code, shortcut-sheet entries, row keyboard-focus CSS, tests and docs. Up/Down were not wanted after testing. Desktop Left/Right tab shortcuts from 5.11.30 remain unchanged. Code is back to the 5.11.30 state except version metadata.
+- **Up/Down sidebar row navigation restored with hover-style focus.** Reapplied the 5.11.32 row shortcut (plain ↑/↓ anywhere outside fields/overlays, starting from the selected row, Enter opens) and replaced the thick focus outline with the same light `--row-hover` background used on mouse hover; a selected row keeps `--row-selected-bg`. No outline on focused rows. Node suite 313 pass.
+
+## 5.11.32 — 29 December 2026
+
+- **Up/Down row shortcuts work anywhere outside fields.** Removed the sidebar-focus requirement added in 5.11.31 — opening a chat resets focus to the page body, so arrows did nothing in normal use. Plain ↑/↓ now focus/highlight the previous/next visible row in the active tab from the chat view, starting at the selected chat when present, and Enter opens. Same guards as tab arrows; keyboard Up/Down on the page now drives sidebar rows instead of scrolling the thread (wheel/trackpad/PageUp/PageDown/Space still scroll). Shortcut labels are **Previous chat or item** / **Next chat or item**. Node suite 313 pass.
+
+## 5.11.31 — 29 December 2026
+
+- **Desktop Up/Down arrows move through sidebar rows.** When focus is inside the sidebar, ↑/↓ focus and highlight the previous/next visible canonical chat or doc row in the active tab, wrapping at both ends and scrolling the row into view. Starts from the focused row, otherwise the selected chat, then first/last. Enter opens the focused row; arrowing never navigates or reloads.
+- **Scope and sheet:** skips grouped/collapsed hidden rows, pinned ghosts and Unread duplicate rows; Docs uses only `.doc-row` links, not download/menu controls. Both shortcuts appear under Navigation in the `?` sheet, desktop-only. Same guards as tab arrows (fields, modals, menus, search, share sheet, drawer, paste, bulk selection, text selection); active row gets a focus-visible outline using existing row highlight colours. Node suite 313 pass.
 
 ## 5.11.30 — 29 December 2026
 
