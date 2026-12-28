@@ -53,20 +53,6 @@
           action: 'Next tab',
           match: { key: 'ArrowRight', mod: false, desktopOnly: true },
         },
-        {
-          id: 'prev-chat',
-          mac: '↑',
-          other: '↑',
-          action: 'Previous chat or item',
-          match: { key: 'ArrowUp', mod: false, desktopOnly: true },
-        },
-        {
-          id: 'next-chat',
-          mac: '↓',
-          other: '↓',
-          action: 'Next chat or item',
-          match: { key: 'ArrowDown', mod: false, desktopOnly: true },
-        },
       ],
     },
     {

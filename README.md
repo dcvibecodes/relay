@@ -25,8 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
-- **5.11.32** — Up/Down row shortcuts now work from anywhere outside fields and overlays (including after opening a chat), not only when the sidebar has focus. Enter opens the focused row; keyboard Up/Down in the thread now navigates rows instead of scrolling messages.
-- **5.11.31** — On desktop, Up and Down arrows move the highlight between visible chat or doc rows in the active tab (wrapping), and Enter opens the focused row. Both appear in the `?` sheet under Navigation.
+- **5.11.33** — Reverted the Up/Down row shortcuts from 5.11.31–5.11.32. Left/Right tab shortcuts remain.
 - **5.11.30** — On desktop, plain Left and Right arrows switch between Quick, Private, Public and Docs tabs (wrapping both ways), with safe guards for typing, dialogs, selections and scrollable content. Both shortcuts appear in the `?` sheet under Navigation.
 - **5.11.29** — Interface copy pass using the ui-copy skill: Settings, Keys, chat settings, landing, feedback and guide copy are quieter. “How to Use It” is now “How to use Relay” everywhere (same URL); save buttons say “Save”; errors and presence states use shorter wording; destructive retention warnings and setup/key-safety steps stay.
 - **5.11.28** — The whole section header row now toggles Unread, Pinned and custom groups, not just the label; blank space, chevron and badge are clickable while `+` and `…` keep their own actions.

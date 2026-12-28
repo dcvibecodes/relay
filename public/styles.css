@@ -521,13 +521,6 @@ html.keyboard-open .app {
   background: var(--row-selected-bg);
 }
 
-.chat-row:focus-visible,
-.doc-row:focus-visible {
-  outline: 2px solid var(--text-3);
-  outline-offset: -2px;
-  background: var(--row-selected-bg);
-}
-
 .chat-row-top {
   display: flex;
   align-items: baseline;
