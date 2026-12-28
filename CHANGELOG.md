@@ -2,6 +2,13 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.17 — 28 December 2026
+
+- **Title bar stays visible when the floating pill is on.** Supersedes the earlier zero-height pill-mode header: `.sidebar-head` keeps its normal 56px + safe-top stack in pill mode, the Relay icon, wordmark and glass title bar stay visible, and only `.head-actions[data-mobile-nav-pill="1"]` moves into the fixed bottom pill. Pill-mode overrides that zeroed `--chat-head-stack`, moved tabs glass under the safe band and hid `.wordmark`/`.sidebar-head::before` are removed; normal and snapshot sidebars share the same stack.
+- **Bulk selection controls restored below the title bar.** `--chat-select-stack: 41px` now adds below the visible title bar in pill mode too, so Select all / Clear all, count and Cancel sit at y = safe-top + 56 and are tappable. Tabs start at head + selection stack and chat-list padding is the exact head + select + tabs + 6px stack; the pill hides only itself in selection mode. Verified phone light/dark with simulated 47px safe top across Quick, Private, Public, Docs, search open/close, Private and Quick selection and cancel.
+- **Compact-row audit follow-ups.** Phone chat rows keep their true compact 44px height (zero vertical padding inside the 44px min-height, instead of growing to ~46px from desktop 6px padding). Docs rows gain an explicit 44px min-height touch floor; skeleton rows use 9px vertical padding on desktop (46px) and 8px on phone (44px) to match compact rows. Desktop compact rows remain ~46px with no dividers and centered three-dot controls.
+- **Verification.** Local Node suite passes; new Playwright check covers title bar/wordmark/icon visibility, pill on, selection bar geometry and tappability, Select all/Clear all/Cancel, search, all four tabs, phone light/dark and desktop compact-row geometry. Real iPhone visual verification still required.
+
 ## 5.11.16 — 28 December 2026
 
 - **Compact chat list, desktop and mobile.** Chat rows in every tab (Quick, Private, Public, Docs) lose their divider lines and sit closer together: vertical padding drops from 10px to 6px, title/meta line-height tightens, and rows keep a 44px minimum height so touch targets stay comfortable. Doc rows and the loading skeleton match. Hover and selected fills are unchanged, so rows still read clearly without lines. Title bar behaviour is untouched.

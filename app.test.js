@@ -4993,10 +4993,13 @@ test('5.0.5: pill list header collapse, tab unread dots, top safe veil and compa
   assert.match(js, /syncTabUnreadDots\(\);/);
   assert.match(js, /syncTabUnreadDots\(sidebar\);/);
 
-  // Pill-active mobile list hides its sidebar title bar while preserving the pill and search.
-  assert.match(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head\s*\{[^}]*position:\s*absolute;[^}]*height:\s*0;[^}]*padding:\s*0;[^}]*border:\s*0;[^}]*overflow:\s*visible;/s);
-  assert.match(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head > \.wordmark,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head > \.wordmark\s*\{\s*display:\s*none !important;\s*\}/s);
-  assert.match(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.chat-tabs,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.chat-tabs\s*\{\s*padding-top:\s*calc\(6px \+ var\(--safe-top\)\);\s*\}/s);
+  // Pill-active mobile list keeps the normal title bar stack; only the head actions move into the pill.
+  assert.match(css, /body\.view-list \.sidebar,\s*\.nav-snapshot\.sidebar \{\s*--chat-head-stack: calc\(56px \+ var\(--safe-top\)\);\s*--chat-select-stack: 0px;\s*--chat-tabs-stack: 49px;\s*\}/s);
+  assert.doesNotMatch(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head/, 'pill mode never collapses the sidebar title bar');
+  assert.doesNotMatch(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head > \.wordmark/, 'pill mode keeps the wordmark visible');
+  assert.doesNotMatch(css, /--chat-head-stack:\s*0px;/, 'pill mode keeps the title-bar stack occupied');
+  assert.doesNotMatch(css, /--tabs-glass-top:\s*var\(--safe-top\)/, 'tabs glass no longer jumps under the safe band in pill mode');
+  assert.doesNotMatch(css, /--select-glass-top:\s*var\(--safe-top\)/, 'selection bar glass starts at its own top below the title bar');
   assert.match(js, /if \(selector === '\.sidebar' && clone\.querySelector\('\.head-actions\[data-mobile-nav-pill="1"\]'\)\) clone\.classList\.add\('nav-snapshot-pill'\);/);
 
   // Headerless New chat + app-only safe-area viewport + translucent fade veil.
@@ -5017,7 +5020,7 @@ test('5.0.5: pill list header collapse, tab unread dots, top safe veil and compa
   assert.match(css, /\.chat-actions-toggle::after \{\s*content:\s*"";\s*position:\s*absolute;\s*inset:\s*-11px -8px;\s*\}/s);
   assert.match(js, /function syncComposerSendWidth\(\) \{[\s\S]*?main\.style\.setProperty\('--composer-send-width', value\);/s);
   assert.match(js, /syncComposerSendWidth\(\);/);
-  assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\][\s\S]*?position:\s*fixed;/, 'pill stays fixed inside the collapsed header');
+  assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\][\s\S]*?position:\s*fixed;/, 'pill stays fixed while the title bar remains visible');
 });
 
 test('composer Enter sends on desktop, adds newlines on touch/mobile, without a hint line', async (t) => {
@@ -14365,7 +14368,7 @@ test('5.3.7: transparent top veil and phone tap-to-top strip follow the active s
   assert.match(css, /body\.view-list \.sidebar > \.sidebar-head,\s*\.nav-snapshot\.sidebar > \.sidebar-head \{[^}]*z-index:\s*32;[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;[^}]*\}/s);
   assert.match(css, /body\.view-list \.sidebar > \.sidebar-head::before,\s*\.nav-snapshot\.sidebar > \.sidebar-head::before \{[^}]*top:\s*var\(--safe-top\);[^}]*background:\s*color-mix\(in srgb, var\(--bg\) 84%, transparent\);[^}]*backdrop-filter:\s*blur\(10px\);/s, 'sidebar glass starts below safe-top band');
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.sidebar-menu-head \{\s*height:\s*calc\(56px \+ var\(--safe-top\)\);\s*padding:\s*var\(--safe-top\) 8px 0 14px;\s*\}/s, 'sidebar menu close button stays below the safe strip');
-  assert.match(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head \{\s*position:\s*absolute;[\s\S]*?z-index:\s*49;[\s\S]*?\}/s, 'dragged nav pill sits above the top strip');
+  assert.doesNotMatch(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head\s*\{/, 'pill mode keeps the normal title bar stack');
   assert.match(css, /\.top-scroll-zone \{\s*display:\s*none;\s*\}/);
   assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.top-veil \{[\s\S]*?\}\s*\.top-scroll-zone \{\s*position:\s*fixed;\s*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*47;\s*display:\s*block;\s*height:\s*var\(--safe-top\);[^}]*background:\s*transparent;[^}]*touch-action:\s*manipulation;[^}]*pointer-events:\s*auto;/s);
   assert.match(render, /<meta name="theme-color" content="#f5efe6">/);
@@ -14407,12 +14410,12 @@ test('5.4.0: phone scrollers are full-height y=0 layers under overlaid chrome', 
   assert.match(css, /body\.view-list \.sidebar > \.sidebar-head,\s*\.nav-snapshot\.sidebar > \.sidebar-head \{\s*position:\s*absolute;\s*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*32;/s);
   assert.match(css, /body\.view-list \.sidebar > \.chat-select-bar,\s*\.nav-snapshot\.sidebar > \.chat-select-bar \{\s*position:\s*absolute;\s*top:\s*var\(--chat-head-stack\);\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*27;/s);
   assert.match(css, /body\.view-list \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar > \.chat-tabs \{\s*--tabs-glass-top:\s*0px;\s*position:\s*absolute;\s*top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\)\);\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*26;\s*width:\s*auto;\s*background:\s*transparent;\s*-webkit-backdrop-filter:\s*none;\s*backdrop-filter:\s*none;\s*\}/s);
-  assert.match(css, /body\.view-list \.sidebar > \.chat-tabs::before,\s*\.nav-snapshot\.sidebar > \.chat-tabs::before \{[^}]*top:\s*var\(--tabs-glass-top, 0px\);[^}]*background:\s*color-mix\(in srgb, var\(--bg\) 84%, transparent\);[^}]*backdrop-filter:\s*blur\(10px\);/s, 'tabs glass starts at its own top (below safe band in pin mode)');
+  assert.match(css, /body\.view-list \.sidebar > \.chat-tabs::before,\s*\.nav-snapshot\.sidebar > \.chat-tabs::before \{[^}]*top:\s*var\(--tabs-glass-top, 0px\);[^}]*background:\s*color-mix\(in srgb, var\(--bg\) 84%, transparent\);[^}]*backdrop-filter:\s*blur\(10px\);/s, 'tabs glass starts at the tab content top below the title bar');
   assert.match(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{\s*grid-row:\s*1;\s*grid-column:\s*1;\s*min-height:\s*0;\s*margin-top:\s*0;\s*z-index:\s*1;\s*\}/s);
   assert.match(css, /body\.view-list \.sidebar > \.agent-strip-wrap,\s*\.nav-snapshot\.sidebar > \.agent-strip-wrap \{\s*grid-row:\s*2;\s*grid-column:\s*1;\s*z-index:\s*2;\s*padding-bottom:\s*var\(--safe-bottom\);\s*\}/s);
   assert.match(css, /body\.view-list \.chat-list,\s*\.nav-snapshot\.sidebar \.chat-list \{\s*padding-top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\) \+ var\(--chat-tabs-stack\) \+ 6px\);\s*\}/s);
   assert.doesNotMatch(css, /margin-top:\s*calc\(-1 \* \(var\(--chat-head-stack\)/, 'no negative-margin list pull-up remains');
-  assert.match(css, /body\.view-list\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill > \.chat-tabs \{\s*--tabs-glass-top:\s*var\(--safe-top\);\s*\}/s, 'pill-mode tabs glass starts below safe band');
+  assert.doesNotMatch(css, /--tabs-glass-top:\s*var\(--safe-top\)/, 'tabs glass stays below the title bar in pill mode too');
   assert.doesNotMatch(css, /\.chat-tabs[^{}]*\{[^}]*background:\s*linear-gradient\(to bottom, transparent 0, transparent var\(--safe-top\)/s, 'no gradient band on tabs');
 
   // Thread: explicit absolute full-height shell; thread height 100%.
@@ -14447,12 +14450,13 @@ test('5.4.1: header/tab glass starts below safe-top; universal translucent statu
   assert.match(css, /body\.view-list \.sidebar > \.sidebar-head > \.wordmark,\s*body\.view-list \.sidebar > \.sidebar-head > \.head-actions[\s\S]*?position:\s*relative;\s*z-index:\s*1;/s);
   assert.doesNotMatch(css, /\.sidebar-head[^{}]*\{[^}]*linear-gradient\(to bottom, transparent 0, transparent var\(--safe-top\)/s, 'sidebar head has no transparent-stop gradient');
 
-  // Tabs and selection bar glass live on pseudo-elements at a controllable top; pill mode starts at safe-top.
+  // Tabs and selection bar glass live on pseudo-elements at their own top; the title bar stack stays visible in pill mode.
   assert.match(css, /body\.view-list \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar > \.chat-tabs \{\s*--tabs-glass-top:\s*0px;[\s\S]*?background:\s*transparent;[\s\S]*?backdrop-filter:\s*none;[\s\S]*?\}/s);
   assert.match(css, /body\.view-list \.sidebar > \.chat-tabs::before,\s*\.nav-snapshot\.sidebar > \.chat-tabs::before \{[^}]*top:\s*var\(--tabs-glass-top, 0px\);[^}]*background:\s*color-mix\(in srgb, var\(--bg\) 84%, transparent\);[^}]*backdrop-filter:\s*blur\(10px\);/s);
-  assert.match(css, /body\.view-list\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill > \.chat-tabs \{\s*--tabs-glass-top:\s*var\(--safe-top\);\s*\}/s);
+  assert.doesNotMatch(css, /--tabs-glass-top:\s*var\(--safe-top\)/);
   assert.match(css, /body\.view-list \.sidebar > \.chat-select-bar::before,\s*\.nav-snapshot\.sidebar > \.chat-select-bar::before \{[^}]*top:\s*var\(--select-glass-top, 0px\);[^}]*background:\s*color-mix\(in srgb, var\(--bg\) 84%, transparent\);[^}]*backdrop-filter:\s*blur\(10px\);/s);
-  assert.match(css, /body\.view-list\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar > \.chat-select-bar,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill > \.chat-select-bar \{\s*--select-glass-top:\s*var\(--safe-top\);\s*\}/s);
+  assert.doesNotMatch(css, /--select-glass-top:\s*var\(--safe-top\)/);
+  assert.match(css, /body\.view-list \.sidebar > \.chat-select-bar,\s*\.nav-snapshot\.sidebar > \.chat-select-bar \{\s*position:\s*absolute;\s*top:\s*var\(--chat-head-stack\);/, 'selection bar sits below the visible title bar');
 
   // Settings pane header follows the same unpainted-safe-band rule.
   assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head \{[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;[^}]*\}/s);
@@ -14533,9 +14537,9 @@ test('5.4.3: Workspace-style segmented tab track and clearly raised active pill;
   assert.match(css, /:root\[data-theme="dark"\] \.chat-tabs \{\s*--tab-track-bg:\s*color-mix\(in srgb, var\(--text\) 9%, transparent\);\s*--tab-active-bg:\s*color-mix\(in srgb, var\(--elev\) 84%, var\(--text\) 16%\);\s*--tab-active-shadow:\s*0 1px 2px rgba\(0, 0, 0, 0\.45\);\s*\}/s);
   assert.match(css, /@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme="light"\]\) \.chat-tabs \{\s*--tab-track-bg:\s*color-mix\(in srgb, var\(--text\) 9%, transparent\);\s*--tab-active-bg:\s*color-mix\(in srgb, var\(--elev\) 84%, var\(--text\) 16%\);\s*--tab-active-shadow:\s*0 1px 2px rgba\(0, 0, 0, 0\.45\);\s*\}\s*\}/s);
 
-  // Glass overlay and phone/pill geometry still let the track start at tab content top.
+  // Glass overlay and phone layout still let the track start at tab content top; pill mode shares the title-bar stack.
   assert.match(css, /body\.view-list \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar > \.chat-tabs \{\s*--tabs-glass-top:\s*0px;/s);
-  assert.match(css, /body\.view-list\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill > \.chat-tabs \{\s*--tabs-glass-top:\s*var\(--safe-top\);\s*\}/s);
+  assert.doesNotMatch(css, /--tabs-glass-top:\s*var\(--safe-top\)/, 'pill-mode tabs keep the same glass top below the title bar');
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.chat-tab \{\s*height:\s*36px;\s*font-size:\s*13px;\s*\}/s, 'phone tab height stays 36px');
 
   // Unread dot semantics unchanged: visible only on inactive unread tabs, never active.
@@ -16259,4 +16263,29 @@ test('5.11.13 phone keyboard detection works when the layout viewport also shrin
   assert.match(css, /\.glass-composer-main \.composer \{[^}]*transition: padding-bottom 0\.22s ease;/s);
   assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer \{\s*padding-bottom: 0;/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.glass-composer-main \.composer \{\s*transition: none;/s);
+});
+
+
+test('5.11.17 pill mode keeps the title bar and selection controls; compact rows keep audit parity', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  // Title bar stack stays occupied in pill mode (no zero-height head, no hidden wordmark/glass).
+  assert.match(css, /body\.view-list \.sidebar,\s*\.nav-snapshot\.sidebar \{\s*--chat-head-stack: calc\(56px \+ var\(--safe-top\)\);\s*--chat-select-stack: 0px;\s*--chat-tabs-stack: 49px;\s*\}/s);
+  assert.doesNotMatch(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head \{\s*position:\s*absolute;/);
+  assert.doesNotMatch(css, /\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head > \.wordmark\s*\{\s*display:\s*none/);
+  assert.doesNotMatch(css, /--chat-head-stack:\s*0px;/);
+  assert.doesNotMatch(css, /--tabs-glass-top:\s*var\(--safe-top\)/);
+  assert.doesNotMatch(css, /--select-glass-top:\s*var\(--safe-top\)/);
+  // Selection bar sits directly below the 56px+safe title bar; tabs and list padding follow the exact stack.
+  assert.match(css, /body\.view-list \.sidebar > \.chat-select-bar,\s*\.nav-snapshot\.sidebar > \.chat-select-bar \{\s*position:\s*absolute;\s*top:\s*var\(--chat-head-stack\);\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*27;\s*width:\s*auto;\s*height:\s*41px;/s);
+  assert.match(css, /body\.view-list \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar > \.chat-tabs \{[^}]*top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\)\);/s);
+  assert.match(css, /body\.view-list \.chat-list,\s*\.nav-snapshot\.sidebar \.chat-list \{\s*padding-top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\) \+ var\(--chat-tabs-stack\) \+ 6px\);\s*\}/s);
+  assert.match(css, /body\.view-list\.chat-selection-mode \.sidebar \{\s*--chat-select-stack: 41px;\s*\}/s);
+  // Pill stays fixed and hides only itself in selection/search/menu.
+  assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\][\s\S]*?position:\s*fixed;[^}]*bottom:\s*calc\(var\(--agent-strip-measured-height, var\(--agent-strip-height\)\) \+ 19px \+ var\(--safe-bottom\)\);/s);
+  assert.match(css, /body\.mobile-nav-pill-active\.chat-selection-mode \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*body\.mobile-nav-pill-active\.sidebar-menu-open \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*body\.mobile-nav-pill-active\.sidebar-search-open \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\]\s*\{\s*opacity:\s*0;\s*visibility:\s*hidden;\s*pointer-events:\s*none;\s*\}/s);
+  // 5.11.16 audit follow-ups: docs keep a 44px touch floor; skeleton row height matches compact rows.
+  assert.match(css, /\.doc-row-shell \.doc-row \{\s*display:\s*block;\s*min-height:\s*44px;\s*box-sizing:\s*border-box;\s*padding:\s*6px 80px 6px 10px;/s);
+  assert.match(css, /\.skel-chat-row \{\s*display:\s*flex;\s*flex-direction:\s*column;\s*gap:\s*6px;\s*padding:\s*9px 10px;\s*\}/s);
+  assert.match(css, /\.sidebar \.chat-row \{ padding-top: 0; padding-bottom: 0; \}/, 'phone rows keep true 44px compact height instead of growing with desktop padding');
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.skel-chat-row \{ padding: 8px 10px; \}\s*\}/s, 'phone skeleton rows match the 44px compact row height');
 });

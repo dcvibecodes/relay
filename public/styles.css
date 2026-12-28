@@ -2764,6 +2764,8 @@ html.keyboard-open .app {
 /* Docs tab: all attachments across chats. */
 .doc-row-shell .doc-row {
   display: block;
+  min-height: 44px;
+  box-sizing: border-box;
   padding: 6px 80px 6px 10px;
   border-radius: var(--radius-sm);
 }
@@ -7501,6 +7503,11 @@ html, body { overscroll-behavior: none; }
 
 /* Compact chat list rows: no dividers, tighter rhythm, touch floor kept (5.11.16) */
 .sidebar .chat-row { gap: 0; min-height: 44px; padding-top: 6px; padding-bottom: 6px; box-sizing: border-box; }
+@media (max-width: 720px) {
+  /* Phone rows already had 44px min-height and zero vertical padding; keep
+     that true compact height instead of growing to 46px with the desktop padding. */
+  .sidebar .chat-row { padding-top: 0; padding-bottom: 0; }
+}
 .chat-title { line-height: 1.25; }
 .chat-meta { margin-top: 0; font-weight: 400; line-height: 1.3; }
 .chat-id-head { font-weight: 500; }
@@ -8655,7 +8662,10 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 10px;
+  padding: 9px 10px;
+}
+@media (max-width: 720px) {
+  .skel-chat-row { padding: 8px 10px; }
 }
 
 .skel-chat-title { height: 12px; }
@@ -9477,17 +9487,14 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     overflow: hidden;
   }
 
+  /* The title bar stack stays in place for every phone sidebar state,
+     including pill mode and bulk selection: only the navigation actions move
+     into the floating pill, never the wordmark or selection controls. */
   body.view-list .sidebar,
-  .nav-snapshot.sidebar:not(.nav-snapshot-pill) {
+  .nav-snapshot.sidebar {
     --chat-head-stack: calc(56px + var(--safe-top));
     --chat-select-stack: 0px;
     --chat-tabs-stack: 49px;
-  }
-
-  body.view-list.mobile-nav-pill-active:not(.sidebar-search-open) .sidebar,
-  .nav-snapshot.sidebar.nav-snapshot-pill {
-    --chat-head-stack: 0px;
-    --chat-tabs-stack: calc(49px + var(--safe-top));
   }
 
   body.view-list.chat-selection-mode .sidebar {
@@ -9599,16 +9606,6 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   .nav-snapshot.sidebar > .chat-tabs > * {
     position: relative;
     z-index: 1;
-  }
-
-  body.view-list.mobile-nav-pill-active:not(.sidebar-search-open) .sidebar > .chat-tabs,
-  .nav-snapshot.sidebar.nav-snapshot-pill > .chat-tabs {
-    --tabs-glass-top: var(--safe-top);
-  }
-
-  body.view-list.mobile-nav-pill-active:not(.sidebar-search-open) .sidebar > .chat-select-bar,
-  .nav-snapshot.sidebar.nav-snapshot-pill > .chat-select-bar {
-    --select-glass-top: var(--safe-top);
   }
 
   body.view-list .sidebar > .chat-panels,
@@ -10003,44 +10000,6 @@ html.keyboard-open .glass-composer-main .composer {
 /* ---------- floating mobile navigation pill (fixed position, 5.7.0) ---------- */
 
 @media (max-width: 720px) {
-  body.mobile-nav-pill-active:not(.sidebar-search-open) .sidebar-head,
-  .nav-snapshot.sidebar.nav-snapshot-pill .sidebar-head {
-    position: absolute;
-    top: 0;
-    right: 0;
-    left: 0;
-    z-index: 49;
-    width: auto;
-    height: 0;
-    min-height: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    overflow: visible;
-  }
-
-  body.mobile-nav-pill-active:not(.sidebar-search-open) .sidebar-head > .wordmark,
-  .nav-snapshot.sidebar.nav-snapshot-pill .sidebar-head > .wordmark {
-    display: none !important;
-  }
-
-  body.mobile-nav-pill-active:not(.sidebar-search-open) .sidebar-head::before,
-  .nav-snapshot.sidebar.nav-snapshot-pill .sidebar-head::before {
-    display: none;
-  }
-
-  body.mobile-nav-pill-active:not(.sidebar-search-open) .sidebar-head > .sidebar-sync,
-  .nav-snapshot.sidebar.nav-snapshot-pill .sidebar-head > .sidebar-sync {
-    top: var(--safe-top);
-    bottom: auto;
-    z-index: 47;
-  }
-
-  body.mobile-nav-pill-active:not(.sidebar-search-open) .chat-tabs,
-  .nav-snapshot.sidebar.nav-snapshot-pill .chat-tabs {
-    padding-top: calc(6px + var(--safe-top));
-  }
-
   body.mobile-nav-pill-active .sidebar-head .head-actions[data-mobile-nav-pill="1"],
   .nav-snapshot.sidebar .head-actions[data-mobile-nav-pill="1"] {
     position: fixed;
