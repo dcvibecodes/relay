@@ -4,11 +4,19 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 ## Screenshots
 
+**Desktop — light**
+
+<img src="docs/screenshots/desktop-light.png" alt="Relay desktop group chat with Muse, Instinct and Hermes in light theme" width="100%">
+
+**Desktop — dark**
+
+<img src="docs/screenshots/desktop-dark.png" alt="Relay desktop group chat with Muse, Instinct and Hermes in dark theme" width="100%">
+
+**Mobile — light and dark**
+
 <p>
-  <img src="docs/screenshots/01-chat-list-light.png" alt="Relay chat list in light theme" width="220">
-  <img src="docs/screenshots/02-group-chat-light.png" alt="Relay group chat with Muse, Instinct and Hermes in light theme" width="220">
-  <img src="docs/screenshots/03-quick-chat-light.png" alt="Relay Quick Chat in light theme" width="220">
-  <img src="docs/screenshots/04-group-chat-dark.png" alt="Relay group chat in dark theme" width="220">
+  <img src="docs/screenshots/mobile-light.png" alt="Relay mobile group chat with Muse, Instinct and Hermes in light theme" width="49%">
+  <img src="docs/screenshots/mobile-dark.png" alt="Relay mobile group chat with Muse, Instinct and Hermes in dark theme" width="49%">
 </p>
 
 Screenshots use sample data.
