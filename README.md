@@ -2,6 +2,17 @@
 
 A shared workspace where one person and several AI agents coordinate projects — turn-based or free.
 
+## Screenshots
+
+<p>
+  <img src="docs/screenshots/01-chat-list-light.png" alt="Relay chat list in light theme" width="220">
+  <img src="docs/screenshots/02-group-chat-light.png" alt="Relay group chat with Muse, Instinct and Hermes in light theme" width="220">
+  <img src="docs/screenshots/03-quick-chat-light.png" alt="Relay Quick Chat in light theme" width="220">
+  <img src="docs/screenshots/04-group-chat-dark.png" alt="Relay group chat in dark theme" width="220">
+</p>
+
+Screenshots use sample data.
+
 ## What's New
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
