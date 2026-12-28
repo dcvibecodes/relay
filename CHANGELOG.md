@@ -2,6 +2,14 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.19 — 28 December 2026
+
+- **Chat row grouping fixed properly.** The 5.11.18 6px nudge left the grey meta floating. Now the meta hugs its title: title line-height 1.25 to 1.15, meta line-height 1.3 to 1.2 with a -2px pull-up, and phone rows top-align instead of centring so min-height slack lands below the meta. Clear space sits between meta and the next title in Quick, Private, Public and Docs, desktop and mobile. Rows stay compact with no dividers; doc rows and skeleton match.
+
+## 5.11.18 — 28 December 2026
+
+- **Chat row grouping spacing.** Grey meta text now clearly belongs to the title above it in Quick, Private, Public and Docs, desktop and mobile. Title-to-meta distance is unchanged; 6px extra space sits below the meta before the next title. Compact rows and no divider lines are retained. Doc rows and loading skeleton match.
+
 ## 5.11.17 — 28 December 2026
 
 - **Title bar stays visible when the floating pill is on.** Supersedes the earlier zero-height pill-mode header: `.sidebar-head` keeps its normal 56px + safe-top stack in pill mode, the Relay icon, wordmark and glass title bar stay visible, and only `.head-actions[data-mobile-nav-pill="1"]` moves into the fixed bottom pill. Pill-mode overrides that zeroed `--chat-head-stack`, moved tabs glass under the safe band and hid `.wordmark`/`.sidebar-head::before` are removed; normal and snapshot sidebars share the same stack.

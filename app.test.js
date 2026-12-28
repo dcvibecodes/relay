@@ -9754,8 +9754,8 @@ test('chat list shows title then muted number and time, header shows number', as
 
 test('chat meta line is regular weight with even row spacing and a solid pin', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.chat-meta \{ margin-top: 0; font-weight: 400;/);
-  assert.match(css, /\.sidebar \.chat-row \{ gap: 0; min-height: 44px; padding-top: 6px; padding-bottom: 6px; box-sizing: border-box; \}/, 'compact rows keep the 44px touch floor');
+  assert.match(css, /\.chat-meta \{ margin-top: -2px; font-weight: 400;/);
+  assert.match(css, /\.sidebar \.chat-row \{ gap: 0; min-height: 44px; padding-top: 5px; padding-bottom: 11px; box-sizing: border-box; \}/, 'compact rows keep the 44px touch floor');
   assert.doesNotMatch(css, /\.doc-row-shell \.doc-row \{[^}]*border-bottom/s, 'compact doc rows have no divider');
   assert.doesNotMatch(css, /\.skel-chat-row \{[^}]*border-bottom/s, 'compact skeleton rows have no divider');
   assert.match(css, /\.chat-meta \.chat-pin svg \{ width: 14px; height: 14px; \}/);
@@ -16284,8 +16284,20 @@ test('5.11.17 pill mode keeps the title bar and selection controls; compact rows
   assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\][\s\S]*?position:\s*fixed;[^}]*bottom:\s*calc\(var\(--agent-strip-measured-height, var\(--agent-strip-height\)\) \+ 19px \+ var\(--safe-bottom\)\);/s);
   assert.match(css, /body\.mobile-nav-pill-active\.chat-selection-mode \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*body\.mobile-nav-pill-active\.sidebar-menu-open \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*body\.mobile-nav-pill-active\.sidebar-search-open \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\]\s*\{\s*opacity:\s*0;\s*visibility:\s*hidden;\s*pointer-events:\s*none;\s*\}/s);
   // 5.11.16 audit follow-ups: docs keep a 44px touch floor; skeleton row height matches compact rows.
-  assert.match(css, /\.doc-row-shell \.doc-row \{\s*display:\s*block;\s*min-height:\s*44px;\s*box-sizing:\s*border-box;\s*padding:\s*6px 80px 6px 10px;/s);
-  assert.match(css, /\.skel-chat-row \{\s*display:\s*flex;\s*flex-direction:\s*column;\s*gap:\s*6px;\s*padding:\s*9px 10px;\s*\}/s);
-  assert.match(css, /\.sidebar \.chat-row \{ padding-top: 0; padding-bottom: 0; \}/, 'phone rows keep true 44px compact height instead of growing with desktop padding');
-  assert.match(css, /@media \(max-width: 720px\) \{\s*\.skel-chat-row \{ padding: 8px 10px; \}\s*\}/s, 'phone skeleton rows match the 44px compact row height');
+  assert.match(css, /\.doc-row-shell \.doc-row \{\s*display:\s*block;\s*min-height:\s*44px;\s*box-sizing:\s*border-box;\s*padding:\s*5px 80px 11px 10px;/s);
+  assert.match(css, /\.skel-chat-row \{\s*display:\s*flex;\s*flex-direction:\s*column;\s*gap:\s*3px;\s*padding:\s*6px 10px 12px;\s*\}/s);
+  assert.match(css, /\.sidebar \.chat-row \{ justify-content: flex-start; min-height: 48px; padding-top: 4px; padding-bottom: 10px; \}/, 'phone rows put grouping space below meta');
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.skel-chat-row \{ padding: 6px 10px 12px; \}\s*\}/s, 'phone skeleton rows match grouping spacing');
+});
+
+
+test('5.11.19 row grouping meta hugs title, clear space below meta', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.sidebar \.chat-row \{ gap: 0; min-height: 44px; padding-top: 5px; padding-bottom: 11px;/);
+  assert.match(css, /\.sidebar \.chat-row \{ justify-content: flex-start; min-height: 48px; padding-top: 4px; padding-bottom: 10px; \}/);
+  assert.match(css, /\.chat-title \{ line-height: 1\.15; \}/);
+  assert.match(css, /\.chat-meta \{ margin-top: -2px; font-weight: 400; line-height: 1\.2; \}/);
+  assert.match(css, /\.doc-title \{[\s\S]*?line-height: 1\.15;/);
+  assert.match(css, /\.doc-meta \{[^}]*margin-top: -2px;[^}]*line-height: 1\.2;/s);
+  assert.doesNotMatch(css, /\.sidebar \.chat-row \{[^}]*border-bottom/s);
 });

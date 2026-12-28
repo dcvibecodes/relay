@@ -6,6 +6,8 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.11.19** — Chat row grouping fixed properly: grey meta hugs its title, clear space below the meta before the next title, all tabs, desktop and mobile. Compact rows, no dividers.
+- **5.11.18** — Chat list grouping is clearer: grey meta stays the same distance from its title, with 6px more space before the next title, desktop and mobile, all tabs. Compact rows, no dividers.
 - **5.11.17** — Floating-pill phone list keeps the Relay title bar visible; only the nav actions move into the bottom pill. Bulk selection bar sits below the title bar with Select all / Clear all and Cancel visible and tappable. Compact rows keep true 44px height on phones, Docs rows keep a 44px floor, and skeleton rows match.
 - **5.11.16** — Chat list rows are compact on desktop and mobile: no divider lines in any tab, tighter spacing so more chats fit, 44px minimum row height kept.
 - **5.11.15** — Keyboard-open chat composer padding is now 0px; the iOS accessory bar already supplies its own gap above the composer, matching the bar-to-keyboard gap. Keyboard-closed spacing and the 0.22s transition are unchanged.
