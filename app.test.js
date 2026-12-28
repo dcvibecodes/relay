@@ -14070,7 +14070,7 @@ test('5.3.0: transparent iPhone status bar, phone back chevron, settings rhythm 
   assert.doesNotMatch(css, /\.top-veil \{[^}]*linear-gradient\(to bottom, color-mix\(in srgb, var\(--text\)/s, 'status strip tint gradient stays removed');
   assert.match(css, /--chat-head-stack:\s*calc\(56px \+ var\(--safe-top\)\);[\s\S]*?--chat-tabs-stack:\s*49px;/s);
   assert.match(css, /body\.view-list \.sidebar,\s*\.nav-snapshot\.sidebar \{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0, 1fr\);\s*grid-template-rows:\s*minmax\(0, 1fr\) auto;\s*min-height:\s*0;\s*overflow:\s*hidden;\s*\}/s, 'phone list grid gives row 1 to the full-height scroller');
-  assert.match(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{\s*grid-row:\s*1;\s*grid-column:\s*1;\s*min-height:\s*0;\s*margin-top:\s*0;\s*z-index:\s*1;\s*\}/s, 'chat list scroll container starts at y=0 without negative flex margins');
+  assert.match(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{\s*grid-row:\s*1;\s*grid-column:\s*1;\s*min-height:\s*0;\s*margin-top:\s*0;[^}]*z-index:\s*auto;\s*\}/s, 'chat list starts at y=0 without trapping row popovers in a stacking context');
   assert.match(css, /body\.view-list \.sidebar > \.sidebar-head,\s*\.nav-snapshot\.sidebar > \.sidebar-head \{[^}]*position:\s*absolute;[^}]*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*32;/s, 'sidebar head overlays the full-height scroller');
   assert.match(css, /body\.view-list \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar > \.chat-tabs \{[^}]*position:\s*absolute;[^}]*top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\)\);[^}]*z-index:\s*26;/s, 'tabs overlay the full-height scroller');
   assert.match(css, /body\.view-list \.sidebar > \.agent-strip-wrap,\s*\.nav-snapshot\.sidebar > \.agent-strip-wrap \{\s*grid-row:\s*2;\s*grid-column:\s*1;\s*z-index:\s*2;\s*padding-bottom:\s*var\(--safe-bottom\);\s*\}/s, 'agent strip footer sits in the second grid row below the scroller');
@@ -14421,7 +14421,7 @@ test('5.4.0: phone scrollers are full-height y=0 layers under overlaid chrome', 
   assert.match(css, /body\.view-list \.sidebar > \.chat-select-bar,\s*\.nav-snapshot\.sidebar > \.chat-select-bar \{\s*position:\s*absolute;\s*top:\s*var\(--chat-head-stack\);\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*27;/s);
   assert.match(css, /body\.view-list \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar > \.chat-tabs \{\s*--tabs-glass-top:\s*0px;\s*position:\s*absolute;\s*top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\)\);\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*26;\s*width:\s*auto;\s*background:\s*transparent;\s*-webkit-backdrop-filter:\s*none;\s*backdrop-filter:\s*none;\s*\}/s);
   assert.match(css, /body\.view-list \.sidebar > \.chat-tabs::before,\s*\.nav-snapshot\.sidebar > \.chat-tabs::before \{[^}]*top:\s*var\(--tabs-glass-top, 0px\);[^}]*background:\s*color-mix\(in srgb, var\(--bg\) 84%, transparent\);[^}]*backdrop-filter:\s*blur\(10px\);/s, 'tabs glass starts at the tab content top below the title bar');
-  assert.match(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{\s*grid-row:\s*1;\s*grid-column:\s*1;\s*min-height:\s*0;\s*margin-top:\s*0;\s*z-index:\s*1;\s*\}/s);
+  assert.match(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{\s*grid-row:\s*1;\s*grid-column:\s*1;\s*min-height:\s*0;\s*margin-top:\s*0;[^}]*z-index:\s*auto;\s*\}/s);
   assert.match(css, /body\.view-list \.sidebar > \.agent-strip-wrap,\s*\.nav-snapshot\.sidebar > \.agent-strip-wrap \{\s*grid-row:\s*2;\s*grid-column:\s*1;\s*z-index:\s*2;\s*padding-bottom:\s*var\(--safe-bottom\);\s*\}/s);
   assert.match(css, /body\.view-list \.chat-list,\s*\.nav-snapshot\.sidebar \.chat-list \{\s*padding-top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\) \+ var\(--chat-tabs-stack\) \+ 6px\);\s*\}/s);
   assert.doesNotMatch(css, /margin-top:\s*calc\(-1 \* \(var\(--chat-head-stack\)/, 'no negative-margin list pull-up remains');
@@ -16361,4 +16361,14 @@ test('5.11.24 chat row menu shows the complete title above its actions', () => {
   assert.match(css, /\.chat-row-popover-title\s*\{[^}]*padding:\s*7px 9px 8px;[^}]*margin:\s*0 2px 3px;[^}]*border-bottom:\s*1px solid var\(--line\);[^}]*color:\s*var\(--text\);[^}]*font-size:\s*13px;[^}]*font-weight:\s*600;[^}]*line-height:\s*1\.35;[^}]*white-space:\s*normal;[^}]*overflow-wrap:\s*anywhere;[^}]*\}/s);
   assert.doesNotMatch(views, /<div class="chat-row-popover chat-row-popover-chat">(?![\s\S]*?chat-row-popover-title)[\s\S]*?data-select-item data-select-type="chats"/, 'chat menus always include the title header');
   assert.equal((views.match(/class="chat-row-popover-title"/g) || []).length, 1, 'header is only added to chat row menus, not Docs or group menus');
+});
+
+test('5.11.25 phone row popovers sit above the floating navigation pill', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{[^}]*z-index:\s*auto;[^}]*\}/s, 'chat-panels must not create a standing stacking context');
+  assert.match(css, /body\.view-list \.sidebar \{[^}]*z-index:\s*auto;/s, 'phone list sidebar stays in root stacking context');
+  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head,\s*\.nav-snapshot\.sidebar > \.sidebar-head \{[^}]*z-index:\s*32;/s);
+  assert.match(css, /\.chat-row-popover \{[^}]*z-index:\s*60;/s);
+  assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*\.nav-snapshot\.sidebar \.head-actions\[data-mobile-nav-pill="1"\] \{[^}]*z-index:\s*50;/s);
+  assert.doesNotMatch(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{[^}]*z-index:\s*1;\s*\}/s, 'no phone chat-panels stacking context traps popovers under the pill');
 });

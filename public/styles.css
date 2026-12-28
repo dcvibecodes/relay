@@ -9585,7 +9585,10 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     grid-column: 1;
     min-height: 0;
     margin-top: 0;
-    z-index: 1;
+    /* No standing z-index: a stacking context here traps row popovers (z60)
+       under the title bar/pill stacking context (z32), so keep auto. Only the
+       brief tab-swipe transform animation creates a temporary context. */
+    z-index: auto;
   }
 
   body.view-list .sidebar > .agent-strip-wrap,

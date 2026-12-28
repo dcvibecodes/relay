@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.25 — 28 December 2026
+
+- **Row menus above the floating pill.** The phone `.chat-panels` rule no longer sets a standing `z-index: 1`. That value created a stacking context trapping `.chat-row-popover` (z60) below `.sidebar-head` (z32) and its fixed pill child, so the pill painted over open menus. With `z-index: auto`, row popovers participate in the root stacking context and beat the pill while header/tabs still sit above list rows; temporary transform contexts during the brief tab-swipe animation are unaffected.
+- **Verification.** Local Node suite 310/310 passes; Playwright phone light/dark confirms menu overlap paints above the pill, pill is covered while menu is open, header/tab/search layering stays intact, and pill search works again after closing the menu.
+
 ## 5.11.24 — 28 December 2026
 
 - **Complete chat title in the row menu.** Chat-row popovers now start with a `.chat-row-popover-title` header showing the full escaped title, wrapped across lines above Select/Rename/etc. Chat popovers use a bounded `240–280px` width; Docs and group menus are unchanged. No chat header title was added; long titles remain truncated in the single-line row.
