@@ -2,10 +2,6 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
-## 5.11.20 — 28 December 2026
-
-- **Phone search closes on the back gesture.** Opening search on the phone list pushes one same-URL history entry, so the iOS back gesture closes search like Escape and stays on the list instead of leaving it. The X, Escape, outside tap and menu close consume that entry, opening a result marks it spent so Back from the chat skips it, and repeated open/close does not stack entries. Desktop search is unchanged.
-
 ## 5.11.19 — 28 December 2026
 
 - **Chat row grouping fixed properly.** The 5.11.18 6px nudge left the grey meta floating. Now the meta hugs its title: title line-height 1.25 to 1.15, meta line-height 1.3 to 1.2 with a -2px pull-up, and phone rows top-align instead of centring so min-height slack lands below the meta. Clear space sits between meta and the next title in Quick, Private, Public and Docs, desktop and mobile. Rows stay compact with no dividers; doc rows and skeleton match.
