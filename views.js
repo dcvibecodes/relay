@@ -347,8 +347,8 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
           <span class="selection-check" aria-hidden="true">${icon('check')}</span>
           <a class="chat-row${selected ? ' is-selected' : ''}" href="/chats/${chat.id}">
             <span class="chat-title">${esc(chat.title)}</span>
-            ${chatRowSide(chat)}
             ${unread > 0 ? `<span class="chat-unread" title="${esc(unreadLabel)}" aria-label="${esc(unreadLabel)}">${esc(unreadText)}</span>` : ''}
+            ${chatRowSide(chat)}
           </a>
           <details class="chat-row-menu">
             <summary class="chat-row-more" aria-label="Actions for ${esc(chat.title)}" title="Chat actions">${icon('more')}</summary>
@@ -397,8 +397,8 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     const unreadText = unread > 99 ? '99+' : String(unread);
     return `<a class="chat-row chat-unread-row${chat.id === activeId ? ' is-selected' : ''}" href="/chats/${chat.id}" data-unread-chat="${chat.id}">
       <span class="chat-title">${esc(chat.title)}</span>
-      ${chatRowSide(chat)}
       <span class="chat-unread" title="${esc(unreadText)} new message${unread === 1 ? '' : 's'}" aria-label="${esc(unreadText)} new message${unread === 1 ? '' : 's'}">${esc(unreadText)}</span>
+      ${chatRowSide(chat)}
     </a>`;
   };
 

@@ -2,6 +2,13 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.26 — 28 December 2026
+
+- **Unread badges moved before the chat number, in the row flow.** The badge no longer overlays the row or takes extra right padding from `#id` and the pin. Row order is now title → badge → `#id`/pin/lock, so the badge gets its own flex slot and the metadata stays anchored to the shared menu reserve (`44px` desktop / `48px` phone). This applies to normal rows and the Unread section.
+- **Pinned ghost rows share the reserve.** The faded pinned row inside its group now uses the same `44px`/`48px` right reserve, so its `#id` and pin sit in the same columns as the real pinned row instead of landing under the three-dot menu.
+- **Chat numbers keep natural width.** No fixed digit column: `#47` uses less space than `#12345`, every exact number stays visible, and long IDs or badges shrink only the title. Selection mode hides badges and uses the same `12px` right reserve for normal, ghost and Unread-section rows.
+- **Verification.** Local Node suite 277/277 passes; Playwright desktop and phone (390px and 320px) light/dark confirms ghost-to-pinned pin alignment, unread-to-read `#id`/pin alignment, badge-before-`#id` order and spacing, `1` and `99+` badges, `#12345` with 99+, title ellipsis and selection-mode alignment.
+
 ## 5.11.25 — 28 December 2026
 
 - **Row menus above the floating pill.** The phone `.chat-panels` rule no longer sets a standing `z-index: 1`. That value created a stacking context trapping `.chat-row-popover` (z60) below `.sidebar-head` (z32) and its fixed pill child, so the pill painted over open menus. With `z-index: auto`, row popovers participate in the root stacking context and beat the pill while header/tabs still sit above list rows; temporary transform contexts during the brief tab-swipe animation are unaffected.

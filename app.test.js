@@ -10284,7 +10284,7 @@ test('chat list shows an unread badge counting new agent replies until the chat 
   const first = await post(muse, 'First unread agent reply.', { title: 'Unread badge room' });
   assert.equal(first.status, 201);
   list = await browser.request('/start');
-  assert.match(list.text, new RegExp(`class="chat-row-shell[^"]*has-unread"[\\s\\S]*?href="/chats/${chatId}"[\\s\\S]*?<span class="chat-unread" title="1 new message" aria-label="1 new message">1<\\/span>\\s*<\\/a>\\s*<details class="chat-row-menu">`));
+  assert.match(list.text, new RegExp(`class="chat-row-shell[^"]*has-unread"[\\s\\S]*?href="/chats/${chatId}"[\\s\\S]*?<span class="chat-title">Unread badge room<\\/span>\\s*<span class="chat-unread" title="1 new message" aria-label="1 new message">1<\\/span>\\s*<span class="chat-side"><span class="chat-id">#${chatId}<\\/span>[\\s\\S]*?<\\/span>\\s*<\\/a>\\s*<details class="chat-row-menu">`));
 
   const second = await post(instinct, 'Second unread agent reply.');
   assert.equal(second.status, 201);
@@ -10593,12 +10593,21 @@ test('warm message highlight, send glide, smooth scroll and delete FLIP hooks ar
   assert.match(views, /action="\/chats\/\$\{chat\.id\}\/unread"/);
 });
 
-test('unread badge sits before a vertically centred three-dot control on the whole chat row', () => {
+test('5.11.26 unread badges sit in flow before the chat metadata and every row shares the menu reserve', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   assert.match(css, /\.chat-row-more\s*\{[^}]*top:\s*50%;[^}]*transform:\s*translateY\(-50%\);[^}]*\}/s, 'three-dot menu is centred against the single-line row');
-  assert.match(css, /\.chat-unread\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*44px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--send\);[^}]*transform:\s*translateY\(-50%\);/s);
-  assert.match(css, /\.chat-row-shell\.has-unread \.chat-row\s*\{[^}]*padding-right:\s*80px;/s);
-  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.chat-row-shell\.has-unread \.chat-row,\s*\.chat-unread-chats \.chat-unread-row\s*\{\s*padding-right:\s*84px;[^}]*\}[\s\S]*?\.chat-unread\s*\{\s*right:\s*48px;/s);
+  assert.match(css, /\.chat-row-shell \.chat-row,\s*\.chat-pinned-ghost \.chat-row,\s*\.chat-unread-chats \.chat-unread-row \{[^}]*padding-right:\s*44px;[^}]*\}/s, 'normal, pinned ghost and Unread-section rows share the desktop menu reserve');
+  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.chat-row-shell \.chat-row,\s*\.chat-pinned-ghost \.chat-row,\s*\.chat-unread-chats \.chat-unread-row \{[^}]*padding-right:\s*48px;[^}]*\}/s, 'normal, pinned ghost and Unread-section rows share the phone menu reserve');
+  assert.match(css, /\.chat-unread\s*\{[^}]*flex:\s*none;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--send\);[^}]*font-variant-numeric:\s*tabular-nums;[^}]*white-space:\s*nowrap;/s, 'badge is an in-flow pill that keeps its width for 1, 12 and 99+');
+  assert.doesNotMatch(css, /\.chat-unread\s*\{[^}]*position:\s*absolute;[^}]*\}/s, 'badge no longer overlays the row');
+  assert.doesNotMatch(css, /\.chat-row-shell\.has-unread \.chat-row\s*\{[^}]*padding-right:\s*80px;[^}]*\}/s, 'unread rows no longer take extra right padding from #id and the pin');
+  assert.doesNotMatch(css, /\.chat-unread\s*\{[^}]*right:\s*(?:44|48)px;[^}]*\}/s, 'badge has no absolute right offset');
+  assert.match(css, /\.chat-id\s*\{[^}]*flex:\s*none;[^}]*font-variant-numeric:\s*tabular-nums;[^}]*white-space:\s*nowrap;[^}]*\}/s, 'chat numbers stay natural-width and unbroken');
+  assert.doesNotMatch(css, /\.chat-id\s*\{[^}]*(?:width|min-width):[^}]*\}/s, 'chat numbers reserve no fixed digit column');
+  assert.match(views, /<span class="chat-title">\$\{esc\(chat\.title\)\}<\/span>\s*\$\{unread > 0 \? `<span class="chat-unread"[\s\S]*?<\/span>` : ''\}\s*\$\{chatRowSide\(chat\)\}/s, 'normal rows order title, unread badge, then #id/pin/lock');
+  assert.match(views, /<span class="chat-title">\$\{esc\(chat\.title\)\}<\/span>\s*<span class="chat-unread"[\s\S]*?<\/span>\s*\$\{chatRowSide\(chat\)\}\s*<\/a>/s, 'Unread-section rows use the same badge-before-metadata order');
+  assert.match(css, /body\.chat-selection-mode \.chat-pinned-ghost \.chat-row,\s*body\.chat-selection-mode \.chat-unread-chats \.chat-unread-row \{\s*padding-right:\s*12px;\s*\}/s, 'selection mode keeps ghost and Unread-section metadata aligned with selectable rows');
 });
 
 test('long messages collapse with See more / See less inside chats, while shared pages stay full size', async (t) => {
@@ -11726,9 +11735,9 @@ test('free status names six agents and hides overflow behind a tappable button',
   assert.match(css, /\.move-status-rest::after \{[^}]*position: absolute;[^}]*inset: -8px -6px;/s);
 });
 
-test('unread row badge is anchored to its own row', () => {
+test('unread row badge sits in flow before its chat metadata', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.chat-unread-chats \.chat-unread-row \{[^}]*position: relative;[^}]*padding-right: 80px;/s);
+  assert.match(css, /\.chat-unread-chats \.chat-unread-row \{\s*padding-left:\s*18px;\s*\}/s);
   assert.doesNotMatch(css, /\.chat-unread-row \.chat-unread \{/);
 });
 

@@ -2716,19 +2716,14 @@ html.keyboard-open .app {
   position: relative;
 }
 
-.chat-row-shell .chat-row {
+.chat-row-shell .chat-row,
+.chat-pinned-ghost .chat-row,
+.chat-unread-chats .chat-unread-row {
   padding-right: 44px;
 }
 
-.chat-row-shell.has-unread .chat-row {
-  padding-right: 80px;
-}
-
 .chat-unread {
-  position: absolute;
-  top: 50%;
-  right: 44px;
-  z-index: 2;
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2742,8 +2737,7 @@ html.keyboard-open .app {
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  pointer-events: none;
-  transform: translateY(-50%);
+  white-space: nowrap;
 }
 
 .chat-row-more {
@@ -2975,22 +2969,15 @@ html.keyboard-open .app {
 }
 
 @media (max-width: 720px) {
-  .chat-row-shell .chat-row {
+  .chat-row-shell .chat-row,
+  .chat-pinned-ghost .chat-row,
+  .chat-unread-chats .chat-unread-row {
     padding-right: 48px;
   }
 
   .chat-row-more {
     width: 38px;
     height: 38px;
-  }
-
-  .chat-row-shell.has-unread .chat-row,
-  .chat-unread-chats .chat-unread-row {
-    padding-right: 84px;
-  }
-
-  .chat-unread {
-    right: 48px;
   }
 
   .doc-row-shell .doc-row {
@@ -7811,9 +7798,7 @@ html, body { overscroll-behavior: none; }
 }
 
 .chat-unread-chats .chat-unread-row {
-  position: relative;
   padding-left: 18px;
-  padding-right: 80px;
 }
 
 .chat-pinned-title {
@@ -8092,6 +8077,11 @@ body.chat-selection-mode .doc-row-shell .doc-row {
   padding-left: 36px;
   padding-right: 12px;
   cursor: pointer;
+}
+
+body.chat-selection-mode .chat-pinned-ghost .chat-row,
+body.chat-selection-mode .chat-unread-chats .chat-unread-row {
+  padding-right: 12px;
 }
 
 body.chat-selection-mode .chat-row-shell.is-picked .chat-row,
