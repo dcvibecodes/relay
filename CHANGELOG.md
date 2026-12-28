@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.22 — 28 December 2026
+
+- **Phone search closes on Relay's in-app back swipe.** With the search bar open on the phone list, swiping left-to-right now calls the same `closeSearch()` path as Escape/X: clears the query, closes the overlay, restores focus to the search trigger, and stays on the same tab/list/scroll position. This extends `setupPhoneSwipe()` so the list is swipeable only while search is open, instead of returning early on `view-list`; no browser history entries or popstate hooks are added. Closed-search tab swipes, chat/Settings/Keys swipe-back, desktop Escape and X remain unchanged.
+- **Verification.** Local Node suite 307/307 passes; Playwright touch-swipe check covers phone light/dark all four tabs, typed and empty query, focus/blur, short/vertical/left swipes ignored, row swipe without opening chat, repeated cycles with unchanged history length, X/Escape interleaving, result→chat→swipe-back, scroll preservation and desktop Escape. Real iPhone acceptance by DC still required.
+
 ## 5.11.21 — 28 December 2026
 
 - **Single-line chat and Docs rows.** Removed the grey meta line from every tab. Chat rows now show the title on the left and `#id` right-aligned before the unread badge/three-dot reserve, with small pin and closed-lock icons beside the `#`. Docs rows show the filename and `#chat` only (author metadata removed). Time, group label, quick expiry label, `Closed` text pill and `Pinned above` note are no longer rendered in list rows.

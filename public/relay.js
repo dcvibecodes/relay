@@ -6748,9 +6748,15 @@
     var swipe = null;
     var suppressClickUntil = 0;
 
+    function searchOverlayOpen() {
+      var overlay = document.querySelector('[data-sidebar-search]');
+      return Boolean(overlay && overlay.classList.contains('open'));
+    }
+
     function canSwipe(target) {
       if (!isPhoneViewport()) return false;
-      if (document.body.classList.contains('view-list')) return false;
+      var onList = document.body.classList.contains('view-list');
+      if (onList && !searchOverlayOpen()) return false;
       if (document.body.classList.contains('modal-open') || document.body.classList.contains('share-sheet-open')) return false;
       if (document.body.classList.contains('drawer-open')) return false;
       if (!document.querySelector('.app > .sidebar') && !document.querySelector('.sidebar')) return false;
@@ -6795,6 +6801,10 @@
         var dy = t.clientY - current.y;
         if (dx < SWIPE_THRESHOLD || dx <= Math.abs(dy) * 1.2) return;
         suppressClickUntil = Date.now() + 500;
+        if (document.body.classList.contains('view-list')) {
+          closeSearch();
+          return;
+        }
         if (!popToPhoneList({ history: 'push' })) navigateTo('/start');
       },
       { passive: true },

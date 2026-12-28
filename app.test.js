@@ -10079,9 +10079,10 @@ test('phone swipe right anywhere in a chat or new chat triggers the Workspace po
   assert.match(js, /var SWIPE_THRESHOLD = 40;/);
   assert.match(js, /function setupPhoneSwipe\(\)/);
   const swipeFn = js.slice(js.indexOf('function setupPhoneSwipe()'), js.indexOf('// ---- layered navigation, live refresh', js.indexOf('function setupPhoneSwipe()')));
+  assert.match(swipeFn, /function searchOverlayOpen\(\)/);
   assert.match(swipeFn, /function canSwipe\(target\)/);
   assert.match(swipeFn, /if \(!isPhoneViewport\(\)\) return false;/);
-  assert.match(swipeFn, /if \(document\.body\.classList\.contains\('view-list'\)\) return false;/);
+  assert.match(swipeFn, /var onList = document\.body\.classList\.contains\('view-list'\);\s*if \(onList && !searchOverlayOpen\(\)\) return false;/);
   assert.match(swipeFn, /document\.querySelector\('\.app > \.sidebar'\)/, 'chat and new-chat pages both have the list DOM ready for local pop');
   assert.match(swipeFn, /target\.closest\('\.participant-rail, \.menu-panel, \.modal-backdrop, \.share-sheet-backdrop'\)/);
   assert.doesNotMatch(swipeFn, /view-thread/, 'new chat and other detail screens can be swiped back too');
@@ -10089,6 +10090,7 @@ test('phone swipe right anywhere in a chat or new chat triggers the Workspace po
   assert.match(swipeFn, /Math\.abs\(dy\) > 12 && Math\.abs\(dy\) >= Math\.abs\(dx\)\) swipe = null;/);
   assert.match(swipeFn, /if \(dx < SWIPE_THRESHOLD \|\| dx <= Math\.abs\(dy\) \* 1\.2\) return;/);
   assert.match(swipeFn, /suppressClickUntil = Date\.now\(\) \+ 500;/);
+  assert.match(swipeFn, /if \(document\.body\.classList\.contains\('view-list'\)\) \{\s*closeSearch\(\);\s*return;\s*\}/, 'open search closes on the in-app swipe instead of navigating');
   assert.match(swipeFn, /if \(!popToPhoneList\(\{ history: 'push' \}\)\) navigateTo\('\/start'\);/);
   assert.match(swipeFn, /if \(Date\.now\(\) >= suppressClickUntil\) return;\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);/);
   assert.match(css, /body\.view-thread \.thread-head,\s*body\.view-thread \.thread-shell,\s*body\.view-thread \.composer\s*\{[^}]*touch-action:\s*pan-y pinch-zoom;/s, 'vertical scrolling stays native on chat content');
@@ -16321,4 +16323,18 @@ test('5.11.21 single-line rows show title + # with state icons, no meta line, 44
   assert.doesNotMatch(css, /\.chat-meta\s*\{[^}]*margin-top:\s*-2px|\.doc-meta\s*\{[^}]*margin-top:\s*-2px/s, 'no negative meta pull-up remains');
   assert.doesNotMatch(css, /\.sidebar \.chat-row \{[^}]*border-bottom/s);
   assert.doesNotMatch(css, /\.skel-chat-row \{[^}]*border-bottom/s);
+});
+
+test('5.11.22 phone in-app swipe right closes open search like Escape/X without history', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const swipeFn = js.slice(js.indexOf('function setupPhoneSwipe()'), js.indexOf('// ---- layered navigation, live refresh', js.indexOf('function setupPhoneSwipe()')));
+  assert.match(swipeFn, /function searchOverlayOpen\(\) \{\s*var overlay = document\.querySelector\('\[data-sidebar-search\]'\);\s*return Boolean\(overlay && overlay\.classList\.contains\('open'\)\);\s*\}/);
+  assert.match(swipeFn, /var onList = document\.body\.classList\.contains\('view-list'\);\s*if \(onList && !searchOverlayOpen\(\)\) return false;/, 'list swipe is enabled only while search is open');
+  assert.match(swipeFn, /if \(document\.body\.classList\.contains\('view-list'\)\) \{\s*closeSearch\(\);\s*return;\s*\}/, 'search-open swipe closes search and returns before popToPhoneList/navigateTo');
+  assert.match(swipeFn, /suppressClickUntil = Date\.now\(\) \+ 500;\s*if \(document\.body\.classList\.contains\('view-list'\)\) \{\s*closeSearch\(\);\s*return;\s*\}/, 'trailing click suppression happens before closing search');
+  const closeSearchFn = /function closeSearch\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(closeSearchFn, /input\.value = '';\s*input\.dispatchEvent\(new Event\('input', \{ bubbles: true \}\)\);/, 'swipe uses the same query-clearing path as Escape/X');
+  assert.match(closeSearchFn, /setSearchOverlay\(false\);/);
+  assert.doesNotMatch(js, /searchHistory|pushSearchHistory|spendSearchHistory|consumeSearchHistory|handleSearchPopState|relaySearchSpent|relaySearch: 1/, 'no 5.11.20 browser history state machine returns');
+  assert.doesNotMatch(js, /addEventListener\('popstate'[\s\S]{0,200}handleSearchPopState/, 'search close does not hook browser popstate');
 });
