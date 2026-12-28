@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.11.27** — Unread, Pinned and group headings are now bare text labels with a trailing chevron (down when open, right when collapsed); no header bars or system icons, while the child-row rail and group actions stay.
 - **5.11.26** — Unread badges now sit before the chat number instead of overlaying the row, pinned ghost rows align their `#id` and pin with normal pinned rows, and chat numbers keep their natural width with the exact number always shown.
 - **5.11.25** — Phone chat-row popovers now paint above the floating navigation pill instead of behind it; list scrolling, header/tab layering and the pill itself are unchanged.
 - **5.11.24** — The three-dot menu on a chat row now starts with the complete chat title, wrapped above the actions, so long truncated titles can be read in full on phone and desktop.

@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.27 — 28 December 2026
+
+- **Bare section headers.** Unread, Pinned and custom group headings drop the rounded background bar, border and shadow. They are now clean text labels with a trailing chevron — down when expanded, right when collapsed. The system chat/pin icons are removed from headings, leaving label, chevron and optional unread badge.
+- **Actions stay in place.** Group `+` and `…` controls remain visible at the right; long section names reserve space for them and ellipsize before overlapping. The child-row rail and indented group rows stay unchanged.
+- **Verification.** Local Node suite 278/278 passes; Playwright desktop 1280 light/dark confirms transparent borderless headers, label → chevron order and collapse rotation, rail retained, visible `+`/`…` layout, long-label ellipsis and existing collapse behavior.
+
 ## 5.11.26 — 28 December 2026
 
 - **Unread badges moved before the chat number, in the row flow.** The badge no longer overlays the row or takes extra right padding from `#id` and the pin. Row order is now title → badge → `#id`/pin/lock, so the badge gets its own flex slot and the metadata stays anchored to the shared menu reserve (`44px` desktop / `48px` phone). This applies to normal rows and the Unread section.

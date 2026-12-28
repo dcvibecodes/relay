@@ -402,7 +402,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     </a>`;
   };
 
-  const renderSystemSection = ({ panelName, kind, title, iconName, rowsHtml, unreadTotal, alwaysShowBadge = false }) => {
+  const renderSystemSection = ({ panelName, kind, title, rowsHtml, unreadTotal, alwaysShowBadge = false }) => {
     const chatsId = `system-chats-${panelName}-${kind}`;
     const unreadText = unreadTotal > 99 ? '99+' : String(unreadTotal);
     const badge = unreadTotal > 0
@@ -411,9 +411,8 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     return `<section class="chat-group chat-system-section chat-${kind}-section" data-group-id="system-${kind}-${panelName}" data-system-section="${kind}" data-group-tab="${panelName}"${kind === 'pinned' ? ' data-pinned-section' : ''}>
       <div class="chat-group-head chat-${kind}-head">
         <button type="button" class="chat-group-toggle" data-group-toggle aria-expanded="true" aria-controls="${chatsId}">
-          <span class="chat-group-chevron" aria-hidden="true">${icon('chevron')}</span>
-          <span class="chat-system-icon" aria-hidden="true">${icon(iconName)}</span>
           <span class="chat-group-name chat-system-name">${esc(title)}</span>
+          <span class="chat-group-chevron" aria-hidden="true">${icon('chevron')}</span>
           ${badge}
         </button>
       </div>
@@ -442,8 +441,8 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     return `<section class="chat-group" data-group-id="${group.id}" data-group-tab="${panelName}">
       <div class="chat-group-head">
         <button type="button" class="chat-group-toggle" data-group-toggle aria-expanded="true" aria-controls="${chatsId}">
-          <span class="chat-group-chevron" aria-hidden="true">${icon('chevron')}</span>
           <span class="chat-group-name">${esc(group.name)}</span>
+          <span class="chat-group-chevron" aria-hidden="true">${icon('chevron')}</span>
           ${unreadBadge}
         </button>
         <a class="chat-group-add" href="/new?group=${group.id}" aria-label="New chat in ${esc(group.name)}" title="New chat in ${esc(group.name)}">${icon('plus')}</a>
@@ -491,7 +490,6 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
           panelName,
           kind: 'unread',
           title: 'Unread',
-          iconName: 'chat',
           rowsHtml: unreadChats.map(renderUnreadRow).join(''),
           unreadTotal: unreadChats.reduce((sum, chat) => sum + Math.max(0, Number(chat.unread_count) || 0), 0),
           alwaysShowBadge: true,
@@ -502,7 +500,6 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
           panelName,
           kind: 'pinned',
           title: 'Pinned',
-          iconName: 'pin',
           rowsHtml: renderRows(pinnedChats, ''),
           unreadTotal: pinnedChats.reduce((sum, chat) => sum + Math.max(0, Number(chat.unread_count) || 0), 0),
         })

@@ -10610,6 +10610,24 @@ test('5.11.26 unread badges sit in flow before the chat metadata and every row s
   assert.match(css, /body\.chat-selection-mode \.chat-pinned-ghost \.chat-row,\s*body\.chat-selection-mode \.chat-unread-chats \.chat-unread-row \{\s*padding-right:\s*12px;\s*\}/s, 'selection mode keeps ghost and Unread-section metadata aligned with selectable rows');
 });
 
+test('5.11.27 section headers are bare labels with a trailing expand/collapse chevron', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(css, /\.chat-group-head\s*\{[^}]*min-height:\s*34px;[^}]*margin:\s*0 4px 2px 4px;[^}]*padding:\s*0;[^}]*border:\s*0;[^}]*border-radius:\s*0;[^}]*background:\s*transparent;[^}]*\}/s, 'section headers have no card, border or background');
+  assert.match(css, /\.chat-group-toggle\s*\{[^}]*flex:\s*0 1 auto;[^}]*gap:\s*5px;[^}]*height:\s*32px;[^}]*margin-right:\s*42px;[^}]*padding:\s*0 4px 0 6px;[^}]*color:\s*var\(--text-2\);[^}]*font-size:\s*13\.5px;[^}]*font-weight:\s*600;[^}]*\}/s, 'section label is a compact bare button that reserves the group actions');
+  assert.match(css, /\.chat-group-chevron\s*\{[^}]*width:\s*14px;[^}]*height:\s*14px;[^}]*color:\s*var\(--text-3\);[^}]*transition:\s*transform 0\.15s ease;[^}]*\}/s);
+  assert.match(css, /\.chat-group-chevron svg\s*\{\s*width:\s*12px;\s*height:\s*12px;\s*\}/s);
+  assert.match(css, /\.chat-group-toggle\[aria-expanded="false"\] \.chat-group-chevron\s*\{\s*transform:\s*rotate\(-90deg\);\s*\}/s, 'collapsed chevron points right while expanded points down');
+  assert.match(css, /\.chat-group-head \.chat-row-more\s*\{[^}]*right:\s*42px;[^}]*opacity:\s*1;[^}]*\}/s, 'group menu stays visible beside + on desktop');
+  assert.match(css, /\.chat-group-head \.chat-group-add\s*\{\s*margin-left:\s*auto;\s*\}/s, 'group + stays right-aligned after the compact label');
+  assert.match(css, /\.chat-group-chats,\s*\.chat-pinned-chats\s*\{[^}]*border-left:\s*2px solid var\(--row-border\);/s, 'Variant 1 keeps the child row rail');
+  assert.match(views, /<span class="chat-group-name chat-system-name">\$\{esc\(title\)\}<\/span>\s*<span class="chat-group-chevron" aria-hidden="true">\$\{icon\('chevron'\)\}<\/span>\s*\$\{badge\}/s, 'system headings order label, chevron, unread badge');
+  assert.match(views, /<span class="chat-group-name">\$\{esc\(group\.name\)\}<\/span>\s*<span class="chat-group-chevron" aria-hidden="true">\$\{icon\('chevron'\)\}<\/span>\s*\$\{unreadBadge\}/s, 'group headings order label, chevron, unread badge');
+  assert.match(views, /const renderSystemSection = \(\{ panelName, kind, title, rowsHtml, unreadTotal, alwaysShowBadge = false \}\) =>/);
+  assert.doesNotMatch(views, /chat-system-icon|iconName:\s*'(?:chat|pin)'/, 'system section icons are removed');
+  assert.doesNotMatch(css, /\.chat-system-icon\b/, 'system icon CSS is removed');
+});
+
 test('long messages collapse with See more / See less inside chats, while shared pages stay full size', async (t) => {
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
@@ -11681,8 +11699,8 @@ test('pinned chats render in a top Pinned section once, without meta/group label
   assert.match(css, /\.new-group-menu\[hidden\]\s*\{\s*display:\s*none;\s*\}/s);
   assert.match(css, /\.chat-group\s*\{\s*margin-top:\s*14px;\s*\}/s);
   assert.doesNotMatch(css, /\.chat-group\s*\{[^}]*border-top/s, 'group cards do not add an extra divider line');
-  assert.match(css, /\.chat-group-head\s*\{[^}]*min-height:\s*40px;[^}]*border:\s*1px solid var\(--line\);[^}]*border-radius:\s*10px;[^}]*background:\s*var\(--elev\);/s);
-  assert.match(css, /\.chat-group-toggle\s*\{[^}]*color:\s*var\(--text-2\);[^}]*font-size:\s*12\.5px;[^}]*font-weight:\s*600;[^}]*letter-spacing:\s*0;[^}]*text-transform:\s*none;/s);
+  assert.match(css, /\.chat-group-head\s*\{[^}]*min-height:\s*34px;[^}]*margin:\s*0 4px 2px 4px;[^}]*padding:\s*0;[^}]*border:\s*0;[^}]*border-radius:\s*0;[^}]*background:\s*transparent;/s);
+  assert.match(css, /\.chat-group-toggle\s*\{[^}]*flex:\s*0 1 auto;[^}]*height:\s*32px;[^}]*color:\s*var\(--text-2\);[^}]*font-size:\s*13\.5px;[^}]*font-weight:\s*600;[^}]*letter-spacing:\s*0;[^}]*text-transform:\s*none;/s);
   assert.doesNotMatch(css, /\.chat-group-count\s*\{/);
   assert.doesNotMatch(views, /chat-group-count/, 'neither group nor Pinned headers render a chat-count pill');
   assert.doesNotMatch(pinnedSection, /chat-group-count/);
