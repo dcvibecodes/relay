@@ -6,6 +6,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.11.16** — Chat list rows are compact on desktop and mobile: no divider lines in any tab, tighter spacing so more chats fit, 44px minimum row height kept.
 - **5.11.15** — Keyboard-open chat composer padding is now 0px; the iOS accessory bar already supplies its own gap above the composer, matching the bar-to-keyboard gap. Keyboard-closed spacing and the 0.22s transition are unchanged.
 - **5.11.14** — README now states the feedback form needs a separate private inbox service or compatible `POST /api/contact` backend; clones without one cannot accept submissions.
 - **5.11.13** — Phone keyboard-open detection now uses a pre-keyboard visual viewport baseline, so the composer sits close to the iOS bar even when the layout viewport also shrinks; keyboard-open padding eases smoothly to 4px and back to the keyboard-closed spacing.

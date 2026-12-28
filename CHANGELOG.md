@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.11.16 — 28 December 2026
+
+- **Compact chat list, desktop and mobile.** Chat rows in every tab (Quick, Private, Public, Docs) lose their divider lines and sit closer together: vertical padding drops from 10px to 6px, title/meta line-height tightens, and rows keep a 44px minimum height so touch targets stay comfortable. Doc rows and the loading skeleton match. Hover and selected fills are unchanged, so rows still read clearly without lines. Title bar behaviour is untouched.
+
 ## 5.11.15 — 27 December 2026
 
 - **Keyboard-open composer padding to 0.** With keyboard detection fixed, the remaining 4px bottom padding sat on top of the iOS accessory bar's own top inset, making the composer gap slightly larger than the gap below the bar. `html.keyboard-open .glass-composer-main .composer` now uses `padding-bottom: 0`; keyboard-closed stays `4px + safe-area` and the 0.22s transition (disabled under reduced motion) is unchanged.

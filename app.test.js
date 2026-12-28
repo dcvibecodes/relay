@@ -3297,9 +3297,9 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.equal((css.match(/--edge-border:\s*var\(--line\);/g) || []).length, 2);
   assert.match(css, /:root\[data-theme="dark"\] \.msg:not\(\.is-deleted\) \.msg-bubble,\s*:root\[data-theme="dark"\] \.card\s*\{\s*border:\s*1px solid var\(--line\);\s*\}/s);
   assert.match(css, /:root:not\(\[data-theme="light"\]\) \.msg:not\(\.is-deleted\) \.msg-bubble,\s*:root:not\(\[data-theme="light"\]\) \.card\s*\{\s*border:\s*1px solid var\(--line\);\s*\}/s);
-  assert.match(css, /\.chat-row \{[^}]*border-bottom:\s*1px solid var\(--row-border\);\s*\}/s);
+  assert.match(css, /\.chat-row \{\s*display: block;\s*padding: 6px 10px;\s*border-radius: var\(--radius-sm\);\s*\}/s, 'compact chat rows have no divider');
   assert.match(css, /\.chat-row:hover \{\s*background:\s*var\(--row-hover\);\s*\}/s);
-  assert.match(css, /\.chat-row\.is-selected \{\s*background:\s*var\(--row-selected-bg\);\s*border-bottom-color:\s*transparent;\s*\}/s);
+  assert.match(css, /\.chat-row\.is-selected \{\s*background:\s*var\(--row-selected-bg\);\s*\}/s);
   assert.match(css, /\.sidebar \{[^}]*border-right:\s*1px solid var\(--edge-border\);\s*\}/s);
   assert.match(css, /\.composer \{[^}]*border-top:\s*1px solid var\(--edge-border\);/s);
   assert.match(css, /\.pane-head \{[^}]*border-bottom:\s*1px solid var\(--row-border\);\s*\}/s);
@@ -9752,7 +9752,9 @@ test('chat list shows title then muted number and time, header shows number', as
 test('chat meta line is regular weight with even row spacing and a solid pin', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.chat-meta \{ margin-top: 0; font-weight: 400;/);
-  assert.match(css, /\.sidebar \.chat-row \{ gap: 1px; padding-top: 10px; padding-bottom: 10px; \}/);
+  assert.match(css, /\.sidebar \.chat-row \{ gap: 0; min-height: 44px; padding-top: 6px; padding-bottom: 6px; box-sizing: border-box; \}/, 'compact rows keep the 44px touch floor');
+  assert.doesNotMatch(css, /\.doc-row-shell \.doc-row \{[^}]*border-bottom/s, 'compact doc rows have no divider');
+  assert.doesNotMatch(css, /\.skel-chat-row \{[^}]*border-bottom/s, 'compact skeleton rows have no divider');
   assert.match(css, /\.chat-meta \.chat-pin svg \{ width: 14px; height: 14px; \}/);
 });
 
