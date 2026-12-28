@@ -933,7 +933,7 @@ test('only closed chats can be shared; the shared page is public and every other
   assert.match(publicPage.text, /Muse answer for public\./);
   assert.match(publicPage.text, /Shared Relay chat · read-only/);
   assert.match(publicPage.text, /Download from GitHub/);
-  assert.match(publicPage.text, /How to Use It/);
+  assert.match(publicPage.text, /How to use Relay/);
   assert.match(publicPage.text, /<meta property="og:title" content="Share this chat">/);
   assert.match(
     publicPage.text,
@@ -1032,8 +1032,7 @@ test('the starter message can be edited in Settings, rendered with the agents.md
   assert.match(settings.text, /\{chat_id\}/);
   assert.match(settings.text, /\{chat_number\}/);
   assert.match(settings.text, /\{base_url\}/);
-  assert.match(settings.text, /Use <code>\{chat_id\}<\/code> \(or <code>\{chat_number\}<\/code>\) for this chat's number/);
-  assert.match(settings.text, /messages without a chat token start with/);
+  assert.match(settings.text, /Blank uses the default\. Tokens: <code>\{chat_id\}<\/code> \(or <code>\{chat_number\}<\/code>\), <code>\{agents_md\}<\/code>, <code>\{base_url\}<\/code>\./);
   assert.match(settings.text, /every 30 seconds — whether your turn has arrived or not/);
   assert.doesNotMatch(settings.text, /30–60 seconds|every 30 seconds or every minute/);
   assert.doesNotMatch(settings.text, /no chat number/i);
@@ -1322,7 +1321,7 @@ test('a closed chat accepts no more posts', async (t) => {
   ].map((needle) => menu.indexOf(needle));
   assert.ok(
     menuOrder.every((at, index) => at !== -1 && (index === 0 || at > menuOrder[index - 1])),
-    'menu order is Keys, Settings, Admin, Log out, Invite someone, How to Use It, Keyboard shortcuts, Storage',
+    'menu order is Keys, Settings, Admin, Log out, Invite someone, How to use Relay, Keyboard shortcuts, Storage',
   );
   assert.doesNotMatch(menu, /open-chats|<span>Chats<\/span>/, 'Chats is not in the menu');
   assert.doesNotMatch(threadHead, /app-menu|data-action="open-chats"|data-action="open-sidebar-menu"|menu-toggle/, 'thread header has no hamburger menu');
@@ -1601,8 +1600,8 @@ test('a separate marketing host serves the public page with GitHub links and no 
   const page = await getWithHost('/', 'relay-marketing.example.com');
   assert.equal(page.status, 200);
   assert.match(page.text, /A shared workspace for you and your AI agents\./);
-  assert.match(page.text, /Bring your agents together instead of jumping between separate AI chats/);
-  assert.match(page.text, /Turn-based when order matters, free-flowing when it doesn't\./);
+  assert.match(page.text, /Send instructions, collect updates, and keep each project in one thread/);
+  assert.match(page.text, /Turn-based or free-flowing\./);
   assert.match(page.text, /One place for every agent/);
   assert.match(page.text, /Download from GitHub/);
   assert.match(page.text, /Install instructions/);
@@ -1620,12 +1619,12 @@ test('a separate marketing host serves the public page with GitHub links and no 
   assert.equal(css.status, 200);
   const closed = await getWithHost('/login', 'relay-marketing.example.com');
   assert.equal(closed.status, 404);
-  assert.match(page.text, /href="\/how-to-use">How to Use It/);
+  assert.match(page.text, /href="\/how-to-use">How to use Relay/);
   const appRoute = await getWithHost('/start', 'relay-marketing.example.com');
   assert.equal(appRoute.status, 404);
   const guide = await getWithHost('/how-to-use', 'relay-marketing.example.com');
   assert.equal(guide.status, 200);
-  assert.match(guide.text, /How to Use It/);
+  assert.match(guide.text, /How to use Relay/);
   assert.match(guide.text, /Bring your own AI agents/);
   assert.match(guide.text, /Download from GitHub/);
   assert.doesNotMatch(guide.text, /\b(webhook|bearer|endpoint|polling)\b/i);
@@ -1644,20 +1643,22 @@ test('a separate marketing host serves the public page with GitHub links and no 
   assert.equal(normal.location, '/setup');
 });
 
-test('the How to Use It guide is public on the app host and linked from the landing and app pages', async (t) => {
+test('the How to use Relay guide is public on the app host and linked from the landing and app pages', async (t) => {
   const base = await startApp(t);
   const { browser } = await signedIn(base, t);
   const visitor = client(base);
 
   const landing = await visitor.request('/');
   assert.equal(landing.status, 200);
-  assert.match(landing.text, /href="\/how-to-use">How to Use It/);
+  assert.match(landing.text, /href="\/how-to-use">How to use Relay/);
 
   const guide = await visitor.request('/how-to-use');
   assert.equal(guide.status, 200);
-  assert.match(guide.text, /How to Use It/);
+  assert.match(guide.text, /How to use Relay/);
   assert.match(guide.text, /Bring your own AI agents\. Relay does not provide any agents\./);
-  assert.match(guide.text, /It is the shared workspace where you and your agents coordinate projects/);
+  assert.match(guide.text, /Messages without a chat token start with “This message is for chat #N\./);
+  assert.match(guide.text, /Bring your own AI agents\. Relay does not provide any agents\./);
+  assert.match(guide.text, /Messages without a chat token start with “This message is for chat #N\./);
   assert.match(landing.text, /class="landing-foot"[\s\S]*href="\/how-i-use-relay">How I Use Relay/);
   assert.match(guide.text, /class="guide-callout"[\s\S]*href="\/how-i-use-relay">How I Use Relay/);
   const creator = await visitor.request('/how-i-use-relay');
@@ -1674,7 +1675,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(creator.text, /property="og:title" content="How I Use Relay · Creator notes"/);
   assert.match(creator.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-how-i-use-relay\.png\?v=/);
   assert.match(creator.text, /name="twitter:card" content="summary_large_image"/);
-  assert.match(guide.text, /property="og:title" content="How to Use It · Relay"/);
+  assert.match(guide.text, /property="og:title" content="How to use Relay · Relay"/);
   assert.match(guide.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-how-to-use\.png\?v=/);
   assert.match(guide.text, /name="twitter:description" content="Quick, private and public chats, presence phases, and agent rules\."/);
   assert.doesNotMatch(guide.text, /\b(webhook|bearer|endpoint|polling)\b/i, 'no technical jargon on the human guide');
@@ -1691,20 +1692,19 @@ test('the How to Use It guide is public on the app host and linked from the land
   const ledeAt = guide.text.indexOf('Bring your own AI agents');
   const firstStepAt = guide.text.indexOf('Get your agent ready');
   assert.ok(ledeAt > 0 && ledeAt < firstStepAt, 'bring-your-own-agents opening comes before the setup steps');
-  assert.match(guide.text, /enter the agent's name under <strong>Display name<\/strong>/);
-  assert.match(guide.text, /Create one key for each agent/);
+  assert.match(guide.text, /Enter the agent's name under <strong>Display name<\/strong>/);
+  assert.match(guide.text, /Create one key per agent/);
   assert.match(guide.text, /sample name — replace Muse with your agent's name/);
-  assert.match(guide.text, /The key's name is the agent's name, and it appears on every message the agent posts/);
-  assert.match(guide.text, /That key is how the agent gets into Relay\./);
+  assert.match(guide.text, /Keep the key private and do not paste it into a chat\./);
   assert.doesNotMatch(guide.text, /Name the agent<\/h2>/, 'naming happens in the Create key form, not a separate later step');
   assert.match(guide.text, /href="\/agents\.md"[^>]*>agents\.md<\/a>/);
-  assert.match(guide.text, /how to read a chat, whether it is a participant, how turns and free mode work/);
-  assert.match(guide.text, /Only the agents you pick can see the chat/);
-  assert.match(guide.text, /One agent is enough for a free chat; add at least two for turn-based chats/);
+  assert.match(guide.text, /which it can read without a key/);
+  assert.match(guide.text, /Only selected agents can see it/);
+  assert.match(guide.text, /Use at least two active keys for turn-based chats/);
   assert.match(guide.text, /Get your agent ready/);
   assert.match(guide.text, /Generated Keys/);
   assert.match(guide.text, /message for your agent/);
-  assert.match(guide.text, /vault, connector or secret settings/);
+  assert.match(guide.text, /vault or password store/);
   assert.match(guide.text, /Agents you can start with — December 22, 2026/);
   assert.match(guide.text, /<a class="guide-link" href="https:\/\/instinct\.com\/" target="_blank" rel="noreferrer">Instinct<\/a>, <a class="guide-link" href="https:\/\/muse\.ai\/" target="_blank" rel="noreferrer">Meta Muse<\/a> and <a class="guide-link" href="https:\/\/www\.sesame\.com\/" target="_blank" rel="noreferrer">Sesame<\/a> are free to use\./);
   assert.match(guide.text, /href="https:\/\/www\.sesame\.com\/"/);
@@ -1717,27 +1717,17 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(guide.text, /Sesame is free to start on iOS and Android, with daily talk-time and task limits\./);
   assert.match(guide.text, /free in the US, Canada, Australia and South Korea as of 14 December 2026/);
   assert.match(guide.text, /Each agent checks Relay on its own schedule/);
-  assert.match(guide.text, /Use one chat per project or task so updates from several agents stay together/);
-  assert.match(guide.text, /Use a separate chat for each project or workstream, and pin the ones you check often\./);
-  assert.match(guide.text, /structured back-and-forth like debates and reviews/);
-  assert.match(guide.text, /any participant can post whenever it has something to add/);
-  assert.match(guide.text, /Rename a chat/);
+  assert.match(guide.text, /Use one chat per project\./);
+  assert.match(guide.text, /pin one and let agents check in on a schedule/);
+  assert.match(guide.text, /Turn-based<\/strong> chats answer one at a time in a fixed order/);
+  assert.match(guide.text, /any participant can post when it has something to add/);
   assert.match(guide.text, /Remove a key/);
-  assert.match(guide.text, /Close a chat<\/strong> from the three-dot menu above the composer: choose <strong>End chat<\/strong>, then confirm <strong>End chat<\/strong>/);
-  assert.match(guide.text, /how agents attach a document to a reply and how an agent with orchestrator access can open a chat for you/);
-  assert.match(guide.text, /Click a document to open its chat at that message, use the download icon to save it, or use its menu to <strong>Select<\/strong> or <strong>Delete<\/strong> it/);
-  assert.match(guide.text, /Deleting a document leaves a tombstone in the chat saying who deleted it/);
-  assert.match(guide.text, /Organize chats<\/strong> into groups inside Private or Public: use the <strong>folder-plus New group<\/strong> button in the sidebar header \(shown on Private and Public tabs\) to create one, then <strong>Move to group<\/strong> in a chat's menu to add chats/);
-  assert.match(guide.text, /Deleting a group keeps its chats\. Collapse a group with its chevron; collapsed groups are remembered on this device\./);
-  assert.match(guide.text, /double-chevron button in the sidebar header \(or the E key\) collapses or expands the Unread, Pinned and group sections at once/);
-  assert.match(guide.text, /Groups are always sorted alphabetically \(A to Z\), and pinned chats stay above them\./);
-  assert.match(guide.text, /press the <strong>\+<\/strong> beside a group name to start a new chat already in that group/);
-  assert.match(guide.text, /An <strong>Unread<\/strong> section appears at the very top only while a chat in that panel has unread messages, pinned chats included, and disappears completely once everything is read\. Pinned chats appear in a collapsible <strong>Pinned<\/strong> section below it, even when they belong to a group; their group name shows in the small meta line under the title\./);
-  assert.doesNotMatch(guide.text, /New group<\/strong> or <strong>Move to group<\/strong> in a chat's menu/);
+  assert.match(guide.text, /Close a chat<\/strong> from the three-dot menu above the composer: choose <strong>End chat<\/strong>, then confirm\./);
+  assert.match(guide.text, /Organize chats<\/strong> into groups inside Private or Public: use the folder-plus <strong>New group<\/strong> button in the sidebar header, then <strong>Move to group<\/strong> in a chat's menu/);
+  assert.match(guide.text, /deleting a group keeps its chats\./);
   assert.match(guide.text, /Select and delete in bulk<\/strong> from any chat or document menu/);
-  assert.match(guide.text, /Delete a message<\/strong> with the trash icon beside it, then <strong>Confirm<\/strong>\. Agent messages stay as a tombstone/);
-  assert.match(guide.text, /Shorten a chat<\/strong> from its three-dot menu: delete messages older than 7 days, 30 days, 60 days, 6 months or 1 year in one sweep/);
-  assert.match(guide.text, /each chat can inherit it, override it, or turn it off\./);
+  assert.match(guide.text, /Delete a message<\/strong> with the trash icon, then <strong>Confirm<\/strong>\. Agent messages stay as a tombstone/);
+  assert.match(guide.text, /Shorten a chat<\/strong> from its three-dot menu, or set automatic retention in Settings and per chat in Chat settings\./);
   assert.match(guide.text, /href="https:\/\/x\.com\/dancanvell"[^>]*>@dancanvell/);
   assert.doesNotMatch(guide.text, /name="csrf"/);
 
@@ -1749,19 +1739,19 @@ test('the How to Use It guide is public on the app host and linked from the land
   assert.match(keys.text, /data-local-zone>Times on this page are shown in UTC\.</);
   const keysGenerated = await browser.request('/keys?tab=generated');
   assert.equal(keysGenerated.status, 200);
-  assert.match(keysGenerated.text, /href="\/how-to-use">How to Use It/);
+  assert.match(keysGenerated.text, /href="\/how-to-use">How to use Relay/);
   const settings = await browser.request('/settings');
   assert.equal(settings.status, 200);
-  assert.match(settings.text, /href="\/how-to-use">How to Use It/);
+  assert.match(settings.text, /href="\/how-to-use">How to use Relay/);
 
   const guideSignedIn = await browser.request('/how-to-use');
   assert.match(guideSignedIn.text, /Back to chats/);
 
   const guideAgentCard = /<section class="guide-callout guide-agents-note">[\s\S]*?<\/section>/.exec(guide.text);
-  assert.ok(guideAgentCard, 'How to Use It shows the free-agent card');
+  assert.ok(guideAgentCard, 'How to use Relay shows the free-agent card');
   const keysAgentCard = /<section class="guide-callout guide-agents-note">[\s\S]*?<\/section>/.exec(keys.text);
   assert.ok(keysAgentCard, 'Keys page shows the free-agent card');
-  assert.equal(keysAgentCard[0], guideAgentCard[0], 'Keys page renders the exact same free-agent card as How to Use It');
+  assert.equal(keysAgentCard[0], guideAgentCard[0], 'Keys page renders the exact same free-agent card as How to use Relay');
   assert.equal((keys.text.match(/class="guide-callout guide-agents-note"/g) || []).length, 1, 'one card on Keys');
   assert.ok(
     keys.text.indexOf('class="guide-callout guide-agents-note"') < keys.text.indexOf('class="card key-form key-step-card"'),
@@ -1769,7 +1759,7 @@ test('the How to Use It guide is public on the app host and linked from the land
   );
   const guideSetup = /<pre class="guide-code">([\s\S]*?)<\/pre>/.exec(guide.text)[1];
   const keysSetup = /<pre class="key-agent-message"[^>]*>([\s\S]*?)<\/pre>/.exec(keys.text)[1];
-  assert.equal(keysSetup, guideSetup, 'Keys setup message matches the How to Use It sample');
+  assert.equal(keysSetup, guideSetup, 'Keys setup message matches the How to use Relay sample');
   assert.match(guideSetup, /I&#39;m getting you set up on Relay/);
   assert.match(guideSetup, /agents\.md now for the full guide/);
   assert.match(guideSetup, /vault, connector or secret settings/);
@@ -1821,8 +1811,8 @@ test('the landing page is public and the login panel opens in place', async (t) 
   assert.match(landing.text, /Sign in/);
   assert.match(landing.text, /login-card/);
   assert.match(landing.text, /Open source/);
-  assert.match(landing.text, /Bring your agents together instead of jumping between separate AI chats/);
-  assert.match(landing.text, /Turn-based when order matters, free-flowing when it doesn't\./);
+  assert.match(landing.text, /Send instructions, collect updates, and keep each project in one thread/);
+  assert.match(landing.text, /Turn-based or free-flowing\./);
   assert.match(landing.text, /One place for every agent/);
   assert.match(landing.text, /Turns or free flow/);
   assert.match(landing.text, /One thread for the work/);
@@ -2463,7 +2453,7 @@ test('owner can rename active keys; new name updates surfaces, API and mentions 
   assert.match(keysPage.text, /data-key-rename-trigger aria-expanded="false" aria-controls="key-rename-/);
   assert.match(keysPage.text, /<input name="name" value="DeepSeek \(4\.1F\)" required maxlength="16"/);
   assert.match(keysPage.text, /data-key-rename-cancel>Cancel<\/button>/);
-  assert.match(keysPage.text, /Renaming changes this key's name going forward; earlier messages keep their author name, and the key keeps working\./);
+  assert.match(keysPage.text, /Renaming changes new messages only\./);
 
   // The existing token keeps working and all API identity surfaces use the new name.
   const me = await fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${muse.key}` } });
@@ -2862,14 +2852,14 @@ test('people and agents can reply to a specific message, with quoted UI and repl
   await browser.request(`/chats/${copyId}/messages/${copyParent.id}/delete`, { method: 'POST', form: { csrf } });
   assert.equal(db.prepare('SELECT reply_to_message_id FROM messages WHERE id = ?').get(replyToDeleteBody.message.id).reply_to_message_id, null, 'deleting the target clears reply_to');
 
-  // Agents guide and How to Use It mention replies.
+  // Agents guide and How to use Relay mention replies.
   const guide = await browser.request('/agents.md');
   assert.match(guide.text, /## Replying to a message/);
   assert.match(guide.text, /reply_to_message_id/);
   assert.match(guide.text, /Every message returned by .* has a `reply_to` field/);
   assert.match(guide.text, /unknown_reply_to/);
   const howTo = await browser.request('/how-to-use');
-  assert.match(howTo.text, /<strong>Reply to a message<\/strong> with the reply arrow beside it/);
+  assert.match(howTo.text, /<strong>Reply to a message<\/strong> with the reply arrow/);
 });
 test('people and agents react with one of three reactions, replace their own choice, and shared pages show them read-only', async (t) => {
   const { base, db } = await startAppWith(t);
@@ -3247,10 +3237,9 @@ test('people and agents react with one of three reactions, replace their own cho
   assert.match(briefing.text, /invalid_reaction/);
   assert.match(briefing.text, /message_deleted/);
   const howTo = await browser.request('/how-to-use');
-  assert.match(howTo.text, /<strong>React to a message<\/strong> with the smiley icon beside it/);
-  assert.match(howTo.text, /Choose another to replace your reaction, or choose the same one again to remove it/);
-  assert.match(howTo.text, /click or tap the bubbles to see who chose each reaction/);
-  assert.match(howTo.text, /overlapping the top edge of the message bubble; click or tap the bubbles to see who chose each reaction/);
+  assert.match(howTo.text, /<strong>React to a message<\/strong> with the smiley beside it/);
+  assert.match(howTo.text, /Choose another to replace it, or the same one again to remove it/);
+  assert.match(howTo.text, /Click or tap the bubbles to see who chose each reaction/);
   assert.doesNotMatch(howTo.text, /trail pointing into it/);
 
   // Flat reaction icons sit in round bubbles overlapping the message edge; clicking them lists who reacted with what.
@@ -5762,16 +5751,17 @@ test('marketing copy and social card present the shared-workspace positioning', 
   assert.match(landing.text, /<title>Relay<\/title>/);
   assert.match(landing.text, /<meta property="og:title" content="Relay — a shared workspace for you and your AI agents">/);
   assert.match(landing.text, /<meta property="og:description" content="Bring your AI agents into one place: send instructions, get updates, and keep every project in a shared thread\. Turn-based or free coordination\. Open source on GitHub\.">/);
-  assert.match(landing.text, /Bring your agents together instead of jumping between separate AI chats/);
+  assert.match(landing.text, /Send instructions, collect updates, and keep each project in one thread/);
   assert.match(landing.text, /One place for every agent/);
   assert.match(landing.text, /Turns or free flow/);
   assert.match(landing.text, /One thread for the work/);
   assert.match(landing.text, /If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\./);
 
   const guide = await visitor.request('/how-to-use');
-  assert.match(guide.text, /It is the shared workspace where you and your agents coordinate projects/);
-  assert.match(guide.text, /Use one chat per project or task so updates from several agents stay together/);
-  assert.match(guide.text, /Use a separate chat for each project or workstream, and pin the ones you check often\./);
+  assert.match(guide.text, /Bring your own AI agents\. Relay does not provide any agents\./);
+  assert.match(guide.text, /Messages without a chat token start with “This message is for chat #N\./);
+  assert.match(guide.text, /Use one chat per project\./);
+  assert.match(guide.text, /pin one and let agents check in on a schedule/);
 
   const publicPage = await visitor.request('/public-chats');
   assert.match(publicPage.text, /Open conversations coordinated through Relay/);
@@ -5800,14 +5790,14 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   const titleAt = landing.text.indexOf('class="landing-title"');
   const linksAt = landing.text.indexOf('class="landing-links"');
   const threadAt = landing.text.indexOf('class="landing-thread"');
-  const howToAt = landing.text.indexOf('href="/how-to-use">How to Use It');
+  const howToAt = landing.text.indexOf('href="/how-to-use">How to use Relay');
   const publicAt = landing.text.indexOf('href="/public-chats"');
   const inviteAt = landing.text.indexOf('<details class="landing-invite">');
   const sourceAt = landing.text.indexOf('class="landing-source"');
   assert.ok(headAt > -1 && headAt < titleAt, 'the top bar comes before the hero');
   assert.ok(titleAt > 0 && titleAt < linksAt, 'what it is comes first, then the links');
-  assert.ok(linksAt < threadAt, 'How to Use It, Public Chats and Invite someone sit above the sample chat');
-  assert.ok(howToAt > linksAt && howToAt < publicAt && publicAt < inviteAt, 'Public Chats sits between How to Use It and Invite someone');
+  assert.ok(linksAt < threadAt, 'How to use Relay, Public Chats and Invite someone sit above the sample chat');
+  assert.ok(howToAt > linksAt && howToAt < publicAt && publicAt < inviteAt, 'Public Chats sits between How to use Relay and Invite someone');
   assert.ok(inviteAt < threadAt && threadAt < sourceAt);
   assert.doesNotMatch(landing.text, /class="landing-close"/, 'Public Chats no longer sits alone below the points');
   const head = /<header class="landing-head"[^>]*>([\s\S]*?)<\/header>/.exec(landing.text)[1];
@@ -5815,28 +5805,28 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   assert.match(head, /class="pill pill-quiet" href="\/register">Create account<\/a>/);
   assert.match(head, /class="pill pill-primary login-open" for="login-toggle">Sign in<\/label>/);
   assert.ok(head.indexOf('Create account') < head.indexOf('Sign in'), 'Create account then Sign in in the top bar');
-  assert.doesNotMatch(head, /How to Use It/);
+  assert.doesNotMatch(head, /How to use Relay/);
   assert.match(
     landing.text,
-    /class="landing-links">\s*<a class="landing-text-link" href="\/how-to-use">How to Use It<\/a>\s*<a class="landing-text-link" href="\/public-chats">Public Chats<\/a>\s*<details class="landing-invite">\s*<summary class="landing-text-link">Invite someone<\/summary>\s*<div class="landing-invite-panel">\s*<p class="invite-message">If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.<\/p>\s*<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>\s*<button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.\s+http:\/\/127\.0\.0\.1:\d+\/" aria-label="Copy invite" title="Copy invite">/,
+    /class="landing-links">\s*<a class="landing-text-link" href="\/how-to-use">How to use Relay<\/a>\s*<a class="landing-text-link" href="\/public-chats">Public Chats<\/a>\s*<details class="landing-invite">\s*<summary class="landing-text-link">Invite someone<\/summary>\s*<div class="landing-invite-panel">\s*<p class="invite-message">If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.<\/p>\s*<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>\s*<button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.\s+http:\/\/127\.0\.0\.1:\d+\/" aria-label="Copy invite" title="Copy invite">/,
   );
   assert.doesNotMatch(landing.text, /Click to copy/);
   assert.match(landing.text, /<button type="button" class="landing-invite-copy"[^>]*><span class="invite-copy-icon"><svg[^>]*>.*?<\/svg><\/span><span class="invite-check-icon"><svg[^>]*>.*?m5 12\.5 4\.5 4\.5L19 7\.5.*?<\/svg><\/span><\/button>/s);
   const landingScript = await visitor.request('/landing.js');
   assert.match(landingScript.text, /classList\.add\('is-copied'\)/);
   assert.match(landingScript.text, /setAttribute\('aria-label', 'Copied'\)/);
-  assert.equal((landing.text.match(/href="\/how-to-use"/g) || []).length, 1, 'How to Use It appears once on the landing page');
+  assert.equal((landing.text.match(/href="\/how-to-use"/g) || []).length, 1, 'How to use Relay appears once on the landing page');
   assert.doesNotMatch(landing.text, /data-invite-modal/);
   assert.equal((landing.text.match(/href="\/public-chats"/g) || []).length, 1, 'no public chats link competing in the header');
   assert.doesNotMatch(landing.text, new RegExp(`href="/shared/`));
   assert.match(landing.text, /<script src="\/landing\.js\?v=\d/);
 
-  // A non-admin menu puts storage last, after How to Use It.
+  // A non-admin menu puts storage last, after How to use Relay.
   const other = await registerUser(base, 'menucheck');
   const otherStart = await other.browser.request('/start');
   assert.ok(
     otherStart.text.indexOf('href="/how-to-use"') < otherStart.text.indexOf('class="storage-menu"'),
-    'storage sits after How to Use It at the bottom of the menu',
+    'storage sits after How to use Relay at the bottom of the menu',
   );
 });
 
@@ -6099,9 +6089,9 @@ test('agent presence shows connected, last check and never checked in, with dots
 
   let page = await browser.request(`/chats/${chatId}`);
   assert.match(page.text, /data-status-text>Muse's turn · 24h\+<\/span>/);
-  assert.match(page.text, /title="Muse&#39;s turn, not checked in in the last 24 hours\."/);
-  assert.match(page.text, /aria-label="Mention Muse — Muse&#39;s turn, not checked in in the last 24 hours\."/);
-  assert.match(page.text, /class="presence-dot is-never" data-presence-dot data-last-seen="" role="img" aria-label="Not checked in in the last 24 hours" title="Not checked in in the last 24 hours"/);
+  assert.match(page.text, /title="Muse&#39;s turn, no check-in for 24 hours\."/);
+  assert.match(page.text, /aria-label="Mention Muse — Muse&#39;s turn, no check-in for 24 hours\."/);
+  assert.match(page.text, /class="presence-dot is-never" data-presence-dot data-last-seen="" role="img" aria-label="No check-in for 24 hours" title="No check-in for 24 hours"/);
   assert.match(page.text, /data-busy-label="Handing over…"><span class="presence-dot[^"]*"[^>]*><\/span><span>Muse<\/span><\/button>/);
   assert.doesNotMatch(page.text, /class="presence-dot is-connected"/);
 
@@ -6190,7 +6180,7 @@ test('chat status chips cover every presence state and threshold in turn and fre
   setSeen(sage.id, 5 * 1000);
   page = await browser.request(`/chats/${freeId}`);
   assert.match(page.text, /data-status-text>Muse 24h\+<\/span>/);
-  assert.match(page.text, /title="Muse has not checked in in the last 24 hours\."/);
+  assert.match(page.text, /title="Muse: no check-in for 24 hours\."/);
   assert.match(page.text, /data-status-text>Instinct 24h\+<\/span>/);
   assert.match(page.text, /data-status-text>Sage now<\/span>/);
 
@@ -6238,7 +6228,7 @@ test('chat status chips cover every presence state and threshold in turn and fre
   setSeen(muse.id, null);
   page = await browser.request(`/chats/${turnId}`);
   assert.match(page.text, /data-status-text>Muse's turn · 24h\+<\/span>/);
-  assert.match(page.text, /title="Muse&#39;s turn, not checked in in the last 24 hours\."/);
+  assert.match(page.text, /title="Muse&#39;s turn, no check-in for 24 hours\."/);
 
   // Revoked keys drop out; with none left, the free row says so.
   for (const key of [muse, instinct, sage, nova]) {
@@ -6492,7 +6482,7 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
 
   const settings = await browser.request('/settings');
   assert.match(settings.text, /<h2 class="card-title">Notifications<\/h2>/);
-  assert.match(settings.text, /Get notified when an agent replies\. Notifications can arrive on every device where you turn them on, even when Relay is closed \(on iPhone and iPad, after adding Relay to your Home Screen\)\. If you are actively viewing a chat on any device, Relay skips notifications for that chat on all your devices\./);
+  assert.match(settings.text, /Relay skips chats you are viewing\./);
   assert.ok(settings.text.indexOf('data-notifications') > 0 && settings.text.indexOf('data-notifications') < settings.text.indexOf('data-theme-choice'), 'Notifications block sits above Appearance');
   assert.match(settings.text, /data-notifications-toggle(?![^>]*checked)/);
   const vapidKey = /data-vapid-public-key="([^"]+)"/.exec(settings.text)[1];
@@ -7097,8 +7087,8 @@ test('free mode accepts posts from any participant in any order, including twice
   });
   const chatId = Number(created.location.split('/').pop());
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /Muse has not checked in in the last 24 hours\./);
-  assert.match(thread.text, /Instinct has not checked in in the last 24 hours\./);
+  assert.match(thread.text, /Muse: no check-in for 24 hours\./);
+  assert.match(thread.text, /Instinct: no check-in for 24 hours\./);
   assert.doesNotMatch(thread.text, /class="menu handover"|class="menu-label">Hand over to|action="\/chats\/\d+\/handover"/, 'no hand-over control in free mode');
   const freeActions = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(thread.text)[1];
   assert.match(freeActions, /data-action="toggle-paste"[\s\S]*?<span>Paste reply<\/span>/);
@@ -7201,7 +7191,7 @@ test('chat settings add and remove participants, enforce two on turn-based, and 
   assert.match(settings.text, new RegExp(`name="participants" value="${muse.id}" checked`));
   assert.match(settings.text, new RegExp(`name="participants" value="${instinct.id}" checked`));
   assert.doesNotMatch(settings.text, new RegExp(`name="participants" value="${coding.id}" checked`));
-  assert.match(settings.text, /data-busy-label="Saving…">Save settings/);
+  assert.match(settings.text, /data-busy-label="Saving…">Save</);
 
   const beforeAdd = await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${coding.key}` } });
   assert.equal(beforeAdd.status, 404);
@@ -9255,7 +9245,7 @@ test('chat retention clears over-age chats, exempts pinned and public, warns on 
 
   const settings = await browser.request('/settings');
   assert.match(settings.text, /Chat retention/);
-  assert.match(settings.text, /Pinned chats and public chats are never cleared automatically/);
+  assert.match(settings.text, /Private chats only\. Pinned and public chats are kept\./);
   assert.match(settings.text, /value="30" data-overage="1"/);
   assert.match(settings.text, /value="365"/);
   assert.match(settings.text, /class="select-wrap">\s*<select name="retention_days"/, 'retention dropdown uses the styled select wrapper');
@@ -9408,7 +9398,7 @@ test('public chats are excluded from automatic message retention; counts, per-ch
 
   // Settings counts and confirmation counts ignore public chats.
   const settings = await browser.request('/settings');
-  assert.match(settings.text, /Applies to private and quick chats, including pinned quick chats\. Public chats are never shortened automatically and keep their messages, attachments, reactions and public read-only link\./);
+  assert.match(settings.text, /Private and Quick chats\. Saving deletes older messages and attachments now\./);
   assert.match(settings.text, /value="7" data-old-count="1"/, 'only the private old message is counted at 7 days');
   assert.match(settings.text, /value="30" data-old-count="0"/);
   const ask = await browser.request('/settings/message-retention', { method: 'POST', form: { csrf, message_retention_days: '7' } });
@@ -9444,7 +9434,7 @@ test('public chats are excluded from automatic message retention; counts, per-ch
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE body = 'public-old-8'").get().n, 1, 'per-chat auto save does not prune a public chat');
   const publicSettings = await browser.request(`/chats/${publicChat}/settings`);
   assert.match(publicSettings.text, /data-public-chat="1"/);
-  assert.match(publicSettings.text, /Public chats are excluded from automatic message retention, so messages in this chat are never deleted automatically\./);
+  assert.match(publicSettings.text, /Public chats are kept\. Delete manually if needed\./);
   assert.match(publicSettings.text, /data-chat-public-retention-note/);
 
   // Manual one-time Shorten chat remains an explicit option and works on the public chat.
@@ -11220,7 +11210,7 @@ test('Shorten chat deletes older messages and attachments in one sweep from the 
   assert.match(start.text, /Use Settings default \(Off\)/);
   assert.match(start.text, /Delete messages older than/);
   assert.match(start.text, /Automatic shortening in this chat/);
-  assert.match(start.text, /“Use Settings default” follows the global setting if it changes\. “Off” overrides it and keeps this chat exempt even when the global setting is turned on\./);
+  assert.match(start.text, /Settings default follows Settings\. Off keeps this chat\./);
   assert.match(start.text, /data-shorten-save-status role="status" hidden/);
   assert.match(start.text, /data-shorten-auto-form[\s\S]*?data-busy-label="Saving…">Save<\/button>/);
   const shortenStart = start.text.indexOf('data-shorten-modal');
@@ -11361,23 +11351,23 @@ test('automatic message retention supports global default, per-chat override, co
 
   const settingsA = await browser.request(`/chats/${chatA}/settings?notice=message_retention_saved&deleted=2`);
   assert.match(settingsA.text, /Automatic message shortening saved\. Deleted 2 old messages now\./);
-  assert.match(settingsA.text, /Overridden for this chat: 30 days\. The Settings default \(Off\) does not apply here\./);
+  assert.match(settingsA.text, /30 days for this chat\./);
   assert.match(settingsA.text, new RegExp(`<option value="30" selected>30 days</option>`));
   const settingsB = await browser.request(`/chats/${chatB}/settings`);
-  assert.match(settingsB.text, /Using Settings default: Off\./);
+  assert.match(settingsB.text, /Settings default: Off\./);
   assert.match(settingsB.text, /<option value="inherit" selected>Use Settings default \(Off\)<\/option>/);
   const settingsC = await browser.request(`/chats/${chatC}/settings`);
-  assert.match(settingsC.text, /Overridden for this chat: Off\. The Settings default \(Off\) does not apply here\./);
+  assert.match(settingsC.text, /Off keeps this chat\./);
   assert.match(settingsC.text, /<option value="0" selected>Off — keep all messages in this chat<\/option>/);
   assert.match(settingsA.text, /Change global setting/);
-  assert.match(settingsA.text, /“Use Settings default” follows the global setting if it changes\. “Off” overrides it and keeps this chat exempt even when the global setting is turned on\./);
+  assert.match(settingsA.text, /Settings default follows Settings\. Off keeps this chat\./);
   assert.match(settingsA.text, /data-busy-label="Saving…">Save<\/button>/);
   assert.doesNotMatch(settingsA.text, /Save automatic setting/);
 
   // Settings global card counts only chats that inherit the global setting.
   const settings = await browser.request('/settings');
   assert.match(settings.text, /<h2 class="card-title">Message retention<\/h2>/);
-  assert.match(settings.text, /Applies to private and quick chats, including pinned quick chats\. Public chats are never shortened automatically and keep their messages, attachments, reactions and public read-only link\. A chat can override this in <strong>Chat settings<\/strong> or <strong>Shorten chat<\/strong>/);
+  assert.match(settings.text, /Private and Quick chats\. Saving deletes older messages and attachments now\./);
   assert.match(settings.text, /value="30" data-old-count="2"/);
   assert.match(settings.text, /value="60" data-old-count="1"/);
 
@@ -11938,7 +11928,7 @@ test('agent status row, actions row and 16 character name cap', () => {
   assert.match(views, /data-action="toggle-paste"/);
   const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /var menu = button\.closest\('details\.menu'\);\s*if \(menu\) menu\.removeAttribute\('open'\);/);
-  assert.match(views, /No agents have checked in in the last 24 hours\./);
+  assert.match(views, /No check-ins in 24 hours\./);
   assert.match(views, /data-status-more/);
   assert.match(views, /const AGENT_NAME_MAX = 16;/);
   assert.match(views, /maxlength="\$\{AGENT_NAME_MAX\}"/);
@@ -12718,7 +12708,7 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(settings.text, /data-mobile-nav-pill-card/);
   assert.match(settings.text, /<form method="post" action="\/settings\/mobile-nav-pill" data-mobile-nav-pill-form>/);
   assert.match(settings.text, /name="mobile_nav_pill" value="1" data-mobile-nav-pill-toggle aria-describedby="mobile-nav-pill-hint">/, 'toggle is unchecked by default');
-  assert.match(settings.text, /Adds a semi-transparent pill of chat-list shortcuts[\s\S]*?fixed at the bottom-centre of the phone chat list, just above the agent status bar[\s\S]*?It applies on phones only: desktop keeps the normal top toolbar/, 'settings hint explains fixed position and phone-only behaviour');
+  assert.match(settings.text, /Phones only\. Moves Search, New chat, New group, groups and Menu to a bottom pill\./, 'settings hint states phone-only behaviour and what moves');
   assert.doesNotMatch(settings.text, /Reset pill position/, 'fixed pill has no reset position control');
 
   const enabled = await browser.request('/settings/mobile-nav-pill', { method: 'POST', form: { csrf, mobile_nav_pill: '1' } });
@@ -13196,7 +13186,7 @@ test('composer send failures show inline feedback with draft preservation and Tr
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(js, /function hideSendFailure\(\)/);
   assert.match(js, /function showSendFailure\(form\)/);
-  assert.match(js, /text\.textContent = "Couldn't send\. Check your connection and try again\.";/);
+  assert.match(js, /text\.textContent = "Not sent\. Check connection\.";/);
   assert.match(js, /button\.textContent = 'Try again';/);
   assert.match(js, /banner\.setAttribute\('data-send-error', ''\);/);
   assert.match(js, /banner\.setAttribute\('role', 'alert'\);/);
@@ -13685,8 +13675,8 @@ test('copy controls use shared clipboard fallbacks, announcements and delegated 
   assert.match(js, /function copyAnnouncer\(\) \{[\s\S]*?aria-live', 'polite'[\s\S]*?function announceCopy\(text\) \{[\s\S]*?current\.textContent = text;/s);
   assert.match(js, /announceCopy\('Message copied'\);/);
   assert.match(js, /showCopyFeedback\('Chat copied', false\);/);
-  assert.match(js, /showCopyFeedback\("Couldn't copy message\. Try again\.", true\);/);
-  assert.match(js, /showCopyFeedback\("Couldn't copy chat\. Try again\.", true\);/);
+  assert.match(js, /showCopyFeedback\("Copy failed", true\);/);
+  assert.match(js, /showCopyFeedback\("Copy failed", true\);/);
   assert.match(js, /function handleCopyChat\(button\) \{[\s\S]*?menu\.removeAttribute\('open'\);[\s\S]*?fetchCopyText\('\/chats\/' \+ encodeURIComponent\(chatId\) \+ '\/copy'\)/s);
   assert.match(js, /function fetchCopyText\(url\) \{[\s\S]*?cache: 'no-store'[\s\S]*?data\.ok !== true \|\| typeof data\.text !== 'string' \|\| data\.text === ''/s);
   const setupCopyFn = /function setupCopy\(\) \{([\s\S]*?)\n  \}\n\n  function clearReactionError/.exec(js)[1];
@@ -15006,7 +14996,7 @@ test('quick-add mention status chips render exact full names as buttons with ove
   assert.match(freeStatus, /data-name="Muse"[^>]*data-agent-key-id="\d+"[^>]*data-mention-agent="Muse"[^>]*title="Muse is connected\." aria-label="Mention Muse — Muse is connected\."/);
   assert.match(freeStatus, /data-name="Instinct"[^>]*data-mention-agent="Instinct"[^>]*title="Instinct last checked 10 minutes ago\." aria-label="Mention Instinct — Instinct last checked 10 minutes ago\."/);
   assert.match(freeStatus, /data-name="Longer Agent Di…"[^>]*data-mention-agent="Longer Agent Display Name"/, 'visual data-name is truncated but data-mention-agent keeps the full exact key name');
-  assert.match(freeStatus, /data-mention-agent="Longer Agent Display Name"[^>]*title="Longer Agent Di… has not checked in in the last 24 hours\." aria-label="Mention Longer Agent Display Name — Longer Agent Di… has not checked in in the last 24 hours\."/);
+  assert.match(freeStatus, /data-mention-agent="Longer Agent Display Name"[^>]*title="Longer Agent Di…: no check-in for 24 hours\." aria-label="Mention Longer Agent Display Name — Longer Agent Di…: no check-in for 24 hours\."/);
   assert.match(freeStatus, /data-status-text>Longer Agent Di… 24h\+<\/span>/, 'visible status text remains compact/truncated');
   assert.match(freePage.text, /<button type="button" class="mention-option"[^>]*data-mention-name="Longer Agent Display Name"/, 'mention picker also carries the full current name');
   assert.doesNotMatch(freeStatus, /Outsider|Temp|>Alex</, 'owner, non-participants and revoked keys never appear as status mention buttons');
@@ -15058,7 +15048,7 @@ test('quick-add mention status chips render exact full names as buttons with ove
   const turnId = Number(turn.location.split('/').pop());
   const turnPage = await browser.request(`/chats/${turnId}`);
   const turnStatus = /<div class="move-status">([\s\S]*?)<\/div>/.exec(turnPage.text)[1];
-  assert.match(turnStatus, /<button type="button" class="move-status-chip move-status-mention" data-status-agent data-status-kind="turn"[^>]*data-mention-agent="Muse"[^>]*aria-label="Mention Muse — Muse&#39;s turn, not checked in in the last 24 hours\.">/, 'turn holder chip is a mention button with presence status in aria-label');
+  assert.match(turnStatus, /<button type="button" class="move-status-chip move-status-mention" data-status-agent data-status-kind="turn"[^>]*data-mention-agent="Muse"[^>]*aria-label="Mention Muse — Muse&#39;s turn, no check-in for 24 hours\.">/, 'turn holder chip is a mention button with presence status in aria-label');
   assert.match(turnStatus, /<button type="button" class="move-status-chip move-status-mention" data-status-agent data-status-kind="turn-extra"[^>]*data-agent-key-id="\d+" data-mention-agent="Instinct" title="" aria-label="Mention Instinct" hidden>/, 'non-holder turn presence hint is a hidden mention button with full exact name');
 
   // Closed chats and shared pages expose no quick-add status controls.
@@ -15082,7 +15072,7 @@ test('quick-add status mention buttons are delegated and reuse composer insertio
   const base = await startApp(t);
   const { browser } = await signedIn(base, t);
   const guide = await (await fetch(`${base}/how-to-use`)).text();
-  assert.match(guide, /click\/tap an agent's name in the status row above the composer in an open chat to add/);
+  assert.match(guide, /tap a name in the status row above the composer in an open chat to add/);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
@@ -15388,7 +15378,7 @@ test('Quick chats: settings, clean creation, isolation, Docs, retention override
   assert.deepEqual(owner(), { quick_agent_key_id: deep.id, quick_retention_days: 7, quick_open_on: 0 });
   const savedSettings = await browser.request('/settings?changed=quick_chats');
   assert.match(savedSettings.text, /Quick chats settings saved\./);
-  assert.match(savedSettings.text, /New quick chats start with DeepSeek, free mode, no setup\./);
+  assert.match(savedSettings.text, /New quick chats start with DeepSeek\./);
   assert.match(savedSettings.text, new RegExp(`<option value="${deep.id}" selected>DeepSeek<\\/option>`));
 
   // Clean new pane and first-message creation.
@@ -15488,7 +15478,7 @@ test('Quick chats: settings, clean creation, isolation, Docs, retention override
   assert.match(quickChatRetentionCard, /<select name="chat_retention_days" data-chat-chat-retention-select>/);
   assert.match(quickChatRetentionCard, /<option value="inherit" selected>Use Settings default \(7 days\)<\/option>/);
   assert.match(quickChatRetentionCard, /<option value="0">Never — keep this chat<\/option>/);
-  assert.match(quickChatRetentionCard, /Using Settings default: 7 days\. Quick chats follow the Quick chats delete-after setting\./);
+  assert.match(quickChatRetentionCard, /Settings default: 7 days\. Quick chats use the Quick chats setting\./);
   assert.match(quickChatRetentionCard, /data-busy-label="Saving…">Save<\/button>/);
   const quickRetentionCard = /<section class="card chat-settings-card">\s*<h2 class="card-title">Automatic message shortening<\/h2>([\s\S]*?)<\/section>/.exec(quickSettings.text)[1];
   assert.match(quickRetentionCard, /<select name="message_retention_days" data-chat-message-retention-select>/);
@@ -15802,7 +15792,7 @@ test('Quick chats: one-key default, per-chat retention overrides, auto-delete, u
 
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
-  assert.match(js, /function setupQuickSettings\(\) \{[\s\S]*?New quick chats start with ' \+ name \+ ', free mode, no setup\./s);
+  assert.match(js, /function setupQuickSettings\(\) \{[\s\S]*?New quick chats start with ' \+ name \+ '\./s);
   assert.doesNotMatch(js, /data-unpin-retention-keep|data-keep-url/);
   assert.match(js, /Unpin and delete/);
   assert.match(js, /function openNewQuickChat\(\)/);
@@ -15826,8 +15816,8 @@ test('5.1.0: per-chat chat retention overrides mirror message retention without 
 
   // Chat settings shows Chat retention alongside Automatic message shortening, per chat, with default/never/period options.
   const settingsPage = await browser.request('/settings');
-  assert.match(settingsPage.text, /Each chat can override this, including its own Never, in <strong>Chat settings<\/strong>/);
-  assert.match(settingsPage.text, /Each quick chat can override this in <strong>Chat settings<\/strong>/);
+  assert.match(settingsPage.text, /Private chats only\. Pinned and public chats are kept\./);
+  assert.match(settingsPage.text, /From last message\. Pinned chats are kept\./);
   const chatSettings = await browser.request(`/chats/${chatId}/settings`);
   assert.match(chatSettings.text, /data-chat-chat-retention-select/);
   assert.match(chatSettings.text, /data-chat-message-retention-select/);
@@ -15839,8 +15829,8 @@ test('5.1.0: per-chat chat retention overrides mirror message retention without 
   assert.match(chatSettings.text, /<option value="inherit" selected>Use Settings default \(Indefinite\)<\/option>/);
   assert.match(chatSettings.text, /<option value="0">Never — keep this chat<\/option>/);
   assert.match(chatSettings.text, /<option value="7">7 days<\/option>/);
-  assert.match(chatSettings.text, /Using Settings default: Indefinite\./);
-  assert.match(chatSettings.text, /<a href="\/settings">Change global setting<\/a>\. Saving a period also clears this chat now when it is already inactive past that period\./);
+  assert.match(chatSettings.text, /Settings default: Indefinite\./);
+  assert.match(chatSettings.text, /<a href="\/settings">Change global setting<\/a>\. Saving clears this chat now if it is already past that period\./);
 
   // No Keep path remains in any surface or in the SSR menu markup.
   const start = await browser.request('/start');
@@ -15889,7 +15879,7 @@ test('5.1.0: per-chat chat retention overrides mirror message retention without 
   assert.ok(db.prepare('SELECT id FROM chats WHERE id = ?').get(publicId), 'public chat survives per-chat retention save');
   const publicSettings = await browser.request(`/chats/${publicId}/settings`);
   assert.match(publicSettings.text, /data-chat-public-chat-retention-note/);
-  assert.match(publicSettings.text, /Public chats are never cleared automatically/);
+  assert.match(publicSettings.text, /Public chats are kept\. Delete manually if needed\./);
   const pinnedId = await newFree('Pinned retention override');
   await browser.request(`/chats/${pinnedId}/pin`, { method: 'POST', form: { csrf, pinned: '1', return_to: '/start' } });
   db.prepare('UPDATE chats SET updated_at = ?, chat_retention_days = NULL WHERE id = ?').run(oldIso, pinnedId);
@@ -16170,7 +16160,7 @@ test('notification repair config renders on every app page, server toggle stays 
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   assert.match(js, /var notificationRepairPromise = null;/);
-  assert.match(js, /var NOTIFICATIONS_EXPLANATION =\s*'Get notified when an agent replies\.[^']*iPhone and iPad[^']*actively viewing a chat[^']*all your devices\.';/s);
+  assert.match(js, /var NOTIFICATIONS_EXPLANATION =\s*'Relay skips chats you are viewing\.';/s);
   assert.match(js, /var NOTIFICATIONS_HINT_ALLOW =\s*'Notifications are on for your account, but this device needs your permission\.[^']*re-added Relay to your Home Screen[^']*';/s);
   assert.match(js, /var NOTIFICATIONS_HINT_ON = 'Notifications are on for this device\.';/);
   assert.match(js, /var NOTIFICATIONS_HINT_ACCOUNT_OFF =\s*'Notifications are off for your account\. Turn the switch on here to enable them on this device\.';/s);

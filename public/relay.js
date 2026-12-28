@@ -44,7 +44,7 @@
   var UPDATE_RELOAD_WATCHDOG_MS = 5000;
   var UPDATE_DISMISS_KEY = 'relay-update-dismissed-version';
   var UPDATE_TIMEOUT_HINT_HTML = 'Reload is taking too long. Tap <strong>Reload now</strong> again, or close and reopen Relay.';
-  var UPDATE_OFFLINE_HINT_HTML = 'You’re offline. Keep using Relay and dismiss this if you want — Reload now will work when you’re back online.';
+  var UPDATE_OFFLINE_HINT_HTML = 'Offline';
   function readDismissedUpdateVersion() {
     try {
       return window.sessionStorage ? String(window.sessionStorage.getItem(UPDATE_DISMISS_KEY) || '') : '';
@@ -1902,7 +1902,7 @@
           button.classList.remove('is-copy-error');
           button._relayCopyTimer = null;
         }, 1600);
-        showCopyFeedback("Couldn't copy message. Try again.", true);
+        showCopyFeedback("Copy failed", true);
       },
     );
   }
@@ -1926,7 +1926,7 @@
       },
       function () {
         button.classList.remove('is-copying');
-        showCopyFeedback("Couldn't copy chat. Try again.", true);
+        showCopyFeedback("Copy failed", true);
       },
     );
   }
@@ -2011,7 +2011,7 @@
       box.setAttribute('data-reaction-error', '');
       composer.insertBefore(box, composer.firstChild);
     }
-    box.textContent = message || 'Reaction was not saved. Try again.';
+    box.textContent = message || 'Reaction not saved';
   }
 
   function messageBubbleEl(message) {
@@ -2289,7 +2289,7 @@
           if (message.isConnected) {
             restoreReactions(message, snapshot);
             syncReactionPicker(message, previousOwnerKey);
-            showReactionError((result.data && result.data.message) || 'Reaction was not saved. Try again.');
+            showReactionError((result.data && result.data.message) || 'Reaction not saved');
           }
           return;
         }
@@ -2314,7 +2314,7 @@
         if (message.isConnected) {
           restoreReactions(message, snapshot);
           syncReactionPicker(message, previousOwnerKey);
-          showReactionError('Reaction was not saved. Try again.');
+          showReactionError('Reaction not saved');
         }
       })
       .then(function () {
@@ -7114,7 +7114,7 @@
       if (age >= 86400000) {
         state = 'never';
         short = '24h+';
-        full = kind === 'turn' ? name + "'s turn, not checked in in the last 24 hours." : name + ' has not checked in in the last 24 hours.';
+        full = kind === 'turn' ? name + "'s turn, no check-in for 24 hours." : name + ': no check-in for 24 hours.';
       } else if (age < 60000) {
         state = 'connected';
         short = 'now';
@@ -7154,7 +7154,7 @@
       var last = lastText ? Date.parse(lastText) : NaN;
       var age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
       var state = age < 60000 ? 'connected' : age < 86400000 ? 'quiet' : 'never';
-      var text = state === 'connected' ? 'connected' : state === 'quiet' ? 'last checked ' + formatAgo(age) : 'not checked in in the last 24 hours';
+      var text = state === 'connected' ? 'connected' : state === 'quiet' ? 'last checked ' + formatAgo(age) : 'no check-in for 24 hours';
       var timeNode = row.querySelector('[data-sheet-time]');
       if (timeNode && timeNode.textContent !== text) timeNode.textContent = text;
       var rowDot = row.querySelector('[data-status-dot]');
@@ -7164,7 +7164,7 @@
       var lastText = dot.getAttribute('data-last-seen') || '';
       var last = lastText ? Date.parse(lastText) : NaN;
       var age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
-      var label = age < 60000 ? 'Connected' : age < 86400000 ? 'Last check ' + formatAgo(age) : 'Not checked in in the last 24 hours';
+      var label = age < 60000 ? 'Connected' : age < 86400000 ? 'Last check ' + formatAgo(age) : 'No check-in for 24 hours';
       var state = age < 60000 ? 'connected' : age < 86400000 ? 'quiet' : 'never';
       dot.className = 'presence-dot is-' + state;
       dot.setAttribute('title', label);
@@ -7955,7 +7955,7 @@
       banner.setAttribute('data-send-error', '');
       banner.setAttribute('role', 'alert');
       var text = document.createElement('span');
-      text.textContent = "Couldn't send. Check your connection and try again.";
+      text.textContent = "Not sent. Check connection.";
       var button = document.createElement('button');
       button.type = 'button';
       button.className = 'pill pill-quiet send-retry';
@@ -8753,7 +8753,7 @@
       var option = select.options[select.selectedIndex];
       var name = select.value && option ? option.textContent.trim() : '';
       preview.textContent = name
-        ? 'New quick chats start with ' + name + ', free mode, no setup.'
+        ? 'New quick chats start with ' + name + '.'
         : 'Choose an active agent to start creating quick chats.';
       if (warning && name) warning.hidden = true;
     };
@@ -8762,7 +8762,7 @@
 
   var notificationRepairPromise = null;
   var NOTIFICATIONS_EXPLANATION =
-    'Get notified when an agent replies. Notifications can arrive on every device where you turn them on, even when Relay is closed (on iPhone and iPad, after adding Relay to your Home Screen). If you are actively viewing a chat on any device, Relay skips notifications for that chat on all your devices.';
+    'Relay skips chats you are viewing.';
   var NOTIFICATIONS_HINT_ALLOW =
     'Notifications are on for your account, but this device needs your permission. Turn the switch on and allow notifications to receive them here. If you recently re-added Relay to your Home Screen, enable them again for this install.';
   var NOTIFICATIONS_HINT_ON = 'Notifications are on for this device.';

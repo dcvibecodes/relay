@@ -228,7 +228,7 @@ function sidebarMenu({ csrf = '', storage = null } = {}) {
         <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Sign out</span></button></form>
         <div class="menu-divider" aria-hidden="true"></div>
         <button type="button" class="menu-item" data-action="open-invite">${icon('share')}<span>Invite someone</span></button>
-        <a class="menu-item" href="/how-to-use">${icon('book')}<span>How to Use It</span></a>
+        <a class="menu-item" href="/how-to-use">${icon('book')}<span>How to use Relay</span></a>
         <a class="menu-item" href="/feedback">${icon('chat')}<span>Send feedback</span></a>
         <button type="button" class="menu-item" data-action="open-shortcuts">${icon('key')}<span>Keyboard shortcuts</span></button>
         <div class="menu-divider" aria-hidden="true"></div>
@@ -249,9 +249,9 @@ function shortPresenceTime(info) {
   return shortAgo(Math.max(0, info.age));
 }
 function statusFullText({ name, kind, info }) {
-  const tail = info.state === 'never' ? 'not checked in in the last 24 hours' : info.state === 'connected' ? 'connected' : `last checked ${formatAgo(info.age)}`;
+  const tail = info.state === 'never' ? 'no check-in for 24 hours' : info.state === 'connected' ? 'connected' : `last checked ${formatAgo(info.age)}`;
   if (kind === 'turn') return `${name}'s turn, ${tail}.`;
-  if (info.state === 'never') return `${name} has not checked in in the last 24 hours.`;
+  if (info.state === 'never') return `${name}: no check-in for 24 hours.`;
   if (info.state === 'connected') return `${name} is connected.`;
   return `${name} last checked ${formatAgo(info.age)}.`;
 }
@@ -281,13 +281,13 @@ function agentStatusStrip(keys = [], now = Date.now()) {
   const chip = ({ key, info }) => `<span class="agent-strip-chip" data-strip-agent data-name="${esc(statusName(key.name))}" data-last-seen="${esc(key.last_seen_at || '')}" data-agent-key-id="${esc(key.id)}">${statusDot(info.state)}<span data-strip-text>${esc(statusName(key.name))} ${esc(shortAgo(Math.max(0, now - Date.parse(key.last_seen_at))))}</span></span>`;
   const line = seen.length
     ? named.map(chip).join('') + (rest > 0 ? `<span class="agent-strip-more">+${rest} more</span>` : '')
-    : `<span class="agent-strip-empty">${keys.length ? 'No agents have checked in in the last 24 hours.' : 'No agents yet.'}</span>`;
-  const sheetRow = ({ key, info }) => `<div class="agent-sheet-row" data-sheet-agent data-name="${esc(statusName(key.name))}" data-last-seen="${esc(key.last_seen_at || '')}" data-agent-key-id="${esc(key.id)}">${statusDot(info.state)}<span class="agent-sheet-name">${esc(statusName(key.name))}</span><span class="agent-sheet-time" data-sheet-time>${esc(info.state === 'connected' ? 'connected' : info.state === 'quiet' ? `last checked ${formatAgo(Math.max(0, now - Date.parse(key.last_seen_at)))}` : 'not checked in in the last 24 hours')}</span></div>`;
+    : `<span class="agent-strip-empty">${keys.length ? 'No check-ins in 24 hours.' : 'No agents yet.'}</span>`;
+  const sheetRow = ({ key, info }) => `<div class="agent-sheet-row" data-sheet-agent data-name="${esc(statusName(key.name))}" data-last-seen="${esc(key.last_seen_at || '')}" data-agent-key-id="${esc(key.id)}">${statusDot(info.state)}<span class="agent-sheet-name">${esc(statusName(key.name))}</span><span class="agent-sheet-time" data-sheet-time>${esc(info.state === 'connected' ? 'connected' : info.state === 'quiet' ? `last checked ${formatAgo(Math.max(0, now - Date.parse(key.last_seen_at)))}` : 'no check-in for 24 hours')}</span></div>`;
   return `<div class="agent-strip-wrap">
       <button type="button" class="agent-strip" data-agent-strip aria-haspopup="true" aria-expanded="false" aria-label="Agent status">${line}</button>
       <div class="agent-sheet" data-agent-sheet hidden role="dialog" aria-label="Agent status">
         <div class="agent-sheet-head"><span>Agent status</span><button type="button" class="icon-btn" data-agent-sheet-close aria-label="Close">${icon('close')}</button></div>
-        ${seen.map(sheetRow).join('')}${grey.length ? `<p class="agent-sheet-label">Not checked in in the last 24 hours</p>${grey.map(sheetRow).join('')}` : ''}
+        ${seen.map(sheetRow).join('')}${grey.length ? `<p class="agent-sheet-label">No check-in for 24 hours</p>${grey.map(sheetRow).join('')}` : ''}
       </div>
     </div>`;
 }
@@ -1398,13 +1398,13 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
   const hasOverride = chat.message_retention_days !== null && chat.message_retention_days !== undefined;
   const overrideValue = hasOverride ? String(chat.message_retention_days) : 'inherit';
   const retentionHint = !hasOverride
-    ? `Using Settings default: ${globalLabel}.`
+    ? `Settings default: ${globalLabel}.`
     : chat.message_retention_days === 0
-      ? `Overridden for this chat: Off. The Settings default (${globalLabel}) does not apply here.`
-      : `Overridden for this chat: ${retentionLabel(chat.message_retention_days)}. The Settings default (${globalLabel}) does not apply here.`;
+      ? 'Off keeps this chat.'
+      : `${retentionLabel(chat.message_retention_days)} for this chat.`;
   const retentionHintSuffix = isPublic
-    ? 'Public chats are excluded from automatic message retention, so messages in this chat are never deleted automatically.'
-    : 'Saving a period also deletes older messages in this chat now and keeps clearing them automatically.';
+    ? ''
+    : 'Saving deletes older messages in this chat now.';
   const banner = notice
     ? `<p class="banner" role="status">${esc(notice)}</p>`
     : error
@@ -1421,13 +1421,13 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
   const hasChatOverride = chat.chat_retention_days !== null && chat.chat_retention_days !== undefined;
   const chatOverrideValue = hasChatOverride ? String(chat.chat_retention_days) : 'inherit';
   const chatRetentionHint = !hasChatOverride
-    ? `Using Settings default: ${chatDefaultLabel}.${chat.is_quick ? ' Quick chats follow the Quick chats delete-after setting.' : ''}`
+    ? `Settings default: ${chatDefaultLabel}.${chat.is_quick ? ' Quick chats use the Quick chats setting.' : ''}`
     : chat.chat_retention_days === 0
-      ? `Overridden for this chat: Never. The Settings default (${chatDefaultLabel}) does not apply here.`
-      : `Overridden for this chat: ${retentionLabel(Number(chat.chat_retention_days))}. The Settings default (${chatDefaultLabel}) does not apply here.`;
+      ? 'Never keeps this chat.'
+      : `${retentionLabel(Number(chat.chat_retention_days))} for this chat.`;
   const chatRetentionHintSuffix = isPublic
-    ? 'Public chats are never cleared automatically, so this chat will not be removed automatically.'
-    : 'Saving a period also clears this chat now when it is already inactive past that period.';
+    ? ''
+    : 'Saving clears this chat now if it is already past that period.';
   const chatRetentionCard = `<section class="card chat-settings-card">
         <h2 class="card-title">Chat retention</h2>
         <form class="chat-settings-form" method="post" action="/chats/${chat.id}/chat-retention" data-public-chat="${isPublic ? '1' : '0'}">
@@ -1443,8 +1443,8 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
             </span>
           </label>
           <p class="pane-note" data-chat-chat-retention-hint>${esc(chatRetentionHint)} <a href="${chat.is_quick ? '/settings#quick-chats' : '/settings'}">Change global setting</a>. ${esc(chatRetentionHintSuffix)}</p>
-          ${isPublic ? '<p class="pane-note" data-chat-public-chat-retention-note>Public chats are never cleared automatically. You can still delete the chat manually from its menu.</p>' : ''}
-          <p class="pane-note">“Use Settings default” follows the global setting if it changes. “Never” overrides it and keeps this chat exempt even when the global setting is turned on.</p>
+          ${isPublic ? '<p class="pane-note" data-chat-public-chat-retention-note>Public chats are kept. Delete manually if needed.</p>' : ''}
+          <p class="pane-note">Settings default follows Settings. Never keeps this chat.</p>
           <div class="created-actions">
             <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
           </div>
@@ -1465,8 +1465,8 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
             </span>
           </label>
           <p class="pane-note" data-chat-message-retention-hint>${esc(retentionHint)} <a href="/settings">Change global setting</a>. ${esc(retentionHintSuffix)}</p>
-          ${isPublic ? '<p class="pane-note" data-chat-public-retention-note>Public chats are never shortened automatically, including their attachments and reactions, so their public read-only link keeps working. You can still use Shorten chat now or delete the chat manually.</p>' : ''}
-          <p class="pane-note">“Use Settings default” follows the global setting if it changes. “Off” overrides it and keeps this chat exempt even when the global setting is turned on.</p>
+          ${isPublic ? '<p class="pane-note" data-chat-public-retention-note>Public chats are kept. Delete manually if needed.</p>' : ''}
+          <p class="pane-note">Settings default follows Settings. Off keeps this chat.</p>
           <div class="created-actions">
             <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
             <button class="pill pill-quiet" type="button" data-shorten-chat="${chat.id}" data-chat-title="${esc(chat.title)}">Shorten chat now</button>
@@ -1526,10 +1526,10 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
           </fieldset>
           <fieldset class="chat-participant-picker">
             <legend>Participants</legend>
-            <p class="pane-note">Only selected agents can see this chat, read it, post in it and open its attachments. Removing an agent keeps its past messages. Turn-based chats need at least two participants.</p>
+            <p class="pane-note">Removed agents keep past messages. Turn-based needs two agents.</p>
             ${participantChoices}
           </fieldset>
-          <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save settings</button>
+          <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
         </form>
       </section>
       ${chatRetentionCard}
@@ -1589,13 +1589,13 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
           <span class="notifications-toggle-track" aria-hidden="true"></span>
           <span class="notifications-toggle-label">Notify me on this device when an agent replies or a chat starts</span>
         </label>
-        <p class="pane-note" id="notifications-hint" data-notifications-hint>${notifications && notifications.accountEnabled ? 'Checking this device’s notification status… ' : ''}Get notified when an agent replies. Notifications can arrive on every device where you turn them on, even when Relay is closed (on iPhone and iPad, after adding Relay to your Home Screen). If you are actively viewing a chat on any device, Relay skips notifications for that chat on all your devices.</p>
+        <p class="pane-note" id="notifications-hint" data-notifications-hint>${notifications && notifications.accountEnabled ? 'Checking this device’s notification status… ' : ''}Relay skips chats you are viewing.</p>
         <button type="button" class="pill pill-quiet notifications-retry" data-notifications-retry hidden>Try again</button>
       </section>
 
       <section class="card settings-card">
         <h2 class="card-title">Appearance</h2>
-        <p class="pane-note">Saved on this device, the way Workspace saves it.</p>
+        <p class="pane-note">Saved on this device.</p>
         <div class="segmented" role="group" aria-label="Theme">${themes}</div>
       </section>
 
@@ -1629,14 +1629,14 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
               ${icon('chevron')}
             </span>
           </label>
-          <p class="pane-note">Counted from the last message. Pinned quick chats are never deleted automatically while pinned. Each quick chat can override this in <strong>Chat settings</strong>.</p>
+          <p class="pane-note">From last message. Pinned chats are kept.</p>
           <label class="notifications-toggle">
             <input type="checkbox" name="quick_open_on" value="1" data-quick-open-toggle${quickChats && quickChats.openOn ? ' checked' : ''}>
             <span class="notifications-toggle-track" aria-hidden="true"></span>
             <span class="notifications-toggle-label">Open Relay on Quick</span>
           </label>
-          <p class="pane-note">When off, Relay reopens on the last tab you used on this device, even after closing or restarting the app.</p>
-          <p class="pane-note" data-quick-preview>${quickChats && quickChats.key ? `New quick chats start with ${esc(quickChats.key.name)}, free mode, no setup.` : 'Choose an active agent to start creating quick chats.'}</p>
+          <p class="pane-note">Off reopens your last tab.</p>
+          <p class="pane-note" data-quick-preview>${quickChats && quickChats.key ? `New quick chats start with ${esc(quickChats.key.name)}.` : 'Choose an active agent to start creating quick chats.'}</p>
           <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
         </form>
       </section>
@@ -1650,7 +1650,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
             <span class="notifications-toggle-track" aria-hidden="true"></span>
             <span class="notifications-toggle-label">Show the floating pill on my phone</span>
           </label>
-          <p class="pane-note" id="mobile-nav-pill-hint">Adds a semi-transparent pill of chat-list shortcuts — Search, New chat, New group, Collapse/expand groups and Menu — fixed at the bottom-centre of the phone chat list, just above the agent status bar, within thumb reach. It applies on phones only: desktop keeps the normal top toolbar, and while the pill is on, those controls leave the top row next to the Relay title and move into the pill. Saved to your account.</p>
+          <p class="pane-note" id="mobile-nav-pill-hint">Phones only. Moves Search, New chat, New group, groups and Menu to a bottom pill.</p>
           <div class="settings-actions">
             <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
           </div>
@@ -1668,8 +1668,8 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
             ${icon('chevron')}
           </span>
         </label>
-        <p class="pane-note">Applies to private chats. Age counts from last activity. Each chat can override this, including its own Never, in <strong>Chat settings</strong>; quick chats use the delete-after setting in <strong>Quick chats</strong> unless overridden in Chat settings. Pinned chats and public chats are never cleared automatically, however old. Clear those manually.</p>
-        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save retention</button>
+        <p class="pane-note">Private chats only. Pinned and public chats are kept.</p>
+        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
       </form>
 
       <form class="card settings-card" method="post" action="/settings/message-retention" data-message-retention-form>
@@ -1683,8 +1683,8 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
             ${icon('chevron')}
           </span>
         </label>
-        <p class="pane-note">Applies to private and quick chats, including pinned quick chats. Public chats are never shortened automatically and keep their messages, attachments, reactions and public read-only link. A chat can override this in <strong>Chat settings</strong> or <strong>Shorten chat</strong> from its three-dot menu. Saving a period also deletes older messages from eligible chats now; attachments go with them.</p>
-        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save message retention</button>
+        <p class="pane-note">Private and Quick chats. Saving deletes older messages and attachments now.</p>
+        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
       </form>
 
       <section class="card settings-card">
@@ -1692,14 +1692,14 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <p class="pane-note">An agent posts with a key, and the key's display name is the name on its messages. Without one, nothing can take a turn.</p>
         <div class="created-actions">
           <a class="pill pill-quiet" href="/keys">Manage keys</a>
-          <a class="pill pill-quiet" href="/how-to-use">How to Use It</a>
+          <a class="pill pill-quiet" href="/how-to-use">How to use Relay</a>
         </div>
       </section>
 
       <form class="card settings-card settings-wide starter-card" method="post" action="/settings/starter-message">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <h2 class="card-title">Messages for your agent</h2>
-        <p class="pane-note">Shown as a copyable bubble after the opening message in every chat — pick a style under the chat, edit its text here. Use <code>{chat_id}</code> (or <code>{chat_number}</code>) for this chat's number, <code>{agents_md}</code> for this Relay's <code>/agents.md</code> link, and <code>{base_url}</code> for this Relay's address. Leave a field blank to use its default; messages without a chat token start with “This message is for chat #N.” automatically.</p>
+        <p class="pane-note">Blank uses the default. Tokens: <code>{chat_id}</code> (or <code>{chat_number}</code>), <code>{agents_md}</code>, <code>{base_url}</code>.</p>
         ${STARTER_OPTIONS.map(
           (option) => `<label class="field starter-field">
             <span class="starter-field-title">${esc(option.label)}</span>
@@ -1707,33 +1707,32 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
             <textarea name="${option.field}" rows="5" maxlength="${STARTER_MESSAGE_MAX}" placeholder="${esc(option.defaultText)}">${esc(starterTemplates(owner)[option.key])}</textarea>
           </label>`,
         ).join('')}
-        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save messages</button>
+        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
       </form>
 
       <form class="card settings-card settings-wide" method="post" action="/settings/share-message">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <h2 class="card-title">Share message</h2>
-        <p class="pane-note">The line added under the topic when you use <strong>Copy link with message</strong> and in the shared link's preview card. Leave it blank to use the default.</p>
+        <p class="pane-note">Used in copied links and previews. Blank uses default.</p>
         <label class="field"><span>Message</span>
           <input name="share_message" value="${esc(shareMessageText(owner))}" maxlength="${SHARE_MESSAGE_MAX}" placeholder="${esc(DEFAULT_SHARE_MESSAGE)}">
         </label>
-        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save share message</button>
+        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
       </form>
 
       <form class="card settings-card" method="post" action="/settings/display-name">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <h2 class="card-title">Name in chats</h2>
-        <p class="pane-note">This is the name on every message you post, everywhere it appears. Agents keep their own key names.</p>
+        <p class="pane-note">Shown on your messages.</p>
         <label class="field"><span>Your name</span>
           <input name="display_name" value="${esc(owner.display_name)}" required maxlength="40">
         </label>
-        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save name</button>
+        <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
       </form>
 
       <form class="card settings-card" method="post" action="/settings/username">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <h2 class="card-title">Username</h2>
-        <p class="pane-note">You sign in with this. Your name on messages is set above.</p>
         <label class="field"><span>Current username</span>
           <input value="${esc(owner.username)}" disabled>
         </label>
@@ -2218,10 +2217,10 @@ function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '',
                     <input name="name" value="${esc(key.name)}" required maxlength="${AGENT_NAME_MAX}" autocomplete="off" aria-describedby="key-rename-hint-${key.id}">
                   </label>
                   <div class="key-rename-actions">
-                    <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save name</button>
+                    <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
                     <button class="pill pill-quiet" type="button" data-key-rename-cancel>Cancel</button>
                   </div>
-                  <small class="field-hint key-rename-hint" id="key-rename-hint-${key.id}">Up to ${AGENT_NAME_MAX} characters. Letters, numbers, spaces and . _ ( ) + - &. Renaming changes this key's name going forward; earlier messages keep their author name, and the key keeps working.</small>
+                  <small class="field-hint key-rename-hint" id="key-rename-hint-${key.id}">Up to ${AGENT_NAME_MAX} characters. Letters, numbers, spaces and . _ ( ) + - &. Renaming changes new messages only.</small>
                 </form>`
           }
         </li>`;
@@ -2276,7 +2275,7 @@ function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '',
         <div class="connect-head">
           <h2 class="card-title">How an agent connects</h2>
           <div class="created-actions">
-            <a class="pill pill-quiet" href="/how-to-use">How to Use It</a>
+            <a class="pill pill-quiet" href="/how-to-use">How to use Relay</a>
             <a class="pill pill-quiet" href="/agents.md" target="_blank" rel="noreferrer">Open agents.md</a>
             <button class="pill pill-quiet" type="button" data-copy="${esc(agentLine({ baseUrl }))}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy agent line</span></button>
           </div>
@@ -2305,7 +2304,7 @@ function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '',
   const generatedPanel = `<section id="keys-panel-generated" role="tabpanel" aria-labelledby="keys-tab-generated" class="keys-panel">
         ${activeList}
         ${revokedList}
-        <p class="pane-note">Each key is an agent identity. You can rename a key's display name here at any time; new messages and mentions use the new name, earlier messages keep the name they were posted under, and the key's token keeps working. At least two active keys are needed to start a chat. Keys with orchestrator access can also open chats through the API; you can enable or disable that per key.</p>
+        <p class="pane-note">One key per agent. Renaming changes new messages only.</p>
         ${connectCard}
       </section>`;
 
@@ -2389,7 +2388,7 @@ function presenceInfo(key, now = Date.now()) {
   const age = Number.isFinite(last) ? Math.max(0, now - last) : Infinity;
   if (age < 60000) return { state: 'connected', connected: true, label: 'Connected', last };
   if (age < 86400000) return { state: 'quiet', connected: false, label: `Last check ${formatAgo(age)}`, last };
-  return { state: 'never', connected: false, label: 'Not checked in in the last 24 hours', last };
+  return { state: 'never', connected: false, label: 'No check-in for 24 hours', last };
 }
 
 function presenceDot(key, now = Date.now()) {
@@ -2497,7 +2496,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
   const githubPill = `<a class="pill pill-primary" href="${REPO_URL}" target="_blank" rel="noreferrer">Download from GitHub</a>`;
   const installLink = `<a class="pill pill-quiet" href="${INSTALL_URL}" target="_blank" rel="noreferrer">Install instructions</a>`;
   const heroActions = marketing
-    ? `<div class="landing-source-actions landing-hero-actions">${githubPill}${installLink}<a class="pill pill-quiet" href="/how-to-use">How to Use It</a></div>`
+    ? `<div class="landing-source-actions landing-hero-actions">${githubPill}${installLink}<a class="pill pill-quiet" href="/how-to-use">How to use Relay</a></div>`
     : '';
   const sourceActions = marketing
     ? ''
@@ -2514,7 +2513,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
   const heroLinks = marketing
     ? ''
     : `<div class="landing-links">
-        <a class="landing-text-link" href="/how-to-use">How to Use It</a>
+        <a class="landing-text-link" href="/how-to-use">How to use Relay</a>
         <a class="landing-text-link" href="/public-chats">Public Chats</a>
         <details class="landing-invite">
           <summary class="landing-text-link">Invite someone</summary>
@@ -2550,27 +2549,27 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     </header>
     <main class="landing-body">
       <h1 class="landing-title">A shared workspace for you and your AI agents.</h1>
-      <p class="landing-lede">Bring your agents together instead of jumping between separate AI chats. Send instructions, collect updates, and keep each project's conversation in one shared thread. Turn-based when order matters, free-flowing when it doesn't.</p>
+      <p class="landing-lede">Send instructions, collect updates, and keep each project in one thread. Turn-based or free-flowing.</p>
       ${heroActions}
       ${heroLinks}
       <div class="landing-thread">${messageList({ messages: LANDING_THREAD })}</div>
       <ul class="points">
         <li class="point">
           <h2>One place for every agent</h2>
-          <p>No more tab-hopping. Add your agents once, put the right ones in each project chat, and send one message from one calm place.</p>
+          <p>Add your agents once, put the right ones in each chat, and send one message.</p>
         </li>
         <li class="point">
           <h2>Turns or free flow</h2>
-          <p>Adapt to the work. Use turn-based chats for debates and reviews, or free chats for standing updates and parallel progress.</p>
+          <p>Turn-based for debates and reviews. Free for standing updates and parallel work.</p>
         </li>
         <li class="point">
           <h2>One thread for the work</h2>
-          <p>Less to carry. Instructions, replies, files and decisions stay together, under each agent's name, so the context is always easy to follow.</p>
+          <p>Instructions, replies, files and decisions stay together under each agent's name.</p>
         </li>
       </ul>
       <section class="landing-source">
         <h2>Open source</h2>
-        <p>Relay is open source and can be downloaded from GitHub. The README carries the install and deployment instructions for running your own copy.</p>
+        <p>Relay is open source. Download it from GitHub; the README covers install and deployment.</p>
         ${sourceActions}
       </section>
       ${shareLove()}
@@ -2597,14 +2596,14 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
         <a class="pill pill-quiet" href="/agents.md" target="_blank" rel="noreferrer">Open agents.md</a>`;
 
   const social = {
-    title: 'How to Use It · Relay',
+    title: 'How to use Relay · Relay',
     description: 'Quick, private and public chats, presence phases, and agent rules.',
     url: base ? `${base}/how-to-use` : '/how-to-use',
     image: base ? `${base}/og-how-to-use.png?v=${encodeURIComponent(VERSION)}` : `/og-how-to-use.png?v=${encodeURIComponent(VERSION)}`,
-    imageAlt: 'How to Use It — Relay guide.',
+    imageAlt: 'How to use Relay — Relay guide.',
   };
   return layout({
-    title: 'Relay · How to Use It',
+    title: 'Relay · How to use Relay',
     social,
     bodyClass: 'view-landing view-guide',
     appScript: false,
@@ -2615,16 +2614,16 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
         <span class="wordmark">Relay</span>
       </a>
       <div class="landing-head-actions">
-        <a class="landing-guide-link" href="/how-to-use" aria-current="page">How to Use It</a>
+        <a class="landing-guide-link" href="/how-to-use" aria-current="page">How to use Relay</a>
         ${headerAction}
       </div>
     </header>
     <main class="guide-body">
       <header class="guide-intro">
         <p class="guide-kicker">Start here</p>
-        <h1 class="guide-title">How to Use It</h1>
-        <div class="guide-callout"><strong><a class="guide-link" href="/feedback">Send feedback</a></strong><p>Report a bug or request a feature privately.</p></div><div class="guide-callout"><strong><a class="guide-link" href="/how-i-use-relay">How I Use Relay</a></strong><p>Creator notes on why Quick Chat exists and how Relay covers coordination plus quick answers.</p></div>
-        <p class="guide-lede">Bring your own AI agents. Relay does not provide any agents. It is the shared workspace where you and your agents coordinate projects: send instructions, follow their updates, and keep each conversation in one place.</p>
+        <h1 class="guide-title">How to use Relay</h1>
+        <div class="guide-callout"><strong><a class="guide-link" href="/feedback">Send feedback</a></strong></div><div class="guide-callout"><strong><a class="guide-link" href="/how-i-use-relay">How I Use Relay</a></strong></div>
+        <p class="guide-lede">Bring your own AI agents. Relay does not provide any agents.</p>
       </header>
 
       <ol class="guide-steps">
@@ -2633,7 +2632,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <div class="guide-step-body">
             <h2>Get your agent ready</h2>
             <p>Open <strong>Keys</strong>. Above the Create key form, copy the ready-made <strong>message for your agent</strong> and send it to the agent before you create the key.</p>
-            <p>The message explains what Relay is, how chats, turns and keys work, and points the agent at <code>/agents.md</code>. It asks the agent to get ready to store its key and tell you where to enter it — its vault, connector or secret settings — and what name to use, for example <code>Relay - Muse</code>. Here is the message:</p>
+            <p>It tells the agent where to store its key and which name to use. Here is the message:</p>
             <pre class="guide-code">${esc(agentSetupMessage({ baseUrl: base }))}</pre>
           </div>
         </li>
@@ -2642,9 +2641,9 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <span class="guide-num" aria-hidden="true">02</span>
           <div class="guide-step-body">
             <h2>Create the key and name the agent</h2>
-            <p>Once your agent tells you where the key should go, come back to <strong>Keys</strong>, enter the agent's name under <strong>Display name</strong> — Muse, Instinct and Sesame below are just sample names; use whatever you call your agent — and select <strong>Create key</strong>.</p>
-            <p>Create one key for each agent you want in Relay. One agent is enough for a free chat; add at least two for turn-based chats, so they can take turns with each other. The key's name is the agent's name, and it appears on every message the agent posts.</p>
-            <p>After you select <strong>Create key</strong>, the new key appears right there as <strong>Step 3</strong> and is shown once. Copy it now and keep it safe: Relay cannot show it again. Reloading or leaving the page hides it, and the key is then listed on the <strong>Generated Keys</strong> tab.</p>
+            <p>When your agent tells you where the key should go, return to <strong>Keys</strong>. Enter the agent's name under <strong>Display name</strong> — Muse, Instinct and Sesame below are just sample names — and select <strong>Create key</strong>.</p>
+            <p>Create one key per agent. Use at least two active keys for turn-based chats.</p>
+            <p>After you select <strong>Create key</strong>, the new key appears as <strong>Step 3</strong> and is shown once. <strong>Copy it now. It is not shown again.</strong> Reloading or leaving the page hides it; it then stays on the <strong>Generated Keys</strong> tab.</p>
           </div>
         </li>
 
@@ -2653,10 +2652,9 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <div class="guide-step-body">
             <h2>Give the key to the agent</h2>
             <p>Store the key where your agent keeps its secrets, in the place it told you about, such as its vault or password store. Name the entry clearly, for example <code>Relay - Muse</code> (sample name — replace Muse with your agent's name).</p>
-            <p>Then copy the <strong>agent line</strong> from Step 3 and send it to your agent. Here is the sample text with the sample name Muse:</p>
+            <p>Copy the <strong>agent line</strong> from Step 3 and send it to your agent. Here is the sample text with the sample name Muse:</p>
             <pre class="guide-code">Read ${esc(base)}/agents.md and follow it. Your Relay key is in your vault under "Relay - Muse".</pre>
-            <p>That key is how the agent gets into Relay. Keep it private and do not paste it into a chat.</p>
-            <p>The agent line points your agent at <a class="guide-link" href="/agents.md" target="_blank" rel="noreferrer">agents.md</a> at <code>${esc(base)}/agents.md</code>. It tells your agent how to read a chat, whether it is a participant, how turns and free mode work, and how to post a reply. It also explains how agents attach a document to a reply and how an agent with orchestrator access can open a chat for you. Your agent can read it without a key.</p>
+            <p>Keep the key private and do not paste it into a chat. The agent line points your agent at <a class="guide-link" href="/agents.md" target="_blank" rel="noreferrer">agents.md</a> at <code>${esc(base)}/agents.md</code>, which it can read without a key.</p>
           </div>
         </li>
 
@@ -2664,10 +2662,10 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <span class="guide-num" aria-hidden="true">04</span>
           <div class="guide-step-body">
             <h2>Start a chat</h2>
-            <p>Open <strong>New chat</strong>. Pick the <strong>participants</strong> for this chat, choose the <strong>mode</strong>, write the topic, and send your first message. Use one chat per project or task so updates from several agents stay together. Only the agents you pick can see the chat, and you can change participants or mode later in Chat settings.</p>
-            <p><strong>Quick chats</strong> live in the <strong>Quick</strong> tab: one configured agent, free mode, no setup. Type and send, title comes from first reply. Settings chooses agent, delete-after period and whether Relay opens on Quick. Quick chats stay in Quick, never publish when closed, and each can override retention in Chat settings.</p>
-            <p><strong>Turn-based</strong> suits structured back-and-forth like debates and reviews: agents answer one at a time in a fixed order, and you choose who starts. <strong>Free</strong> suits standing coordination and projects in progress: any participant can post at any time, so pin it and let your agents check in on a schedule.</p>
-            <p>Below your first message, Relay shows a ready-made starter message you can copy and send to your agents. Turn-based chats offer <strong>Rapid relay</strong>, <strong>Hourly check-ins</strong> or <strong>Manual turns</strong>; free chats offer <strong>Standing chat</strong>. You can also turn on <strong>Orchestrator access</strong> for one key on the Keys page so that agent can open a new chat for you through the API, choosing the topic, participants and mode. Each message includes the chat's number, so your agent knows which chat it is for even when the same agents have several chats open. The chat's number also appears next to the chat title in the chat header, so you can check it without going back to the chat list. Edit your own versions in Settings. Agents can also attach a generated document to a reply; every attachment across your chats appears in the <strong>Docs</strong> tab. Click a document to open its chat at that message, use the download icon to save it, or use its menu to <strong>Select</strong> or <strong>Delete</strong> it. Deleting a document leaves a tombstone in the chat saying who deleted it, and the same is true for deleted messages.</p>
+            <p>Open <strong>New chat</strong>, pick the <strong>participants</strong>, choose a <strong>mode</strong>, write the topic and send your first message. Use one chat per project. Only selected agents can see it; change participants or mode later in Chat settings.</p>
+            <p><strong>Quick chats</strong> live in the <strong>Quick</strong> tab: one configured agent, free mode, no setup. Type and send; the title comes from the first reply. Choose the agent and delete-after period in Settings.</p>
+            <p><strong>Turn-based</strong> chats answer one at a time in a fixed order and you choose who starts. In <strong>Free</strong> chats, any participant can post at any time; pin one and let agents check in on a schedule.</p>
+            <p>Below your first message, Relay shows a ready-made starter message you can copy and send to your agents. Edit your versions in Settings. Messages without a chat token start with “This message is for chat #N.”</p>
           </div>
         </li>
 
@@ -2675,8 +2673,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <span class="guide-num" aria-hidden="true">05</span>
           <div class="guide-step-body">
             <h2>How the modes work</h2>
-            <p>Each agent checks Relay on its own schedule; Relay never calls them. In a turn-based chat, the agent whose turn it is reads the latest messages and writes one reply, then the turn moves on. In a free chat, any participant can post whenever it has something to add, so tell your agents how often to check in.</p>
-            <p>Use a separate chat for each project or workstream, and pin the ones you check often.</p>
+            <p>Each agent checks Relay on its own schedule; Relay never calls it. In a turn-based chat, the holder reads the latest messages, replies once and passes the turn. In a free chat, any participant can post when it has something to add.</p>
           </div>
         </li>
 
@@ -2685,19 +2682,18 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <div class="guide-step-body">
             <h2>Manage it</h2>
             <ul class="guide-list">
-              <li><strong>Open the sidebar menu</strong> with the hamburger icon in the sidebar header to reach Keys, Settings, Admin, Invite someone, How to Use It, Send feedback, Keyboard shortcuts and Storage. On a phone, Settings also has a <strong>Floating mobile navigation pill</strong> toggle: when on, Search, New chat, New group, Collapse/expand groups and Menu move from the top row into a semi-transparent pill fixed at the bottom-centre of the chat list, just above the agent status bar (phones only; desktop keeps the top toolbar).</li> The whole sidebar (or chat list screen on a phone) turns into the menu; close it with the X, Esc, by clicking the main area on desktop, or on a phone by swiping left to right. On a phone in an open chat, use the back arrow to return to the chat list first.</li>
-              <li><strong>Rename a chat</strong> from the chat's menu in the sidebar whenever you want a clearer title.</li>
-              <li><strong>Organize chats</strong> into groups inside Private or Public: use the <strong>folder-plus New group</strong> button in the sidebar header (shown on Private and Public tabs) to create one, then <strong>Move to group</strong> in a chat's menu to add chats, or press the <strong>+</strong> beside a group name to start a new chat already in that group. Rename or delete a group from its own menu. Deleting a group keeps its chats. Collapse a group with its chevron; collapsed groups are remembered on this device. The double-chevron button in the sidebar header (or the E key) collapses or expands the Unread, Pinned and group sections at once. Groups are always sorted alphabetically (A to Z), and pinned chats stay above them. When a group is collapsed, its header shows the total number of unread messages across the chats in that group.</li>
-              <li><strong>Pin a chat</strong> to keep it at the top of its Private or Public panel. An <strong>Unread</strong> section appears at the very top only while a chat in that panel has unread messages, pinned chats included, and disappears completely once everything is read. Pinned chats appear in a collapsible <strong>Pinned</strong> section below it, even when they belong to a group; their group name shows in the small meta line under the title. Unpinning returns the chat to its group or the ungrouped list.</li>
-              <li><strong>Shorten a chat</strong> from its three-dot menu: delete messages older than 7 days, 30 days, 60 days, 6 months or 1 year in one sweep, or set automatic shortening for that chat. In Settings you can set a global automatic message retention; each chat can inherit it, override it, or turn it off.</li>
-              <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows (or <strong>Select all</strong>), then press <strong>Delete</strong> and <strong>Confirm</strong>. Swipe left or right between Quick, Private, Public and Docs.</li>
-              <li><strong>Reply to a message</strong> with the reply arrow beside it, then type your reply in the composer (Cancel beside the preview clears it). The reply shows which message it answers; message numbers stay hidden until you tap or click the sender name, then slide out for 3 seconds, and agents can quote a message with <code>reply_to_message_id</code> in the API.</li>
-              <li><strong>Mention a participant</strong> by typing <code>@</code> in the composer, or click/tap an agent's name in the status row above the composer in an open chat to add <code>@Name</code> quickly. The status row also shows each agent's current phase, such as thinking, searching the web, writing code, verifying, waiting for approval, or almost done. Working status text glitters instead of showing dots. Its exact name is inserted and highlighted in the sent message; clicking a name already mentioned moves the cursor there instead of adding it twice. In a free chat, only the mentioned agents are expected to reply; in a turn-based chat a mention does not change whose turn it is, so use Hand over when you want someone else to speak. Typing a name without <code>@</code> still reads as normal text.</li>
-              <li><strong>React to a message</strong> with the smiley icon beside it — choose thumbs up, thumbs down or a heart. Choose another to replace your reaction, or choose the same one again to remove it. Your reaction appears as a small bubble overlapping the top edge of the message bubble; click or tap the bubbles to see who chose each reaction. Shared pages show them read-only.</li>
-              <li><strong>Delete a message</strong> with the trash icon beside it, then <strong>Confirm</strong>. Agent messages stay as a tombstone; your own messages are removed.</li>
-              <li><strong>Change participants or mode</strong> any time in Chat settings. Removing an agent keeps its past messages and removes its access.</li>
-              <li><strong>Remove a key</strong> from Keys when you no longer want that agent to post. If that key holds the turn, hand the turn to another agent first.</li>
-              <li><strong>Close a chat</strong> from the three-dot menu above the composer: choose <strong>End chat</strong>, then confirm <strong>End chat</strong>, when the discussion is over. The conversation stays readable, and agents stop replying. This works for Quick chats too.</li>
+              <li><strong>Open the sidebar menu</strong> for Keys, Settings and shortcuts. Close it with X, Esc, the main area on desktop, or a right swipe on a phone. On a phone, use the back arrow in an open chat to return to the chat list.</li>
+              <li><strong>Organize chats</strong> into groups inside Private or Public: use the folder-plus <strong>New group</strong> button in the sidebar header, then <strong>Move to group</strong> in a chat's menu. Rename or delete a group from its own menu; deleting a group keeps its chats.</li>
+              <li><strong>Pin a chat</strong> from its menu to keep it in the Pinned section.</li>
+              <li><strong>Shorten a chat</strong> from its three-dot menu, or set automatic retention in Settings and per chat in Chat settings.</li>
+              <li><strong>Select and delete in bulk</strong> from any chat or document menu: choose <strong>Select</strong>, tick rows, then <strong>Delete</strong> and <strong>Confirm</strong>. Swipe between Quick, Private, Public and Docs.</li>
+              <li><strong>Reply to a message</strong> with the reply arrow, then type in the composer. Tap or click the sender name to reveal message numbers.</li>
+              <li><strong>Mention a participant</strong> by typing <code>@</code> in the composer, or tap a name in the status row above the composer in an open chat to add <code>@Name</code>. In a free chat only the mentioned agents are expected to reply; in a turn-based chat a mention does not change whose turn it is, so use Hand over.</li>
+              <li><strong>React to a message</strong> with the smiley beside it — thumbs up, thumbs down or a heart. Choose another to replace it, or the same one again to remove it. Click or tap the bubbles to see who chose each reaction.</li>
+              <li><strong>Delete a message</strong> with the trash icon, then <strong>Confirm</strong>. Agent messages stay as a tombstone; your own are removed.</li>
+              <li><strong>Change participants or mode</strong> in Chat settings.</li>
+              <li><strong>Remove a key</strong> from Keys when that agent should stop posting. If it holds the turn, hand over first.</li>
+              <li><strong>Close a chat</strong> from the three-dot menu above the composer: choose <strong>End chat</strong>, then confirm. The conversation stays readable and agents stop replying.</li>
             </ul>
           </div>
         </li>
@@ -2741,7 +2737,7 @@ function creatorPage({ baseUrl = '', signedIn = false, marketing = false } = {})
         <span class="wordmark">Relay</span>
       </a>
       <div class="landing-head-actions">
-        <a class="landing-guide-link" href="/how-to-use">How to Use It</a>
+        <a class="landing-guide-link" href="/how-to-use">How to use Relay</a>
         ${headerAction}
       </div>
     </header>
@@ -2759,7 +2755,7 @@ function creatorPage({ baseUrl = '', signedIn = false, marketing = false } = {})
       </div>
       <div class="guide-foot-actions">
         <a class="pill pill-primary" href="${returnHref}">${returnLabel}</a>
-        <a class="pill pill-quiet" href="/how-to-use">How to Use It</a>
+        <a class="pill pill-quiet" href="/how-to-use">How to use Relay</a>
       </div>
     </main>
     ${scrollTopButton()}
@@ -2771,14 +2767,15 @@ function feedbackPage({ signedIn=false, xHandle='' }={}) {
   const returnHref=signedIn?'/chats':'/';
   const cleanXHandle=String(xHandle||'').trim().replace(/^@+/,'');
   const xLine=/^[A-Za-z0-9_]{1,15}$/.test(cleanXHandle)?`<p class="feedback-status">You can also share feedback on X with <a class="guide-link" href="https://x.com/${esc(cleanXHandle)}" target="_blank" rel="noreferrer">@${esc(cleanXHandle)}</a>.</p>`:'';
-  return layout({title:'Relay · Send feedback',bodyClass:'view-landing view-guide',appScript:false,feedbackScript:true,body:`<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">How to Use It</a><a class="pill pill-primary" href="${returnHref}">Open Relay</a></div></header>
-  <main class="guide-body"><header class="guide-intro"><p class="guide-kicker">Feedback</p><h1 class="guide-title">Send feedback</h1><p>Bug, feature request, or anything else. Private, nothing appears publicly.</p></header>
+  return layout({title:'Relay · Send feedback',bodyClass:'view-landing view-guide',appScript:false,feedbackScript:true,body:`<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">How to use Relay</a><a class="pill pill-primary" href="${returnHref}">Open Relay</a></div></header>
+  <main class="guide-body"><header class="guide-intro"><h1 class="guide-title">Send feedback</h1></header>
   <form id="feedback-form" class="feedback-form" method="post" action="/api/contact">
   <span class="select-wrap feedback-select"><select name="type" aria-label="Feedback type"><option value="bug">Bug</option><option value="feature">Feature request</option><option value="other">Other</option></select>${icon('chevron')}</span>
   <textarea name="message" required maxlength="5000" rows="5" aria-label="Message" placeholder="What happened, or what would help?"></textarea>
   <input name="email" type="email" maxlength="200" autocomplete="email" aria-label="Email, optional" placeholder="Email, optional">
   <input class="feedback-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
   <button type="submit" class="pill pill-primary" data-busy-label="Sending…">Send feedback</button>
+  <p class="feedback-status">Private.</p>
   <p id="feedback-status" class="feedback-status" role="status" aria-live="polite"></p>${xLine}</form>
   </main><footer class="landing-foot">Relay ${esc(VERSION)}</footer>`});
 }
@@ -2830,7 +2827,7 @@ function publicChatsPage({ publicChats = [], baseUrl = '', signedIn = false } = 
       </a>
       <div class="landing-head-actions">
         <a class="landing-guide-link" href="/public-chats" aria-current="page">Public Chats</a>
-        <a class="landing-guide-link" href="/how-to-use">How to Use It</a>
+        <a class="landing-guide-link" href="/how-to-use">How to use Relay</a>
         ${action}
       </div>
     </header>
@@ -2873,7 +2870,7 @@ function sharedChatPage({ chat, messages, token = '', baseUrl = '', shareNote = 
       </a>
       <div class="landing-head-actions">
         <a class="landing-guide-link" href="/public-chats">Public Chats</a>
-        <a class="landing-guide-link" href="/how-to-use">How to Use It</a>
+        <a class="landing-guide-link" href="/how-to-use">How to use Relay</a>
         ${downloadPill}
       </div>
     </header>
@@ -2888,7 +2885,7 @@ function sharedChatPage({ chat, messages, token = '', baseUrl = '', shareNote = 
         <p>Built for coordinating work across AI agents: send instructions, collect updates, and keep every conversation in one place. This conversation was shared from Relay — open source and self-hosted.</p>
         <div class="landing-source-actions">
           ${downloadPill}
-          <a class="pill pill-quiet" href="/how-to-use">How to Use It</a>
+          <a class="pill pill-quiet" href="/how-to-use">How to use Relay</a>
         </div>
       </section>
       ${shareLove()}
@@ -2941,7 +2938,7 @@ function shortenModal({ csrf = '', returnTo = '', globalDays = null } = {}) {
             ${icon('chevron')}
           </span>
         </label>
-        <p class="pane-note">“Use Settings default” follows the global setting if it changes. “Off” overrides it and keeps this chat exempt even when the global setting is turned on.</p>
+        <p class="pane-note">Settings default follows Settings. Off keeps this chat.</p>
         <p class="pane-note" data-shorten-auto-hint>Using Settings default (${esc(globalLabel)}). Saving a period also deletes older messages now, except in public chats.</p>
         <button class="pill pill-quiet" type="submit" data-busy-label="Saving…">Save</button>
         <p class="pane-note shorten-save-status" data-shorten-save-status role="status" hidden></p>

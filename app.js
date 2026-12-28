@@ -1509,7 +1509,7 @@ function createApp(options = {}) {
 
   function checkCsrf(req, res, next) {
     if (!safeEqualText(req.body?.csrf, req.session?.csrf)) {
-      return res.status(403).send(errorPage({ status: '403', title: 'Forbidden', message: 'That form expired. Go back and try again.' }));
+      return res.status(403).send(errorPage({ status: '403', title: 'Forbidden', message: 'Form expired. Go back.' }));
     }
     next();
   }
@@ -1812,7 +1812,7 @@ function createApp(options = {}) {
       return res.status(code === 'attachment_too_large' ? 413 : 400).json({ error: code, message: attachmentErrorText(code) });
     }
     if (!safeEqualText(req.body?.csrf, req.session?.csrf)) {
-      return res.status(403).json({ error: 'forbidden', message: 'That form expired. Go back and try again.' });
+      return res.status(403).json({ error: 'forbidden', message: 'Form expired. Go back.' });
     }
     cleanupStagedAttachments();
     const uploaded = uploadedAttachment(req);
@@ -4641,7 +4641,7 @@ function noticeFor(code) {
     case 'chat_not_found':
       return 'That chat does not exist.';
     case 'wrong_password':
-      return 'That current password is not right.';
+      return 'Current password is wrong.';
     case 'bad_username':
       return 'Use 3 to 60 letters, digits, dots, dashes or underscores.';
     case 'weak_password':
