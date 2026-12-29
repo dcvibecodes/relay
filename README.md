@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.12.0** — Bare links in messages can show a compact preview card (title, description, site and image) fetched server-side and cached; up to three distinct bare URLs per message. Markdown tables now wrap inside the bubble, and wide phone tables become stacked labelled rows with no sideways scrolling.
 - **5.11.34** — Up/Down row shortcuts are back with the same light hover background on the focused row (no thick outline); selected rows keep their selected background. Enter opens the focused row.
 - **5.11.32** — Up/Down row shortcuts now work from anywhere outside fields and overlays (including after opening a chat), not only when the sidebar has focus. Enter opens the focused row; keyboard Up/Down in the thread now navigates rows instead of scrolling messages.
 - **5.11.31** — On desktop, Up and Down arrows move the highlight between visible chat or doc rows in the active tab (wrapping), and Enter opens the focused row. Both appear in the `?` sheet under Navigation.

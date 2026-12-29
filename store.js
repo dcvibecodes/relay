@@ -596,6 +596,26 @@ function createStore(db) {
     ),
     pruneTraffic: db.prepare('DELETE FROM traffic_daily WHERE day < ?'),
     clearTraffic: db.prepare('DELETE FROM traffic_daily'),
+
+    getLinkPreview: db.prepare('SELECT * FROM link_previews WHERE url_key = ?'),
+    upsertLinkPreview: db.prepare(`
+      INSERT INTO link_previews (url_key, url, status, title, description, site_name, image_url, fetched_at, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(url_key) DO UPDATE SET
+        url = excluded.url,
+        status = excluded.status,
+        title = excluded.title,
+        description = excluded.description,
+        site_name = excluded.site_name,
+        image_url = excluded.image_url,
+        fetched_at = excluded.fetched_at,
+        expires_at = excluded.expires_at`),
+    countLinkPreviews: db.prepare('SELECT COUNT(*) AS n FROM link_previews'),
+    pruneOldestLinkPreviews: db.prepare(`
+      DELETE FROM link_previews
+      WHERE url_key IN (
+        SELECT url_key FROM link_previews ORDER BY fetched_at ASC, url_key ASC LIMIT ?
+      )`),
   };
   let prunedTrafficDay = '';
 
@@ -991,6 +1011,22 @@ function createStore(db) {
       return row ? row.value : null;
     },
     setMeta: (key, value) => q.setMeta.run(key, String(value)),
+    getLinkPreview: (urlKey) => q.getLinkPreview.get(urlKey) || null,
+    saveLinkPreview: (preview, maxRows = 1000) => {
+      q.upsertLinkPreview.run(
+        preview.url_key,
+        preview.url,
+        preview.status,
+        preview.title || '',
+        preview.description || '',
+        preview.site_name || '',
+        preview.image_url || '',
+        preview.fetched_at,
+        preview.expires_at,
+      );
+      const count = Number(q.countLinkPreviews.get().n || 0);
+      if (count > maxRows) q.pruneOldestLinkPreviews.run(count - maxRows);
+    },
     savePushSubscription: ({ ownerId, endpoint, p256dh, auth }) => {
       const now = nowIso();
       q.savePushSubscription.run(ownerId, endpoint, p256dh, auth, now, now);

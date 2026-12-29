@@ -213,6 +213,18 @@ CREATE TABLE IF NOT EXISTS app_meta (
   value TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS link_previews (
+  url_key    TEXT PRIMARY KEY,
+  url        TEXT NOT NULL,
+  status     TEXT NOT NULL,
+  title      TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  site_name  TEXT NOT NULL DEFAULT '',
+  image_url  TEXT NOT NULL DEFAULT '',
+  fetched_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS traffic_daily (
   day    TEXT NOT NULL,
   bucket TEXT NOT NULL,
@@ -238,6 +250,7 @@ CREATE INDEX IF NOT EXISTS staged_attachments_by_chat ON staged_attachments(chat
 CREATE INDEX IF NOT EXISTS staged_attachments_by_owner ON staged_attachments(owner_id, chat_id);
 CREATE INDEX IF NOT EXISTS push_subscriptions_by_owner ON push_subscriptions(owner_id);
 CREATE INDEX IF NOT EXISTS traffic_daily_by_day ON traffic_daily(day);
+CREATE INDEX IF NOT EXISTS link_previews_expiry ON link_previews(expires_at);
 CREATE INDEX IF NOT EXISTS chats_by_updated ON chats(updated_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS chats_by_owner ON chats(owner_id, updated_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS chat_groups_by_owner ON chat_groups(owner_id, created_at ASC, id ASC);

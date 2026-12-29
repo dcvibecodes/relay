@@ -226,7 +226,18 @@ function tableAlignClass(alignment) {
   return alignment ? ` class="is-align-${alignment}"` : '';
 }
 
+function plainTableLabel(text) {
+  return String(text ?? '')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function renderTable(headerCells, alignments, bodyLines, mentionList) {
+  const labels = headerCells.map((cell) => plainTableLabel(cell));
   const head = headerCells
     .map((cell, index) => `<th${tableAlignClass(alignments[index])}>${inline(cell, mentionList)}</th>`)
     .join('');
@@ -234,11 +245,12 @@ function renderTable(headerCells, alignments, bodyLines, mentionList) {
     .map((line) => {
       const cells = splitTableRow(line) || [];
       return `<tr>${headerCells
-        .map((_, index) => `<td${tableAlignClass(alignments[index])}>${inline(cells[index] || '', mentionList)}</td>`)
+        .map((_, index) => `<td${tableAlignClass(alignments[index])} data-label="${esc(labels[index] || '')}">${inline(cells[index] || '', mentionList)}</td>`)
         .join('')}</tr>`;
     })
     .join('');
-  return `<div class="msg-table-wrap"><table class="msg-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const stackClass = headerCells.length > 2 ? ' msg-table-stack' : '';
+  return `<div class="msg-table-wrap"><table class="msg-table${stackClass}" data-columns="${headerCells.length}"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 /**

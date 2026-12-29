@@ -37,6 +37,7 @@ const { parseTrafficExclusions, isExcludedIp } = require('./traffic-filter');
 const { REACTIONS, REACTION_KEYS, REACTION_BY_KEY, isValidReaction } = require('./reactions');
 const { resolveMentions } = require('./mentions');
 const { createActiveChatPresence } = require('./active-chat');
+const { createLinkPreviewService } = require('./link-previews');
 
 const SESSION_COOKIE = 'relay_session';
 const CHAT_TABS = ['quick', 'private', 'public', 'docs'];
@@ -418,6 +419,7 @@ function createApp(options = {}) {
       attachments: attachmentsByMessage.get(message.id) || [],
       reactions: reactionsByMessage.get(message.id) || [],
       mentions: mentionsByMessage.get(message.id) || [],
+      link_previews: message.deleted_at ? [] : linkPreviews.previewsForMessage(message.body, { ownerId, chatId }),
     }));
   }
 
@@ -1147,6 +1149,15 @@ function createApp(options = {}) {
     }
   };
 
+  const linkPreviews = createLinkPreviewService({
+    store,
+    fetchMetadata: options.linkPreviewFetcher,
+    onReady: ({ ownerId, chatId }) => {
+      publish('chat', chatId, '', ownerId);
+    },
+  });
+  app.locals.linkPreviews = linkPreviews;
+
   const hasReadingPresenceTtlOption = options.agentPresenceReadingTtlMs !== undefined || options.agentPresenceTtlMs !== undefined;
   const rawReadingPresenceTtl =
     options.agentPresenceReadingTtlMs !== undefined ? options.agentPresenceReadingTtlMs : options.agentPresenceTtlMs;
@@ -1314,7 +1325,7 @@ function createApp(options = {}) {
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy':
-        "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: https: http:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     });
     next();
   });

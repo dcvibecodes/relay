@@ -2,6 +2,13 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.12.0 — 29 December 2026
+
+- **Link previews in messages.** Bare `http`/`https` URLs in a message can now show a compact preview card with site name or domain, title, short description and a lazy-loaded image. The original link stays visible and tappable, and the card opens the same URL in a new tab with `rel=noopener noreferrer`. Up to the first three distinct bare URLs per message get cards; Markdown link text, inline code and fenced code stay plain, repeated URLs show one card, and missing, blocked or failed metadata falls back to the plain link.
+- **Server-side metadata with cache.** `link-previews.js` fetches Open Graph, Twitter card and page title/description metadata after rendering starts, with JSON oEmbed discovery and the official X oEmbed endpoint for status links. Only public http/https addresses are fetched, redirects are re-validated and capped, and timeouts, response size, types, concurrency and DNS pinning are enforced. Results live in the `link_previews` table (7-day positive TTL, 6-hour negative TTL, capped at 1,000 rows, no periodic job); images hotlink with lazy loading and a fixed aspect ratio, and broken images hide cleanly. Metadata is escaped; fetched HTML is never inserted into Relay.
+- **Phone-ready Markdown tables.** Tables no longer use a horizontal scrolling strip. Tables fill the bubble width and wrap cells on every screen. On phones, one- and two-column tables stay a compact wrapping grid, while three-or-more-column tables become stacked row cards with column labels. Alignment, tabular numbers, escaping and raw Markdown stay unchanged, and the optimistic send preview now renders matching table markup.
+- **Verification.** 284 Node tests pass locally, including metadata parsing, Open Graph/Twitter/oEmbed fallbacks, private-address blocking, redirect/size/timeout caps, escaping, async non-blocking fetches, cache hits, negative cache and optimistic table parity. Playwright desktop/phone light/dark confirms fit/wrapping/stacking, touch scroll and back swipe starting on a table, live SSE preview arrival, card layout, hotlink image aspect, broken-image hiding and no horizontal overflow. Real iPhone gesture feel still needs DC's phone verdict.
+
 ## 5.11.34 — 29 December 2026
 
 - **Up/Down sidebar row navigation restored with hover-style focus.** Reapplied the 5.11.32 row shortcut (plain ↑/↓ anywhere outside fields/overlays, starting from the selected row, Enter opens) and replaced the thick focus outline with the same light `--row-hover` background used on mouse hover; a selected row keeps `--row-selected-bg`. No outline on focused rows. Node suite 313 pass.

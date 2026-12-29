@@ -7386,11 +7386,124 @@
     return out;
   }
 
+  function optimisticPlainTableLabel(text) {
+    return String(text == null ? '' : text)
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/\*([^*]+)\*/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function optimisticSplitTableRow(line) {
+    var text = String(line == null ? '' : line).trim();
+    if (text.indexOf('|') === -1) return null;
+    if (text.charAt(0) === '|') text = text.slice(1);
+    var cells = [];
+    var cell = '';
+    var endedOnPipe = false;
+    for (var i = 0; i < text.length; i += 1) {
+      var ch = text.charAt(i);
+      if (ch === '\\' && text.charAt(i + 1) === '|') {
+        cell += '|';
+        i += 1;
+        endedOnPipe = false;
+        continue;
+      }
+      if (ch === '|') {
+        cells.push(cell.trim());
+        cell = '';
+        endedOnPipe = true;
+        continue;
+      }
+      cell += ch;
+      endedOnPipe = false;
+    }
+    if (!endedOnPipe || cell.trim() !== '') cells.push(cell.trim());
+    return cells;
+  }
+
+  function optimisticParseTableDelimiter(line) {
+    var text = String(line == null ? '' : line).trim();
+    if (!text || text.indexOf('|') === -1) return null;
+    var cells = optimisticSplitTableRow(text);
+    if (!cells || !cells.length) return null;
+    var alignments = [];
+    for (var i = 0; i < cells.length; i += 1) {
+      if (!/^:?-+:?$/.test(cells[i])) return null;
+      var left = cells[i].charAt(0) === ':';
+      var right = cells[i].charAt(cells[i].length - 1) === ':';
+      alignments.push(left && right ? 'center' : right ? 'right' : left ? 'left' : '');
+    }
+    return alignments;
+  }
+
+  function optimisticTableStartAt(lines, index) {
+    if (index + 1 >= lines.length) return null;
+    var header = String(lines[index] == null ? '' : lines[index]).replace(/\s+$/, '');
+    if (!header.trim() || header.indexOf('|') === -1) return null;
+    if (/^\s*[-*]\s+/.test(header) || /^\s*\d+[.)]\s+/.test(header)) return null;
+    var alignments = optimisticParseTableDelimiter(lines[index + 1]);
+    if (!alignments) return null;
+    var headerCells = optimisticSplitTableRow(header);
+    if (!headerCells || headerCells.length !== alignments.length) return null;
+    return { headerCells: headerCells, alignments: alignments };
+  }
+
+  function optimisticTableAlignClass(alignment) {
+    return alignment ? ' class="is-align-' + alignment + '"' : '';
+  }
+
+  function optimisticRenderTable(headerCells, alignments, bodyLines, mentionNames) {
+    var labels = headerCells.map(optimisticPlainTableLabel);
+    var head = headerCells
+      .map(function (cell, index) {
+        return '<th' + optimisticTableAlignClass(alignments[index]) + '>' + optimisticInline(cell, mentionNames) + '</th>';
+      })
+      .join('');
+    var rows = bodyLines
+      .map(function (line) {
+        var cells = optimisticSplitTableRow(line) || [];
+        return (
+          '<tr>' +
+          headerCells
+            .map(function (_, index) {
+              return (
+                '<td' +
+                optimisticTableAlignClass(alignments[index]) +
+                ' data-label="' +
+                optimisticEsc(labels[index] || '') +
+                '">' +
+                optimisticInline(cells[index] || '', mentionNames) +
+                '</td>'
+              );
+            })
+            .join('') +
+          '</tr>'
+        );
+      })
+      .join('');
+    var stackClass = headerCells.length > 2 ? ' msg-table-stack' : '';
+    return (
+      '<div class="msg-table-wrap"><table class="msg-table' +
+      stackClass +
+      '" data-columns="' +
+      headerCells.length +
+      '"><thead><tr>' +
+      head +
+      '</tr></thead><tbody>' +
+      rows +
+      '</tbody></table></div>'
+    );
+  }
+
   function optimisticRenderBodyHtml(text, mentionNames) {
     var lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
     var out = [];
     var para = [];
     var list = null;
+    var inCodeFence = false;
     var flushPara = function () {
       if (!para.length) return;
       out.push(
@@ -7421,12 +7534,14 @@
       );
       list = null;
     };
-    lines.forEach(function (raw) {
+    for (var index = 0; index < lines.length; index += 1) {
+      var raw = lines[index];
       var line = raw.replace(/\s+$/, '');
+      if (/^\s*(?:```|~~~)/.test(line)) inCodeFence = !inCodeFence;
       if (line.trim() === '') {
         flushPara();
         flushList();
-        return;
+        continue;
       }
       var bullet = /^\s*[-*]\s+(.*)$/.exec(line);
       var numbered = /^\s*\d+[.)]\s+(.*)$/.exec(line);
@@ -7438,11 +7553,30 @@
           list = { tag: tag, items: [] };
         }
         list.items.push(bullet ? bullet[1] : numbered[1]);
-        return;
+        continue;
+      }
+      if (!inCodeFence) {
+        var table = optimisticTableStartAt(lines, index);
+        if (table) {
+          flushPara();
+          flushList();
+          var bodyLines = [];
+          var cursor = index + 2;
+          while (cursor < lines.length) {
+            var row = lines[cursor].replace(/\s+$/, '');
+            if (!row.trim() || row.indexOf('|') === -1) break;
+            if (/^\s*(?:```|~~~)/.test(row)) break;
+            bodyLines.push(row);
+            cursor += 1;
+          }
+          out.push(optimisticRenderTable(table.headerCells, table.alignments, bodyLines, mentionNames));
+          index = cursor - 1;
+          continue;
+        }
       }
       flushList();
       para.push(line);
-    });
+    }
     flushPara();
     flushList();
     return out.join('');
@@ -13467,9 +13601,25 @@
     });
   }
 
+  function setupLinkPreviewImages() {
+    if (document._relayLinkPreviewImagesBound) return;
+    document._relayLinkPreviewImagesBound = true;
+    document.addEventListener(
+      'error',
+      function (event) {
+        var image = event.target;
+        if (!image || image.tagName !== 'IMG' || !image.matches || !image.matches('img[data-link-preview-image]')) return;
+        var media = image.closest ? image.closest('.msg-link-preview-media') : null;
+        if (media) media.hidden = true;
+      },
+      true,
+    );
+  }
+
   function setupAppGlobals() {
     if (globalsReady || !document.querySelector('.app')) return;
     globalsReady = true;
+    setupLinkPreviewImages();
     setupMenus();
     setupSidebarMenu();
     setupSidebarMenuSwipe();

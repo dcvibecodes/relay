@@ -12,7 +12,12 @@ const { createApp } = require('./app');
 
 async function startAppWith(t, options = {}) {
   const uploadsDir = options.uploadsDir || fs.mkdtempSync(path.join(os.tmpdir(), 'relay-uploads-'));
-  const { app, db, store } = createApp({ dbPath: ':memory:', uploadsDir, ...options });
+  const { app, db, store } = createApp({
+    dbPath: ':memory:',
+    uploadsDir,
+    linkPreviewFetcher: async () => null,
+    ...options,
+  });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -16111,14 +16116,14 @@ test('5.2.0: messages render as aligned chat bubbles with outside metadata and w
   assert.match(js, /shell\.style\.left = wrapperRect\.left \+ 'px';\s*shell\.style\.top = wrapperRect\.top \+ 'px';\s*shell\.style\.width = wrapperRect\.width \+ 'px';/s, 'send glide shell preserves the full wrapper layout');
 });
 
-test('markdown pipe tables render with alignment, inline formatting, escaping and horizontal containment', async (t) => {
+test('markdown pipe tables wrap inside the bubble and stack wide phone tables with labelled cells', async (t) => {
   const { renderBody } = require('./render');
   const table = renderBody(
     '| Plan | Price | Notes |\n| :--- | :---: | ---: |\n| **Basic** | $5 | `fast` |\n| Pro | $10 | [Docs](https://example.com/docs) |',
   );
-  assert.match(table, /^<div class="msg-table-wrap"><table class="msg-table"><thead><tr>/);
+  assert.match(table, /^<div class="msg-table-wrap"><table class="msg-table msg-table-stack" data-columns="3"><thead><tr>/);
   assert.match(table, /<th class="is-align-left">Plan<\/th><th class="is-align-center">Price<\/th><th class="is-align-right">Notes<\/th>/);
-  assert.match(table, /<td class="is-align-left"><strong>Basic<\/strong><\/td><td class="is-align-center">\$5<\/td><td class="is-align-right"><code>fast<\/code><\/td>/);
+  assert.match(table, /<td class="is-align-left" data-label="Plan"><strong>Basic<\/strong><\/td><td class="is-align-center" data-label="Price">\$5<\/td><td class="is-align-right" data-label="Notes"><code>fast<\/code><\/td>/);
   assert.match(table, /<a href="https:\/\/example\.com\/docs" target="_blank" rel="noopener noreferrer">Docs<\/a>/);
   assert.equal((table.match(/<tr>/g) || []).length, 3, 'one header row and two body rows');
 
@@ -16126,9 +16131,13 @@ test('markdown pipe tables render with alignment, inline formatting, escaping an
   assert.doesNotMatch(escaped, /<script|<img/i);
   assert.match(escaped, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(escaped, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  const escapedHeader = renderBody('| <img src=x onerror=alert(1)> | **Label** |\n| --- | --- |\n| 1 | 2 |');
+  assert.doesNotMatch(escapedHeader, /<img/i);
+  assert.match(escapedHeader, /data-label="&lt;img src=x onerror=alert\(1\)&gt;"/);
+  assert.match(escapedHeader, /data-label="Label"/);
 
   const escapedPipe = renderBody('| A | B |\n| --- | --- |\n| left \\| right | ok |');
-  assert.match(escapedPipe, /<td>left \| right<\/td><td>ok<\/td>/, 'escaped pipes stay inside one cell');
+  assert.match(escapedPipe, /<td data-label="A">left \| right<\/td><td data-label="B">ok<\/td>/, 'escaped pipes stay inside one cell');
 
   assert.equal(renderBody('a | b | c\nnot a delimiter | line'), '<p>a | b | c<br>not a delimiter | line</p>', 'pipes without a delimiter row stay literal');
   assert.equal(
@@ -16143,7 +16152,7 @@ test('markdown pipe tables render with alignment, inline formatting, escaping an
   );
   assert.equal(renderBody('| only header |'), '<p>| only header |</p>');
   assert.equal(renderBody('| A | B |\n| --- |\n| 1 | 2 |'), '<p>| A | B |<br>| --- |<br>| 1 | 2 |</p>', 'column count mismatch is not a table');
-  assert.equal(renderBody('| A | B |\n| --- | --- |\n| 1 |'), '<div class="msg-table-wrap"><table class="msg-table"><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td></td></tr></tbody></table></div>', 'short body rows pad missing cells');
+  assert.equal(renderBody('| A | B |\n| --- | --- |\n| 1 |'), '<div class="msg-table-wrap"><table class="msg-table" data-columns="2"><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td data-label="A">1</td><td data-label="B"></td></tr></tbody></table></div>', 'short body rows pad missing cells');
 
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
@@ -16160,21 +16169,277 @@ test('markdown pipe tables render with alignment, inline formatting, escaping an
   });
   assert.equal(posted.status, 201);
   const page = await browser.request(`/chats/${chatId}`);
-  assert.match(page.text, /<div class="msg-table-wrap"><table class="msg-table"><thead><tr><th class="is-align-left">Item<\/th><th class="is-align-right">Cost<\/th><\/tr><\/thead><tbody><tr><td class="is-align-left"><strong>Hosting<\/strong><\/td><td class="is-align-right">\$10<\/td><\/tr><\/tbody><\/table><\/div>/);
+  assert.match(page.text, /<div class="msg-table-wrap"><table class="msg-table" data-columns="2"><thead><tr><th class="is-align-left">Item<\/th><th class="is-align-right">Cost<\/th><\/tr><\/thead><tbody><tr><td class="is-align-left" data-label="Item"><strong>Hosting<\/strong><\/td><td class="is-align-right" data-label="Cost">\$10<\/td><\/tr><\/tbody><\/table><\/div>/);
 
   const agents = await (await fetch(`${base}/agents.md`)).text();
   assert.match(agents, /## Formatting/);
-  assert.match(agents, /GitHub-style pipe tables now render as real tables/);
-  assert.match(agents, /Use a table for price lists, schedules or comparisons instead of avoiding them/);
-  assert.match(agents, /wide table scrolls sideways inside its message/);
+  assert.match(agents, /GitHub-style pipe tables render as real tables/);
+  assert.match(agents, /Use a table for price lists, schedules or comparisons/);
+  assert.match(agents, /Tables fit the message bubble and cells wrap/);
+  assert.match(agents, /three or more columns become stacked labelled rows/);
+  assert.match(agents, /Prefer narrow two-column tables for money lists/);
+  assert.doesNotMatch(agents, /scrolls sideways inside its message/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.msg-table-wrap \{[^}]*max-width:\s*100%;[^}]*overflow-x:\s*auto;/s);
-  assert.match(css, /\.msg-table \{[^}]*width:\s*max-content;[^}]*border-collapse:\s*collapse;/s);
-  assert.match(css, /\.msg-table th,\s*\.msg-table td \{[^}]*padding:\s*6px 10px;[^}]*border-bottom:\s*1px solid var\(--line\);[^}]*white-space:\s*nowrap;/s);
+  const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(css, /\.msg-table-wrap \{[^}]*max-width:\s*100%;[^}]*min-width:\s*0;[^}]*overflow-x:\s*visible;/s);
+  assert.match(css, /\.msg-table \{[^}]*width:\s*100%;[^}]*max-width:\s*100%;[^}]*border-collapse:\s*collapse;/s);
+  assert.match(css, /\.msg-table th,\s*\.msg-table td \{[^}]*padding:\s*6px 10px;[^}]*border-bottom:\s*1px solid var\(--line\);[^}]*white-space:\s*normal;[^}]*overflow-wrap:\s*break-word;[^}]*word-break:\s*normal;[^}]*font-variant-numeric:\s*tabular-nums;/s);
+  assert.match(css, /\.msg-table td:has\(a\) \{\s*overflow-wrap:\s*anywhere;\s*\}/s);
+  assert.doesNotMatch(css, /\.msg-table-wrap \{[^}]*overflow-x:\s*(?:auto|scroll);/s, 'table wrapper never creates a horizontal scroller');
+  assert.doesNotMatch(css, /\.msg-table th,\s*\.msg-table td \{[^}]*white-space:\s*nowrap;/s, 'table cells always wrap');
+  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.msg-table-stack\s*\{\s*display:\s*block;[\s\S]*?\.msg-table-stack thead\s*\{\s*display:\s*none;[\s\S]*?\.msg-table-stack tr\s*\{[^}]*border:\s*1px solid var\(--line\);[^}]*border-radius:\s*var\(--radius-sm\);[^}]*background:\s*var\(--bg\);[^}]*\}[\s\S]*?\.msg-table-stack td\[data-label\]:not\(\[data-label=""\]\)::before\s*\{[^}]*content:\s*attr\(data-label\);/s, '3+ column phone tables stack with column labels');
   assert.match(css, /\.msg-table \.is-align-left \{\s*text-align:\s*left;\s*\}/s);
   assert.match(css, /\.msg-table \.is-align-center \{\s*text-align:\s*center;\s*\}/s);
   assert.match(css, /\.msg-table \.is-align-right \{\s*text-align:\s*right;\s*\}/s);
+  assert.match(relayJs, /function optimisticRenderTable\(headerCells, alignments, bodyLines, mentionNames\)/);
+  assert.match(relayJs, /msg-table-stack/);
+  assert.match(relayJs, /data-columns="/);
+  assert.match(relayJs, /data-label="/);
+  assert.match(relayJs, /optimisticTableStartAt\(lines, index\)/);
+});
+
+test('link preview URL extraction and metadata parsing follow precedence and keep hostile text inert', () => {
+  const lp = require('./link-previews');
+  const extracted = lp.extractPreviewUrls(
+    '[label](https://markdown.example/skip) `https://code.example/skip` https://one.example/a, https://two.example/b https://one.example/a#dup https://three.example/c https://four.example/d\n```\nhttps://fenced.example/skip\n```',
+  );
+  assert.deepEqual(extracted.map((item) => item.url), ['https://one.example/a', 'https://two.example/b', 'https://three.example/c']);
+  assert.equal(lp.normalizePreviewUrl('https://one.example/a#frag'), 'https://one.example/a');
+  assert.equal(lp.normalizePreviewUrl('javascript:alert(1)'), null);
+  assert.equal(lp.normalizePreviewUrl('http://user:pass@example.com/'), null);
+
+  const og = lp.parsePreviewMetadata(
+    '<html><head><title>Fallback title</title><meta name="description" content="Meta description">' +
+      '<meta property="og:title" content="OG &amp; Title"><meta property="og:description" content="Short OG description">' +
+      '<meta property="og:site_name" content="Example Site"><meta property="og:image" content="/images/og.png">' +
+      '<meta name="twitter:title" content="Twitter title"></head></html>',
+    'https://example.com/post',
+  );
+  assert.equal(og.title, 'OG & Title');
+  assert.equal(og.description, 'Short OG description');
+  assert.equal(og.siteName, 'Example Site');
+  assert.equal(og.imageUrl, 'https://example.com/images/og.png');
+
+  const twitter = lp.parsePreviewMetadata(
+    '<title>Page title</title><meta name="description" content="Page description">' +
+      '<meta name="twitter:title" content="Twitter title"><meta name="twitter:description" content="Twitter description">' +
+      '<meta name="twitter:image" content="https://cdn.example/tw.png">' +
+      '<link rel="alternate" type="application/json+oembed" href="/oembed.json">',
+    'https://example.com/post',
+  );
+  assert.equal(twitter.title, 'Twitter title');
+  assert.equal(twitter.description, 'Twitter description');
+  assert.equal(twitter.imageUrl, 'https://cdn.example/tw.png');
+  assert.equal(twitter.oembedUrl, 'https://example.com/oembed.json');
+
+  const fallback = lp.parsePreviewMetadata(
+    '<title>Page &lt;b&gt;title&lt;/b&gt;</title><meta name="description" content="Page description">',
+    'https://example.com/post',
+  );
+  assert.equal(fallback.title, 'Page title');
+  assert.equal(fallback.description, 'Page description');
+  assert.equal(fallback.imageUrl, '');
+
+  const oembed = lp.parseOEmbedMetadata(
+    { title: 'Post title', author_name: 'Author', provider_name: 'Provider', thumbnail_url: 'https://cdn.example/t.jpg', html: '<p>HTML fallback</p>' },
+    'https://example.com/post',
+  );
+  assert.equal(oembed.title, 'Post title');
+  assert.equal(oembed.description, 'Author');
+  assert.equal(oembed.siteName, 'Provider');
+  assert.equal(oembed.imageUrl, 'https://cdn.example/t.jpg');
+  const htmlOnly = lp.parseOEmbedMetadata({ html: '<blockquote><p>Hello &amp; welcome</p></blockquote>', provider_name: 'X' }, 'https://x.com/a/status/1');
+  assert.equal(htmlOnly.title, 'Hello & welcome');
+  assert.equal(htmlOnly.description, '');
+  assert.equal(lp.officialOEmbedEndpoint('https://x.com/demo/status/12345'), 'https://publish.twitter.com/oembed?format=json&omit_script=1&url=https%3A%2F%2Fx.com%2Fdemo%2Fstatus%2F12345');
+  assert.equal(lp.officialOEmbedEndpoint('https://example.com/status/12345'), null);
+
+  for (const address of ['127.0.0.1', '10.0.0.1', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '224.0.0.1', '0.0.0.0', '::1', 'fe80::1', 'fc00::1', '2001:db8::1', '::ffff:127.0.0.1']) {
+    assert.equal(lp.isPublicAddress(address), false, `${address} must be blocked`);
+  }
+  assert.equal(lp.isPublicAddress('8.8.8.8'), true);
+  assert.equal(lp.isPublicAddress('2606:4700:4700::1111'), true);
+});
+
+test('link preview fetches are bounded, public-only and cap redirects', async (t) => {
+  const http = require('node:http');
+  const lp = require('./link-previews');
+  const sockets = new Set();
+  const server = http.createServer((req, res) => {
+    if (req.url === '/og') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end('<title>Local OG</title><meta property="og:title" content="Local OG"><meta property="og:description" content="Bounded fetch">');
+    } else if (req.url === '/redirect-private') {
+      res.writeHead(302, { location: 'http://127.0.0.1/secret' });
+      res.end();
+    } else if (req.url === '/slow') {
+      const timer = setTimeout(() => { try { res.end('late'); } catch { /* closed */ } }, 1000);
+      timer.unref();
+    } else if (req.url === '/huge') {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end('x'.repeat(5000));
+    } else if (req.url === '/json') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ title: 'JSON title', provider_name: 'JSON provider' }));
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  server.on('connection', (socket) => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)); });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const port = server.address().port;
+  t.after(() => {
+    for (const socket of sockets) socket.destroy();
+    server.close();
+  });
+  const resolveTarget = async (url) => {
+    if (url.hostname === 'public.test') return { address: '127.0.0.1', family: 4 };
+    return lp.resolvePublicTarget(url);
+  };
+  const options = (path, extra = {}) => ({
+    deadline: Date.now() + 1000,
+    maxBytes: 1024,
+    accept: 'text/html,application/json',
+    allowedTypes: ['text/html', 'application/json'],
+    resolveTarget,
+    ...extra,
+  });
+  const page = await lp.requestText(`http://public.test:${port}/og`, options('/og'));
+  assert.match(page.body, /<title>Local OG<\/title>/);
+  const json = await lp.requestText(`http://public.test:${port}/json`, options('/json'));
+  assert.match(json.body, /JSON title/);
+  await assert.rejects(() => lp.requestText(`http://public.test:${port}/redirect-private`, options('/redirect-private')), /private_address|host_not_allowed/);
+  await assert.rejects(() => lp.requestText(`http://public.test:${port}/slow`, options('/slow', { deadline: Date.now() + 60 })), /timeout/);
+  const capped = await lp.requestText(`http://public.test:${port}/huge`, options('/huge', { maxBytes: 64 }));
+  assert.equal(capped.body.length, 64, 'response body is capped');
+  await assert.rejects(() => lp.resolvePublicTarget(new URL('http://127.0.0.1/')), /private_address/);
+  await assert.rejects(() => lp.resolvePublicTarget(new URL('http://localhost/')), /host_not_allowed/);
+  await assert.rejects(() => lp.resolvePublicTarget(new URL('http://169.254.169.254/latest/meta-data/')), /private_address/);
+});
+
+test('link previews fetch asynchronously, cache positive and negative results, and render cards inside messages', async (t) => {
+  const calls = [];
+  const fetcher = async (url) => {
+    calls.push(url);
+    if (url === 'https://one.example/a') {
+      return {
+        title: 'One & <b>Title</b>',
+        description: 'First preview description',
+        siteName: 'One Site',
+        imageUrl: 'https://images.example/one.jpg',
+      };
+    }
+    if (url === 'https://two.example/b') return { title: 'Two title', description: '', siteName: '', imageUrl: '' };
+    if (url === 'https://three.example/c') throw new Error('blocked');
+    if (url === 'https://empty.example/none') return null;
+    return { title: 'Should not fetch', description: '', siteName: '', imageUrl: '' };
+  };
+  const { base, app, store } = await startAppWith(t, { linkPreviewFetcher: fetcher });
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Link preview test', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const body = [
+    '[label](https://markdown.example/skip) and `https://code.example/skip` and https://one.example/a,',
+    'https://two.example/b https://one.example/a#dup https://three.example/c https://four.example/d',
+    '```',
+    'https://fenced.example/skip',
+    '```',
+  ].join('\n');
+  const posted = await browser.request(`/chats/${chatId}/messages`, { method: 'POST', form: { csrf, body } });
+  assert.equal(posted.status, 302);
+
+  // Rendering returns immediately; metadata arrives in the background and is cached.
+  const first = await browser.request(`/chats/${chatId}`);
+  assert.equal(first.status, 200);
+  assert.match(first.headers.get('content-security-policy') || '', /img-src 'self' data: https: http:/);
+  await app.locals.linkPreviews.whenIdle();
+  assert.deepEqual(calls, ['https://one.example/a', 'https://two.example/b', 'https://three.example/c']);
+  const second = await browser.request(`/chats/${chatId}`);
+  assert.equal((second.text.match(/data-link-preview(?:\s|>)/g) || []).length, 2, 'two cards render; failure and fourth URL stay plain');
+  assert.match(second.text, /<a class="msg-link-preview" href="https:\/\/one\.example\/a" target="_blank" rel="noopener noreferrer" data-link-preview>/);
+  assert.match(second.text, /<span class="msg-link-preview-site">One Site<\/span>/);
+  assert.match(second.text, /<span class="msg-link-preview-title">One &amp; Title<\/span>/);
+  const cardOne = /<a class="msg-link-preview" href="https:\/\/one\.example\/a"[\s\S]*?<\/a>/.exec(second.text)[0];
+  assert.doesNotMatch(cardOne, /<b>Title<\/b>|<script|onerror=/);
+  assert.match(second.text, /<span class="msg-link-preview-desc">First preview description<\/span>/);
+  assert.match(second.text, /<img src="https:\/\/images\.example\/one\.jpg" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-link-preview-image>/);
+  assert.match(second.text, /href="https:\/\/one\.example\/a" target="_blank" rel="noopener noreferrer">https:\/\/one\.example\/a<\/a>/, 'original link stays visible');
+  const cardHrefs = [...second.text.matchAll(/<a class="msg-link-preview" href="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(cardHrefs, ['https://one.example/a', 'https://two.example/b'], 'only successful bare URL cards render');
+  assert.equal(store.getLinkPreview('https://three.example/c').status, 'error');
+  assert.equal(store.getLinkPreview('https://four.example/d'), null, 'fourth URL is never fetched');
+  assert.equal(store.getLinkPreview('https://markdown.example/skip'), null, 'Markdown link text is never fetched');
+  assert.equal(store.getLinkPreview('https://code.example/skip'), null, 'inline code URL is never fetched');
+
+  const third = await browser.request(`/chats/${chatId}`);
+  await app.locals.linkPreviews.whenIdle();
+  assert.equal((third.text.match(/data-link-preview(?:\s|>)/g) || []).length, 2);
+  assert.equal(calls.length, 3, 'cache hit does not refetch');
+
+  // Negative cache: empty metadata is cached too and stays plain.
+  const empty = await browser.request(`/chats/${chatId}/messages`, { method: 'POST', form: { csrf, body: 'See https://empty.example/none for details' } });
+  assert.equal(empty.status, 302);
+  await browser.request(`/chats/${chatId}`);
+  await app.locals.linkPreviews.whenIdle();
+  assert.equal(calls.length, 4);
+  assert.equal(store.getLinkPreview('https://empty.example/none').status, 'empty');
+  const afterEmpty = await browser.request(`/chats/${chatId}`);
+  await app.locals.linkPreviews.whenIdle();
+  assert.equal(calls.length, 4, 'negative cache prevents refetch');
+  assert.equal((afterEmpty.text.match(/data-link-preview(?:\s|>)/g) || []).length, 2, 'empty metadata shows no extra card');
+
+  // Expiring an entry triggers one refresh on the next view.
+  const { app: freshApp, base: freshBase, db: freshDb } = await startAppWith(t, { linkPreviewFetcher: async () => ({ title: 'Fresh title', description: '', siteName: '', imageUrl: '' }) });
+  const fresh = await signedIn(freshBase, t);
+  const key = await makeKey(fresh.browser, fresh.csrf, 'Muse');
+  const freshChat = await fresh.browser.request('/chats', {
+    method: 'POST',
+    form: { csrf: fresh.csrf, topic: 'TTL test', mode: 'free', who_starts: String(key.id), participants_submitted: '1', participants: [String(key.id)] },
+  });
+  const freshId = Number(freshChat.location.split('/').pop());
+  await fresh.browser.request(`/chats/${freshId}/messages`, { method: 'POST', form: { csrf: fresh.csrf, body: 'https://ttl.example/page' } });
+  await fresh.browser.request(`/chats/${freshId}`);
+  await freshApp.locals.linkPreviews.whenIdle();
+  freshDb.prepare("UPDATE link_previews SET expires_at = '2000-01-01T00:00:00.000Z' WHERE url_key = 'https://ttl.example/page'").run();
+  const refreshed = await fresh.browser.request(`/chats/${freshId}`);
+  await freshApp.locals.linkPreviews.whenIdle();
+  assert.match(refreshed.text, /<span class="msg-link-preview-title">Fresh title<\/span>/);
+});
+
+test('slow link preview fetch never delays message send or page render', async (t) => {
+  let release;
+  let started;
+  const startedPromise = new Promise((resolve) => { started = resolve; });
+  const pending = new Promise((resolve) => { release = resolve; });
+  const fetcher = (url) => {
+    started();
+    return pending.then(() => ({ title: 'Arrived later', description: '', siteName: '', imageUrl: '' }));
+  };
+  const { base, app } = await startAppWith(t, { linkPreviewFetcher: fetcher });
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Deferred preview', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const posted = await browser.request(`/chats/${chatId}/messages`, { method: 'POST', form: { csrf, body: 'Waiting on https://slow.example/page' } });
+  assert.equal(posted.status, 302);
+  const before = await browser.request(`/chats/${chatId}`);
+  assert.equal(before.status, 200);
+  assert.doesNotMatch(before.text, /data-link-preview/);
+  await startedPromise;
+  release();
+  await app.locals.linkPreviews.whenIdle();
+  const after = await browser.request(`/chats/${chatId}`);
+  assert.match(after.text, /<span class="msg-link-preview-title">Arrived later<\/span>/);
 });
 
 test('notification repair config renders on every app page, server toggle stays unchecked, and repair is silent and one-shot', async (t) => {

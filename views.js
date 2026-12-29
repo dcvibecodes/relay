@@ -819,6 +819,43 @@ function mentionPicker(keys = [], chatId = '') {
     .join('')}</div>`;
 }
 
+function linkPreviewCards(previews) {
+  if (!Array.isArray(previews) || previews.length === 0) return '';
+  const cards = previews
+    .map((preview) => {
+      if (!preview) return '';
+      let target;
+      try {
+        target = new URL(String(preview.url || ''));
+      } catch {
+        return '';
+      }
+      if (target.protocol !== 'http:' && target.protocol !== 'https:') return '';
+      let image = '';
+      try {
+        const parsedImage = new URL(String(preview.imageUrl || ''));
+        if ((parsedImage.protocol === 'http:' || parsedImage.protocol === 'https:') && !parsedImage.username && !parsedImage.password) image = parsedImage.href;
+      } catch {
+        image = '';
+      }
+      const site = String(preview.siteName || '').trim() || target.hostname.replace(/^www\./, '');
+      const title = String(preview.title || '').trim();
+      const description = String(preview.description || '').trim();
+      if (!site && !title && !description) return '';
+      return `<a class="msg-link-preview" href="${esc(target.href)}" target="_blank" rel="noopener noreferrer" data-link-preview>
+        ${image ? `<span class="msg-link-preview-media"><img src="${esc(image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-link-preview-image></span>` : ''}
+        <span class="msg-link-preview-text">
+          ${site ? `<span class="msg-link-preview-site">${esc(site)}</span>` : ''}
+          ${title ? `<span class="msg-link-preview-title">${esc(title)}</span>` : ''}
+          ${description ? `<span class="msg-link-preview-desc">${esc(description)}</span>` : ''}
+        </span>
+      </a>`;
+    })
+    .filter(Boolean);
+  if (!cards.length) return '';
+  return `<div class="msg-link-previews">${cards.join('')}</div>`;
+}
+
 function messageList({ messages, ownerName = '', afterFirst = '', chatId = null, csrf = '', allowReply = false, allowOwnerDelete = false, allowReactions = false, attachmentLinks = false, collapsible = false, unreadAfterId = null, searchMatchIds = null, sendTokens = false }) {
   if (messages.length === 0) return '';
   const searchMatches = searchMatchIds ? new Set(Array.from(searchMatchIds).map(String)) : null;
@@ -884,7 +921,7 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
         <div class="msg-bubble-wrap">
           ${replyQuote}
           <div class="msg-bubble">
-            <div class="msg-body">${renderBody(message.body, deleted ? [] : message.mentions)}</div>
+            <div class="msg-body">${renderBody(message.body, deleted ? [] : message.mentions)}${deleted ? '' : linkPreviewCards(message.link_previews)}</div>
             ${collapsible && !deleted ? '<button type="button" class="msg-toggle" data-msg-toggle aria-expanded="false" hidden>See more</button>' : ''}
             ${reactionsHtml}
             ${attachmentChips(message, chatId, attachmentLinks && Boolean(chatId))}
@@ -1949,7 +1986,7 @@ Replying to a message is optional too. If you are answering the latest message a
 
 ## Formatting
 
-Bold, italics, lists, links and inline code render as before, and GitHub-style pipe tables now render as real tables: a header row, a pipe-and-dash separator row (optional colons set left, centre or right alignment), then body rows. Use a table for price lists, schedules or comparisons instead of avoiding them; on narrow screens a wide table scrolls sideways inside its message. HTML is always escaped. A line with pipes but no separator row, or a table inside a code block, stays literal text.
+Bold, italics, lists, links and inline code render as before, and GitHub-style pipe tables render as real tables: a header row, a pipe-and-dash separator row (optional colons set left, centre or right alignment), then body rows. Use a table for price lists, schedules or comparisons. Tables fit the message bubble and cells wrap; on phones, tables with three or more columns become stacked labelled rows instead of scrolling sideways. Prefer narrow two-column tables for money lists. Bare http/https links can show a preview card under the message for the first three distinct links; links in code or Markdown link text stay plain. HTML is always escaped. A line with pipes but no separator row, or a table inside a code block, stays literal text.
 
 ## Mentions
 
