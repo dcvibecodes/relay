@@ -4293,16 +4293,15 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   const docsPanel = start.text.slice(docsStart, searchStart);
   assert.match(docsPanel, /class="chat-list doc-list"/);
   assert.match(docsPanel, /agent-report\.pdf/);
-  assert.match(docsPanel, new RegExp(`<span class="doc-title">agent-report\\.pdf<\\/span>\\s*<span class="doc-chat">#${secondId}<\\/span>`));
+  assert.match(docsPanel, new RegExp(`<a class="doc-title" href="/chats/${secondId}/attachments/${agentRow.id}" data-attachment-preview data-preview-kind="pdf" data-chat-id="${secondId}" data-attachment-id="${agentRow.id}" data-filename="agent-report\\.pdf" aria-label="Preview agent-report\\.pdf" title="Preview agent-report\\.pdf">agent-report\\.pdf<\\/a>[\\s\\S]*?<a class="doc-chat" href="/chats/${secondId}\\?doc=${agentRow.id}#message-${agentRow.message_id}"[^>]*>#${secondId}<\\/a>`));
   assert.match(docsPanel, /owner-brief\.txt/);
-  assert.match(docsPanel, new RegExp(`<span class="doc-title">owner-brief\\.txt<\\/span>\\s*<span class="doc-chat">#${firstId}<\\/span>`));
+  assert.match(docsPanel, new RegExp(`<a class="doc-title" href="/chats/${firstId}/attachments/${ownerRow.id}" data-attachment-preview data-preview-kind="text" data-chat-id="${firstId}" data-attachment-id="${ownerRow.id}" data-filename="owner-brief\\.txt"[^>]*>owner-brief\\.txt<\\/a>[\\s\\S]*?<a class="doc-chat" href="/chats/${firstId}\\?doc=${ownerRow.id}#message-${ownerRow.message_id}"[^>]*>#${firstId}<\\/a>`));
   assert.doesNotMatch(docsPanel, /doc-meta|doc-author|doc-sep/, 'Docs rows show filename and #chat only');
   assert.match(
     docsPanel,
-    new RegExp(`<div class="chat-row-shell doc-row-shell" data-doc-id="${agentRow.id}">[\\s\\S]*?<a class="doc-row" href="/chats/${secondId}\\?doc=${agentRow.id}#message-${agentRow.message_id}" title="Open chat at this message">[\\s\\S]*?<a class="doc-download" href="/chats/${secondId}/attachments/${agentRow.id}" download[\\s\\S]*?<details class="chat-row-menu doc-row-menu">`),
-    'the doc card links to the message bubble and the download icon is separate before the three-dot menu',
+    new RegExp(`<div class="chat-row-shell doc-row-shell" data-doc-id="${agentRow.id}">[\\s\\S]*?<div class="doc-row">[\\s\\S]*?<a class="doc-title" href="/chats/${secondId}/attachments/${agentRow.id}" data-attachment-preview[\\s\\S]*?<a class="doc-chat" href="/chats/${secondId}\\?doc=${agentRow.id}#message-${agentRow.message_id}"[\\s\\S]*?<a class="doc-download" href="/chats/${secondId}/attachments/${agentRow.id}" download[\\s\\S]*?<details class="chat-row-menu doc-row-menu">`),
+    'the previewable doc filename opens the preview, the chat number jumps to the message and the download icon is separate before the three-dot menu',
   );
-  assert.match(docsPanel, /<span class="doc-title">agent-report\.pdf<\/span>/);
   assert.match(docsPanel, new RegExp(`data-select-item data-select-type="docs" data-select-id="${agentRow.id}"[\\s\\S]*?<span>Select<\\/span>`));
   assert.match(docsPanel, new RegExp(`action="/chats/${secondId}/attachments/${agentRow.id}/delete"`));
   assert.match(docsPanel, /<span>Delete<\/span>/);
@@ -4376,6 +4375,124 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   assert.match(js, /\^#message-\(\\d\+\)\$/);
   assert.match(js, /thread\.scrollTop = Math\.max\(0, top\);/);
   assert.match(js, /flashMessage\(message, 'is-doc-target', HIGHLIGHT_MS\);/);
+});
+
+test('previewable attachments render in chat and Docs with an in-app overlay while other files stay downloads', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Preview files', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  assert.equal(created.status, 302);
+  const chatId = Number(created.location.split('/').pop());
+  const files = [
+    { filename: 'diagram.gif', mime: 'image/gif', buffer: GIF_BYTES, kind: 'image' },
+    { filename: 'report.pdf', mime: 'application/pdf', buffer: PDF_BYTES, kind: 'pdf' },
+    { filename: 'notes & plan.txt', mime: 'text/plain', buffer: TXT_BYTES, kind: 'txt' },
+    { filename: 'brief.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: ZIP_BYTES, kind: 'docx' },
+  ];
+  for (const [index, file] of files.entries()) {
+    const upload = await browser.request(`/chats/${chatId}/messages`, {
+      method: 'POST',
+      formData: uploadForm({ csrf, body: `Attachment ${index + 1}`, client_token: `preview-${index}` }, file),
+    });
+    assert.equal(upload.status, 302);
+    assert.equal(upload.location, `/chats/${chatId}#bottom`);
+  }
+  const rows = db.prepare('SELECT * FROM attachments WHERE chat_id = ? ORDER BY id ASC').all(chatId);
+  assert.equal(rows.length, 4);
+  const image = rows[0];
+  const pdf = rows[1];
+  const text = rows[2];
+  const docx = rows[3];
+
+  const thread = await browser.request(`/chats/${chatId}`);
+  assert.equal(thread.status, 200);
+  assert.match(thread.text, /data-attachment-preview-modal hidden/);
+  assert.match(thread.text, /data-attachment-preview-title/);
+  assert.match(thread.text, /data-attachment-preview-download/);
+  assert.match(thread.text, /data-attachment-preview-close aria-label="Close preview"/);
+  assert.match(thread.text, /data-attachment-preview-prev aria-label="Previous page"/);
+  assert.match(thread.text, /data-attachment-preview-next aria-label="Next page"/);
+  assert.match(thread.text, /data-attachment-preview-zoom-out aria-label="Zoom out"/);
+  assert.match(thread.text, /data-attachment-preview-zoom-in aria-label="Zoom in"/);
+  assert.match(thread.text, /data-attachment-preview-image alt="" hidden/);
+  assert.match(thread.text, /data-attachment-preview-canvas hidden/);
+  assert.match(thread.text, /data-attachment-preview-text hidden tabindex="0"/);
+
+  const previewAttrs = (row, kind) => `href="/chats/${chatId}/attachments/${row.id}" data-attachment-preview data-preview-kind="${kind}" data-chat-id="${chatId}" data-attachment-id="${row.id}" data-filename=`;
+  assert.match(
+    thread.text,
+    new RegExp(`<div class="msg-attachment-card has-media">\\s*<a class="msg-attachment-preview is-image" ${previewAttrs(image, 'image')}"diagram\\.gif"[^>]*>\\s*<img class="msg-attachment-image" data-attachment-thumb src="/chats/${chatId}/attachments/${image.id}" alt="" loading="lazy" decoding="async">`),
+  );
+  assert.match(
+    thread.text,
+    new RegExp(`<a class="msg-attachment-main" ${previewAttrs(image, 'image')}"diagram\\.gif"[^>]*>[\\s\\S]*?diagram\\.gif[\\s\\S]*?<a class="msg-attachment-download" href="/chats/${chatId}/attachments/${image.id}" download aria-label="Download diagram\\.gif"`),
+  );
+  assert.match(
+    thread.text,
+    new RegExp(`<a class="msg-attachment-preview is-pdf" ${previewAttrs(pdf, 'pdf')}"report\\.pdf"[^>]*>\\s*<span class="msg-attachment-pdf-placeholder"[\\s\\S]*?<canvas class="msg-attachment-pdf-thumb" data-pdf-thumb width="0" height="0" aria-hidden="true"></canvas>`),
+  );
+  assert.match(
+    thread.text,
+    new RegExp(`<div class="msg-attachment-card is-text">\\s*<div class="msg-attachment-bar">\\s*<a class="msg-attachment-main" ${previewAttrs(text, 'text')}"notes &amp; plan\\.txt"[^>]*>[\\s\\S]*?notes &amp; plan\\.txt[\\s\\S]*?<a class="msg-attachment-download" href="/chats/${chatId}/attachments/${text.id}" download`),
+  );
+  assert.match(
+    thread.text,
+    new RegExp(`<a class="msg-attachment" href="/chats/${chatId}/attachments/${docx.id}" download title="Download brief\\.docx">[\\s\\S]*?brief\\.docx`),
+    'Word files keep the original download chip',
+  );
+  assert.equal((thread.text.match(/data-attachment-preview-modal/g) || []).length >= 1, true);
+  assert.doesNotMatch(thread.text, new RegExp(`<a class="msg-attachment" href="/chats/${chatId}/attachments/${image.id}"`), 'previewable images do not keep the old whole-chip download link');
+
+  const start = await browser.request('/start');
+  const docsPanel = start.text.slice(start.text.indexOf('id="panel-docs"'), start.text.indexOf('id="panel-search"'));
+  assert.match(docsPanel, new RegExp(`<a class="doc-title" ${previewAttrs(image, 'image')}"diagram\\.gif"[^>]*>diagram\\.gif</a>\\s*<a class="doc-chat" href="/chats/${chatId}\\?doc=${image.id}#message-${image.message_id}"`));
+  assert.match(docsPanel, new RegExp(`<a class="doc-title" ${previewAttrs(pdf, 'pdf')}"report\\.pdf"[^>]*>report\\.pdf</a>\\s*<a class="doc-chat" href="/chats/${chatId}\\?doc=${pdf.id}#message-${pdf.message_id}"`));
+  assert.match(docsPanel, new RegExp(`<a class="doc-title" ${previewAttrs(text, 'text')}"notes &amp; plan\\.txt"[^>]*>notes &amp; plan\\.txt</a>\\s*<a class="doc-chat" href="/chats/${chatId}\\?doc=${text.id}#message-${text.message_id}"`));
+  assert.match(
+    docsPanel,
+    new RegExp(`<a class="doc-title" href="/chats/${chatId}\\?doc=${docx.id}#message-${docx.message_id}" title="Open chat at this message">brief\\.docx</a>\\s*<a class="doc-chat" href="/chats/${chatId}\\?doc=${docx.id}#message-${docx.message_id}"`),
+    'non-previewable Docs filenames still jump to the chat message',
+  );
+  for (const row of rows) {
+    assert.match(docsPanel, new RegExp(`<a class="doc-download" href="/chats/${chatId}/attachments/${row.id}" download aria-label="Download `));
+  }
+
+  const csp = thread.headers.get('content-security-policy') || '';
+  assert.match(csp, /worker-src 'self'/, 'PDF.js worker is allowed from the app origin');
+  const pdfJs = await browser.request('/vendor/pdfjs/pdf.min.js');
+  assert.equal(pdfJs.status, 200);
+  assert.match(pdfJs.text, /pdfjsLib|Mozilla Foundation/);
+  const worker = await browser.request('/vendor/pdfjs/pdf.worker.min.js');
+  assert.equal(worker.status, 200);
+  assert.ok(fs.existsSync(path.join(__dirname, 'public', 'vendor', 'pdfjs', 'LICENSE')));
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(views, /function attachmentPreviewKind\(kind\)/);
+  assert.match(views, /function attachmentPreviewModal\(\)/);
+  assert.match(js, /function ensureAttachmentPdfJs\(\)/);
+  assert.match(js, /\/vendor\/pdfjs\/pdf\.min\.js/);
+  assert.match(js, /\/vendor\/pdfjs\/pdf\.worker\.min\.js/);
+  assert.match(js, /function openAttachmentPreview\(trigger\)/);
+  assert.match(js, /function closeAttachmentPreview\(restoreFocus\)/);
+  assert.match(js, /function renderAttachmentPdfThumb\(anchor, sourceFile\)/);
+  assert.match(js, /function observeAttachmentThumbs\(root\)/);
+  assert.match(js, /function previewKindForAttachmentKind\(kind\)/);
+  assert.match(js, /els\.text\.textContent = text;/);
+  assert.doesNotMatch(js, /createElement\(['"]iframe['"]\)/, 'PDFs render with PDF.js, never a native iframe handoff');
+  assert.match(js, /'is-thumb-loaded', 'has-broken-thumb'/);
+  assert.match(js, /data-pdf-thumb-bound/);
+  assert.match(css, /\.attachment-preview-dialog \{[\s\S]*?height: min\(92dvh, 900px\);/);
+  assert.match(css, /\.attachment-preview-backdrop \{[\s\S]*?z-index: 125;/);
+  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.attachment-preview-dialog \{\s*width: 100%;\s*height: 100dvh;/);
+  assert.match(css, /\.msg-attachment-card \{[\s\S]*?width: min\(100%, 320px\);/);
+  assert.match(css, /\.msg-attachment-preview \{[\s\S]*?height: 200px;/);
+  assert.match(css, /\.msg-attachment-card\.has-broken-thumb \.msg-attachment-preview\.is-image \{\s*display: none;\s*\}/);
 });
 
 test('sidebar tabs swipe left/right like Workspace with wrap and slide animation, and delete controls are red', () => {
@@ -4736,12 +4853,12 @@ test('desktop Left and Right arrows switch chat tabs and appear in the shortcut 
   });
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /if \(item\.id === 'prev-chat' \|\| item\.id === 'next-chat'\) \{\s*if \(rowShortcutBlocked\(event\.target\)\) continue;\s*var rowDirection = item\.id === 'next-chat' \? 1 : -1;\s*if \(focusAdjacentSidebarRow\(rowDirection\)\) event\.preventDefault\(\);/s);
-  assert.match(js, /function sidebarNavigableRows\(\) \{[\s\S]*?\.doc-row-shell\[data-doc-id\] > a\.doc-row[\s\S]*?\.chat-row-shell\[data-chat-id\] > a\.chat-row[\s\S]*?getClientRects\(\)\.length > 0/s);
+  assert.match(js, /function sidebarNavigableRows\(\) \{[\s\S]*?\.doc-row-shell\[data-doc-id\] > \.doc-row > \.doc-title[\s\S]*?\.chat-row-shell\[data-chat-id\] > a\.chat-row[\s\S]*?getClientRects\(\)\.length > 0/s);
   assert.match(js, /function focusAdjacentSidebarRow\(direction\) \{[\s\S]*?rows\.indexOf\(active\)[\s\S]*?classList\.contains\('is-selected'\)[\s\S]*?\(index \+ direction \+ rows\.length\) % rows\.length;[\s\S]*?scrollIntoView\(\{ block: 'nearest' \}\);/s);
   assert.match(js, /function rowShortcutBlocked\(target\) \{\s*if \(typingInField\(target\) \|\| typingInField\(document\.activeElement\)\) return true;[\s\S]*?hasOpenModal\(\)[\s\S]*?chatSelection\.active[\s\S]*?searchOverlay[\s\S]*?details\.menu\[open\][\s\S]*?hasNonEmptyTextSelection\(\)/s);
   assert.doesNotMatch(js, /function rowShortcutBlocked\(target\) \{[\s\S]*?active\.closest\('\.sidebar'\)[\s\S]*?return true;/, 'Up/Down must work when focus is on the page body after opening a chat');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.chat-row:focus-visible,\s*\.doc-row:focus-visible \{\s*outline: none;\s*background: var\(--row-hover\);\s*\}/s);
+  assert.match(css, /\.chat-row:focus-visible,\s*\.doc-row:focus-within \{\s*outline: none;\s*background: var\(--row-hover\);\s*\}/s);
   assert.match(css, /\.chat-row\.is-selected:focus-visible \{\s*background: var\(--row-selected-bg\);\s*\}/s);
   assert.match(js, /var CHAT_TAB_ORDER = \['quick', 'private', 'public', 'docs'\];/);
   assert.match(js, /if \(item\.id === 'prev-tab' \|\| item\.id === 'next-tab'\) \{\s*if \(tabShortcutBlocked\(event\.target\)\) continue;/s);
@@ -5427,7 +5544,7 @@ test('pressing N opens a keyboard-friendly group chooser before New chat', async
   assert.match(js, /function setupNewChatGroupChooser\(\)/);
   assert.match(js, /'data-group-picker-modal'/);
   assert.match(js, /if \(item\.id === 'new-chat'\) \{\s*if \(hasOpenModal\(\) \|\| document\.body\.classList\.contains\('sidebar-menu-open'\)\) return;\s*event\.preventDefault\(\);\s*openNewChatGroupChooser\(\);/s);
-  assert.match(js, /if \(item\.id === 'escape'\) \{\s*if \(closeNewChatGroupChooser\(true\)\) \{/s);
+  assert.match(js, /if \(item\.id === 'escape'\) \{\s*if \(closeAttachmentPreview\(true\)\) \{[\s\S]*?if \(closeNewChatGroupChooser\(true\)\) \{/s);
   assert.match(js, /event\.key !== 'ArrowDown' && event\.key !== 'ArrowUp' && event\.key !== 'Home' && event\.key !== 'End'/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.new-chat-group-option:focus-visible\s*\{[^}]*box-shadow:\s*inset 0 0 0 1\.5px var\(--text-2\);/s);
@@ -11051,7 +11168,8 @@ test('deep sweep: group button mobile hit area, attachment download links and pa
   });
   assert.equal(reply.status, 201);
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /<a class="msg-attachment" href="\/chats\/\d+\/attachments\/\d+" download title="Download deep\.txt">/, 'thread attachment links download directly instead of going through AJAX navigation');
+  assert.match(thread.text, /<a class="msg-attachment-main" href="\/chats\/\d+\/attachments\/\d+" data-attachment-preview data-preview-kind="text"[^>]*>[\s\S]*?deep\.txt/, 'previewable thread attachments open in Relay instead of downloading');
+  assert.match(thread.text, /<a class="msg-attachment-download" href="\/chats\/\d+\/attachments\/\d+" download aria-label="Download deep\.txt" title="Download deep\.txt">/, 'the download icon remains a direct download link outside AJAX navigation');
 
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /function appChromeKey\(node\)/);
@@ -16358,7 +16476,7 @@ test('link previews fetch asynchronously, cache positive and negative results, a
   // Rendering returns immediately; metadata arrives in the background and is cached.
   const first = await browser.request(`/chats/${chatId}`);
   assert.equal(first.status, 200);
-  assert.match(first.headers.get('content-security-policy') || '', /img-src 'self' data: https: http:/);
+  assert.match(first.headers.get('content-security-policy') || '', /img-src 'self' data: blob: https: http:/);
   await app.locals.linkPreviews.whenIdle();
   assert.deepEqual(calls, ['https://one.example/a', 'https://two.example/b', 'https://three.example/c']);
   const second = await browser.request(`/chats/${chatId}`);
@@ -16655,7 +16773,7 @@ test('5.11.21 single-line rows show title + # with state icons, no meta line, 44
   assert.match(views, /chat\.pinned \? `<span class="chat-pin" title="Pinned" aria-label="Pinned">\$\{icon\('pin'\)\}<\/span>` : ''/);
   assert.match(views, /chat\.status !== 'open' \? `<span class="chat-closed" title="Closed" aria-label="Closed">\$\{icon\('lock'\)\}<\/span>` : ''/);
   assert.match(views, /<span class="chat-title">\$\{esc\(chat\.title\)\}<\/span>\s*\$\{chatRowSide\(chat\)\}/);
-  assert.match(views, /<span class="doc-title">\$\{esc\(doc\.filename\)\}<\/span>\s*<span class="doc-chat">#\$\{doc\.chat_id\}<\/span>/);
+  assert.match(views, /<a class="doc-title" \$\{titleAttrs\}>\$\{esc\(doc\.filename\)\}<\/a>\s*<a class="doc-chat" href="\$\{chatHref\}"[^>]*>#\$\{doc\.chat_id\}<\/a>/);
   assert.match(views, /<div class="skel-chat-row"><span class="skel skel-chat-title"><\/span><span class="skel skel-chat-id"><\/span><\/div>/);
   assert.match(render, /lock: '<rect x="5" y="10\.5" width="14" height="10" rx="2"\/>/);
   assert.doesNotMatch(views, /chat-meta|doc-meta|doc-author|doc-sep|chat-pinned-note|chat-closed-label|chat-group-label|chat-quick-left/, 'old meta-line markup is gone');

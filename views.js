@@ -514,12 +514,16 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       .map((doc) => {
         const href = `/chats/${doc.chat_id}/attachments/${doc.id}`;
         const chatHref = `/chats/${doc.chat_id}?doc=${doc.id}#message-${doc.message_id}`;
+        const previewKind = attachmentPreviewKind(doc.kind);
+        const titleAttrs = previewKind
+          ? `${attachmentPreviewAttrs(doc, doc.chat_id, previewKind)} aria-label="Preview ${esc(doc.filename)}" title="Preview ${esc(doc.filename)}"`
+          : `href="${chatHref}" title="Open chat at this message"`;
         return `<div class="chat-row-shell doc-row-shell" data-doc-id="${doc.id}">
           <span class="selection-check" aria-hidden="true">${icon('check')}</span>
-          <a class="doc-row" href="${chatHref}" title="Open chat at this message">
-            <span class="doc-title">${esc(doc.filename)}</span>
-            <span class="doc-chat">#${doc.chat_id}</span>
-          </a>
+          <div class="doc-row">
+            <a class="doc-title" ${titleAttrs}>${esc(doc.filename)}</a>
+            <a class="doc-chat" href="${chatHref}" aria-label="Open chat #${doc.chat_id} at this message" title="Open chat at this message">#${doc.chat_id}</a>
+          </div>
           <a class="doc-download" href="${href}" download aria-label="Download ${esc(doc.filename)}" title="Download ${esc(doc.filename)}">${icon('download')}</a>
           <details class="chat-row-menu doc-row-menu">
             <summary class="chat-row-more doc-row-more" aria-label="Actions for ${esc(doc.filename)}" title="Doc actions">${icon('more')}</summary>
@@ -696,6 +700,18 @@ function attachmentDisplaySize(attachment) {
   return attachment.size;
 }
 
+function attachmentPreviewKind(kind) {
+  if (kind === 'image') return 'image';
+  if (kind === 'pdf') return 'pdf';
+  if (kind === 'md' || kind === 'txt' || kind === 'csv') return 'text';
+  return '';
+}
+
+function attachmentPreviewAttrs(attachment, chatId, previewKind) {
+  const href = `/chats/${chatId}/attachments/${attachment.id}`;
+  return `href="${href}" data-attachment-preview data-preview-kind="${previewKind}" data-chat-id="${chatId}" data-attachment-id="${attachment.id}" data-filename="${esc(attachment.filename)}"`;
+}
+
 function attachmentChips(message, chatId, links) {
   const attachments = Array.isArray(message.attachments) ? message.attachments : [];
   if (!attachments.length) return '';
@@ -707,18 +723,41 @@ function attachmentChips(message, chatId, links) {
       const meta = deleted
         ? `Deleted${attachment.deleted_by_name ? ` by ${esc(attachment.deleted_by_name)}` : ''}`
         : esc(formatBytes(shownSize));
-      const inner = `<span class="msg-attachment-kind">${esc(kindLabel(attachment.kind))}</span>
+      const copy = `<span class="msg-attachment-kind">${esc(kindLabel(attachment.kind))}</span>
         <span class="msg-attachment-copy">
           <span class="msg-attachment-name">${esc(attachment.filename)}</span>
           <span class="msg-attachment-meta"${deleted ? '' : originalTitle}>${meta}</span>
-        </span>${!deleted && links ? `<span class="msg-attachment-action" aria-hidden="true">${icon('download')}</span>` : ''}`;
+        </span>`;
       if (deleted) {
-        return `<span class="msg-attachment is-readonly is-deleted" title="${esc(meta)}">${inner}</span>`;
+        return `<span class="msg-attachment is-readonly is-deleted" title="${esc(meta)}">${copy}</span>`;
       }
       if (links && chatId) {
-        return `<a class="msg-attachment" href="/chats/${chatId}/attachments/${attachment.id}" download title="Download ${esc(attachment.filename)}">${inner}</a>`;
+        const previewKind = attachmentPreviewKind(attachment.kind);
+        const href = `/chats/${chatId}/attachments/${attachment.id}`;
+        if (previewKind) {
+          const attrs = attachmentPreviewAttrs(attachment, chatId, previewKind);
+          let media = '';
+          if (previewKind === 'image') {
+            media = `<a class="msg-attachment-preview is-image" ${attrs} aria-label="Preview ${esc(attachment.filename)}" title="Preview ${esc(attachment.filename)}">
+                <img class="msg-attachment-image" data-attachment-thumb src="${href}" alt="" loading="lazy" decoding="async">
+              </a>`;
+          } else if (previewKind === 'pdf') {
+            media = `<a class="msg-attachment-preview is-pdf" ${attrs} aria-label="Preview ${esc(attachment.filename)}" title="Preview ${esc(attachment.filename)}">
+                <span class="msg-attachment-pdf-placeholder" aria-hidden="true"><span class="msg-attachment-kind">PDF</span></span>
+                <canvas class="msg-attachment-pdf-thumb" data-pdf-thumb width="0" height="0" aria-hidden="true"></canvas>
+              </a>`;
+          }
+          return `<div class="msg-attachment-card${previewKind === 'text' ? ' is-text' : ' has-media'}">
+            ${media}
+            <div class="msg-attachment-bar">
+              <a class="msg-attachment-main" ${attrs} aria-label="Preview ${esc(attachment.filename)}" title="Preview ${esc(attachment.filename)}">${copy}</a>
+              <a class="msg-attachment-download" href="${href}" download aria-label="Download ${esc(attachment.filename)}" title="Download ${esc(attachment.filename)}">${icon('download')}</a>
+            </div>
+          </div>`;
+        }
+        return `<a class="msg-attachment" href="${href}" download title="Download ${esc(attachment.filename)}">${copy}<span class="msg-attachment-action" aria-hidden="true">${icon('download')}</span></a>`;
       }
-      return `<span class="msg-attachment is-readonly">${inner}</span>`;
+      return `<span class="msg-attachment is-readonly">${copy}</span>`;
     })
     .join('');
   return `<div class="msg-attachments">${items}</div>`;
@@ -2984,6 +3023,35 @@ function shortenModal({ csrf = '', returnTo = '', globalDays = null } = {}) {
   </div>`;
 }
 
+function attachmentPreviewModal() {
+  return `<div class="modal-backdrop attachment-preview-backdrop" data-attachment-preview-modal hidden>
+    <div class="attachment-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="attachment-preview-title">
+      <header class="attachment-preview-head">
+        <h2 class="attachment-preview-title" id="attachment-preview-title" data-attachment-preview-title>Preview</h2>
+        <div class="attachment-preview-actions">
+          <a class="icon-btn attachment-preview-download" data-attachment-preview-download href="#" download aria-label="Download" title="Download">${icon('download')}</a>
+          <button type="button" class="icon-btn attachment-preview-close" data-attachment-preview-close aria-label="Close preview" title="Close">${icon('close')}</button>
+        </div>
+      </header>
+      <div class="attachment-preview-toolbar" data-attachment-preview-toolbar hidden>
+        <button type="button" class="icon-btn attachment-preview-page-btn" data-attachment-preview-prev aria-label="Previous page" title="Previous page" disabled>${icon('back')}</button>
+        <span class="attachment-preview-count" data-attachment-preview-count>1 / 1</span>
+        <button type="button" class="icon-btn attachment-preview-page-btn is-next" data-attachment-preview-next aria-label="Next page" title="Next page" disabled>${icon('back')}</button>
+        <span class="attachment-preview-toolbar-spacer"></span>
+        <button type="button" class="icon-btn attachment-preview-zoom-btn" data-attachment-preview-zoom-out aria-label="Zoom out" title="Zoom out" disabled>${icon('minus')}</button>
+        <span class="attachment-preview-zoom" data-attachment-preview-zoom>100%</span>
+        <button type="button" class="icon-btn attachment-preview-zoom-btn" data-attachment-preview-zoom-in aria-label="Zoom in" title="Zoom in" disabled>${icon('plus')}</button>
+      </div>
+      <div class="attachment-preview-body" data-attachment-preview-body>
+        <p class="attachment-preview-status" data-attachment-preview-status role="status" aria-live="polite">Loading…</p>
+        <img class="attachment-preview-image" data-attachment-preview-image alt="" hidden>
+        <canvas class="attachment-preview-canvas" data-attachment-preview-canvas hidden></canvas>
+        <pre class="attachment-preview-text" data-attachment-preview-text hidden tabindex="0"></pre>
+      </div>
+    </div>
+  </div>`;
+}
+
 function newChatGroupModal(groups = []) {
   const orderedGroups = sortGroupsAlphabetically(groups);
   if (!orderedGroups.length) return '';
@@ -3160,7 +3228,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
           <button type="button" class="pill pill-primary" data-update-reload data-busy-label="Reloading…">Reload now</button>
         </div>
       </div>
-    </div>${newChatGroupModal(groups)}${shortenModal({ csrf, returnTo, globalDays: owner ? owner.message_retention_days || null : null })}<div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>${paneCacheMarkup}<button type="button" class="pill pill-primary update-ready-pill" data-update-ready data-busy-label="Reloading…" hidden>Update ready — Reload</button><div class="skeleton-templates" hidden aria-hidden="true">${skeletonTemplates}</div>`,
+    </div>${attachmentPreviewModal()}${newChatGroupModal(groups)}${shortenModal({ csrf, returnTo, globalDays: owner ? owner.message_retention_days || null : null })}<div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>${paneCacheMarkup}<button type="button" class="pill pill-primary update-ready-pill" data-update-ready data-busy-label="Reloading…" hidden>Update ready — Reload</button><div class="skeleton-templates" hidden aria-hidden="true">${skeletonTemplates}</div>`,
   });
 }
 

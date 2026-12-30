@@ -891,6 +891,8 @@
       function resetSelection() {
         if (tokenInput) tokenInput.value = '';
         stagedToken = '';
+        form._relayStagedFile = null;
+        if (status) status.removeAttribute('data-attach-preview-kind');
         hidePending();
         if (name) name.textContent = '';
         if (kindBox) kindBox.textContent = 'File';
@@ -974,6 +976,8 @@
               storedSize: data.stored_size,
               kind: data.kind,
             });
+            form._relayStagedFile = file;
+            if (status) status.setAttribute('data-attach-preview-kind', previewKindForAttachmentKind(data.kind));
             if (tokenInput) tokenInput.value = data.token;
             if (bar) bar.style.width = '100%';
             if (progress) progress.hidden = true;
@@ -1086,6 +1090,7 @@
             tokenInput.value = data.token;
             if (name) name.textContent = data.filename || '';
             if (kindBox) kindBox.textContent = attachmentKindLabel(data.kind);
+            if (status) status.setAttribute('data-attach-preview-kind', previewKindForAttachmentKind(data.kind));
             if (metaBox) metaBox.textContent = attachmentSize(saved.storedSize || data.stored_size || data.size);
             if (stateBox) stateBox.textContent = form.classList.contains('new-chat-form') ? 'Add a topic above, then press Start chat to attach it.' : 'Add a message below, then press Send to attach it.';
             label.classList.add('has-file');
@@ -6836,6 +6841,7 @@
   function popToPhoneList(opts) {
     opts = opts || {};
     if (!isPhoneViewport() || document.body.classList.contains('view-list')) return false;
+    closeAttachmentPreview(false);
     if (isUpdatePending()) {
       window.location.href = '/start';
       return true;
@@ -7628,6 +7634,13 @@
     return holder.firstChild;
   }
 
+  function previewKindForAttachmentKind(kind) {
+    if (kind === 'image') return 'image';
+    if (kind === 'pdf') return 'pdf';
+    if (kind === 'md' || kind === 'txt' || kind === 'csv') return 'text';
+    return '';
+  }
+
   function optimisticAttachmentChip(form, thread) {
     var tokenInput = form.querySelector('[data-attach-token]');
     var status = thread.querySelector(':scope > [data-attach-status]:not([hidden])');
@@ -7635,21 +7648,97 @@
     var kindBox = status.querySelector('[data-attach-kind]');
     var nameBox = status.querySelector('[data-attach-name]');
     var metaBox = status.querySelector('[data-attach-meta]');
+    var kindText = (kindBox && kindBox.textContent.trim()) || 'File';
+    var nameText = (nameBox && nameBox.textContent.trim()) || '';
+    var metaText = (metaBox && metaBox.textContent.trim()) || '';
+    var previewKind = status.getAttribute('data-attach-preview-kind') || '';
+    var file = form._relayStagedFile || null;
     var wrap = document.createElement('div');
     wrap.className = 'msg-attachments';
+    var hasOptimisticMedia = (previewKind === 'image' || previewKind === 'pdf') && file && window.URL && typeof window.URL.createObjectURL === 'function';
+    if (previewKind === 'text' || hasOptimisticMedia) {
+      var card = document.createElement('div');
+      card.className = 'msg-attachment-card' + (previewKind === 'text' ? ' is-text' : ' has-media');
+      if (hasOptimisticMedia && previewKind === 'image') {
+        var imageBox = document.createElement('div');
+        imageBox.className = 'msg-attachment-preview is-image';
+        var image = document.createElement('img');
+        image.className = 'msg-attachment-image';
+        image.alt = '';
+        var objectUrl = window.URL.createObjectURL(file);
+        image.onload = function () {
+          window.URL.revokeObjectURL(objectUrl);
+        };
+        window.setTimeout(function () {
+          window.URL.revokeObjectURL(objectUrl);
+        }, 15000);
+        image.src = objectUrl;
+        imageBox.appendChild(image);
+        card.appendChild(imageBox);
+      } else if (hasOptimisticMedia && previewKind === 'pdf') {
+        var pdfBox = document.createElement('div');
+        pdfBox.className = 'msg-attachment-preview is-pdf';
+        var placeholder = document.createElement('span');
+        placeholder.className = 'msg-attachment-pdf-placeholder';
+        placeholder.setAttribute('aria-hidden', 'true');
+        var pdfBadge = document.createElement('span');
+        pdfBadge.className = 'msg-attachment-kind';
+        pdfBadge.textContent = 'PDF';
+        placeholder.appendChild(pdfBadge);
+        var pdfCanvas = document.createElement('canvas');
+        pdfCanvas.className = 'msg-attachment-pdf-thumb';
+        pdfCanvas.setAttribute('data-pdf-thumb', '');
+        pdfCanvas.width = 0;
+        pdfCanvas.height = 0;
+        pdfCanvas.setAttribute('aria-hidden', 'true');
+        pdfBox.appendChild(placeholder);
+        pdfBox.appendChild(pdfCanvas);
+        card.appendChild(pdfBox);
+        wrap._relayPdfFile = file;
+        wrap._relayPdfAnchor = pdfBox;
+      }
+      var bar = document.createElement('div');
+      bar.className = 'msg-attachment-bar';
+      var main = document.createElement('span');
+      main.className = 'msg-attachment-main';
+      var cardKind = document.createElement('span');
+      cardKind.className = 'msg-attachment-kind';
+      cardKind.textContent = kindText;
+      var cardCopy = document.createElement('span');
+      cardCopy.className = 'msg-attachment-copy';
+      var cardName = document.createElement('span');
+      cardName.className = 'msg-attachment-name';
+      cardName.textContent = nameText;
+      var cardMeta = document.createElement('span');
+      cardMeta.className = 'msg-attachment-meta';
+      cardMeta.textContent = metaText;
+      cardCopy.appendChild(cardName);
+      cardCopy.appendChild(cardMeta);
+      main.appendChild(cardKind);
+      main.appendChild(cardCopy);
+      var cardAction = document.createElement('span');
+      cardAction.className = 'msg-attachment-download';
+      cardAction.setAttribute('aria-hidden', 'true');
+      cardAction.appendChild(optimisticDownloadIcon());
+      bar.appendChild(main);
+      bar.appendChild(cardAction);
+      card.appendChild(bar);
+      wrap.appendChild(card);
+      return wrap;
+    }
     var chip = document.createElement('span');
     chip.className = 'msg-attachment';
     var kind = document.createElement('span');
     kind.className = 'msg-attachment-kind';
-    kind.textContent = (kindBox && kindBox.textContent.trim()) || 'File';
+    kind.textContent = kindText;
     var copy = document.createElement('span');
     copy.className = 'msg-attachment-copy';
     var name = document.createElement('span');
     name.className = 'msg-attachment-name';
-    name.textContent = (nameBox && nameBox.textContent.trim()) || '';
+    name.textContent = nameText;
     var meta = document.createElement('span');
     meta.className = 'msg-attachment-meta';
-    meta.textContent = (metaBox && metaBox.textContent.trim()) || '';
+    meta.textContent = metaText;
     copy.appendChild(name);
     copy.appendChild(meta);
     var action = document.createElement('span');
@@ -8245,6 +8334,9 @@
         else thread.appendChild(card);
         if (attachmentChip) {
           bubble.appendChild(attachmentChip);
+          if (attachmentChip._relayPdfFile && attachmentChip._relayPdfAnchor) {
+            renderAttachmentPdfThumb(attachmentChip._relayPdfAnchor, attachmentChip._relayPdfFile).catch(function () {});
+          }
           if (status) {
             status.hidden = true;
             status.setAttribute('data-optimistic-hidden', '1');
@@ -9246,6 +9338,7 @@
     setupSearch();
     setupSearchLanding();
     setupAttachmentInputs();
+    observeAttachmentThumbs(document);
     setupJumpLatest();
     setupAgentStrip();
     setupStatusMore();
@@ -9307,6 +9400,7 @@
     setupMessageCollapse();
     setupStarterCollapse();
     setupAttachmentInputs();
+    observeAttachmentThumbs(document);
     setupJumpLatest();
     setupSendKeepsKeyboard();
     setupOptimisticSend();
@@ -10088,6 +10182,7 @@
 
   function resetComposerAttachmentUi(form) {
     if (!form) return;
+    form._relayStagedFile = null;
     var tokenInput = form.querySelector('[data-attach-token]');
     if (tokenInput) tokenInput.value = '';
     var thread = document.querySelector('.thread');
@@ -10096,6 +10191,7 @@
       if (status) {
         status.hidden = true;
         status.removeAttribute('data-optimistic-hidden');
+        status.removeAttribute('data-attach-preview-kind');
       }
       var error = thread.querySelector(':scope > [data-attach-error]');
       if (error) {
@@ -10245,6 +10341,7 @@
       'data-unpin-retention-modal',
       'data-shorten-modal',
       'data-update-modal',
+      'data-attachment-preview-modal',
     ];
     for (var i = 0; i < modalAttrs.length; i += 1) {
       if (node.hasAttribute(modalAttrs[i])) return modalAttrs[i];
@@ -10277,6 +10374,7 @@
   }
 
   function swapPage(doc, finalUrl, opts) {
+    closeAttachmentPreview(false);
     if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
     if (!(opts && opts.keepEditableFocus)) dismissEditableFocus();
     finishNavAnimation();
@@ -10478,6 +10576,7 @@
 
   function openCachedChat(url, opts) {
     opts = opts || {};
+    closeAttachmentPreview(false);
     var chatId = cachedChatUrl(url);
     if (!chatId) return false;
     if (isUpdatePending()) {
@@ -12072,10 +12171,15 @@
     var nodes = [clone].concat(Array.prototype.slice.call(clone.querySelectorAll('*')));
     nodes.forEach(function (el) {
       if (!el.classList) return;
-      ['is-expanded', 'is-collapsed', 'is-collapsible', 'is-doc-target', 'is-search-target', 'is-unread-highlight', 'is-entering', 'is-send-morphing', 'is-reacting'].forEach(function (cls) {
+      ['is-expanded', 'is-collapsed', 'is-collapsible', 'is-doc-target', 'is-search-target', 'is-unread-highlight', 'is-entering', 'is-send-morphing', 'is-reacting', 'is-thumb-loaded', 'has-broken-thumb'].forEach(function (cls) {
         el.classList.remove(cls);
       });
       if (el.hasAttribute && el.hasAttribute('style')) el.removeAttribute('style');
+      if (el.hasAttribute && el.hasAttribute('data-pdf-thumb-bound')) el.removeAttribute('data-pdf-thumb-bound');
+      if (el.matches && el.matches('canvas[data-pdf-thumb]')) {
+        el.removeAttribute('width');
+        el.removeAttribute('height');
+      }
       if (el.hasAttribute && el.hasAttribute('data-unread-message')) el.removeAttribute('data-unread-message');
       if (el.matches && el.matches('details')) el.removeAttribute('open');
       if (el.matches && el.matches('time[data-local-time]')) {
@@ -13307,7 +13411,7 @@
   function sidebarNavigableRows() {
     var panel = document.querySelector('[data-chat-panel="' + activeChatTab + '"]:not([hidden])');
     if (!panel) return [];
-    var selector = activeChatTab === 'docs' ? '.doc-row-shell[data-doc-id] > a.doc-row' : '.chat-row-shell[data-chat-id] > a.chat-row';
+    var selector = activeChatTab === 'docs' ? '.doc-row-shell[data-doc-id] > .doc-row > .doc-title' : '.chat-row-shell[data-chat-id] > a.chat-row';
     return Array.prototype.filter.call(panel.querySelectorAll(selector), function (row) {
       return row.getClientRects().length > 0;
     });
@@ -13540,6 +13644,10 @@
           return;
         }
         if (item.id === 'escape') {
+          if (closeAttachmentPreview(true)) {
+            event.preventDefault();
+            return;
+          }
           if (closeNewChatGroupChooser(true)) {
             event.preventDefault();
             return;
@@ -13601,6 +13709,432 @@
     });
   }
 
+  var attachmentPdfJsPromise = null;
+  var attachmentPdfThumbObserver = null;
+  var attachmentPdfThumbQueue = [];
+  var attachmentPdfThumbActive = 0;
+  var ATTACHMENT_PDF_THUMB_CONCURRENCY = 1;
+  var attachmentPreviewState = { token: 0, trigger: null, pdf: null };
+
+  function attachmentAssetVersionQuery() {
+    var version = loadedAssetVersionValue();
+    return version ? '?v=' + encodeURIComponent(version) : '';
+  }
+
+  function ensureAttachmentPdfJs() {
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.js' + attachmentAssetVersionQuery();
+      return Promise.resolve(window.pdfjsLib);
+    }
+    if (attachmentPdfJsPromise) return attachmentPdfJsPromise;
+    attachmentPdfJsPromise = new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = '/vendor/pdfjs/pdf.min.js' + attachmentAssetVersionQuery();
+      script.async = true;
+      script.onload = function () {
+        if (window.pdfjsLib) {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.js' + attachmentAssetVersionQuery();
+          resolve(window.pdfjsLib);
+        } else {
+          attachmentPdfJsPromise = null;
+          reject(new Error('pdfjs_unavailable'));
+        }
+      };
+      script.onerror = function () {
+        attachmentPdfJsPromise = null;
+        script.remove();
+        reject(new Error('pdfjs_unavailable'));
+      };
+      document.head.appendChild(script);
+    });
+    return attachmentPdfJsPromise;
+  }
+
+  function fetchAttachmentBytes(url) {
+    return fetch(url, { credentials: 'same-origin' }).then(function (response) {
+      if (!response.ok) throw new Error('attachment_unavailable');
+      return response.arrayBuffer();
+    });
+  }
+
+  function renderAttachmentPdfThumb(anchor, sourceFile) {
+    var canvas = anchor ? anchor.querySelector('canvas[data-pdf-thumb]') : null;
+    if (!canvas) return Promise.resolve();
+    var bytesPromise = sourceFile && typeof sourceFile.arrayBuffer === 'function'
+      ? sourceFile.arrayBuffer()
+      : fetchAttachmentBytes(anchor.getAttribute('href') || '');
+    return ensureAttachmentPdfJs().then(function (pdfjs) {
+      return bytesPromise.then(function (buffer) {
+        return pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
+      });
+    }).then(function (pdf) {
+      var cleanup = function () {
+        try { pdf.destroy(); } catch (error) { /* ignore */ }
+      };
+      return pdf.getPage(1).then(function (page) {
+        var base = page.getViewport({ scale: 1 });
+        var width = Math.max(120, anchor.clientWidth || 300);
+        var height = Math.max(120, anchor.clientHeight || 200);
+        var fit = Math.min((width - 24) / base.width, (height - 24) / base.height);
+        if (!isFinite(fit) || fit <= 0) fit = Math.min(width / base.width, height / base.height);
+        var cssViewport = page.getViewport({ scale: fit });
+        var ratio = Math.min(2, window.devicePixelRatio || 1);
+        var renderViewport = page.getViewport({ scale: fit * ratio });
+        canvas.width = Math.max(1, Math.floor(renderViewport.width));
+        canvas.height = Math.max(1, Math.floor(renderViewport.height));
+        canvas.style.width = Math.max(1, Math.floor(cssViewport.width)) + 'px';
+        canvas.style.height = Math.max(1, Math.floor(cssViewport.height)) + 'px';
+        var ctx = canvas.getContext('2d', { alpha: false });
+        return page.render({ canvasContext: ctx, viewport: renderViewport }).promise.then(function () {
+          anchor.classList.add('is-thumb-loaded');
+        });
+      }).then(cleanup, function (error) { cleanup(); throw error; });
+    });
+  }
+
+  function processAttachmentPdfThumbQueue() {
+    while (attachmentPdfThumbActive < ATTACHMENT_PDF_THUMB_CONCURRENCY && attachmentPdfThumbQueue.length) {
+      (function (anchor) {
+        attachmentPdfThumbActive += 1;
+        renderAttachmentPdfThumb(anchor).catch(function () {}).then(function () {
+          attachmentPdfThumbActive -= 1;
+          processAttachmentPdfThumbQueue();
+        });
+      })(attachmentPdfThumbQueue.shift());
+    }
+  }
+
+  function queueAttachmentPdfThumb(anchor) {
+    if (!anchor || anchor.getAttribute('data-pdf-thumb-bound') === 'done') return;
+    anchor.setAttribute('data-pdf-thumb-bound', 'done');
+    attachmentPdfThumbQueue.push(anchor);
+    processAttachmentPdfThumbQueue();
+  }
+
+  function observeAttachmentThumbs(root) {
+    var scope = root || document;
+    var anchors = scope.querySelectorAll ? scope.querySelectorAll('[data-attachment-preview][data-preview-kind="pdf"]:not([data-pdf-thumb-bound])') : [];
+    if (!anchors.length) return;
+    if (!('IntersectionObserver' in window)) {
+      Array.prototype.forEach.call(anchors, queueAttachmentPdfThumb);
+      return;
+    }
+    if (!attachmentPdfThumbObserver) {
+      attachmentPdfThumbObserver = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          attachmentPdfThumbObserver.unobserve(entry.target);
+          queueAttachmentPdfThumb(entry.target);
+        });
+      }, { rootMargin: '240px 0px' });
+    }
+    Array.prototype.forEach.call(anchors, function (anchor) {
+      anchor.setAttribute('data-pdf-thumb-bound', 'observing');
+      attachmentPdfThumbObserver.observe(anchor);
+    });
+  }
+
+  function attachmentPreviewModal() {
+    return document.querySelector('[data-attachment-preview-modal]');
+  }
+
+  function attachmentPreviewEls(modal) {
+    return {
+      title: modal.querySelector('[data-attachment-preview-title]'),
+      download: modal.querySelector('[data-attachment-preview-download]'),
+      close: modal.querySelector('[data-attachment-preview-close]'),
+      toolbar: modal.querySelector('[data-attachment-preview-toolbar]'),
+      prev: modal.querySelector('[data-attachment-preview-prev]'),
+      next: modal.querySelector('[data-attachment-preview-next]'),
+      count: modal.querySelector('[data-attachment-preview-count]'),
+      zoomOut: modal.querySelector('[data-attachment-preview-zoom-out]'),
+      zoomIn: modal.querySelector('[data-attachment-preview-zoom-in]'),
+      zoom: modal.querySelector('[data-attachment-preview-zoom]'),
+      body: modal.querySelector('[data-attachment-preview-body]'),
+      status: modal.querySelector('[data-attachment-preview-status]'),
+      image: modal.querySelector('[data-attachment-preview-image]'),
+      canvas: modal.querySelector('[data-attachment-preview-canvas]'),
+      text: modal.querySelector('[data-attachment-preview-text]'),
+    };
+  }
+
+  function resetAttachmentPreviewUi(modal) {
+    var els = attachmentPreviewEls(modal);
+    els.image.hidden = true;
+    els.image.onload = null;
+    els.image.onerror = null;
+    els.image.removeAttribute('src');
+    els.image.alt = '';
+    els.canvas.hidden = true;
+    els.canvas.width = 0;
+    els.canvas.height = 0;
+    els.canvas.removeAttribute('style');
+    els.text.hidden = true;
+    els.text.textContent = '';
+    els.status.hidden = false;
+    els.status.textContent = 'Loading…';
+    els.toolbar.hidden = true;
+    els.body.classList.remove('is-pdf');
+    els.prev.disabled = true;
+    els.next.disabled = true;
+    els.zoomOut.disabled = true;
+    els.zoomIn.disabled = true;
+    els.count.textContent = '1 / 1';
+    els.zoom.textContent = '100%';
+  }
+
+  function syncAttachmentPreviewPdfControls(modal) {
+    var els = attachmentPreviewEls(modal);
+    var pdf = attachmentPreviewState.pdf;
+    var loaded = Boolean(pdf && pdf.doc);
+    els.prev.disabled = !loaded || pdf.page <= 1;
+    els.next.disabled = !loaded || pdf.page >= pdf.doc.numPages;
+    els.count.textContent = loaded ? pdf.page + ' / ' + pdf.doc.numPages : '– / –';
+    els.zoom.textContent = Math.round((pdf ? pdf.zoom : 1) * 100) + '%';
+    els.zoomOut.disabled = !loaded || pdf.zoom <= 0.5;
+    els.zoomIn.disabled = !loaded || pdf.zoom >= 4;
+  }
+
+  function destroyAttachmentPreviewPdf() {
+    var pdf = attachmentPreviewState.pdf;
+    attachmentPreviewState.pdf = null;
+    if (!pdf) return;
+    if (pdf.renderTask) {
+      try { pdf.renderTask.cancel(); } catch (error) { /* ignore */ }
+    }
+    if (pdf.doc) {
+      try { pdf.doc.destroy(); } catch (error) { /* ignore */ }
+    }
+  }
+
+  function renderAttachmentPreviewPdf(token) {
+    var modal = attachmentPreviewModal();
+    var pdf = attachmentPreviewState.pdf;
+    if (!modal || !pdf || !pdf.doc || token !== attachmentPreviewState.token) return Promise.resolve();
+    var els = attachmentPreviewEls(modal);
+    if (pdf.renderTask) {
+      try { pdf.renderTask.cancel(); } catch (error) { /* ignore */ }
+      pdf.renderTask = null;
+    }
+    return pdf.doc.getPage(pdf.page).then(function (page) {
+      if (token !== attachmentPreviewState.token || attachmentPreviewState.pdf !== pdf) return;
+      var base = page.getViewport({ scale: 1 });
+      var availableWidth = Math.max(160, els.body.clientWidth - 32);
+      var availableHeight = Math.max(160, els.body.clientHeight - 32);
+      var fit = Math.min(availableWidth / base.width, availableHeight / base.height);
+      var viewport = page.getViewport({ scale: fit * pdf.zoom });
+      var ratio = Math.min(2, window.devicePixelRatio || 1);
+      els.canvas.width = Math.max(1, Math.floor(viewport.width * ratio));
+      els.canvas.height = Math.max(1, Math.floor(viewport.height * ratio));
+      els.canvas.style.width = Math.max(1, Math.floor(viewport.width)) + 'px';
+      els.canvas.style.height = Math.max(1, Math.floor(viewport.height)) + 'px';
+      var ctx = els.canvas.getContext('2d', { alpha: false });
+      var task = page.render({
+        canvasContext: ctx,
+        viewport: viewport,
+        transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null,
+      });
+      pdf.renderTask = task;
+      return task.promise.then(function () {
+        if (token !== attachmentPreviewState.token || attachmentPreviewState.pdf !== pdf) return;
+        pdf.renderTask = null;
+        els.canvas.hidden = false;
+        els.status.hidden = true;
+        syncAttachmentPreviewPdfControls(modal);
+      });
+    }).catch(function (error) {
+      if (error && error.name === 'RenderingCancelledException') return;
+      if (token !== attachmentPreviewState.token || attachmentPreviewState.pdf !== pdf) return;
+      els.canvas.hidden = true;
+      els.status.textContent = "Couldn't open this PDF.";
+      els.status.hidden = false;
+    });
+  }
+
+  function loadAttachmentPreviewPdf(token, url) {
+    var modal = attachmentPreviewModal();
+    var els = modal ? attachmentPreviewEls(modal) : null;
+    ensureAttachmentPdfJs().then(function (pdfjs) {
+      return fetchAttachmentBytes(url).then(function (buffer) {
+        return pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
+      });
+    }).then(function (doc) {
+      var pdf = attachmentPreviewState.pdf;
+      if (token !== attachmentPreviewState.token || !pdf || pdf.url !== url) {
+        try { doc.destroy(); } catch (error) { /* ignore */ }
+        return;
+      }
+      pdf.doc = doc;
+      pdf.page = 1;
+      pdf.zoom = 1;
+      if (modal && els) syncAttachmentPreviewPdfControls(modal);
+      return renderAttachmentPreviewPdf(token);
+    }).catch(function () {
+      var pdf = attachmentPreviewState.pdf;
+      if (token !== attachmentPreviewState.token || !pdf || !els) return;
+      els.status.textContent = "Couldn't open this PDF.";
+      els.status.hidden = false;
+      els.canvas.hidden = true;
+    });
+  }
+
+  function openAttachmentPreview(trigger) {
+    var modal = attachmentPreviewModal();
+    if (!modal || !trigger) return false;
+    var kind = trigger.getAttribute('data-preview-kind') || '';
+    var filename = trigger.getAttribute('data-filename') || 'File';
+    var href = trigger.getAttribute('href') || '';
+    if (!href || !kind) return false;
+    destroyAttachmentPreviewPdf();
+    attachmentPreviewState.token += 1;
+    var token = attachmentPreviewState.token;
+    attachmentPreviewState.trigger = trigger;
+    var els = attachmentPreviewEls(modal);
+    resetAttachmentPreviewUi(modal);
+    els.title.textContent = filename;
+    els.download.href = href;
+    els.download.setAttribute('download', filename);
+    els.download.setAttribute('aria-label', 'Download ' + filename);
+    els.download.title = 'Download ' + filename;
+    modal.hidden = false;
+    document.body.classList.add('modal-open');
+    els.close.focus({ preventScroll: true });
+    if (kind === 'image') {
+      els.image.alt = filename;
+      els.image.onload = function () {
+        if (token !== attachmentPreviewState.token) return;
+        els.image.hidden = false;
+        els.status.hidden = true;
+      };
+      els.image.onerror = function () {
+        if (token !== attachmentPreviewState.token) return;
+        els.image.hidden = true;
+        els.status.textContent = "Couldn't load this image.";
+        els.status.hidden = false;
+      };
+      els.image.src = href;
+    } else if (kind === 'text') {
+      fetch(href, { credentials: 'same-origin' }).then(function (response) {
+        if (!response.ok) throw new Error('attachment_unavailable');
+        return response.text();
+      }).then(function (text) {
+        if (token !== attachmentPreviewState.token) return;
+        els.text.textContent = text;
+        els.text.hidden = false;
+        els.status.hidden = true;
+      }).catch(function () {
+        if (token !== attachmentPreviewState.token) return;
+        els.status.textContent = "Couldn't load this file.";
+        els.status.hidden = false;
+      });
+    } else if (kind === 'pdf') {
+      els.toolbar.hidden = false;
+      els.body.classList.add('is-pdf');
+      attachmentPreviewState.pdf = { url: href, doc: null, page: 1, zoom: 1, renderTask: null };
+      syncAttachmentPreviewPdfControls(modal);
+      loadAttachmentPreviewPdf(token, href);
+    }
+    return true;
+  }
+
+  function closeAttachmentPreview(restoreFocus) {
+    var modal = attachmentPreviewModal();
+    if (!modal || modal.hidden) return false;
+    var trigger = attachmentPreviewState.trigger;
+    attachmentPreviewState.trigger = null;
+    attachmentPreviewState.token += 1;
+    destroyAttachmentPreviewPdf();
+    resetAttachmentPreviewUi(modal);
+    modal.hidden = true;
+    var otherOpen = Array.prototype.slice.call(document.querySelectorAll('.modal-backdrop')).some(function (node) {
+      return node !== modal && !node.hidden && node.getClientRects().length > 0;
+    });
+    if (!otherOpen) document.body.classList.remove('modal-open');
+    if (restoreFocus && trigger && trigger.isConnected && typeof trigger.focus === 'function') {
+      trigger.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
+  function setupAttachmentPreviews() {
+    if (document._relayAttachmentPreviewsBound) {
+      observeAttachmentThumbs(document);
+      return;
+    }
+    document._relayAttachmentPreviewsBound = true;
+    document.addEventListener(
+      'error',
+      function (event) {
+        var image = event.target;
+        if (!image || image.tagName !== 'IMG' || !image.matches || !image.matches('img[data-attachment-thumb]')) return;
+        var card = image.closest ? image.closest('.msg-attachment-card') : null;
+        if (card) card.classList.add('has-broken-thumb');
+      },
+      true,
+    );
+    document.addEventListener('click', function (event) {
+      var close = event.target && event.target.closest ? event.target.closest('[data-attachment-preview-close]') : null;
+      if (close) {
+        event.preventDefault();
+        closeAttachmentPreview(true);
+        return;
+      }
+      var trigger = event.target && event.target.closest ? event.target.closest('[data-attachment-preview]') : null;
+      if (trigger && trigger.closest('.app')) {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (document.body.classList.contains('chat-selection-mode')) return;
+        event.preventDefault();
+        openAttachmentPreview(trigger);
+        return;
+      }
+      var modal = attachmentPreviewModal();
+      if (!modal || modal.hidden) return;
+      var prev = event.target && event.target.closest ? event.target.closest('[data-attachment-preview-prev]') : null;
+      var next = event.target && event.target.closest ? event.target.closest('[data-attachment-preview-next]') : null;
+      var zoomOut = event.target && event.target.closest ? event.target.closest('[data-attachment-preview-zoom-out]') : null;
+      var zoomIn = event.target && event.target.closest ? event.target.closest('[data-attachment-preview-zoom-in]') : null;
+      if (!prev && !next && !zoomOut && !zoomIn) return;
+      var pdf = attachmentPreviewState.pdf;
+      if (!pdf || !pdf.doc) return;
+      event.preventDefault();
+      if (prev) pdf.page = Math.max(1, pdf.page - 1);
+      else if (next) pdf.page = Math.min(pdf.doc.numPages, pdf.page + 1);
+      else if (zoomOut) pdf.zoom = Math.max(0.5, Math.round((pdf.zoom - 0.25) * 100) / 100);
+      else if (zoomIn) pdf.zoom = Math.min(4, Math.round((pdf.zoom + 0.25) * 100) / 100);
+      syncAttachmentPreviewPdfControls(modal);
+      if (prev || next) {
+        var els = attachmentPreviewEls(modal);
+        els.body.scrollTop = 0;
+      }
+      renderAttachmentPreviewPdf(attachmentPreviewState.token);
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Tab') return;
+      var modal = attachmentPreviewModal();
+      if (!modal || modal.hidden) return;
+      var focusable = Array.prototype.slice.call(modal.querySelectorAll('button:not([disabled]), a[href], [tabindex="0"]')).filter(function (node) {
+        return node.getClientRects().length > 0 && node.getAttribute('aria-hidden') !== 'true';
+      });
+      if (!focusable.length) return;
+      var first = focusable[0];
+      var last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+    window.addEventListener('resize', function () {
+      var modal = attachmentPreviewModal();
+      if (!modal || modal.hidden) return;
+      if (!attachmentPreviewState.pdf || !attachmentPreviewState.pdf.doc) return;
+      renderAttachmentPreviewPdf(attachmentPreviewState.token);
+    });
+    observeAttachmentThumbs(document);
+  }
+
   function setupLinkPreviewImages() {
     if (document._relayLinkPreviewImagesBound) return;
     document._relayLinkPreviewImagesBound = true;
@@ -13620,6 +14154,7 @@
     if (globalsReady || !document.querySelector('.app')) return;
     globalsReady = true;
     setupLinkPreviewImages();
+    setupAttachmentPreviews();
     setupMenus();
     setupSidebarMenu();
     setupSidebarMenuSwipe();
