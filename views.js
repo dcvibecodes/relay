@@ -1109,11 +1109,17 @@ function retentionGlanceGroup({ chat = null, shareToken = '', chatRetentionDays 
   return `<div class="chat-glance-group" role="group" aria-label="Retention">${row('clock', 'Chat retention', glance.chatRetention)}${row('scissors', 'Message retention', glance.messageRetention)}</div>`;
 }
 
-function chatActionsMenu(items) {
+function chatActionsMenu(items, chat = null) {
   if (!items) return '';
+  const chatTitle = chat ? String(chat.title || '').trim() : '';
+  const chatId = chat && chat.id !== undefined && chat.id !== null && chat.id !== '' ? String(chat.id) : '';
+  const heading = chatTitle || (chatId ? `Chat #${chatId}` : '');
+  const header = heading
+    ? `<div class="chat-row-popover-title chat-actions-title" role="note"><span class="chat-actions-chat-name">${esc(heading)}</span>${chatId ? `<span class="chat-actions-chat-id">#${esc(chatId)}</span>` : ''}</div>`
+    : '';
   return `<details class="menu chat-actions">
     <summary class="icon-btn chat-actions-toggle" aria-label="Chat actions" title="Chat actions">${icon('more')}</summary>
-    <div class="menu-panel menu-panel-up chat-actions-panel">${items}</div>
+    <div class="menu-panel menu-panel-up chat-actions-panel">${header}${items}</div>
   </details>`;
 }
 
@@ -1253,7 +1259,7 @@ function threadPane({ chat, chatSummary = null, messages, keys, turn, csrf, noti
     return html;
   };
   const statusRow = (status, actions = '') =>
-    `<div class="move-status-row"><div class="move-status">${status}</div>${chatActionsMenu(actions)}</div>`;
+    `<div class="move-status-row"><div class="move-status">${status}</div>${chatActionsMenu(actions, chat)}</div>`;
   let openMove;
   if (freeMode) {
     openMove = statusRow(freeStatusLine({ keys, quick: isQuick }), actionItems());
@@ -1267,7 +1273,7 @@ function threadPane({ chat, chatSummary = null, messages, keys, turn, csrf, noti
   } else {
     openMove = statusRow('<span class="move-status-text">No active key, so no one can post.</span>', actionItems());
   }
-  const closedActions = chatActionsMenu(actionItems('', ''));
+  const closedActions = chatActionsMenu(actionItems('', ''), chat);
   const moveLine = closed
     ? `<span class="move move-closed">This chat is closed.</span><span class="move-status-actions">${shareTrigger}${closedActions}</span>`
     : openMove;

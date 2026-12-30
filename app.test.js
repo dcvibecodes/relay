@@ -4666,6 +4666,66 @@ test('close-icon overlays share the Escape path and right swipe; preview open/cl
   assert.match(css, /\.share-bar\.is-open,\s*\.agent-sheet \{\s*touch-action: pan-y pinch-zoom;\s*\}/s);
 });
 
+test('in-chat three-dot menu shows the chat title and #id above its actions for open and closed chats', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Chat menu title', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  assert.equal(created.status, 302);
+  const chatId = Number(created.location.split('/').pop());
+  const rawTitle = 'A very long chat title with <b>tags</b> & symbols';
+  const renamed = await browser.request(`/chats/${chatId}/rename`, {
+    method: 'POST',
+    form: { csrf, title: rawTitle, return_to: `/chats/${chatId}` },
+  });
+  assert.equal(renamed.status, 302);
+  const panelOf = (html) => {
+    const start = html.indexOf('class="menu-panel menu-panel-up chat-actions-panel"');
+    const end = html.indexOf('</details>', start);
+    return html.slice(start, end);
+  };
+  const headerPattern = new RegExp(
+    `class="menu-panel menu-panel-up chat-actions-panel">\\s*<div class="chat-row-popover-title chat-actions-title" role="note"><span class="chat-actions-chat-name">A very long chat title with &lt;b&gt;tags&lt;/b&gt; &amp; symbols</span><span class="chat-actions-chat-id">#${chatId}</span></div>\\s*<button class="menu-item" type="button" data-action="toggle-paste"`,
+  );
+  const openPage = await browser.request(`/chats/${chatId}`);
+  const openPanel = panelOf(openPage.text);
+  assert.match(openPage.text, headerPattern, 'open chat menu starts with the full escaped title and chat number');
+  assert.ok(openPanel.indexOf('chat-actions-title') < openPanel.indexOf('Copy chat') && openPanel.indexOf('chat-actions-title') < openPanel.indexOf('Chat settings'), 'chat title sits above every action');
+  assert.doesNotMatch(openPanel, /<b>tags<\/b>/, 'chat title is escaped in the menu header');
+
+  const renamedAgain = await browser.request(`/chats/${chatId}/rename`, {
+    method: 'POST',
+    form: { csrf, title: 'Renamed menu chat', return_to: `/chats/${chatId}` },
+  });
+  assert.equal(renamedAgain.status, 302);
+  const renamedPage = await browser.request(`/chats/${chatId}`);
+  assert.match(renamedPage.text, new RegExp(`<span class="chat-actions-chat-name">Renamed menu chat</span><span class="chat-actions-chat-id">#${chatId}</span>`));
+
+  const closed = await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf, return_to: `/chats/${chatId}` } });
+  assert.equal(closed.status, 302);
+  const closedPage = await browser.request(`/chats/${chatId}`);
+  const closedPanel = panelOf(closedPage.text);
+  assert.match(closedPanel, new RegExp(`<div class="chat-row-popover-title chat-actions-title" role="note"><span class="chat-actions-chat-name">Renamed menu chat</span><span class="chat-actions-chat-id">#${chatId}</span></div>`), 'closed chats keep the title header');
+  assert.match(closedPanel, /data-copy-chat=/);
+  assert.match(closedPanel, /<span>Chat settings<\/span>/);
+
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(views, /function chatActionsMenu\(items, chat = null\)/);
+  assert.match(views, /const chatTitle = chat \? String\(chat\.title \|\| ''\)\.trim\(\) : '';/);
+  assert.match(views, /const heading = chatTitle \|\| \(chatId \? `Chat #\$\{chatId\}` : ''\);/);
+  assert.match(views, /<div class="chat-row-popover-title chat-actions-title" role="note"><span class="chat-actions-chat-name">\$\{esc\(heading\)\}<\/span>\$\{chatId \? `<span class="chat-actions-chat-id">#\$\{esc\(chatId\)\}<\/span>` : ''\}<\/div>/);
+  assert.match(views, /chatActionsMenu\(actions, chat\)/);
+  assert.match(views, /chatActionsMenu\(actionItems\('', ''\), chat\)/);
+  assert.match(css, /\.chat-actions-title \{ flex: none; \}/);
+  assert.match(css, /\.chat-actions-chat-id \{\s*margin-left: 6px;\s*color: var\(--text-3\);\s*font-size: 12px;\s*font-weight: 500;\s*white-space: nowrap;\s*\}/s);
+  assert.match(css, /\.chat-row-popover-title \{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;/s);
+  assert.match(css, /\.chat-actions-panel \{ width: min\(360px, calc\(100vw - 26px\)\); min-width: 0; max-width: none; \}/);
+});
+
 test('sidebar tabs swipe left/right like Workspace with wrap and slide animation, and delete controls are red', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /var CHAT_TAB_ORDER = \['quick', 'private', 'public', 'docs'\];/);
@@ -12269,7 +12329,7 @@ test('agent status row, actions row and 16 character name cap', () => {
   assert.match(views, /class="move-status"/);
   assert.match(views, /class="move-status-row"/);
   assert.match(views, /class="menu chat-actions"/);
-  assert.match(views, /function chatActionsMenu\(items\)/);
+  assert.match(views, /function chatActionsMenu\(items, chat = null\)/);
   assert.match(views, /class="menu-label">Hand over to<\/div>/);
   assert.match(views, /aria-label="Chat actions" title="Chat actions"/);
   assert.match(views, /data-action="toggle-paste"/);
@@ -16284,7 +16344,7 @@ test('5.1.0: End chat sits last in the chat actions menu after retention glance 
   const ordered = ['Hand over to', 'Paste reply', 'Copy chat', 'Chat settings', 'Chat retention', 'Message retention', 'End chat'];
   let previous = -1;
   for (const label of ordered) {
-    const at = openPanel.indexOf(label);
+    const at = openPanel.indexOf(`>${label}<`);
     assert.ok(at > previous, `${label} appears after the previous menu item`);
     previous = at;
   }
@@ -16295,7 +16355,7 @@ test('5.1.0: End chat sits last in the chat actions menu after retention glance 
   const closedPanel = panelOf((await browser.request(`/chats/${chatId}`)).text);
   assert.match(closedPanel, /Copy chat/);
   assert.match(closedPanel, /Chat settings/);
-  assert.doesNotMatch(closedPanel, /data-end-chat-form|data-end-chat-trigger|End chat/, 'closed chats have no End chat item');
+  assert.doesNotMatch(closedPanel, /data-end-chat-form|data-end-chat-trigger|<span>End chat<\/span>/, 'closed chats have no End chat item');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.chat-actions-panel \.menu-item\.is-danger\s*\{\s*color:\s*var\(--text-3\);\s*\}/s);
   assert.match(css, /\.chat-actions-panel \.menu-item\.is-danger:hover,\s*\.chat-actions-panel \.menu-item\.is-danger:focus-visible\s*\{[^}]*color:\s*var\(--red\);/s);

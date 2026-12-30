@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.16.0 — 30 December 2026
+
+- **Chat title in the in-chat three-dot menu.** `chatActionsMenu(items, chat)` now renders a read-only `.chat-row-popover-title.chat-actions-title` header at the top of `.chat-actions-panel`, showing the full escaped chat title and `#id` before the existing actions. It works for open and closed chats, includes a `Chat #<id>` fallback if the title is empty, and updates on rename/live refresh because `threadPane()` passes the current chat.
+- **Phone context.** The chat header remains hidden on phones; opening the three-dot menu now shows which chat is open without going back to the list. The header reuses the popover title wrapping (`white-space: normal; overflow-wrap: anywhere`) inside the existing 360px-capped panel, so long names wrap cleanly and the panel still scrolls if needed. No database, query or route changes.
+- **Verification.** 321 local Node tests pass, including escaped title + `#id`, header-before-actions order, fallback, open/closed chat markup, rename refresh and wrapping CSS. Local Playwright desktop/phone light/dark confirms the header sits first for open and closed chats, long titles wrap without horizontal overflow, the menu stays inside the viewport and all actions remain present.
+
 ## 5.15.0 — 30 December 2026
 
 - **Left-to-right swipe closes previews.** On touch devices, swiping right on an open attachment preview (image, PDF or text) closes it through the exact same `closeAttachmentPreview` path as Escape and the X button: PDF rendering is cancelled, content is reset, `body.modal-open` is cleared and focus returns to the file trigger. Swipe detection follows Relay’s existing pattern — touch/pen pointer events, mouse ignored, single gesture, vertical movement cancels, 40px rightward threshold with `|dx| > |dy| × 1.2`, and the trailing click suppressed for 500ms. It detects on release and does not finger-track or live-drag.
