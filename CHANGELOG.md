@@ -2,6 +2,13 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.14.1 — 30 December 2026
+
+- **Docs row opens the chat again.** The whole Docs row (filename and `#id`) is one `<a class="doc-row">` link to `/chats/:chatId?doc=:attachmentId#message-:messageId`. Clicking the document name or chat number jumps to and highlights that message in the chat; it does not open a preview.
+- **Eye preview icon beside download.** Previewable Docs rows (images, PDFs, Markdown/TXT/CSV) now get a separate `.doc-preview` eye icon between `#id` and the existing `.doc-download` icon, followed by the three-dot menu. The icon reuses the owner-only attachment route and opens the in-app preview overlay; Word/Excel rows omit it. Selection mode hides the eye icon, tab swipe ignores it, and icon actions keep their own hit areas.
+- **Row spacing and focus.** Rows with the eye icon reserve 116px on desktop and 132px on phone: eye at right 78px/90px, download at 42px/48px, menu at 6px. The thick split-link focus outline is removed; `.doc-row:focus-visible` now uses `outline: none` with `--row-hover`, matching chat-row focus and Up/Down keyboard row focus.
+- **Verification.** 319 local Node tests pass, including single full-row Docs links, eye/download/menu order, absence of the eye on Word/Excel, CSS positioning/selection-mode hiding, and focus parity. Local Playwright desktop/phone light/dark confirms the eye opens the preview without leaving the list, clicking the row jumps to and highlights the chat message, download stays separate, focus has no thick outline, and the menu still shows the chat title.
+
 ## 5.14.0 — 30 December 2026
 
 - **Docs menu shows the chat title.** Each document in the Docs tab now opens a three-dot popover with a read-only header showing the full title and number of the chat the document belongs to, followed by the existing Select and Delete actions. Long titles wrap inside the popover width, the title is escaped, and there is no change to the compact Docs row itself.

@@ -6696,7 +6696,7 @@
     var searchPanel = document.querySelector('[data-chat-panel="search"]');
     if (searchPanel && !searchPanel.hidden) return false;
     if (!target.closest('.sidebar')) return false;
-    if (target.closest('.chat-row-popover, .chat-row-menu[open], .chat-row-more, .doc-download, .chat-rename-form, .search-bar-overlay, .sidebar-resizer')) return false;
+    if (target.closest('.chat-row-popover, .chat-row-menu[open], .chat-row-more, .doc-preview, .doc-download, .chat-rename-form, .search-bar-overlay, .sidebar-resizer')) return false;
     if (target.closest('.chat-tab, .chat-row, .doc-row')) return true;
     if (target.closest('.chat-list, .chat-tabs')) return true;
     return false;
@@ -13411,7 +13411,7 @@
   function sidebarNavigableRows() {
     var panel = document.querySelector('[data-chat-panel="' + activeChatTab + '"]:not([hidden])');
     if (!panel) return [];
-    var selector = activeChatTab === 'docs' ? '.doc-row-shell[data-doc-id] > .doc-row > .doc-title' : '.chat-row-shell[data-chat-id] > a.chat-row';
+    var selector = activeChatTab === 'docs' ? '.doc-row-shell[data-doc-id] > a.doc-row' : '.chat-row-shell[data-chat-id] > a.chat-row';
     return Array.prototype.filter.call(panel.querySelectorAll(selector), function (row) {
       return row.getClientRects().length > 0;
     });

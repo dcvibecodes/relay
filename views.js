@@ -514,18 +514,18 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       .map((doc) => {
         const href = `/chats/${doc.chat_id}/attachments/${doc.id}`;
         const chatHref = `/chats/${doc.chat_id}?doc=${doc.id}#message-${doc.message_id}`;
-        const previewKind = attachmentPreviewKind(doc.kind);
         const chatTitle = String(doc.chat_title || '').trim() || `Chat #${doc.chat_id}`;
-        const titleAttrs = previewKind
-          ? `${attachmentPreviewAttrs(doc, doc.chat_id, previewKind)} aria-label="Preview ${esc(doc.filename)}" title="Preview ${esc(doc.filename)}"`
-          : `href="${chatHref}" title="Open chat at this message"`;
-        return `<div class="chat-row-shell doc-row-shell" data-doc-id="${doc.id}">
+        const previewKind = attachmentPreviewKind(doc.kind);
+        const preview = previewKind
+          ? `<a class="doc-preview" ${attachmentPreviewAttrs(doc, doc.chat_id, previewKind)} aria-label="Preview ${esc(doc.filename)}" title="Preview ${esc(doc.filename)}">${icon('eye')}</a>`
+          : '';
+        return `<div class="chat-row-shell doc-row-shell${previewKind ? ' has-preview-action' : ''}" data-doc-id="${doc.id}">
           <span class="selection-check" aria-hidden="true">${icon('check')}</span>
-          <div class="doc-row">
-            <a class="doc-title" ${titleAttrs}>${esc(doc.filename)}</a>
-            <a class="doc-chat" href="${chatHref}" aria-label="Open chat #${doc.chat_id} at this message" title="Open chat at this message">#${doc.chat_id}</a>
-          </div>
-          <a class="doc-download" href="${href}" download aria-label="Download ${esc(doc.filename)}" title="Download ${esc(doc.filename)}">${icon('download')}</a>
+          <a class="doc-row" href="${chatHref}" title="Open chat at this message">
+            <span class="doc-title">${esc(doc.filename)}</span>
+            <span class="doc-chat">#${doc.chat_id}</span>
+          </a>
+          ${preview}<a class="doc-download" href="${href}" download aria-label="Download ${esc(doc.filename)}" title="Download ${esc(doc.filename)}">${icon('download')}</a>
           <details class="chat-row-menu doc-row-menu">
             <summary class="chat-row-more doc-row-more" aria-label="Actions for ${esc(doc.filename)}" title="Doc actions">${icon('more')}</summary>
             <div class="chat-row-popover doc-row-popover">

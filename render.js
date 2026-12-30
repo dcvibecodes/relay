@@ -352,6 +352,7 @@ const ICONS = {
   book: '<path d="M5 4.5h8.5a3.5 3.5 0 0 1 3.5 3.5V20H8a3 3 0 0 1-3-3V4.5Z"/><path d="M5 17a3 3 0 0 1 3-3h9"/>',
   paperclip: '<path d="M20 11.5 12 19.5a4.5 4.5 0 0 1-6.4-6.4l8.6-8.6a3 3 0 0 1 4.2 4.2l-8.3 8.3a1.5 1.5 0 0 1-2.1-2.1l7.6-7.6"/>',
   download: '<path d="M12 4v11M7.5 11.5 12 16l4.5-4.5M5 20h14"/>',
+  eye: '<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.7"/>',
   folder: '<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
   folder_plus: '<g stroke-width="1.45"><mask id="folder-plus-badge-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect x="0" y="0" width="24" height="24" fill="white" stroke="none"/><path d="M18.2 6.17V10.67M15.95 8.42H20.45" fill="none" stroke="black" stroke-width="1.15" stroke-linecap="round"/></mask><path d="M12.72 6.99H9.14L5.8 5.55H2.28Q1.98 5.55 1.98 5.85V17.69Q1.98 18.44 2.73 18.44H17.45Q18.2 18.44 18.2 17.69V14.38"/><path d="M4.36 9.37H12.48"/><circle cx="18.2" cy="8.42" r="4.06" fill="currentColor" stroke="none" mask="url(#folder-plus-badge-mask)"/></g>',
   scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.12 8.12 12 12M20 4 8.12 15.88M14.8 14.8 20 20"/>',

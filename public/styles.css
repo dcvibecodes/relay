@@ -522,7 +522,7 @@ html.keyboard-open .app {
 }
 
 .chat-row:focus-visible,
-.doc-row:focus-within {
+.doc-row:focus-visible {
   outline: none;
   background: var(--row-hover);
 }
@@ -2788,8 +2788,7 @@ html.keyboard-open .app {
   border-radius: var(--radius-sm);
 }
 
-.doc-row:hover,
-.doc-row:focus-within {
+.doc-row:hover {
   background: var(--row-hover);
 }
 
@@ -2806,22 +2805,44 @@ html.keyboard-open .app {
   text-overflow: ellipsis;
 }
 
-a.doc-title:focus-visible,
-a.doc-chat:focus-visible {
-  outline: 2px solid var(--text-3);
-  outline-offset: -2px;
-  border-radius: 4px;
-}
-
 .doc-chat {
   flex: none;
   margin-left: auto;
-  padding: 8px 2px;
   font-size: 12px;
   line-height: 1.2;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.doc-row-shell.has-preview-action .doc-row {
+  padding-right: 116px;
+}
+
+.doc-preview {
+  position: absolute;
+  top: 50%;
+  right: 78px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  color: var(--text-3);
+  transform: translateY(-50%);
+}
+
+.doc-preview:hover,
+.doc-preview:focus-visible {
+  background: var(--line-soft);
+  color: var(--text);
+}
+
+.doc-preview svg {
+  width: 15px;
+  height: 15px;
 }
 
 .doc-download {
@@ -3014,6 +3035,16 @@ a.doc-chat:focus-visible {
 
   .doc-row-shell .doc-row {
     padding-right: 90px;
+  }
+
+  .doc-row-shell.has-preview-action .doc-row {
+    padding-right: 132px;
+  }
+
+  .doc-preview {
+    width: 38px;
+    height: 38px;
+    right: 90px;
   }
 
   .doc-download {
@@ -8415,6 +8446,7 @@ html, body { overscroll-behavior: none; }
 }
 
 body.chat-selection-mode .chat-row-more,
+body.chat-selection-mode .doc-preview,
 body.chat-selection-mode .doc-download,
 body.chat-selection-mode .chat-row-menu,
 body.chat-selection-mode .chat-unread {

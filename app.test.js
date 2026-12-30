@@ -4293,14 +4293,20 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   const docsPanel = start.text.slice(docsStart, searchStart);
   assert.match(docsPanel, /class="chat-list doc-list"/);
   assert.match(docsPanel, /agent-report\.pdf/);
-  assert.match(docsPanel, new RegExp(`<a class="doc-title" href="/chats/${secondId}/attachments/${agentRow.id}" data-attachment-preview data-preview-kind="pdf" data-chat-id="${secondId}" data-attachment-id="${agentRow.id}" data-filename="agent-report\\.pdf" aria-label="Preview agent-report\\.pdf" title="Preview agent-report\\.pdf">agent-report\\.pdf<\\/a>[\\s\\S]*?<a class="doc-chat" href="/chats/${secondId}\\?doc=${agentRow.id}#message-${agentRow.message_id}"[^>]*>#${secondId}<\\/a>`));
+  assert.match(docsPanel, new RegExp(`<a class="doc-row" href="/chats/${secondId}\\?doc=${agentRow.id}#message-${agentRow.message_id}" title="Open chat at this message">\\s*<span class="doc-title">agent-report\\.pdf</span>\\s*<span class="doc-chat">#${secondId}</span>\\s*</a>`));
   assert.match(docsPanel, /owner-brief\.txt/);
-  assert.match(docsPanel, new RegExp(`<a class="doc-title" href="/chats/${firstId}/attachments/${ownerRow.id}" data-attachment-preview data-preview-kind="text" data-chat-id="${firstId}" data-attachment-id="${ownerRow.id}" data-filename="owner-brief\\.txt"[^>]*>owner-brief\\.txt<\\/a>[\\s\\S]*?<a class="doc-chat" href="/chats/${firstId}\\?doc=${ownerRow.id}#message-${ownerRow.message_id}"[^>]*>#${firstId}<\\/a>`));
+  assert.match(docsPanel, new RegExp(`<a class="doc-row" href="/chats/${firstId}\\?doc=${ownerRow.id}#message-${ownerRow.message_id}" title="Open chat at this message">\\s*<span class="doc-title">owner-brief\\.txt</span>\\s*<span class="doc-chat">#${firstId}</span>\\s*</a>`));
   assert.doesNotMatch(docsPanel, /doc-meta|doc-author|doc-sep/, 'Docs rows show filename and #chat only');
+  assert.doesNotMatch(docsPanel, /<a class="doc-row"[^>]*data-attachment-preview/, 'the row link itself never opens a preview');
   assert.match(
     docsPanel,
-    new RegExp(`<div class="chat-row-shell doc-row-shell" data-doc-id="${agentRow.id}">[\\s\\S]*?<div class="doc-row">[\\s\\S]*?<a class="doc-title" href="/chats/${secondId}/attachments/${agentRow.id}" data-attachment-preview[\\s\\S]*?<a class="doc-chat" href="/chats/${secondId}\\?doc=${agentRow.id}#message-${agentRow.message_id}"[\\s\\S]*?<a class="doc-download" href="/chats/${secondId}/attachments/${agentRow.id}" download[\\s\\S]*?<details class="chat-row-menu doc-row-menu">`),
-    'the previewable doc filename opens the preview, the chat number jumps to the message and the download icon is separate before the three-dot menu',
+    new RegExp(`<a class="doc-preview" href="/chats/${secondId}/attachments/${agentRow.id}" data-attachment-preview data-preview-kind="pdf" data-chat-id="${secondId}" data-attachment-id="${agentRow.id}" data-filename="agent-report\\.pdf" aria-label="Preview agent-report\\.pdf" title="Preview agent-report\\.pdf"><svg`),
+    'previewable docs get a separate eye preview icon',
+  );
+  assert.match(
+    docsPanel,
+    new RegExp(`<div class="chat-row-shell doc-row-shell has-preview-action" data-doc-id="${agentRow.id}">[\\s\\S]*?<a class="doc-row" href="/chats/${secondId}\\?doc=${agentRow.id}#message-${agentRow.message_id}" title="Open chat at this message">[\\s\\S]*?<a class="doc-preview"[\\s\\S]*?<a class="doc-download" href="/chats/${secondId}/attachments/${agentRow.id}" download[\\s\\S]*?<details class="chat-row-menu doc-row-menu">`),
+    'Docs order is row link, preview icon, download icon, then the three-dot menu',
   );
   assert.match(docsPanel, new RegExp(`data-select-item data-select-type="docs" data-select-id="${agentRow.id}"[\\s\\S]*?<span>Select<\\/span>`));
   assert.match(docsPanel, new RegExp(`action="/chats/${secondId}/attachments/${agentRow.id}/delete"`));
@@ -4449,17 +4455,42 @@ test('previewable attachments render in chat and Docs with an in-app overlay whi
 
   const start = await browser.request('/start');
   const docsPanel = start.text.slice(start.text.indexOf('id="panel-docs"'), start.text.indexOf('id="panel-search"'));
-  assert.match(docsPanel, new RegExp(`<a class="doc-title" ${previewAttrs(image, 'image')}"diagram\\.gif"[^>]*>diagram\\.gif</a>\\s*<a class="doc-chat" href="/chats/${chatId}\\?doc=${image.id}#message-${image.message_id}"`));
-  assert.match(docsPanel, new RegExp(`<a class="doc-title" ${previewAttrs(pdf, 'pdf')}"report\\.pdf"[^>]*>report\\.pdf</a>\\s*<a class="doc-chat" href="/chats/${chatId}\\?doc=${pdf.id}#message-${pdf.message_id}"`));
-  assert.match(docsPanel, new RegExp(`<a class="doc-title" ${previewAttrs(text, 'text')}"notes &amp; plan\\.txt"[^>]*>notes &amp; plan\\.txt</a>\\s*<a class="doc-chat" href="/chats/${chatId}\\?doc=${text.id}#message-${text.message_id}"`));
-  assert.match(
-    docsPanel,
-    new RegExp(`<a class="doc-title" href="/chats/${chatId}\\?doc=${docx.id}#message-${docx.message_id}" title="Open chat at this message">brief\\.docx</a>\\s*<a class="doc-chat" href="/chats/${chatId}\\?doc=${docx.id}#message-${docx.message_id}"`),
-    'non-previewable Docs filenames still jump to the chat message',
-  );
-  for (const row of rows) {
-    assert.match(docsPanel, new RegExp(`<a class="doc-download" href="/chats/${chatId}/attachments/${row.id}" download aria-label="Download `));
+  for (const [row, label, previewKind] of [
+    [image, 'diagram\\.gif', 'image'],
+    [pdf, 'report\\.pdf', 'pdf'],
+    [text, 'notes &amp; plan\\.txt', 'text'],
+    [docx, 'brief\\.docx', ''],
+  ]) {
+    const docShell = docsMenuShell(docsPanel, row.id);
+    assert.match(
+      docShell,
+      new RegExp(`<a class="doc-row" href="/chats/${chatId}\\?doc=${row.id}#message-${row.message_id}" title="Open chat at this message">\\s*<span class="doc-title">${label}</span>\\s*<span class="doc-chat">#${chatId}</span>\\s*</a>`),
+      `Docs row ${label} is one full-row link to the chat message`,
+    );
+    assert.match(docShell, new RegExp(`<a class="doc-download" href="/chats/${chatId}/attachments/${row.id}" download aria-label="Download `));
+    if (previewKind) {
+      assert.match(
+        docShell,
+        new RegExp(`<a class="doc-preview" ${previewAttrs(row, previewKind)}"${label}"[^>]*><svg[\\s\\S]*?</svg></a><a class="doc-download"`),
+        `previewable docs row ${label} has an eye preview icon before download`,
+      );
+      assert.match(docsPanel, new RegExp(`<div class="chat-row-shell doc-row-shell has-preview-action" data-doc-id="${row.id}">`));
+    } else {
+      assert.doesNotMatch(docShell, /class="doc-preview"|data-attachment-preview/, 'Word/Excel docs have no preview icon');
+      assert.match(docsPanel, new RegExp(`<div class="chat-row-shell doc-row-shell" data-doc-id="${row.id}">`));
+    }
   }
+  assert.doesNotMatch(docsPanel, /<a class="doc-row"[^>]*data-attachment-preview/, 'Docs row links never open previews');
+  const docsCss = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const docsRender = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+  const docsJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(docsRender, /eye: '<path d="M2\.5 12s3\.5-6 9\.5-6 9\.5 6 9\.5 6-3\.5 6-9\.5 6-9\.5-6-9\.5-6Z"\/><circle cx="12" cy="12" r="2\.7"\/>'/);
+  assert.match(docsCss, /\.doc-row-shell\.has-preview-action \.doc-row \{\s*padding-right: 116px;\s*\}/s);
+  assert.match(docsCss, /\.doc-preview \{[\s\S]*?right: 78px;[\s\S]*?width: 34px;[\s\S]*?height: 34px;/s);
+  assert.match(docsCss, /\.doc-preview:hover,\s*\.doc-preview:focus-visible \{\s*background: var\(--line-soft\);\s*color: var\(--text\);\s*\}/s);
+  assert.match(docsCss, /@media \(max-width: 720px\) \{[\s\S]*?\.doc-row-shell\.has-preview-action \.doc-row \{\s*padding-right: 132px;[\s\S]*?\.doc-preview \{\s*width: 38px;\s*height: 38px;\s*right: 90px;/s);
+  assert.match(docsCss, /body\.chat-selection-mode \.chat-row-more,\s*body\.chat-selection-mode \.doc-preview,\s*body\.chat-selection-mode \.doc-download,/s);
+  assert.match(docsJs, /target\.closest\('\.chat-row-popover, \.chat-row-menu\[open\], \.chat-row-more, \.doc-preview, \.doc-download,/);
 
   const csp = thread.headers.get('content-security-policy') || '';
   assert.match(csp, /worker-src 'self'/, 'PDF.js worker is allowed from the app origin');
@@ -4493,6 +4524,8 @@ test('previewable attachments render in chat and Docs with an in-app overlay whi
   assert.match(css, /\.msg-attachment-card \{[\s\S]*?width: min\(100%, 320px\);/);
   assert.match(css, /\.msg-attachment-preview \{[\s\S]*?height: 200px;/);
   assert.match(css, /\.msg-attachment-card\.has-broken-thumb \.msg-attachment-preview\.is-image \{\s*display: none;\s*\}/);
+  assert.match(css, /\.chat-row:focus-visible,\s*\.doc-row:focus-visible \{\s*outline: none;\s*background: var\(--row-hover\);\s*\}/s, 'Docs row keyboard focus matches chat rows without a border');
+  assert.doesNotMatch(css, /a\.doc-title:focus-visible|a\.doc-chat:focus-visible|\.doc-row:focus-within/, 'Docs rows use the same focus treatment as chat rows, not a thick link outline');
 });
 
 test('Docs three-dot menu shows the full chat title and number above Select and Delete', async (t) => {
@@ -4917,12 +4950,12 @@ test('desktop Left and Right arrows switch chat tabs and appear in the shortcut 
   });
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /if \(item\.id === 'prev-chat' \|\| item\.id === 'next-chat'\) \{\s*if \(rowShortcutBlocked\(event\.target\)\) continue;\s*var rowDirection = item\.id === 'next-chat' \? 1 : -1;\s*if \(focusAdjacentSidebarRow\(rowDirection\)\) event\.preventDefault\(\);/s);
-  assert.match(js, /function sidebarNavigableRows\(\) \{[\s\S]*?\.doc-row-shell\[data-doc-id\] > \.doc-row > \.doc-title[\s\S]*?\.chat-row-shell\[data-chat-id\] > a\.chat-row[\s\S]*?getClientRects\(\)\.length > 0/s);
+  assert.match(js, /function sidebarNavigableRows\(\) \{[\s\S]*?\.doc-row-shell\[data-doc-id\] > a\.doc-row[\s\S]*?\.chat-row-shell\[data-chat-id\] > a\.chat-row[\s\S]*?getClientRects\(\)\.length > 0/s);
   assert.match(js, /function focusAdjacentSidebarRow\(direction\) \{[\s\S]*?rows\.indexOf\(active\)[\s\S]*?classList\.contains\('is-selected'\)[\s\S]*?\(index \+ direction \+ rows\.length\) % rows\.length;[\s\S]*?scrollIntoView\(\{ block: 'nearest' \}\);/s);
   assert.match(js, /function rowShortcutBlocked\(target\) \{\s*if \(typingInField\(target\) \|\| typingInField\(document\.activeElement\)\) return true;[\s\S]*?hasOpenModal\(\)[\s\S]*?chatSelection\.active[\s\S]*?searchOverlay[\s\S]*?details\.menu\[open\][\s\S]*?hasNonEmptyTextSelection\(\)/s);
   assert.doesNotMatch(js, /function rowShortcutBlocked\(target\) \{[\s\S]*?active\.closest\('\.sidebar'\)[\s\S]*?return true;/, 'Up/Down must work when focus is on the page body after opening a chat');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.chat-row:focus-visible,\s*\.doc-row:focus-within \{\s*outline: none;\s*background: var\(--row-hover\);\s*\}/s);
+  assert.match(css, /\.chat-row:focus-visible,\s*\.doc-row:focus-visible \{\s*outline: none;\s*background: var\(--row-hover\);\s*\}/s);
   assert.match(css, /\.chat-row\.is-selected:focus-visible \{\s*background: var\(--row-selected-bg\);\s*\}/s);
   assert.match(js, /var CHAT_TAB_ORDER = \['quick', 'private', 'public', 'docs'\];/);
   assert.match(js, /if \(item\.id === 'prev-tab' \|\| item\.id === 'next-tab'\) \{\s*if \(tabShortcutBlocked\(event\.target\)\) continue;/s);
@@ -16837,7 +16870,7 @@ test('5.11.21 single-line rows show title + # with state icons, no meta line, 44
   assert.match(views, /chat\.pinned \? `<span class="chat-pin" title="Pinned" aria-label="Pinned">\$\{icon\('pin'\)\}<\/span>` : ''/);
   assert.match(views, /chat\.status !== 'open' \? `<span class="chat-closed" title="Closed" aria-label="Closed">\$\{icon\('lock'\)\}<\/span>` : ''/);
   assert.match(views, /<span class="chat-title">\$\{esc\(chat\.title\)\}<\/span>\s*\$\{chatRowSide\(chat\)\}/);
-  assert.match(views, /<a class="doc-title" \$\{titleAttrs\}>\$\{esc\(doc\.filename\)\}<\/a>\s*<a class="doc-chat" href="\$\{chatHref\}"[^>]*>#\$\{doc\.chat_id\}<\/a>/);
+  assert.match(views, /<a class="doc-row" href="\$\{chatHref\}" title="Open chat at this message">\s*<span class="doc-title">\$\{esc\(doc\.filename\)\}<\/span>\s*<span class="doc-chat">#\$\{doc\.chat_id\}<\/span>\s*<\/a>/);
   assert.match(views, /<div class="skel-chat-row"><span class="skel skel-chat-title"><\/span><span class="skel skel-chat-id"><\/span><\/div>/);
   assert.match(render, /lock: '<rect x="5" y="10\.5" width="14" height="10" rx="2"\/>/);
   assert.doesNotMatch(views, /chat-meta|doc-meta|doc-author|doc-sep|chat-pinned-note|chat-closed-label|chat-group-label|chat-quick-left/, 'old meta-line markup is gone');
