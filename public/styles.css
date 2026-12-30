@@ -4230,6 +4230,12 @@ html.keyboard-open .app {
   border-radius: 16px;
   background: var(--elev);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
+  touch-action: pan-y pinch-zoom;
+}
+
+.share-bar.is-open,
+.agent-sheet {
+  touch-action: pan-y pinch-zoom;
 }
 
 .modal-card h2 {
@@ -4264,6 +4270,66 @@ html.keyboard-open .app {
   background: var(--surface);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
   overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.attachment-preview-backdrop.is-preview-opening {
+  animation: attachment-preview-backdrop-in 0.2s ease-out both;
+}
+
+.attachment-preview-backdrop.is-preview-closing {
+  animation: attachment-preview-backdrop-out 0.18s ease-in both;
+  pointer-events: none;
+}
+
+.attachment-preview-backdrop.is-preview-opening .attachment-preview-dialog {
+  animation: attachment-preview-dialog-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.attachment-preview-backdrop.is-preview-closing .attachment-preview-dialog {
+  animation: attachment-preview-dialog-out 0.18s ease-in both;
+}
+
+@keyframes attachment-preview-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes attachment-preview-backdrop-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes attachment-preview-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes attachment-preview-dialog-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+
+@keyframes attachment-preview-phone-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes attachment-preview-phone-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
 }
 
 .attachment-preview-head {
@@ -4273,6 +4339,7 @@ html.keyboard-open .app {
   flex: none;
   padding: 10px 12px;
   border-bottom: 1px solid var(--line);
+  touch-action: pan-y pinch-zoom;
 }
 
 .attachment-preview-title {
@@ -4350,11 +4417,16 @@ html.keyboard-open .app {
   background: var(--bg);
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-y pinch-zoom;
 }
 
 .attachment-preview-body.is-pdf {
   align-items: flex-start;
   padding: 16px;
+}
+
+.attachment-preview-body.is-horizontally-scrollable {
+  touch-action: pan-x pan-y pinch-zoom;
 }
 
 .attachment-preview-status {
@@ -4419,6 +4491,18 @@ html.keyboard-open .app {
     border-radius: 0;
   }
 
+  .attachment-preview-backdrop.is-preview-opening .attachment-preview-dialog {
+    animation: attachment-preview-phone-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .attachment-preview-backdrop.is-preview-closing {
+    animation-duration: 0.22s;
+  }
+
+  .attachment-preview-backdrop.is-preview-closing .attachment-preview-dialog {
+    animation: attachment-preview-phone-out 0.22s cubic-bezier(0.4, 0, 1, 1) both;
+  }
+
   .attachment-preview-head {
     padding-top: calc(8px + var(--safe-top));
   }
@@ -4439,6 +4523,15 @@ html.keyboard-open .app {
   .attachment-preview-text {
     padding: 12px;
     border-radius: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attachment-preview-backdrop.is-preview-opening,
+  .attachment-preview-backdrop.is-preview-closing,
+  .attachment-preview-backdrop.is-preview-opening .attachment-preview-dialog,
+  .attachment-preview-backdrop.is-preview-closing .attachment-preview-dialog {
+    animation: none;
   }
 }
 

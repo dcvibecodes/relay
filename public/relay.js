@@ -3605,6 +3605,123 @@
     );
   }
 
+  function overlayCloseControl(node) {
+    if (!node || !node.querySelector) return false;
+    return Boolean(
+      node.querySelector(
+        '[aria-label^="Close"], [data-attachment-preview-close], [data-shortcuts-close], [data-group-picker-close], [data-shorten-close], [data-invite-close], [data-action="close-share-sheet"], [data-agent-sheet-close]',
+      ),
+    );
+  }
+
+  function topmostSwipeableOverlay() {
+    var modals = document.querySelectorAll('.modal-backdrop:not([hidden])');
+    for (var i = modals.length - 1; i >= 0; i -= 1) {
+      var modal = modals[i];
+      if (!modal.getClientRects().length) continue;
+      if (overlayCloseControl(modal)) return modal;
+    }
+    if (shareSheetOpen) {
+      var share = document.querySelector('.share-bar.is-open');
+      if (share) return share;
+    }
+    var agentSheet = document.querySelector('[data-agent-sheet]:not([hidden])');
+    if (agentSheet && agentSheet.getClientRects().length && overlayCloseControl(agentSheet)) return agentSheet;
+    return null;
+  }
+
+  function overlayAcceptsSwipeTarget(overlay, target) {
+    if (!overlay || !target || !target.closest) return false;
+    if (overlay.classList.contains('modal-backdrop')) return overlay.contains(target);
+    if (overlay.classList.contains('share-bar')) {
+      if (overlay.contains(target)) return true;
+      var shareBackdrop = document.querySelector('.share-sheet-backdrop:not([hidden])');
+      return Boolean(shareBackdrop && shareBackdrop.contains(target));
+    }
+    return overlay.contains(target);
+  }
+
+  function swipeStartsInBlockedContent(overlay, target) {
+    if (!target || !target.closest) return true;
+    if (target.closest('input, textarea, select, [contenteditable="true"], [data-attachment-preview-toolbar]')) return true;
+    var node = target.nodeType === 1 ? target : target.parentElement;
+    while (node && node !== document.body && node !== document.documentElement) {
+      var style = window.getComputedStyle(node);
+      if (/(auto|scroll)/.test(style.overflowX) && node.scrollWidth > node.clientWidth + 1 && node.scrollLeft > 0) return true;
+      node = node.parentElement;
+    }
+    return false;
+  }
+
+  function setupOverlaySwipe() {
+    if (setupOverlaySwipe._bound) return;
+    setupOverlaySwipe._bound = true;
+    var swipe = null;
+    var suppressClickUntil = 0;
+    document.addEventListener(
+      'pointerdown',
+      function (event) {
+        if (event.pointerType === 'mouse') {
+          swipe = null;
+          return;
+        }
+        if (window.getSelection && String(window.getSelection() || '').trim()) {
+          swipe = null;
+          return;
+        }
+        var overlay = topmostSwipeableOverlay();
+        if (!overlay || !overlayAcceptsSwipeTarget(overlay, event.target) || swipeStartsInBlockedContent(overlay, event.target)) {
+          swipe = null;
+          return;
+        }
+        swipe = { x: event.clientX, y: event.clientY, id: event.pointerId, overlay: overlay };
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'pointermove',
+      function (event) {
+        if (!swipe || event.pointerId !== swipe.id) return;
+        var dx = event.clientX - swipe.x;
+        var dy = event.clientY - swipe.y;
+        if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) swipe = null;
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'pointerup',
+      function (event) {
+        if (!swipe || event.pointerId !== swipe.id) return;
+        var current = swipe;
+        swipe = null;
+        var dx = event.clientX - current.x;
+        var dy = event.clientY - current.y;
+        if (dx < SWIPE_THRESHOLD || dx <= Math.abs(dy) * 1.2) return;
+        var overlay = topmostSwipeableOverlay();
+        if (!overlay || overlay !== current.overlay) return;
+        suppressClickUntil = performance.now() + 500;
+        dismissTopmostOverlayByEscape(null);
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'pointercancel',
+      function (event) {
+        if (swipe && event.pointerId === swipe.id) swipe = null;
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'click',
+      function (event) {
+        if (performance.now() >= suppressClickUntil) return;
+        event.preventDefault();
+        event.stopPropagation();
+      },
+      true,
+    );
+  }
+
   function setupSearch() {
     var overlay = document.querySelector('[data-sidebar-search]');
     if (!overlay) return;
@@ -6841,7 +6958,7 @@
   function popToPhoneList(opts) {
     opts = opts || {};
     if (!isPhoneViewport() || document.body.classList.contains('view-list')) return false;
-    closeAttachmentPreview(false);
+    closeAttachmentPreview(false, { immediate: true });
     if (isUpdatePending()) {
       window.location.href = '/start';
       return true;
@@ -10374,7 +10491,7 @@
   }
 
   function swapPage(doc, finalUrl, opts) {
-    closeAttachmentPreview(false);
+    closeAttachmentPreview(false, { immediate: true });
     if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
     if (!(opts && opts.keepEditableFocus)) dismissEditableFocus();
     finishNavAnimation();
@@ -10576,7 +10693,7 @@
 
   function openCachedChat(url, opts) {
     opts = opts || {};
-    closeAttachmentPreview(false);
+    closeAttachmentPreview(false, { immediate: true });
     var chatId = cachedChatUrl(url);
     if (!chatId) return false;
     if (isUpdatePending()) {
@@ -13560,6 +13677,51 @@
     if (close) close.focus({ preventScroll: true });
   }
 
+  function dismissTopmostOverlayByEscape(event) {
+    if (closeAttachmentPreview(true)) return true;
+    if (closeNewChatGroupChooser(true)) return true;
+    if (closeShortcutsDialog(true)) return true;
+    var shortenModal = document.querySelector('[data-shorten-modal]');
+    if (shortenModal && !shortenModal.hidden) {
+      closeShortenModal(shortenModal, true);
+      return true;
+    }
+    if (shareSheetOpen) {
+      closeShareSheet(true);
+      return true;
+    }
+    if (closeInviteDialog(true)) return true;
+    if (closeEndChatDialog(true)) return true;
+    if (closeShareDeleteDialog(true)) return true;
+    if (dismissSidebarSyncPopover(true)) return true;
+    var agentStrip = document.querySelector('[data-agent-strip]');
+    var agentSheet = document.querySelector('[data-agent-sheet]');
+    if (agentStrip && agentSheet && !agentSheet.hidden) {
+      closeAgentSheet(agentStrip, agentSheet);
+      return true;
+    }
+    var updateModal = document.querySelector('[data-update-modal]');
+    if (updateModal && !updateModal.hidden) {
+      dismissUpdatePrompt();
+      return true;
+    }
+    if (closeSidebarMenu(true)) return true;
+    if (closeSearch()) return true;
+    if (drawerOpen()) {
+      closeDrawer();
+      return true;
+    }
+    if (event && event._relayMenuClosed) return true;
+    if (chatSelection.active) {
+      exitChatSelection();
+      resumePendingLiveRefresh();
+      return true;
+    }
+    if (closeOpenPanel()) return true;
+    if (closePaste()) return true;
+    return false;
+  }
+
   function setupShortcuts() {
     document.addEventListener('click', function (event) {
       var trigger = event.target && event.target.closest ? event.target.closest('[data-action="open-shortcuts"]') : null;
@@ -13644,58 +13806,7 @@
           return;
         }
         if (item.id === 'escape') {
-          if (closeAttachmentPreview(true)) {
-            event.preventDefault();
-            return;
-          }
-          if (closeNewChatGroupChooser(true)) {
-            event.preventDefault();
-            return;
-          }
-          if (closeShortcutsDialog(true)) {
-            event.preventDefault();
-            return;
-          }
-          if (closeInviteDialog(true)) {
-            event.preventDefault();
-            return;
-          }
-          if (closeEndChatDialog(true)) {
-            event.preventDefault();
-            return;
-          }
-          if (closeShareDeleteDialog(true)) {
-            event.preventDefault();
-            return;
-          }
-          if (dismissSidebarSyncPopover(true)) {
-            event.preventDefault();
-            return;
-          }
-          if (closeSidebarMenu(true)) {
-            event.preventDefault();
-            return;
-          }
-          if (closeSearch()) {
-            event.preventDefault();
-            return;
-          }
-          if (drawerOpen()) {
-            closeDrawer();
-            return;
-          }
-          if (event._relayMenuClosed) {
-            event.preventDefault();
-            return;
-          }
-          if (chatSelection.active) {
-            event.preventDefault();
-            exitChatSelection();
-            resumePendingLiveRefresh();
-            return;
-          }
-          if (closeOpenPanel()) return;
-          if (closePaste()) {
+          if (dismissTopmostOverlayByEscape(event)) {
             event.preventDefault();
             return;
           }
@@ -13714,7 +13825,8 @@
   var attachmentPdfThumbQueue = [];
   var attachmentPdfThumbActive = 0;
   var ATTACHMENT_PDF_THUMB_CONCURRENCY = 1;
-  var attachmentPreviewState = { token: 0, trigger: null, pdf: null };
+  var ATTACHMENT_PREVIEW_CLOSE_MS = 240;
+  var attachmentPreviewState = { token: 0, trigger: null, pdf: null, closeTimer: 0 };
 
   function attachmentAssetVersionQuery() {
     var version = loadedAssetVersionValue();
@@ -13874,7 +13986,7 @@
     els.status.hidden = false;
     els.status.textContent = 'Loading…';
     els.toolbar.hidden = true;
-    els.body.classList.remove('is-pdf');
+    els.body.classList.remove('is-pdf', 'is-horizontally-scrollable');
     els.prev.disabled = true;
     els.next.disabled = true;
     els.zoomOut.disabled = true;
@@ -13940,6 +14052,7 @@
         pdf.renderTask = null;
         els.canvas.hidden = false;
         els.status.hidden = true;
+        els.body.classList.toggle('is-horizontally-scrollable', els.body.scrollWidth > els.body.clientWidth + 1);
         syncAttachmentPreviewPdfControls(modal);
       });
     }).catch(function (error) {
@@ -13985,6 +14098,10 @@
     var filename = trigger.getAttribute('data-filename') || 'File';
     var href = trigger.getAttribute('href') || '';
     if (!href || !kind) return false;
+    if (attachmentPreviewState.closeTimer) {
+      window.clearTimeout(attachmentPreviewState.closeTimer);
+      attachmentPreviewState.closeTimer = 0;
+    }
     destroyAttachmentPreviewPdf();
     attachmentPreviewState.token += 1;
     var token = attachmentPreviewState.token;
@@ -13996,8 +14113,13 @@
     els.download.setAttribute('download', filename);
     els.download.setAttribute('aria-label', 'Download ' + filename);
     els.download.title = 'Download ' + filename;
+    modal.classList.remove('is-preview-opening', 'is-preview-closing');
     modal.hidden = false;
     document.body.classList.add('modal-open');
+    if (!prefersReducedMotion()) {
+      void modal.offsetWidth;
+      modal.classList.add('is-preview-opening');
+    }
     els.close.focus({ preventScroll: true });
     if (kind === 'image') {
       els.image.alt = filename;
@@ -14037,15 +14159,16 @@
     return true;
   }
 
-  function closeAttachmentPreview(restoreFocus) {
-    var modal = attachmentPreviewModal();
-    if (!modal || modal.hidden) return false;
+  function finishAttachmentPreviewClose(modal, restoreFocus) {
+    if (attachmentPreviewState.closeTimer) {
+      window.clearTimeout(attachmentPreviewState.closeTimer);
+      attachmentPreviewState.closeTimer = 0;
+    }
     var trigger = attachmentPreviewState.trigger;
     attachmentPreviewState.trigger = null;
-    attachmentPreviewState.token += 1;
-    destroyAttachmentPreviewPdf();
-    resetAttachmentPreviewUi(modal);
+    modal.classList.remove('is-preview-opening', 'is-preview-closing');
     modal.hidden = true;
+    resetAttachmentPreviewUi(modal);
     var otherOpen = Array.prototype.slice.call(document.querySelectorAll('.modal-backdrop')).some(function (node) {
       return node !== modal && !node.hidden && node.getClientRects().length > 0;
     });
@@ -14053,6 +14176,39 @@
     if (restoreFocus && trigger && trigger.isConnected && typeof trigger.focus === 'function') {
       trigger.focus({ preventScroll: true });
     }
+  }
+
+  function closeAttachmentPreview(restoreFocus, opts) {
+    var modal = attachmentPreviewModal();
+    if (!modal || modal.hidden) return false;
+    var closing = modal.classList.contains('is-preview-closing');
+    var immediate = Boolean(opts && opts.immediate) || prefersReducedMotion();
+    if (closing) {
+      if (!immediate) return false;
+      attachmentPreviewState.token += 1;
+      destroyAttachmentPreviewPdf();
+      finishAttachmentPreviewClose(modal, restoreFocus);
+      return true;
+    }
+    attachmentPreviewState.token += 1;
+    destroyAttachmentPreviewPdf();
+    if (immediate) {
+      finishAttachmentPreviewClose(modal, restoreFocus);
+      return true;
+    }
+    if (attachmentPreviewState.closeTimer) {
+      window.clearTimeout(attachmentPreviewState.closeTimer);
+      attachmentPreviewState.closeTimer = 0;
+    }
+    modal.classList.remove('is-preview-opening');
+    void modal.offsetWidth;
+    modal.classList.add('is-preview-closing');
+    var closeToken = attachmentPreviewState.token;
+    attachmentPreviewState.closeTimer = window.setTimeout(function () {
+      attachmentPreviewState.closeTimer = 0;
+      if (attachmentPreviewState.token !== closeToken) return;
+      finishAttachmentPreviewClose(modal, restoreFocus);
+    }, ATTACHMENT_PREVIEW_CLOSE_MS);
     return true;
   }
 
@@ -14158,6 +14314,7 @@
     setupMenus();
     setupSidebarMenu();
     setupSidebarMenuSwipe();
+    setupOverlaySwipe();
     setupRowMenuPosition();
     setupSidebar();
     setupShortcuts();

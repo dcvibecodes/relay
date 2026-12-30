@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.15.0** — Document and image previews open and close with fluid motion, and a left-to-right swipe closes the preview just like Escape on desktop. The same swipe closes other close-icon overlays through their Escape path.
 - **5.14.1** — A Docs row opens the chat at that message again. Previewable documents get an eye icon for the in-app preview before the download icon and three-dot menu, and Docs row focus matches the normal row highlight.
 - **5.14.0** — Each document’s three-dot menu in the Docs tab now shows the full title and number of the chat it belongs to above Select and Delete.
 - **5.13.0** — Images and PDFs now show inline previews in chat, and tapping them opens Relay’s own preview overlay instead of the phone’s file viewer. Markdown, text and CSV files open as plain text in the same overlay; download stays a separate icon. Docs filenames open the preview too, while the chat number still jumps to the message.

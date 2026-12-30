@@ -4510,7 +4510,7 @@ test('previewable attachments render in chat and Docs with an in-app overlay whi
   assert.match(js, /\/vendor\/pdfjs\/pdf\.min\.js/);
   assert.match(js, /\/vendor\/pdfjs\/pdf\.worker\.min\.js/);
   assert.match(js, /function openAttachmentPreview\(trigger\)/);
-  assert.match(js, /function closeAttachmentPreview\(restoreFocus\)/);
+  assert.match(js, /function closeAttachmentPreview\(restoreFocus, opts\)/);
   assert.match(js, /function renderAttachmentPdfThumb\(anchor, sourceFile\)/);
   assert.match(js, /function observeAttachmentThumbs\(root\)/);
   assert.match(js, /function previewKindForAttachmentKind\(kind\)/);
@@ -4591,6 +4591,80 @@ function docsMenuShell(docsPanel, docId) {
   const next = docsPanel.indexOf('data-doc-id="', start + 1);
   return docsPanel.slice(start, next === -1 ? docsPanel.length : next);
 }
+
+test('close-icon overlays share the Escape path and right swipe; preview open/close motion is reduced-motion safe', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const dismiss = /function dismissTopmostOverlayByEscape\(event\) \{[\s\S]*?\n  \}/.exec(js);
+  assert.ok(dismiss, 'shared Escape dismiss helper exists');
+  const dismissBody = dismiss[0];
+  const sequence = [
+    /closeAttachmentPreview\(true\)/,
+    /closeNewChatGroupChooser\(true\)/,
+    /closeShortcutsDialog\(true\)/,
+    /closeShortenModal\(shortenModal, true\)/,
+    /closeShareSheet\(true\)/,
+    /closeInviteDialog\(true\)/,
+    /closeEndChatDialog\(true\)/,
+    /closeShareDeleteDialog\(true\)/,
+    /dismissSidebarSyncPopover\(true\)/,
+    /closeAgentSheet\(agentStrip, agentSheet\)/,
+    /closeSidebarMenu\(true\)/,
+    /closeSearch\(\)/,
+    /closeDrawer\(\)/,
+    /closePaste\(\)/,
+  ];
+  let lastAt = -1;
+  for (const pattern of sequence) {
+    const match = pattern.exec(dismissBody);
+    assert.ok(match, `shared Escape dismiss includes ${pattern}`);
+    assert.ok(match.index > lastAt, `Escape order preserved for ${pattern}`);
+    lastAt = match.index;
+  }
+  assert.match(dismissBody, /if \(event && event\._relayMenuClosed\) return true;\s*if \(chatSelection\.active\) \{\s*exitChatSelection\(\);\s*resumePendingLiveRefresh\(\);\s*return true;/s);
+  assert.match(js, /if \(item\.id === 'escape'\) \{\s*if \(dismissTopmostOverlayByEscape\(event\)\) \{\s*event\.preventDefault\(\);\s*return;\s*\}/s, 'keyboard Escape uses the shared dismiss path');
+  assert.match(js, /setupSidebarMenuSwipe\(\);\s*setupOverlaySwipe\(\);\s*setupRowMenuPosition\(\);/);
+
+  const swipeFn = js.slice(js.indexOf('function setupOverlaySwipe()'), js.indexOf('function setupSearch()', js.indexOf('function setupOverlaySwipe()')));
+  assert.match(js, /function topmostSwipeableOverlay\(\)/);
+  assert.match(js, /function overlayCloseControl\(node\)/);
+  assert.match(js, /\[aria-label\^="Close"\], \[data-attachment-preview-close\], \[data-shortcuts-close\], \[data-group-picker-close\], \[data-shorten-close\], \[data-invite-close\], \[data-action="close-share-sheet"\], \[data-agent-sheet-close\]/);
+  assert.match(js, /function overlayAcceptsSwipeTarget\(overlay, target\)/);
+  assert.match(js, /function swipeStartsInBlockedContent\(overlay, target\)/);
+  assert.match(js, /if \(target\.closest\('input, textarea, select, \[contenteditable="true"\], \[data-attachment-preview-toolbar\]'\)\) return true;/);
+  assert.match(js, /if \(\/\(auto\|scroll\)\/\.test\(style\.overflowX\) && node\.scrollWidth > node\.clientWidth \+ 1 && node\.scrollLeft > 0\) return true;/);
+  assert.match(swipeFn, /if \(event\.pointerType === 'mouse'\) \{\s*swipe = null;\s*return;\s*\}/, 'mouse is ignored');
+  assert.match(swipeFn, /if \(Math\.abs\(dy\) > 12 && Math\.abs\(dy\) >= Math\.abs\(dx\)\) swipe = null;/, 'vertical drags cancel the swipe');
+  assert.match(swipeFn, /if \(dx < SWIPE_THRESHOLD \|\| dx <= Math\.abs\(dy\) \* 1\.2\) return;/, 'same 40px rightward threshold as other swipes');
+  assert.match(swipeFn, /suppressClickUntil = performance\.now\(\) \+ 500;/, 'trailing click is suppressed');
+  assert.match(swipeFn, /dismissTopmostOverlayByEscape\(null\);/, 'swipe runs the exact Escape close path');
+  assert.doesNotMatch(swipeFn, /style\.(?:transform|left|translate)|setProperty\(|translateX/, 'preview swipe detects on release; it does not finger-track or live-drag');
+
+  const openFn = /function openAttachmentPreview\(trigger\) \{[\s\S]*?\n  \}/.exec(js)[0];
+  assert.match(openFn, /modal\.classList\.remove\('is-preview-opening', 'is-preview-closing'\);\s*modal\.hidden = false;[\s\S]*?if \(!prefersReducedMotion\(\)\) \{\s*void modal\.offsetWidth;\s*modal\.classList\.add\('is-preview-opening'\);\s*\}/s, 'preview restarts its opening animation unless reduced motion is set');
+  const closeFn = /function closeAttachmentPreview\(restoreFocus, opts\) \{[\s\S]*?\n  \}/.exec(js)[0];
+  assert.match(closeFn, /var immediate = Boolean\(opts && opts\.immediate\) \|\| prefersReducedMotion\(\);/);
+  assert.match(closeFn, /modal\.classList\.remove\('is-preview-opening'\);\s*void modal\.offsetWidth;\s*modal\.classList\.add\('is-preview-closing'\);/s);
+  assert.match(closeFn, /attachmentPreviewState\.closeTimer = window\.setTimeout\(function \(\) \{\s*attachmentPreviewState\.closeTimer = 0;\s*if \(attachmentPreviewState\.token !== closeToken\) return;\s*finishAttachmentPreviewClose\(modal, restoreFocus\);\s*\}, ATTACHMENT_PREVIEW_CLOSE_MS\);/s, 'close animates before hiding and ignores stale timers');
+  assert.match(closeFn, /if \(closing\) \{\s*if \(!immediate\) return false;/, 'a second close click is ignored while closing unless navigation forces immediate cleanup');
+  assert.match(js, /var ATTACHMENT_PREVIEW_CLOSE_MS = 240;/);
+  assert.match(js, /function finishAttachmentPreviewClose\(modal, restoreFocus\) \{[\s\S]*?modal\.classList\.remove\('is-preview-opening', 'is-preview-closing'\);\s*modal\.hidden = true;\s*resetAttachmentPreviewUi\(modal\);/s, 'finish cleans up hidden state and resets preview content');
+  assert.equal((js.match(/closeAttachmentPreview\(false, \{ immediate: true \}\);/g) || []).length, 3, 'navigation closes the preview immediately');
+  assert.match(js, /els\.body\.classList\.toggle\('is-horizontally-scrollable', els\.body\.scrollWidth > els\.body\.clientWidth \+ 1\);/);
+
+  assert.match(css, /\.attachment-preview-backdrop\.is-preview-opening \{\s*animation: attachment-preview-backdrop-in 0\.2s ease-out both;\s*\}/s);
+  assert.match(css, /\.attachment-preview-backdrop\.is-preview-closing \{\s*animation: attachment-preview-backdrop-out 0\.18s ease-in both;\s*pointer-events: none;\s*\}/s);
+  assert.match(css, /\.attachment-preview-backdrop\.is-preview-opening \.attachment-preview-dialog \{\s*animation: attachment-preview-dialog-in 0\.22s cubic-bezier\(0\.22, 1, 0\.36, 1\) both;\s*\}/s);
+  assert.match(css, /\.attachment-preview-backdrop\.is-preview-closing \.attachment-preview-dialog \{\s*animation: attachment-preview-dialog-out 0\.18s ease-in both;\s*\}/s);
+  assert.match(css, /@keyframes attachment-preview-dialog-in \{\s*from \{\s*opacity: 0;\s*transform: translateX\(18px\);\s*\}\s*to \{\s*opacity: 1;\s*transform: translateX\(0\);\s*\}\s*\}/s);
+  assert.match(css, /@keyframes attachment-preview-phone-out \{\s*from \{ transform: translateX\(0\); \}\s*to \{ transform: translateX\(100%\); \}\s*\}/s);
+  assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.attachment-preview-backdrop\.is-preview-opening \.attachment-preview-dialog \{\s*animation: attachment-preview-phone-in 0\.26s cubic-bezier\(0\.22, 1, 0\.36, 1\) both;\s*\}[\s\S]*?\.attachment-preview-backdrop\.is-preview-closing \.attachment-preview-dialog \{\s*animation: attachment-preview-phone-out 0\.22s cubic-bezier\(0\.4, 0, 1, 1\) both;\s*\}/s);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.attachment-preview-backdrop\.is-preview-opening,\s*\.attachment-preview-backdrop\.is-preview-closing,\s*\.attachment-preview-backdrop\.is-preview-opening \.attachment-preview-dialog,\s*\.attachment-preview-backdrop\.is-preview-closing \.attachment-preview-dialog \{\s*animation: none;\s*\}\s*\}/s);
+  assert.match(css, /\.attachment-preview-body \{[\s\S]*?touch-action: pan-y pinch-zoom;[\s\S]*?\}/s);
+  assert.match(css, /\.attachment-preview-body\.is-horizontally-scrollable \{\s*touch-action: pan-x pan-y pinch-zoom;\s*\}/s);
+  assert.match(css, /\.modal-card \{[\s\S]*?touch-action: pan-y pinch-zoom;[\s\S]*?\}/s);
+  assert.match(css, /\.share-bar\.is-open,\s*\.agent-sheet \{\s*touch-action: pan-y pinch-zoom;\s*\}/s);
+});
 
 test('sidebar tabs swipe left/right like Workspace with wrap and slide animation, and delete controls are red', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
@@ -5641,7 +5715,8 @@ test('pressing N opens a keyboard-friendly group chooser before New chat', async
   assert.match(js, /function setupNewChatGroupChooser\(\)/);
   assert.match(js, /'data-group-picker-modal'/);
   assert.match(js, /if \(item\.id === 'new-chat'\) \{\s*if \(hasOpenModal\(\) \|\| document\.body\.classList\.contains\('sidebar-menu-open'\)\) return;\s*event\.preventDefault\(\);\s*openNewChatGroupChooser\(\);/s);
-  assert.match(js, /if \(item\.id === 'escape'\) \{\s*if \(closeAttachmentPreview\(true\)\) \{[\s\S]*?if \(closeNewChatGroupChooser\(true\)\) \{/s);
+  assert.match(js, /function dismissTopmostOverlayByEscape\(event\) \{[\s\S]*?if \(closeAttachmentPreview\(true\)\) return true;[\s\S]*?if \(closeNewChatGroupChooser\(true\)\) return true;/s);
+  assert.match(js, /if \(item\.id === 'escape'\) \{\s*if \(dismissTopmostOverlayByEscape\(event\)\) \{/s);
   assert.match(js, /event\.key !== 'ArrowDown' && event\.key !== 'ArrowUp' && event\.key !== 'Home' && event\.key !== 'End'/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.new-chat-group-option:focus-visible\s*\{[^}]*box-shadow:\s*inset 0 0 0 1\.5px var\(--text-2\);/s);
@@ -10094,7 +10169,7 @@ test('sidebar header carries the Menu icon on all widths and opens the full side
   assert.match(js, /else\s*\{\s*menu\.classList\.remove\('open'\);\s*menu\.setAttribute\('aria-hidden', 'true'\);\s*menu\.setAttribute\('inert', ''\);\s*document\.body\.classList\.remove\('sidebar-menu-open'\);/s);
   assert.match(js, /function openSearch\(options\)\s*\{\s*options = options \|\| \{\};\s*closeSidebarMenu\(false\);/s);
   assert.match(js, /if \(document\.body\.classList\.contains\('sidebar-menu-open'\)\) return false;/);
-  assert.match(js, /if \(closeSidebarMenu\(true\)\) \{\s*event\.preventDefault\(\);\s*return;\s*\}/s);
+  assert.match(js, /if \(closeSidebarMenu\(true\)\) return true;/);
   assert.match(js, /setupMenus\(\);\s*setupSidebarMenu\(\);/s);
 });
 
@@ -12945,7 +13020,7 @@ test('bulk selection can move chats to a group and the new group popover stays i
   assert.match(js, /var canGroup = chatSelection\.type === 'chats' && activeChatTab !== 'quick' && !hasQuickSelected;\s*groupMenu\.hidden = !canGroup;/s, 'Quick selection mode hides Add to group');
   assert.match(js, /option\.disabled = count === 0;/);
   assert.match(js, /var openMenus = document\.querySelectorAll\('details\.menu\[open\], details\.chat-row-menu\[open\]'\);\s*if \(!openMenus\.length\) return;\s*openMenus\.forEach\(function \(menu\) \{\s*menu\.removeAttribute\('open'\);\s*\}\);\s*event\._relayMenuClosed = true;/s, 'Escape closes open menus first and marks the event so selection stays');
-  assert.match(js, /if \(event\._relayMenuClosed\) \{\s*event\.preventDefault\(\);\s*return;\s*\}\s*if \(chatSelection\.active\) \{\s*event\.preventDefault\(\);\s*exitChatSelection\(\);\s*resumePendingLiveRefresh\(\);\s*return;\s*\}/s, 'Escape cancels bulk selection after the popover is closed');
+  assert.match(js, /if \(event && event\._relayMenuClosed\) return true;\s*if \(chatSelection\.active\) \{\s*exitChatSelection\(\);\s*resumePendingLiveRefresh\(\);\s*return true;\s*\}/s, 'Escape cancels bulk selection after the popover is closed');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.new-group-menu\s*\{\s*position:\s*static;\s*flex:\s*none;\s*\}/s, 'new group panel anchors to the sidebar header, not the narrow icon');
   assert.match(css, /\.new-group-panel\s*\{\s*right:\s*8px;\s*left:\s*auto;\s*width:\s*272px;/s, 'new group panel stays 8px from the sidebar right edge');
@@ -13417,7 +13492,7 @@ test('sidebar refresh uses a header line and centered Connection problem popover
   assert.match(js, /data-sidebar-sync-retry>Try again</);
   assert.match(js, /if \(sidebarSyncState\.failed && !sidebarSyncPopoverOpen\(\)\) \{/);
   assert.match(js, /finishSidebarSyncIndicator\(attempt, ok\)[\s\S]*?if \(ok\) clearSidebarSyncOutage\(\);\s*else noteSidebarSyncFailure\(\);/);
-  assert.match(js, /if \(dismissSidebarSyncPopover\(true\)\) \{/);
+  assert.match(js, /if \(dismissSidebarSyncPopover\(true\)\) return true;/);
   assert.match(js, /var filterWasFocused = Boolean\(oldFilter && document\.activeElement === oldFilter\)/);
   assert.match(js, /if \(searchWasOpen\) setSearchOverlay\(true, \{ focus: filterWasFocused \}\);/);
   assert.match(js, /function retrySidebarSync\(button\)/);
