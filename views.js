@@ -515,6 +515,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
         const href = `/chats/${doc.chat_id}/attachments/${doc.id}`;
         const chatHref = `/chats/${doc.chat_id}?doc=${doc.id}#message-${doc.message_id}`;
         const previewKind = attachmentPreviewKind(doc.kind);
+        const chatTitle = String(doc.chat_title || '').trim() || `Chat #${doc.chat_id}`;
         const titleAttrs = previewKind
           ? `${attachmentPreviewAttrs(doc, doc.chat_id, previewKind)} aria-label="Preview ${esc(doc.filename)}" title="Preview ${esc(doc.filename)}"`
           : `href="${chatHref}" title="Open chat at this message"`;
@@ -527,7 +528,8 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
           <a class="doc-download" href="${href}" download aria-label="Download ${esc(doc.filename)}" title="Download ${esc(doc.filename)}">${icon('download')}</a>
           <details class="chat-row-menu doc-row-menu">
             <summary class="chat-row-more doc-row-more" aria-label="Actions for ${esc(doc.filename)}" title="Doc actions">${icon('more')}</summary>
-            <div class="chat-row-popover">
+            <div class="chat-row-popover doc-row-popover">
+              <div class="chat-row-popover-title doc-row-popover-title" role="note"><span class="doc-row-popover-chat">${esc(chatTitle)}</span><span class="doc-row-popover-id">#${doc.chat_id}</span></div>
               <button type="button" class="menu-item" data-select-item data-select-type="docs" data-select-id="${doc.id}">${icon('check')}<span>Select</span></button>
               <form method="post" action="/chats/${doc.chat_id}/attachments/${doc.id}/delete" data-delete-form data-shared="false">
                 <input type="hidden" name="csrf" value="${esc(csrf)}">

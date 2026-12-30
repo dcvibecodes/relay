@@ -2898,6 +2898,19 @@ a.doc-chat:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.doc-row-popover {
+  min-width: min(220px, calc(100vw - 16px));
+  max-width: min(280px, calc(100vw - 16px));
+}
+
+.doc-row-popover-id {
+  margin-left: 6px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 .chat-row-menu.opens-up .chat-row-popover {
   top: auto;
   bottom: calc(100% - 2px);

@@ -4495,6 +4495,70 @@ test('previewable attachments render in chat and Docs with an in-app overlay whi
   assert.match(css, /\.msg-attachment-card\.has-broken-thumb \.msg-attachment-preview\.is-image \{\s*display: none;\s*\}/);
 });
 
+test('Docs three-dot menu shows the full chat title and number above Select and Delete', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Docs menu chat', mode: 'free', who_starts: String(muse.id), participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  assert.equal(created.status, 302);
+  const chatId = Number(created.location.split('/').pop());
+  const upload = await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    formData: uploadForm({ csrf, body: 'Doc for menu title', client_token: 'doc-menu-title' }, { filename: 'menu-doc.txt', mime: 'text/plain', buffer: TXT_BYTES }),
+  });
+  assert.equal(upload.status, 302);
+  const row = db.prepare("SELECT * FROM attachments WHERE filename = 'menu-doc.txt'").get();
+  assert.ok(row);
+
+  const rawTitle = 'Docs <b>alpha</b> & beta';
+  const renamed = await browser.request(`/chats/${chatId}/rename`, {
+    method: 'POST',
+    form: { csrf, title: rawTitle, return_to: '/start' },
+  });
+  assert.equal(renamed.status, 302);
+
+  const start = await browser.request('/start');
+  const docsPanel = start.text.slice(start.text.indexOf('id="panel-docs"'), start.text.indexOf('id="panel-search"'));
+  const docShell = docsMenuShell(docsPanel, row.id);
+  assert.match(docShell, new RegExp(
+    `<div class="chat-row-popover doc-row-popover">\\s*<div class="chat-row-popover-title doc-row-popover-title" role="note"><span class="doc-row-popover-chat">Docs &lt;b&gt;alpha&lt;/b&gt; &amp; beta</span><span class="doc-row-popover-id">#${chatId}</span></div>\\s*<button type="button" class="menu-item" data-select-item data-select-type="docs" data-select-id="${row.id}">[\\s\\S]*?<span>Select</span>`,
+  ));
+  const beforeMenu = docShell.slice(0, docShell.indexOf('<details class="chat-row-menu doc-row-menu">'));
+  assert.doesNotMatch(beforeMenu, /Docs &lt;b&gt;alpha&lt;\/b&gt;/, 'the chat title is only in the three-dot menu, not added to the compact row');
+  assert.match(docShell, new RegExp(`<a class="doc-download" href="/chats/${chatId}/attachments/${row.id}" download`));
+  assert.match(docShell, new RegExp(`<button class="menu-item is-danger" type="submit" data-delete-trigger>[\\s\\S]*?<span>Delete</span>`));
+  assert.match(docShell, /data-delete-confirm data-busy-label="Deleting…">[\s\S]*?<span>Confirm<\/span>/);
+
+  const secondRename = await browser.request(`/chats/${chatId}/rename`, {
+    method: 'POST',
+    form: { csrf, title: 'Renamed docs chat', return_to: '/start' },
+  });
+  assert.equal(secondRename.status, 302);
+  const refreshed = await browser.request('/start');
+  const refreshedDocs = refreshed.text.slice(refreshed.text.indexOf('id="panel-docs"'), refreshed.text.indexOf('id="panel-search"'));
+  assert.match(refreshedDocs, new RegExp(`<span class="doc-row-popover-chat">Renamed docs chat</span><span class="doc-row-popover-id">#${chatId}</span>`));
+  assert.doesNotMatch(refreshedDocs, /Docs &lt;b&gt;alpha&lt;\/b&gt; &amp; beta/);
+
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const store = fs.readFileSync(path.join(__dirname, 'store.js'), 'utf8');
+  assert.match(store, /c\.title AS chat_title/);
+  assert.match(views, /const chatTitle = String\(doc\.chat_title \|\| ''\)\.trim\(\) \|\| `Chat #\$\{doc\.chat_id\}`;/);
+  assert.match(views, /<div class="chat-row-popover-title doc-row-popover-title" role="note"><span class="doc-row-popover-chat">\$\{esc\(chatTitle\)\}<\/span><span class="doc-row-popover-id">#\$\{doc\.chat_id\}<\/span><\/div>\s*<button type="button" class="menu-item" data-select-item data-select-type="docs"/);
+  assert.match(css, /\.doc-row-popover \{\s*min-width: min\(220px, calc\(100vw - 16px\)\);\s*max-width: min\(280px, calc\(100vw - 16px\)\);\s*\}/s);
+  assert.match(css, /\.doc-row-popover-id \{\s*margin-left: 6px;\s*color: var\(--text-3\);\s*font-size: 12px;\s*font-weight: 500;\s*white-space: nowrap;\s*\}/s);
+  assert.match(css, /\.chat-row-popover-title \{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;/s);
+});
+
+function docsMenuShell(docsPanel, docId) {
+  const start = docsPanel.indexOf(`data-doc-id="${docId}"`);
+  const next = docsPanel.indexOf('data-doc-id="', start + 1);
+  return docsPanel.slice(start, next === -1 ? docsPanel.length : next);
+}
+
 test('sidebar tabs swipe left/right like Workspace with wrap and slide animation, and delete controls are red', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /var CHAT_TAB_ORDER = \['quick', 'private', 'public', 'docs'\];/);

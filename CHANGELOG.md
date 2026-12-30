@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.14.0 — 30 December 2026
+
+- **Docs menu shows the chat title.** Each document in the Docs tab now opens a three-dot popover with a read-only header showing the full title and number of the chat the document belongs to, followed by the existing Select and Delete actions. Long titles wrap inside the popover width, the title is escaped, and there is no change to the compact Docs row itself.
+- **No data or route change.** `listDocsForOwner()` already returned `chat_title`; the menu uses that value (with a `Chat #<id>` fallback) and updates on the existing sidebar/live refresh after a rename.
+- **Verification.** 319 local Node tests pass, including test coverage for the menu title escaping, chat number, Select/Delete order, renamed-chat refresh, menu-only placement, popover width/wrapping CSS and the compact Docs row; local Playwright desktop/phone light/dark checks the open menu stays inside the viewport.
+
 ## 5.13.0 — 30 December 2026
 
 - **In-app image and PDF previews.** Images now show a lazy inline thumbnail in the message bubble, and PDFs show a lazy first-page preview rendered in the browser. Tapping either the preview or its filename opens Relay’s own overlay (full-screen sheet on phones, centered dialog on desktop) instead of handing off to the phone’s file viewer. Images fit the overlay with a download button and close control; PDFs use local PDF.js with previous/next page, zoom out/in, page count and download. Markdown, TXT and CSV files keep their compact file card and open as plain text in the same overlay. Word and Excel keep the existing download chip.
