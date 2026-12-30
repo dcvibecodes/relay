@@ -14159,6 +14159,21 @@
     return true;
   }
 
+  function focusWithoutRing(element) {
+    if (!element || !element.classList || typeof element.focus !== 'function') return;
+    element.classList.add('is-focus-return');
+    var clear = function () {
+      element.classList.remove('is-focus-return');
+      element.removeEventListener('blur', clear);
+    };
+    element.addEventListener('blur', clear);
+    try {
+      element.focus({ preventScroll: true });
+    } catch (error) {
+      element.focus();
+    }
+  }
+
   function finishAttachmentPreviewClose(modal, restoreFocus) {
     if (attachmentPreviewState.closeTimer) {
       window.clearTimeout(attachmentPreviewState.closeTimer);
@@ -14173,8 +14188,8 @@
       return node !== modal && !node.hidden && node.getClientRects().length > 0;
     });
     if (!otherOpen) document.body.classList.remove('modal-open');
-    if (restoreFocus && trigger && trigger.isConnected && typeof trigger.focus === 'function') {
-      trigger.focus({ preventScroll: true });
+    if (restoreFocus && trigger && trigger.isConnected) {
+      focusWithoutRing(trigger);
     }
   }
 

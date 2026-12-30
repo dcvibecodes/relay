@@ -4726,6 +4726,18 @@ test('in-chat three-dot menu shows the chat title and #id above its actions for 
   assert.match(css, /\.chat-actions-panel \{ width: min\(360px, calc\(100vw - 26px\)\); min-width: 0; max-width: none; \}/);
 });
 
+test('closing the preview restores focus to its trigger without a thick focus ring', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(js, /function focusWithoutRing\(element\) \{\s*if \(!element \|\| !element\.classList \|\| typeof element\.focus !== 'function'\) return;\s*element\.classList\.add\('is-focus-return'\);/s);
+  assert.match(js, /element\.addEventListener\('blur', clear\);\s*try \{\s*element\.focus\(\{ preventScroll: true \}\);\s*\} catch \(error\) \{\s*element\.focus\(\);\s*\}/s);
+  assert.match(js, /if \(restoreFocus && trigger && trigger\.isConnected\) \{\s*focusWithoutRing\(trigger\);\s*\}/s, 'preview close uses the silent focus restore');
+  assert.match(css, /\.is-focus-return:focus,\s*\.is-focus-return:focus-visible \{\s*outline: none !important;\s*\}/s);
+  assert.match(css, /\.msg-attachment-preview\.is-focus-return:focus-visible \{\s*background: color-mix\(in srgb, var\(--text\) 5%, var\(--surface\)\);\s*\}/s);
+  assert.match(css, /\.msg-attachment-main\.is-focus-return:focus-visible,\s*\.doc-preview\.is-focus-return:focus-visible \{\s*background: transparent;\s*\}/s);
+  assert.doesNotMatch(css, /\.msg-attachment-preview:focus-visible,\s*\.msg-attachment-main:focus-visible,\s*\.msg-attachment-download:focus-visible \{\s*outline:/s, 'attachment preview cards never draw a thick focus outline');
+});
+
 test('sidebar tabs swipe left/right like Workspace with wrap and slide animation, and delete controls are red', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /var CHAT_TAB_ORDER = \['quick', 'private', 'public', 'docs'\];/);

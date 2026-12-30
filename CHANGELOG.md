@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.16.1 — 30 December 2026
+
+- **No thick focus ring after closing a preview.** Removed the 2px `outline` rule on `.msg-attachment-preview`, `.msg-attachment-main` and `.msg-attachment-download` focus-visible states. `finishAttachmentPreviewClose()` now restores focus through `focusWithoutRing(trigger)`, which adds `.is-focus-return` until blur and calls `focus({ preventScroll: true })`. CSS suppresses outlines for `.is-focus-return` and restores the normal background for preview, attachment-row and Docs-preview triggers, so closing by Escape, swipe or X leaves the trigger looking like it did before opening while keeping keyboard focus accessibility.
+- **Standing instruction added.** Documented “No thick focus rings after closing overlays” in Relay `AGENTS.md`, the workspace generic `AGENTS.md` and the global OpenCode `AGENTS.md` (with their Obsidian vault mirrors).
+- **Verification.** 322 local Node tests pass, including the silent-focus helper, CSS focus-return overrides, absence of the thick preview outline and existing preview/swipe/Docs checks. Local Playwright confirms Escape and swipe preview close leave focus on the trigger with `is-focus-return` and no outline.
+
 ## 5.16.0 — 30 December 2026
 
 - **Chat title in the in-chat three-dot menu.** `chatActionsMenu(items, chat)` now renders a read-only `.chat-row-popover-title.chat-actions-title` header at the top of `.chat-actions-panel`, showing the full escaped chat title and `#id` before the existing actions. It works for open and closed chats, includes a `Chat #<id>` fallback if the title is empty, and updates on rename/live refresh because `threadPane()` passes the current chat.

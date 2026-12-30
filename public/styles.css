@@ -6504,11 +6504,18 @@ a.msg-attachment:focus-visible {
   background: var(--elev);
 }
 
-.msg-attachment-preview:focus-visible,
-.msg-attachment-main:focus-visible,
-.msg-attachment-download:focus-visible {
-  outline: 2px solid var(--text-3);
-  outline-offset: -2px;
+.is-focus-return:focus,
+.is-focus-return:focus-visible {
+  outline: none !important;
+}
+
+.msg-attachment-preview.is-focus-return:focus-visible {
+  background: color-mix(in srgb, var(--text) 5%, var(--surface));
+}
+
+.msg-attachment-main.is-focus-return:focus-visible,
+.doc-preview.is-focus-return:focus-visible {
+  background: transparent;
 }
 
 .msg-attachment-bar {

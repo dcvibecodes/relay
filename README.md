@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.16.1** — Closing a preview with Escape, back swipe or the close button no longer leaves a thick focus ring on the attachment trigger.
 - **5.16.0** — The three-dot menu inside a chat now starts with the full chat name and `#id`, so the current chat is identifiable on phones without a title bar.
 - **5.15.0** — Document and image previews open and close with fluid motion, and a left-to-right swipe closes the preview just like Escape on desktop. The same swipe closes other close-icon overlays through their Escape path.
 - **5.14.1** — A Docs row opens the chat at that message again. Previewable documents get an eye icon for the in-app preview before the download icon and three-dot menu, and Docs row focus matches the normal row highlight.
