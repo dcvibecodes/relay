@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.16.2 — 31 December 2026
+
+- **No dark focus borders on cards.** Link preview cards no longer get the 2px `--text-3` focus outline or a dark border on hover/focus (which stayed visible on iPhone Safari after opening a link). `.msg-link-preview`, saved chat `.public-card` and a labelled `.msg-attachment` now keep their normal `--line` hairline and use the existing soft background fill for hover/focus: `--control-hover` for link previews, `--elev` for public and attachment cards. No new tokens, no layout change.
+- **Focus sweep.** Audited the remaining `outline: 2px solid` rules: the other uses are form/selection controls, utility icon buttons, messages/reaction chips and status controls, not content cards. Preview cards, Docs rows and restored triggers already use the soft file.
+- **Verification.** 323 local Node tests pass, including the card-focus CSS contract. A Playwright check with the real stylesheet confirms the focused link preview at phone width has `outline-style: none`, keeps the soft border and takes the hover wash in light and dark themes.
+
 ## 5.16.1 — 30 December 2026
 
 - **No thick focus ring after closing a preview.** Removed the 2px `outline` rule on `.msg-attachment-preview`, `.msg-attachment-main` and `.msg-attachment-download` focus-visible states. `finishAttachmentPreviewClose()` now restores focus through `focusWithoutRing(trigger)`, which adds `.is-focus-return` until blur and calls `focus({ preventScroll: true })`. CSS suppresses outlines for `.is-focus-return` and restores the normal background for preview, attachment-row and Docs-preview triggers, so closing by Escape, swipe or X leaves the trigger looking like it did before opening while keeping keyboard focus accessibility.

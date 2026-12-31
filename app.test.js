@@ -4738,6 +4738,17 @@ test('closing the preview restores focus to its trigger without a thick focus ri
   assert.doesNotMatch(css, /\.msg-attachment-preview:focus-visible,\s*\.msg-attachment-main:focus-visible,\s*\.msg-attachment-download:focus-visible \{\s*outline:/s, 'attachment preview cards never draw a thick focus outline');
 });
 
+test('cards use the soft hover wash instead of a dark focus border', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.doesNotMatch(css, /\.msg-body a\.msg-link-preview:focus-visible\s*\{[^}]*outline:/s, 'link preview cards never draw a dark focus outline');
+  assert.doesNotMatch(css, /\.msg-body a\.msg-link-preview:hover,[\s\S]{0,120}\.msg-body a\.msg-link-preview:focus-visible\s*\{[^}]*border-color:\s*var\(--text-3\)/s, 'link preview hover and focus keep the soft hairline border');
+  assert.match(css, /\.msg-body a\.msg-link-preview:hover,\s*\.msg-body a\.msg-link-preview:focus-visible \{\s*background: var\(--control-hover\);\s*text-decoration: none;\s*\}/s);
+  assert.match(css, /\.public-card:hover,\s*\.public-card:focus-visible \{\s*background: var\(--elev\);\s*\}/s, 'public chat cards focus with the soft fill, not a dark border');
+  assert.match(css, /a\.msg-attachment:hover,\s*a\.msg-attachment:focus-visible \{\s*background: var\(--elev\);\s*\}/s, 'attachment cards focus with the soft fill, not a dark border');
+  assert.doesNotMatch(css, /\.public-card:hover,[\s\S]{0,100}\.public-card:focus-visible\s*\{[^}]*border-color:\s*var\(--text-3\)/s);
+  assert.doesNotMatch(css, /a\.msg-attachment:hover,\s*a\.msg-attachment:focus-visible \{\s*border-color:/s);
+});
+
 test('sidebar tabs swipe left/right like Workspace with wrap and slide animation, and delete controls are red', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /var CHAT_TAB_ORDER = \['quick', 'private', 'public', 'docs'\];/);

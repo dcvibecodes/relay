@@ -5031,12 +5031,11 @@ body.drawer-open .pane-scroll {
   border-radius: 16px;
   background: var(--bg);
   color: var(--text);
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: background-color 0.15s ease;
 }
 
 .public-card:hover,
 .public-card:focus-visible {
-  border-color: var(--text-3);
   background: var(--elev);
 }
 
@@ -6369,12 +6368,11 @@ body.share-sheet-open {
   border-radius: 10px;
   background: var(--bg);
   color: var(--text);
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: background-color 0.15s ease;
 }
 
 a.msg-attachment:hover,
 a.msg-attachment:focus-visible {
-  border-color: var(--text-3);
   background: var(--elev);
 }
 
@@ -10841,18 +10839,13 @@ button.move-status-chip:focus-visible {
   background: var(--elev);
   color: var(--text);
   text-decoration: none;
-  transition: border-color 0.15s ease;
+  transition: background-color 0.15s ease;
 }
 
 .msg-body a.msg-link-preview:hover,
 .msg-body a.msg-link-preview:focus-visible {
-  border-color: var(--text-3);
+  background: var(--control-hover);
   text-decoration: none;
-}
-
-.msg-body a.msg-link-preview:focus-visible {
-  outline: 2px solid var(--text-3);
-  outline-offset: 2px;
 }
 
 .msg-link-preview-media {
