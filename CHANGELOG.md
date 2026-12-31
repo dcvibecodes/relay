@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.16.4 — 1 January 2027
+
+- **One highlight across the attachment footer.** `.msg-attachment-bar` now takes the soft `--elev` background on `:hover` and `:focus-within`, covering both the filename/preview link and the download button area as one bar. `.msg-attachment-main` no longer paints its own partial hover/focus rectangle. The download icon keeps its compact inner button hover, and silent focus return suppresses the bar fill via `.msg-attachment-bar:has(.is-focus-return:focus)`.
+- **Verification.** 324 local Node tests pass, including the unified-bar and silent-return CSS contract. Playwright checks phone and desktop, light and dark: hovering the filename fills the whole bar including the download side, hovering the download keeps the same full-bar fill, and the bar has no added border or outline.
+
 ## 5.16.3 — 1 January 2027
 
 - **Compact link previews.** `.msg-link-preview` is now a horizontal thumbnail row instead of a full-width 1.91:1 image card: a 92px square thumbnail on the left (cropped with `object-fit: cover`) and the site, two-line title and two-line description on the right. Cards cap at `460px` on desktop and fill the bubble on phones, aligned to the start of `.msg-link-previews`. Text-only previews keep the same row without media. The soft hover/focus wash (`--control-hover`) and hairline border stay unchanged; no JS or markup change.

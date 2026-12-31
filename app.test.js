@@ -4758,6 +4758,9 @@ test('link previews are compact thumbnail rows and attachment previews share the
   assert.match(css, /\.msg-attachment-preview::after \{\s*content: "";\s*position: absolute;\s*inset: 0;\s*z-index: 2;\s*background: var\(--hover\);\s*opacity: 0;\s*pointer-events: none;/s, 'image and PDF previews get a soft overlay wash');
   assert.match(css, /\.msg-attachment-preview:hover::after,\s*\.msg-attachment-preview:focus-visible::after \{\s*opacity: 1;\s*\}/s, 'the preview wash appears on hover and keyboard focus');
   assert.match(css, /\.msg-attachment-preview\.is-focus-return:focus-visible::after \{\s*opacity: 0;\s*\}/s, 'silent focus restore never flashes the preview wash');
+  assert.match(css, /\.msg-attachment-bar:hover,\s*\.msg-attachment-bar:focus-within \{\s*background: var\(--elev\);\s*\}/s, 'the whole attachment footer highlights as one unit');
+  assert.match(css, /\.msg-attachment-bar:has\(\.is-focus-return:focus\) \{\s*background: transparent;\s*\}/s, 'silent focus restore does not highlight the footer');
+  assert.doesNotMatch(css, /\.msg-attachment-main:(?:hover|focus-visible)/s, 'the filename link no longer paints a partial rectangle');
 });
 
 test('sidebar tabs swipe left/right like Workspace with wrap and slide animation, and delete controls are red', () => {

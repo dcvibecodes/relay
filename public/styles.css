@@ -6518,9 +6518,7 @@ a.msg-attachment:focus-visible {
 }
 
 .msg-attachment-preview:hover,
-.msg-attachment-preview:focus-visible,
-.msg-attachment-main:hover,
-.msg-attachment-main:focus-visible {
+.msg-attachment-preview:focus-visible {
   background: var(--elev);
 }
 
@@ -6546,6 +6544,22 @@ a.msg-attachment:focus-visible {
   display: flex;
   align-items: center;
   min-width: 0;
+  transition: background-color 0.15s ease;
+}
+
+.msg-attachment-bar:hover,
+.msg-attachment-bar:focus-within {
+  background: var(--elev);
+}
+
+.msg-attachment-bar:has(.is-focus-return:focus) {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-attachment-bar {
+    transition: none;
+  }
 }
 
 .msg-attachment-card.has-media .msg-attachment-bar {
@@ -6560,7 +6574,6 @@ a.msg-attachment:focus-visible {
   min-width: 0;
   padding: 7px 4px 7px 7px;
   color: var(--text);
-  transition: background-color 0.15s ease;
 }
 
 .msg-attachment-card .msg-attachment-copy {
