@@ -6495,6 +6495,28 @@ a.msg-attachment:focus-visible {
   display: none;
 }
 
+.msg-attachment-preview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: var(--hover);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.msg-attachment-preview:hover::after,
+.msg-attachment-preview:focus-visible::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-attachment-preview::after {
+    transition: none;
+  }
+}
+
 .msg-attachment-preview:hover,
 .msg-attachment-preview:focus-visible,
 .msg-attachment-main:hover,
@@ -6509,6 +6531,10 @@ a.msg-attachment:focus-visible {
 
 .msg-attachment-preview.is-focus-return:focus-visible {
   background: color-mix(in srgb, var(--text) 5%, var(--surface));
+}
+
+.msg-attachment-preview.is-focus-return:focus-visible::after {
+  opacity: 0;
 }
 
 .msg-attachment-main.is-focus-return:focus-visible,
@@ -10825,14 +10851,18 @@ button.move-status-chip:focus-visible {
 .msg-link-previews {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 8px;
   margin-top: 10px;
 }
 
 .msg-body a.msg-link-preview {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: stretch;
   overflow: hidden;
+  width: 100%;
+  max-width: 460px;
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -10850,11 +10880,12 @@ button.move-status-chip:focus-visible {
 
 .msg-link-preview-media {
   display: block;
-  width: 100%;
-  aspect-ratio: 1.91 / 1;
+  flex: 0 0 92px;
+  width: 92px;
+  min-height: 92px;
   overflow: hidden;
   background: var(--bg);
-  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
 }
 
 .msg-link-preview-media[hidden] {
@@ -10870,10 +10901,12 @@ button.move-status-chip:focus-visible {
 
 .msg-link-preview-text {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
+  justify-content: center;
   gap: 2px;
   min-width: 0;
-  padding: 9px 11px 10px;
+  padding: 8px 12px 9px;
 }
 
 .msg-link-preview-site {

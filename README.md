@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **5.16.3** — Link previews are compact thumbnail rows, and image/PDF attachment previews use the same soft hover highlight.
 - **5.16.2** — Link preview, saved-chat and attachment cards no longer show a dark focus border; focus uses the soft hover wash and the normal hairline stays.
 - **5.16.1** — Closing a preview with Escape, back swipe or the close button no longer leaves a thick focus ring on the attachment trigger.
 - **5.16.0** — The three-dot menu inside a chat now starts with the full chat name and `#id`, so the current chat is identifiable on phones without a title bar.

@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 5.16.3 — 1 January 2027
+
+- **Compact link previews.** `.msg-link-preview` is now a horizontal thumbnail row instead of a full-width 1.91:1 image card: a 92px square thumbnail on the left (cropped with `object-fit: cover`) and the site, two-line title and two-line description on the right. Cards cap at `460px` on desktop and fill the bubble on phones, aligned to the start of `.msg-link-previews`. Text-only previews keep the same row without media. The soft hover/focus wash (`--control-hover`) and hairline border stay unchanged; no JS or markup change.
+- **Same soft highlight on attachment previews.** Image and PDF preview tiles in a chat bubble gain a `::after` overlay using the existing `--hover` wash (transparent → visible over 0.15s, disabled under reduced motion) on hover and keyboard focus, including while the preview tile is active. The caption row keeps its soft `--elev` hover fill. Silent focus restore (`is-focus-return`) suppresses the overlay, and no border or outline is added.
+- **Verification.** 324 local Node tests pass, including the compact-card geometry, thumbnail sizing and attachment overlay CSS contract. Local Playwright checks phone/desktop light/dark computed geometry and hover/focus wash; no horizontal overflow.
+
 ## 5.16.2 — 31 December 2026
 
 - **No dark focus borders on cards.** Link preview cards no longer get the 2px `--text-3` focus outline or a dark border on hover/focus (which stayed visible on iPhone Safari after opening a link). `.msg-link-preview`, saved chat `.public-card` and a labelled `.msg-attachment` now keep their normal `--line` hairline and use the existing soft background fill for hover/focus: `--control-hover` for link previews, `--elev` for public and attachment cards. No new tokens, no layout change.

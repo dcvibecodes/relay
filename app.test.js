@@ -4749,6 +4749,17 @@ test('cards use the soft hover wash instead of a dark focus border', () => {
   assert.doesNotMatch(css, /a\.msg-attachment:hover,\s*a\.msg-attachment:focus-visible \{\s*border-color:/s);
 });
 
+test('link previews are compact thumbnail rows and attachment previews share the soft hover wash', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.msg-link-previews \{\s*display: flex;\s*flex-direction: column;\s*align-items: flex-start;/s);
+  assert.match(css, /\.msg-body a\.msg-link-preview \{\s*display: flex;\s*flex-direction: row;\s*align-items: stretch;\s*overflow: hidden;\s*width: 100%;\s*max-width: 460px;/s, 'link previews are compact horizontal cards capped at 460px');
+  assert.match(css, /\.msg-link-preview-media \{\s*display: block;\s*flex: 0 0 92px;\s*width: 92px;\s*min-height: 92px;[\s\S]*?border-right: 1px solid var\(--line\);\s*\}/s, 'thumbnail is a 92px square on the left');
+  assert.match(css, /\.msg-link-preview-text \{\s*display: flex;\s*flex: 1 1 auto;\s*flex-direction: column;\s*justify-content: center;/s, 'text sits to the right of the thumbnail');
+  assert.match(css, /\.msg-attachment-preview::after \{\s*content: "";\s*position: absolute;\s*inset: 0;\s*z-index: 2;\s*background: var\(--hover\);\s*opacity: 0;\s*pointer-events: none;/s, 'image and PDF previews get a soft overlay wash');
+  assert.match(css, /\.msg-attachment-preview:hover::after,\s*\.msg-attachment-preview:focus-visible::after \{\s*opacity: 1;\s*\}/s, 'the preview wash appears on hover and keyboard focus');
+  assert.match(css, /\.msg-attachment-preview\.is-focus-return:focus-visible::after \{\s*opacity: 0;\s*\}/s, 'silent focus restore never flashes the preview wash');
+});
+
 test('sidebar tabs swipe left/right like Workspace with wrap and slide animation, and delete controls are red', () => {
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /var CHAT_TAB_ORDER = \['quick', 'private', 'public', 'docs'\];/);
