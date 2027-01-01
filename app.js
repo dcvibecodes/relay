@@ -1388,6 +1388,31 @@ function createApp(options = {}) {
     };
   }
 
+  function pushEndpointHost(endpoint) {
+    try {
+      return new URL(endpoint).hostname;
+    } catch {
+      return 'invalid';
+    }
+  }
+
+  function logPushEvent(event, ownerId, details = {}) {
+    const parts = [`relay: push ${event} owner=${ownerId}`];
+    if (details.device) parts.push(`device=${String(details.device).slice(0, 12)}`);
+    if (details.host) parts.push(`host=${details.host}`);
+    if (details.remaining !== undefined) parts.push(`remaining=${details.remaining}`);
+    if (details.status !== undefined) parts.push(`status=${details.status}`);
+    if (details.state) parts.push(`state=${details.state}`);
+    if (details.permission) parts.push(`permission=${details.permission}`);
+    if (details.reason) parts.push(`reason=${details.reason}`);
+    console.info(parts.join(' '));
+  }
+
+  function cleanPushDeviceId(value) {
+    const text = String(value || '').trim();
+    return /^[A-Za-z0-9_-]{6,80}$/.test(text) ? text : '';
+  }
+
   function notifyOwner(ownerId, payload) {
     const owner = store.getOwner(ownerId);
     if (!owner || !owner.notifications_enabled) return Promise.resolve();
@@ -1411,6 +1436,11 @@ function createApp(options = {}) {
           if (error.gone || error.status === 404 || error.status === 410) {
             try {
               store.deletePushSubscription(ownerId, row.endpoint);
+              logPushEvent('pruned', ownerId, {
+                device: row.device_id || '',
+                host: pushEndpointHost(row.endpoint),
+                status: error.status || 'gone',
+              });
             } catch {
               /* ignore cleanup failure */
             }
@@ -4085,13 +4115,19 @@ function createApp(options = {}) {
       req.body.enabled === 'true' ||
       req.body.enabled === '1' ||
       req.body.enabled === 'on';
+    const deviceId = cleanPushDeviceId(req.body.device_id);
     if (!wants) {
       const sub = req.body.subscription || {};
       const endpoint = String(req.body.endpoint || sub.endpoint || '').trim();
-      if (endpoint) store.deletePushSubscription(req.owner.id, endpoint);
+      store.deletePushSubscriptionForDevice(req.owner.id, { endpoint, deviceId });
       const remaining = store.listPushSubscriptions(req.owner.id);
       const accountEnabled = remaining.length > 0;
       store.setOwnerNotificationsEnabled(req.owner.id, accountEnabled);
+      logPushEvent('disable', req.owner.id, {
+        device: deviceId,
+        host: endpoint ? pushEndpointHost(endpoint) : '',
+        remaining: remaining.length,
+      });
       return json
         ? res.json({ enabled: accountEnabled, accountEnabled, remaining: remaining.length })
         : res.redirect('/settings?changed=notifications');
@@ -4107,14 +4143,44 @@ function createApp(options = {}) {
       keysOk = false;
     }
     if (!isAllowedPushEndpoint(endpoint) || !keysOk) {
+      logPushEvent('rejected', req.owner.id, { device: deviceId, reason: 'invalid_subscription' });
       return json ? res.status(400).json({ error: 'invalid_subscription' }) : res.redirect('/settings?error=notifications');
     }
-    store.savePushSubscription({ ownerId: req.owner.id, endpoint, p256dh, auth });
+    const before = store.listPushSubscriptions(req.owner.id);
+    const existing = before.find((row) => row.endpoint === endpoint);
+    const changed =
+      !existing ||
+      existing.p256dh !== p256dh ||
+      existing.auth !== auth ||
+      (deviceId && existing.device_id !== deviceId);
+    store.savePushSubscription({ ownerId: req.owner.id, deviceId, endpoint, p256dh, auth });
     store.setOwnerNotificationsEnabled(req.owner.id, true);
     const remaining = store.listPushSubscriptions(req.owner.id);
+    if (changed) {
+      logPushEvent('subscribe', req.owner.id, {
+        device: deviceId,
+        host: pushEndpointHost(endpoint),
+        remaining: remaining.length,
+      });
+    }
     return json
       ? res.json({ enabled: true, accountEnabled: true, remaining: remaining.length })
       : res.redirect('/settings?changed=notifications');
+  });
+
+  app.post('/settings/notifications/diagnostics', requireOwner, checkCsrf, (req, res) => {
+    const states = new Set(['checking', 'on', 'off', 'needs-permission', 'blocked', 'repair-failed', 'needs-home-screen', 'unsupported']);
+    const permissions = new Set(['default', 'granted', 'denied', 'unknown']);
+    const state = states.has(String(req.body.state || '')) ? String(req.body.state) : 'unknown';
+    const permission = permissions.has(String(req.body.permission || '')) ? String(req.body.permission) : 'unknown';
+    logPushEvent('device-state', req.owner.id, {
+      device: cleanPushDeviceId(req.body.device_id),
+      state,
+      permission,
+      reason: `${req.body.standalone ? 'standalone' : 'browser'}-${req.body.has_subscription ? 'subscribed' : 'no-subscription'}`,
+    });
+    res.set('Cache-Control', 'no-store');
+    return res.json({ ok: true });
   });
 
   app.get('/admin', requireOwner, async (req, res) => {

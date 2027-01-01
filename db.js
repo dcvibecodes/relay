@@ -204,6 +204,7 @@ CREATE TABLE IF NOT EXISTS chat_participants (
 CREATE TABLE IF NOT EXISTS push_subscriptions (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   owner_id   INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+  device_id  TEXT,
   endpoint   TEXT NOT NULL,
   p256dh     TEXT NOT NULL,
   auth       TEXT NOT NULL,
@@ -405,6 +406,11 @@ function migrateColumns(db) {
   }
   if (!retentionOwnerColumns.has('message_retention_days')) {
     db.exec('ALTER TABLE owner ADD COLUMN message_retention_days INTEGER');
+  }
+
+  const pushColumns = new Set(db.prepare('PRAGMA table_info(push_subscriptions)').all().map((row) => row.name));
+  if (!pushColumns.has('device_id')) {
+    db.exec('ALTER TABLE push_subscriptions ADD COLUMN device_id TEXT');
   }
 
   const chatColumns = new Set(db.prepare('PRAGMA table_info(chats)').all().map((row) => row.name));
@@ -769,6 +775,9 @@ function openDatabase(file) {
   migrateTrafficTable(db);
   migrateHarnessPolicy(db);
   db.exec(INDEXES);
+  db.exec(
+    'CREATE UNIQUE INDEX IF NOT EXISTS push_subscriptions_owner_device ON push_subscriptions(owner_id, device_id) WHERE device_id IS NOT NULL',
+  );
   db.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS messages_client_token ON messages(chat_id, client_token) WHERE client_token IS NOT NULL',
   );

@@ -9192,6 +9192,12 @@
   }
 
   var notificationRepairPromise = null;
+  var notificationResumeBound = false;
+  var notificationResyncTimer = null;
+  var notificationLastDiagnostic = '';
+  var PUSH_DEVICE_KEY = 'relay-push-device';
+  var PUSH_WORKER_DB = 'relay-push';
+  var PUSH_WORKER_STORE = 'config';
   var NOTIFICATIONS_EXPLANATION =
     'Relay skips chats you are viewing.';
   var NOTIFICATIONS_HINT_ALLOW =
@@ -9206,13 +9212,101 @@
   var NOTIFICATIONS_HINT_CHECK_ERROR =
     'Notifications are on for your account, but this device could not connect. Check the browser\'s notification permission and your connection, then try again.';
 
+  function pushDeviceId() {
+    try {
+      var stored = window.localStorage.getItem(PUSH_DEVICE_KEY);
+      if (stored && /^[A-Za-z0-9_-]{6,80}$/.test(stored)) return stored;
+      var created = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+      window.localStorage.setItem(PUSH_DEVICE_KEY, created);
+      return created;
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function openPushWorkerDb() {
+    return new Promise(function (resolve) {
+      try {
+        if (!window.indexedDB) return resolve(null);
+        var request = window.indexedDB.open(PUSH_WORKER_DB, 1);
+        request.onupgradeneeded = function () {
+          if (!request.result.objectStoreNames.contains(PUSH_WORKER_STORE)) {
+            request.result.createObjectStore(PUSH_WORKER_STORE);
+          }
+        };
+        request.onsuccess = function () {
+          resolve(request.result);
+        };
+        request.onerror = function () {
+          resolve(null);
+        };
+      } catch (error) {
+        resolve(null);
+      }
+    });
+  }
+
+  function savePushWorkerConfig(config, deviceId) {
+    return openPushWorkerDb().then(function (db) {
+      if (!db) return;
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction(PUSH_WORKER_STORE, 'readwrite');
+          tx.objectStore(PUSH_WORKER_STORE).put(
+            {
+              enabled: true,
+              vapidKey: (config && config.vapidKey) || '',
+              csrf: (config && config.csrf) || '',
+              deviceId: deviceId || '',
+            },
+            'config',
+          );
+          tx.oncomplete = function () {
+            db.close();
+            resolve();
+          };
+          tx.onerror = function () {
+            db.close();
+            resolve();
+          };
+        } catch (error) {
+          db.close();
+          resolve();
+        }
+      });
+    });
+  }
+
+  function clearPushWorkerConfig() {
+    return openPushWorkerDb().then(function (db) {
+      if (!db) return;
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction(PUSH_WORKER_STORE, 'readwrite');
+          tx.objectStore(PUSH_WORKER_STORE).delete('config');
+          tx.oncomplete = function () {
+            db.close();
+            resolve();
+          };
+          tx.onerror = function () {
+            db.close();
+            resolve();
+          };
+        } catch (error) {
+          db.close();
+          resolve();
+        }
+      });
+    });
+  }
+
   function notificationEnvironment() {
     var ua = String(navigator.userAgent || '');
     var isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     var standalone =
       window.navigator.standalone === true ||
       Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-    return { iosNeedsHomeScreen: isIos && !standalone };
+    return { iosNeedsHomeScreen: isIos && !standalone, standalone: standalone };
   }
 
   function notificationPageConfig() {
@@ -9250,10 +9344,62 @@
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(Object.assign({ csrf: (config && config.csrf) || '' }, body)),
+      body: JSON.stringify(
+        Object.assign({ csrf: (config && config.csrf) || '', device_id: pushDeviceId() }, body),
+      ),
     }).then(function (response) {
       if (!response.ok) throw new Error('notifications request failed');
       return response.json();
+    });
+  }
+
+  function reportNotificationState(config, state, hasSubscription) {
+    if (!config || state === 'checking') return;
+    var env = notificationEnvironment();
+    var permission = 'unknown';
+    try {
+      permission = window.Notification ? Notification.permission : 'unknown';
+    } catch (error) {
+      permission = 'unknown';
+    }
+    var key = [state, permission, env.standalone ? '1' : '0', hasSubscription ? '1' : '0', config.accountEnabled ? '1' : '0'].join('|');
+    if (key === notificationLastDiagnostic) return;
+    notificationLastDiagnostic = key;
+    try {
+      fetch('/settings/notifications/diagnostics', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          csrf: config.csrf || '',
+          device_id: pushDeviceId(),
+          state: state,
+          permission: permission,
+          standalone: Boolean(env.standalone),
+          has_subscription: Boolean(hasSubscription),
+        }),
+      }).catch(function () {
+        /* diagnostics are best effort */
+      });
+    } catch (error) {
+      /* diagnostics are best effort */
+    }
+  }
+
+  function subscriptionPayload(subscription) {
+    var json = subscription && subscription.toJSON ? subscription.toJSON() : {};
+    var endpoint = json.endpoint || '';
+    var p256dh = (json.keys && json.keys.p256dh) || '';
+    var auth = (json.keys && json.keys.auth) || '';
+    if (!endpoint || !p256dh || !auth) throw new Error('missing subscription keys');
+    return { endpoint: endpoint, p256dh: p256dh, auth: auth };
+  }
+
+  function syncSubscriptionToServer(config, subscription) {
+    var payload = subscriptionPayload(subscription);
+    return postNotificationState(config, {
+      enabled: true,
+      subscription: { endpoint: payload.endpoint, keys: { p256dh: payload.p256dh, auth: payload.auth } },
     });
   }
 
@@ -9267,14 +9413,8 @@
         applicationServerKey: base64UrlToUint8Array(config.vapidKey),
       });
     }
-    var json = subscription.toJSON ? subscription.toJSON() : {};
-    var p256dh = (json.keys && json.keys.p256dh) || '';
-    var auth = (json.keys && json.keys.auth) || '';
-    if (!json.endpoint || !p256dh || !auth) throw new Error('missing subscription keys');
-    await postNotificationState(config, {
-      enabled: true,
-      subscription: { endpoint: json.endpoint, keys: { p256dh: p256dh, auth: auth } },
-    });
+    await syncSubscriptionToServer(config, subscription);
+    await savePushWorkerConfig(config, pushDeviceId());
     return subscription;
   }
 
@@ -9290,13 +9430,18 @@
       notificationRepairPromise = Promise.resolve(null);
       return notificationRepairPromise;
     }
+    savePushWorkerConfig(config, pushDeviceId());
     notificationRepairPromise = navigator.serviceWorker
       .getRegistration()
       .then(function (registration) {
         return registration ? registration.pushManager.getSubscription() : null;
       })
       .then(function (subscription) {
-        if (subscription) return { ok: true, repaired: false, subscription: subscription };
+        if (subscription) {
+          return syncSubscriptionToServer(config, subscription).then(function () {
+            return { ok: true, repaired: false, subscription: subscription };
+          });
+        }
         return subscribeThisDevice(config).then(function (created) {
           return { ok: true, repaired: true, subscription: created };
         });
@@ -9309,8 +9454,33 @@
 
   function setupNotificationRepairOnLoad() {
     var config = notificationPageConfig();
-    if (!config || !config.accountEnabled) return;
-    repairNotificationSubscription(config);
+    if (config && config.accountEnabled) repairNotificationSubscription(config);
+    if (notificationResumeBound) return;
+    notificationResumeBound = true;
+    function resync() {
+      var current = notificationPageConfig();
+      if (!current) return;
+      notificationRepairPromise = null;
+      if (current.accountEnabled) repairNotificationSubscription(current);
+      try {
+        document.dispatchEvent(new CustomEvent('relay-notifications-resync'));
+      } catch (error) {
+        /* ignore custom event failures */
+      }
+    }
+    function scheduleResync() {
+      if (notificationResyncTimer) return;
+      notificationResyncTimer = window.setTimeout(function () {
+        notificationResyncTimer = null;
+        resync();
+      }, 150);
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) scheduleResync();
+    });
+    window.addEventListener('focus', scheduleResync);
+    window.addEventListener('pageshow', scheduleResync);
+    window.addEventListener('online', scheduleResync);
   }
 
   function setupNotifications() {
@@ -9382,6 +9552,7 @@
       }
       if (retryButton) retryButton.hidden = !opts.retry;
       if (typeof line === 'string' && line) setHint(line);
+      reportNotificationState(config, state, state === 'on');
     }
 
     async function disableThisDevice() {
@@ -9405,6 +9576,7 @@
           /* the server row for this endpoint is already removed */
         }
       }
+      await clearPushWorkerConfig();
       return result;
     }
 
@@ -9453,6 +9625,16 @@
     }
 
     if (retryButton) retryButton.addEventListener('click', retryDeviceConnection);
+
+    function onNotificationResync() {
+      if (!document.body.contains(card)) {
+        document.removeEventListener('relay-notifications-resync', onNotificationResync);
+        return;
+      }
+      if (bound) return;
+      resolveDeviceState();
+    }
+    document.addEventListener('relay-notifications-resync', onNotificationResync);
 
     toggle.addEventListener('change', async function () {
       if (bound) return;

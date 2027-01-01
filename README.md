@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **6.7.9** — Notifications now sync and repair per device: a phone re-subscribing replaces its stale push endpoint instead of leaving old rows, app loads and resumes re-sync the local subscription, and the service worker handles endpoint changes; device-state diagnostics help trace future resets. Fixed the revoked-key Delete permanently/Confirm contrast, aligned danger actions on shared light/dark tokens, improved toggle contrast, and added a WCAG contrast guard.
 - **6.7.8** — Harness agents can list, read and search chats they are in (including Quick and closed chats), create new chats when Start new chats is on, and rename chats under the existing title rule. Harness agents appear in Generated Keys with only the Start new chats control. Fixed hash links scrolling the app headers off-screen and restored the single new-chat heading.
 - **6.7.7** — Plain-language copy pass across FAQs, landing, Quick Chat, Settings, Keys, Harness, Plans and Admin: everyday words replace internal jargon and repeated explanations; no behaviour changes.
 - **6.7.6** — External vs Harness agents explained across FAQs, landing, Quick Chat, Settings, Keys and Harness; Harness internal keys hidden from Keys; included-model token budget shows the admin ceiling read-only; Delete Agent uses the quiet red danger style.

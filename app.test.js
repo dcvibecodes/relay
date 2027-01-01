@@ -4721,11 +4721,11 @@ test('sidebar tabs swipe left/right like Workspace with wrap and slide animation
   // the pill never covers a menu row, and below modal backdrops (120).
   assert.match(css, /\.chat-row-popover \{[^}]*z-index:\s*60;[^}]*\}/s);
   assert.match(css, /\.menu-panel \{[^}]*z-index:\s*60;[^}]*\}/s);
-  assert.match(css, /\.chat-row-popover \.menu-item\.is-danger:hover,\s*\.chat-row-popover \.menu-item\.is-danger:focus-visible\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--red\) 12%, transparent\);[^}]*color:\s*var\(--red\);[^}]*\}/s);
-  assert.match(css, /\.chat-row-popover \.menu-item\.is-confirm\s*\{[^}]*color:\s*var\(--red\);[^}]*background:\s*color-mix\(in srgb, var\(--red\) 14%, transparent\);[^}]*\}/s);
+  assert.match(css, /\.chat-row-popover \.menu-item\.is-danger:hover,\s*\.chat-row-popover \.menu-item\.is-danger:focus-visible\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--danger-ink\) 10%, transparent\);[^}]*color:\s*var\(--danger-ink\);[^}]*\}/s);
+  assert.match(css, /\.chat-row-popover \.menu-item\.is-confirm\s*\{[^}]*color:\s*var\(--danger-ink\);[^}]*background:\s*color-mix\(in srgb, var\(--danger-ink\) 14%, transparent\);[^}]*\}/s);
   assert.match(css, /\.msg-delete-btn\s*\{[^}]*color:\s*var\(--text-2\);[^}]*opacity:\s*0\.86;[^}]*\}/s);
-  assert.match(css, /\.msg-delete-btn:hover,\s*\.msg-delete-btn:focus-visible\s*\{[^}]*color:\s*var\(--red\);[^}]*background:\s*color-mix\(in srgb, var\(--red\) 12%, transparent\);[^}]*opacity:\s*1;[^}]*\}/s);
-  assert.match(css, /\.msg-delete-btn\.is-confirm\s*\{[^}]*color:\s*var\(--red\);[^}]*background:\s*color-mix\(in srgb, var\(--red\) 14%, transparent\);[^}]*opacity:\s*1;[^}]*\}/s);
+  assert.match(css, /\.msg-delete-btn:hover,\s*\.msg-delete-btn:focus-visible\s*\{[^}]*color:\s*var\(--danger-ink\);[^}]*background:\s*color-mix\(in srgb, var\(--danger-ink\) 10%, transparent\);[^}]*opacity:\s*1;[^}]*\}/s);
+  assert.match(css, /\.msg-delete-btn\.is-confirm\s*\{[^}]*color:\s*var\(--danger-ink\);[^}]*background:\s*color-mix\(in srgb, var\(--danger-ink\) 14%, transparent\);[^}]*opacity:\s*1;[^}]*\}/s);
   const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
   assert.ok(
     render.includes("trash: '<path d=\"M4 7h16\"/><path d=\"M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7\"/><path d=\"M6.5 7l.8 11.5A1.5 1.5 0 0 0 8.8 20h6.4a1.5 1.5 0 0 0 1.5-1.5L17.5 7\"/><path d=\"M10 11v5M14 11v5\"/>'"),
@@ -5206,7 +5206,7 @@ test('5.0.8: phone keyboard padding/status row + Invest More-style status bar co
   assert.match(js, /if \(choice === 'auto'\) delete document\.documentElement\.dataset\.theme;\s*else document\.documentElement\.dataset\.theme = choice;\s*syncThemeColor\(\);/s);
   assert.match(manifest, /"theme_color": "#f5efe6"/);
   // Contrast audit: muted text colours meet readable contrast on bg/surface/elevated.
-  assert.match(css, /--text-3: #7d6c5b;/);
+  assert.match(css, /--text-3: #756454;/);
   assert.match(css, /--text-3: #858585;/);
 });
 
@@ -5603,8 +5603,8 @@ test('header icon buttons use the bare Workspace glyph hover while action button
   assert.match(css, /\.pane-head > \.head-actions > \.icon-btn:hover,[\s\S]*?\.pane-head > \.icon-btn:focus-visible\s*\{[^}]*background:\s*transparent;[^}]*color:\s*var\(--text\);[^}]*opacity:\s*1;/s);
   assert.match(css, /\.sidebar-head > \.search-bar-overlay > \.search-bar-inner > \.search-close-btn\s*\{[^}]*background:\s*transparent;[^}]*color:\s*var\(--text-2\);[^}]*opacity:\s*0\.75;/s);
   assert.match(css, /\.icon-btn:hover\s*\{[^}]*background:\s*var\(--control-hover\);/s, 'non-header action icons keep their hover fill');
-  assert.match(css, /\.msg-delete-btn:hover,\s*\.msg-delete-btn:focus-visible\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--red\) 12%, transparent\);/s, 'delete/confirm hover surfaces stay unchanged');
-  assert.match(css, /\.msg-delete-btn\.is-confirm\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--red\) 14%, transparent\);/s, 'confirm keeps the Workspace-style tinted surface');
+  assert.match(css, /\.msg-delete-btn:hover,\s*\.msg-delete-btn:focus-visible\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--danger-ink\) 10%, transparent\);/s, 'delete/confirm hover surfaces stay on the shared danger token');
+  assert.match(css, /\.msg-delete-btn\.is-confirm\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--danger-ink\) 14%, transparent\);/s, 'confirm keeps the Workspace-style tinted surface');
 });
 
 test('PWA resume, push messages and list-back refresh chat-list unread badges without reload', () => {
@@ -11564,7 +11564,7 @@ test('Select and bulk delete remove multiple docs and chats, warn about shared c
   assert.match(css, /body\.chat-selection-mode \.chat-row-shell \.selection-check,\s*body\.chat-selection-mode \.doc-row-shell \.selection-check\s*\{\s*display:\s*grid;\s*\}/s);
   assert.match(css, /body\.chat-selection-mode \.chat-row-shell\.is-picked \.selection-check,\s*body\.chat-selection-mode \.doc-row-shell\.is-picked \.selection-check\s*\{[^}]*background:\s*var\(--text\);/s);
   assert.match(css, /\.chat-select-actions\s*\{[^}]*position:\s*absolute;[^}]*left:\s*50%;[^}]*bottom:\s*calc\(12px \+ var\(--safe-bottom\)\);[^}]*transform:\s*translateX\(-50%\);[^}]*border:\s*1px solid var\(--line\);[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--elev\);[^}]*box-shadow:/s, 'bulk actions float as a Workspace-style pill bar');
-  assert.match(css, /\.chat-select-delete\s*\{[^}]*width:\s*auto;[^}]*min-height:\s*34px;[^}]*padding:\s*0 14px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--red\);[^}]*color:\s*#fff;[^}]*font-size:\s*13px;[^}]*font-weight:\s*600;/s, 'bulk delete is a compact Workspace-style pill');
+  assert.match(css, /\.chat-select-delete\s*\{[^}]*width:\s*auto;[^}]*min-height:\s*34px;[^}]*padding:\s*0 14px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--danger-solid-bg\);[^}]*color:\s*var\(--danger-solid-ink\);[^}]*font-size:\s*13px;[^}]*font-weight:\s*600;/s, 'bulk delete is a compact Workspace-style pill');
   assert.match(css, /\.chat-select-warning\s*\{[^}]*color:\s*var\(--red\);/s);
 });
 
@@ -13587,7 +13587,7 @@ test('sidebar refresh uses a header line and centered Connection problem popover
   assert.doesNotMatch(css, /\.chat-panels > \.sidebar-sync/);
   assert.match(css, /\.sidebar-sync-backdrop\s*\{[^}]*z-index:\s*130;[^}]*background:\s*rgba\(44, 36, 27, 0\.24\);/s);
   assert.match(css, /\.sidebar-sync-popover\s*\{[^}]*width:\s*min\(100%, 380px\);[^}]*border-color:\s*color-mix\(in srgb, var\(--text\) 18%, var\(--line\)\);[^}]*box-shadow:\s*0 24px 60px rgba\(44, 36, 27, 0\.24\);/s);
-  assert.match(css, /\.sidebar-sync-popover-icon\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--red\) 12%, transparent\);[^}]*color:\s*var\(--red\);/s);
+  assert.match(css, /\.sidebar-sync-popover-icon\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--danger-ink\) 12%, transparent\);[^}]*color:\s*var\(--danger-ink\);/s);
   assert.match(css, /:root\[data-theme="dark"\] \.sidebar-sync-backdrop\s*\{[^}]*background:\s*rgba\(0, 0, 0, 0\.56\);/s);
   assert.match(css, /:root\[data-theme="dark"\] \.sidebar-sync-popover\s*\{[^}]*box-shadow:\s*0 24px 70px rgba\(0, 0, 0, 0\.62\);/s);
   assert.match(css, /@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\) \.sidebar-sync-backdrop\s*\{[^}]*background:\s*rgba\(0, 0, 0, 0\.56\);/s);
@@ -14104,7 +14104,7 @@ test('copy controls use shared clipboard fallbacks, announcements and delegated 
   assert.match(css, /\.msg-actions \{[^}]*align-items:\s*center;[^}]*flex-wrap:\s*nowrap;/s);
   assert.match(css, /\.msg-reply-btn,\s*\.msg-copy-btn \{[^}]*width:\s*34px;[^}]*height:\s*34px;/s);
   assert.match(css, /\.msg-copy-btn\.is-copied \{[^}]*opacity:\s*1;/s);
-  assert.match(css, /\.msg-copy-btn\.is-copy-error \{[^}]*color:\s*var\(--red\);/s);
+  assert.match(css, /\.msg-copy-btn\.is-copy-error \{[^}]*color:\s*var\(--danger-ink\);/s);
   assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.msg-bubble > \.msg-actions \{\s*--actions-out:\s*16px;\s*padding:\s*0 2px;\s*\}\s*\.msg-reply-btn,/s);
   assert.match(css, /\.composer > \.copy-feedback,[\s\S]*?position:\s*absolute;[\s\S]*?bottom:\s*calc\(100% \+ 8px\);[\s\S]*?pointer-events:\s*none;/s);
   assert.match(css, /\.copy-fallback \{[^}]*left:\s*-9999px;/s);
@@ -16365,7 +16365,7 @@ test('5.1.0: End chat sits last in the chat actions menu after retention glance 
   assert.doesNotMatch(closedPanel, /data-end-chat-form|data-end-chat-trigger|<span>End chat<\/span>/, 'closed chats have no End chat item');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.chat-actions-panel \.menu-item\.is-danger\s*\{\s*color:\s*var\(--text-3\);\s*\}/s);
-  assert.match(css, /\.chat-actions-panel \.menu-item\.is-danger:hover,\s*\.chat-actions-panel \.menu-item\.is-danger:focus-visible\s*\{[^}]*color:\s*var\(--red\);/s);
+  assert.match(css, /\.chat-actions-panel \.menu-item\.is-danger:hover,\s*\.chat-actions-panel \.menu-item\.is-danger:focus-visible\s*\{[^}]*color:\s*var\(--danger-ink\);/s);
   // Quick chat gets the same End chat item last and can actually close without leaving Quick.
   await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(muse.id), quick_retention_days: '7' } });
   const quick = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Quick end chat test', client_token: 'quick-end-chat' } });
@@ -16799,7 +16799,7 @@ test('slow link preview fetch never delays message send or page render', async (
   assert.match(after.text, /<span class="msg-link-preview-title">Arrived later<\/span>/);
 });
 
-test('notification repair config renders on every app page, server toggle stays unchecked, and repair is silent and one-shot', async (t) => {
+test('notification repair config renders on every app page, server toggle stays unchecked, and repair syncs per device', async (t) => {
   const { base, db } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const crypto = require('node:crypto');
@@ -16840,14 +16840,25 @@ test('notification repair config renders on every app page, server toggle stays 
   assert.match(js, /var NOTIFICATIONS_HINT_ACCOUNT_OFF =\s*'Notifications are off for your account\. Turn the switch on here to enable them on this device\.';/s);
   assert.match(js, /var NOTIFICATIONS_HINT_DEVICE_OFF =\s*'Notifications are off on this device\. Account notifications are still on for your other devices\.';/s);
   assert.match(js, /var NOTIFICATIONS_HINT_CHECK_ERROR =\s*'Notifications are on for your account, but this device could not connect\.[\s\S]*?';/s);
-  assert.match(js, /function setupNotificationRepairOnLoad\(\) \{\s*var config = notificationPageConfig\(\);\s*if \(!config \|\| !config\.accountEnabled\) return;\s*repairNotificationSubscription\(config\);/s);
+  assert.match(js, /var PUSH_DEVICE_KEY = 'relay-push-device';/);
+  assert.match(js, /function pushDeviceId\(\) \{[\s\S]*?window\.localStorage\.setItem\(PUSH_DEVICE_KEY, created\);/s);
+  assert.match(js, /function postNotificationState\(config, body\) \{[\s\S]*?device_id: pushDeviceId\(\)/s);
+  assert.match(js, /function syncSubscriptionToServer\(config, subscription\) \{[\s\S]*?postNotificationState\(config, \{\s*enabled: true,\s*subscription:/s);
+  assert.match(js, /async function subscribeThisDevice\(config\) \{[\s\S]*?navigator\.serviceWorker\.register\(config\.swUrl \|\| '\/sw\.js', \{ scope: '\/', updateViaCache: 'none' \}\)[\s\S]*?await syncSubscriptionToServer\(config, subscription\);\s*await savePushWorkerConfig\(config, pushDeviceId\(\)\);/s);
+  assert.match(js, /function setupNotificationRepairOnLoad\(\) \{\s*var config = notificationPageConfig\(\);\s*if \(config && config\.accountEnabled\) repairNotificationSubscription\(config\);[\s\S]*?document\.addEventListener\('visibilitychange'[\s\S]*?window\.addEventListener\('focus', scheduleResync\);\s*window\.addEventListener\('pageshow', scheduleResync\);\s*window\.addEventListener\('online', scheduleResync\);/s);
   const repairFn = /function repairNotificationSubscription\(config\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(repairFn, /if \(notificationRepairPromise\) return notificationRepairPromise;/);
   assert.match(repairFn, /!config\.accountEnabled \|\|[\s\S]*?Notification\.permission !== 'granted'/s);
-  assert.match(repairFn, /navigator\.serviceWorker\s*\.getRegistration\(\)[\s\S]*?pushManager\.getSubscription\(\)[\s\S]*?if \(subscription\) return \{ ok: true, repaired: false, subscription: subscription \};[\s\S]*?return subscribeThisDevice\(config\)\.then/s);
+  assert.match(repairFn, /savePushWorkerConfig\(config, pushDeviceId\(\)\);/);
+  assert.match(repairFn, /navigator\.serviceWorker\s*\.getRegistration\(\)[\s\S]*?pushManager\.getSubscription\(\)[\s\S]*?if \(subscription\) \{\s*return syncSubscriptionToServer\(config, subscription\)\.then\(function \(\) \{\s*return \{ ok: true, repaired: false, subscription: subscription \};\s*\}\);\s*\}/s);
+  assert.match(repairFn, /return subscribeThisDevice\(config\)\.then\(function \(created\) \{[\s\S]*?return \{ ok: true, repaired: true, subscription: created \};/s);
   assert.match(repairFn, /\.catch\(function \(\) \{\s*return \{ ok: false, repaired: false \};\s*\}\);/, 'failure stops quietly without a retry loop');
   assert.doesNotMatch(repairFn, /requestPermission/, 'repair never prompts for permission');
-  assert.match(js, /async function subscribeThisDevice\(config\) \{[\s\S]*?navigator\.serviceWorker\.register\(config\.swUrl \|\| '\/sw\.js', \{ scope: '\/', updateViaCache: 'none' \}\)[\s\S]*?postNotificationState\(config, \{\s*enabled: true,\s*subscription:/s);
+  assert.match(js, /function reportNotificationState\(config, state, hasSubscription\) \{[\s\S]*?\/settings\/notifications\/diagnostics/s);
+  assert.match(js, /\/settings\/notifications\/diagnostics/);
+  const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
+  assert.match(sw, /addEventListener\('pushsubscriptionchange'[\s\S]*?pushManager\.subscribe\([\s\S]*?\/settings\/notifications/s);
+  assert.match(sw, /var PUSH_CONFIG_DB = 'relay-push';[\s\S]*?function readPushConfig\(\)/s);
   assert.match(js, /setupAppGlobals\(\) \{[\s\S]*?setupStatusMentions\(\);\s*setupNotificationRepairOnLoad\(\);/s);
   const setupNotif = /function setupNotifications\(\) \{([\s\S]*?)\n  \}\n\n  function revealCreatedKey/.exec(js)[1];
   assert.match(setupNotif, /var accountEnabled = config\.accountEnabled;/);
@@ -16856,6 +16867,9 @@ test('notification repair config renders on every app page, server toggle stays 
   assert.match(setupNotif, /if \(!accountEnabled\) \{\s*setDeviceState\('off', NOTIFICATIONS_HINT_ACCOUNT_OFF\);\s*return;\s*\}/s);
   assert.match(setupNotif, /setDeviceState\('repair-failed', null, \{ retry: true \}\);\s*hint\.textContent = NOTIFICATIONS_HINT_CHECK_ERROR;/s);
   assert.match(setupNotif, /function retryDeviceConnection\(\) \{\s*notificationRepairPromise = null;[\s\S]*?resolveDeviceState\(\);/s);
+  assert.match(setupNotif, /function onNotificationResync\(\) \{[\s\S]*?if \(bound\) return;\s*resolveDeviceState\(\);\s*\}\s*document\.addEventListener\('relay-notifications-resync', onNotificationResync\);/s);
+  assert.match(setupNotif, /reportNotificationState\(config, state, state === 'on'\);/);
+  assert.match(setupNotif, /await clearPushWorkerConfig\(\);/);
   assert.match(setupNotif, /typeof result\.accountEnabled === 'boolean' \? result\.accountEnabled : Boolean\(result\.enabled\)/);
   assert.match(setupNotif, /hint\.textContent = nextAccount \? NOTIFICATIONS_HINT_DEVICE_OFF : NOTIFICATIONS_HINT_ACCOUNT_OFF;/);
   assert.match(setupNotif, /if \(!accountEnabled\) setAccountEnabled\(false\);\s*resolveDeviceState\(\);/);
@@ -17139,8 +17153,8 @@ test('Harness included-model budget stays read-only and Delete Agent uses quiet 
   const uncappedHtml = views.harnessPane({ ...baseProps, managedCeiling: 0, selected: { agent: managedAgent } });
   assert.match(uncappedHtml, /<p class="pane-note" data-harness-managed-budget>Included model limit: No monthly limit set by the administrator\.<\/p>/);
 
-  assert.match(css, /\.harness-danger \.pill\.is-danger\.is-confirm \{[^}]*color: var\(--red\);[^}]*background: color-mix\(in srgb, var\(--red\) 14%, transparent\);[^}]*border-color: color-mix\(in srgb, var\(--red\) 30%, transparent\);/s);
-  assert.match(css, /\.harness-danger \.pill\.is-danger\.is-confirm:hover,\s*\.harness-danger \.pill\.is-danger\.is-confirm:focus-visible \{[^}]*color: var\(--red\);[^}]*background: color-mix\(in srgb, var\(--red\) 18%, transparent\);/s);
+  assert.match(css, /\.harness-danger \.pill\.is-danger\.is-confirm \{[^}]*color: var\(--danger-ink\);[^}]*background: color-mix\(in srgb, var\(--danger-ink\) 14%, transparent\);[^}]*border-color: color-mix\(in srgb, var\(--danger-ink\) 30%, transparent\);/s);
+  assert.match(css, /\.harness-danger \.pill\.is-danger\.is-confirm:hover,\s*\.harness-danger \.pill\.is-danger\.is-confirm:focus-visible \{[^}]*color: var\(--danger-ink\);[^}]*background: color-mix\(in srgb, var\(--danger-ink\) 18%, transparent\);/s);
   assert.doesNotMatch(css, /\.harness-danger \.is-danger \{ color: var\(--red\); \}/);
   assert.match(js, /function setupHarnessProviderMode\(\)[\s\S]*?if \(budget\) budget\.hidden = managed;[\s\S]*?if \(budgetInput\) budgetInput\.disabled = managed;[\s\S]*?if \(managedBudget\) managedBudget\.hidden = !managed;/s);
 });
@@ -17621,6 +17635,133 @@ test('API-key chat search finds titles and messages in Quick and closed chats th
   assert.deepEqual(await blank.json(), { ok: true, chats: [] });
   const anon = await fetch(`${base}/api/v1/chats/search?q=Quarterly`);
   assert.equal(anon.status, 401);
+});
+
+test('push subscriptions replace stale endpoints per device and diagnostics accept a state beacon', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const crypto = require('node:crypto');
+  const { generateVapidKeys } = require('./push');
+  const keys = generateVapidKeys();
+  const auth = crypto.randomBytes(16).toString('base64url');
+  const sub = (endpoint) => ({ endpoint, keys: { p256dh: keys.publicKey, auth } });
+  const endpointA = 'https://fcm.googleapis.com/fcm/send/device-a';
+  const endpointB = 'https://fcm.googleapis.com/fcm/send/device-b';
+  const endpointC = 'https://updates.push.services.mozilla.com/wpush/v2/device-c';
+  const unsupported = 'https://updates.push.services.mozilla.com/wpush/v2/device-d';
+  const post = (json) => browser.request('/settings/notifications', { method: 'POST', json: { csrf, ...json } });
+
+  const columns = db.prepare('PRAGMA table_info(push_subscriptions)').all().map((r) => r.name);
+  assert.ok(columns.includes('device_id'), 'push_subscriptions stores a device id');
+  const indexes = db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'push_subscriptions'").all();
+  assert.ok(indexes.some((row) => /push_subscriptions_owner_device/.test(row.name) && /WHERE device_id IS NOT NULL/.test(row.sql || '')));
+
+  let res = await post({ enabled: true, device_id: 'phone-abc123', subscription: sub(endpointA) });
+  assert.equal(res.status, 200);
+  let rows = db.prepare('SELECT device_id, endpoint FROM push_subscriptions WHERE owner_id = 1').all();
+  assert.deepEqual(rows, [{ device_id: 'phone-abc123', endpoint: endpointA }]);
+
+  // Same device re-subscribes after an iOS reset: replace its old endpoint instead of leaving a stale row.
+  res = await post({ enabled: true, device_id: 'phone-abc123', subscription: sub(endpointB) });
+  assert.equal(res.status, 200);
+  rows = db.prepare('SELECT device_id, endpoint FROM push_subscriptions WHERE owner_id = 1').all();
+  assert.deepEqual(rows, [{ device_id: 'phone-abc123', endpoint: endpointB }]);
+
+  res = await post({ enabled: true, device_id: 'laptop-def456', subscription: sub(endpointC) });
+  assert.equal(res.status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE owner_id = 1').get().n, 2);
+
+  // A bogus device id is ignored while the valid subscription still saves.
+  res = await post({ enabled: true, device_id: 'bad id!', subscription: sub(unsupported) });
+  assert.equal(res.status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE owner_id = 1').get().n, 3);
+
+  res = await post({ enabled: false, device_id: 'phone-abc123' });
+  assert.equal(res.status, 200);
+  assert.deepEqual(JSON.parse(res.text), { enabled: true, accountEnabled: true, remaining: 2 });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE owner_id = 1').get().n, 2);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM push_subscriptions WHERE owner_id = 1 AND device_id = 'phone-abc123'").get().n, 0);
+
+  const diag = await browser.request('/settings/notifications/diagnostics', {
+    method: 'POST',
+    json: { csrf, device_id: 'phone-abc123', state: 'needs-permission', permission: 'default', standalone: true, has_subscription: false },
+  });
+  assert.equal(diag.status, 200);
+  assert.equal(diag.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(JSON.parse(diag.text), { ok: true });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE owner_id = 1').get().n, 2);
+
+  const invalidDiag = await browser.request('/settings/notifications/diagnostics', {
+    method: 'POST',
+    json: { csrf: 'wrong', state: 'off' },
+  });
+  assert.notEqual(invalidDiag.status, 200, 'diagnostics require CSRF');
+});
+
+test('danger actions and toggles keep AA contrast in light and dark themes', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  function readTokens(selector) {
+    const start = css.indexOf(selector);
+    assert.ok(start >= 0, `missing token block ${selector}`);
+    const block = css.slice(css.indexOf('{', start) + 1, css.indexOf('}', start));
+    const tokens = {};
+    for (const match of block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6});/g)) tokens[match[1]] = match[2];
+    return tokens;
+  }
+  function luminance(hex) {
+    const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) =>
+      v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4),
+    );
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  }
+  function ratio(a, b) {
+    const x = luminance(a);
+    const y = luminance(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  }
+  function mix(fg, bg, amount) {
+    let out = '#';
+    for (let i = 1; i < 7; i += 2) {
+      const f = parseInt(fg.slice(i, i + 2), 16);
+      const b = parseInt(bg.slice(i, i + 2), 16);
+      out += Math.round(f * amount + b * (1 - amount)).toString(16).padStart(2, '0');
+    }
+    return out;
+  }
+  const themes = {
+    light: readTokens(':root {'),
+    dark: readTokens(':root[data-theme="dark"] {'),
+  };
+  for (const [name, t] of Object.entries(themes)) {
+    for (const fg of ['text', 'text-2', 'text-3']) {
+      for (const bg of ['bg', 'surface', 'elev']) {
+        assert.ok(ratio(t[fg], t[bg]) >= 4.5, `${name}: --${fg} on --${bg} must reach 4.5:1 (got ${ratio(t[fg], t[bg]).toFixed(2)})`);
+      }
+    }
+    assert.ok(ratio(t['danger-solid-ink'], t['danger-solid-bg']) >= 4.5, `${name}: solid danger button text must reach 4.5:1`);
+    for (const bg of ['bg', 'surface', 'elev']) {
+      for (const amount of [0.14, 0.18]) {
+        assert.ok(
+          ratio(t['danger-ink'], mix(t['danger-ink'], t[bg], amount)) >= 4.5,
+          `${name}: danger ink on ${Math.round(amount * 100)}% tint over --${bg} must reach 4.5:1`,
+        );
+      }
+    }
+    assert.ok(ratio(t['toggle-track-off'], t.surface) >= 3, `${name}: off toggle track must reach 3:1 against the card`);
+    assert.ok(ratio(t['toggle-thumb'], t['toggle-track-off']) >= 3, `${name}: off toggle thumb must reach 3:1 against the track`);
+    assert.ok(ratio(t.send, t.surface) >= 3, `${name}: on toggle track must reach 3:1 against the card`);
+    assert.ok(ratio(t['send-ink'], t.send) >= 4.5, `${name}: on toggle thumb must reach 4.5:1 against the track`);
+    assert.ok(ratio(t['text-3'], t.surface) >= 4.5, `${name}: focus ring/text-3 must be readable`);
+  }
+  assert.doesNotMatch(css, /\.key-row\.is-revoked\s*\{[^}]*opacity\s*:/s, 'revoked key row never dims its Delete/Confirm actions');
+  assert.match(css, /\.key-delete-btn\s*\{[^}]*color:\s*var\(--danger-ink\);/s);
+  assert.match(css, /\.key-delete-btn\.is-confirm\s*\{[^}]*color:\s*var\(--danger-ink\);[^}]*background:\s*color-mix\(in srgb, var\(--danger-ink\) 14%, transparent\);[^}]*border-color:\s*color-mix\(in srgb, var\(--danger-ink\) 30%, transparent\);[^}]*font-weight:\s*600;/s);
+  assert.match(css, /\.key-delete-btn\.is-confirm:hover,\s*\.key-delete-btn\.is-confirm:focus-visible\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--danger-ink\) 18%, transparent\);[^}]*border-color:\s*color-mix\(in srgb, var\(--danger-ink\) 38%, transparent\);/s);
+  assert.match(css, /\.notifications-toggle-track\s*\{[^}]*border:\s*1px solid var\(--toggle-track-off\);[^}]*background:\s*var\(--toggle-track-off\);/s);
+  assert.match(css, /\.notifications-toggle-track::after\s*\{[^}]*background:\s*var\(--toggle-thumb\);/s);
+  assert.doesNotMatch(css, /\.notifications-toggle input:disabled \+ \.notifications-toggle-track\s*\{[^}]*opacity/s, 'disabled/checking toggles stay visible');
 });
 
 test('hash links keep the app shell and headers from scrolling away', () => {

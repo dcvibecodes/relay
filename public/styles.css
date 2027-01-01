@@ -11,11 +11,16 @@
   --line-edge: #ede5d8;
   --text: #2c241b;
   --text-2: #6b5c4c;
-  --text-3: #7d6c5b;
+  --text-3: #756454;
   --send: #111111;
   --send-ink: #faf6ee;
   --ok: #1f8a4c;
   --red: #c53030;
+  --danger-ink: #a61e1e;
+  --danger-solid-bg: #b42318;
+  --danger-solid-ink: #ffffff;
+  --toggle-track-off: #8f8171;
+  --toggle-thumb: #fcfcfc;
   --form-error: #b42318;
   --form-success: #166534;
   --highlight-wash: rgba(207, 146, 58, 0.26);
@@ -67,6 +72,11 @@
   --send-ink: #101010;
   --ok: #57c98a;
   --red: #f87171;
+  --danger-ink: #f87171;
+  --danger-solid-bg: #f87171;
+  --danger-solid-ink: #101010;
+  --toggle-track-off: #6b6b6b;
+  --toggle-thumb: #fcfcfc;
   --form-error: #fca5a5;
   --form-success: #86efac;
   --highlight-wash: rgba(255, 214, 153, 0.11);
@@ -111,6 +121,11 @@
     --send-ink: #101010;
     --ok: #57c98a;
     --red: #f87171;
+    --danger-ink: #f87171;
+    --danger-solid-bg: #f87171;
+    --danger-solid-ink: #101010;
+    --toggle-track-off: #6b6b6b;
+    --toggle-thumb: #fcfcfc;
     --form-error: #fca5a5;
     --form-success: #86efac;
     --highlight-wash: rgba(255, 214, 153, 0.11);
@@ -1789,8 +1804,8 @@ html.keyboard-open .app {
   padding: 12px 16px;
 }
 
-.key-row.is-revoked {
-  opacity: 0.6;
+.key-row.is-revoked .key-name {
+  color: var(--text-3);
 }
 
 .key-group {
@@ -2972,20 +2987,20 @@ html.keyboard-open .app {
 
 .chat-row-popover .menu-item.is-danger:hover,
 .chat-row-popover .menu-item.is-danger:focus-visible {
-  background: color-mix(in srgb, var(--red) 12%, transparent);
-  color: var(--red);
+  background: color-mix(in srgb, var(--danger-ink) 10%, transparent);
+  color: var(--danger-ink);
 }
 
 .chat-row-popover .menu-item.is-confirm {
   font-weight: 600;
-  color: var(--red);
-  background: color-mix(in srgb, var(--red) 14%, transparent);
+  color: var(--danger-ink);
+  background: color-mix(in srgb, var(--danger-ink) 14%, transparent);
 }
 
 .chat-row-popover .menu-item.is-confirm:hover,
 .chat-row-popover .menu-item.is-confirm:focus-visible {
-  background: color-mix(in srgb, var(--red) 18%, transparent);
-  color: var(--red);
+  background: color-mix(in srgb, var(--danger-ink) 18%, transparent);
+  color: var(--danger-ink);
 }
 
 .chat-rename-form {
@@ -5483,25 +5498,29 @@ body.share-sheet-open {
   gap: 8px;
 }
 
-.key-row.is-revoked .key-delete-btn {
-  color: var(--text-3);
-}
-
 .key-delete-btn {
-  color: var(--text-3);
+  color: var(--danger-ink);
 }
 
 .key-delete-btn:hover,
-.key-delete-btn:focus-visible,
-.key-row.is-revoked .key-delete-btn:hover,
-.key-row.is-revoked .key-delete-btn:focus-visible {
-  color: var(--red);
-  background: color-mix(in srgb, var(--red) 12%, transparent);
+.key-delete-btn:focus-visible {
+  color: var(--danger-ink);
+  background: color-mix(in srgb, var(--danger-ink) 10%, transparent);
+  border-color: color-mix(in srgb, var(--danger-ink) 30%, transparent);
 }
 
 .key-delete-btn.is-confirm {
-  color: var(--red);
-  background: color-mix(in srgb, var(--red) 14%, transparent);
+  color: var(--danger-ink);
+  background: color-mix(in srgb, var(--danger-ink) 14%, transparent);
+  border-color: color-mix(in srgb, var(--danger-ink) 30%, transparent);
+  font-weight: 600;
+}
+
+.key-delete-btn.is-confirm:hover,
+.key-delete-btn.is-confirm:focus-visible {
+  color: var(--danger-ink);
+  background: color-mix(in srgb, var(--danger-ink) 18%, transparent);
+  border-color: color-mix(in srgb, var(--danger-ink) 38%, transparent);
 }
 
 .paste-title-field {
@@ -5656,8 +5675,8 @@ body.share-sheet-open {
 }
 
 .msg-copy-btn.is-copy-error {
-  color: var(--red);
-  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--danger-ink);
+  background: color-mix(in srgb, var(--danger-ink) 12%, transparent);
   opacity: 1;
 }
 
@@ -6125,8 +6144,8 @@ body.share-sheet-open {
 
 .msg-delete-btn:hover,
 .msg-delete-btn:focus-visible {
-  color: var(--red);
-  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--danger-ink);
+  background: color-mix(in srgb, var(--danger-ink) 10%, transparent);
   opacity: 1;
 }
 
@@ -6138,8 +6157,8 @@ body.share-sheet-open {
 .msg-delete-btn.is-confirm {
   width: auto;
   padding: 0 12px;
-  color: var(--red);
-  background: color-mix(in srgb, var(--red) 14%, transparent);
+  color: var(--danger-ink);
+  background: color-mix(in srgb, var(--danger-ink) 14%, transparent);
   opacity: 1;
   font-weight: 600;
   line-height: 1;
@@ -6148,8 +6167,8 @@ body.share-sheet-open {
 
 .msg-delete-btn.is-confirm:hover,
 .msg-delete-btn.is-confirm:focus-visible {
-  background: color-mix(in srgb, var(--red) 18%, transparent);
-  color: var(--red);
+  background: color-mix(in srgb, var(--danger-ink) 18%, transparent);
+  color: var(--danger-ink);
   opacity: 1;
 }
 
@@ -7207,17 +7226,13 @@ html[data-platform="mac"] .shortcut-key-other {
   cursor: default;
 }
 
-.notifications-card[data-device-state="checking"] .notifications-toggle-track {
-  opacity: 0.72;
-}
-
 .notifications-card[data-device-state="checking"] .notifications-toggle-track::after {
   animation: notifications-track-checking 0.8s ease-in-out infinite alternate;
 }
 
 @keyframes notifications-track-checking {
-  from { opacity: 0.4; }
-  to { opacity: 1; }
+  from { transform: translateX(0); }
+  to { transform: translateX(5px); }
 }
 
 .notifications-retry {
@@ -7248,9 +7263,9 @@ html[data-platform="mac"] .shortcut-key-other {
   flex: none;
   width: 38px;
   height: 22px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--toggle-track-off);
   border-radius: 999px;
-  background: var(--line);
+  background: var(--toggle-track-off);
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
@@ -7262,8 +7277,8 @@ html[data-platform="mac"] .shortcut-key-other {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--elev);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  background: var(--toggle-thumb);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
   transition: transform 0.15s ease;
 }
 
@@ -7283,7 +7298,7 @@ html[data-platform="mac"] .shortcut-key-other {
 }
 
 .notifications-toggle input:disabled + .notifications-toggle-track {
-  opacity: 0.55;
+  cursor: default;
 }
 
 /* ---------- admin traffic card ---------- */
@@ -8793,8 +8808,8 @@ body.chat-selection-mode .chat-list {
   padding: 0 14px;
   border: 0;
   border-radius: 999px;
-  background: var(--red);
-  color: #fff;
+  background: var(--danger-solid-bg);
+  color: var(--danger-solid-ink);
   font-size: 13px;
   font-weight: 600;
   line-height: 1;
@@ -9016,8 +9031,8 @@ body.chat-selection-mode .chat-list {
 .chat-actions-panel .menu-item.is-danger { color: var(--text-3); }
 .chat-actions-panel .menu-item.is-danger:hover,
 .chat-actions-panel .menu-item.is-danger:focus-visible {
-  background: color-mix(in srgb, var(--red) 12%, transparent);
-  color: var(--red);
+  background: color-mix(in srgb, var(--danger-ink) 10%, transparent);
+  color: var(--danger-ink);
 }
 .chat-glance-group { display: flex; flex-direction: column; }
 .chat-glance-row { cursor: default; }
@@ -9700,8 +9715,8 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--red) 12%, transparent);
-  color: var(--red);
+  background: color-mix(in srgb, var(--danger-ink) 12%, transparent);
+  color: var(--danger-ink);
 }
 
 .sidebar-sync-popover-icon svg {
@@ -11198,23 +11213,23 @@ button.move-status-chip:focus-visible {
   .admin-plan-form { grid-template-columns: 1fr; }
   .admin-plan-form .pill { width: 100%; justify-self: stretch; }
 }
-.harness-danger .pill.is-danger { color: var(--red); }
+.harness-danger .pill.is-danger { color: var(--danger-ink); }
 .harness-danger .pill.is-danger:hover,
 .harness-danger .pill.is-danger:focus-visible {
-  color: var(--red);
-  background: color-mix(in srgb, var(--red) 10%, transparent);
-  border-color: color-mix(in srgb, var(--red) 30%, transparent);
+  color: var(--danger-ink);
+  background: color-mix(in srgb, var(--danger-ink) 10%, transparent);
+  border-color: color-mix(in srgb, var(--danger-ink) 30%, transparent);
 }
 .harness-danger .pill.is-danger.is-confirm {
-  color: var(--red);
-  background: color-mix(in srgb, var(--red) 14%, transparent);
-  border-color: color-mix(in srgb, var(--red) 30%, transparent);
+  color: var(--danger-ink);
+  background: color-mix(in srgb, var(--danger-ink) 14%, transparent);
+  border-color: color-mix(in srgb, var(--danger-ink) 30%, transparent);
 }
 .harness-danger .pill.is-danger.is-confirm:hover,
 .harness-danger .pill.is-danger.is-confirm:focus-visible {
-  color: var(--red);
-  background: color-mix(in srgb, var(--red) 18%, transparent);
-  border-color: color-mix(in srgb, var(--red) 38%, transparent);
+  color: var(--danger-ink);
+  background: color-mix(in srgb, var(--danger-ink) 18%, transparent);
+  border-color: color-mix(in srgb, var(--danger-ink) 38%, transparent);
 }
 @media (max-width: 720px) {
   .harness-head-row { align-items: flex-start; }

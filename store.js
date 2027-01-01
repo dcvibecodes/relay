@@ -596,16 +596,25 @@ function createStore(db) {
       'INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
     ),
     savePushSubscription: db.prepare(`
-      INSERT INTO push_subscriptions (owner_id, endpoint, p256dh, auth, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO push_subscriptions (owner_id, device_id, endpoint, p256dh, auth, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(owner_id, endpoint) DO UPDATE SET
+        device_id = COALESCE(excluded.device_id, push_subscriptions.device_id),
         p256dh = excluded.p256dh,
         auth = excluded.auth,
         updated_at = excluded.updated_at`),
+    findPushSubscriptionByDevice: db.prepare('SELECT id FROM push_subscriptions WHERE owner_id = ? AND device_id = ?'),
+    findPushSubscriptionByEndpoint: db.prepare('SELECT id FROM push_subscriptions WHERE owner_id = ? AND endpoint = ?'),
+    updatePushSubscriptionById: db.prepare(`
+      UPDATE push_subscriptions
+      SET endpoint = ?, device_id = ?, p256dh = ?, auth = ?, updated_at = ?
+      WHERE id = ?`),
+    deletePushSubscriptionById: db.prepare('DELETE FROM push_subscriptions WHERE id = ?'),
     listPushSubscriptions: db.prepare(
-      'SELECT id, owner_id, endpoint, p256dh, auth, created_at, updated_at FROM push_subscriptions WHERE owner_id = ? ORDER BY id ASC',
+      'SELECT id, owner_id, device_id, endpoint, p256dh, auth, created_at, updated_at FROM push_subscriptions WHERE owner_id = ? ORDER BY id ASC',
     ),
     deletePushSubscription: db.prepare('DELETE FROM push_subscriptions WHERE owner_id = ? AND endpoint = ?'),
+    deletePushSubscriptionByDevice: db.prepare('DELETE FROM push_subscriptions WHERE owner_id = ? AND device_id = ?'),
     deleteOwnerPushSubscriptions: db.prepare('DELETE FROM push_subscriptions WHERE owner_id = ?'),
     setOwnerNotificationsEnabled: db.prepare('UPDATE owner SET notifications_enabled = ? WHERE id = ?'),
     setOwnerMobileNavPill: db.prepare('UPDATE owner SET mobile_nav_pill = ? WHERE id = ?'),
@@ -1102,12 +1111,31 @@ function createStore(db) {
       const count = Number(q.countLinkPreviews.get().n || 0);
       if (count > maxRows) q.pruneOldestLinkPreviews.run(count - maxRows);
     },
-    savePushSubscription: ({ ownerId, endpoint, p256dh, auth }) => {
+    savePushSubscription: ({ ownerId, deviceId = null, endpoint, p256dh, auth }) => {
       const now = nowIso();
-      q.savePushSubscription.run(ownerId, endpoint, p256dh, auth, now, now);
+      const device = String(deviceId || '').trim() || null;
+      const run = db.transaction(() => {
+        if (device) {
+          const byDevice = q.findPushSubscriptionByDevice.get(ownerId, device);
+          const byEndpoint = q.findPushSubscriptionByEndpoint.get(ownerId, endpoint);
+          if (byEndpoint && (!byDevice || byEndpoint.id !== byDevice.id)) q.deletePushSubscriptionById.run(byEndpoint.id);
+          if (byDevice) {
+            q.updatePushSubscriptionById.run(endpoint, device, p256dh, auth, now, byDevice.id);
+            return;
+          }
+        }
+        q.savePushSubscription.run(ownerId, device, endpoint, p256dh, auth, now, now);
+      });
+      run();
     },
     listPushSubscriptions: (ownerId) => q.listPushSubscriptions.all(ownerId),
     deletePushSubscription: (ownerId, endpoint) => q.deletePushSubscription.run(ownerId, endpoint).changes > 0,
+    deletePushSubscriptionForDevice: (ownerId, { endpoint = '', deviceId = '' } = {}) => {
+      let changed = 0;
+      if (endpoint) changed += q.deletePushSubscription.run(ownerId, endpoint).changes;
+      if (deviceId) changed += q.deletePushSubscriptionByDevice.run(ownerId, deviceId).changes;
+      return changed > 0;
+    },
     deleteOwnerPushSubscriptions: (ownerId) => q.deleteOwnerPushSubscriptions.run(ownerId),
     setOwnerPlanStorage: (ownerId, plan, storageLimitBytes) =>
       db.prepare('UPDATE owner SET plan = ?, storage_limit_bytes = ? WHERE id = ?').run(plan, storageLimitBytes ?? null, ownerId).changes > 0,

@@ -1,5 +1,11 @@
 # Changelog
 
+## 6.7.9 — 1 January 2027
+
+- **Notifications sync and self-repair per device.** Push subscriptions now carry a persistent device id, so a phone re-subscribing after an iOS reset replaces its old endpoint instead of piling up stale Apple rows. Every app load and resume re-syncs the current local subscription with the server, the service worker handles `pushsubscriptionchange`, and turning this device off clears its worker config. The server logs safe push events (owner, device prefix, endpoint host, reason—never full endpoints or secrets), and a CSRF-protected diagnostic beacon records device state, permission and standalone status on Settings to trace future resets. Server logs confirmed no Relay request or code path turned notifications off; the phone was repeatedly losing its local iOS permission/subscription.
+- **Delete permanently and dark/light contrast.** Revoked key rows no longer dim their action controls with row opacity. **Delete permanently** and **Confirm** now use the shared quiet red danger style with red borders, bolder Confirm text and hover/focus tints, matching Harness delete. Danger actions use `--danger-ink` (plus solid danger tokens for bulk delete) so tinted confirmations meet AA in both themes. Light `--text-3` is slightly darker, and off/disabled notification toggles use higher-contrast track and thumb tokens with no opacity washout.
+- **Verification.** 337 Node tests and 16 Harness Python tests pass, including new device-subscription API, diagnostics and WCAG token contrast tests; local Playwright checks cover the revoked key Delete/Confirm flow and Settings toggles at desktop and phone widths in light and dark.
+
 ## 6.7.8 — 1 January 2027
 
 - **Harness agents can use their chats.** Added `list_chats`, `read_chat` and an expanded `search_relay` tool. They cover every chat the agent is in, including Quick and closed chats, and search titles as well as message text. The old search only scanned matching message bodies in the first 30 open chats.

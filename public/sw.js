@@ -93,6 +93,89 @@ self.addEventListener('fetch', function (event) {
   );
 });
 
+var PUSH_CONFIG_DB = 'relay-push';
+var PUSH_CONFIG_STORE = 'config';
+
+function readPushConfig() {
+  return new Promise(function (resolve) {
+    try {
+      if (!self.indexedDB) return resolve(null);
+      var request = self.indexedDB.open(PUSH_CONFIG_DB, 1);
+      request.onupgradeneeded = function () {
+        if (!request.result.objectStoreNames.contains(PUSH_CONFIG_STORE)) {
+          request.result.createObjectStore(PUSH_CONFIG_STORE);
+        }
+      };
+      request.onsuccess = function () {
+        var db = request.result;
+        try {
+          var tx = db.transaction(PUSH_CONFIG_STORE, 'readonly');
+          var get = tx.objectStore(PUSH_CONFIG_STORE).get('config');
+          get.onsuccess = function () {
+            db.close();
+            resolve(get.result || null);
+          };
+          get.onerror = function () {
+            db.close();
+            resolve(null);
+          };
+        } catch (error) {
+          db.close();
+          resolve(null);
+        }
+      };
+      request.onerror = function () {
+        resolve(null);
+      };
+    } catch (error) {
+      resolve(null);
+    }
+  });
+}
+
+function b64uToBytes(value) {
+  var padding = '='.repeat((4 - (value.length % 4)) % 4);
+  var base64 = (value + padding).replace(/-/g, '+').replace(/_/g, '/');
+  var raw = self.atob(base64);
+  var output = new Uint8Array(raw.length);
+  for (var i = 0; i < raw.length; i += 1) output[i] = raw.charCodeAt(i);
+  return output;
+}
+
+self.addEventListener('pushsubscriptionchange', function (event) {
+  event.waitUntil(
+    (async function () {
+      var config = await readPushConfig();
+      if (!config || !config.enabled || !config.vapidKey) return;
+      var subscription = event.newSubscription;
+      if (!subscription) {
+        subscription = await self.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: b64uToBytes(config.vapidKey),
+        });
+      }
+      var json = subscription.toJSON ? subscription.toJSON() : {};
+      var endpoint = json.endpoint || subscription.endpoint || '';
+      var p256dh = (json.keys && json.keys.p256dh) || '';
+      var auth = (json.keys && json.keys.auth) || '';
+      if (!endpoint || !p256dh || !auth) return;
+      await fetch('/settings/notifications', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          csrf: config.csrf || '',
+          device_id: config.deviceId || '',
+          enabled: true,
+          subscription: { endpoint: endpoint, keys: { p256dh: p256dh, auth: auth } },
+        }),
+      });
+    })().catch(function () {
+      /* the next app load re-syncs the current subscription */
+    }),
+  );
+});
+
 self.addEventListener('push', function (event) {
   var data = {};
   try {
