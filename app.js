@@ -4107,6 +4107,15 @@ function createApp(options = {}) {
         }),
       );
     }
+    let usageByOwner = null;
+    if (harnessClient.available) {
+      try {
+        const summary = await harnessClient.usageByOwner();
+        usageByOwner = Object.fromEntries((summary.owners || []).map((row) => [Number(row.owner_id), row]));
+      } catch {
+        usageByOwner = null;
+      }
+    }
     res.send(
       appPage({
         notifications: notificationsConfig(req.owner),
@@ -4135,6 +4144,7 @@ function createApp(options = {}) {
           tab: req.query.tab === 'users' ? 'users' : 'traffic',
           harnessInstalled: harnessClient.available,
           managedProvider: harnessClient.available ? await harnessClient.getManagedProvider().then((data) => data.provider || null).catch(() => null) : null,
+          usageByOwner,
         }),
       }),
     );

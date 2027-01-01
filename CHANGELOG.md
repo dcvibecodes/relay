@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.3.0 — 1 January 2027
+
+- **Per-user token usage in Admin → Users.** Each user card now shows **Harness tokens this month** and, for Max or managed usage, **Relay Max managed: X / ceiling** (or “no ceiling”). Numbers come from a new Harness control endpoint aggregating the current UTC month by owner; if Harness is unavailable it says so rather than showing zero.
+- **Verification.** Node tests cover per-owner totals and formatting; Harness Python tests pass; Relay + Harness deployed.
+
 ## 6.2.2 — 1 January 2027
 
 - **Creator identity removed from public pages.** Removed the Share the love / @dancanvell block from landing, guide, Public Chats and shared chats; removed the `/how-i-use-relay` creator page, links and social image; removed Twitter creator/site metadata and the feedback X-handle line. Public contact is now labelled **Contact** (still `/feedback`) with heading **Contact** and button **Send message**.

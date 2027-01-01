@@ -3575,6 +3575,7 @@ function adminPane({
   tab = 'traffic',
   managedProvider = null,
   harnessInstalled = false,
+  usageByOwner = null,
 }) {
   const traffic = trafficSummary(trafficRows);
   const banner = notice
@@ -3588,6 +3589,14 @@ function adminPane({
         const plan = ['free', 'pro', 'max'].includes(user.plan) ? user.plan : 'free';
         const planLabel = plan === 'max' ? 'Relay Max' : plan === 'pro' ? 'Relay Pro' : 'Free';
         const overrideMb = Number(user.storage_limit_bytes) > 0 ? Math.round(Number(user.storage_limit_bytes) / (1024 * 1024)) : '';
+        const usage = usageByOwner && usageByOwner[user.id] ? usageByOwner[user.id] : null;
+        const totalTokens = Number(usage && usage.total_tokens) || 0;
+        const managedTokens = Number(usage && usage.managed_tokens) || 0;
+        const maxCeiling = Number(managedProvider && managedProvider.max_monthly_tokens) || 0;
+        const fmtTokens = (value) => Number(value || 0).toLocaleString('en-US');
+        const tokenMeta = usageByOwner === null
+          ? '<span>Harness tokens unavailable</span>'
+          : `<span>Harness tokens this month: ${fmtTokens(totalTokens)}</span>${plan === 'max' || managedTokens > 0 ? `<span>Relay Max managed: ${fmtTokens(managedTokens)}${maxCeiling > 0 ? ` / ${fmtTokens(maxCeiling)}` : ' (no ceiling)'}</span>` : ''}`;
         const planForm = user.is_admin ? '' : `<form method="post" action="/admin/users/${user.id}/plan" class="admin-plan-form">
           <input type="hidden" name="csrf" value="${esc(csrf)}">
           <label class="field"><span>Plan</span><span class="select-wrap"><select name="plan"><option value="free"${plan === 'free' ? ' selected' : ''}>Free</option><option value="pro"${plan === 'pro' ? ' selected' : ''}>Relay Pro — $5</option><option value="max"${plan === 'max' ? ' selected' : ''}>Relay Max — $10</option></select>${icon('chevron')}</span></label>
@@ -3604,6 +3613,7 @@ function adminPane({
           <span>${user.chat_count} ${user.chat_count === 1 ? 'chat' : 'chats'}</span>
           <span>${user.message_count} ${user.message_count === 1 ? 'message' : 'messages'}</span>
           <span>${esc(formatBytes(user.used_bytes))} disk usage</span>
+          ${tokenMeta}
         </div>
         ${planForm}
       </li>`;

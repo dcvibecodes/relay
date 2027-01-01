@@ -100,6 +100,7 @@ function createHarnessClient(options = {}) {
     saveManagedProvider: (payload) => request('POST', '/managed-provider', payload),
     testManagedProvider: (payload) => request('POST', '/managed-provider/test', payload, 200000),
     setEntitlement: (payload) => request('POST', '/entitlements', payload),
+    usageByOwner: () => request('GET', '/usage/by-owner'),
   };
 }
 

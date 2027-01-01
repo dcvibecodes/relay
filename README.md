@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **6.3.0** — Admin → Users now shows each user’s Harness tokens for the current month and Relay Max managed usage against the fair-use ceiling.
 - **6.2.2** — Public pages no longer show the creator handle or creator page; the contact page is centered and matches Relay’s theme.
 - **6.2.1** — The **Plans & pricing** row in the burger menu now has a matching tag icon.
 - **6.2.0** — Adds **Relay Pro ($5/month)** and **Relay Max ($10/month, managed DeepSeek V4.1 Flash fair use)** plans, 1 GB paid storage, admin plan/storage controls, Harness access for paid plans, public plans page, landing pricing, menu link and plan inquiries.

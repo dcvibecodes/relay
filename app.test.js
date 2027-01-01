@@ -17133,6 +17133,7 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
         res.end(JSON.stringify(data));
       };
       if (req.headers['x-harness-token'] !== token) return send(401, { ok: false, error: 'unauthorized' });
+      if (url.pathname === '/usage/by-owner') return send(200, { ok: true, month: '2027-01', owners: [{ owner_id: 1, total_tokens: 1234, managed_tokens: 0, prompt_tokens: 1000, completion_tokens: 234 }, { owner_id: 2, total_tokens: 567, managed_tokens: 500, prompt_tokens: 400, completion_tokens: 167 }] });
       if (url.pathname === '/health') return send(200, { ok: true, version: '1.0.0', protocol: 1, agents: agents.size, enabled_agents: agents.size });
       if (url.pathname === '/agents' && req.method === 'GET') {
         const owner = Number(url.searchParams.get('owner_id'));
@@ -17202,6 +17203,10 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   assert.equal(store.getOwner(secondId).plan, 'pro', 'admin can switch a user to Relay Pro');
   res = await second.browser.request('/settings');
   assert.match(res.text, /Set up Harness/, 'Relay Pro gets Harness even while policy is Administrators only');
+  const adminUsers = await browser.request('/admin?tab=users');
+  assert.match(adminUsers.text, /Harness tokens this month: 1,234/);
+  assert.match(adminUsers.text, /Harness tokens this month: 567/);
+  assert.match(adminUsers.text, /Relay Max managed: 500 \(no ceiling\)/);
   res = await browser.request('/harness/policy', { method: 'POST', form: { csrf, policy: 'all' } });
   assert.equal(res.status, 302);
   res = await second.browser.request('/settings');

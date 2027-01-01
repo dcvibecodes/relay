@@ -1475,6 +1475,16 @@ class ControlHandler(BaseHTTPRequestHandler):
         try:
             if parts == ["managed-provider"]:
                 return self._send(200, {"ok": True, "provider": managed_provider_public()})
+            if parts == ["usage", "by-owner"]:
+                month = datetime.now(timezone.utc).strftime("%Y-%m-01T00:00:00.000Z")
+                rows = DB.run(
+                    "SELECT a.owner_id owner_id, COALESCE(SUM(u.total_tokens),0) total_tokens, "
+                    "COALESCE(SUM(CASE WHEN u.managed=1 THEN u.total_tokens ELSE 0 END),0) managed_tokens, "
+                    "COALESCE(SUM(u.prompt_tokens),0) prompt_tokens, COALESCE(SUM(u.completion_tokens),0) completion_tokens "
+                    "FROM usage u JOIN agents a ON a.id=u.agent_id WHERE u.created_at>=? GROUP BY a.owner_id ORDER BY a.owner_id",
+                    (month,), commit=False, fetch="all",
+                )
+                return self._send(200, {"ok": True, "month": month[:7], "owners": rows})
             if parts == ["health"]:
                 agents = DB.run("SELECT COUNT(*) n, COALESCE(SUM(enabled),0) enabled FROM agents", commit=False, fetch="one")
                 return self._send(200, {"ok": True, "version": VERSION, "protocol": PROTOCOL, "agents": int(agents["n"]), "enabled_agents": int(agents["enabled"] or 0), "workspaces": str(WORKSPACES), "socket": SOCKET_PATH})
