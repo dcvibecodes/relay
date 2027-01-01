@@ -770,6 +770,15 @@ function createApp(options = {}) {
     });
   }
 
+  function listViewFromReturnTo(returnTo) {
+    try {
+      const url = new URL(String(returnTo || '/start'), 'http://relay.local');
+      const view = url.searchParams.get('view');
+      return view === 'docs' || view === 'shared' ? view : 'chats';
+    } catch {
+      return 'chats';
+    }
+  }
   function sidebarHtmlFor(req, { activeId = -1, returnTo = '', chatStatus = '' } = {}) {
     return sidebar({
       chats: store.listChats(req.owner.id),
@@ -794,6 +803,7 @@ function createApp(options = {}) {
           }
         : null,
       baseUrl: baseUrlOf(req),
+      listView: listViewFromReturnTo(returnTo),
     });
   }
 
@@ -975,7 +985,7 @@ function createApp(options = {}) {
     }
     return { key: null, needsPick: true, configuredMissing: false, configuredName: '', keys: activeKeys };
   }
-  const QUICK_LEASE_MS = 90 * 1000;
+  const QUICK_LEASE_MS = 30 * 60 * 1000;
   const QUICK_INVITE_MS = 24 * 60 * 60 * 1000;
   function quickExpiry(ms = QUICK_LEASE_MS) {
     return new Date(Date.now() + ms).toISOString();
@@ -2106,6 +2116,7 @@ function createApp(options = {}) {
 
   const startPage = (view) => (req, res) => {
     const storage = storageInfo(req.owner);
+    const sidebarView = req.query && (req.query.view === 'docs' || req.query.view === 'shared') ? req.query.view : 'chats';
     const chats = store.listChats(req.owner.id);
     let notice = pageNotice(req.query, req.owner);
     if (!notice && storage.full) notice = storageLimitMessageFor(req.owner);
@@ -2128,6 +2139,7 @@ function createApp(options = {}) {
         groups: store.listChatGroups(req.owner.id),
         activeId: -1,
         view,
+        sidebarView,
         storage,
         csrf: req.csrf,
         main: newChatPane({
@@ -2533,6 +2545,7 @@ function createApp(options = {}) {
     const markedRead = jump ? false : store.markChatRead(req.owner.id, chat.id);
     if (markedRead) publish('chat', chat.id, originOf(req), req.owner.id);
     const freshChat = store.getChat(req.owner.id, chat.id) || chat;
+    const quickSession = freshChat.is_quick ? store.getQuickSessionByChatAndOwner(freshChat.id, req.owner.id) : null;
     res.set('Cache-Control', 'no-store');
     res.json({
       ok: true,
@@ -2542,6 +2555,7 @@ function createApp(options = {}) {
         notice: pageNotice(req.query, req.owner),
         aroundMessageId: jump ? jump.id : null,
         searchQuery: jump ? jump.query : '',
+        quickToken: quickSession && (quickSession.state === 'active' || quickSession.state === 'starting') ? quickSession.token : '',
       }),
       sidebarHtml: sidebarHtmlFor(req, {
         activeId: freshChat.id,

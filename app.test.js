@@ -799,29 +799,27 @@ test('the sidebar separates Private and Public chats and the landing page lists 
   assert.equal(start.status, 200);
   assert.match(start.text, /class="sidebar-menu-view" id="sidebar-menu" data-sidebar-menu aria-hidden="true" inert>/);
   assert.match(start.text, /data-action="open-sidebar-menu"[^>]*aria-label="Menu"/);
-  const tabs = /<div class="chat-tabs"[\s\S]*?<\/div>/.exec(start.text)[0];
-  assert.match(tabs, />Chats<\/span>/);
-  assert.match(tabs, />Docs<\/span>/);
-  assert.doesNotMatch(tabs, />Quick<\/span>|>Private<\/span>|>Public<\/span>/);
-  assert.equal((tabs.match(/class="chat-tab[ "]/g) || []).length, 2, 'the segmented control has two tabs');
-  assert.doesNotMatch(start.text, /class="drawer-foot"/);
-  const chatsTab = /<button[^>]*data-chat-tab="chats"[^>]*>/.exec(start.text)[0];
-  const docsTab = /<button[^>]*data-chat-tab="docs"[^>]*>/.exec(start.text)[0];
-  assert.match(chatsTab, /aria-selected="true"/);
-  assert.match(docsTab, /aria-selected="false"/);
-  assert.match(docsTab, /aria-controls="panel-docs"/);
-  const chatsPanel = start.text.slice(start.text.indexOf('id="panel-chats"'), start.text.indexOf('id="panel-docs"'));
+  assert.doesNotMatch(start.text, /class="chat-tabs"|data-chat-tab=/, 'the Chats/Docs tab row is gone');
+  assert.match(start.text, /data-chat-view="chats"/);
+  const menuHtml = /<div class="sidebar-menu-view" id="sidebar-menu"[\s\S]*?<div class="chat-select-bar"/.exec(start.text)[0];
+  assert.match(menuHtml, /href="\/start"[^>]*>.*?<span>Chats<\/span>/s);
+  assert.match(menuHtml, /href="\/start\?view=shared"[^>]*>.*?<span>Shared chats<\/span>/s);
+  assert.match(menuHtml, /href="\/start\?view=docs"[^>]*>.*?<span>Docs<\/span>/s);
+  assert.ok(menuHtml.indexOf('>Chats<') < menuHtml.indexOf('>Shared chats<') && menuHtml.indexOf('>Shared chats<') < menuHtml.indexOf('>Docs<'), 'Menu order is Chats, Shared chats, Docs');
+  const chatsPanel = /<div class="chat-panel"[^>]*data-chat-panel="chats"[\s\S]*?<div class="chat-panel chat-panel-search"/.exec(start.text)[0];
   assert.match(chatsPanel, /Private room/);
   assert.match(chatsPanel, /Public room/);
-  assert.match(chatsPanel, /class="chat-list chat-list-shared"/);
-  assert.match(start.text, /data-action="open-shared-chats"/);
-  const sharedPanel = /<nav class="chat-list chat-list-shared"[\s\S]*?<\/nav>/.exec(start.text)[0];
+  assert.doesNotMatch(chatsPanel, /chat-list-shared/);
+  const sharedView = await browser.request('/start?view=shared');
+  assert.match(sharedView.text, /data-chat-view="shared"/);
+  const sharedPanel = /<div class="chat-panel"[^>]*data-chat-panel="shared"[\s\S]*?<div class="chat-panel chat-panel-search"/.exec(sharedView.text)[0];
   assert.match(sharedPanel, /Public room/);
   assert.doesNotMatch(sharedPanel, /Private room/);
-  const docsPanel = /<div class="chat-panel"[^>]*id="panel-docs"[\s\S]*?<\/div>/.exec(start.text)[0];
-  assert.match(docsPanel, /hidden/);
-  assert.match(docsPanel, /No docs yet\./);
-
+  assert.doesNotMatch(sharedPanel, /shared-row-meta|chat-shared-back/, 'Shared view uses the same plain chat rows as Chats');
+  const docsView = await browser.request('/start?view=docs');
+  assert.match(docsView.text, /data-chat-view="docs"/);
+  assert.match(docsView.text, /data-chat-panel="docs"/);
+  assert.match(docsView.text, /No docs yet\./);
   // The landing page stays clean: public chats live on their own tab/page.
   const landing = await client(base).request('/');
   assert.match(landing.text, /href="\/public-chats"/);
@@ -1319,7 +1317,8 @@ test('a closed chat accepts no more posts', async (t) => {
     menuOrder.every((at, index) => at !== -1 && (index === 0 || at > menuOrder[index - 1])),
     'menu order is Keys, Settings, Admin, Log out, Invite someone, How to use Relay, Keyboard shortcuts, Storage',
   );
-  assert.doesNotMatch(menu, /open-chats|<span>Chats<\/span>/, 'Chats is not in the menu');
+  assert.match(menu, /href="\/start"[^>]*>.*?<span>Chats<\/span>/s, 'Chats is the first Menu navigation item');
+  assert.match(menu, /href="\/start\?view=docs"[^>]*>.*?<span>Docs<\/span>/s, 'Docs is in the Menu');
   assert.doesNotMatch(threadHead, /app-menu|data-action="open-chats"|data-action="open-sidebar-menu"|menu-toggle/, 'thread header has no hamburger menu');
   assert.doesNotMatch(menu, /class="shortcut-sheet"|shortcut-group-title/, 'shortcut list no longer clutters the menu');
   assert.match(openPage.text, /<div class="modal-backdrop" data-shortcuts-modal hidden>/);
@@ -4201,13 +4200,11 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   const agentRow = db.prepare("SELECT * FROM attachments WHERE filename = 'agent-report.pdf'").get();
   assert.ok(agentRow);
 
-  const start = await browser.request('/start');
+  const start = await browser.request('/start?view=docs');
   assert.equal(start.status, 200);
-  const tabs = /<div class="chat-tabs"[\s\S]*?<\/div>/.exec(start.text)[0];
-  assert.match(tabs, />Chats<\/span>/);
-  assert.match(tabs, />Docs<\/span>/);
-  assert.doesNotMatch(tabs, /tab-count/, 'tab names carry no counts');
-  const docsStart = start.text.indexOf('id="panel-docs"');
+  assert.doesNotMatch(start.text, /class="chat-tabs"|data-chat-tab=/, 'Docs opens from the Menu without a tab row');
+  assert.match(start.text, /data-chat-view="docs"/);
+  const docsStart = start.text.indexOf('data-chat-panel="docs"');
   const searchStart = start.text.indexOf('id="panel-search"');
   const docsPanel = start.text.slice(docsStart, searchStart);
   assert.match(docsPanel, /class="chat-list doc-list"/);
@@ -4277,15 +4274,12 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   assert.equal(apiDownload.status, 404);
   assert.equal((await apiDownload.json()).error, 'attachment_not_found');
 
-  const after = await browser.request('/start');
-  const tabsAfter = /<div class="chat-tabs"[\s\S]*?<\/div>/.exec(after.text)[0];
-  const docsAfter = after.text.slice(after.text.indexOf('id="panel-docs"'), after.text.indexOf('id="panel-search"'));
-  assert.match(tabsAfter, />Docs<\/span>/);
+  const after = await browser.request('/start?view=docs');
+  const docsAfter = after.text.slice(after.text.indexOf('data-chat-panel="docs"'), after.text.indexOf('id="panel-search"'));
   assert.match(docsAfter, /owner-brief\.txt/);
   assert.doesNotMatch(docsAfter, /agent-report\.pdf/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.chat-tabs\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s, 'four sidebar tabs share the width');
   assert.match(css, /\.doc-download\s*\{[^}]*position:\s*absolute;[^}]*top:\s*50%;[^}]*right:\s*42px;[^}]*transform:\s*translateY\(-50%\);/s);
   assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.doc-row-shell \.doc-row\s*\{\s*padding-right:\s*90px;[\s\S]*?\.doc-download\s*\{[^}]*right:\s*48px;/s);
   assert.match(css, /\.msg-attachment\.is-deleted\s*\{[^}]*border-style:\s*dashed;[^}]*opacity:\s*0\.72;/s);
@@ -4372,8 +4366,8 @@ test('previewable attachments render in chat and Docs with an in-app overlay whi
   assert.equal((thread.text.match(/data-attachment-preview-modal/g) || []).length >= 1, true);
   assert.doesNotMatch(thread.text, new RegExp(`<a class="msg-attachment" href="/chats/${chatId}/attachments/${image.id}"`), 'previewable images do not keep the old whole-chip download link');
 
-  const start = await browser.request('/start');
-  const docsPanel = start.text.slice(start.text.indexOf('id="panel-docs"'), start.text.indexOf('id="panel-search"'));
+  const start = await browser.request('/start?view=docs');
+  const docsPanel = start.text.slice(start.text.indexOf('data-chat-panel="docs"'), start.text.indexOf('id="panel-search"'));
   for (const [row, label, previewKind] of [
     [image, 'diagram\\.gif', 'image'],
     [pdf, 'report\\.pdf', 'pdf'],
@@ -4472,8 +4466,8 @@ test('Docs three-dot menu shows the full chat title and number above Select and 
   });
   assert.equal(renamed.status, 302);
 
-  const start = await browser.request('/start');
-  const docsPanel = start.text.slice(start.text.indexOf('id="panel-docs"'), start.text.indexOf('id="panel-search"'));
+  const start = await browser.request('/start?view=docs');
+  const docsPanel = start.text.slice(start.text.indexOf('data-chat-panel="docs"'), start.text.indexOf('id="panel-search"'));
   const docShell = docsMenuShell(docsPanel, row.id);
   assert.match(docShell, new RegExp(
     `<div class="chat-row-popover doc-row-popover">\\s*<div class="chat-row-popover-title doc-row-popover-title" role="note"><span class="doc-row-popover-chat">Docs &lt;b&gt;alpha&lt;/b&gt; &amp; beta</span><span class="doc-row-popover-id">#${chatId}</span></div>\\s*<button type="button" class="menu-item" data-select-item data-select-type="docs" data-select-id="${row.id}">[\\s\\S]*?<span>Select</span>`,
@@ -4489,8 +4483,8 @@ test('Docs three-dot menu shows the full chat title and number above Select and 
     form: { csrf, title: 'Renamed docs chat', return_to: '/start' },
   });
   assert.equal(secondRename.status, 302);
-  const refreshed = await browser.request('/start');
-  const refreshedDocs = refreshed.text.slice(refreshed.text.indexOf('id="panel-docs"'), refreshed.text.indexOf('id="panel-search"'));
+  const refreshed = await browser.request('/start?view=docs');
+  const refreshedDocs = refreshed.text.slice(refreshed.text.indexOf('data-chat-panel="docs"'), refreshed.text.indexOf('id="panel-search"'));
   assert.match(refreshedDocs, new RegExp(`<span class="doc-row-popover-chat">Renamed docs chat</span><span class="doc-row-popover-id">#${chatId}</span>`));
   assert.doesNotMatch(refreshedDocs, /Docs &lt;b&gt;alpha&lt;\/b&gt; &amp; beta/);
 
@@ -5048,7 +5042,7 @@ test('desktop Left and Right arrows switch chat tabs and appear in the shortcut 
   assert.match(css, /\.chat-row:focus-visible,\s*\.doc-row:focus-visible \{\s*outline: none;\s*background: var\(--row-hover\);\s*\}/s);
   assert.match(css, /\.chat-row\.is-selected:focus-visible \{\s*background: var\(--row-selected-bg\);\s*\}/s);
   assert.match(js, /var CHAT_TAB_ORDER = \['chats', 'docs'\];/);
-  assert.match(js, /if \(item\.id === 'prev-tab' \|\| item\.id === 'next-tab'\) \{\s*if \(tabShortcutBlocked\(event\.target\)\) continue;/s);
+  assert.match(js, /if \(!document\.querySelector\('\.chat-tabs'\) \|\| tabShortcutBlocked\(event\.target\)\) continue;/);
   assert.match(js, /var nextTab = CHAT_TAB_ORDER\[\(tabIndex \+ direction \+ CHAT_TAB_ORDER\.length\) % CHAT_TAB_ORDER\.length\];/);
   assert.match(js, /activateChatTab\(nextTab, \{ direction: direction \}\);/);
   assert.match(js, /if \(active && active\.closest && active\.closest\('\.chat-tabs'\)\) \{\s*var nextTabButton = document\.querySelector\('\[data-chat-tab="' \+ nextTab \+ '"\]'\);\s*if \(nextTabButton\) nextTabButton\.focus\(\{ preventScroll: true \}\);/s);
@@ -5330,22 +5324,14 @@ test('5.0.5: pill list header collapse, tab unread dots, top safe veil and compa
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
 
-  // Tab unread dots: server state, light/dark colors, active hide, client sync + live refresh.
-  assert.match(views, /const hasUnread = savedChats\.some\([\s\S]*?const dot = name === 'chats' && hasUnread;/);
-  assert.match(views, /class="chat-tab\$\{activeTab === name \? ' is-active' : ''\}\$\{dot \? ' has-unread' : ''\}"/);
-  assert.match(views, /<span class="chat-tab-dot" data-tab-unread-dot aria-hidden="true"><\/span>/);
-  assert.match(views, /aria-label="\$\{label\} — new messages"/);
-  assert.match(css, /\.chat-tab-dot\s*\{\s*display:\s*inline-block;[^}]*width:\s*6px;\s*height:\s*6px;\s*border-radius:\s*50%;\s*background:\s*#111111;\s*\}/s);
-  assert.match(css, /\.chat-tab\.is-active \.chat-tab-dot\s*\{\s*display:\s*none;\s*\}/s);
-  assert.match(css, /:root\[data-theme="dark"\] \.chat-tab-dot\s*\{\s*background:\s*#ffffff;\s*\}/s);
-  assert.match(css, /@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\) \.chat-tab-dot\s*\{\s*background:\s*#ffffff;\s*\}\s*\}/s);
-  assert.match(js, /function syncTabUnreadDots\(sidebar\) \{[\s\S]*?panel\.querySelector\('\.chat-list:not\(\.chat-list-shared\) \.chat-row-shell\.has-unread'\)/s);
-  assert.match(js, /if \(hasUnread && !dot\) \{[\s\S]*?dot\.className = 'chat-tab-dot';[\s\S]*?btn\.appendChild\(dot\);/s);
+  // Chats/Docs tab row is gone; views are Menu links and the sidebar carries the server view.
+  assert.doesNotMatch(views, /class="chat-tab\$|data-chat-tab=/);
+  assert.match(views, /data-chat-view="\$\{esc\(view\)\}"/);
+  assert.match(js, /function setupChatTabs\(\) \{[\s\S]*?if \(!tabs\.length\) \{[\s\S]*?serverView === 'docs' \|\| serverView === 'shared'/s);
   assert.match(js, /syncTabUnreadDots\(\);/);
-  assert.match(js, /syncTabUnreadDots\(sidebar\);/);
 
   // Pill-active mobile list keeps the normal title bar stack; only the head actions move into the pill.
-  assert.match(css, /body\.view-list \.sidebar,\s*\.nav-snapshot\.sidebar \{\s*--chat-head-stack: calc\(56px \+ var\(--safe-top\)\);\s*--chat-select-stack: 0px;\s*--chat-tabs-stack: 49px;\s*\}/s);
+  assert.match(css, /body\.view-list \.sidebar,\s*\.nav-snapshot\.sidebar \{\s*--chat-head-stack: calc\(56px \+ var\(--safe-top\)\);\s*--chat-select-stack: 0px;\s*--chat-tabs-stack: 0px;\s*\}/s);
   assert.doesNotMatch(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head/, 'pill mode never collapses the sidebar title bar');
   assert.doesNotMatch(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head > \.wordmark/, 'pill mode keeps the wordmark visible');
   assert.doesNotMatch(css, /--chat-head-stack:\s*0px;/, 'pill mode keeps the title-bar stack occupied');
@@ -7795,7 +7781,7 @@ test('pinned chats sort first in the web sidebar and API lists, and pinning surv
   assert.equal(apiPinned[1].pinned, false);
 
   const start = await browser.request('/start');
-  const privatePanel = /id="panel-chats"[\s\S]*?id="panel-docs"/.exec(start.text)[0];
+  const privatePanel = /data-chat-panel="chats"[\s\S]*?class="chat-panel chat-panel-search"/.exec(start.text)[0];
   const titles = [...privatePanel.matchAll(/class="chat-title">([^<]+)</g)].map((match) => match[1]);
   assert.deepEqual(titles, ['Older pinned plan', 'Newest plan', 'Middle plan'], 'pinned chat sits first in the sidebar');
   assert.match(privatePanel, /class="chat-pin" title="Pinned" aria-label="Pinned"/);
@@ -7803,7 +7789,7 @@ test('pinned chats sort first in the web sidebar and API lists, and pinning surv
   assert.match(privatePanel, /action="\/chats\/\d+\/pin"[\s\S]*?<span>Pin<\/span>/);
 
   const reloaded = await browser.request('/start');
-  const reloadedPanel = /id="panel-chats"[\s\S]*?id="panel-docs"/.exec(reloaded.text)[0];
+  const reloadedPanel = /data-chat-panel="chats"[\s\S]*?class="chat-panel chat-panel-search"/.exec(reloaded.text)[0];
   assert.match(reloadedPanel, /Older pinned plan[\s\S]*Newest plan[\s\S]*Middle plan/, 'pin state persists across reloads');
 
   const other = await registerUser(base, 'pinother');
@@ -7821,7 +7807,7 @@ test('pinned chats sort first in the web sidebar and API lists, and pinning surv
   assert.equal(unpinned.location, '/start');
   assert.deepEqual(await apiOrder(muse), ['Newest plan', 'Middle plan', 'Older pinned plan']);
   const afterStart = await browser.request('/start');
-  const afterPanel = /id="panel-chats"[\s\S]*?id="panel-docs"/.exec(afterStart.text)[0];
+  const afterPanel = /data-chat-panel="chats"[\s\S]*?class="chat-panel chat-panel-search"/.exec(afterStart.text)[0];
   assert.doesNotMatch(afterPanel, /class="chat-pin"/);
   assert.ok(afterPanel.indexOf('Newest plan') < afterPanel.indexOf('Middle plan') && afterPanel.indexOf('Middle plan') < afterPanel.indexOf('Older pinned plan'));
 });
@@ -10560,14 +10546,15 @@ test('hamburger menu stays open across live refresh and deferred sidebar catch-u
   assert.match(setOpen, /if \(wasOpen\) resumePendingLiveRefresh\(\);/);
 });
 
-test('sidebar menu has no Chats item and the thread header has no hamburger', async (t) => {
+test('sidebar menu has Chats and Docs links and the thread header has no hamburger', async (t) => {
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
   await makeKey(browser, csrf, 'Instinct');
   const start = await browser.request('/start');
   const menu = /<div class="sidebar-menu-view" id="sidebar-menu" data-sidebar-menu[\s\S]*?<div class="chat-select-bar"/.exec(start.text)[0];
-  assert.doesNotMatch(menu, /data-action="open-chats"|<span>Chats<\/span>/);
+  assert.match(menu, /href="\/start"[^>]*>.*?<span>Chats<\/span>/s);
+  assert.match(menu, /href="\/start\?view=docs"[^>]*>.*?<span>Docs<\/span>/s);
   assert.match(menu, /href="\/settings"/);
   const created = await browser.request('/chats', {
     method: 'POST',
@@ -10640,7 +10627,7 @@ test('hamburger menu lives in the sidebar with identical items on list, chat and
   const listRows = menuRows(sidebarMenu(start.text));
   assert.ok(listRows.includes('Admin'), 'admin account sees Admin in the sidebar menu');
   assert.ok(listRows.includes('Storage'), 'sidebar menu shows Storage usage');
-  assert.ok(!listRows.includes('Chats'), 'sidebar menu has no Chats item');
+  assert.ok(listRows.includes('Chats') && listRows.includes('Docs'), 'sidebar menu has Chats and Docs items');
 
   const thread = await browser.request(chatPath);
   const threadHead = /<header class="pane-head thread-head">([\s\S]*?)<\/header>/.exec(thread.text)[1];
@@ -10816,9 +10803,9 @@ test('group sections sort alphabetically with natural numbers while pinned chats
   };
   const panelSlice = (html, panel, next) => {
     const shown = panel === 'private' || panel === 'public' ? 'chats' : panel;
-    const start = html.indexOf(`id="panel-${shown}"`);
+    const start = html.indexOf(`data-chat-panel="${shown}"`);
     assert.ok(start >= 0, `panel ${shown} present`);
-    const end = shown === 'chats' ? html.indexOf('id="panel-docs"', start) : next ? html.indexOf(`id="panel-${next}"`, start) : -1;
+    const end = shown === 'chats' ? html.indexOf('class="chat-panel chat-panel-search"', start) : next ? html.indexOf(`data-chat-panel="${next}"`, start) : -1;
     return html.slice(start, end > start ? end : undefined);
   };
   const groupNames = (html) => [...html.matchAll(/<span class="chat-group-name">([^<]+)<\/span>/g)].map((m) => m[1]);
@@ -10920,7 +10907,7 @@ test('collapsed groups show aggregate unread badges on the header, and message b
   const thirdReplyBody = await thirdReply.json();
 
   const list = await browser.request('/start');
-  const priv = list.text.slice(list.text.indexOf('id="panel-chats"'), list.text.indexOf('id="panel-docs"'));
+  const priv = list.text.slice(list.text.indexOf('data-chat-panel="chats"'), list.text.indexOf('data-chat-panel="docs"'));
   const groupSection = new RegExp(`<section class="chat-group" data-group-id="${groupId}"[\\s\\S]*?</section>`).exec(priv)[0];
   assert.match(
     groupSection,
@@ -11140,7 +11127,7 @@ test('chat groups live in Private and Public, rename/move/delete without deletin
   assert.equal(pubGroup.created_tab, 'chats');
 
   let page = await browser.request('/start');
-  let priv = page.text.slice(page.text.indexOf('id="panel-chats"'), page.text.indexOf('id="panel-docs"'));
+  let priv = page.text.slice(page.text.indexOf('data-chat-panel="chats"'), page.text.indexOf('data-chat-panel="docs"'));
   assert.match(priv, new RegExp(`<section class="chat-group" data-group-id="${group.id}"`));
   assert.match(priv, /<span class="chat-group-name">Research<\/span>/);
   assert.doesNotMatch(priv, /chat-group-count/);
@@ -11160,7 +11147,7 @@ test('chat groups live in Private and Public, rename/move/delete without deletin
   assert.equal(moved.location, '/start');
   assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(betaId).group_id, group.id);
   page = await browser.request('/start');
-  priv = page.text.slice(page.text.indexOf('id="panel-chats"'), page.text.indexOf('id="panel-docs"'));
+  priv = page.text.slice(page.text.indexOf('data-chat-panel="chats"'), page.text.indexOf('data-chat-panel="docs"'));
   const groupSection = new RegExp(`<section class="chat-group" data-group-id="${group.id}"[\\s\\S]*?</section>`).exec(priv)[0];
   assert.doesNotMatch(groupSection, /chat-group-count/);
   assert.match(groupSection, /<span class="chat-title">Beta grouped<\/span>/);
@@ -11220,7 +11207,7 @@ test('chat groups live in Private and Public, rename/move/delete without deletin
   assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(alphaId).group_id, null);
 
   page = await browser.request('/start');
-  priv = page.text.slice(page.text.indexOf('id="panel-chats"'), page.text.indexOf('id="panel-docs"'));
+  priv = page.text.slice(page.text.indexOf('data-chat-panel="chats"'), page.text.indexOf('data-chat-panel="docs"'));
   assert.match(priv, /<span class="chat-group-name">Ideas<\/span>/);
   assert.doesNotMatch(priv, /chat-group-count/);
   assert.doesNotMatch(page.text, /name="new_group"|chat-move-new-form/);
@@ -11284,7 +11271,7 @@ test('group header + starts a new chat in that group and main New chat stays ung
   const group = db.prepare("SELECT * FROM chat_groups WHERE name = 'Research'").get();
 
   const start = await browser.request('/start');
-  const priv = start.text.slice(start.text.indexOf('id="panel-chats"'), start.text.indexOf('id="panel-docs"'));
+  const priv = start.text.slice(start.text.indexOf('data-chat-panel="chats"'), start.text.indexOf('data-chat-panel="docs"'));
   const groupSection = new RegExp(`<section class="chat-group" data-group-id="${group.id}"[\\s\\S]*?</section>`).exec(priv)[0];
   assert.match(
     groupSection,
@@ -11324,7 +11311,7 @@ test('group header + starts a new chat in that group and main New chat stays ung
   const chatId = Number(created.location.split('/').pop());
   assert.equal(db.prepare('SELECT group_id FROM chats WHERE id = ?').get(chatId).group_id, group.id);
   const after = await browser.request('/start');
-  const afterPriv = after.text.slice(after.text.indexOf('id="panel-chats"'), after.text.indexOf('id="panel-docs"'));
+  const afterPriv = after.text.slice(after.text.indexOf('data-chat-panel="chats"'), after.text.indexOf('data-chat-panel="docs"'));
   const afterSection = new RegExp(`<section class="chat-group" data-group-id="${group.id}"[\\s\\S]*?</section>`).exec(afterPriv)[0];
   assert.doesNotMatch(afterSection, /chat-group-count/);
   assert.match(afterSection, /Grouped from plus/);
@@ -11471,7 +11458,8 @@ test('Select and bulk delete remove multiple docs and chats, warn about shared c
   assert.match(page.text, /Includes a shared chat — deleting it will stop its public link\./);
   assert.match(page.text, /data-chat-select-form method="post" hidden/);
   assert.match(page.text, /data-select-item data-select-type="chats" data-select-id="\d+"/);
-  assert.match(page.text, /data-select-item data-select-type="docs" data-select-id="\d+"/);
+  const docsBefore = await browser.request('/start?view=docs');
+  assert.match(docsBefore.text, /data-select-item data-select-type="docs" data-select-id="\d+"/);
   assert.match(page.text, new RegExp(`data-chat-id="${c3}" data-shared="true"`));
   assert.match(page.text, new RegExp(`data-chat-id="${c1}" data-shared="false"`));
 
@@ -11486,8 +11474,8 @@ test('Select and bulk delete remove multiple docs and chats, warn about shared c
     assert.ok(row && row.deleted_at && row.deleted_by_name === 'Alex');
     assert.equal(fs.existsSync(path.join(uploadsDir, doc.stored_name)), false);
   }
-  const docsPage = await browser.request('/start');
-  const docsPanel = docsPage.text.slice(docsPage.text.indexOf('id="panel-docs"'), docsPage.text.indexOf('id="panel-search"'));
+  const docsPage = await browser.request('/start?view=docs');
+  const docsPanel = docsPage.text.slice(docsPage.text.indexOf('data-chat-panel="docs"'), docsPage.text.indexOf('id="panel-search"'));
   assert.doesNotMatch(docsPanel, /one\.txt|two\.txt/);
   assert.match(docsPage.text, />Docs<\/span>/);
   for (const [chatId, filename] of [[c1, 'one.txt'], [c2, 'two.txt']]) {
@@ -11638,9 +11626,9 @@ test('Shorten chat deletes older messages and attachments in one sweep from the 
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE id = ?').get(oldDoc.id).n, 0);
   assert.equal(fs.existsSync(path.join(uploadsDir, oldDoc.stored_name)), false, 'old attachment file is removed');
   assert.ok(fs.existsSync(path.join(uploadsDir, newDoc.stored_name)), 'recent attachment file stays');
-  const noticePage = await browser.request('/start?shortened=30&deleted=2');
+  const noticePage = await browser.request('/start?view=docs&shortened=30&deleted=2');
   assert.match(noticePage.text, /Deleted 2 messages older than 30 days\./);
-  const docsPanel = noticePage.text.slice(noticePage.text.indexOf('id="panel-docs"'), noticePage.text.indexOf('id="panel-search"'));
+  const docsPanel = noticePage.text.slice(noticePage.text.indexOf('data-chat-panel="docs"'), noticePage.text.indexOf('id="panel-search"'));
   assert.match(docsPanel, /new-doc\.txt/);
   assert.doesNotMatch(docsPanel, /old-doc\.txt/);
   const thread = await browser.request(`/chats/${chatId}`);
@@ -11989,9 +11977,9 @@ test('pinned chats render in a top Pinned section once, without meta/group label
   setUpdated(pubUngrouped, '2026-12-18T09:00:00.000Z');
 
   const page = await browser.request('/start');
-  const chatsStart = page.text.indexOf('id="panel-chats"');
+  const chatsStart = page.text.indexOf('data-chat-panel="chats"');
   const sharedAt = page.text.indexOf('<nav class="chat-list chat-list-shared"', chatsStart);
-  const chats = page.text.slice(chatsStart, sharedAt === -1 ? page.text.indexOf('id="panel-docs"', chatsStart) : sharedAt);
+  const chats = page.text.slice(chatsStart, sharedAt === -1 ? page.text.indexOf('data-chat-panel="docs"', chatsStart) : sharedAt);
   const pinnedSection = /<section class="chat-group chat-system-section chat-pinned-section"[^>]*data-pinned-section>[\s\S]*?<\/section>/.exec(chats)[0];
   assert.ok(pinnedSection, 'Chats has a Pinned section');
   const pinnedTitles = [...pinnedSection.matchAll(/class="chat-title">([^<]+)</g)].map((match) => match[1]);
@@ -12019,7 +12007,7 @@ test('pinned chats render in a top Pinned section once, without meta/group label
   // Unpinning the grouped pinned chat returns it to its group rows and removes the ghost.
   await pin(pGrouped, '0');
   let after = await browser.request('/start');
-  let afterChats = after.text.slice(after.text.indexOf('id="panel-chats"'), after.text.indexOf('id="panel-docs"'));
+  let afterChats = after.text.slice(after.text.indexOf('data-chat-panel="chats"'), after.text.indexOf('data-chat-panel="docs"'));
   let afterPinned = /<section class="chat-group chat-system-section chat-pinned-section"[^>]*data-pinned-section>[\s\S]*?<\/section>/.exec(afterChats)[0];
   assert.equal([...afterPinned.matchAll(/class="chat-title">([^<]+)</g)].some((m) => m[1] === 'Pinned grouped plan'), false);
   assert.match(afterChats, /Pinned grouped plan/);
@@ -12030,7 +12018,7 @@ test('pinned chats render in a top Pinned section once, without meta/group label
   await pin(pUngrouped, '0');
   await pin(pSolo, '0');
   after = await browser.request('/start');
-  afterChats = after.text.slice(after.text.indexOf('id="panel-chats"'), after.text.indexOf('id="panel-docs"'));
+  afterChats = after.text.slice(after.text.indexOf('data-chat-panel="chats"'), after.text.indexOf('data-chat-panel="docs"'));
   afterPinned = /<section class="chat-group chat-system-section chat-pinned-section"[^>]*data-pinned-section>[\s\S]*?<\/section>/.exec(afterChats)[0];
   assert.match(afterPinned, /Public pinned plan/);
   assert.doesNotMatch(afterPinned, /Pinned ungrouped plan|Pinned grouped plan|Pinned solo plan/);
@@ -13454,7 +13442,7 @@ test('sidebar refresh uses a header line and centered Connection problem popover
   const sideHead = /<header class="pane-head sidebar-head">[\s\S]*?<\/header>/.exec(start.text)[0];
   assert.match(sideHead, barMarkup, 'status line lives in the Relay sidebar header');
   assert.ok(sideHead.indexOf('data-sidebar-sync') > sideHead.indexOf('data-sidebar-search'), 'status line sits after the search overlay in sidebar head');
-  assert.ok(start.text.indexOf('data-sidebar-sync') < start.text.indexOf('class="chat-tabs"'), 'status line sits above the tabs, along the Relay header border');
+  assert.ok(start.text.indexOf('data-sidebar-sync') < start.text.indexOf('<div class="chat-panels"'), 'status line sits along the Relay header border above the active list');
   assert.doesNotMatch(start.text, /<div class="chat-panels">\s*<div class="thread-incoming sidebar-sync/, 'status line is no longer inside chat-panels');
 
   const landing = await client(base).request('/');
@@ -14443,7 +14431,7 @@ test('5.3.0: transparent iPhone status bar, phone back chevron, settings rhythm 
   assert.match(css, /\.app > \.main\[data-chat-id\] \.thread,\s*\.app > \.main\.new-chat-main \.thread,\s*\.app > \.main\.quick-new-main \.thread\s*\{\s*padding-top:\s*calc\(60px \+ var\(--safe-top\)\);\s*\}/s, 'phone chat threads clear the floating back chevron at rest');
   assert.match(css, /height:\s*calc\(var\(--safe-top\) \+ 10px\);[\s\S]*?background:\s*transparent;[^}]*backdrop-filter:\s*blur\(9px\);/s, 'status strip is lightly blurred with no tint');
   assert.doesNotMatch(css, /\.top-veil \{[^}]*linear-gradient\(to bottom, color-mix\(in srgb, var\(--text\)/s, 'status strip tint gradient stays removed');
-  assert.match(css, /--chat-head-stack:\s*calc\(56px \+ var\(--safe-top\)\);[\s\S]*?--chat-tabs-stack:\s*49px;/s);
+  assert.match(css, /--chat-head-stack:\s*calc\(56px \+ var\(--safe-top\)\);[\s\S]*?--chat-tabs-stack:\s*0px;/s);
   assert.match(css, /body\.view-list \.sidebar,\s*\.nav-snapshot\.sidebar \{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0, 1fr\);\s*grid-template-rows:\s*minmax\(0, 1fr\) auto;\s*min-height:\s*0;\s*overflow:\s*hidden;\s*\}/s, 'phone list grid gives row 1 to the full-height scroller');
   assert.match(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{\s*grid-row:\s*1;\s*grid-column:\s*1;\s*min-height:\s*0;\s*margin-top:\s*0;[^}]*z-index:\s*auto;\s*\}/s, 'chat list starts at y=0 without trapping row popovers in a stacking context');
   assert.match(css, /body\.view-list \.sidebar > \.sidebar-head,\s*\.nav-snapshot\.sidebar > \.sidebar-head \{[^}]*position:\s*absolute;[^}]*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*32;/s, 'sidebar head overlays the full-height scroller');
@@ -14528,9 +14516,8 @@ test('5.3.1: pill attaches to its bubble, clears the composer, re-clamps the nav
   // no fake header for headerless chat/new panes, bubble layout, no composer for New chat,
   // four updated skeleton card rhythm.
   const skeletonMarkup = /function appSkeleton\(kind = 'list'\) \{([\s\S]*?)\n\}/.exec(views)[1];
-  assert.equal((skeletonMarkup.match(/skel-tab/g) || []).length >= 2, true, 'skeleton has two tab placeholders');
+  assert.equal((skeletonMarkup.match(/skel-tab/g) || []).length, 0, 'skeleton has no Chats/Docs tab placeholders');
   assert.equal((skeletonMarkup.match(/skel-icon/g) || []).length >= 5, true, 'skeleton has sidebar control placeholders');
-  assert.match(skeletonMarkup, /<div class="skel-tabs"><span class="skel skel-tab"><\/span><span class="skel skel-tab"><\/span><\/div>/);
   assert.match(skeletonMarkup, /<span class="skel-head-icons"><span class="skel skel-icon"><\/span><span class="skel skel-icon"><\/span><span class="skel skel-icon"><\/span><span class="skel skel-icon"><\/span><span class="skel skel-icon"><\/span><span class="skel skel-icon"><\/span><\/span>/);
   assert.match(skeletonMarkup, /if \(kind === 'thread'\) \{\s*content = `<div class="skel-thread">\s*<article class="skel-msg">\s*<span class="skel skel-msg-head"><\/span>\s*<div class="skel-msg-bubble">/s);
   assert.match(skeletonMarkup, /class="skel-msg is-right"[\s\S]*?<div class="skel-msg-bubble">/s);
@@ -14539,8 +14526,6 @@ test('5.3.1: pill attaches to its bubble, clears the composer, re-clamps the nav
   assert.match(skeletonMarkup, /head = '<div class="skel-main-head"><span class="skel skel-title"><\/span><\/div>';/);
   assert.match(skeletonMarkup, /<div class="skel-new-topic">[\s\S]*?<div class="skel-new-topic-foot">[\s\S]*?<span class="skel-new-actions"><span class="skel skel-new-circle"><\/span><span class="skel skel-new-circle"><\/span><\/span>/s);
   assert.doesNotMatch(skeletonMarkup.slice(skeletonMarkup.indexOf('    content = `<div class="skel-main-body skel-new-body">')), /skel-composer/, 'New chat skeleton has no separate bottom composer');
-  assert.match(css, /\.skel-tabs \{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);\s*gap:\s*4px;\s*flex:\s*none;\s*padding:\s*6px 10px;/s);
-  assert.match(css, /\.skel-tab \{\s*height:\s*34px;\s*border-radius:\s*9px;\s*\}/s);
   assert.match(css, /\.skel-main \{\s*position:\s*relative;/s);
   assert.match(css, /\.skel-main-head \{\s*display:\s*flex;\s*align-items:\s*center;\s*flex:\s*none;\s*height:\s*calc\(61px \+ var\(--safe-top\)\);\s*padding:\s*var\(--safe-top\) 18px 0;/s);
   assert.match(css, /\.skel-floating-toggle \{\s*position:\s*absolute;\s*top:\s*10px;\s*left:\s*10px;\s*z-index:\s*3;\s*width:\s*32px;\s*height:\s*32px;\s*border-radius:\s*999px;\s*\}/s);
@@ -14612,7 +14597,7 @@ test('5.3.6: desktop early-hide margin, plus visibility by tab, synchronous phon
   assert.match(js, /var instant = Boolean\(hidden && statusRowEarlyMargin\(\) > 0 && statusRowJumpedIntoBand\(composer, line, thread\)\);[\s\S]*?main\.classList\.toggle\('status-row-instant', instant\);/s, 'desktop wheel jumps snap the row out before contact');
 
   // 2. Plus icon: hidden on Public/Docs server-side and client-side, visible on Quick/Private.
-  assert.match(views, /const showNewChat = activeTab === 'chats';/);
+  assert.match(views, /const showNewChat = true;/);
   assert.match(views, /data-new-chat-link[^\n]*?\$\{showNewChat \? '' : ' hidden'\}/);
   const sampleSidebar = (tab) => require('./views').sidebar({
     chats: [], docs: [], groups: [], activeId: -1, csrf: 'csrf-token', initialTab: tab, ownerId: 1,
@@ -14620,7 +14605,7 @@ test('5.3.6: desktop early-hide margin, plus visibility by tab, synchronous phon
   const linkOf = (tab) => /<a[^>]*data-new-chat-link[^>]*>/.exec(sampleSidebar(tab))[0];
   assert.match(linkOf('chats'), /href="\/new" data-new-chat-link aria-label="New chat" title="New chat \(n\)">$/);
   assert.match(linkOf('private'), /href="\/new" data-new-chat-link aria-label="New chat" title="New chat \(n\)">$/);
-  assert.match(linkOf('docs'), /href="\/new" data-new-chat-link aria-label="New chat" title="New chat \(n\)" hidden>$/);
+  assert.match(linkOf('docs'), /href="\/new" data-new-chat-link aria-label="New chat" title="New chat \(n\)">$/);
   assert.doesNotMatch(js, /id: 'new-group'|New group —/, 'no dedicated New group shortcut is invented');
 
   // 3. Phone search: no deferred focus/openDrawer; stale phone list drawer state is cleared; tab swipe ignores it on list.
@@ -14905,31 +14890,13 @@ test('5.4.2: phone shell fills the screen, body uses page bg, bottom bars clear 
   assert.match(css, /\.top-veil \{[\s\S]*?height:\s*calc\(var\(--safe-top\) \+ 10px\);[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(9px\);/s);
 });
 
-test('5.4.3: Workspace-style segmented tab track and clearly raised active pill; unread dot stays unused on active tab', async (t) => {
+test('8.0.4: sidebar has no Chats/Docs tab row; views are Menu links with server state', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
-
-  // Track is a real segmented background behind the buttons, with no layout height change.
-  assert.match(css, /\.chat-tabs \{\s*--tab-track-bg:\s*color-mix\(in srgb, var\(--text\) 8%, transparent\);\s*--tab-active-bg:\s*var\(--elev\);\s*--tab-active-shadow:\s*0 1px 2px rgba\(0, 0, 0, 0\.12\);\s*position:\s*relative;\s*isolation:\s*isolate;\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);\s*gap:\s*4px;\s*flex:\s*none;\s*padding:\s*6px 10px;\s*border-bottom:\s*1px solid var\(--line-soft\);\s*\}/s, 'segmented track variables + existing grid/padding preserved');
-  assert.match(css, /\.chat-tabs::after \{\s*content:\s*"";\s*position:\s*absolute;\s*top:\s*calc\(var\(--tabs-glass-top, 0px\) \+ 6px\);\s*right:\s*10px;\s*bottom:\s*6px;\s*left:\s*10px;\s*z-index:\s*0;\s*border-radius:\s*8px;\s*background:\s*var\(--tab-track-bg\);\s*pointer-events:\s*none;\s*\}/s, 'track starts at the tab content top (below safe-top in pill mode), inset by strip padding, and is inert');
-  assert.match(css, /\.chat-tab \{[^}]*position:\s*relative;[^}]*z-index:\s*1;[^}]*height:\s*34px;[^}]*border-radius:\s*8px;[^}]*color:\s*var\(--text-2\);[^}]*font-weight:\s*500;[^}]*transition:\s*background-color 0\.15s ease, color 0\.15s ease, box-shadow 0\.15s ease;/s, 'tabs sit above the track with unchanged height and legible inactive text');
-  assert.match(css, /\.chat-tab\.is-active \{\s*background:\s*var\(--tab-active-bg\);\s*color:\s*var\(--text\);\s*font-weight:\s*600;\s*box-shadow:\s*var\(--tab-active-shadow\);\s*\}/s, 'active tab is a raised opaque pill');
-  assert.doesNotMatch(css, /\.chat-tab\.is-active \{[^}]*background:\s*var\(--bg\);/s, 'old nearly-invisible active background is gone');
-
-  // Dark theme adapts the raised pill to Relay tokens so it stays lighter than the track.
-  assert.match(css, /:root\[data-theme="dark"\] \.chat-tabs \{\s*--tab-track-bg:\s*color-mix\(in srgb, var\(--text\) 9%, transparent\);\s*--tab-active-bg:\s*color-mix\(in srgb, var\(--elev\) 84%, var\(--text\) 16%\);\s*--tab-active-shadow:\s*0 1px 2px rgba\(0, 0, 0, 0\.45\);\s*\}/s);
-  assert.match(css, /@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme="light"\]\) \.chat-tabs \{\s*--tab-track-bg:\s*color-mix\(in srgb, var\(--text\) 9%, transparent\);\s*--tab-active-bg:\s*color-mix\(in srgb, var\(--elev\) 84%, var\(--text\) 16%\);\s*--tab-active-shadow:\s*0 1px 2px rgba\(0, 0, 0, 0\.45\);\s*\}\s*\}/s);
-
-  // Glass overlay and phone layout still let the track start at tab content top; pill mode shares the title-bar stack.
-  assert.match(css, /body\.view-list \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar > \.chat-tabs \{\s*--tabs-glass-top:\s*0px;/s);
-  assert.doesNotMatch(css, /--tabs-glass-top:\s*var\(--safe-top\)/, 'pill-mode tabs keep the same glass top below the title bar');
-  assert.match(css, /@media \(max-width: 720px\) \{\s*\.chat-tab \{\s*height:\s*36px;\s*font-size:\s*13px;\s*\}/s, 'phone tab height stays 36px');
-
-  // Unread dot semantics unchanged: visible only on inactive unread tabs, never active.
-  assert.match(views, /<span class="chat-tab-dot" data-tab-unread-dot aria-hidden="true"><\/span>/);
-  assert.match(css, /\.chat-tab-dot\s*\{\s*display:\s*inline-block;[^}]*width:\s*6px;\s*height:\s*6px;\s*border-radius:\s*50%;\s*background:\s*#111111;\s*\}/s);
-  assert.match(css, /\.chat-tab\.is-active \.chat-tab-dot\s*\{\s*display:\s*none;\s*\}/s);
-  assert.match(views, /class="chat-tab\$\{activeTab === name \? ' is-active' : ''\}\$\{dot \? ' has-unread' : ''\}"/);
+  assert.doesNotMatch(views, /class="chat-tabs"|data-chat-tab=/);
+  assert.match(views, /href="\/start\?view=shared"/);
+  assert.match(views, /href="\/start\?view=docs"/);
+  assert.match(css, /--chat-tabs-stack:\s*0px;/);
 });
 
 test('5.5.0: notifications separate account and device state with loading + retry; update prompt dismisses offline without reappearing', () => {
@@ -16344,7 +16311,7 @@ test('5.11.13 phone keyboard detection works when the layout viewport also shrin
 test('5.11.17 pill mode keeps the title bar and selection controls; compact rows keep audit parity', () => {
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   // Title bar stack stays occupied in pill mode (no zero-height head, no hidden wordmark/glass).
-  assert.match(css, /body\.view-list \.sidebar,\s*\.nav-snapshot\.sidebar \{\s*--chat-head-stack: calc\(56px \+ var\(--safe-top\)\);\s*--chat-select-stack: 0px;\s*--chat-tabs-stack: 49px;\s*\}/s);
+  assert.match(css, /body\.view-list \.sidebar,\s*\.nav-snapshot\.sidebar \{\s*--chat-head-stack: calc\(56px \+ var\(--safe-top\)\);\s*--chat-select-stack: 0px;\s*--chat-tabs-stack: 0px;\s*\}/s);
   assert.doesNotMatch(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head \{\s*position:\s*absolute;/);
   assert.doesNotMatch(css, /\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head > \.wordmark\s*\{\s*display:\s*none/);
   assert.doesNotMatch(css, /--chat-head-stack:\s*0px;/);
@@ -17565,33 +17532,36 @@ test('8.0.0 shared is a Chats filter, shared pages are noindex, and Docs have no
   const chatId = Number(created.location.split('/').pop());
   assert.equal(db.prepare('SELECT mode FROM chats WHERE id = ?').get(chatId).mode, 'free', 'new chats default to free');
   let page = await browser.request('/start');
-  assert.doesNotMatch(page.text, /data-action="open-shared-chats"|chat-list-shared/, 'Shared is absent from the Menu when nothing is shared');
+  assert.doesNotMatch(page.text, /href="\/start\?view=shared"|chat-list-shared/, 'Shared is absent from the Menu when nothing is shared');
   await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
   await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
   page = await browser.request('/start');
   const menuStart = page.text.indexOf('id="sidebar-menu"');
   const menuEnd = page.text.indexOf('class="agent-status', menuStart);
   const menuHtml = page.text.slice(menuStart, menuEnd);
-  assert.match(menuHtml, /data-action="open-shared-chats"/);
-  assert.match(menuHtml, /Shared chats<\/span><span class="menu-shared-count"/);
-  assert.ok(menuHtml.indexOf('open-shared-chats') < menuHtml.indexOf('href="/keys"'), 'Shared chats sits before Keys in the Menu');
-  assert.match(page.text, /class="chat-list chat-list-shared"/);
-  assert.match(page.text, /data-action="show-all-chats"/);
+  assert.match(menuHtml, /href="\/start\?view=shared"[^>]*>[\s\S]*?<span>Shared chats<\/span><span class="menu-shared-count"[^>]*>1<\/span>/);
+  assert.ok(menuHtml.indexOf('view=shared') < menuHtml.indexOf('view=docs') && menuHtml.indexOf('view=docs') < menuHtml.indexOf('href="/keys"'), 'Menu order is Chats, Shared chats, Docs, then Keys');
+  assert.doesNotMatch(page.text, /class="chat-list-shared"|shared-row-meta/, 'Shared chats no longer renders inside the main Chats view');
+  const sharedView = await browser.request('/start?view=shared');
+  assert.match(sharedView.text, /data-chat-view="shared"/);
+  const sharedPanel = /<div class="chat-panel"[^>]*data-chat-panel="shared"[\s\S]*?<div class="chat-panel chat-panel-search"/.exec(sharedView.text)[0];
+  assert.match(sharedPanel, /class="chat-list chat-list-shared"/);
+  assert.doesNotMatch(sharedPanel, /shared-row-meta|chat-shared-back/, 'Shared view uses the same plain chat rows as Chats');
+  assert.match(sharedPanel, /Copy link/);
+  assert.match(sharedPanel, /Stop sharing/);
   const sidebarStyles = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(sidebarStyles, /var\(--sidebar-width, 392px\)/);
   assert.match(sidebarStyles, /\.pane-head\.sidebar-head > \.head-actions > \.icon-btn,[\s\S]*?width:\s*37px;/);
-  assert.match(page.text, /shared-row-meta/);
-  assert.match(page.text, /Copy link/);
-  assert.match(page.text, /Stop sharing/);
-  const token = /\/shared\/([A-Za-z0-9_-]+)/.exec(page.text)[1];
+  const token = /\/shared\/([A-Za-z0-9_-]+)/.exec(sharedView.text)[1];
   const shared = await client(base).request(`/shared/${token}`);
   assert.equal(shared.status, 200);
   assert.equal(shared.headers.get('x-robots-tag'), 'noindex, nofollow');
-  const docs = /id="panel-docs"[\s\S]*?id="panel-search"/.exec(page.text)[0];
-  assert.doesNotMatch(docs, /data-chat-tab|share-trigger|Create link|Copy link/);
+  const docsPage = await browser.request('/start?view=docs');
+  const docs = /data-chat-panel="docs"[\s\S]*?id="panel-search"/.exec(docsPage.text)[0];
+  assert.doesNotMatch(docs, /share-trigger|Create link|Copy link/);
   await browser.request(`/chats/${chatId}/unshare`, { method: 'POST', form: { csrf } });
   page = await browser.request('/start');
-  assert.doesNotMatch(page.text, /data-action="open-shared-chats"|chat-list-shared/, 'Shared disappears from the Menu after the last unshare');
+  assert.doesNotMatch(page.text, /href="\/start\?view=shared"|chat-list-shared/, 'Shared disappears from the Menu after the last unshare');
   assert.equal((await client(base).request(`/shared/${token}`)).status, 404, 'Stop sharing revokes the link');
 });
 
@@ -17637,4 +17607,75 @@ test('8.0.0 migration deletes legacy Quick Chats once and moves group tabs to Ch
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('8.0.4 Shared and Docs are Menu views with no tab row and survive sidebar refreshes', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const dev = await makeKey(browser, csrf, 'Dev');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Menu shared room', mode: 'free', participants_submitted: '1', participants: [String(dev.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+
+  const shared = await browser.request('/start?view=shared');
+  assert.equal(shared.status, 200);
+  assert.doesNotMatch(shared.text, /class="chat-tabs"|data-chat-tab=/, 'no Chats/Docs tab row');
+  assert.match(shared.text, /data-chat-view="shared"/);
+  assert.match(shared.text, /data-chat-panel="shared"/);
+  assert.doesNotMatch(shared.text, /data-chat-panel="chats"|data-chat-panel="docs"/, 'only the Shared view renders');
+  assert.match(shared.text, /aria-current="page"[^>]*>.*?<span>Shared chats<\/span>/s, 'Shared chats is current in the Menu');
+  const sharedPanel = /<div class="chat-panel"[^>]*data-chat-panel="shared"[^>]*>[\s\S]*?<div class="chat-panel chat-panel-search"/.exec(shared.text)[0];
+  assert.match(sharedPanel, /Menu shared room/);
+  assert.doesNotMatch(sharedPanel, /shared-row-meta|chat-shared-back/, 'Shared rows match the plain Chats list');
+
+  const sideRefresh = await browser.request(`/api/owner/sidebar?return_to=${encodeURIComponent('/start?view=shared')}`);
+  assert.equal(sideRefresh.status, 200);
+  assert.match(sideRefresh.text, /data-chat-view="shared"/);
+  assert.match(sideRefresh.text, /data-chat-panel="shared"/);
+  assert.doesNotMatch(sideRefresh.text, /data-chat-panel="chats"/, 'a live sidebar refresh keeps Shared open');
+
+  const docs = await browser.request('/start?view=docs');
+  assert.match(docs.text, /data-chat-view="docs"/);
+  assert.match(docs.text, /data-chat-panel="docs"/);
+  assert.match(docs.text, /class="chat-list doc-list"/);
+  assert.doesNotMatch(docs.text, /data-chat-panel="chats"|data-chat-panel="shared"/, 'only the Docs view renders');
+  const docsRefresh = await browser.request(`/api/owner/sidebar?return_to=${encodeURIComponent('/start?view=docs')}`);
+  assert.match(docsRefresh.text, /data-chat-view="docs"/);
+  assert.match(docsRefresh.text, /data-chat-panel="docs"/);
+});
+
+test('8.0.4 Quick Chat live refresh fetches replies and does not treat the session as closed', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const dev = await makeKey(browser, csrf, 'Dev');
+  const created = await browser.request('/quick/new', {
+    method: 'POST',
+    form: { csrf, agent_key_id: String(dev.id), body: 'Quick live hello' },
+  });
+  const token = created.location.split('/').pop();
+  const opened = await browser.request(created.location);
+  assert.equal(opened.status, 200);
+  const chatId = Number(/data-chat-id="(\d+)"/.exec(opened.text)[1]);
+  const reply = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${dev.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Quick reply', body: 'Quick live answer', client_token: 'quick-live-answer' }),
+  });
+  assert.equal(reply.status, 201);
+  const live = await browser.request(`/chats/${chatId}/live?return_to=${encodeURIComponent(created.location)}`);
+  assert.equal(live.status, 200);
+  const data = JSON.parse(live.text);
+  assert.equal(data.ok, true);
+  assert.match(data.mainHtml, /Quick live answer/, 'the live fragment carries the agent reply');
+  assert.match(data.mainHtml, new RegExp(`data-quick-token="${token}"`), 'the live fragment preserves Quick session binding');
+  assert.match(data.mainHtml, new RegExp(`data-quick-close="/quick/${token}/close"`));
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function liveThreadChatId\(\) \{[\s\S]*?data-quick-token[\s\S]*?return main\.getAttribute\('data-chat-id'\)/, 'live refresh recognizes Quick Chat pages');
+  assert.match(js, /event\.persisted && !closed\) beat\(\);/, 'returning to a Quick Chat on pageshow checks the lease instead of closing it');
+  const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.match(appJs, /const QUICK_LEASE_MS = 30 \* 60 \* 1000;/);
 });

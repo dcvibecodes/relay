@@ -1263,7 +1263,12 @@
 
   function setupChatTabs() {
     var tabs = Array.prototype.slice.call(document.querySelectorAll('[data-chat-tab]'));
-    if (!tabs.length) return;
+    if (!tabs.length) {
+      var viewSidebar = document.querySelector('.app > .sidebar');
+      var serverView = viewSidebar ? viewSidebar.getAttribute('data-chat-view') || '' : '';
+      activeChatTab = serverView === 'docs' || serverView === 'shared' ? serverView : 'chats';
+      return;
+    }
     tabs.forEach(function (btn) {
       if (btn._relayChatTabBound) return;
       btn._relayChatTabBound = true;
@@ -1305,9 +1310,7 @@
     var searchList = searchPanel ? searchPanel.querySelector('.chat-list') : null;
     var searchEmpty = searchList ? searchList.querySelector('[data-search-empty]') : null;
     var lists = Array.prototype.slice.call(
-      sidebar.querySelectorAll(
-        '[data-chat-panel="chats"] .chat-list:not(.chat-list-shared), [data-chat-panel="docs"] .chat-list',
-      ),
+      sidebar.querySelectorAll('.chat-panel:not(.chat-panel-search) .chat-list'),
     );
     var records = [];
     var order = 0;
@@ -1352,7 +1355,6 @@
       if (searchMode === next) return;
       if (next && chatSelection.active) exitChatSelection();
       searchMode = next;
-      if (tabs) tabs.hidden = next;
       if (next) {
         panels.forEach(function (panel) {
           panel.hidden = panel !== searchPanel;
@@ -1360,8 +1362,8 @@
       } else {
         panels.forEach(function (panel) {
           var name = panel.getAttribute('data-chat-panel');
-          if (name === 'chats' || name === 'docs') panel.hidden = name !== activeChatTab;
-          else panel.hidden = true;
+          if (name === 'search') panel.hidden = true;
+          else panel.hidden = name !== activeChatTab;
         });
       }
     }
@@ -3206,12 +3208,6 @@
       if (formSubmitting) return;
       close(true);
     });
-    window.addEventListener('pageshow', function (event) {
-      if (event.persisted && !closed) {
-        close(true);
-        window.location.replace('/chats');
-      }
-    });
     var beat = function () {
       if (closed) return;
       fetch(heartbeatUrl, {
@@ -3225,6 +3221,12 @@
         }
       }).catch(function () {});
     };
+    window.addEventListener('pageshow', function (event) {
+      if (event.persisted && !closed) beat();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && !closed) beat();
+    });
     window.setInterval(beat, 20000);
     var closeButton = main.querySelector('[data-quick-close-button]');
     if (closeButton) closeButton.addEventListener('click', function () { closed = true; });
@@ -6903,7 +6905,7 @@
 
   function canStartTabSwipe(target) {
     if (!target || !target.closest) return false;
-    if (!document.querySelector('.app')) return false;
+    if (!document.querySelector('.app') || !document.querySelector('.chat-tabs')) return false;
     if (isPhoneViewport() && !document.body.classList.contains('view-list')) return false;
     if (document.body.classList.contains('modal-open') || document.body.classList.contains('share-sheet-open')) return false;
     if (document.body.classList.contains('drawer-open') && !(isPhoneViewport() && document.body.classList.contains('view-list'))) return false;
@@ -12487,21 +12489,8 @@
 
   function canonicalSidebarHtml(sidebar) {
     var clone = sidebar.cloneNode(true);
-    clone.querySelectorAll('[data-chat-tab]').forEach(function (btn) {
-      var tab = btn.getAttribute('data-chat-tab');
-      btn.classList.remove('is-active');
-      if (tab === 'private') {
-        btn.classList.add('is-active');
-        btn.setAttribute('aria-selected', 'true');
-      } else {
-        btn.setAttribute('aria-selected', 'false');
-      }
-    });
     clone.querySelectorAll('[data-chat-panel]').forEach(function (panel) {
-      var name = panel.getAttribute('data-chat-panel');
       panel.classList.remove('tab-swipe-left', 'tab-swipe-right');
-      if (name === 'private') panel.removeAttribute('hidden');
-      else panel.setAttribute('hidden', '');
     });
     var panels = clone.querySelector('.chat-panels');
     if (panels) panels.classList.remove('tab-swipe-left', 'tab-swipe-right');
@@ -13096,7 +13085,7 @@
     var preserveThread = Boolean(
       oldMain.getAttribute('data-chat-id') &&
         oldMain.getAttribute('data-chat-id') === String(chatId) &&
-        /^\/chats\/\d+$/.test(finalUrl.pathname),
+        (/^\/chats\/\d+$/.test(finalUrl.pathname) || /^\/quick\/(?:invite\/)?[^/]+(?:\/continue)?$/.test(finalUrl.pathname)),
     );
     var newMain = null;
     var plan = null;
@@ -13255,6 +13244,20 @@
     return true;
   }
 
+  function liveThreadChatId() {
+    var direct = /^\/chats\/(\d+)$/.exec(location.pathname);
+    if (direct) return direct[1];
+    if (/^\/quick\/(?:invite\/)?[^/]+(?:\/continue)?$/.test(location.pathname)) {
+      var main = document.querySelector('.app > .main[data-quick-token]');
+      if (main) return main.getAttribute('data-chat-id') || '';
+    }
+    return '';
+  }
+
+  function isLiveThreadLocation(chatId) {
+    return liveThreadChatId() === String(chatId);
+  }
+
   async function runLiveRefresh(force) {
     if (!document.querySelector('.app') || !livePath()) return;
     if (navigationInFlight > 0) {
@@ -13278,7 +13281,8 @@
     var refreshOk = false;
     var refreshFailed = false;
     var liveOpeningChat = false;
-    var chatMatch = /^\/chats\/(\d+)$/.exec(location.pathname);
+    var liveChatId = liveThreadChatId();
+    var chatMatch = liveChatId ? [null, liveChatId] : null;
     if (chatSyncState.pendingChatId) {
       var pendingChatId = String(chatSyncState.pendingChatId);
       var pendingIncoming = chatSyncState.pendingIncoming;
@@ -13305,13 +13309,13 @@
           credentials: 'same-origin',
           headers: { Accept: 'application/json', 'X-Relay-Client': CLIENT_ID },
         });
-        if (seq !== requestSeq || location.pathname !== '/chats/' + chatId) return;
+        if (seq !== requestSeq || !isLiveThreadLocation(chatId)) return;
         if (!response.ok) {
           refreshFailed = true;
           return;
         }
         var data = await response.json();
-        if (seq !== requestSeq || location.pathname !== '/chats/' + chatId) return;
+        if (seq !== requestSeq || !isLiveThreadLocation(chatId)) return;
         if (!data || !data.ok) {
           refreshFailed = true;
           return;
@@ -13326,7 +13330,7 @@
           silent: liveOpeningChat,
           opening: liveOpeningChat,
         });
-        if (seq !== requestSeq || location.pathname !== '/chats/' + chatId) return;
+        if (seq !== requestSeq || !isLiveThreadLocation(chatId)) return;
         if (applied) {
           refreshOk = true;
           liveState.pendingAway = false;
@@ -14165,7 +14169,7 @@
           if (!emptyTopic) continue;
         }
         if (item.id === 'prev-tab' || item.id === 'next-tab') {
-          if (tabShortcutBlocked(event.target)) continue;
+          if (!document.querySelector('.chat-tabs') || tabShortcutBlocked(event.target)) continue;
           var direction = item.id === 'next-tab' ? 1 : -1;
           var tabIndex = CHAT_TAB_ORDER.indexOf(activeChatTab);
           if (tabIndex === -1) tabIndex = 0;

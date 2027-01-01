@@ -203,7 +203,7 @@ function shortcutSheet() {
       </div>`;
 }
 
-function sidebarMenu({ csrf = '', storage = null, sharedCount = 0 } = {}) {
+function sidebarMenu({ csrf = '', storage = null, sharedCount = 0, view = 'chats' } = {}) {
   const isAdmin = Boolean(storage && storage.isAdmin);
   return `<div class="sidebar-menu-view" id="sidebar-menu" data-sidebar-menu aria-hidden="true" inert>
     <header class="pane-head sidebar-menu-head">
@@ -221,7 +221,10 @@ function sidebarMenu({ csrf = '', storage = null, sharedCount = 0 } = {}) {
           </span>
         </div>
         <div class="menu-divider" aria-hidden="true"></div>
-        ${sharedCount > 0 ? `<button type="button" class="menu-item menu-shared-link" data-action="open-shared-chats" data-shared-count="${sharedCount}">${icon('share')}<span>Shared chats</span><span class="menu-shared-count" aria-label="${sharedCount} shared chat${sharedCount === 1 ? '' : 's'}">${sharedCount}</span></button>` : ''}
+        <a class="menu-item${view === 'chats' ? ' is-current' : ''}" href="/start"${view === 'chats' ? ' aria-current="page"' : ''}>${icon('chat')}<span>Chats</span></a>
+        ${sharedCount > 0 ? `<a class="menu-item menu-shared-link${view === 'shared' ? ' is-current' : ''}" href="/start?view=shared"${view === 'shared' ? ' aria-current="page"' : ''}>${icon('share')}<span>Shared chats</span><span class="menu-shared-count" aria-label="${sharedCount} shared chat${sharedCount === 1 ? '' : 's'}">${sharedCount}</span></a>` : ''}
+        <a class="menu-item${view === 'docs' ? ' is-current' : ''}" href="/start?view=docs"${view === 'docs' ? ' aria-current="page"' : ''}>${icon('book')}<span>Docs</span></a>
+        <div class="menu-divider" aria-hidden="true"></div>
         <a class="menu-item" href="/keys">${icon('key')}<span>Keys</span></a>
         <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
         ${isAdmin ? `<a class="menu-item" href="/admin">${icon('users')}<span>Admin</span></a>` : ''}
@@ -303,7 +306,7 @@ function sortGroupsAlphabetically(groups = []) {
   });
 }
 
-function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, quickRetentionDays = 7, quickOpenOn = false, initialTab = '', storage = null, ownerId = null, agentKeys = [], mobileNavPill = null, baseUrl = '' }) {
+function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, quickRetentionDays = 7, quickOpenOn = false, initialTab = '', storage = null, ownerId = null, agentKeys = [], mobileNavPill = null, baseUrl = '', listView = 'chats' }) {
   const sortedGroups = sortGroupsAlphabetically(groups);
   const chatRowSide = (chat) => `<span class="chat-side"><span class="chat-id">#${chat.id}</span>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}${chat.status !== 'open' ? `<span class="chat-closed" title="Closed" aria-label="Closed">${icon('lock')}</span>` : ''}</span>`;
   const navPillEnabled = Boolean(mobileNavPill && mobileNavPill.enabled);
@@ -351,15 +354,6 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
             ${unread > 0 ? `<span class="chat-unread" title="${esc(unreadLabel)}" aria-label="${esc(unreadLabel)}">${esc(unreadText)}</span>` : ''}
             ${chatRowSide(chat)}
           </a>
-          ${chat.share_token ? `<div class="shared-row-meta" data-shared-meta>
-            <span>Shared ${esc(String(chat.shared_at || '').slice(0, 10))}</span>
-            <span class="shared-row-link">${esc(String(baseUrl || '').replace(/^https?:\/\//, '').replace(/\/+$/, '') + '/shared/' + encodeURIComponent(chat.share_token))}</span>
-            <button type="button" class="shared-row-action" data-copy="${esc(String(baseUrl || '').replace(/\/+$/, '') + '/shared/' + encodeURIComponent(chat.share_token))}">Copy link</button>
-            <form method="post" action="/chats/${chat.id}/unshare">
-              <input type="hidden" name="csrf" value="${esc(csrf)}">
-              <button type="submit" class="shared-row-action">Stop sharing</button>
-            </form>
-          </div>` : ''}
           <details class="chat-row-menu">
             <summary class="chat-row-more" aria-label="Actions for ${esc(chat.title)}" title="Chat actions">${icon('more')}</summary>
             <div class="chat-row-popover chat-row-popover-chat">
@@ -563,15 +557,9 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
 
   const savedChats = chats.filter((chat) => !chat.is_quick);
   const sharedChats = savedChats.filter((chat) => Boolean(chat.share_token)).slice().sort((a, b) => String(b.shared_at || '').localeCompare(String(a.shared_at || '')));
-  const activeTab = initialTab === 'docs' ? 'docs' : 'chats';
-  const showNewChat = activeTab === 'chats';
-  const hasUnread = savedChats.some((chat) => Math.max(0, Number(chat.unread_count) || 0) > 0);
-  const chatTab = (name, label) => {
-    const dot = name === 'chats' && hasUnread;
-    return `<button type="button" class="chat-tab${activeTab === name ? ' is-active' : ''}${dot ? ' has-unread' : ''}" role="tab" id="tab-${name}" aria-selected="${activeTab === name ? 'true' : 'false'}" aria-controls="panel-${name}" data-chat-tab="${name}"${dot ? ` aria-label="${label} — new messages"` : ''}><span>${label}</span>${dot ? '<span class="chat-tab-dot" data-tab-unread-dot aria-hidden="true"></span>' : ''}</button>`;
-  };
-
-  return `<aside class="sidebar" id="chats-drawer" aria-label="Chats" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" data-quick-retention-days="${esc(String(quickRetentionDays))}" data-quick-new-url="/quick/new">
+  const view = listView === 'docs' || (listView === 'shared' && sharedChats.length > 0) ? listView : 'chats';
+  const showNewChat = true;
+  return `<aside class="sidebar" id="chats-drawer" aria-label="Chats" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" data-quick-retention-days="${esc(String(quickRetentionDays))}" data-quick-new-url="/quick/new" data-chat-view="${esc(view)}">
     <header class="pane-head sidebar-head">
       <h1 class="wordmark landing-brand" aria-label="Relay"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark-text">Relay</span></h1>
       <div class="head-actions"${navPillAttrs}>
@@ -605,29 +593,16 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       </div>
       <div class="thread-incoming sidebar-sync line-loader" data-sidebar-sync hidden><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…</span></div>
     </header>
-    ${sidebarMenu({ csrf, storage, sharedCount: sharedChats.length })}
+    ${sidebarMenu({ csrf, storage, sharedCount: sharedChats.length, view })}
     <div class="chat-select-bar" data-chat-select-bar hidden>
       <span class="chat-select-count" data-chat-select-count>0 selected</span>
       <button type="button" class="chat-select-all" data-chat-select-all>Select all</button>
       <button type="button" class="chat-select-cancel" data-chat-select-cancel>Cancel</button>
     </div>
-    <div class="chat-tabs" role="tablist" aria-label="Chat lists">
-      ${chatTab('chats', 'Chats')}
-      ${chatTab('docs', 'Docs')}
-    </div>
-    <div class="chat-panels">
-      <div class="chat-panel" id="panel-chats" role="tabpanel" aria-labelledby="tab-chats" data-chat-panel="chats"${activeTab === 'chats' ? '' : ' hidden'}>
-        <nav class="chat-list" aria-label="Chats">
-          ${renderGroupedPanel('chats', savedChats, 'No chats yet.')}
-        </nav>
-        ${sharedChats.length ? `<nav class="chat-list chat-list-shared" aria-label="Shared chats" hidden>
-          <button type="button" class="chat-shared-back" data-action="show-all-chats">${icon('back')}<span>All chats</span></button>
-          ${renderRows(sharedChats, 'No shared chats yet.')}
-        </nav>` : ''}
-      </div>
-      <div class="chat-panel" id="panel-docs" role="tabpanel" aria-labelledby="tab-docs" data-chat-panel="docs"${activeTab === 'docs' ? '' : ' hidden'}>
-        <nav class="chat-list doc-list" aria-label="Docs">
-          ${renderDocs(docs)}
+    <div class="chat-panels" data-active-view="${esc(view)}">
+      <div class="chat-panel" id="panel-view" role="region" aria-label="${view === 'docs' ? 'Docs' : view === 'shared' ? 'Shared chats' : 'Chats'}" data-chat-panel="${esc(view)}">
+        <nav class="chat-list${view === 'docs' ? ' doc-list' : ''}${view === 'shared' ? ' chat-list-shared' : ''}" aria-label="${view === 'docs' ? 'Docs' : view === 'shared' ? 'Shared chats' : 'Chats'}">
+          ${view === 'docs' ? renderDocs(docs) : view === 'shared' ? renderRows(sharedChats, 'No shared chats yet.') : renderGroupedPanel('chats', savedChats, 'No chats yet.')}
         </nav>
       </div>
       <div class="chat-panel chat-panel-search" id="panel-search" role="region" aria-label="Search results" data-chat-panel="search" hidden>
@@ -3571,7 +3546,6 @@ function appSkeleton(kind = 'list') {
       <span class="skel skel-wordmark"></span>
       <span class="skel-head-icons"><span class="skel skel-icon"></span><span class="skel skel-icon"></span><span class="skel skel-icon"></span><span class="skel skel-icon"></span><span class="skel skel-icon"></span><span class="skel skel-icon"></span></span>
     </div>
-    <div class="skel-tabs"><span class="skel skel-tab"></span><span class="skel skel-tab"></span></div>
     <div class="skel-chat-list">${rows}</div>
     <div class="skel-sidebar-foot"><span class="skel skel-foot-line"></span></div>
   </aside>`;
@@ -3621,7 +3595,7 @@ function appSkeleton(kind = 'list') {
   return `<div class="app-skeleton" data-skeleton="${kind}" aria-hidden="true">${sidebar}<main class="skel-main">${head}${content}</main></div>`;
 }
 
-function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, chatStatus = '', returnTo = '', baseUrl = '', storage = null, agentKeys = [], paneCache = [], skeleton = '', notifications = null, forceTab = '', savedTab = '' }) {
+function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, sidebarView = '', chatStatus = '', returnTo = '', baseUrl = '', storage = null, agentKeys = [], paneCache = [], skeleton = '', notifications = null, forceTab = '', savedTab = '' }) {
   const bodyClass = view ? `view-${view}` : activeId ? 'view-thread' : 'view-list';
   const skeletonKind = skeleton || (view === 'new' ? 'new' : activeId && activeId > 0 ? 'thread' : view === 'thread' ? 'settings' : 'list');
   const skeletonTemplates = ['list', 'new', 'thread', 'settings']
@@ -3634,7 +3608,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     : '';
   const quickOpenOn = false;
   const quickRetentionDays = owner && [7, 30, 0].includes(Number(owner.quick_retention_days)) ? Number(owner.quick_retention_days) : 7;
-  const resolvedInitialTab = forceTab === 'docs' || forceTab === 'chats' ? forceTab : (savedTab === 'docs' ? 'docs' : 'chats');
+  const resolvedInitialTab = sidebarView === 'docs' || sidebarView === 'shared' ? sidebarView : 'chats';
   const paneCacheMarkup =
     paneCache && paneCache.length
       ? `<div class="pane-cache" hidden aria-hidden="true">${paneCache
@@ -3649,7 +3623,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     bodyClass,
     appSkeleton: true,
     safeArea: true,
-    body: `${appSkeleton(skeletonKind)}<div class="app"${notificationAttrs} data-quick-open-on="${quickOpenOn ? '1' : '0'}" data-force-tab="${esc(forceTab || '')}" data-owner-timezone="${esc(owner && owner.timezone ? owner.timezone : '')}"><div class="top-veil" aria-hidden="true"></div><div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, quickRetentionDays, quickOpenOn, initialTab: resolvedInitialTab, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null, baseUrl })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="app-refresh-line line-loader" data-app-refresh-line hidden><span class="sr-only" data-app-refresh-text role="status" aria-live="polite">Updating…</span></div><div class="modal-backdrop" data-share-delete-modal hidden>
+    body: `${appSkeleton(skeletonKind)}<div class="app"${notificationAttrs} data-quick-open-on="${quickOpenOn ? '1' : '0'}" data-force-tab="${esc(forceTab || '')}" data-owner-timezone="${esc(owner && owner.timezone ? owner.timezone : '')}"><div class="top-veil" aria-hidden="true"></div><div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, quickRetentionDays, quickOpenOn, initialTab: resolvedInitialTab, listView: resolvedInitialTab, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null, baseUrl })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="app-refresh-line line-loader" data-app-refresh-line hidden><span class="sr-only" data-app-refresh-text role="status" aria-live="polite">Updating…</span></div><div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
         <p id="share-delete-desc">This chat has a public link and may have been shared. Delete it anyway?</p>

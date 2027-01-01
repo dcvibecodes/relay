@@ -1,5 +1,13 @@
 # Changelog
 
+## 8.0.4 — 1 January 2027
+
+- **Navigation moved fully into the hamburger Menu.** The Chats/Docs segmented row is gone. The Menu now starts with **Chats**, **Shared chats** (only while at least one shared chat exists, with count) and **Docs**, followed by Keys/Settings/etc. Each menu link opens `/start?view=chats|shared|docs` (Chats is `/start`), and the server renders one plain `.chat-list` panel for that view in the same place and style as the main chat list. Shared-specific inline meta and the All chats row are removed; row actions remain in the three-dot menu. Selection/search/presence understand the `shared` and `docs` views.
+- **View survives refresh.** `/api/owner/sidebar` and `/chats/:id/live` derive the active view from the current `return_to` URL, so an animated live refresh replaces the sidebar with the same Shared/Docs view instead of snapping back to Chats. The skeleton no longer shows a fake tab row, and mobile list top padding drops the old 49px tab stack. Tab-swipe/keyboard tab crossing is disabled with no tab row.
+- **Quick Chat replies now appear live.** `runLiveRefresh` recognizes `/quick/:token`, `/quick/invite/:token` and `/quick/:token/continue` via the rendered quick main and fetches `/chats/:id/live`; that endpoint now includes the active quick token and bar in its `mainHtml`. Observer replies patch into the open thread without needing another owner message or a page reload.
+- **Quick Chat no longer closes while merely in use.** The active lease increased from 90 seconds to 30 minutes, renewed every 20 seconds and immediately on visibility return; BFCache `pageshow` now checks the heartbeat instead of force-closing. Explicit close, navigation away, reload/revisit and logout still delete the conversation immediately.
+- **Verification.** 344 Node tests and 55 Harness Python tests pass locally, including Shared/Docs sidebar-refresh persistence, Quick live fragment/token binding, and navigation/menu coverage.
+
 ## 8.0.3 — 1 January 2027
 
 - **Quick Chat start spacing.** Moved the Quick hint and agent picker into a compact `.quick-start` block at the top of the composer footer, directly above the textarea, instead of vertically centring them inside the empty thread. Reduced the hint-to-picker gap to 8px desktop / 6px mobile, removed the extra bottom margins, and capped hint width; no more large empty area around the start controls. The no-agent empty state stays centred.
