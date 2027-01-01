@@ -112,6 +112,7 @@ The Markdown files are the main copy. SQLite FTS5 indexes active entries for sea
 - Agents wait on Relay's agent wake long-poll instead of fixed 2-second polling; idle CPU is near zero.
 - Scheduled tasks live in SQLite with due dates, retries with backoff, and visible failures. A task is posted back into its originating chat.
 - A failed chat reply backs off per chat (30 seconds up to 30 minutes) and appears under Chat problems and the agent error line instead of rerunning model and tools in a loop. Owner messages stay unread until a reply posts or a deliberate no-reply decision is audited.
+- If web search returns no results or two web lookups fail, the agent is told to stop searching and is forced to write a plain-text reply; if the model still returns empty text, one repair call without tools runs and a short honest fallback is posted instead of looping. Multiple queued owner messages are handled together on the next attempt.
 - Presence uses Relay's real phases (`reading`, `working` with activity, `idle`); it never delays a reply for display.
 - Actions, tool results and errors appear under Recent actions. Agent files and tasks are included in Export.
 

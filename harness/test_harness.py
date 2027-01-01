@@ -479,6 +479,56 @@ class HarnessReplyAndOrchestratorFixTests(unittest.TestCase):
         self.assertFalse(any("/ack" in c["path"] for c in failing.calls), "failed post must not ack the owner message")
         self.assertTrue(any(c["path"] == "/api/chats/99/messages" for c in failing.calls))
 
+
+    def test_no_results_stops_web_tool_loop_and_forces_repair_reply(self):
+        agent = {**make_agent("Empty Reply Tester"), "permission": 2}
+        ctx = {"chat_id": 99, "source_message_id": None, "allow_private_memory": True, "can_create_chats": False}
+        with mock.patch.object(h, "web_search_text", return_value=[]):
+            result, ok = h.execute_tool(agent, None, {"id": 99}, ctx, "web_search", {"query": "one"})
+            self.assertTrue(ok)
+            self.assertIn("No search results found", result)
+            self.assertEqual(ctx.get("failed_lookups"), 1)
+            self.assertFalse(ctx.get("stop_tools"))
+            result, ok = h.execute_tool(agent, None, {"id": 99}, ctx, "web_search", {"query": "two"})
+            self.assertTrue(ok)
+            self.assertIn("failed twice", result)
+            self.assertEqual(ctx.get("failed_lookups"), 2)
+            self.assertTrue(ctx.get("stop_tools"))
+
+        relay = FakeRelay([(200, {"key": {"id": 5, "name": agent["name"], "can_create_chats": False}})])
+        chat = {"id": 99, "title": "Topic", "mode": "free", "quick": True, "status": "open", "participants": [{"name": "Owner"}, {"name": agent["name"]}]}
+        messages = [{"id": 10, "author_kind": "owner", "author": "Owner", "body": "Check again on the web.", "deleted": False}]
+        call_messages = [
+            ({"content": "", "tool_calls": [
+                {"id": "c1", "type": "function", "function": {"name": "web_search", "arguments": '{"query":"one"}'}},
+                {"id": "c2", "type": "function", "function": {"name": "web_search", "arguments": '{"query":"two"}'}},
+            ]}, {"total_tokens": 10}),
+            ({"content": "", "tool_calls": []}, {"total_tokens": 5}),
+            ({"content": "I couldn't refresh the web results, but my previous answer stands."}, {"total_tokens": 7}),
+        ]
+        with mock.patch.object(h, "web_search_text", return_value=[]), mock.patch.object(h, "provider_chat", side_effect=call_messages) as mocked:
+            reply, quote = h.run_tools_and_reply(agent, relay, chat, messages)
+        self.assertIn("previous answer stands", reply)
+        self.assertIsNone(quote)
+        self.assertEqual(mocked.call_count, 3)
+        self.assertIsNotNone(mocked.call_args_list[0].kwargs.get("tools"))
+        self.assertIsNone(mocked.call_args_list[1].kwargs.get("tools"))
+        self.assertIsNone(mocked.call_args_list[2].kwargs.get("tools"))
+        repair_messages = mocked.call_args_list[2].args[1]
+        self.assertIn("Do not call any tool", repair_messages[-1]["content"])
+
+    def test_empty_model_reply_uses_text_fallback_instead_of_failing(self):
+        agent = {**make_agent("Fallback Reply Tester"), "permission": 1}
+        relay = FakeRelay([(200, {"key": {"id": 5, "name": agent["name"], "can_create_chats": False}})])
+        chat = {"id": 99, "title": "Topic", "mode": "free", "quick": True, "status": "open", "participants": [{"name": "Owner"}, {"name": agent["name"]}]}
+        messages = [{"id": 10, "author_kind": "owner", "author": "Owner", "body": "Can you respond?", "deleted": False}]
+        calls = [({"content": ""}, {"total_tokens": 3}), ({"content": ""}, {"total_tokens": 2})]
+        with mock.patch.object(h, "provider_chat", side_effect=calls) as mocked:
+            reply, quote = h.run_tools_and_reply(agent, relay, chat, messages)
+        self.assertIn("couldn't finish that reply", reply)
+        self.assertIsNone(quote)
+        self.assertEqual(mocked.call_count, 2)
+
     def test_chat_failure_backoff_skips_work_and_is_visible(self):
         agent = make_agent("Backoff Tester")
         count, delay, next_at = h.record_chat_failure(agent, 99, "relay_post_failed_400: title_required")

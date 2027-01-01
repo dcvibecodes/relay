@@ -1,5 +1,10 @@
 # Changelog
 
+## 6.8.1 — 1 January 2027
+
+- **No more empty-reply loops after failed web lookups.** When web search returns no results twice (or two web lookups fail), Harness now tells the model to stop searching and forces a final plain-text reply. If the model still returns empty content, Harness makes one repair call without tools and, if that is also empty, posts a short honest fallback instead of raising `empty_model_reply` and entering backoff. Multiple queued owner messages are processed together as unread input, not rejected individually.
+- **Verification.** 26 Harness Python tests pass, including failed-search stop and repair/fallback coverage; 338 Node tests stay green. Live Harness 1.1.1 deployed.
+
 ## 6.8.0 — 1 January 2027
 
 - **Part 4 — Harness replies do not quote by default.** Removed automatic `reply_to_message_id` on every Harness reply (including Quick Chat, scheduled tasks and future cross-chat posts). Added an explicit `quote_message` tool for a specific earlier message in the current chat; targets are validated against the current chat and deleted/cross-chat/missing targets are refused or safely dropped without exposing message text. Reply audits record `quote=<id>` or `quote=none` plus tool target ids only—never private message bodies—and retries reuse the same `client_token`, so quote state is idempotent.

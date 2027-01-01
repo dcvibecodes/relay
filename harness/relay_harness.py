@@ -29,7 +29,7 @@ from datetime import datetime, timezone, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 PROTOCOL = 1
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = ROOT / "templates"
@@ -892,7 +892,15 @@ def execute_tool(agent, relay, chat, ctx, name, args):
         elif name == "web_fetch":
             result = web_fetch_text(args.get("url"), TOOL_RESULT_LIMIT)
         elif name == "web_search":
-            result = json.dumps(web_search_text(args.get("query")), ensure_ascii=False)
+            items = web_search_text(args.get("query"))
+            if not items:
+                ctx["failed_lookups"] = int(ctx.get("failed_lookups") or 0) + 1
+                result = "No search results found. Web search is unavailable or found nothing; do not repeat the same search. Answer from what you already know and say that a fresh web lookup failed."
+                if ctx["failed_lookups"] >= 2:
+                    ctx["stop_tools"] = True
+                    result += " Web lookups have failed twice; stop using web tools and write your reply now."
+            else:
+                result = json.dumps(items, ensure_ascii=False)
         elif name == "list_chats":
             status, listing = relay.request("GET", "/api/chats")
             if status != 200:
@@ -1059,6 +1067,10 @@ def execute_tool(agent, relay, chat, ctx, name, args):
         audit(agent["id"], ctx["chat_id"], name, target, "allowed", result=result[:500])
         return result[:TOOL_RESULT_LIMIT], True
     except Exception as error:
+        if name in ("web_search", "web_fetch"):
+            ctx["failed_lookups"] = int(ctx.get("failed_lookups") or 0) + 1
+            if ctx["failed_lookups"] >= 2:
+                ctx["stop_tools"] = True
         audit(agent["id"], ctx["chat_id"], name, target, "allowed", error=str(error)[:500])
         return "Tool error: " + str(error)[:300], False
 
@@ -1202,18 +1214,19 @@ def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, pu
     }
     final_text = ""
     for round_no in range(MAX_TOOL_ROUNDS + 1):
-        message, usage = provider_chat(agent, model_messages, tools=allowed_tools if round_no < MAX_TOOL_ROUNDS else None, max_tokens=1400)
+        final_round = round_no >= MAX_TOOL_ROUNDS or bool(ctx.get("stop_tools"))
+        message, usage = provider_chat(agent, model_messages, tools=None if final_round else allowed_tools, max_tokens=1400)
         record_usage(agent["id"], purpose_chat_id if purpose_chat_id is not None else chat["id"], agent["model"], usage, purpose)
         calls = message.get("tool_calls") or []
         content = str(message.get("content") or "").strip()
-        if not calls and allowed_tools and round_no < MAX_TOOL_ROUNDS:
+        if not calls and allowed_tools and not final_round:
             dsml_calls, cleaned = extract_dsml_calls(content)
             if dsml_calls:
                 calls = dsml_calls
                 content = cleaned
                 message["content"] = cleaned
                 message["tool_calls"] = calls
-        if calls and round_no < MAX_TOOL_ROUNDS:
+        if calls and not final_round:
             model_messages.append({"role": "assistant", "content": content, "tool_calls": calls})
             for call in calls[:4]:
                 fn = call.get("function") or {}
@@ -1229,10 +1242,23 @@ def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, pu
         final_text = content
         break
     if not final_text:
-        raise RuntimeError("empty_model_reply")
+        try:
+            repair_note = "Tools are finished or unavailable. Do not call any tool. Write the final plain-text reply to the owner now using what you already know. If a fresh web lookup failed, say so briefly."
+            repair_messages = list(model_messages)
+            if repair_messages and repair_messages[-1].get("role") == "user":
+                repair_messages[-1] = {"role": "user", "content": str(repair_messages[-1].get("content") or "") + "\n\n" + repair_note}
+            else:
+                repair_messages.append({"role": "user", "content": repair_note})
+            repair_message, repair_usage = provider_chat(agent, repair_messages, tools=None, max_tokens=1000)
+            record_usage(agent["id"], purpose_chat_id if purpose_chat_id is not None else chat["id"], agent["model"], repair_usage, purpose)
+            final_text = str(repair_message.get("content") or "").strip()
+        except Exception:
+            final_text = ""
     # Remove accidental model-side tool markup leftovers.
     final_text = re.sub(r"<[^>]*DSML[^>]*>.*", "", final_text, flags=re.S).strip()
-    return (final_text or "I could not produce a reply."), ctx.get("quote_target_id")
+    if not final_text:
+        final_text = "I couldn't finish that reply just now. Please try again in a little while."
+    return final_text, ctx.get("quote_target_id")
 
 
 class _ActivityCtx:
