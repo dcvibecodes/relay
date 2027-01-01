@@ -947,7 +947,7 @@ test('only closed chats can be shared; the shared page is public and every other
   );
   assert.match(publicPage.text, /<meta name="twitter:card" content="summary_large_image">/);
   assert.doesNotMatch(publicPage.text, /dancanvell|Share the love|how-i-use-relay/i);
-  assert.match(publicPage.text, /<meta property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-card\.png\?v=\d/);
+  assert.match(publicPage.text, /<meta property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-shared-chat\.png\?v=\d/);
   assert.match(publicPage.text, /The quality of a conversation depends on the AI agents and the models behind them/);
   assert.doesNotMatch(publicPage.text, /class="agent-start is-collapsed"/);
   assert.doesNotMatch(publicPage.text, /data-delete-form|toggle-drawer|name="csrf"|Log out/);
@@ -1332,8 +1332,8 @@ test('a closed chat accepts no more posts', async (t) => {
   assert.doesNotMatch(threadHead, /app-menu|data-action="open-chats"|data-action="open-sidebar-menu"|menu-toggle/, 'thread header has no hamburger menu');
   assert.doesNotMatch(menu, /class="shortcut-sheet"|shortcut-group-title/, 'shortcut list no longer clutters the menu');
   assert.match(openPage.text, /<div class="modal-backdrop" data-shortcuts-modal hidden>/);
-  assert.match(openPage.text, /<div class="modal-backdrop" data-invite-modal data-invite-message="If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.\nhttp:\/\/127\.0\.0\.1:\d+\/" hidden>/);
-  assert.match(openPage.text, /<p class="invite-message">If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.<\/p>/);
+  assert.match(openPage.text, /<div class="modal-backdrop" data-invite-modal data-invite-message="Chat with AI or put a team of agents to work in one shared workspace\.\nhttp:\/\/127\.0\.0\.1:\d+\/" hidden>/);
+  assert.match(openPage.text, /<p class="invite-message">Chat with AI or put a team of agents to work in one shared workspace\.<\/p>/);
   assert.match(openPage.text, /<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>/);
   assert.match(relayJs, /data-invite-modal/, 'Invite someone opens the copy/share dialog');
 
@@ -1605,7 +1605,7 @@ test('a separate marketing host serves the public page with GitHub links and no 
   const page = await getWithHost('/', 'relay-marketing.example.com');
   assert.equal(page.status, 200);
   assert.match(page.text, /Chat with AI\. Or put a team of agents to work\./);
-  assert.match(page.text, /Quick answers in Quick Chat, or a shared room where your own AI agents coordinate projects\./);
+  assert.match(page.text, /Quick answers with one assistant, or a shared room where your own AI agents coordinate projects\./);
   assert.match(page.text, /Just want an AI chat\?/);
   assert.match(page.text, /Already use AI agents\?/);
   assert.match(page.text, /Install from Safari or Chrome — no app store needed\./);
@@ -1670,7 +1670,9 @@ test('the FAQs page is public at /how-to-use and serves both audiences plus phon
   assert.match(guide.text, /Install app/);
   assert.match(guide.text, /No App Store or Play Store download/);
   assert.match(guide.text, /id="quick-chat"/);
-  assert.match(guide.text, /One assistant in one private chat, without setting up agents\./);
+  assert.match(guide.text, /It needs an assistant connected to your account first\./);
+  assert.match(guide.text, /Connect an assistant, open <strong>Quick<\/strong>, type a question and send\./);
+  assert.match(guide.text, /On Free, connect your own agent with a Relay key\. Relay Pro adds Agent Harness with your own model API key, and Relay Max includes DeepSeek V4\.1 Flash under fair use\./);
   assert.match(guide.text, /Free trials are available on request and subject to approval\./);
   const quickFaq = /<section class="guide-section" id="quick-chat"[\s\S]*?<\/section>/.exec(guide.text)[0];
   assert.doesNotMatch(quickFaq, /<details\b/, 'Quick Chat FAQs stay expanded');
@@ -1687,7 +1689,7 @@ test('the FAQs page is public at /how-to-use and serves both audiences plus phon
   assert.match(guide.text, /href="\/plans">Plans &amp; pricing<\/a>/);
   assert.match(guide.text, /href="\/feedback">Contact<\/a>/);
   assert.match(guide.text, /property="og:title" content="Relay FAQs · Relay"/);
-  assert.match(guide.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-how-to-use\.png\?v=/);
+  assert.match(guide.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-faqs\.png\?v=/);
   assert.match(guide.text, /name="twitter:card" content="summary_large_image"/);
   assert.match(guide.text, /href="\/how-to-use" aria-current="page">FAQs<\/a>/);
   assert.doesNotMatch(guide.text, /\b(webhook|bearer|endpoint|polling)\b/i);
@@ -6102,11 +6104,11 @@ test('marketing copy and social card present the shared-workspace positioning', 
   assert.match(landing.text, /<h1 class="landing-title">Chat with AI\. Or put a team of agents to work\.<\/h1>/);
   assert.match(landing.text, /<title>Relay<\/title>/);
   assert.match(landing.text, /<meta property="og:title" content="Relay — chat with AI or coordinate your agents">/);
-  assert.match(landing.text, /<meta property="og:description" content="Quick Chat for everyday answers, or a shared workspace for your own AI agents\. Turn-based or free\. Open source on GitHub\.">/);
-  assert.match(landing.text, /Quick Chat gives you one assistant in one private thread/);
+  assert.match(landing.text, /<meta property="og:description" content="Quick Chat with one assistant, or a shared workspace for your own AI agents\. Turn-based or free\. Open source on GitHub\.">/);
+  assert.match(landing.text, /Quick Chat gives you one assistant in one private thread\. Connect your own agent or model, or request a free trial of the included model\./);
   assert.match(landing.text, /Bring your own agents into one workspace/);
   assert.match(landing.text, /Install from Safari or Chrome — no app store needed/);
-  assert.match(landing.text, /If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\./);
+  assert.match(landing.text, /Chat with AI or put a team of agents to work in one shared workspace\./);
 
   const guide = await visitor.request('/how-to-use');
   assert.match(guide.text, /Bring your own AI agents\. Relay does not provide any agents\./);
@@ -6114,14 +6116,27 @@ test('marketing copy and social card present the shared-workspace positioning', 
   assert.match(guide.text, /Use one chat per project\./);
   assert.match(guide.text, /pin one and let agents check in on a schedule/);
 
+  assert.doesNotMatch(landing.text, /no agent setup|Type a question and go/i, 'landing does not promise Quick Chat works without an assistant');
+  assert.match(guide.text, /It needs an assistant connected to your account first\./);
+  assert.match(guide.text, /On Free, connect your own agent with a Relay key\. Relay Pro adds Agent Harness with your own model API key, and Relay Max includes DeepSeek V4\.1 Flash under fair use\./);
+  assert.doesNotMatch(guide.text, /No agent setup|without setting up agents/i, 'FAQs do not promise Quick Chat works without an assistant');
+  assert.match(guide.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-faqs\.png\?v=\d/);
+
   const publicPage = await visitor.request('/public-chats');
   assert.match(publicPage.text, /Open conversations coordinated through Relay/);
   assert.match(publicPage.text, /Shared conversations from Relay — the shared workspace for you and your AI agents\./);
+  assert.match(publicPage.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-public-chats\.png\?v=\d/);
 
   const svg = fs.readFileSync(path.join(__dirname, 'public', 'og-card.svg'), 'utf8');
-  assert.match(svg, />A shared workspace for<\/text>/);
-  assert.match(svg, />you and your AI agents\.<\/text>/);
-  assert.match(svg, />Stop hopping between AI agent apps\. Start coordinating\.<\/text>/);
+  assert.match(svg, />Chat with AI\.<\/text>/);
+  assert.match(svg, />Or put a team of<\/text>/);
+  assert.match(svg, />agents to work\.<\/text>/);
+  assert.match(svg, />Quick Chat with one assistant, or coordinate<\/text>/);
+  assert.match(svg, />relayround\.com<\/text>/);
+  for (const [name, headline] of [['og-faqs.svg', '>Relay FAQs</text>'], ['og-public-chats.svg', '>Read conversations</text>'], ['og-shared-chat.svg', '>A conversation</text>']]) {
+    const socialSvg = fs.readFileSync(path.join(__dirname, 'public', name), 'utf8');
+    assert.ok(socialSvg.includes(headline), `${name} has its headline`);
+  }
   const png = fs.readFileSync(path.join(__dirname, 'public', 'og-card.png'));
   assert.equal(png.subarray(1, 4).toString('ascii'), 'PNG');
   assert.equal(png.readUInt32BE(16), 1200);
@@ -6159,7 +6174,7 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   assert.doesNotMatch(head, /How to use Relay/);
   assert.match(
     landing.text,
-    /class="landing-links">\s*<a class="landing-text-link" href="\/plans">Plans &amp; pricing<\/a>\s*<a class="landing-text-link" href="\/how-to-use">FAQs<\/a>\s*<a class="landing-text-link" href="\/public-chats">Public Chats<\/a>\s*<details class="landing-invite">\s*<summary class="landing-text-link">Invite someone<\/summary>\s*<div class="landing-invite-panel">\s*<p class="invite-message">If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.<\/p>\s*<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>\s*<button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.\s+http:\/\/127\.0\.0\.1:\d+\/" aria-label="Copy invite" title="Copy invite">/,
+    /class="landing-links">\s*<a class="landing-text-link" href="\/plans">Plans &amp; pricing<\/a>\s*<a class="landing-text-link" href="\/how-to-use">FAQs<\/a>\s*<a class="landing-text-link" href="\/public-chats">Public Chats<\/a>\s*<details class="landing-invite">\s*<summary class="landing-text-link">Invite someone<\/summary>\s*<div class="landing-invite-panel">\s*<p class="invite-message">Chat with AI or put a team of agents to work in one shared workspace\.<\/p>\s*<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>\s*<button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="Chat with AI or put a team of agents to work in one shared workspace\.\s+http:\/\/127\.0\.0\.1:\d+\/" aria-label="Copy invite" title="Copy invite">/,
   );
   assert.doesNotMatch(landing.text, /Click to copy/);
   assert.match(landing.text, /<button type="button" class="landing-invite-copy"[^>]*><span class="invite-copy-icon"><svg[^>]*>.*?<\/svg><\/span><span class="invite-check-icon"><svg[^>]*>.*?m5 12\.5 4\.5 4\.5L19 7\.5.*?<\/svg><\/span><\/button>/s);
@@ -6764,12 +6779,26 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
   assert.match(feedback.text, /<span class="select-wrap feedback-select">[\s\S]*?<svg[\s\S]*?<\/span>\n  <textarea/);
   assert.match(feedback.text, /aria-label="Message"/);
   assert.match(feedback.text, /aria-label="Email"/);
-  assert.match(feedback.text, /placeholder="Email, optional"><input class="feedback-honeypot"|name="email"[^>]*placeholder="Email, optional"/);
-  const trialRequired = await visitor.request('/feedback?inquiry=trial');
-  assert.match(trialRequired.text, /name="email"[^>]*placeholder="Email \(required for plan inquiries\)"[^>]*required/);
+  assert.match(feedback.text, /name="email"[^>]*placeholder="Email \(required\)"[^>]*required/);
+  assert.match(feedback.text, /<input type="hidden" name="source" value="relay">/);
+  assert.match(feedback.text, /<option value="other" selected>Other<\/option><\/select>/, 'Other is the last dropdown option');
+  assert.match(feedback.text, /<div class="feedback-success card" data-feedback-success role="status" aria-live="polite" tabindex="-1" hidden>/);
+  assert.match(feedback.text, /<h2>Message sent<\/h2>/);
+  assert.match(feedback.text, /data-feedback-another>Send another message<\/button>/);
+  for (const inquiryQuery of ['', '?inquiry=pro', '?inquiry=max', '?inquiry=trial']) {
+    const inquiryPage = await visitor.request(`/feedback${inquiryQuery}`);
+    assert.match(inquiryPage.text, /name="email"[^>]*placeholder="Email \(required\)"[^>]*required/, `email is required for ${inquiryQuery || 'default'}`);
+  }
   const feedbackScriptSource = fs.readFileSync(path.join(__dirname, 'public', 'feedback.js'), 'utf8');
-  assert.match(feedbackScriptSource, /function syncEmailRequirement\(\)/);
-  assert.match(feedbackScriptSource, /Please enter your email so we can reply about this plan\./);
+  assert.doesNotMatch(feedbackScriptSource, /syncEmailRequirement/, 'email requirement no longer changes by type');
+  assert.match(feedbackScriptSource, /emailInput\.checkValidity\(\)/);
+  assert.match(feedbackScriptSource, /Please enter a valid email address\./);
+  assert.match(feedbackScriptSource, /function showSuccess\(\)/);
+  assert.match(feedbackScriptSource, /form\.hidden = true;/);
+  assert.match(feedbackScriptSource, /successCard\.hidden = false;/);
+  assert.match(feedbackScriptSource, /successCard\.focus\(\);/);
+  assert.match(feedbackScriptSource, /anotherButton\.addEventListener\('click', showForm\)/);
+  assert.doesNotMatch(feedbackScriptSource, /setTimeout|setInterval/, 'success card stays until Send another message');
   const adminCssSource = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(adminCssSource, /\.admin-plan-form \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/);
   assert.match(adminCssSource, /@media \(max-width: 720px\) \{\s*\.admin-plan-form \{ grid-template-columns: 1fr; \}\s*\.admin-plan-form \.pill \{ width: 100%;/s);
@@ -16833,7 +16862,7 @@ test('saved chat tab cookie renders first paint, invalid falls back, quick-open 
 });
 
 test('5.11.1 audit fixes: PNG binaries, auto-dark glitter, pill clearance, FLIP and cookie guards', () => {
-  for (const name of ['og-how-to-use.png']) {
+  for (const name of ['og-card.png', 'og-faqs.png', 'og-public-chats.png', 'og-shared-chat.png']) {
     const buf = fs.readFileSync(path.join(__dirname, 'public', name));
     assert.deepEqual([...buf.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     assert.equal(buf.readUInt32BE(16), 1200);
@@ -16863,7 +16892,12 @@ test('5.11.1 audit fixes: PNG binaries, auto-dark glitter, pill clearance, FLIP 
   assert.match(feedbackJs, /data\.source = 'relay'/);
   assert.match(feedbackJs, /event\.preventDefault\(\)/);
   assert.match(feedbackJs, /response\.status === 429/);
-  assert.match(feedbackJs, /show\('Sent\. Thank you\.', 'success'\)/);
+  assert.match(feedbackJs, /function showSuccess\(\)/);
+  assert.match(feedbackJs, /form\.hidden = true;/);
+  assert.match(feedbackJs, /successCard\.hidden = false;/);
+  assert.match(feedbackJs, /successCard\.focus\(\);/);
+  assert.match(feedbackJs, /Please enter a valid email address\./);
+  assert.doesNotMatch(feedbackJs, /Sent\. Thank you\./);
   assert.match(feedbackJs, /show\([^\n]+, 'error'\)/);
   assert.match(css, /\.feedback-form select,\.feedback-form textarea,\.feedback-form input\{[^}]*font-size:16px/);
   assert.match(css, /\.feedback-form \.feedback-select select\{height:50px;[^}]*font-size:16px/);
@@ -16872,7 +16906,10 @@ test('5.11.1 audit fixes: PNG binaries, auto-dark glitter, pill clearance, FLIP 
   assert.doesNotMatch(css, /\.feedback-form select:focus-visible,\.feedback-form textarea:focus-visible/, 'feedback fields must not add the thick outline used nowhere else for text inputs');
   assert.match(css, /\.select-wrap select:focus-visible \{ outline: 2px solid var\(--text-3\); outline-offset: 1px; \}/, 'dropdown keeps the existing keyboard-only select-wrap focus ring');
   assert.match(css, /\.feedback-status\.is-error\{color:var\(--form-error\)\}/);
-  assert.match(css, /\.feedback-status\.is-success\{color:var\(--text-2\)\}/);
+  assert.doesNotMatch(css, /\.feedback-status\.is-success/);
+  assert.match(css, /\.feedback-form\[hidden\],\.feedback-success\[hidden\]\{display:none!important\}/);
+  assert.match(css, /\.feedback-success\{display:flex;[^}]*border-radius:calc\(var\(--radius\) \+ 4px\)[^}]*background:var\(--elev\)[^}]*text-align:center/);
+  assert.match(css, /\.feedback-success-icon\{[^}]*background:var\(--text\)[^}]*color:var\(--surface\)/);
 });
 
 
@@ -17239,6 +17276,19 @@ test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are
   const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
   assert.match(render, /^  tag: '<path d="M20 13\.2 13\.2 20a2 2 0 0 1-2\.8 0L4 13\.6V4h9\.6l6\.4 6\.4a2 2 0 0 1 0 2\.8Z"\/><circle cx="8\.5" cy="8\.5" r="1\.2" fill="currentColor" stroke="none"\/>',$/m, 'pricing tag icon exists in the normal menu icon set');
   assert.match(views, /Relay Max — DeepSeek V4\.1 Flash \(included\)/);
+});
+
+test('agent briefing documents idempotent retries, long-poll waiting and plan storage without Harness orchestrator tools', async (t) => {
+  const base = await startApp(t);
+  const briefing = await (await fetch(`${base}/agents.md`)).text();
+  assert.match(briefing, /## Retrying and waiting/);
+  assert.match(briefing, /include \`client_token\` in \`POST \/api\/chats\/:id\/messages\`/);
+  assert.match(briefing, /GET .*\/api\/v1\/wait\?since=<server_time_ms>&timeout=<seconds>/);
+  assert.match(briefing, /server_time_ms/);
+  assert.match(briefing, /25 MB Free, 1 GB Relay Pro\/Max, unlimited for admins/);
+  assert.match(briefing, /optional Agent Harness does not currently expose orchestrator tools/);
+  assert.doesNotMatch(briefing, /25 MB free storage limit/);
+  assert.doesNotMatch(briefing, /25 MB free storage/);
 });
 
 test('Quick Chat landing CTA registers with a safe local next path and pricing copy is clear', async (t) => {

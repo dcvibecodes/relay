@@ -10,29 +10,40 @@
   var sending = false;
   var typeSelect = form.querySelector('select[name="type"]');
   var emailInput = form.querySelector('input[name="email"]');
+  var successCard = document.querySelector('[data-feedback-success]');
+  var anotherButton = document.querySelector('[data-feedback-another]');
 
   function selectedInquiry() {
     var option = typeSelect && typeSelect.options[typeSelect.selectedIndex];
     return option ? option.getAttribute('data-inquiry') || '' : '';
   }
 
-  function syncEmailRequirement() {
-    if (!emailInput) return;
-    var required = Boolean(selectedInquiry());
-    emailInput.required = required;
-    emailInput.setAttribute('aria-required', required ? 'true' : 'false');
-    emailInput.placeholder = required ? 'Email (required for plan inquiries)' : 'Email, optional';
-  }
-
-  if (typeSelect) typeSelect.addEventListener('change', syncEmailRequirement);
-  syncEmailRequirement();
-
   function show(text, state) {
     if (!status) return;
-    status.classList.remove('is-error', 'is-success');
-    if (state) status.classList.add('is-' + state);
+    status.classList.remove('is-error');
+    if (state === 'error') status.classList.add('is-error');
     status.setAttribute('role', state === 'error' ? 'alert' : 'status');
     status.textContent = text;
+  }
+
+  function showSuccess() {
+    show('', '');
+    form.hidden = true;
+    if (successCard) {
+      successCard.hidden = false;
+      successCard.focus();
+    }
+  }
+
+  function showForm() {
+    if (successCard) successCard.hidden = true;
+    form.hidden = false;
+    var message = form.querySelector('textarea[name="message"]');
+    if (message) message.focus();
+  }
+
+  if (anotherButton) {
+    anotherButton.addEventListener('click', showForm);
   }
 
   function errorText(code) {
@@ -50,9 +61,9 @@
   });
 
   function send() {
-    if (selectedInquiry() && emailInput && !emailInput.value.trim()) {
-      show('Please enter your email so we can reply about this plan.', 'error');
-      emailInput.focus();
+    if (!emailInput || !emailInput.value.trim() || !emailInput.checkValidity()) {
+      show('Please enter a valid email address.', 'error');
+      if (emailInput) emailInput.focus();
       return;
     }
     sending = true;
@@ -85,8 +96,7 @@
           .then(function (payload) {
             if (response.ok) {
               form.reset();
-              syncEmailRequirement();
-              show('Sent. Thank you.', 'success');
+              showSuccess();
               return;
             }
             if (response.status === 429) {

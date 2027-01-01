@@ -11154,8 +11154,15 @@ button.move-status-chip:focus-visible {
 .feedback-form button:disabled{opacity:.65;cursor:wait}
 .feedback-status{font-size:13px;line-height:1.5;color:var(--text-2);margin:0}
 .feedback-status.is-error{color:var(--form-error)}
-.feedback-status.is-success{color:var(--text-2)}
 .feedback-form .feedback-honeypot{display:none!important}
+.feedback-form[hidden],.feedback-success[hidden]{display:none!important}
+.feedback-success{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;max-width:560px;margin:8px auto 0;padding:30px 24px 28px;border:1px solid color-mix(in srgb,var(--text) 16%,var(--line));border-radius:calc(var(--radius) + 4px);background:var(--elev);text-align:center;box-shadow:0 10px 28px rgba(0,0,0,.08)}
+.feedback-success:focus,.feedback-success:focus-visible{outline:none}
+.feedback-success-icon{display:grid;place-items:center;width:52px;height:52px;margin-bottom:4px;border-radius:50%;background:var(--text);color:var(--surface)}
+.feedback-success-icon svg{width:26px;height:26px}
+.feedback-success h2{margin:0;font-family:var(--serif);font-size:30px;line-height:1.15;color:var(--text)}
+.feedback-success p{margin:0;color:var(--text-2);font-size:15px;line-height:1.5}
+.feedback-success .pill{margin-top:10px}
 
 /* Agent Harness */
 .harness-main .settings-grid { padding-bottom: 24px; }
@@ -11216,6 +11223,11 @@ button.move-status-chip:focus-visible {
 .view-feedback .guide-lede { margin-left: auto; margin-right: auto; }
 .view-feedback .feedback-form { width: 100%; margin: 0 auto; text-align: left; }
 .view-feedback .feedback-status { text-align: center; }
+.view-feedback .feedback-success { margin-top: 0; }
+@media (max-width: 720px) {
+  .feedback-success { padding: 24px 18px; }
+  .feedback-success h2 { font-size: 26px; }
+}
 
 .admin-access-summary { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--elev); font-size: 12.5px; color: var(--text-2); }
 .admin-access-summary-title { margin: 0 0 2px; font-weight: 600; color: var(--text); }

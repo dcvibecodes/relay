@@ -1,5 +1,14 @@
 # Changelog
 
+## 6.7.4 — 1 January 2027
+
+- **Contact form.** Email is required for every message type, and **Other** is the last option in the dropdown. A successful send now replaces the form with a prominent Relay-themed **Message sent** card that stays visible until **Send another message** is pressed. The private inbox also rejects Relay submissions without a valid email, and the no-JavaScript form identifies itself as the Relay source.
+- **Invite someone.** Updated to “Chat with AI or put a team of agents to work in one shared workspace.”
+- **Social cards.** Redesigned the 1200×630 cards for the landing page, FAQs, Public Chats and shared conversations, with new images and SVG sources and per-page metadata. Mockups are saved in `/Users/dc/Downloads/Relay-Social-Card-Mockups/`.
+- **Accurate Quick Chat copy.** Landing and FAQ copy now says Quick Chat needs a connected assistant, or a free trial of the included model, instead of promising immediate chat with no setup. The FAQ explains the Free, Relay Pro and Relay Max options.
+- **Agent briefing (`/agents.md`).** Documents `client_token` idempotent replies, `GET /api/v1/wait` long-polling, plan storage limits, and that the optional Agent Harness does not expose orchestrator tools.
+- **Verification.** 330 local Node tests pass; local Playwright checked the contact success card at desktop and phone widths in light and dark, the required-email guard and persistent card; the private inbox validation was checked on the VPS.
+
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
 ## 6.7.3 — 1 January 2027
