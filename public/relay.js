@@ -3257,27 +3257,45 @@
       }
       if (form.classList.contains('composer-row')) clearDraft();
     });
+    var heartbeatTimer = null;
+    var isCurrentQuickPage = function () {
+      return !closed && main.isConnected && document.querySelector('.app > .main[data-quick-token]') === main;
+    };
+    var stopHeartbeat = function () {
+      if (heartbeatTimer) {
+        window.clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+      }
+    };
     var beat = function () {
-      if (closed) return;
+      if (!isCurrentQuickPage()) {
+        stopHeartbeat();
+        return;
+      }
       fetch(heartbeatUrl, {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ csrf: csrf }).toString(),
       }).then(function (response) {
+        if (!isCurrentQuickPage()) {
+          stopHeartbeat();
+          return;
+        }
         if (response.status === 404 || response.status === 403) {
           closed = true;
+          stopHeartbeat();
           clearDraft();
           window.location.replace('/chats');
         }
       }).catch(function () {});
     };
     window.addEventListener('pageshow', function (event) {
-      if (event.persisted && !closed) beat();
+      if (event.persisted) beat();
     });
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && !closed) beat();
+      if (!document.hidden) beat();
     });
-    window.setInterval(beat, 20000);
+    heartbeatTimer = window.setInterval(beat, 20000);
     var closeButton = main.querySelector('[data-quick-close-button], [data-quick-session-bar] button[type="submit"]');
     if (closeButton) {
       closeButton.addEventListener('click', function () {
@@ -12176,6 +12194,14 @@
         swapOpts.transferFocus = { selector: '.composer-row .composer-input', value: nextValue };
       }
       swapPage(doc, finalUrl, swapOpts);
+      if (isNewChatForm && !failed) {
+        var createdThread = document.querySelector('.app > .main .thread');
+        var createdOwn = createdThread ? createdThread.querySelectorAll(':scope > .msg.is-mine[data-message-id]') : [];
+        if (createdOwn.length) {
+          var firstOwnMessage = createdOwn[createdOwn.length - 1];
+          window.requestAnimationFrame(function () { animateEnteringMessage(firstOwnMessage); });
+        }
+      }
       if (/^\/settings\/(?:message-)?retention$/.test(url.pathname) || /^\/chats\/\d+\/message-retention$/.test(url.pathname)) {
         invalidateChatPaneCache();
       }

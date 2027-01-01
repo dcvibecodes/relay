@@ -1,5 +1,11 @@
 # Changelog
 
+## 8.0.15 — 2 January 2027
+
+- **Stale Quick heartbeat no longer hijacks the new page.** `setupQuickChatSession` kept a 20-second interval and pageshow/visibility listeners alive after SPA navigation. Starting a new Quick Chat replaced/deleted the old token; the old page instance’s heartbeat eventually received 404 and ran `location.replace('/chats')`, kicking the owner to `/start`. Each Quick instance now has `isCurrentQuickPage()` (main still connected and still the active Quick main) and `stopHeartbeat()`; stale instances stop their timer and never redirect. Only the current Quick page may redirect on 404/403.
+- **First message animates.** After AJAX creation of a saved chat or Quick Chat, the newly rendered first owner message is passed to `animateEnteringMessage`, matching the entering animation of later sends.
+- **Verification.** Full local Relay suite passes; targeted tests cover stale Quick timer guard and first-message animation source wiring. No iPhone check yet.
+
 ## 8.0.14 — 2 January 2027
 
 - **Busy tool replies no longer fall back when the final round contains only tool markup.** Chat #124 exhausted four tool rounds while checking reminders, then emitted DSML text in the final no-tools round. The old order cleaned DSML only after the empty-reply check, so it skipped repair and posted the generic “I couldn't finish…” fallback without an audit entry. Harness 1.7.1 strips DSML before deciding the reply is empty, runs the one clean no-tools repair call, and audits the outcome; default `MAX_TOOL_ROUNDS` increased from 4 to 6.

@@ -17717,7 +17717,7 @@ test('8.0.4 Quick Chat live refresh fetches replies and does not treat the sessi
   assert.match(data.mainHtml, new RegExp(`data-quick-close="/quick/${token}/close"`));
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /function liveThreadChatId\(\) \{[\s\S]*?data-quick-token[\s\S]*?return main\.getAttribute\('data-chat-id'\)/, 'live refresh recognizes Quick Chat pages');
-  assert.match(js, /event\.persisted && !closed\) beat\(\);/, 'returning to a Quick Chat on pageshow checks the lease instead of closing it');
+  assert.match(js, /if \(event\.persisted\) beat\(\);/, 'returning to a Quick Chat on pageshow checks the lease instead of closing it');
   const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   assert.match(appJs, /const QUICK_LEASE_MS = 30 \* 60 \* 1000;/);
 });
@@ -18222,8 +18222,11 @@ test('8.0.13 Quick Chat survives refresh, cannot be resurrected by stale tabs, a
   assert.match(quickFn, /draftField\.value = storedDraft;/);
   assert.match(quickFn, /draftField\.addEventListener\('input', saveDraft\)/);
   assert.match(quickFn, /if \(form\.closest\('\[data-quick-session-bar\]'\)\) \{\s*closed = true;\s*clearDraft\(\);/s, 'deliberate Close clears its draft');
-  assert.match(quickFn, /if \(response\.status === 404 \|\| response\.status === 403\) \{\s*closed = true;\s*clearDraft\(\);\s*window\.location\.replace\('\/chats'\);/s, 'stale heartbeat clears draft and leaves Chats untouched');
-  assert.match(quickFn, /if \(event\.persisted && !closed\) beat\(\);/);
+  assert.match(quickFn, /if \(!isCurrentQuickPage\(\)\) \{\s*stopHeartbeat\(\);\s*return;\s*\}[\s\S]*?if \(response\.status === 404 \|\| response\.status === 403\) \{\s*closed = true;\s*stopHeartbeat\(\);\s*clearDraft\(\);\s*window\.location\.replace\('\/chats'\);/s, 'only the current Quick page may redirect on 404/403; stale instances stop');
+  assert.match(quickFn, /if \(event\.persisted\) beat\(\);/);
+  assert.match(quickFn, /var isCurrentQuickPage = function \(\) \{\s*return !closed && main\.isConnected && document\.querySelector\('\.app > \.main\[data-quick-token\]'\) === main;\s*\};/s, 'only the currently mounted Quick page may heartbeat or redirect');
+  assert.match(quickFn, /if \(!isCurrentQuickPage\(\)\) \{\s*stopHeartbeat\(\);\s*return;\s*\}/s, 'stale Quick page instances stop their timer and never redirect to Chats');
+  assert.match(js, /if \(isNewChatForm && !failed\) \{[\s\S]*?animateEnteringMessage\(firstOwnMessage\);/s, 'first owner message in a newly created chat/Quick Chat animates in');
   assert.match(quickFn, /\n    beat\(\);$/, 'heartbeat resumes immediately after reload');
   assert.match(js, /function patchThreadFooter[\s\S]*?var keepComposer = Boolean\(oldComposer && newComposer\);[\s\S]*?syncComposerForm\(oldComposer, newComposer\);/s, 'live refresh preserves the existing composer node, focus, cursor and draft');
   const syncFn = /function syncComposerForm\(oldForm, newForm\) \{([\s\S]*?)\n  \}/.exec(js)[1];
