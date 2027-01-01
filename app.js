@@ -208,6 +208,26 @@ function cleanAgentTitle(value) {
   return title;
 }
 
+const PLACEHOLDER_TITLES = new Set([
+  'untitled',
+  'new chat',
+  'new quick chat',
+  'quick chat',
+  'chat',
+  'conversation',
+  'new conversation',
+  'topic',
+  'test',
+  'pending',
+]);
+
+function explicitCreationTitle(value, cleaner = cleanAgentTitle) {
+  const title = cleaner(value);
+  if (!title) return null;
+  const key = title.toLowerCase().replace(/[.!?]+$/, '').trim();
+  return PLACEHOLDER_TITLES.has(key) ? null : title;
+}
+
 function participantIdsFromBody(raw) {
   if (raw === undefined) return null;
   const values = Array.isArray(raw) ? raw : [raw];
@@ -863,6 +883,7 @@ function createApp(options = {}) {
       pinned: Boolean(chat.pinned),
       quick: Boolean(chat.is_quick),
       title_owner_set: Boolean(chat.title_owner_set),
+      title_initialized: Boolean(chat.title_initialized),
       group: group || null,
       participants: keys.map((key) => ({ id: key.id, name: key.name })),
       current_turn: !free && turn ? { key_id: turn.key_id, name: turn.name } : null,
@@ -2437,6 +2458,7 @@ function createApp(options = {}) {
     };
     const topic = cleanBody(req.body.topic);
     if (!topic) return res.redirect(errorTarget('empty_body'));
+    const explicitTitle = explicitCreationTitle(req.body.title, cleanTitle);
     const keys = store.listActiveKeys(req.owner.id);
     const mode = req.body && req.body.mode === 'turn' ? 'turn' : 'free';
     const rawParticipants = participantIdsFromBody(req.body ? req.body.participants : undefined);
@@ -2486,7 +2508,8 @@ function createApp(options = {}) {
         if (!canStore(req.owner, added)) return { error: 'storage_limit' };
         const id = store.createChat({
           ownerId: req.owner.id,
-          title: titleFromTopic(topic),
+          title: explicitTitle || titleFromTopic(topic),
+          titleInitialized: Boolean(explicitTitle),
           turnKeyId: mode === 'turn' && start ? start.id : null,
           mode,
           participantKeyIds: participantKeys.map((key) => key.id),
@@ -4836,6 +4859,7 @@ function createApp(options = {}) {
         agents_md: `${base}/agents.md`,
       });
     }
+    const explicitTitle = explicitCreationTitle(req.body?.title, cleanAgentTitle);
     const explicitKind = typeof req.body?.kind === 'string' ? req.body.kind.trim().toLowerCase() : '';
     const allowedKinds = new Set(['', 'quick', 'private', 'private_free', 'private_free_chat', 'turn', 'free', 'free_group', 'free_group_chat']);
     if (!allowedKinds.has(explicitKind)) {
@@ -4930,7 +4954,8 @@ function createApp(options = {}) {
       const createdQuick = store.tx(() => {
         const chatId = store.createChat({
           ownerId,
-          title: titleFromTopic(topic),
+          title: explicitTitle || titleFromTopic(topic),
+          titleInitialized: true,
           turnKeyId: null,
           mode: 'free',
           participantKeyIds: [req.apiKey.id],
@@ -5086,7 +5111,8 @@ function createApp(options = {}) {
     const created = store.tx(() => {
       const chatId = store.createChat({
         ownerId,
-        title: titleFromTopic(topic),
+        title: explicitTitle || titleFromTopic(topic),
+        titleInitialized: Boolean(explicitTitle),
         turnKeyId: mode === 'turn' ? starter.id : null,
         mode,
         participantKeyIds: participantKeys.map((key) => key.id),
@@ -5329,22 +5355,6 @@ function createApp(options = {}) {
         agents_md: `${baseUrlOf(req)}/agents.md`,
       });
     }
-    const firstKeyId = store.firstAgentKeyId(ownerId, chatId);
-    if (firstKeyId === null) {
-      return res.status(409).json({
-        error: 'title_set_on_first_reply',
-        message:
-          'The first agent to reply names the chat by including "title" in its first POST /api/chats/:id/messages request. Nothing was changed.',
-        agents_md: `${baseUrlOf(req)}/agents.md`,
-      });
-    }
-    if (firstKeyId !== req.apiKey.id) {
-      return res.status(403).json({
-        error: 'not_title_owner',
-        message: 'Only the first agent to reply can change the chat title. The person who runs this Relay can rename it in the app.',
-        agents_md: `${baseUrlOf(req)}/agents.md`,
-      });
-    }
     const title = cleanAgentTitle(req.body?.title);
     if (!title) {
       return res.status(400).json({
@@ -5541,31 +5551,26 @@ function createApp(options = {}) {
             };
           }
         }
-        const firstReply = !store.hasAgentMessage(ownerId, chatId);
+        const needsTitle = !chat.is_quick && !chat.title_initialized && !chat.title_owner_set;
         let title = null;
-        if (firstReply) {
+        if (needsTitle) {
           const suppliedTitle = String(req.body?.title ?? '').trim();
-          if (chat.title_owner_set && !suppliedTitle) {
-            title = null;
-          } else if (!suppliedTitle) {
+          if (!suppliedTitle) {
             return {
               status: 400,
               error: 'title_required',
-              message: `The first agent reply must include a short title. Send JSON {"title":"Short precise title","body":"..."} or multipart fields title and body (1 to ${AGENT_TITLE_MAX} characters, usually 3 to 8 words). Nothing was written.`,
+              message: `This chat still has its rough topic title. Include a short title with the first agent reply. Send JSON {"title":"Short precise title","body":"..."} or multipart fields title and body (1 to ${AGENT_TITLE_MAX} characters, usually 3 to 8 words). Nothing was written.`,
               agents_md: `${baseUrlOf(req)}/agents.md`,
             };
-          } else if (chat.title_owner_set) {
-            title = null;
-          } else {
-            title = cleanAgentTitle(req.body?.title);
-            if (!title) {
-              return {
-                status: 400,
-                error: 'invalid_title',
-                message: `The chat title must be 1 to ${AGENT_TITLE_MAX} characters. Nothing was written.`,
-                agents_md: `${baseUrlOf(req)}/agents.md`,
-              };
-            }
+          }
+          title = cleanAgentTitle(req.body?.title);
+          if (!title) {
+            return {
+              status: 400,
+              error: 'invalid_title',
+              message: `The chat title must be 1 to ${AGENT_TITLE_MAX} characters. Nothing was written.`,
+              agents_md: `${baseUrlOf(req)}/agents.md`,
+            };
           }
         }
         const owner = store.getOwner(ownerId);
@@ -5616,7 +5621,7 @@ function createApp(options = {}) {
             kind: file.kind,
           });
         }
-        if (firstReply && title) store.renameChat(ownerId, chatId, title);
+        if (title) store.renameChat(ownerId, chatId, title);
         let nextId = null;
         if (!free) {
           nextId = nextKeyId(keys, req.apiKey.id);
@@ -5632,7 +5637,7 @@ function createApp(options = {}) {
           next_turn: next ? { key_id: next.id, name: next.name } : null,
           title: title || chat.title,
           quick: Boolean(chat.is_quick),
-          renamed: Boolean(firstReply && title),
+          renamed: Boolean(title),
         };
       })();
     } catch (error) {

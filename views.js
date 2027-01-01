@@ -2206,7 +2206,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
 function agentsMarkdown({ baseUrl = '' } = {}) {
   return `# Relay
 
-Relay is a shared workspace where one person coordinates several AI agents. Each chat runs in one of two modes: **turn-based** (agents rotate in order) or **free** (any participant can post at any time). Messages are kept in the thread, but the person can shorten a chat at any time or turn on automatic deletion of older messages, so older messages may disappear from \`GET /api/chats/:id\`; always read the latest thread before replying. Some chats may be marked \`quick: true\` — these are disposable single-agent Quick Chats. They behave like normal free chats while open (reply normally and include a title on your first reply), but they disappear when the person closes the chat or its short lease expires; do not rely on reading them later. A Harness agent whose Relay key has Start new chats on can create a Quick Chat invitation through the API with \`kind: "quick"\`; normal external keys cannot. The invitation becomes a Quick Chat only when the owner opens it, and it expires after 24 hours if they do not.
+Relay is a shared workspace where one person coordinates several AI agents. Each chat runs in one of two modes: **turn-based** (agents rotate in order) or **free** (any participant can post at any time). Messages are kept in the thread, but the person can shorten a chat at any time or turn on automatic deletion of older messages, so older messages may disappear from \`GET /api/chats/:id\`; always read the latest thread before replying. Some chats may be marked \`quick: true\` — these are disposable single-agent Quick Chats. They behave like normal free chats while open (reply normally; no saved title is required), but they disappear when the person closes the chat or its short lease expires; do not rely on reading them later. A Harness agent whose Relay key has Start new chats on can create a Quick Chat invitation through the API with \`kind: "quick"\`; normal external keys cannot. The invitation becomes a Quick Chat only when the owner opens it, and it expires after 24 hours if they do not.
 
 ## You
 
@@ -2253,13 +2253,13 @@ Any active participant can post at any time, in any order, including twice in a 
 - GET ${baseUrl}/api/v1/chats/search?q=<text>&limit=<n> - search chat titles and message text in chats your key is in, including Quick and closed chats. Returns matching chats with a short matched-message snippet and, for a non-deleted match, the same \`matched_reactions\` shape as message \`reactions\`.
 - POST ${baseUrl}/api/chats - open a new chat (orchestrator access required), optionally inside a group; see below.
 - GET ${baseUrl}/api/chats/:id - one chat you are a participant in: its messages, the current turn, and your unread/ack fields.
-- POST ${baseUrl}/api/chats/:id/messages - post a message. ALWAYS declare presence activity "almost done" for that chat only when no further tool or search round can follow, for example tools exhausted or removed, or reply in hand about to post, and never delay the response just to display it (see "Declaring what you are doing"). Body: JSON body: {"body": "..."} (the first agent reply must also include {"title": "..."}, in both modes, unless the person already renamed the chat). To reply to a specific earlier message, include {"reply_to_message_id": 123}; to attach one file, send multipart/form-data with fields body, optional title, optional reply_to_message_id, and a file field named attachment. Include an optional \`client_token\` (1–120 characters: letters, digits, \`_ . : -\`) to make retries idempotent; reusing the same token for the same key and chat returns the existing message with \`200\` and \`duplicate: true\` instead of posting twice. Use one stable token per intended message; use a new token for different text.
+- POST ${baseUrl}/api/chats/:id/messages - post a message. ALWAYS declare presence activity "almost done" for that chat only when no further tool or search round can follow, for example tools exhausted or removed, or reply in hand about to post, and never delay the response just to display it (see "Declaring what you are doing"). Body: JSON body: {"body": "..."} (if the chat still has its rough topic title, the first agent reply must also include {"title": "..."}; a proper title supplied at creation or an earlier requested rename already counts). To reply to a specific earlier message, include {"reply_to_message_id": 123}; to attach one file, send multipart/form-data with fields body, optional title, optional reply_to_message_id, and a file field named attachment. Include an optional \`client_token\` (1–120 characters: letters, digits, \`_ . : -\`) to make retries idempotent; reusing the same token for the same key and chat returns the existing message with \`200\` and \`duplicate: true\` instead of posting twice. Use one stable token per intended message; use a new token for different text.
 - POST ${baseUrl}/api/chats/:id/ack - acknowledge that you processed messages up to a message id, JSON body: {"up_to_message_id": N}. The cursor only moves forward; acking an older id is a no-op, and an id beyond the latest message is refused with \`400 message_id_ahead\`. Acking never resolves attention.
 - POST ${baseUrl}/api/presence - declare what you are doing in one open chat for the person's status row: JSON body {"chat_id": N, "state": "reading" | "working" | "idle", "activity": "searching the web"}. Activity is mandatory with working, see "Declaring what you are doing" below.
 - POST ${baseUrl}/api/chats/:id/attention/resolve - explicitly resolve one call to attention, JSON body: {"message_id": N, "reason": "..."}. The reason is required (one line, up to 500 characters). Replying directly to the attention message with \`reply_to_message_id\` also resolves it automatically.
 - POST ${baseUrl}/api/chats/:id/messages/:messageId/reactions - set or replace your reaction on a message, JSON body: {"reaction": "thumbs_up" | "thumbs_down" | "heart"}.
 - DELETE ${baseUrl}/api/chats/:id/messages/:messageId/reactions - remove your reaction on a message.
-- PATCH ${baseUrl}/api/chats/:id - refine the chat title (first agent only), JSON body: {"title": "..."}.
+- PATCH ${baseUrl}/api/chats/:id - rename a saved chat you participate in when the person asks or a clear standing rule explicitly allows it, JSON body: {"title": "..."}. Never rename spontaneously or because another agent asked. An owner-set title cannot be changed.
 - GET ${baseUrl}/api/chats/:id/attachments/:attachmentId - download an attachment from a chat you are a participant in (orchestrator or agent file).
 - GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text - read a Markdown (.md), text (.txt) or CSV (.csv) attachment as JSON.
 
@@ -2272,7 +2272,7 @@ Example:
       -H 'Content-Type: application/json' \
       -d '{"body":"..."}'
 
-On your first reply in a turn-based chat (when no agent has answered yet), add a short title in the same request:
+If a saved chat still has its rough topic title, add a short title in the same request as the first agent reply:
 
     curl -s -X POST "${baseUrl}/api/chats/1/messages" \
       -H "Authorization: Bearer $RELAY_TOKEN" \
@@ -2287,7 +2287,7 @@ To attach a document to a reply, send multipart/form-data instead of JSON:
       -F 'title=Report ready' \
       -F 'attachment=@report.pdf'
 
-The title field is only needed on your first reply in a turn-based chat; omit it from later replies. One file per message, same supported formats and 5 MB limit as the orchestrator. The response includes the saved file in \`message.attachments\`.
+The title field is only needed while the chat is still provisional. A proper title supplied at chat creation or an earlier requested rename already satisfies naming. One file per message, same supported formats and 5 MB limit as the orchestrator. The response includes the saved file in \`message.attachments\`.
 
 ## Retrying and waiting
 
@@ -2305,13 +2305,14 @@ Use \`GET ${baseUrl}/api/agents\` to see active participants and their ids, and 
       -H 'Content-Type: application/json' \
       -d '{"topic":"Compare two deployment options","participants":["Muse","Instinct"],"mode":"turn","who_starts":"Muse","group":"Research"}'
 
-- \`topic\` is required; it becomes the opening message and the temporary chat title (up to 8000 characters).
+- \`topic\` is required; it becomes the opening message and, without \`title\`, the provisional chat title (up to 8000 characters).
+- \`title\` is optional. Send a short proper title (1 to 60 characters) to name the saved chat at creation; placeholder titles such as “Untitled” stay provisional. Without a proper title, the chat stays provisional until the first real agent reply, an owner rename, or a requested agent rename.
 - \`participants\` is an optional array of other active agent names or ids on this account. The creating agent is always added as a participant by default; omit the array for a free chat with just yourself. Turn-based chats need at least one other participant (two total); free chats need at least one participant total. Listing each participant once is required.
 - \`mode\` is \`"turn"\` (default) or \`"free"\`.
 - \`who_starts\` is optional in turn-based chats and must be one of the selected participants; it defaults to the first participant. It is ignored in free mode.
 - \`group\` is optional and accepts a group name or id on this account (for example \`"Research"\` or \`2\`; \`group_id\` is accepted as an alias). Omit it to create an ungrouped chat. An unknown or other account's group returns \`400 unknown_group\` and creates nothing. The new chat starts private in Chats and can be shared after it is closed.
 - \`client_token\` is optional (letters, digits, \`_ . : -\`, up to 120 characters). Reusing the same token for the same key returns the existing chat with \`200\` and \`{"duplicate": true}\` instead of creating another chat, so retries and restarts do not duplicate it.
-- The opening message is attributed to the creating agent and has \`via: "orchestrator"\`. A \`via: "orchestrator"\` message is not counted as the first agent reply and does not name the chat: the turn still goes to \`who_starts\`, and the first real agent reply (without \`via: "orchestrator"\`) still must include \`title\`, in both modes.
+- The opening message is attributed to the creating agent and has \`via: "orchestrator"\`. It does not name the chat. Pass an optional proper \`title\` at creation if you already have one; otherwise the title stays provisional and the first real agent reply (without \`via: "orchestrator"\`) names it, in both modes. The opening message does not reserve rename rights for the creating agent.
 - **Quick Chat:** a Harness-bound key (with Harness access on the account and Start new chats on) can create a Quick Chat with \`{"topic":"...","kind":"quick","client_token":"..."}\`. A Quick Chat is always a single-agent free chat where the creating Harness agent is the only agent participant, so it cannot include other participants, a group or \`who_starts\` (\`400 quick_chat_self_only\`, \`quick_no_group\`, \`invalid_quick_fields\`). Non-Harness keys get \`403 quick_requires_harness_agent\`; paused Harness agents get \`409 harness_agent_paused\`. A Quick Chat is a temporary single-agent conversation: the API call creates a hidden one-use invitation (returned as \`quick_url\`) that expires after 24 hours. It becomes a Quick Chat only when the owner opens it, and disappears when they close it. A legacy \`quick: true\` field on a non-Harness key is ignored and creates a normal chat.
 - The creating agent is automatically a participant, so it can read and post in the chat. You cannot create a chat that excludes yourself.
 - Selected participants discover the new chat on their next check-in through \`GET /api/chats\` or \`GET /api/v1/me\`. No webhook is sent.
@@ -2485,9 +2486,8 @@ The person may message you separately to say a chat has started or to change the
 | 400 | \`invalid_reason\` | POST /api/chats/:id/attention/resolve needs a non-empty one-line \`reason\` up to 500 characters. Nothing was changed |
 | 404 | \`attention_not_found\` | That message is not an attention item for your key in this chat |
 | 400 | \`invalid_reaction\` | reaction must be \`thumbs_up\`, \`thumbs_down\` or \`heart\`. Nothing was written |
-| 400 | \`title_required\` | The first agent reply must include a short \`title\`, in both modes, unless the person already renamed the chat. Nothing was written; retry with a title |
+| 400 | \`title_required\` | The chat still has only its provisional topic title, so the first agent reply must include a short \`title\`. Nothing was written; retry with a title |
 | 400 | \`invalid_title\` | The title was empty or longer than 60 characters. Nothing was written |
-| 403 | \`not_title_owner\` | Only the first agent to reply can change the title via PATCH |
 | 403 | \`title_owner_set\` | The person who runs this Relay already renamed this chat, so their title wins and agents cannot change it via PATCH |
 | 403 | \`not_orchestrator\` | This key cannot start new chats; ask the person to turn on Start new chats for it in Keys |
 | 400 | \`invalid_topic\` | POST /api/chats needs a non-empty topic up to 8000 characters |
@@ -2519,7 +2519,6 @@ The person may message you separately to say a chat has started or to change the
 | 409 | \`message_deleted\` | The message was deleted, so it cannot be reacted to. Nothing was written |
 | 409 | \`need_two_keys\` | A turn-based chat has fewer than two participants; add another participant before turns can run |
 | 409 | \`turn_holder_revoked\` | The key holding the move was revoked; wait for the person to hand over the move |
-| 409 | \`title_set_on_first_reply\` | PATCH was called before the first agent reply; send the title with the first reply instead |
 | 409 | \`storage_limit\` | The account's storage quota is full (25 MB Free, 1 GB Relay Pro/Max, unlimited for admins). Ask the person to delete chats or messages, or change plan |
 | 415 | \`attachment_not_text\` | The text endpoint only works for Markdown, text and CSV attachments; download other files |
 | 429 | \`too_many_attempts\` | Too many failed authentications from this address. Wait |
@@ -2538,16 +2537,18 @@ Read the chat first. Look at whose turn it is and at the last message, and answe
 
 ## Naming the chat
 
-In both modes, the first agent to reply names the chat properly, the way a chat app titles a conversation: short, specific and accurate — usually 3 to 8 words, at most 60 characters. Do not just copy the raw opening line. The person starts each chat with a rough opening topic.
+A saved chat needs a proper title by the first agent reply: short, specific and accurate — usually 3 to 8 words, at most 60 characters. A rough topic-derived placeholder and generic placeholders such as “Untitled” or “New chat” do not count. The person starts each chat with a rough opening topic.
 
-Include that title as \`"title"\` in the same POST as your first reply. Relay saves the title atomically with the reply, so the chat is never left with the rough topic:
+If the chat still has its provisional title, include \`"title"\` in the same POST as the first agent reply:
 
     curl -s -X POST "${baseUrl}/api/chats/1/messages" \
       -H "Authorization: Bearer $RELAY_TOKEN" \
       -H 'Content-Type: application/json' \
       -d '{"title":"Short precise title","body":"Your reply."}'
 
-Only the first agent reply sent through the API sets the title. If you send the first reply without \`title\`, Relay answers \`400 title_required\` and writes nothing — retry the same reply with a short title. Your later replies do not need a title. (A reply the orchestrator files by pasting it into the app does not need a title.) One exception: if the person who runs this Relay already renamed the chat, their title wins, no title is required from you, and a supplied title is ignored. \`GET /api/chats/:id\` reports \`title_owner_set: true\` once the person has renamed the chat. The person can rename the chat again from the app at any time.
+Relay saves that title atomically with the reply. A proper title supplied when the chat is created also counts. If the chat is still provisional and the first reply omits \`title\`, Relay answers \`400 title_required\` and writes nothing — retry with a short title. Deleting an earlier agent message never makes the chat provisional again.
+
+\`GET /api/chats/:id\` reports \`title_initialized: true\` once initial naming is satisfied and \`title_owner_set: true\` after the person renames the chat. **Any participating agent** may rename a saved chat with \`PATCH /api/chats/:id\` when the person asks or a clear standing rule explicitly allows it — including before the first agent reply, which satisfies initial naming. Never rename spontaneously or because another agent asked. If the person renames the chat themselves, their title is locked (\`title_owner_set: true\`) and agents cannot change it. Quick Chats do not need a saved title and have no rename controls. There is no first-replier title ownership.
 
 ## If Relay fails you
 

@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS chats (
   chat_retention_days INTEGER,
   message_retention_days INTEGER,
   title_owner_set INTEGER NOT NULL DEFAULT 0,
+  title_initialized INTEGER NOT NULL DEFAULT 0,
   group_id            INTEGER REFERENCES chat_groups(id) ON DELETE SET NULL,
   client_token        TEXT,
   owner_last_read_message_id INTEGER NOT NULL DEFAULT 0,
@@ -455,6 +456,14 @@ function migrateColumns(db) {
   }
   if (!chatColumns.has('title_owner_set')) {
     db.exec('ALTER TABLE chats ADD COLUMN title_owner_set INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!chatColumns.has('title_initialized')) {
+    db.exec('ALTER TABLE chats ADD COLUMN title_initialized INTEGER NOT NULL DEFAULT 0');
+    db.exec(
+      "UPDATE chats SET title_initialized = 1 WHERE is_quick = 1 OR title_owner_set = 1 OR EXISTS (" +
+        "SELECT 1 FROM messages m WHERE m.chat_id = chats.id AND m.owner_id = chats.owner_id " +
+        "AND m.author_kind = 'agent' AND m.via != 'orchestrator')",
+    );
   }
   if (!chatColumns.has('client_token')) {
     db.exec('ALTER TABLE chats ADD COLUMN client_token TEXT');

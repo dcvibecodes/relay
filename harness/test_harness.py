@@ -397,14 +397,22 @@ class HarnessReplyAndOrchestratorFixTests(unittest.TestCase):
         self.assertEqual(post.get("title"), "What is the budget?")
         self.assertEqual(len(post["title"]), 19)
 
-        # A deleted agent reply does not count as the first real reply either.
+        # Deleting the first agent message does not make the chat provisional again.
         deleted_messages = [
             {"id": 3, "author_kind": "agent", "author": "Agent", "via": "api", "body": "old", "deleted": True},
             {"id": 4, "author_kind": "owner", "author": "Owner", "via": "web", "body": "Again?", "deleted": False},
         ]
-        relay_del = FakeRelay([(200, chat_detail(99, deleted_messages)), (201, {"message": {"id": 21}})])
+        deleted_detail = chat_detail(99, deleted_messages)
+        deleted_detail["chat"]["title_initialized"] = True
+        relay_del = FakeRelay([(200, deleted_detail), (201, {"message": {"id": 21}})])
         h.post_reply(agent, relay_del, chat, "Yes.", None, 4)
-        self.assertIn("title", [c for c in relay_del.calls if c["method"] == "POST"][0]["body"])
+        self.assertNotIn("title", [c for c in relay_del.calls if c["method"] == "POST"][0]["body"])
+
+        # A legacy server without title_initialized still uses message history as a fallback.
+        legacy_detail = chat_detail(99, deleted_messages)
+        relay_legacy = FakeRelay([(200, legacy_detail), (201, {"message": {"id": 25}})])
+        h.post_reply(agent, relay_legacy, chat, "Yes.", None, 4)
+        self.assertIn("title", [c for c in relay_legacy.calls if c["method"] == "POST"][0]["body"])
 
         # Forced title_required when no title was sent: retry once with a valid generated title, same idempotency token.
         existing_agent = [
@@ -467,7 +475,7 @@ class HarnessReplyAndOrchestratorFixTests(unittest.TestCase):
         self.assertTrue(result)
         post = [c for c in relay.calls if c["path"] == "/api/chats/99/messages"][0]["body"]
         self.assertNotIn("reply_to_message_id", post)
-        self.assertIn("title", post)
+        self.assertNotIn("title", post, "Quick Chats never require a saved title")
         self.assertTrue(any(c["path"] == "/api/chats/99/ack" for c in relay.calls))
         queue = h.DB.run("SELECT message_id,status,reply_message_id FROM message_queue WHERE agent_id=? AND chat_id=99 ORDER BY message_id", (agent_a["id"],), commit=False, fetch="all")
         self.assertEqual([row["message_id"] for row in queue], [5, 10])
@@ -2346,6 +2354,41 @@ class HarnessPresenceStreamingTests(unittest.TestCase):
         result, ok = h.execute_tool(agent, relay_bad, {"id": 300}, quick_ctx, "schedule_task", {"title": "Bad target", "due_at": "2099-01-01T00:00:00Z", "prompt": "remind me", "target_chat_id": 999})
         self.assertFalse(ok)
         self.assertIn("target_chat_not_open", result)
+
+class HarnessTitleRuleTests(unittest.TestCase):
+    def test_rename_tool_description_describes_new_rule(self):
+        specs = {spec["function"]["name"]: spec["function"] for spec in h.tool_specs(2, False)}
+        desc = specs["rename_chat"]["description"]
+        self.assertIn("when the owner asks", desc)
+        self.assertIn("Never rename spontaneously", desc)
+        self.assertIn("owner-set title cannot be changed", desc)
+        self.assertNotIn("first agent", desc.lower())
+
+    def test_post_reply_uses_title_initialized_not_message_history(self):
+        agent = {**make_agent("Title State Tester"), "permission": 2}
+        messages = [{"id": 2, "author_kind": "owner", "author": "Owner", "body": "Initial topic", "deleted": False}]
+        # Owner/agent renamed before first reply: title_initialized true, so no title is sent.
+        detail = chat_detail(99, messages)
+        detail["chat"]["title_initialized"] = True
+        relay = FakeRelay([(200, detail), (201, {"message": {"id": 21}})])
+        h.post_reply(agent, relay, {"id": 99, "title": "Named early", "mode": "free", "title_initialized": True}, "Answer", None, 2)
+        post = [c for c in relay.calls if c["method"] == "POST"][0]["body"]
+        self.assertNotIn("title", post)
+
+        # Provisional title: no agent messages yet, title_initialized false -> title is sent.
+        detail = chat_detail(100, [{"id": 3, "author_kind": "owner", "author": "Owner", "body": "Rough topic", "deleted": False}])
+        detail["chat"]["title_initialized"] = False
+        relay = FakeRelay([(200, detail), (201, {"message": {"id": 22}})])
+        h.post_reply(agent, relay, {"id": 100, "title": "Rough topic", "mode": "free", "title_initialized": False}, "Answer", None, 3)
+        post = [c for c in relay.calls if c["method"] == "POST"][0]["body"]
+        self.assertIn("title", post)
+
+    def test_rename_blocked_for_agent_triggered_reply(self):
+        agent = {**make_agent("Rename Trigger Tester"), "permission": 2}
+        ctx = {"chat_id": 98, "allow_private_memory": True, "agent_triggered": True}
+        result, ok = h.execute_tool(agent, FakeRelay([]), {"id": 98}, ctx, "rename_chat", {"chat_id": 98, "title": "Agent asked"})
+        self.assertFalse(ok)
+        self.assertIn("triggered only by another agent", result)
 
 if __name__ == "__main__":
     unittest.main()

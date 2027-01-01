@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.7.2"
+VERSION = "1.8.0"
 PROTOCOL = 1
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = ROOT / "templates"
@@ -1793,7 +1793,7 @@ def tool_specs(permission, can_create_chats=False, agent_triggered=False):
         add("read_chat", "Read recent messages from a Relay chat this agent is in.", {"chat_id": {"type": "integer"}, "limit": {"type": "integer"}}, ["chat_id"])
         add("search_relay", "Search titles and message text in Relay chats this agent is in, including Quick and closed chats.", {"query": {"type": "string"}, "limit": {"type": "integer"}}, ["query"])
         add("react_message", "Add or remove your reaction on a message in a Relay chat you participate in. Only use when the owner asks or a standing rule explicitly allows it; never react just to acknowledge a message. reaction is thumbs_up, thumbs_down or heart. remove=true removes that reaction.", {"chat_id": {"type": "integer"}, "message_id": {"type": "integer"}, "reaction": {"type": "string", "enum": ["thumbs_up", "thumbs_down", "heart"]}, "remove": {"type": "boolean"}}, ["chat_id", "message_id", "reaction"])
-        add("rename_chat", "Rename a Relay chat this agent is in. Only the first agent to reply may rename it while the owner has not set the title.", {"chat_id": {"type": "integer"}, "title": {"type": "string"}}, ["chat_id", "title"])
+        add("rename_chat", "Rename a saved Relay chat you participate in when the owner asks or a clear standing rule explicitly allows it. Never rename spontaneously or because another agent asked. An owner-set title cannot be changed.", {"chat_id": {"type": "integer"}, "title": {"type": "string"}}, ["chat_id", "title"])
         if can_create_chats:
             add(
                 "create_chat",
@@ -3343,7 +3343,11 @@ def post_reply(agent, relay, chat, body, reply_to, original_latest_id, task_id=N
     if owner_msg is None:
         owner_msg = next((m for m in reversed(msgs) if m.get("author_kind") == "owner" and not m.get("deleted")), None)
     fallback_title = generated_reply_title(fresh_chat, owner_msg)
-    title = None if has_agent or fresh_chat.get("title_owner_set") else fallback_title
+    title_initialized = fresh_chat.get("title_initialized")
+    if title_initialized is None:
+        title_initialized = has_agent
+    needs_title = not fresh_chat.get("quick") and not title_initialized and not fresh_chat.get("title_owner_set")
+    title = fallback_title if needs_title else None
     token = client_token or unique_token(agent, chat["id"], purpose_basis or (f"msg:{original_latest_id}"))
     payload = {"body": body[:5000], "client_token": token}
     quote = None

@@ -3322,107 +3322,199 @@ test('reaction changes publish a chat live update without changing messages, ord
   assert.equal(list.chats.find((chat) => chat.id === chatId).updated_at, beforeDetail.chat.updated_at);
 });
 
-test('the first agent reply names the chat; the owner can rename; later agents cannot', async (t) => {
-  const base = await startApp(t);
+test('8.0.17 title rules: provisional titles need one initial name, then any participant may rename unless the owner locked it', async (t) => {
+  const { base, db } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const muse = await makeKey(browser, csrf, 'Muse');
   const instinct = await makeKey(browser, csrf, 'Instinct');
-  const created = await browser.request('/chats', {
-    method: 'POST',
-    form: { mode: 'turn', csrf, topic: 'Raw opening topic line that needs a clean title', who_starts: String(muse.id) },
+  const outsider = await makeKey(browser, csrf, 'Outsider');
+  const api = (path, key, method = 'GET', body) => fetch(`${base}${path}`, {
+    method,
+    headers: { authorization: `Bearer ${key.key}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  const chatId = created.location.split('/').pop();
+  const ownerCreate = async (topic, extra = {}) => {
+    const res = await browser.request('/chats', { method: 'POST', form: { mode: 'turn', csrf, topic, who_starts: String(muse.id), participants: [String(muse.id), String(instinct.id)], ...extra } });
+    return Number(res.location.split('/').pop());
+  };
 
-  // PATCH before any agent reply is refused: the first reply carries the title.
-  const tooEarly = await fetch(`${base}/api/chats/${chatId}`, {
-    method: 'PATCH',
-    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ title: 'Too early' }),
-  });
-  assert.equal(tooEarly.status, 409);
-  assert.equal((await tooEarly.json()).error, 'title_set_on_first_reply');
-
-  // First reply without a title is rejected and writes nothing.
-  const noTitle = await fetch(`${base}/api/chats/${chatId}/messages`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ body: 'First reply with no title.' }),
-  });
+  // Provisional topic title: first reply needs a title, later participants may rename, owner locks it.
+  const chatId = await ownerCreate('Raw opening topic line that needs a clean title');
+  const noTitle = await api(`/api/chats/${chatId}/messages`, muse, 'POST', { body: 'First reply with no title.' });
   assert.equal(noTitle.status, 400);
   assert.equal((await noTitle.json()).error, 'title_required');
-  const unchanged = await browser.request(`/chats/${chatId}`);
-  assert.match(unchanged.text, /<h2 class="pane-title">Raw opening topic line that needs a clean title<\/h2>/);
-  assert.doesNotMatch(unchanged.text, /First reply with no title/);
-
-  const tooLong = await fetch(`${base}/api/chats/${chatId}/messages`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ title: 'x'.repeat(61), body: 'Still no title.' }),
-  });
+  const tooLong = await api(`/api/chats/${chatId}/messages`, muse, 'POST', { title: 'x'.repeat(61), body: 'Still no title.' });
   assert.equal(tooLong.status, 400);
   assert.equal((await tooLong.json()).error, 'invalid_title');
-
-  const first = await fetch(`${base}/api/chats/${chatId}/messages`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ title: 'Agent chosen header', body: 'Muse names the chat.' }),
-  });
+  const first = await api(`/api/chats/${chatId}/messages`, muse, 'POST', { title: 'Agent chosen header', body: 'Muse names the chat.' });
   assert.equal(first.status, 201);
   const firstBody = await first.json();
   assert.equal(firstBody.chat.title, 'Agent chosen header');
   assert.equal(firstBody.renamed, true);
+  const beforeRename = await (await api(`/api/chats/${chatId}`, muse)).json();
+  assert.equal(beforeRename.chat.title_initialized, true);
+  assert.equal(beforeRename.chat.title_owner_set, false);
 
-  const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /<h2 class="pane-title">Agent chosen header<\/h2>/);
-  assert.match(thread.text, /Muse names the chat\./);
+  // After the first reply the turn belongs to Instinct; renaming works for both participants regardless of turn.
+  const nonTurnPatch = await api(`/api/chats/${chatId}`, muse, 'PATCH', { title: 'Muse refines header' });
+  assert.equal(nonTurnPatch.status, 200, 'rename permission does not depend on whose turn it is');
+  assert.equal((await nonTurnPatch.json()).chat.title, 'Muse refines header');
+  const otherPatch = await api(`/api/chats/${chatId}`, instinct, 'PATCH', { title: 'Instinct clarifies header' });
+  assert.equal(otherPatch.status, 200, 'any participating agent may rename after initial naming');
+  assert.equal((await otherPatch.json()).chat.title, 'Instinct clarifies header');
+  const nonParticipant = await api(`/api/chats/${chatId}`, outsider, 'PATCH', { title: 'Outsider hijack' });
+  assert.equal(nonParticipant.status, 404);
+  assert.equal((await nonParticipant.json()).error, 'chat_not_found');
 
-  // A later agent cannot rename via PATCH.
-  const otherPatch = await fetch(`${base}/api/chats/${chatId}`, {
-    method: 'PATCH',
-    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ title: 'Instinct hijack' }),
-  });
-  assert.equal(otherPatch.status, 403);
-  assert.equal((await otherPatch.json()).error, 'not_title_owner');
-
-  // The owner can always rename further from the sidebar.
-  const renamed = await browser.request(`/chats/${chatId}/rename`, {
-    method: 'POST',
-    form: { csrf, title: 'Release checklist', return_to: '/start' },
-  });
-  assert.equal(renamed.status, 302);
-  assert.equal(renamed.location, '/start');
-  const start = await browser.request('/start');
-  assert.match(start.text, /Release checklist/);
-  assert.match(start.text, /data-rename-trigger/);
-  assert.match(start.text, /data-delete-trigger/);
-
-  // Owner renamed, so agents can no longer change the title via PATCH.
-  const apiRenamed = await fetch(`${base}/api/chats/${chatId}`, {
-    method: 'PATCH',
-    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ title: 'Agent refined header' }),
-  });
-  assert.equal(apiRenamed.status, 403);
-  assert.equal((await apiRenamed.json()).error, 'title_owner_set');
-  const lockedDetail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  const ownerRename = await browser.request(`/chats/${chatId}/rename`, { method: 'POST', form: { csrf, title: 'Release checklist', return_to: '/start' } });
+  assert.equal(ownerRename.status, 302);
+  const lockedMuse = await api(`/api/chats/${chatId}`, muse, 'PATCH', { title: 'Agent refined header' });
+  assert.equal(lockedMuse.status, 403);
+  assert.equal((await lockedMuse.json()).error, 'title_owner_set');
+  const lockedInstinct = await api(`/api/chats/${chatId}`, instinct, 'PATCH', { title: 'Still locked' });
+  assert.equal(lockedInstinct.status, 403);
+  const lockedDetail = await (await api(`/api/chats/${chatId}`, muse)).json();
   assert.equal(lockedDetail.chat.title_owner_set, true);
+  assert.equal(lockedDetail.chat.title, 'Release checklist');
 
-  // Second agent reply does not need or change the title.
-  const second = await fetch(`${base}/api/chats/${chatId}/messages`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ title: 'Ignored on later replies', body: 'Instinct replies.' }),
-  });
-  assert.equal(second.status, 201);
-  const secondBody = await second.json();
-  assert.equal(secondBody.renamed, false);
-  assert.equal(secondBody.chat.title, 'Release checklist');
+  // Owner renames before any agent reply: first reply needs no title and cannot replace it.
+  const ownerFirstId = await ownerCreate('Owner will name this before agents reply');
+  await browser.request(`/chats/${ownerFirstId}/rename`, { method: 'POST', form: { csrf, title: 'Owner named first', return_to: '/start' } });
+  const ownerFirstReply = await api(`/api/chats/${ownerFirstId}/messages`, muse, 'POST', { title: 'Ignored agent title', body: 'Reply after owner rename.' });
+  assert.equal(ownerFirstReply.status, 201);
+  const ownerFirstBody = await ownerFirstReply.json();
+  assert.equal(ownerFirstBody.chat.title, 'Owner named first');
+  assert.equal(ownerFirstBody.renamed, false);
+  assert.equal((await api(`/api/chats/${ownerFirstId}`, muse, 'PATCH', { title: 'Nope' })).status, 403);
+
+  // Any participant may rename before the first agent reply; that satisfies initial naming.
+  const earlyId = await ownerCreate('A provisional topic that an agent will name early');
+  const earlyRename = await api(`/api/chats/${earlyId}`, instinct, 'PATCH', { title: 'Named before first reply' });
+  assert.equal(earlyRename.status, 200);
+  const earlyReply = await api(`/api/chats/${earlyId}/messages`, muse, 'POST', { body: 'First reply after early rename.' });
+  assert.equal(earlyReply.status, 201, 'first reply does not need another title after a participant renamed early');
+  assert.equal((await earlyReply.json()).chat.title, 'Named before first reply');
+
+  // Deleting the first agent message does not make initial naming mandatory again or reserve rename rights.
+  const deleteId = await ownerCreate('Delete first agent message topic');
+  const deleteFirst = await api(`/api/chats/${deleteId}/messages`, muse, 'POST', { title: 'Initial name survives', body: 'This first message will be deleted.' });
+  assert.equal(deleteFirst.status, 201);
+  const deleteFirstBody = await deleteFirst.json();
+  await browser.request(`/chats/${deleteId}/messages/${deleteFirstBody.message.id}/delete`, { method: 'POST', form: { csrf, return_to: `/chats/${deleteId}` } });
+  const afterDeleteReply = await api(`/api/chats/${deleteId}/messages`, instinct, 'POST', { body: 'Reply after deletion without title.' });
+  assert.equal(afterDeleteReply.status, 201);
+  assert.equal((await afterDeleteReply.json()).chat.title, 'Initial name survives');
+  const renameAfterDelete = await api(`/api/chats/${deleteId}`, instinct, 'PATCH', { title: 'Instinct renames after deletion' });
+  assert.equal(renameAfterDelete.status, 200);
+
+  // Orchestrator opening message does not reserve rename rights and does not supply a title.
+  db.prepare('UPDATE api_keys SET can_create_chats = 1 WHERE id = ?').run(instinct.id);
+  const orchestratorCreated = await api('/api/chats', instinct, 'POST', { topic: 'Ivan opens chat for team', participants: ['Muse', 'Instinct'], mode: 'free', client_token: 'title-orch-1' });
+  assert.equal(orchestratorCreated.status, 201);
+  const orch = await orchestratorCreated.json();
+  assert.equal(orch.chat.title_initialized, false);
+  assert.equal((await api(`/api/chats/${orch.chat.id}`, instinct, 'PATCH', { title: 'Ivan early rename' })).status, 200);
+  assert.equal((await api(`/api/chats/${orch.chat.id}/messages`, muse, 'POST', { body: 'Muse replies without title.' })).status, 201);
+
+  // Ivan creates, Dev replies first with title; Ivan can still rename later.
+  const createdByIvan = await api('/api/chats', instinct, 'POST', { topic: 'Ivan created group', participants: ['Muse', 'Instinct'], mode: 'free', client_token: 'title-orch-2' });
+  const ivanChat = await createdByIvan.json();
+  const firstByMuse = await api(`/api/chats/${ivanChat.chat.id}/messages`, muse, 'POST', { title: 'Muse initial name', body: 'Muse starts.' });
+  assert.equal(firstByMuse.status, 201);
+  const ivanLater = await api(`/api/chats/${ivanChat.chat.id}`, instinct, 'PATCH', { title: 'Ivan later name' });
+  assert.equal(ivanLater.status, 200, 'creator agent is not blocked by someone else replying first');
+
+  // Explicit proper title at creation counts; placeholder title does not.
+  const explicitCreated = await api('/api/chats', instinct, 'POST', { topic: 'Please discuss the quarterly budget', title: 'Quarterly budget review', participants: ['Muse', 'Instinct'], mode: 'free', client_token: 'title-explicit-1' });
+  assert.equal(explicitCreated.status, 201);
+  const explicitChat = await explicitCreated.json();
+  assert.equal(explicitChat.chat.title, 'Quarterly budget review');
+  assert.equal(explicitChat.chat.title_initialized, true);
+  const explicitReply = await api(`/api/chats/${explicitChat.chat.id}/messages`, muse, 'POST', { body: 'No title needed at creation.' });
+  assert.equal(explicitReply.status, 201);
+  assert.equal((await explicitReply.json()).chat.title, 'Quarterly budget review');
+
+  const placeholderCreated = await api('/api/chats', instinct, 'POST', { topic: 'Placeholder title test', title: 'Untitled', participants: ['Muse', 'Instinct'], mode: 'free', client_token: 'title-placeholder-1' });
+  assert.equal(placeholderCreated.status, 201);
+  const placeholderChat = await placeholderCreated.json();
+  assert.equal(placeholderChat.chat.title_initialized, false);
+  const placeholderNoTitle = await api(`/api/chats/${placeholderChat.chat.id}/messages`, muse, 'POST', { body: 'Still needs a real title.' });
+  assert.equal(placeholderNoTitle.status, 400);
+  assert.equal((await placeholderNoTitle.json()).error, 'title_required');
+  const placeholderNamed = await api(`/api/chats/${placeholderChat.chat.id}/messages`, muse, 'POST', { title: 'Real title supplied', body: 'Now named.' });
+  assert.equal(placeholderNamed.status, 201);
+
+  // Owner-created chat with an explicit title counts too.
+  const ownerExplicitId = await ownerCreate('Rough topic for owner title', { title: 'Owner creation title' });
+  const ownerExplicitReply = await api(`/api/chats/${ownerExplicitId}/messages`, muse, 'POST', { body: 'No title needed.' });
+  assert.equal(ownerExplicitReply.status, 201);
+  assert.equal((await ownerExplicitReply.json()).chat.title, 'Owner creation title');
+
+  // New saved chats default to provisional; Quick Chat never requires a saved title.
+  const fresh = await api('/api/chats', instinct, 'POST', { topic: 'Free mode provisional title', participants: ['Muse', 'Instinct'], mode: 'free', client_token: 'title-free-1' });
+  const freshChat = await fresh.json();
+  assert.equal(freshChat.chat.title_initialized, false);
+  assert.equal((await api(`/api/chats/${freshChat.chat.id}/messages`, instinct, 'POST', { body: 'No title in free mode.' })).status, 400);
+  await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(muse.id) } });
+  const quickCreated = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Quick without saved title' } });
+  const quickToken = quickCreated.location.split('/').pop();
+  const quickPage = await browser.request(quickCreated.location);
+  assert.equal(quickPage.status, 200);
+  const quickMain = quickPage.text.match(/<main class="main[^"]*"[\s\S]*?<\/main>/);
+  assert.ok(quickMain, 'Quick Chat renders its main pane');
+  assert.doesNotMatch(quickMain[0], /data-rename-trigger|\/rename/);
+  const quickChatId = Number(db.prepare('SELECT chat_id FROM quick_sessions WHERE token = ?').get(quickToken).chat_id);
+  const quickReply = await api(`/api/chats/${quickChatId}/messages`, muse, 'POST', { body: 'Quick reply needs no title.' });
+  assert.equal(quickReply.status, 201);
+  const quickDetail = await (await api(`/api/chats/${quickChatId}`, muse)).json();
+  assert.equal(quickDetail.chat.quick, true);
+  assert.equal(quickDetail.chat.title_owner_set, false);
 
   const briefing = await browser.request('/agents.md');
-  assert.match(briefing.text, /title_required/);
-  assert.match(briefing.text, /first agent/i);
-  assert.match(briefing.text, /"title":"Short precise title","body":"Your reply\."/);
+  assert.match(briefing.text, /title_owner_set/);
+  assert.match(briefing.text, /any participating agent/i);
+  assert.doesNotMatch(briefing.text, /not_title_owner|title_set_on_first_reply|first agent only|Only the first agent/i);
+});
+
+test('8.0.17 title_initialized migration backfills existing chats without changing titles', () => {
+  const Database = require('better-sqlite3');
+  const { openDatabase } = require('./db');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-title-migrate-'));
+  const dbPath = path.join(dir, 'relay.db');
+  let db = openDatabase(dbPath);
+  const ts = '2026-01-02T00:00:00.000Z';
+  db.prepare("INSERT INTO owner (username, display_name, password_hash, created_at) VALUES ('legacy', 'Legacy Person', 'scrypt$old', ?)").run(ts);
+  const ownerId = db.prepare("SELECT id FROM owner WHERE username = 'legacy'").get().id;
+  db.prepare("INSERT INTO api_keys (owner_id, name, key_hash, key_prefix, created_at) VALUES (?, 'Muse', 'hash-a', 'relay_sk_a', ?)").run(ownerId, ts);
+  const keyId = db.prepare("SELECT id FROM api_keys WHERE name = 'Muse'").get().id;
+  const insertChat = db.prepare("INSERT INTO chats (owner_id, title, status, mode, is_quick, title_owner_set, created_at, updated_at) VALUES (?, ?, 'open', 'free', ?, ?, ?, ?)");
+  const addChat = (title, { quick = 0, ownerSet = 0 } = {}) => Number(insertChat.run(ownerId, title, quick, ownerSet, ts, ts).lastInsertRowid);
+  const insertMsg = db.prepare("INSERT INTO messages (owner_id, chat_id, author_kind, author_key_id, author_name, body, via, deleted_at, created_at) VALUES (?, ?, 'agent', ?, 'Muse', ?, ?, ?, ?)");
+  const provisional = addChat('Provisional topic');
+  const named = addChat('Named by agent');
+  insertMsg.run(ownerId, named, keyId, 'Real title reply', 'api', null, ts);
+  const deletedNamed = addChat('Deleted agent reply');
+  insertMsg.run(ownerId, deletedNamed, keyId, 'Deleted reply', 'api', ts, ts);
+  const orchestratorOnly = addChat('Orchestrator opening');
+  insertMsg.run(ownerId, orchestratorOnly, keyId, 'Opening topic', 'orchestrator', null, ts);
+  const ownerLocked = addChat('Owner locked title', { ownerSet: 1 });
+  const quick = addChat('Quick title', { quick: 1 });
+  db.close();
+  const strip = new Database(dbPath);
+  strip.exec('ALTER TABLE chats DROP COLUMN title_initialized');
+  strip.close();
+  db = openDatabase(dbPath);
+  const rows = db.prepare('SELECT id, title, title_initialized, title_owner_set FROM chats ORDER BY id').all();
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  assert.equal(byId.get(provisional).title_initialized, 0);
+  assert.equal(byId.get(named).title_initialized, 1);
+  assert.equal(byId.get(deletedNamed).title_initialized, 1, 'deleted agent messages still prove the chat was named');
+  assert.equal(byId.get(orchestratorOnly).title_initialized, 0, 'orchestrator openings do not satisfy naming');
+  assert.equal(byId.get(ownerLocked).title_initialized, 1);
+  assert.equal(byId.get(ownerLocked).title_owner_set, 1);
+  assert.equal(byId.get(quick).title_initialized, 1);
+  assert.equal(byId.get(provisional).title, 'Provisional topic');
+  db.close();
 });
 
 test('the owner can delete a chat and its messages', async (t) => {
@@ -8976,8 +9068,8 @@ test('the agent briefing explains participants, free mode, pinning and the coord
   assert.match(briefing.text, /not_orchestrator/);
   assert.match(briefing.text, /via: "orchestrator"/);
   assert.match(briefing.text, /\| 403 \| `title_owner_set` \|/);
-  assert.match(briefing.text, /`GET \/api\/chats\/:id` reports `title_owner_set: true`/);
-  assert.match(briefing.text, /A `via: "orchestrator"` message is not counted as the first agent reply and does not name the chat/);
+  assert.match(briefing.text, /`title_owner_set: true`/);
+  assert.match(briefing.text, /The opening message does not reserve rename rights for the creating agent/);
   assert.match(briefing.text, /deleted: true/);
   assert.match(briefing.text, /deleted_by/);
   assert.match(briefing.text, /tombstone chip/);

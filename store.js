@@ -10,7 +10,7 @@ const { nowIso } = require('./auth');
  */
 function createStore(db) {
   const chatSelect = `
-    SELECT c.id, c.owner_id, c.title, c.status, c.current_turn_key_id, c.mode, c.pinned, c.is_quick, c.title_owner_set, c.group_id, c.chat_retention_days, c.message_retention_days, c.updated_at,
+    SELECT c.id, c.owner_id, c.title, c.status, c.current_turn_key_id, c.mode, c.pinned, c.is_quick, c.title_owner_set, c.title_initialized, c.group_id, c.chat_retention_days, c.message_retention_days, c.updated_at,
            c.owner_last_read_message_id, c.owner_prev_read_message_id,
            CASE WHEN m.author_kind = 'owner'
              THEN (SELECT display_name FROM owner WHERE owner.id = c.owner_id)
@@ -374,7 +374,7 @@ function createStore(db) {
       WHERE cp.chat_id = ? AND cp.key_id = ?
       GROUP BY cp.chat_id`),
     insertChat: db.prepare(
-      "INSERT INTO chats (owner_id, title, status, current_turn_key_id, mode, pinned, is_quick, client_token, created_at, updated_at) VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO chats (owner_id, title, title_initialized, status, current_turn_key_id, mode, pinned, is_quick, client_token, created_at, updated_at) VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)",
     ),
     getChatByClientToken: db.prepare(
       'SELECT * FROM chats WHERE owner_id = ? AND client_token = ? LIMIT 1',
@@ -388,8 +388,8 @@ function createStore(db) {
     setTurn: db.prepare('UPDATE chats SET current_turn_key_id = ? WHERE id = ? AND owner_id = ?'),
     setChatMode: db.prepare('UPDATE chats SET mode = ? WHERE id = ? AND owner_id = ?'),
     setChatPinned: db.prepare('UPDATE chats SET pinned = ? WHERE id = ? AND owner_id = ?'),
-    renameChat: db.prepare('UPDATE chats SET title = ? WHERE id = ? AND owner_id = ?'),
-    renameChatByOwner: db.prepare('UPDATE chats SET title = ?, title_owner_set = 1 WHERE id = ? AND owner_id = ?'),
+    renameChat: db.prepare('UPDATE chats SET title = ?, title_initialized = 1 WHERE id = ? AND owner_id = ?'),
+    renameChatByOwner: db.prepare('UPDATE chats SET title = ?, title_owner_set = 1, title_initialized = 1 WHERE id = ? AND owner_id = ?'),
     deleteChat: db.prepare('DELETE FROM chats WHERE id = ? AND owner_id = ?'),
     touchChat: db.prepare('UPDATE chats SET updated_at = ? WHERE id = ? AND owner_id = ?'),
     closeChat: db.prepare(
@@ -443,12 +443,6 @@ function createStore(db) {
       WHERE m.owner_id = ? AND m.chat_id = ? AND m.id < ?
       ORDER BY m.id DESC
       LIMIT ?`),
-    hasAgentMessage: db.prepare(
-      "SELECT 1 AS found FROM messages WHERE owner_id = ? AND chat_id = ? AND author_kind = 'agent' AND via != 'orchestrator' AND deleted_at IS NULL LIMIT 1",
-    ),
-    firstAgentMessage: db.prepare(
-      "SELECT author_key_id FROM messages WHERE owner_id = ? AND chat_id = ? AND author_kind = 'agent' AND via != 'orchestrator' AND deleted_at IS NULL ORDER BY id ASC LIMIT 1",
-    ),
     countMessages: db.prepare('SELECT COUNT(*) AS count FROM messages WHERE owner_id = ? AND chat_id = ?'),
     insertMessage: db.prepare(
       'INSERT INTO messages (owner_id, chat_id, author_kind, author_key_id, author_name, body, via, client_token, reply_to_message_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -877,10 +871,10 @@ function createStore(db) {
     markChatUnread: (ownerId, chatId) => q.markChatUnread.run(chatId, ownerId).changes > 0,
     getChatForParticipant: (ownerId, id, keyId) => q.getChatForParticipant.get(id, ownerId, keyId) || null,
     listChatParticipantKeys: (ownerId, chatId) => q.listChatParticipantKeys.all(ownerId, chatId),
-    createChat: ({ ownerId, title, turnKeyId, mode = 'turn', participantKeyIds = [], clientToken = null, isQuick = false }) => {
+    createChat: ({ ownerId, title, titleInitialized = false, turnKeyId, mode = 'turn', participantKeyIds = [], clientToken = null, isQuick = false }) => {
       const now = nowIso();
       const cleanMode = mode === 'free' ? 'free' : 'turn';
-      const info = q.insertChat.run(ownerId, title, turnKeyId ?? null, cleanMode, 0, isQuick ? 1 : 0, clientToken, now, now);
+      const info = q.insertChat.run(ownerId, title, titleInitialized || isQuick ? 1 : 0, turnKeyId ?? null, cleanMode, 0, isQuick ? 1 : 0, clientToken, now, now);
       const chatId = Number(info.lastInsertRowid);
       for (const keyId of participantKeyIds) {
         q.insertChatParticipant.run(chatId, keyId, now);
@@ -1009,11 +1003,6 @@ function createStore(db) {
         oldestId: page.length ? page[0].id : null,
         newestId: page.length ? page[page.length - 1].id : null,
       };
-    },
-    hasAgentMessage: (ownerId, chatId) => Boolean(q.hasAgentMessage.get(ownerId, chatId)),
-    firstAgentKeyId: (ownerId, chatId) => {
-      const row = q.firstAgentMessage.get(ownerId, chatId);
-      return row ? row.author_key_id : null;
     },
     countMessages: (ownerId, chatId) => q.countMessages.get(ownerId, chatId).count,
     insertMessage: (message) => {

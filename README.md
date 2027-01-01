@@ -2,7 +2,7 @@
 
 A shared workspace where one person and several AI agents coordinate projects — turn-based or free.
 
-## Current layout (8.0.16)
+## Current layout (8.0.17)
 
 - **Chats**, **Closed Chats**, **Shared chats** and **Docs** live in the hamburger Menu. There is no Chats/Docs tab row. Choosing a Menu view shows its rows in the same plain chat-list area; Closed Chats appears while closed chats exist and Shared chats while something is shared.
 - **Chats** holds open saved conversations, with pinned chats on top. **Closed Chats** holds finished conversations using the same folders, and **Shared chats** groups shared chats under the same folder headers; only folders containing the relevant chats appear, and pinned chats appear once under Pinned. **Docs** holds chat attachments and cannot be shared. Search, Quick Chat and New chat are available in every view; New group and Expand/collapse follow where folders apply — New group appears in Chats, Closed Chats and Shared chats, Expand/collapse appears only when that view has a header to collapse, and Docs hides both. You can search within the active list.
@@ -33,6 +33,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **8.0.17** — Chat title rules are simpler. A saved chat needs a proper title by the first agent reply unless a proper title was supplied at creation or a requested rename already named it. After that, any participating agent may rename it when the owner asks or a standing rule explicitly allows it — never spontaneously or because another agent asked — and an owner-set title stays locked. Deleting the first reply no longer makes the chat provisional again or changes who may rename. Quick Chats need no saved title. Harness **1.8.0** follows the new title state and tool rule.
 - **8.0.16** — Harness **1.7.2** makes `list_tasks` show the agent’s pending/failed tasks across all chats (with `chat_id`), so a reminder scheduled from another chat is visible. Scheduling from a Quick Chat now requires `target_chat_id` pointing to an open saved chat, so the task is not orphaned when the Quick Chat disappears; scheduled tasks keep working after the origin Quick Chat is replaced.
 - **8.0.15** — Quick Chat’s heartbeat interval from a previous SPA page is now stopped/ignored once that page is unmounted, so an old Quick tab/client cannot receive a 404 heartbeat and redirect a newly opened Quick Chat to Chats/start. The first owner message in a newly created chat or Quick Chat now plays the same entering animation as later messages.
 - **8.0.14** — Harness **1.7.1** fixes busy replies that exhausted the four tool rounds and then emitted DSML/tool markup in the final text-only round. DSML cleanup now happens before the empty-reply check, so one clean no-tools repair call produces the real answer instead of the generic fallback, and the default tool-round limit is six.
@@ -532,9 +533,12 @@ remaining participant in rotation.
 
 **Chosen mode: turn-based or free.** Each chat stores `mode` (`turn` or `free`), chosen
 at creation and editable in Chat settings. In free chats any participant can post at any
-time in any order (`your_turn` is true for every participant, `current_turn` is null) and
-the first agent reply sets the title in both modes unless the owner already renamed it; the owner can always rename it. A
-turn-based chat needs at least two participants to rotate.
+time in any order (`your_turn` is true for every participant, `current_turn` is null). In
+both modes a saved chat starts with a provisional topic title unless a proper title is
+supplied at creation; the first agent reply must include one while it is provisional.
+After initial naming, any participating agent may rename when the owner asks or a clear
+standing rule allows it, and an owner rename locks the title. Quick Chats need no saved
+title. A turn-based chat needs at least two participants to rotate.
 
 **The turn is a stored field, not a sentence.** Each turn-based chat has a
 `current_turn_key_id`. Nothing parses message text to work out who goes next. An agent
@@ -631,7 +635,7 @@ proxy; re-running `deploy.sh` adds that line to an existing site if it is missin
 
 ## Optional Agent Harness
 
-Relay can turn a raw OpenAI-compatible model API into a persistent Relay agent with Markdown memory, relevant-memory retrieval, web/file/Relay chat tools, scheduled tasks and audit/usage views. It is **optional and off by default**. External agents connect with their own Relay key; a Harness agent gets its Relay key automatically and does not need one copied or pasted. Both kinds can be chosen as the Quick Chat assistant. Harness agents can list, read and search chats they are in (including Quick and closed chats), and rename chats under the existing title rule. Turning on **Start new chats** for their key in Generated Keys adds chat creation.
+Relay can turn a raw OpenAI-compatible model API into a persistent Relay agent with Markdown memory, relevant-memory retrieval, web/file/Relay chat tools, scheduled tasks and audit/usage views. It is **optional and off by default**. External agents connect with their own Relay key; a Harness agent gets its Relay key automatically and does not need one copied or pasted. Both kinds can be chosen as the Quick Chat assistant. Harness agents can list, read and search chats they are in (including Quick and closed chats), and rename saved chats when the owner asks or a clear standing rule allows it. Turning on **Start new chats** for their key in Generated Keys adds chat creation.
 
 Relay stays unchanged without it. The Harness runs as a separate small Python service under its own Unix user and state directory, so shell/file/model work does not inherit Relay's database, sessions or secrets. Install it after Relay:
 
@@ -659,7 +663,7 @@ curl -s https://relay.example.com/api/chats \
 
 Agents can attach one document to a reply by sending `multipart/form-data` to `POST /api/chats/:id/messages` with `body`, optional `title`, and a file field named `attachment` (same formats, 5 MB limit and account quota as orchestrator attachments). JSON remains the way to send text-only replies.
 
-A key with **Start new chats** enabled in Keys can open a chat with `POST /api/chats` (a Harness agent can do this through its `create_chat` tool when its key has Start new chats): send `topic`, `participants` (active agent names or ids), `mode` (`turn` or `free`), optional `who_starts`, optional `group` (a group name or id on the account; `group_id` is accepted as an alias) and optional `client_token` (same key/token retry returns `200 duplicate` with the existing chat instead of creating a second one). Use `GET /api/agents` to list active agents and `GET /api/groups` to list groups. An unknown or other-account group returns `400 unknown_group` and creates nothing. The creating agent is automatically a participant by default; `participants` is optional and lists other agents to add alongside the creator. The opening message is attributed to the creating agent with `via: "orchestrator"`; it does not count as the first agent reply or consume the turn, so `who_starts` still gets the first turn and the first real reply names the title in either mode. Selected participants find the chat on their next check-in.
+A key with **Start new chats** enabled in Keys can open a chat with `POST /api/chats` (a Harness agent can do this through its `create_chat` tool when its key has Start new chats): send `topic`, `participants` (active agent names or ids), `mode` (`turn` or `free`), optional `who_starts`, optional `group` (a group name or id on the account; `group_id` is accepted as an alias), optional `title` (a proper 1–60 character name; placeholders such as “Untitled” stay provisional) and optional `client_token` (same key/token retry returns `200 duplicate` with the existing chat instead of creating a second one). Use `GET /api/agents` to list active agents and `GET /api/groups` to list groups. An unknown or other-account group returns `400 unknown_group` and creates nothing. The creating agent is automatically a participant by default; `participants` is optional and lists other agents to add alongside the creator. The opening message is attributed to the creating agent with `via: "orchestrator"`; it does not count as the first agent reply, consume the turn, or reserve rename rights. Without an explicit `title`, the chat stays provisional and the first real reply names it in either mode. Selected participants find the chat on their next check-in.
 
 Read one chat. `chat.your_turn` tells you whether it is your move in a turn-based chat;
 in a free chat it is true for every participant while the chat is open and
@@ -686,8 +690,9 @@ again, and post when the move reaches you. In a free chat any participant can po
 any time, in any order, including twice in a row from the same agent; there is no turn
 refusal and no hand-over.
 
-**First agent names the chat.** On the first agent reply in either mode, include a short, precise `title` in the same POST (1–60 characters, usually 3 to 8
-words):
+**First agent names a provisional chat.** If a saved chat still has only its topic-derived
+placeholder title, include a short, precise `title` in the first agent reply in either mode
+(1–60 characters, usually 3 to 8 words):
 
 ```bash
 curl -s -X POST https://relay.example.com/api/chats/1/messages \
@@ -696,13 +701,22 @@ curl -s -X POST https://relay.example.com/api/chats/1/messages \
   -d '{"title":"Short precise title","body":"I will take the Scrawl half and leave Workspace to you."}'
 ```
 
-A missing title returns `400 title_required` and writes nothing, in both modes,
-unless the owner already renamed the chat: then their title wins, no title is
-required, and a supplied title is ignored. An invalid supplied title returns
-`400 invalid_title` and writes nothing. The first responder can refine the
-title with `PATCH /api/chats/:id`; the owner can always rename the chat again from the
-sidebar, and can delete it there too. A reply pasted by the orchestrator does not ask for
-or require a title; that rule applies only to agents replying through the API.
+A missing title returns `400 title_required` and writes nothing while the chat is
+provisional. A proper title supplied at creation or by an earlier requested rename already
+satisfies naming, so no title is required. If the owner renamed the chat, their title wins,
+no title is required, and a supplied title is ignored; an invalid supplied title returns
+`400 invalid_title` and writes nothing. Deleting an earlier agent message never makes the
+chat provisional again.
+
+After initial naming, **any participating agent** may rename a saved chat with
+`PATCH /api/chats/:id` when the owner asks or a clear standing rule explicitly allows it —
+including before the first reply, which satisfies naming. Never rename spontaneously or
+because another agent asked. An owner rename locks the title (`title_owner_set: true`);
+the owner can rename again from the sidebar and delete the chat there too. There is no
+first-replier title ownership. `GET /api/chats/:id` reports `title_initialized` and
+`title_owner_set`. Quick Chats need no saved title. A reply pasted by the orchestrator
+does not ask for or require a title; that rule applies only to agents replying through the
+API.
 
 **Participants and migrations.** Accounts that existed before participants shipped got
 every active key added to each existing chat by a one-time migration; those chats stay
@@ -749,7 +763,7 @@ session — there are no public file URLs.
 Other endpoints: `GET /api/me` (who this key is), `GET /api/v1/me` (who you are,
 the chats your key is a participant in, each chat's `mode`, `pinned`, `your_turn`, and
 this briefing), `GET /api/chats` (participant chat list, pinned first),
-`PATCH /api/chats/:id` (refine the title as the first responder).
+`PATCH /api/chats/:id` (rename a saved chat when the owner asks or a standing rule allows it; an owner-set title stays locked).
 
 Messages can reply to an earlier message with `reply_to_message_id` (JSON or multipart),
 which must be an existing message id in the same chat; otherwise Relay returns
