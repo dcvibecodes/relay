@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.6.1"
+VERSION = "1.7.0"
 PROTOCOL = 1
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = ROOT / "templates"
@@ -1359,43 +1359,167 @@ def chat_url(base_url):
     return url + "/v1/chat/completions"
 
 
-def provider_chat(agent, messages, tools=None, max_tokens=1400, temperature=0.2):
-    base_url, model_id, provider_key, _managed = effective_provider(agent)
-    url = chat_url(base_url)
-    body = {"model": model_id, "messages": messages, "max_tokens": max_tokens, "temperature": temperature, "stream": False}
-    if tools:
-        body["tools"] = tools
-        body["tool_choice"] = "auto"
-    data = json.dumps(body).encode("utf-8")
-    req = urllib.request.Request(url, data=data, method="POST", headers={"Content-Type": "application/json", "Authorization": "Bearer " + provider_key, "User-Agent": "relay-harness/1.0"})
-    if "opencode.ai/inference/go" in url:
-        req.add_header("x-opencode-session", "relay-harness-1")
-    last_error = None
-    parsed = None
-    for attempt in range(2):
-        try:
-            with urllib.request.urlopen(req, timeout=MODEL_TIMEOUT) as resp:
-                parsed = json.loads(resp.read(4_000_000).decode("utf-8"))
-            break
-        except urllib.error.HTTPError as error:
-            raw = error.read(200_000).decode("utf-8", "replace")
-            last_error = RuntimeError(f"provider_http_{error.code}: {raw[:300]}")
-            if error.code not in (429, 500, 502, 503, 504) or attempt == 1:
-                raise last_error
-        except Exception as error:
-            last_error = RuntimeError("provider_error: " + str(error)[:300])
-            if attempt == 1:
-                raise last_error
-        time.sleep(0.8)
-    if parsed is None:
-        raise last_error or RuntimeError("provider_error: empty response")
-    choices = parsed.get("choices") or []
+class _StreamUnsupported(Exception):
+    pass
+
+
+class _ProviderHTTPError(RuntimeError):
+    def __init__(self, code, message):
+        self.code = int(code or 0)
+        super().__init__(message)
+
+
+def _completion_parts(parsed):
+    choices = (parsed or {}).get("choices") or []
     if not choices:
         raise RuntimeError("provider_empty_choices")
     choice = choices[0]
     message = choice.get("message") or {}
     message["_finish_reason"] = str(choice.get("finish_reason") or "")
-    return message, parsed.get("usage") or {}
+    return message, (parsed or {}).get("usage") or {}
+
+
+def _stream_text(value):
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return "".join(str(part.get("text") or "") for part in value if isinstance(part, dict) and part.get("type") in ("text", "output_text", None))
+    return ""
+
+
+def _read_provider_stream(resp, on_content, on_tool_calls):
+    content_parts = []
+    tool_map = {}
+    usage = {}
+    finish_reason = ""
+    content_started = False
+    tool_started = False
+
+    def handle_payload(payload):
+        nonlocal usage, finish_reason, content_started, tool_started
+        if payload == "[DONE]":
+            return
+        try:
+            chunk = json.loads(payload)
+        except Exception:
+            return
+        if not isinstance(chunk, dict):
+            return
+        if isinstance(chunk.get("usage"), dict) and chunk.get("usage"):
+            usage = chunk.get("usage") or {}
+        choices = chunk.get("choices") or []
+        if not choices:
+            return
+        choice = choices[0] or {}
+        if choice.get("finish_reason"):
+            finish_reason = str(choice.get("finish_reason") or "")
+        delta = choice.get("delta") or {}
+        text = _stream_text(delta.get("content"))
+        if text:
+            if not content_started and text.strip():
+                content_started = True
+                if on_content:
+                    on_content()
+            content_parts.append(text)
+        tool_deltas = delta.get("tool_calls") or []
+        if tool_deltas:
+            if not tool_started:
+                tool_started = True
+                if on_tool_calls:
+                    on_tool_calls()
+            for raw_call in tool_deltas:
+                if not isinstance(raw_call, dict):
+                    continue
+                index = int(raw_call.get("index") if raw_call.get("index") is not None else len(tool_map))
+                entry = tool_map.setdefault(index, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+                if raw_call.get("id"):
+                    entry["id"] = str(raw_call.get("id"))
+                fn = raw_call.get("function") or {}
+                if fn.get("name"):
+                    entry["function"]["name"] += str(fn.get("name") or "")
+                if fn.get("arguments"):
+                    entry["function"]["arguments"] += str(fn.get("arguments") or "")
+
+    for raw_line in resp:
+        line = raw_line.decode("utf-8", "replace").rstrip("\r\n") if isinstance(raw_line, (bytes, bytearray)) else str(raw_line).rstrip("\r\n")
+        if not line or line.startswith(":"):
+            continue
+        if line.startswith("data:"):
+            handle_payload(line[5:].lstrip())
+    message = {"role": "assistant", "content": "".join(content_parts)}
+    if tool_map:
+        calls = []
+        for index in sorted(tool_map):
+            entry = tool_map[index]
+            if not entry.get("id"):
+                entry["id"] = f"call_{index}"
+            calls.append(entry)
+        message["tool_calls"] = calls
+    message["_finish_reason"] = finish_reason
+    return message, usage or {}
+
+
+def _provider_call_once(url, provider_key, body, stream_mode, on_content=None, on_tool_calls=None):
+    payload = dict(body)
+    payload["stream"] = bool(stream_mode)
+    if stream_mode:
+        payload["stream_options"] = {"include_usage": True}
+    data = json.dumps(payload).encode("utf-8")
+    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + provider_key, "User-Agent": "relay-harness/1.0"}
+    req = urllib.request.Request(url, data=data, method="POST", headers=headers)
+    if "opencode.ai/inference/go" in url:
+        req.add_header("x-opencode-session", "relay-harness-1")
+    try:
+        with urllib.request.urlopen(req, timeout=MODEL_TIMEOUT) as resp:
+            ctype = ""
+            try:
+                ctype = str(resp.headers.get("Content-Type") or "").lower()
+            except Exception:
+                ctype = ""
+            if stream_mode and "application/json" not in ctype:
+                return _read_provider_stream(resp, on_content, on_tool_calls)
+            raw = resp.read(4_000_000).decode("utf-8", "replace")
+            return _completion_parts(json.loads(raw))
+    except urllib.error.HTTPError as error:
+        raw = error.read(200_000).decode("utf-8", "replace")
+        if stream_mode and error.code in (400, 404, 405, 422):
+            raise _StreamUnsupported()
+        raise _ProviderHTTPError(error.code, f"provider_http_{error.code}: {raw[:300]}")
+    except _StreamUnsupported:
+        raise
+    except _ProviderHTTPError:
+        raise
+    except Exception as error:
+        raise RuntimeError("provider_error: " + str(error)[:300])
+
+
+def provider_chat(agent, messages, tools=None, max_tokens=1400, temperature=0.2, on_content=None, on_tool_calls=None):
+    base_url, model_id, provider_key, _managed = effective_provider(agent)
+    url = chat_url(base_url)
+    body = {"model": model_id, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
+    if tools:
+        body["tools"] = tools
+        body["tool_choice"] = "auto"
+    streaming = on_content is not None
+    last_error = None
+    for attempt in range(2):
+        try:
+            if streaming:
+                try:
+                    return _provider_call_once(url, provider_key, body, True, on_content, on_tool_calls)
+                except _StreamUnsupported:
+                    streaming = False
+            return _provider_call_once(url, provider_key, body, False)
+        except _ProviderHTTPError as error:
+            last_error = error
+            if error.code not in (429, 500, 502, 503, 504) or attempt == 1:
+                raise
+        except Exception as error:
+            last_error = RuntimeError("provider_error: " + str(error)[:300])
+            if attempt == 1:
+                raise last_error
+        time.sleep(0.8)
+    raise last_error or RuntimeError("provider_error: empty response")
 
 
 def check_budget(agent):
@@ -2949,9 +3073,20 @@ def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, pu
         if newer_check and newer_check():
             raise SupersededReply()
         final_round = round_no >= MAX_TOOL_ROUNDS or bool(ctx.get("stop_tools"))
-        if agent.get("_heartbeat"):
-            agent["_heartbeat"].set_activity("composing" if final_round else "thinking")
-        message, usage = provider_chat(agent, model_messages, tools=None if final_round else allowed_tools, max_tokens=1400)
+        hb = agent.get("_heartbeat")
+        if hb:
+            hb.set_activity("thinking")
+        def on_content_start():
+            if hb:
+                hb.set_activity("almost done")
+        def on_tool_calls_start():
+            if hb:
+                hb.set_activity("thinking")
+        provider_kwargs = {"tools": None if final_round else allowed_tools, "max_tokens": 1400}
+        if hb:
+            provider_kwargs["on_content"] = on_content_start
+            provider_kwargs["on_tool_calls"] = on_tool_calls_start
+        message, usage = provider_chat(agent, model_messages, **provider_kwargs)
         record_usage(agent["id"], purpose_chat_id if purpose_chat_id is not None else chat["id"], agent["model"], usage, purpose)
         calls = message.get("tool_calls") or []
         content = str(message.get("content") or "").strip()
@@ -2965,6 +3100,8 @@ def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, pu
                 message["content"] = cleaned
                 message["tool_calls"] = calls
         if calls and not final_round:
+            if hb:
+                hb.set_activity("thinking")
             model_messages.append({"role": "assistant", "content": content, "tool_calls": calls})
             max_calls = 8
             for call in calls[:max_calls]:
@@ -3001,7 +3138,12 @@ def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, pu
                 repair_messages[-1] = {"role": "user", "content": str(repair_messages[-1].get("content") or "") + "\n\n" + repair_note}
             else:
                 repair_messages.append({"role": "user", "content": repair_note})
-            repair_message, repair_usage = provider_chat(agent, repair_messages, tools=None, max_tokens=1000)
+            repair_kwargs = {"tools": None, "max_tokens": 1000}
+            repair_hb = agent.get("_heartbeat")
+            if repair_hb:
+                repair_kwargs["on_content"] = lambda: repair_hb.set_activity("almost done")
+                repair_kwargs["on_tool_calls"] = lambda: repair_hb.set_activity("thinking")
+            repair_message, repair_usage = provider_chat(agent, repair_messages, **repair_kwargs)
             record_usage(agent["id"], purpose_chat_id if purpose_chat_id is not None else chat["id"], agent["model"], repair_usage, purpose)
             repair_finish_reason = str(repair_message.get("_finish_reason") or "")
             repair_tool_calls_present = bool(repair_message.get("tool_calls"))
@@ -4022,11 +4164,13 @@ def process_chat(agent, relay, stat):
                         result="provider_or_tool_error",
                         error=str(error)[:300],
                     )
-                hb.set_activity("composing")
+                if hb.activity != "almost done":
+                    hb.set_activity("composing")
                 token = unique_token(agent, chat_id, "batch:" + ",".join(str(i) for i in batch_ids))
                 save_dispatch(agent["id"], chat_id, token, reply_text, batch_until, quote_target, trigger_kind=trigger_kind)
                 dispatch = get_dispatch(agent["id"], chat_id)
-                hb.set_activity("almost done")
+                if hb.activity != "almost done":
+                    hb.set_activity("almost done")
                 posted_id = deliver_dispatch(agent, relay, chat, chat_id, dispatch)
             agent["_heartbeat"] = None
         except SupersededReply:
@@ -4198,7 +4342,10 @@ def process_task(agent, relay, task):
             purpose="task",
             purpose_chat_id=chat_id,
         )
-        hb.set_activity("almost done")
+        if hb.activity != "almost done":
+            hb.set_activity("composing")
+        if hb.activity != "almost done":
+            hb.set_activity("almost done")
         post_reply(agent, relay, chat, reply, quote_target, int(max([int(m.get("id") or 0) for m in messages] or [0])), purpose_basis=f"task:{task['id']}:{task['due_at']}")
     agent["_heartbeat"] = None
     clear_chat_failure(agent["id"], chat_id)

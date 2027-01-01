@@ -2172,5 +2172,137 @@ class HarnessAuditFixTests(unittest.TestCase):
         self.assertEqual(opened.call_count, 2)
         slept.assert_called_once_with(0.8)
 
+class HarnessPresenceStreamingTests(unittest.TestCase):
+    class Stream:
+        def __init__(self, lines, content_type="text/event-stream"):
+            self.lines = lines
+            self.headers = {"Content-Type": content_type}
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def __iter__(self): return iter(self.lines)
+        def read(self, n=None): return b"".join(self.lines)
+
+    class Json:
+        def __init__(self, payload, content_type="application/json"):
+            self.data = json.dumps(payload).encode("utf-8")
+            self.headers = {"Content-Type": content_type}
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def read(self, n=None): return self.data
+
+    def stream_agent(self):
+        agent = make_agent("Stream Presence")
+        h.DB.run("UPDATE agents SET base_url=?, provider_key=?, model=? WHERE id=?", ("https://api.example.com/v1", "secret", "fake-model", agent["id"]))
+        return h.get_agent(agent["id"])
+
+    def test_streamed_final_content_sets_almost_done_during_generation(self):
+        agent = self.stream_agent()
+        lines = [
+            b'data: {"choices":[{"delta":{"role":"assistant"}}]}\n',
+            b'data: {"choices":[{"delta":{"content":"Hello"}}]}\n',
+            b'data: {"choices":[{"delta":{"content":" world"}}]}\n',
+            b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n',
+            b'data: {"choices":[],"usage":{"total_tokens":9}}\n',
+            b'data: [DONE]\n',
+        ]
+        events = []
+        with mock.patch.object(h.socket, "getaddrinfo", return_value=[(h.socket.AF_INET, h.socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]), mock.patch.object(h.urllib.request, "urlopen", return_value=self.Stream(lines)) as opened:
+            message, usage = h.provider_chat(agent, [{"role": "user", "content": "hi"}], on_content=lambda: events.append("almost done"), on_tool_calls=lambda: events.append("thinking"))
+        self.assertEqual(message["content"], "Hello world")
+        self.assertEqual(message["_finish_reason"], "stop")
+        self.assertEqual(usage.get("total_tokens"), 9)
+        self.assertEqual(events, ["almost done"])
+        body = json.loads(opened.call_args.args[0].data.decode("utf-8"))
+        self.assertTrue(body["stream"])
+        self.assertEqual(body["stream_options"], {"include_usage": True})
+
+    def test_streamed_content_then_tool_call_restores_thinking_and_assembles_tool_call(self):
+        agent = self.stream_agent()
+        lines = [
+            b'data: ' + json.dumps({"choices": [{"delta": {"content": "Checking."}}]}).encode() + b'\n',
+            b'data: ' + json.dumps({"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": {"name": "web_search", "arguments": '{"query":"'}}]}}]}).encode() + b'\n',
+            b'data: ' + json.dumps({"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": 'weather"}'}}]}}]}).encode() + b'\n',
+            b'data: [DONE]\n',
+        ]
+        events = []
+        with mock.patch.object(h.socket, "getaddrinfo", return_value=[(h.socket.AF_INET, h.socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]), mock.patch.object(h.urllib.request, "urlopen", return_value=self.Stream(lines)):
+            message, _usage = h.provider_chat(agent, [{"role": "user", "content": "hi"}], on_content=lambda: events.append("almost done"), on_tool_calls=lambda: events.append("thinking"))
+        self.assertEqual(events, ["almost done", "thinking"])
+        self.assertEqual(message["tool_calls"][0]["function"]["name"], "web_search")
+        self.assertEqual(json.loads(message["tool_calls"][0]["function"]["arguments"]), {"query": "weather"})
+
+    def test_non_streaming_provider_fallback_does_not_fake_almost_done(self):
+        agent = self.stream_agent()
+        err = h.urllib.error.HTTPError("https://api.example.com/v1/chat/completions", 400, "stream unsupported", {}, None)
+        err.read = lambda *a, **k: b'{"error":"stream not supported"}'
+        json_resp = self.Json({"choices": [{"message": {"role": "assistant", "content": "fallback answer"}, "finish_reason": "stop"}], "usage": {"total_tokens": 4}})
+        events = []
+        with mock.patch.object(h.socket, "getaddrinfo", return_value=[(h.socket.AF_INET, h.socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]), mock.patch.object(h.urllib.request, "urlopen", side_effect=[err, json_resp]) as opened:
+            message, usage = h.provider_chat(agent, [{"role": "user", "content": "hi"}], on_content=lambda: events.append("almost done"), on_tool_calls=lambda: events.append("thinking"))
+        self.assertEqual(message["content"], "fallback answer")
+        self.assertEqual(usage.get("total_tokens"), 4)
+        self.assertEqual(events, [])
+        self.assertEqual(opened.call_count, 2)
+        first = json.loads(opened.call_args_list[0].args[0].data.decode("utf-8"))
+        second = json.loads(opened.call_args_list[1].args[0].data.decode("utf-8"))
+        self.assertTrue(first["stream"])
+        self.assertFalse(second["stream"])
+
+    def test_run_tools_sets_almost_done_on_streamed_content_and_restores_after_tool_round(self):
+        class HB:
+            def __init__(self):
+                self.activity = "thinking"
+                self.seen = []
+            def set_activity(self, value):
+                self.activity = value
+                self.seen.append(value)
+        agent = make_agent("Presence Tool Loop")
+        agent["permission"] = 2
+        agent["_heartbeat"] = HB()
+        relay = FakeRelay([(200, {"key": {"id": 5, "name": agent["name"], "can_create_chats": False}})])
+        chat = {"id": 98, "title": "Presence", "mode": "free", "quick": True, "participants": [{"name": "Owner"}, {"name": agent["name"]}]}
+        messages = [{"id": 1, "author_kind": "owner", "author": "Owner", "body": "Check something", "deleted": False}]
+        calls = {"n": 0}
+        def fake_provider(agent_arg, model_messages, **kwargs):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                kwargs["on_content"]()
+                kwargs["on_tool_calls"]()
+                return {"content": "Checking", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "search_memory", "arguments": "{\"query\":\"anything\"}"}}]}, {"total_tokens": 2}
+            kwargs["on_content"]()
+            return {"content": "Final answer"}, {"total_tokens": 2}
+        with mock.patch.object(h, "provider_chat", side_effect=fake_provider):
+            reply, _quote = h.run_tools_and_reply(agent, relay, chat, messages)
+        self.assertEqual(reply, "Final answer")
+        seen = agent["_heartbeat"].seen
+        self.assertGreaterEqual(seen.count("almost done"), 2)
+        self.assertIn("thinking", seen)
+        self.assertIn("searching memory", seen)
+        first_almost = seen.index("almost done")
+        tool_index = seen.index("searching memory")
+        self.assertLess(seen.index("thinking", first_almost), tool_index, "tool call after streamed content restores thinking before running the tool")
+        self.assertEqual(agent["_heartbeat"].activity, "almost done", "final streamed generation leaves almost done active while posting follows")
+        self.assertLess(seen.index("searching memory"), len(seen) - 1)
+        self.assertIn("almost done", seen[tool_index:])
+
+    def test_non_stream_final_leaves_thinking_and_has_no_fake_almost_done(self):
+        class HB:
+            def __init__(self): self.activity = "thinking"; self.seen = []
+            def set_activity(self, value): self.activity = value; self.seen.append(value)
+        agent = make_agent("Presence Nonstream")
+        agent["permission"] = 1
+        agent["_heartbeat"] = HB()
+        relay = FakeRelay([(200, {"key": {"id": 5, "name": agent["name"], "can_create_chats": False}})])
+        chat = {"id": 99, "title": "Presence", "mode": "free", "quick": True, "participants": [{"name": "Owner"}, {"name": agent["name"]}]}
+        with mock.patch.object(h, "provider_chat", return_value=({"content": "Plain answer"}, {"total_tokens": 1})):
+            reply, _ = h.run_tools_and_reply(agent, relay, chat, [{"id": 1, "author_kind": "owner", "author": "Owner", "body": "Hi", "deleted": False}])
+        self.assertEqual(reply, "Plain answer")
+        self.assertNotIn("almost done", agent["_heartbeat"].seen)
+        self.assertEqual(agent["_heartbeat"].activity, "thinking")
+        source = h.Path(h.__file__).read_text(encoding="utf-8")
+        self.assertIn('if hb.activity != "almost done":', source)
+        self.assertIn('hb.set_activity("composing")', source)
+        self.assertIn('hb.set_activity("almost done")', source)
+
 if __name__ == "__main__":
     unittest.main()

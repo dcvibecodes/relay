@@ -1,5 +1,12 @@
 # Changelog
 
+## 8.0.12 — 2 January 2027
+
+- **“Almost done” now starts during final answer generation.** Harness 1.7.0 streams OpenAI-compatible chat completions for live agent replies, Quick Chat, agent-triggered replies, repairs and scheduled prompt tasks. The first non-whitespace final `delta.content` chunk sets presence to `almost done` while generation is still running; the reply posts immediately when generation completes, with no hold or extra model call.
+- **Truthful rollback.** If streamed content is followed by `tool_calls` (or DSML tool markup), presence immediately returns to `thinking` before the tool status runs, and `almost done` appears again only when the next final answer starts. Reasoning/thinking tokens do not trigger it.
+- **Non-streaming fallback.** Providers that reject streaming or return plain JSON keep the existing request path; callbacks do not fire, no early `almost done` is faked, and `composing`/`almost done` remain only around saving/posting. Saved-dispatch resume still starts `almost done` because generation is already complete.
+- **Tests.** 78 Harness Python tests pass locally, including streamed content, streamed content followed by tool calls, streaming rejection fallback, status restoration across a tool round, and non-stream generation. Phone UI observation is still required after deploy.
+
 ## 8.0.11 — 2 January 2027
 
 - **Hotfix Harness 1.6.1 provider response shape.** The 1.6.0 retry loop returned the raw provider JSON instead of the expected `(message, usage)` tuple, causing `too many values to unpack (expected 2)` and generic fallback replies. A successful call now exits the retry loop and runs the normal message/usage parsing. Added a regression test covering 503 retry followed by a successful tuple.
