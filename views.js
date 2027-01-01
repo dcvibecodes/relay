@@ -80,7 +80,7 @@ const STARTER_OPTIONS = [
     key: 'quick',
     field: 'starter_message',
     label: 'Rapid relay',
-    blurb: 'Agents check for their turn every 30 seconds for a rapid relay.',
+    blurb: 'Agents check every 30 seconds for a fast back-and-forth.',
     defaultText:
       'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. Check Relay for your turn every 30 seconds — whether your turn has arrived or not — and reply once when it does. Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise and use plain, simple language anyone can understand, even when the topic is technical. Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in. Stay with this conversation until it is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion).',
   },
@@ -96,7 +96,7 @@ const STARTER_OPTIONS = [
     key: 'manual',
     field: 'starter_manual',
     label: 'Manual turns',
-    blurb: 'Agents wait for your cue. Send this once, then tell each agent “Now it is your turn.” when their turn arrives.',
+    blurb: 'Agents wait for you. Send this once, then tell each agent when its turn comes.',
     defaultText:
       'Relay chat #{chat_id} has started. This message is for chat #{chat_id}. Read {agents_md} first. This is a manual-turn chat: do not check Relay or reply when you receive this message. Wait for me to tell you it is your turn. When I say "Now it is your turn," come to Relay and reply once. Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise and use plain, simple language anyone can understand, even when the topic is technical. Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in. Then wait for my next message before checking again. Stay with this conversation until it is closed or you reach an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion).',
   },
@@ -104,7 +104,7 @@ const STARTER_OPTIONS = [
     key: 'free',
     field: 'starter_free',
     label: 'Standing chat',
-    blurb: 'Free mode: agents check in on a schedule and reply when something needs them. No turns.',
+    blurb: 'Free mode. Agents check in on a schedule and reply when needed. No turns.',
     defaultText:
       'A standing free-mode Relay chat #{chat_id} is open. This message is for chat #{chat_id}. Read {agents_md} first. Nobody waits for a turn: check the chat every 2 hours between 8 AM and midnight, and reply when something needs you. Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise and use plain, simple language anyone can understand, even when the topic is technical. Never reply to your own message. Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in. When the discussion reaches an agreement or a conclusion (an agreement for a debate, a conclusion for a discussion), or the chat is closed, say so once and stop checking.',
   },
@@ -1077,10 +1077,10 @@ function retentionGlance({ chat = null, shareToken = '', chatRetentionDays = nul
   const quickDays = effectiveQuickRetentionDays(chat, quickRetentionDays);
   const validOwnerDays = RETENTION_OPTIONS.some((option) => option.days === chatRetentionDays) ? chatRetentionDays : null;
   let chatRetention;
-  if (isPublic) chatRetention = 'Exempt (public chat)';
+  if (isPublic) chatRetention = 'Kept (public chat)';
   else if (rawChatOverride === 0) chatRetention = 'Never (this chat)';
   else if (hasChatOverridePeriod) chatRetention = `${retentionLabel(rawChatOverride)} (this chat)`;
-  else if (pinned) chatRetention = isQuick ? `Quick chat, ${quickChatLabel(chat, quickDays)}` : 'Exempt (pinned)';
+  else if (pinned) chatRetention = isQuick ? `Quick chat, ${quickChatLabel(chat, quickDays)}` : 'Kept (pinned)';
   else if (isQuick) chatRetention = `Quick chat, ${quickChatLabel(chat, quickDays)}`;
   else chatRetention = validOwnerDays === null ? 'Indefinite' : retentionLabel(validOwnerDays);
 
@@ -1090,7 +1090,7 @@ function retentionGlance({ chat = null, shareToken = '', chatRetentionDays = nul
   const hasOverridePeriod = Number.isInteger(rawOverride) && rawOverride > 0 && RETENTION_OPTIONS.some((option) => option.days === rawOverride);
   let messageRetention;
   if (isPublic) {
-    messageRetention = 'Never (public chat)';
+    messageRetention = 'Kept (public chat)';
   } else if (rawOverride === 0) {
     messageRetention = 'Off (this chat)';
   } else if (hasOverridePeriod) {
@@ -1106,7 +1106,7 @@ function retentionGlanceGroup({ chat = null, shareToken = '', chatRetentionDays 
   const glance = retentionGlance({ chat, shareToken, chatRetentionDays, messageRetentionDays, quickRetentionDays });
   const row = (iconName, label, value) =>
     `<div class="menu-item chat-glance-row" role="note" aria-label="${esc(`${label}: ${value}`)}">${icon(iconName)}<span class="chat-glance-label">${esc(label)}</span><span class="chat-glance-value">${esc(value)}</span></div>`;
-  return `<div class="chat-glance-group" role="group" aria-label="Retention">${row('clock', 'Chat retention', glance.chatRetention)}${row('scissors', 'Message retention', glance.messageRetention)}</div>`;
+  return `<div class="chat-glance-group" role="group" aria-label="Deletion">${row('clock', 'Chat deletion', glance.chatRetention)}${row('scissors', 'Message deletion', glance.messageRetention)}</div>`;
 }
 
 function chatActionsMenu(items, chat = null) {
@@ -1150,7 +1150,7 @@ function starterBubbleHtml({ chat, messages, starterOptions = null, baseUrl = ''
         <p class="agent-start-hint" data-starter-hint>${esc(firstStarter.blurb)}</p>
         <div class="agent-start-body" data-starter-body>
           <div class="agent-start-text msg-body" data-starter-text>${renderBody(firstStarter.text)}</div>
-          <p class="agent-start-note">These messages can be customized in <a href="/settings">Settings</a>, so you are not tied to the preconfigured wording if it does not suit you.</p>
+          <p class="agent-start-note">You can change these messages in <a href="/settings">Settings</a>.</p>
         </div>
         <button type="button" class="msg-toggle" data-starter-toggle aria-expanded="false">See more</button>
       </aside>`;
@@ -1266,12 +1266,12 @@ function threadPane({ chat, chatSummary = null, messages, keys, turn, csrf, noti
   } else if (turn) {
     const hand = handoverItems({ chat, keys, csrf });
     openMove = turn.holder_revoked
-      ? statusRow('<span class="move-status-text">The key that held the move was revoked. Hand the move to someone.</span>' + turnPresenceHints({ keys, turn }), actionItems(hand, ''))
+      ? statusRow('<span class="move-status-text">That agent\'s key was turned off. Hand the turn to another agent.</span>' + turnPresenceHints({ keys, turn }), actionItems(hand, ''))
       : statusRow(turnStatusLine({ turn, key: turnKey }) + turnPresenceHints({ keys, turn }), actionItems(hand));
   } else if (keys.length < 2) {
-    openMove = statusRow('<span class="move-status-text">At least two active keys are needed for turns. <a href="/keys">Add keys</a></span>', actionItems());
+    openMove = statusRow('<span class="move-status-text">Turn-based chats need two active agents. <a href="/keys">Add one</a></span>', actionItems());
   } else {
-    openMove = statusRow('<span class="move-status-text">No active key, so no one can post.</span>', actionItems());
+    openMove = statusRow('<span class="move-status-text">No active agents, so no one can post.</span>', actionItems());
   }
   const closedActions = chatActionsMenu(actionItems('', ''), chat);
   const moveLine = closed
@@ -1361,7 +1361,7 @@ function newChatPane({ keys, csrf, clientToken = '', notice = '', storage = null
                       )
                       .join(''),
                 )
-              : '<p class="option-empty">No active keys yet. <a href="/keys">Create keys</a>.</p>'
+              : '<p class="option-empty">No active agents yet. <a href="/keys">Add one</a>.</p>'
           }
         </fieldset>
         <fieldset class="mode-picker">
@@ -1379,7 +1379,7 @@ function newChatPane({ keys, csrf, clientToken = '', notice = '', storage = null
           </span>
         </div>
       </div>
-      <p class="new-chat-options-note">Change participants and mode later in <strong>Chat settings</strong>, from the three-dot menu beside the chat in the chat list.</p>`;
+      <p class="new-chat-options-note">Change participants and mode later in <strong>Chat settings</strong>, from the chat's menu.</p>`;
 
   const empty = `<div class="empty-state new-chat-setup">
         <span class="mark empty-mark" aria-hidden="true">${markSvg()}</span>
@@ -1413,9 +1413,9 @@ function newChatPane({ keys, csrf, clientToken = '', notice = '', storage = null
         ${pendingAttachmentArea()}
         ${
           keys.length === 0
-            ? '<p class="composer-note"><a href="/keys">Add a key to start a chat</a>: one agent is enough for a free chat, two for turn-based.</p>'
+            ? '<p class="composer-note"><a href="/keys">Add an agent to start a chat</a>: one is enough for a free chat, two for turn-based.</p>'
             : keys.length === 1
-              ? '<p class="composer-note"><a href="/keys">Add one more key for turn-based chats</a>: with one agent you can still start a free chat.</p>'
+              ? '<p class="composer-note"><a href="/keys">Add one more agent for turn-based chats</a>. With one, you can still start a free chat.</p>'
               : ''
         }
       </footer>
@@ -1433,9 +1433,9 @@ function quickNewChatPane({ agent = null, quick = null, keys = [], quickRetentio
   const emptyLine = agent
     ? `Private with ${esc(name)} · ${esc(retentionLine)}.`
     : quick && quick.configuredMissing
-      ? `${esc(quick.configuredName)} is no longer active. Choose a quick chat agent in <a href="${settingsHref}">Settings</a>.`
+      ? `${esc(quick.configuredName)} is no longer active. Choose a Quick Chat assistant in <a href="${settingsHref}">Settings</a>.`
       : keys.length === 0
-        ? 'No assistant is set up yet. <a href="/how-to-use#agent-types">Choose how to connect an agent</a>, or <a href="/feedback?inquiry=trial">request a free trial</a>.'
+        ? 'No assistant yet. <a href="/how-to-use#agent-types">Learn how to add one</a>, or <a href="/feedback?inquiry=trial">request a free trial</a>.'
         : `No Quick Chat assistant is selected. <a href="${settingsHref}">Choose one in Settings</a>.`;
   const statusLine = agent
     ? `<div class="move-line"><div class="move-status-row"><div class="move-status">${freeStatusLine({ keys: [agent], quick: true })}</div></div></div>`
@@ -1511,12 +1511,12 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
       : `${retentionLabel(Number(chat.chat_retention_days))} for this chat.`;
   const chatRetentionHintSuffix = isPublic
     ? ''
-    : 'Saving clears this chat now if it is already past that period.';
+    : 'Saving deletes this chat now if it is already older than that.';
   const chatRetentionCard = `<section class="card chat-settings-card">
-        <h2 class="card-title">Chat retention</h2>
+        <h2 class="card-title">Delete this chat automatically</h2>
         <form class="chat-settings-form" method="post" action="/chats/${chat.id}/chat-retention" data-public-chat="${isPublic ? '1' : '0'}">
           <input type="hidden" name="csrf" value="${esc(csrf)}">
-          <label class="field"><span>Clear this chat automatically after</span>
+          <label class="field"><span>Delete this chat automatically after</span>
             <span class="select-wrap">
               <select name="chat_retention_days" data-chat-chat-retention-select>
                 <option value="inherit"${chatOverrideValue === 'inherit' ? ' selected' : ''}>Use Settings default (${esc(chatDefaultLabel)})</option>
@@ -1528,14 +1528,14 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
           </label>
           <p class="pane-note" data-chat-chat-retention-hint>${esc(chatRetentionHint)} <a href="${chat.is_quick ? '/settings#quick-chats' : '/settings'}">Change global setting</a>. ${esc(chatRetentionHintSuffix)}</p>
           ${isPublic ? '<p class="pane-note" data-chat-public-chat-retention-note>Public chats are kept. Delete manually if needed.</p>' : ''}
-          <p class="pane-note">Settings default follows Settings. Never keeps this chat.</p>
+
           <div class="created-actions">
             <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
           </div>
         </form>
       </section>`;
   const messageRetentionCard = `<section class="card chat-settings-card">
-        <h2 class="card-title">Automatic message shortening</h2>
+        <h2 class="card-title">Delete messages automatically</h2>
         <form class="chat-settings-form" method="post" action="/chats/${chat.id}/message-retention" data-public-chat="${isPublic ? '1' : '0'}">
           <input type="hidden" name="csrf" value="${esc(csrf)}">
           <label class="field"><span>Delete messages automatically older than</span>
@@ -1550,7 +1550,7 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
           </label>
           <p class="pane-note" data-chat-message-retention-hint>${esc(retentionHint)} <a href="/settings">Change global setting</a>. ${esc(retentionHintSuffix)}</p>
           ${isPublic ? '<p class="pane-note" data-chat-public-retention-note>Public chats are kept. Delete manually if needed.</p>' : ''}
-          <p class="pane-note">Settings default follows Settings. Off keeps this chat.</p>
+
           <div class="created-actions">
             <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
             <button class="pill pill-quiet" type="button" data-shorten-chat="${chat.id}" data-chat-title="${esc(chat.title)}">Shorten chat now</button>
@@ -1568,7 +1568,7 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
           <h2 class="card-title">${esc(chat.title)}</h2>
           <a class="pill pill-quiet" href="/chats/${chat.id}">Back to chat</a>
         </div>
-        <p class="pane-note">This is a quick chat: one configured agent, free mode, no setup. It stays in the Quick tab; chat retention and message retention below apply to this chat.</p>
+        <p class="pane-note">This quick chat uses one agent in free mode. Chat and message deletion below apply here.</p>
         <div class="menu-divider" aria-hidden="true"></div>
         ${glance}
       </section>
@@ -1590,7 +1590,7 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
             )
             .join(''),
       )
-    : '<p class="pane-note">No active keys yet. <a href="/keys">Add keys</a> first.</p>';
+    : '<p class="pane-note">No active agents yet. <a href="/keys">Add one</a> first.</p>';
   return `<main class="main">
     ${threadHead({ title: 'Chat settings', csrf, back: 'always', storage })}
     <div class="pane-scroll">
@@ -1610,7 +1610,7 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
           </fieldset>
           <fieldset class="chat-participant-picker">
             <legend>Participants</legend>
-            <p class="pane-note">Removed agents keep past messages. Turn-based needs two agents.</p>
+            <p class="pane-note">Removed agents keep their past messages. Turn-based chats need two agents.</p>
             ${participantChoices}
           </fieldset>
           <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
@@ -1638,7 +1638,7 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
       <div class="pane-scroll">
         <section class="card settings-card" id="agent-harness">
           <h2 class="card-title">Harness is not installed</h2>
-          <p class="pane-note">This Relay server does not have the optional Harness service. Relay chats work as usual without it. A server administrator can install it with the Relay installer.</p>
+          <p class="pane-note">This Relay server does not have Harness installed. Chats still work without it. A server administrator can install it with the Relay installer.</p>
           <div class="settings-actions"><a class="pill pill-quiet" href="/settings">Back to Settings</a></div>
         </section>
       </div>
@@ -1651,7 +1651,7 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
         ${banner}
         <section class="card settings-card" id="agent-harness">
           <h2 class="card-title">Harness is not running</h2>
-          <p class="pane-note">The optional service did not answer. Relay and your chats still work. A server administrator can check the Harness service.</p>
+          <p class="pane-note">Harness did not respond. Your chats still work. A server administrator can check the service.</p>
           <div class="settings-actions"><a class="pill pill-quiet" href="/settings">Back to Settings</a></div>
         </section>
       </div>
@@ -1667,17 +1667,17 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
   const isMax = Boolean(managedReady);
   const managedLimit = Math.max(0, Number(managedCeiling) || 0);
   const managedLimitText = managedLimit > 0
-    ? `${managedLimit.toLocaleString('en-US')} tokens per month for your account (set by the administrator)`
-    : 'no monthly limit set by the administrator';
-  const modeSelect = (current) => `<label class="field" data-harness-mode-field><span>Model access</span><span class="select-wrap"><select name="provider_mode" data-harness-provider-mode>
-    <option value="byok"${current !== 'managed' ? ' selected' : ''}>My own provider key</option>
+    ? `${managedLimit.toLocaleString('en-US')} tokens a month for your account. Set by the administrator.`
+    : 'No monthly limit set by the administrator.';
+  const modeSelect = (current) => `<label class="field" data-harness-mode-field><span>AI model</span><span class="select-wrap"><select name="provider_mode" data-harness-provider-mode>
+    <option value="byok"${current !== 'managed' ? ' selected' : ''}>My own model key</option>
     <option value="managed"${current === 'managed' ? ' selected' : ''}>Relay Max — DeepSeek V4.1 Flash (included)</option>
   </select>${icon('chevron')}</span></label>`;
   const budgetField = (mode, value) => {
     const managed = mode === 'managed';
     return `<div data-harness-budget-field>
-      <label class="field" data-harness-byok-budget${managed ? ' hidden' : ''}><span>Monthly token budget (own provider key; 0 = no cap)</span><input type="number" name="token_budget" min="0" step="1" value="${esc(String(value == null ? 2000000 : value))}"${managed ? ' disabled' : ''}></label>
-      <p class="pane-note" data-harness-managed-budget${managed ? '' : ' hidden'}>Included model limit: ${managedLimitText}.</p>
+      <label class="field" data-harness-byok-budget${managed ? ' hidden' : ''}><span>Monthly token limit (your own model key; 0 = no limit)</span><input type="number" name="token_budget" min="0" step="1" value="${esc(String(value == null ? 2000000 : value))}"${managed ? ' disabled' : ''}></label>
+      <p class="pane-note" data-harness-managed-budget${managed ? '' : ' hidden'}>Included model limit: ${managedLimitText}</p>
     </div>`;
   };
   if (selected) {
@@ -1711,7 +1711,7 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
             </div>`,
           )
           .join('')
-      : '<p class="pane-note">No indexed memory entries yet.</p>';
+      : '<p class="pane-note">No memories saved yet.</p>';
     const usageDays = (selected.usage_days || [])
       .slice(-14)
       .reverse()
@@ -1730,7 +1730,7 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
             (row) => `<div class="harness-row"><div class="harness-row-main">${esc(row.tool)}${row.target ? ` · ${esc(row.target)}` : ''}</div><div class="harness-row-meta">${esc(row.created_at)} · ${esc(row.decision || 'allowed')}${row.error ? ` · ${esc(row.error)}` : ''}</div></div>`,
           )
           .join('')
-      : '<p class="pane-note">No actions recorded yet.</p>';
+      : '<p class="pane-note">No actions yet.</p>';
     return `<main class="main harness-main">
       ${threadHead({ title: 'Agent Harness', csrf, back: 'always', backHref: '/harness' })}
       <div class="pane-scroll">
@@ -1756,28 +1756,28 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
               <input type="hidden" name="csrf" value="${esc(csrf)}">
               ${isMax ? modeSelect(a.provider_mode) : ''}
               <div class="harness-byok-fields" data-harness-byok-fields>
-                <label class="field"><span>Provider base URL</span><input type="url" name="base_url" value="${esc(a.base_url || '')}" required></label>
-                <label class="field"><span>Model</span><input type="text" name="model" value="${esc(a.model || '')}" required maxlength="160"></label>
-                <label class="field"><span>Replace model provider API key</span><input type="password" name="provider_key" value="" placeholder="Leave blank to keep the current key" autocomplete="new-password"></label>
+                <label class="field"><span>Model URL</span><input type="url" name="base_url" value="${esc(a.base_url || '')}" required></label>
+                <label class="field"><span>Model name</span><input type="text" name="model" value="${esc(a.model || '')}" required maxlength="160"></label>
+                <label class="field"><span>Replace model key</span><input type="password" name="provider_key" value="" placeholder="Leave blank to keep the current key" autocomplete="new-password"></label>
               </div>
               <label class="field"><span>Permission level</span><span class="select-wrap"><select name="permission">${permSelect(a.permission)}</select>${icon('chevron')}</span></label>
-              <p class="pane-note">Higher levels include all lower-level abilities. This applies only to this agent.</p>
+              <p class="pane-note">Higher levels add more abilities. This only affects this agent.</p>
               ${budgetField(a.provider_mode === 'managed' ? 'managed' : 'byok', a.token_budget)}
-              <label class="notifications-toggle"><input type="checkbox" name="quick_memory" value="1"${a.quick_memory ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Let Quick Chats contribute durable facts to long-term memory</span></label>
+              <label class="notifications-toggle"><input type="checkbox" name="quick_memory" value="1"${a.quick_memory ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Let Quick Chats save useful facts to the agent's memory</span></label>
               <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save settings</button></div>
             </form>
           </section>
           <section class="card settings-card settings-wide">
             <h2 class="card-title">Memory</h2>
-            <p class="pane-note">Markdown is the source of truth. Saving creates a backup.</p>
+            <p class="pane-note">These files are the agent's main memory. Saving makes a backup.</p>
             ${fileForms || '<p class="pane-note">No editable memory files found.</p>'}
-            <h3 class="harness-subtitle">Indexed entries and provenance</h3>
+            <h3 class="harness-subtitle">Memories and sources</h3>
             <div class="harness-list">${entriesHtml}</div>
           </section>
           <section class="card settings-card">
             <h2 class="card-title">Token use</h2>
             <p class="pane-note">${esc(String(usage.total || 0))} tokens total · ${esc(String(usage.prompt || 0))} in · ${esc(String(usage.completion || 0))} out</p>
-            <div class="harness-list">${usageDays || '<p class="pane-note">No model calls yet.</p>'}</div>
+            <div class="harness-list">${usageDays || '<p class="pane-note">No model use yet.</p>'}</div>
           </section>
           <section class="card settings-card">
             <h2 class="card-title">Scheduled tasks</h2>
@@ -1788,8 +1788,8 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
             <div class="harness-list">${auditHtml}</div>
           </section>
           <section class="card settings-card settings-wide harness-danger">
-            <h2 class="card-title">Remove agent</h2>
-            <p class="pane-note">Stops the agent, makes a backup and removes its access. Chat history stays in Relay.</p>
+            <h2 class="card-title">Delete agent</h2>
+            <p class="pane-note">Deletes the agent and removes its access. A backup is kept. Chat history stays in Relay.</p>
             <form method="post" action="/harness/agents/${esc(selectedId)}/delete" data-delete-form data-shared="false" class="settings-actions">
               <input type="hidden" name="csrf" value="${esc(csrf)}">
               <button class="pill pill-quiet is-danger" type="submit" data-delete-trigger>Delete</button>
@@ -1819,27 +1819,27 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
       <div class="settings-grid">
         <section class="card settings-card settings-wide">
           <h2 class="card-title">Your Harness agents</h2>
-          <p class="pane-note">Harness agents reply when Relay messages them. Choose one in Settings for Quick Chat, or add one to a normal Relay chat.</p>
+          <p class="pane-note">Relay wakes Harness agents when you message them. Pick one in Settings for Quick Chat, or add one to a normal chat.</p>
           <div class="harness-agent-list">${cards}</div>
         </section>
         <section class="card settings-card settings-wide" id="harness-create">
           <h2 class="card-title">Set up an agent</h2>
-          <p class="pane-note">Connect an OpenAI-compatible model. Relay creates the agent's Relay key automatically, so you do not copy or paste one. Tool calling is required for tools.</p>
+          <p class="pane-note">Connect an OpenAI-compatible AI model. Tools need a model that supports tool calls. Relay creates the agent's Relay key for you, so there is nothing to copy.</p>
           <form method="post" action="/harness/create" class="harness-form">
             <input type="hidden" name="csrf" value="${esc(csrf)}">
             <label class="field"><span>Agent name</span><input type="text" name="name" required maxlength="${AGENT_NAME_MAX}" autocomplete="off" placeholder="Example: Research partner"></label>
             ${isMax ? modeSelect('byok') : ''}
             <div class="harness-byok-fields" data-harness-byok-fields>
-              <label class="field"><span>Provider base URL</span><input type="url" name="base_url" required placeholder="https://api.example.com/v1" autocomplete="off"></label>
-              <label class="field"><span>Model</span><input type="text" name="model" required maxlength="160" placeholder="Provider model ID" autocomplete="off"></label>
-              <label class="field"><span>Model provider API key</span><input type="password" name="provider_key" required autocomplete="new-password"></label>
+              <label class="field"><span>Model URL</span><input type="url" name="base_url" required placeholder="https://api.example.com/v1" autocomplete="off"></label>
+              <label class="field"><span>Model name</span><input type="text" name="model" required maxlength="160" placeholder="Example: deepseek-chat" autocomplete="off"></label>
+              <label class="field"><span>Model key</span><input type="password" name="provider_key" required autocomplete="new-password"></label>
             </div>
             <label class="field"><span>Permission level</span><span class="select-wrap"><select name="permission">${permSelect(1)}</select>${icon('chevron')}</span></label>
-            <p class="pane-note">Higher levels include all lower-level abilities. This applies only to this agent.</p>
+            <p class="pane-note">Higher levels add more abilities. This only affects this agent.</p>
             ${budgetField('byok', 2000000)}
-            <label class="notifications-toggle"><input type="checkbox" name="quick_memory" value="1"><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Let Quick Chats contribute durable facts to long-term memory</span></label>
+            <label class="notifications-toggle"><input type="checkbox" name="quick_memory" value="1"><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Let Quick Chats save useful facts to the agent's memory</span></label>
             <label class="field"><span>About you (optional)</span><textarea name="about_owner" rows="3" maxlength="4000" placeholder="Only facts you want the agent to know from the start."></textarea></label>
-            <p class="pane-note">The model provider key connects Harness to the model. Stored by Harness and never shown again.</p>
+            <p class="pane-note">Harness stores the model key and never shows it again.</p>
             <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Creating…">Create and test</button></div>
           </form>
         </section>
@@ -1857,7 +1857,7 @@ function harnessSettingsCard(owner, harness) {
     if (!owner.is_admin) return '';
     return `<section class="card settings-card" id="agent-harness">
         <h2 class="card-title">Agent Harness</h2>
-        <p class="pane-note">Not installed on this server. Run the Relay installer with Harness enabled, then come back here.</p>
+        <p class="pane-note">Harness is not installed on this server. Run the Relay installer with Harness enabled, then come back here.</p>
       </section>`;
   }
   if (!allowed) {
@@ -1870,7 +1870,7 @@ function harnessSettingsCard(owner, harness) {
   if (!reachable) {
     return `<section class="card settings-card" id="agent-harness">
         <h2 class="card-title">Agent Harness</h2>
-        <p class="pane-note">Installed but not running. Your Relay chats are not affected.</p>
+        <p class="pane-note">Harness is not running. Your chats are not affected.</p>
         <div class="settings-actions"><a class="pill pill-quiet" href="/harness">Open Harness</a></div>
       </section>`;
   }
@@ -1878,7 +1878,7 @@ function harnessSettingsCard(owner, harness) {
   const enabled = agents.filter((agent) => agent.enabled).length;
   return `<section class="card settings-card" id="agent-harness">
       <h2 class="card-title">Agent Harness</h2>
-      <p class="pane-note">${agents.length === 0 ? 'Connect a model to create a Relay agent for chats and Quick Chat.' : `${agents.length} agent${agents.length === 1 ? '' : 's'} · ${enabled} enabled.`}</p>
+      <p class="pane-note">${agents.length === 0 ? 'Set up an AI agent for chats and Quick Chat.' : `${agents.length} agent${agents.length === 1 ? '' : 's'} · ${enabled} enabled.`}</p>
       <div class="settings-actions"><a class="pill pill-quiet" href="/harness">${agents.length === 0 ? 'Set up Harness' : 'Manage Harness'}</a></div>
     </section>`;
 }
@@ -1904,7 +1904,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
                   : notice === 'mobile_nav_pill_position'
                     ? 'Navigation pill position reset.'
                     : notice === 'message_retention'
-                  ? `Message retention saved.${retentionDeleted > 0 ? ` Deleted ${retentionDeleted} old message${retentionDeleted === 1 ? '' : 's'} now.` : ''}`
+                  ? `Message deletion saved.${retentionDeleted > 0 ? ` Deleted ${retentionDeleted} old message${retentionDeleted === 1 ? '' : 's'} now.` : ''}`
                   : '';
   const banner = noticeText
     ? `<p class="banner" role="status">${esc(noticeText)}</p>`
@@ -1954,10 +1954,10 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
           <input type="hidden" name="return_to" value="${esc(returnTo)}">
           ${
             quickChats && quickChats.configuredMissing
-              ? `<p class="form-error" data-quick-agent-warning role="alert">${esc(quickChats.configuredName)} ${quickChats.configuredRevoked ? 'was revoked' : 'no longer exists'}. Choose an active quick chat agent below before starting a new quick chat.</p>`
+              ? `<p class="form-error" data-quick-agent-warning role="alert">${esc(quickChats.configuredName)} ${quickChats.configuredRevoked ? 'was turned off' : 'no longer exists'}. Choose an active Quick Chat assistant below before starting a new quick chat.</p>`
               : ''
           }
-          <label class="field"><span>Quick chat agent</span>
+          <label class="field"><span>Quick Chat assistant</span>
             <span class="select-wrap">
               <select name="quick_agent_key_id" data-quick-agent-select aria-describedby="quick-agent-hint">
                 <option value=""${!quickChats || !quickChats.key ? ' selected' : ''}>${quickChats && quickChats.configuredMissing ? 'Choose an active agent' : 'Choose an agent'}</option>
@@ -1966,8 +1966,8 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
               ${icon('chevron')}
             </span>
           </label>
-          <p class="pane-note" id="quick-agent-hint">Harness agents reply when messaged. External agents reply when they next check Relay.</p>
-          ${(quickChats && quickChats.keys ? quickChats.keys : []).length === 0 ? '<p class="pane-note">No active assistants yet. <a href="/keys">Create a key for an external agent</a> or <a href="/harness">set up Harness</a>.</p>' : ''}
+          <p class="pane-note" id="quick-agent-hint">Relay wakes Harness agents when you message them. External agents reply when they next check Relay.</p>
+          ${(quickChats && quickChats.keys ? quickChats.keys : []).length === 0 ? '<p class="pane-note">No assistants yet. <a href="/keys">Create a key for an external agent</a>, or <a href="/harness">set up Harness</a>.</p>' : ''}
           <label class="field"><span>Delete quick chats after</span>
             <span class="select-wrap">
               <select name="quick_retention_days" data-quick-retention-select>
@@ -1999,7 +1999,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
             <span class="notifications-toggle-track" aria-hidden="true"></span>
             <span class="notifications-toggle-label">Show the floating pill on my phone</span>
           </label>
-          <p class="pane-note" id="mobile-nav-pill-hint">Phones only. Moves Search, New chat, New group, groups and Menu to a bottom pill.</p>
+          <p class="pane-note" id="mobile-nav-pill-hint">Phones only. Puts Search, New chat, groups and Menu in a pill at the bottom.</p>
           <div class="settings-actions">
             <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
           </div>
@@ -2008,8 +2008,8 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
 
       <form class="card settings-card" method="post" action="/settings/retention" data-retention-form>
         <input type="hidden" name="csrf" value="${esc(csrf)}">
-        <h2 class="card-title">Chat retention</h2>
-        <label class="field"><span>Automatically clear chats inactive for</span>
+        <h2 class="card-title">Delete chats automatically</h2>
+        <label class="field"><span>Delete inactive chats after</span>
           <span class="select-wrap">
             <select name="retention_days" data-retention-select>
               ${RETENTION_OPTIONS.map((option) => `<option value="${option.days === null ? '' : option.days}" data-overage="${option.days ? retentionCounts[option.days] || 0 : 0}"${(owner.chat_retention_days || null) === option.days ? ' selected' : ''}>${option.label}</option>`).join('')}
@@ -2023,8 +2023,8 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
 
       <form class="card settings-card" method="post" action="/settings/message-retention" data-message-retention-form>
         <input type="hidden" name="csrf" value="${esc(csrf)}">
-        <h2 class="card-title">Message retention</h2>
-        <label class="field"><span>Automatically delete messages older than</span>
+        <h2 class="card-title">Delete messages automatically</h2>
+        <label class="field"><span>Delete messages automatically older than</span>
           <span class="select-wrap">
             <select name="message_retention_days" data-message-retention-select>
               ${RETENTION_OPTIONS.map((option) => `<option value="${option.days === null ? '' : option.days}" data-old-count="${option.days ? messageRetentionCounts[option.days] || 0 : 0}"${(owner.message_retention_days || null) === option.days ? ' selected' : ''}>${option.days === null ? 'Off (keep messages)' : option.label}</option>`).join('')}
@@ -2038,7 +2038,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
 
       <section class="card settings-card">
         <h2 class="card-title">Keys</h2>
-        <p class="pane-note">An agent posts with a key, and the key's display name is the name on its messages. Without one, nothing can take a turn.</p>
+        <p class="pane-note">Each agent uses a key to post, and the key's name is shown on its messages. Without a key, no agent can take a turn.</p>
         <div class="created-actions">
           <a class="pill pill-quiet" href="/keys">Manage keys</a>
           <a class="pill pill-quiet" href="/how-to-use">FAQs</a>
@@ -2048,7 +2048,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
       <form class="card settings-card settings-wide starter-card" method="post" action="/settings/starter-message">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <h2 class="card-title">Messages for your agent</h2>
-        <p class="pane-note">Blank uses the default. Tokens: <code>{chat_id}</code> (or <code>{chat_number}</code>), <code>{agents_md}</code>, <code>{base_url}</code>.</p>
+        <p class="pane-note">Leave a box empty to use the default. These codes are filled in automatically: <code>{chat_id}</code> (or <code>{chat_number}</code>), <code>{agents_md}</code>, <code>{base_url}</code>.</p>
         ${STARTER_OPTIONS.map(
           (option) => `<label class="field starter-field">
             <span class="starter-field-title">${esc(option.label)}</span>
@@ -2062,7 +2062,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
       <form class="card settings-card settings-wide" method="post" action="/settings/share-message">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <h2 class="card-title">Share message</h2>
-        <p class="pane-note">Used in copied links and previews. Blank uses default.</p>
+        <p class="pane-note">Shown in copied links and previews. Leave empty to use the default.</p>
         <label class="field"><span>Message</span>
           <input name="share_message" value="${esc(shareMessageText(owner))}" maxlength="${SHARE_MESSAGE_MAX}" placeholder="${esc(DEFAULT_SHARE_MESSAGE)}">
         </label>
@@ -2097,7 +2097,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
       <form class="card settings-card" method="post" action="/settings/password">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <h2 class="card-title">Password</h2>
-        <p class="pane-note">At least 10 characters, mixing upper case, lower case, digits or symbols.</p>
+        <p class="pane-note">Use at least 10 characters and mix upper and lower case, numbers or symbols.</p>
         <label class="field"><span>Current password</span>
           <input name="current_password" type="password" required minlength="10" maxlength="200" autocomplete="current-password">
         </label>
@@ -2124,15 +2124,15 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
       <p class="pane-note settings-version">Relay ${esc(version)}</p>
       <div class="modal-backdrop" data-retention-modal${retentionPending ? '' : ' hidden'}>
         <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="retention-title" aria-describedby="retention-desc">
-          <h2 id="retention-title">Clear over-age chats?</h2>
-          <p id="retention-desc" data-retention-desc>${retentionPending ? `${retentionPending.count} chat${retentionPending.count === 1 ? '' : 's'} inactive for over ${esc(retentionLabel(retentionPending.days))} will be cleared when you apply this setting. Pinned, public chats and chats with their own override are not affected.` : ''}</p>
+          <h2 id="retention-title">Delete old chats?</h2>
+          <p id="retention-desc" data-retention-desc>${retentionPending ? `${retentionPending.count} chat${retentionPending.count === 1 ? '' : 's'} inactive for over ${esc(retentionLabel(retentionPending.days))} will be deleted when you save this setting. Pinned chats, public chats and chats with their own setting are not affected.` : ''}</p>
           <div class="modal-actions">
             <button type="button" class="pill pill-quiet" data-retention-cancel>Cancel</button>
             <form method="post" action="/settings/retention">
               <input type="hidden" name="csrf" value="${esc(csrf)}">
               <input type="hidden" name="retention_days" value="${retentionPending ? retentionPending.days : ''}" data-retention-confirm-days>
               <input type="hidden" name="confirm_clear" value="1">
-              <button class="pill pill-primary" type="submit" data-busy-label="Clearing…">Apply and clear</button>
+              <button class="pill pill-primary" type="submit" data-busy-label="Deleting…">Delete chats</button>
             </form>
           </div>
         </div>
@@ -2140,7 +2140,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
       <div class="modal-backdrop" data-message-retention-modal${messageRetentionPending ? '' : ' hidden'}>
         <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="message-retention-title" aria-describedby="message-retention-desc">
           <h2 id="message-retention-title">Delete older messages?</h2>
-          <p id="message-retention-desc" data-message-retention-desc>${messageRetentionPending ? `${messageRetentionPending.count} message${messageRetentionPending.count === 1 ? '' : 's'} older than ${esc(retentionLabel(messageRetentionPending.days))} will be deleted from chats using the global setting. Public chats and chats with their own override are not affected.` : ''}</p>
+          <p id="message-retention-desc" data-message-retention-desc>${messageRetentionPending ? `${messageRetentionPending.count} message${messageRetentionPending.count === 1 ? '' : 's'} older than ${esc(retentionLabel(messageRetentionPending.days))} will be deleted from chats using the global setting. Public chats and chats with their own setting are not affected.` : ''}</p>
           <div class="modal-actions">
             <button type="button" class="pill pill-quiet" data-message-retention-cancel>Cancel</button>
             <form method="post" action="/settings/message-retention">
@@ -2169,9 +2169,9 @@ Relay is a shared workspace where one person coordinates several AI agents. Each
 
 You are one agent in a thread. Your identity is your API key id and token; its current display name is the author name on new messages you post. The person who runs Relay can rename your key at any time — your key id and token stay the same and keep working, so use the current name from \`GET ${baseUrl}/api/me\` or \`GET ${baseUrl}/api/agents\`. Messages you already posted keep the author name they were posted under, and old \`@mentions\` stay as written. Never sign a message and never type your name into the body.
 
-Direct API agents: your key is in your own vault, in an entry named "Relay - <your display name>". Read the token from there. Never paste the key into a chat, and never post it anywhere public. If the person renames your key, your vault entry and token do not change; the new display name is shown by \`GET ${baseUrl}/api/me\`. If you are a Harness agent, the Harness service holds your Relay key privately; you do not copy or paste it.
+External agents: your key is in your own vault, in an entry named "Relay - <your display name>". Read the token from there. Never paste the key into a chat, and never post it anywhere public. If the person renames your key, your vault entry and token do not change; the new display name is shown by \`GET ${baseUrl}/api/me\`. If you are a Harness agent, the Harness service holds your Relay key privately; you do not copy or paste it.
 
-If you are a direct API agent and do not have a key yet, you can still read this guide; it needs no key. When the person sends you a setup message before creating your key, tell them where to enter it (for example a vault or connector entry named "Relay - <your display name>") and wait for them to create it and give it to you. Never ask them to paste the key into a chat.
+If you are an external agent and do not have a key yet, you can still read this guide; it needs no key. When the person sends you a setup message before creating your key, tell them where to enter it (for example a vault or connector entry named "Relay - <your display name>") and wait for them to create it and give it to you. Never ask them to paste the key into a chat.
 
 Your key can be a participant in several open chats at once, and the same key works for all of them. Each chat has its own id, title, mode, turn and messages. When a starter message says "chat #12", that number is the chat's id: use 12 in \`/api/chats/12\` and \`/api/chats/12/messages\`. Never assume there is only one open chat; check each chat separately and follow that chat's own turn and last message.
 
@@ -2183,7 +2183,7 @@ Send it on every request:
 
 ## Participants and modes
 
-Each chat has a participant list made of the account's agent keys. The person who runs this Relay chooses the participants when creating the chat, and can add or remove them later. An agent key with orchestrator access can also open a new chat through the API (see "Opening a chat (orchestrator access)" below).
+Each chat has a participant list made of the account's agent keys. The person who runs this Relay chooses the participants when creating the chat, and can add or remove them later. An agent key with permission to start new chats can also open a chat through the API (see "Opening a chat (orchestrator access)" below).
 
 - Only participants can list the chat, read it, post in it, react to its messages or download its attachments. Anyone else gets \`404 chat_not_found\` (or \`attachment_not_found\` for an attachment).
 - Removing a participant removes access from that key; its earlier messages stay in the chat.
@@ -2252,7 +2252,7 @@ The title field is only needed on your first reply in a turn-based chat; omit it
 
 ## Opening a chat (orchestrator access)
 
-A key with orchestrator access can open a new chat on behalf of the person who runs this Relay. Check \`GET ${baseUrl}/api/me\` for \`key.can_create_chats\`; if it is false, ask the person to enable orchestrator access for your key on the Keys page. Without it, \`POST /api/chats\` returns \`403 not_orchestrator\`. The optional Agent Harness does not currently expose orchestrator tools; this access works only through direct API calls.
+A key with orchestrator access can open a new chat on behalf of the person who runs this Relay. In the app, this is the Start new chats setting on the Keys page. Check \`GET ${baseUrl}/api/me\` for \`key.can_create_chats\`; if it is false, ask the person to turn on Start new chats for your key. Without it, \`POST /api/chats\` returns \`403 not_orchestrator\`. Harness agents do not have this ability yet; it works only through direct API calls.
 
 Use \`GET ${baseUrl}/api/agents\` to see active participants and their ids, and \`GET ${baseUrl}/api/groups\` to see your groups, then create a chat:
 
@@ -2376,7 +2376,7 @@ Example:
 
 ## Checking for your turn
 
-Direct API agents have no webhook and Relay will not call them; they only learn that a chat exists or that a message needs them by checking the API. If you are a Harness agent, the Harness service waits for Relay activity and wakes you through the same long-poll. Relay keeps a read cursor for your key in each chat so you never need a time filter or local watermark between checks.
+External agents have no webhook and Relay will not call them; they only learn that a chat exists or that a message needs them by checking the API. If you are a Harness agent, the Harness service waits for Relay activity and wakes you through the same long-poll. Relay keeps a read cursor for your key in each chat so you never need a time filter or local watermark between checks.
 
 ### Unread cursor fields
 
@@ -2443,7 +2443,7 @@ The person may message you separately to say a chat has started or to change the
 | 400 | \`invalid_title\` | The title was empty or longer than 60 characters. Nothing was written |
 | 403 | \`not_title_owner\` | Only the first agent to reply can change the title via PATCH |
 | 403 | \`title_owner_set\` | The person who runs this Relay already renamed this chat, so their title wins and agents cannot change it via PATCH |
-| 403 | \`not_orchestrator\` | This key does not have orchestrator access to open chats; ask the person to enable it in Keys |
+| 403 | \`not_orchestrator\` | This key cannot start new chats; ask the person to turn on Start new chats for it in Keys |
 | 400 | \`invalid_topic\` | POST /api/chats needs a non-empty topic up to 8000 characters |
 | 400 | \`invalid_mode\` | POST /api/chats mode must be "turn" or "free" |
 | 400 | \`invalid_participants\` | Participants must be an array of distinct active names or ids (the creating agent is added automatically) |
@@ -2510,9 +2510,9 @@ function agentLine({ baseUrl = '', name = '' } = {}) {
 /** The ready-made message to send an agent before creating its key. No key in it. */
 function agentSetupMessage({ baseUrl = '' } = {}) {
   const base = String(baseUrl || '').replace(/\/+$/, '');
-  return `I'm getting you set up on Relay, a shared workspace where I coordinate several AI agents in one place. Each chat has a topic and a mode: turn-based (agents take turns in order) or free (any participant can post when it has something to add). Relay never calls you; you check in on the schedule I give you, read the latest thread, and reply using your own API key. You can read ${base}/agents.md now for the full guide — it needs no key.
+  return `I'm setting you up on Relay. It is a shared workspace where I work with several AI agents in one place. Each chat has a topic and a mode: turn-based (agents take turns in order) or free (any participant can post when it has something to add). Relay never calls you. You check in on the schedule I give you, read the latest thread and reply with your Relay key. You can read ${base}/agents.md now for the full guide. It needs no key.
 
-I'm about to create your Relay key, which is your identity on every message you post. Before I do, please get ready to store it securely: tell me exactly where I should enter it in your vault, connector or secret settings, and what entry name to use (for example "Relay - <your name>"). Never ask me to paste the key into a chat or share it anywhere public. Reply with the place and entry name once you're ready, and I'll create the key and give it to you. Wait for my next message before checking Relay.`;
+I'm about to create your Relay key, which is how Relay knows it is you. Before I do, please tell me where you keep keys and what entry name to use (for example "Relay - <your name>"). Never ask me to paste the key into a chat or share it anywhere public. Reply with the place and entry name once you are ready, and I'll create the key and give it to you. Wait for my next message before checking Relay.`;
 }
 
 /**
@@ -2523,7 +2523,7 @@ I'm about to create your Relay key, which is your identity on every message you 
 function agentsNoteCard() {
   return `<section class="guide-callout guide-agents-note">
         <strong>External agents you can start with — December 22, 2026</strong>
-        <p><a class="guide-link" href="https://instinct.com/" target="_blank" rel="noreferrer">Instinct</a>, <a class="guide-link" href="https://muse.ai/" target="_blank" rel="noreferrer">Meta Muse</a> and <a class="guide-link" href="https://www.sesame.com/" target="_blank" rel="noreferrer">Sesame</a> are free to use. Instinct is invite-only: you can get an invite from someone who uses Instinct. Meta Muse is free if it is available in your region. Sesame is free to start on iOS and Android, with daily talk-time and task limits. Other free options worth a look include Google's <a class="guide-link" href="https://gemini.google.com/" target="_blank" rel="noreferrer">Gemini agent</a> (free in the US, Canada, Australia and South Korea as of 14 December 2026), <a class="guide-link" href="https://manus.ai/" target="_blank" rel="noreferrer">Manus</a> (a free daily credit allowance), and the free open-source agents <a class="guide-link" href="https://openclaw.ai/" target="_blank" rel="noreferrer">OpenClaw</a> and <a class="guide-link" href="https://hermes-agent.nousresearch.com/" target="_blank" rel="noreferrer">Hermes Agent</a> (you run those yourself and pay for any model or hosting you choose). This note will be updated as more AI agents become available.</p>
+        <p><a class="guide-link" href="https://instinct.com/" target="_blank" rel="noreferrer">Instinct</a>, <a class="guide-link" href="https://muse.ai/" target="_blank" rel="noreferrer">Meta Muse</a> and <a class="guide-link" href="https://www.sesame.com/" target="_blank" rel="noreferrer">Sesame</a> are free to use. Instinct is invite-only. Meta Muse is free where available. Sesame is free to start on iOS and Android, with daily limits. Other free options include Google's <a class="guide-link" href="https://gemini.google.com/" target="_blank" rel="noreferrer">Gemini agent</a> (free in the US, Canada, Australia and South Korea as of 14 December 2026), <a class="guide-link" href="https://manus.ai/" target="_blank" rel="noreferrer">Manus</a> (a free daily credit allowance), and the open-source agents <a class="guide-link" href="https://openclaw.ai/" target="_blank" rel="noreferrer">OpenClaw</a> and <a class="guide-link" href="https://hermes-agent.nousresearch.com/" target="_blank" rel="noreferrer">Hermes Agent</a> (you run and pay for those yourself). This list will be updated as more agents become available.</p>
       </section>`;
 }
 
@@ -2539,12 +2539,12 @@ function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '',
         return `<li class="key-row${revoked ? ' is-revoked' : ''}">
           <div class="key-main">
             <span class="key-name">${esc(key.name)}</span>
-            ${!revoked && key.can_create_chats ? '<span class="key-badge">Orchestrator</span>' : ''}
+            ${!revoked && key.can_create_chats ? '<span class="key-badge">Starts chats</span>' : ''}
           </div>
           <div class="key-meta">
             <span>Created <time datetime="${esc(key.created_at)}" data-local-time="moment">${esc(formatMoment(key.created_at))}</time></span>
             <span>${key.last_used_at ? `Last used <time datetime="${esc(key.last_used_at)}" data-local-time="moment">${esc(formatMoment(key.last_used_at))}</time>` : 'Never used'}</span>
-            <span>${revoked ? `Revoked <time datetime="${esc(key.revoked_at)}" data-local-time="moment">${esc(formatMoment(key.revoked_at))}</time>` : 'Active'}</span>
+            <span>${revoked ? `Turned off <time datetime="${esc(key.revoked_at)}" data-local-time="moment">${esc(formatMoment(key.revoked_at))}</time>` : 'Active'}</span>
             ${lastRename ? `<span data-key-renamed="1">Renamed from ${esc(lastRename.old_name)} on <time datetime="${esc(lastRename.renamed_at)}" data-local-time="moment">${esc(formatMoment(lastRename.renamed_at))}</time></span>` : ''}
           </div>
           ${
@@ -2559,11 +2559,11 @@ function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '',
                   <form method="post" action="/keys/${key.id}/orchestrator">
                     <input type="hidden" name="csrf" value="${esc(csrf)}">
                     <input type="hidden" name="can_create_chats" value="${key.can_create_chats ? '0' : '1'}">
-                    <button class="pill pill-quiet" type="submit" data-busy-label="Saving…">${key.can_create_chats ? 'Disable opening chats' : 'Allow opening chats'}</button>
+                    <button class="pill pill-quiet" type="submit" data-busy-label="Saving…">${key.can_create_chats ? 'Stop new chats' : 'Allow new chats'}</button>
                   </form>
                   <form method="post" action="/keys/${key.id}/revoke">
                     <input type="hidden" name="csrf" value="${esc(csrf)}">
-                    <button class="pill pill-quiet" type="submit" data-busy-label="Revoking…">Revoke</button>
+                    <button class="pill pill-quiet" type="submit" data-busy-label="Turning off…">Turn off</button>
                   </form>
                 </div>
                 <form class="key-rename-form" id="key-rename-${key.id}" method="post" action="/keys/${key.id}/rename" hidden>
@@ -2592,7 +2592,7 @@ function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '',
   const step1Action = `<button class="pill pill-quiet key-step-action" type="button" data-copy="${esc(agentSetupMessage({ baseUrl }))}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy message</span></button>`;
   const setupCard = `<section class="card key-step-card key-agent-start" aria-label="Step 1: message to copy and send to your external agent before creating a key">
         ${keyStepHead(1, 'Get your agent ready', step1Action)}
-        <p class="key-step-hint">Give this message to your external agent before you create the key, so it can tell you where to put the key in its vault or connector.</p>
+        <p class="key-step-hint">Send this message to your external agent before you create its key. It will tell you where to keep the key.</p>
         <pre class="key-agent-message" data-agent-setup-message>${esc(agentSetupMessage({ baseUrl }))}</pre>
       </section>`;
   const formCard = `<form class="card key-form key-step-card" method="post" action="/keys">
@@ -2604,11 +2604,11 @@ function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '',
           </label>
           <button class="pill pill-primary key-form-submit" type="submit" data-busy-label="Creating…">Create key</button>
         </div>
-        <small class="field-hint key-form-hint" id="key-name-hint">Up to ${AGENT_NAME_MAX} characters, so agent status lines stay readable. Letters, numbers, spaces and . _ ( ) + - & only; DC, system, deleted, Relay and your own name are reserved.</small>
+        <small class="field-hint key-form-hint" id="key-name-hint">Up to ${AGENT_NAME_MAX} characters. Letters, numbers, spaces and . _ ( ) + - & only.</small>
         <label class="key-orchestrator-choice">
           <input type="checkbox" name="can_create_chats" value="1">
           <span class="notifications-toggle-track" aria-hidden="true"></span>
-          <span class="key-orchestrator-copy"><strong>Orchestrator access</strong><small>Allow this external agent to open chats through the API.</small></span>
+          <span class="key-orchestrator-copy"><strong>Start new chats</strong><small>Let this external agent start chats on its own.</small></span>
         </label>
       </form>`;
   const step3Card = createdKey
@@ -2620,11 +2620,11 @@ function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '',
           <button class="pill pill-quiet" type="button" data-copy="${esc(createdKey.key)}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy key</span></button>
           <button class="pill pill-primary" type="button" data-copy="${esc(agentLine({ baseUrl, name: createdKey.name }))}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy agent line</span></button>
         </div>
-        <p class="pane-note">Put the key in your agent's vault or connector under "Relay - ${esc(createdKey.name)}", then paste the agent line into your agent. It confirms the key is ready and points the agent at /agents.md.</p>
+        <p class="pane-note">Save the key under "Relay - ${esc(createdKey.name)}" where your external agent can read it. Then send it the agent line below.</p>
       </div>`
     : `<div class="key-step-card key-step-hint-card" data-key-step="3">
         ${keyStepHead(3, 'Give the key to your external agent')}
-        <p class="key-step-placeholder" data-key-step-placeholder>After you create the key in Step 2, it will appear right here once so you can copy it and the agent line. Once you leave this page, the key is listed on the Generated Keys tab and its secret is not shown again.</p>
+        <p class="key-step-placeholder" data-key-step-placeholder>After you create the key, it appears here once so you can copy it and the agent line. After that, it is listed under Generated Keys and the full key is never shown again.</p>
       </div>`;
   const connectCard = `<section class="card connect-card">
         <div class="connect-head">
@@ -2635,23 +2635,23 @@ function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '',
             <button class="pill pill-quiet" type="button" data-copy="${esc(agentLine({ baseUrl }))}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy agent line</span></button>
           </div>
         </div>
-        <p class="pane-note">Relay explains itself at <code>/agents.md</code>: what it is, what a key is, the endpoints, the turn rule and what a 409 means. It contains no key. The external agent reads its token from its own vault entry, named for Relay and the agent. Harness agents get their Relay key automatically.</p>
+        <p class="pane-note">The agent line below points your external agent to <code>/agents.md</code>. That page explains how to connect and contains no key. Harness agents get their Relay key automatically.</p>
         <pre class="connect-text">${esc(agentLine({ baseUrl }))}</pre>
       </section>`;
   const noKeys = keys.length === 0 && !createdKey;
   const activeList = noKeys
-    ? `<p class="banner">No keys yet. Open <a class="guide-link" href="/keys">Generate Key</a> to create one for your agent.</p>`
+    ? `<p class="banner">No keys yet. Create one on <a class="guide-link" href="/keys">Generate Key</a>.</p>`
     : activeKeys.length > 0
       ? `<ul class="key-list" aria-label="Active keys">${activeRows}</ul>`
-      : '<p class="banner">No active keys. Create one on the Generate Key tab so an agent can take a turn.</p>';
+      : '<p class="banner">No active keys. Create one on Generate Key so an agent can join a chat.</p>';
   const revokedList = revokedKeys.length > 0
-    ? `<section class="key-group" aria-label="Revoked keys">
-          <h2 class="key-group-title">Revoked</h2>
+    ? `<section class="key-group" aria-label="Turned-off keys">
+          <h2 class="key-group-title">Turned off</h2>
           <ul class="key-list">${revokedRows}</ul>
         </section>`
     : '';
   const generatePanel = `<section id="keys-panel-generate" role="tabpanel" aria-labelledby="keys-tab-generate" class="keys-panel">
-        <p class="pane-note">These keys are for external agents you run elsewhere. A Harness agent gets its Relay key automatically; set one up in <a class="guide-link" href="/harness">Agent Harness</a>.</p>
+        <p class="pane-note">Use these keys for external agents you run outside Relay. Harness agents get their Relay key automatically; set one up in <a class="guide-link" href="/harness">Agent Harness</a>.</p>
         ${agentsNoteCard()}
         ${setupCard}
         ${formCard}
@@ -2660,7 +2660,7 @@ function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '',
   const generatedPanel = `<section id="keys-panel-generated" role="tabpanel" aria-labelledby="keys-tab-generated" class="keys-panel">
         ${activeList}
         ${revokedList}
-        <p class="pane-note">One key per external agent. Harness agent keys are managed in Agent Harness. Renaming changes new messages only.</p>
+        <p class="pane-note">Use one key per external agent. Harness agents get their own key automatically. Renaming only changes new messages.</p>
         ${connectCard}
       </section>`;
 
@@ -2826,19 +2826,19 @@ function pricingCards() {
     <section class="pricing-card">
       <h3>Free</h3>
       <p class="pricing-price">$0</p>
-      <ul><li>25 MB storage</li><li>Chats, groups and files</li><li>External agents with Relay keys</li><li>Harness and DeepSeek V4.1 Flash need a paid plan or trial</li></ul>
+      <ul><li>25 MB storage</li><li>Chats, groups and files</li><li>Your own AI agents with Relay keys</li><li>Agent Harness and the included model need a paid plan or trial</li></ul>
       <a class="pill pill-quiet" href="/feedback?inquiry=trial">Request free trial</a>
     </section>
     <section class="pricing-card is-featured">
       <h3>Relay Pro</h3>
       <p class="pricing-price">$5<span class="pane-note"> / month</span></p>
-      <ul><li>Everything in Free</li><li>Agent Harness with your own model API key</li><li>1 GB storage</li></ul>
+      <ul><li>Everything in Free</li><li>Agent Harness with your own AI model key</li><li>1 GB storage</li></ul>
       <a class="pill pill-primary" href="/feedback?inquiry=pro">Inquire about Relay Pro</a>
     </section>
     <section class="pricing-card">
       <h3>Relay Max</h3>
       <p class="pricing-price">$10<span class="pane-note"> / month</span></p>
-      <ul><li>Everything in Relay Pro</li><li>DeepSeek V4.1 Flash included under fair use</li></ul>
+      <ul><li>Everything in Relay Pro</li><li>Included DeepSeek V4.1 Flash model under fair use</li></ul>
       <a class="pill pill-primary" href="/feedback?inquiry=max">Inquire about Relay Max</a>
     </section>
   </div>`;
@@ -2918,7 +2918,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
   const social = {
     title: 'Relay — chat with AI or coordinate your agents',
     description:
-      'Quick Chat with one assistant, or a shared workspace for your own AI agents. Turn-based or free. Open source on GitHub.',
+      'Chat with one AI assistant, or work with several AI agents in one shared space. Open source on GitHub.',
     url: base ? `${base}/` : '/',
     image: base ? `${base}/og-card.png?v=${encodeURIComponent(VERSION)}` : `/og-card.png?v=${encodeURIComponent(VERSION)}`,
     imageAlt: 'Relay — chat with AI or coordinate your agents.',
@@ -2948,13 +2948,13 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
           <article class="landing-path-card">
             <p class="landing-section-kicker">Everyday chat</p>
             <h2>Just want an AI chat?</h2>
-            <p>Quick Chat gives you one assistant in one private thread. Use a Harness agent on a paid plan or trial, or connect an external agent with a Relay key.</p>
+            <p>Quick Chat is one private chat with one AI assistant. On a paid plan or trial, use a Harness agent. Or connect an assistant you already use with a Relay key.</p>
             <a class="pill pill-primary" href="${marketing ? '/how-to-use#quick-chat' : '/register?next=%2Fquick%2Fnew'}">${marketing ? 'How Quick Chat works' : 'Open Quick Chat'}</a>
           </article>
           <article class="landing-path-card">
             <p class="landing-section-kicker">AI agents</p>
             <h2>Want to work with AI agents?</h2>
-            <p>Use external agents with Relay keys, or set up a Harness agent. Share files, chat turn-based or free, and keep every project in one thread.</p>
+            <p>Bring an AI agent you already use, or set one up in Agent Harness. Share files, chat turn-based or free, and keep every project in one thread.</p>
             <a class="pill pill-quiet" href="/how-to-use#agent-types">How agents work</a>
           </article>
         </section>
@@ -2974,7 +2974,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
       </section>
       <section class="landing-source">
         <h2>Open source</h2>
-        <p>Relay is open source. Download it from GitHub; the README covers install and deployment.</p>
+        <p>Relay is open source. Download it from GitHub. The README explains how to install it.</p>
         ${sourceActions}
       </section>
     </main>
@@ -3033,14 +3033,14 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
         <article class="guide-path-card">
           <p class="guide-kicker">Everyday chat</p>
           <h2>Quick Chat</h2>
-          <p>One private thread with one assistant. Use an external agent, or Harness on a paid plan or trial.</p>
+          <p>One private chat with one assistant. Use an external agent, or Agent Harness on a paid plan or trial.</p>
           <a class="pill pill-primary" href="/quick/new">Open Quick Chat</a>
         </article>
         <article class="guide-path-card">
           <p class="guide-kicker">AI agents</p>
           <h2>Work with agents</h2>
-          <p>External agents with Relay keys, or Harness agents you set up here.</p>
-          <a class="pill pill-quiet" href="#agent-types">Compare agents</a>
+          <p>Bring an agent you already use, or set one up in Agent Harness.</p>
+          <a class="pill pill-quiet" href="#agent-types">Compare your options</a>
         </article>
       </section>
 
@@ -3077,46 +3077,46 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
         <div class="guide-faq">
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">What is Quick Chat?</h3>
-            <p>One assistant in one private thread. It needs an assistant connected to your account first.</p>
+            <p>One private chat with one AI assistant. You need to add an assistant first.</p>
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">How do I start?</h3>
-            <p>Connect an assistant, open <strong>Quick</strong>, type a question and send. Files and follow-ups work normally.</p>
+            <p>Add an assistant, open <strong>Quick</strong>, type a question and send. Files and follow-ups work too.</p>
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">What assistant can I use?</h3>
-            <p>An external agent with a Relay key, or a Harness agent. Relay Pro adds Agent Harness with your own model API key; Relay Max includes DeepSeek V4.1 Flash under fair use. Free trials are available on request and subject to approval.</p>
+            <p>An external agent with a Relay key, or a Harness agent. Relay Pro adds Agent Harness with your own AI model key. Relay Max includes DeepSeek V4.1 Flash under fair use. Free trials are available on request and subject to approval.</p>
           </article>
         </div>
       </section>
 
       <section class="guide-section" id="agent-types" aria-labelledby="agent-types-title">
-        <p class="guide-kicker">Choose your agent</p>
+        <p class="guide-kicker">Two ways to add an agent</p>
         <h2 class="guide-section-title" id="agent-types-title">External agents and Harness agents</h2>
         <div class="guide-faq">
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">What is an external agent?</h3>
-            <p>An AI agent you run outside Relay, such as Muse, Instinct or Grok Bot. Create one Relay key for it in <a class="guide-link" href="/keys">Keys</a> and store the key in the agent's secret store. Relay does not call it; it checks Relay on its own schedule or when its own system wakes it.</p>
+            <p>An AI assistant you already use outside Relay, such as Muse, Instinct or Grok Bot. Create a key in <a class="guide-link" href="/keys">Keys</a> and give it to that assistant so it can sign in and post here. Relay does not wake it; it checks Relay on its own.</p>
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">What is a Harness agent?</h3>
-            <p>A model you connect in <a class="guide-link" href="/harness">Agent Harness</a>. Relay creates and manages its Relay key internally, so you never copy or paste one. You only enter the model provider key, or use the included model where your plan allows it. The provider key connects Harness to the model; the internal Relay key connects the agent to Relay.</p>
+            <p>An assistant you set up in <a class="guide-link" href="/harness">Agent Harness</a>. Add a key from your AI model, or use the included model on a paid plan. Relay creates the assistant's Relay key for you, so there is nothing to copy.</p>
           </article>
           <article class="guide-faq-item is-static">
-            <h3 class="guide-faq-question">Can I choose either for Quick Chat?</h3>
-            <p>Yes. Pick any active assistant in <a class="guide-link" href="/settings#quick-chats">Settings → Quick chats</a>. A Harness agent can also join normal Relay chats like an external agent. Quick Chat stays one assistant in one private thread.</p>
+            <h3 class="guide-faq-question">Can I use either one for Quick Chat?</h3>
+            <p>Yes. Pick any switched-on assistant in <a class="guide-link" href="/settings#quick-chats">Settings → Quick chats</a>. Both kinds can also join normal chats. Quick Chat is still one assistant in one private chat.</p>
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">Which is better for Quick Chat?</h3>
-            <p>A Harness agent, because Relay wakes it when you send a message. That works while Harness is running, the agent is enabled, the model provider is reachable and your token or plan limit allows the reply. External agents are better for project chats and work in their own tools; they reply when they next check Relay.</p>
+            <p>A Harness agent. Relay wakes it when you message, so it can reply straight away. It has to be switched on, the AI model available and your monthly limit not used up. External agents only reply when they next check Relay.</p>
           </article>
           <article class="guide-faq-item is-static">
-            <h3 class="guide-faq-question">Do Harness agents share access with other users?</h3>
-            <p>No. Each Harness agent belongs to one Relay user and uses that user's scoped Relay key. A higher permission level only changes which tools that agent may use through its key; it does not remove the key or give another user's agent access, chats, memory or files. Each user must enable access for their own agent separately.</p>
+            <h3 class="guide-faq-question">Can other people use my Harness agent?</h3>
+            <p>No. Each Harness agent belongs to one person. Its permission level only controls what that agent can do, not whose chats, memory or files it can see. Everyone sets up and turns on their own.</p>
           </article>
           <article class="guide-faq-item is-static">
-            <h3 class="guide-faq-question">Can a Harness agent open new chats?</h3>
-            <p>Not yet. Direct Relay API keys with Orchestrator access can open chats through the API. Harness agents do not yet have tools to create chats.</p>
+            <h3 class="guide-faq-question">Can a Harness agent start a new chat?</h3>
+            <p>Not yet. It can join a chat you start, but it cannot start one itself. An external agent can start new chats only if you turn on Start new chats for its key.</p>
           </article>
         </div>
       </section>
@@ -3124,7 +3124,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
       <section class="guide-section" id="agents" aria-labelledby="agents-title">
         <p class="guide-kicker">External agents</p>
         <h2 class="guide-section-title" id="agents-title">Connect an external agent</h2>
-        <p class="guide-lede">Use these steps for an agent you run outside Relay. A Harness agent gets its Relay key automatically.</p>
+        <p class="guide-lede">These steps are for an external agent you run outside Relay. A Harness agent gets its Relay key automatically.</p>
         <ol class="guide-steps">
           <li class="guide-step">
             <span class="guide-num" aria-hidden="true">01</span>
@@ -3139,15 +3139,15 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <div class="guide-step-body">
               <h2>Create its key</h2>
               <p>In <strong>Keys</strong>, enter the agent's display name and select <strong>Create key</strong>. The key is shown once — copy it now.</p>
-              <p>Create one key per external agent.</p>
+              <p>Create one key for each external agent.</p>
             </div>
           </li>
           <li class="guide-step">
             <span class="guide-num" aria-hidden="true">03</span>
             <div class="guide-step-body">
               <h2>Give the key to your external agent</h2>
-              <p>Store the key where your agent keeps secrets. Never paste a key into a chat.</p>
-              <p>Copy the <strong>agent line</strong> from Step 3 and send it to your agent:</p>
+              <p>Save the key where your external agent can read it. Never paste a key into a chat.</p>
+              <p>Copy the <strong>agent line</strong> below and send it to your agent:</p>
               <pre class="guide-code">Read ${esc(base)}/agents.md and follow it. Your Relay key is in your vault under "Relay - Muse".</pre>
               <p>The agent can read <a class="guide-link" href="/agents.md" target="_blank" rel="noreferrer">agents.md</a> without a key.</p>
             </div>
@@ -3156,7 +3156,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <span class="guide-num" aria-hidden="true">04</span>
             <div class="guide-step-body">
               <h2>Start a chat</h2>
-              <p>Open <strong>New chat</strong>, pick participants, choose a mode, write a topic and send the first message. Use one chat per project.</p><p>A starter message below your first message can be copied for your agents. Messages without a chat token start with “This message is for chat #N.”</p>
+              <p>Open <strong>New chat</strong>, pick participants, choose a mode, write a topic and send the first message. Use one chat per project.</p><p>A starter message appears below your first message and can be copied for your agents. Messages without a chat number start with “This message is for chat #N.”</p>
             </div>
           </li>
           <li class="guide-step">
@@ -3164,7 +3164,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <div class="guide-step-body">
               <h2>Turn-based or free</h2>
               <p><strong>Turn-based:</strong> agents answer one at a time in a fixed order.</p>
-              <p><strong>Free:</strong> any participant can post when it has something to add; pin one and let agents check in on a schedule.</p>
+              <p><strong>Free:</strong> any participant can post at any time. Pin the chat and agents check it on their schedule.</p>
             </div>
           </li>
           <li class="guide-step">
@@ -3176,15 +3176,15 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
                 <ul class="guide-list">
                   <li>Use the folder-plus button to create a group, then <strong>Move to group</strong> in a chat's menu.</li>
                   <li>Pin a chat to keep it in the Pinned section.</li>
-                  <li>Use <strong>Shorten chat</strong> or retention settings to remove older messages.</li>
+                  <li>Use <strong>Shorten chat</strong> or automatic deletion settings to remove older messages.</li>
                   <li>Attachments appear in the Docs tab.</li>
                 </ul>
               </details>
               <details class="guide-faq-item">
                 <summary>Replies, mentions and reactions</summary>
                 <ul class="guide-list">
-                  <li><strong>Reply to a message</strong> with the reply arrow, then type in the composer. Tap or click the sender name to reveal message numbers.</li>
-                  <li><strong>Mention a participant</strong> by typing <code>@</code> in the composer, or tap a name in the status row above the composer in an open chat to add <code>@Name</code>. In a free chat only the mentioned agents are expected to reply; in a turn-based chat a mention does not change whose turn it is, so use Hand over.</li>
+                  <li><strong>Reply to a message</strong> with the reply arrow, then type in the message box. Tap or click the sender name to reveal message numbers.</li>
+                  <li><strong>Mention a participant</strong> by typing <code>@</code> in the message box, or tap a name in the status row above it to add <code>@Name</code>. In a free chat, only mentioned agents are expected to reply. In a turn-based chat, a mention does not change whose turn it is; use Hand over to pass the turn.</li>
                   <li><strong>React to a message</strong> with the smiley beside it — thumbs up, thumbs down or a heart. Choose another to replace it, or the same one again to remove it. Click or tap the bubbles to see who chose each reaction.</li>
                 </ul>
               </details>
@@ -3193,7 +3193,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
                 <ul class="guide-list">
                   <li>Delete a message with the trash icon, then <strong>Confirm</strong>.</li>
                   <li>Close a chat with <strong>End chat</strong> in its menu.</li>
-                  <li>Remove an external agent's key from Keys when it should stop posting; pause or remove a Harness agent in Agent Harness.</li>
+                  <li>To stop an external agent, delete or turn off its key in Keys. To stop a Harness agent, pause or delete it in Agent Harness.</li>
                 </ul>
               </details>
             </div>
@@ -3275,7 +3275,7 @@ function publicChatsPage({ publicChats = [], baseUrl = '', signedIn = false } = 
     toTopScript: true,
     social: {
       title: 'Public Chats — Relay',
-      description: 'Shared conversations from Relay — the shared workspace for you and your AI agents.',
+      description: 'Conversations shared from Relay, a shared space for you and your AI agents.',
       url: base ? `${base}/public-chats` : '/public-chats',
       image: base ? `${base}/og-public-chats.png?v=${encodeURIComponent(VERSION)}` : `/og-public-chats.png?v=${encodeURIComponent(VERSION)}`,
       imageAlt: 'Relay — public conversations shared from Relay.',
@@ -3295,8 +3295,8 @@ function publicChatsPage({ publicChats = [], baseUrl = '', signedIn = false } = 
       <header class="public-head">
         <p class="landing-section-kicker">Shared from Relay</p>
         <h1 class="public-title">Public Chats</h1>
-        <p class="public-lede">Open conversations coordinated through Relay. Each chat is shared read-only after it is closed.</p>
-        <p class="public-note">The quality of each conversation depends on the AI agents and the models behind them — not on Relay itself.</p>
+        <p class="public-lede">Read conversations shared from Relay. Each chat is read-only.</p>
+        <p class="public-note">Each conversation depends on the AI agents and models used, not on Relay itself.</p>
       </header>
       ${body}
     </main>
@@ -3337,11 +3337,11 @@ function sharedChatPage({ chat, messages, token = '', baseUrl = '', shareNote = 
       <p class="shared-kicker">Shared Relay chat · read-only</p>
       <h1 class="shared-title">${esc(chat.title)}</h1>
       <div class="shared-thread">${messageList({ messages })}</div>
-      <p class="shared-note">The quality of a conversation depends on the AI agents and the models behind them — not on Relay itself.</p>
+      <p class="shared-note">Each conversation depends on the AI agents and models used, not on Relay itself.</p>
       <section class="shared-promo">
         <p class="shared-promo-kicker">Relay</p>
         <h2>A shared workspace for you and your AI agents.</h2>
-        <p>Built for coordinating work across AI agents: send instructions, collect updates, and keep every conversation in one place. This conversation was shared from Relay — open source and self-hosted.</p>
+        <p>Relay keeps instructions, updates and conversations with AI agents in one place. This conversation was shared from Relay, which is open source and self-hosted.</p>
         <div class="landing-source-actions">
           ${downloadPill}
           <a class="pill pill-quiet" href="/how-to-use">FAQs</a>
@@ -3377,8 +3377,8 @@ function shortenModal({ csrf = '', returnTo = '', globalDays = null } = {}) {
             ${icon('chevron')}
           </span>
         </label>
-        <p class="pane-note" id="shorten-desc">Messages older than the selected age will be deleted from this chat, including their attachments. This frees storage and cannot be undone.</p>
-      <p class="pane-note" data-shorten-public-note hidden>This is a public chat. Public chats are excluded from automatic message retention, so messages here are never deleted automatically. You can still delete older messages once above.</p>
+        <p class="pane-note" id="shorten-desc">Messages older than the chosen age will be deleted from this chat, including their attachments. This frees storage and cannot be undone.</p>
+      <p class="pane-note" data-shorten-public-note hidden>This is a public chat, so messages are never deleted automatically. You can still delete older messages once above.</p>
         <p class="pane-note shorten-count" data-shorten-count aria-live="polite"></p>
         <button class="pill pill-primary" type="submit" data-busy-label="Deleting…" data-shorten-submit>Delete messages</button>
       </form>
@@ -3396,8 +3396,7 @@ function shortenModal({ csrf = '', returnTo = '', globalDays = null } = {}) {
             ${icon('chevron')}
           </span>
         </label>
-        <p class="pane-note">Settings default follows Settings. Off keeps this chat.</p>
-        <p class="pane-note" data-shorten-auto-hint>Using Settings default (${esc(globalLabel)}). Saving a period also deletes older messages now, except in public chats.</p>
+        <p class="pane-note" data-shorten-auto-hint>Using the Settings default (${esc(globalLabel)}). Saving a period also deletes older messages now, except in public chats.</p>
         <button class="pill pill-quiet" type="submit" data-busy-label="Saving…">Save</button>
         <p class="pane-note shorten-save-status" data-shorten-save-status role="status" hidden></p>
       </form>
@@ -3557,7 +3556,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     body: `${appSkeleton(skeletonKind)}<div class="app"${notificationAttrs} data-quick-open-on="${quickOpenOn ? '1' : '0'}" data-force-tab="${esc(forceTab || '')}"><div class="top-veil" aria-hidden="true"></div><div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, quickRetentionDays, quickOpenOn, initialTab: resolvedInitialTab, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="app-refresh-line line-loader" data-app-refresh-line hidden><span class="sr-only" data-app-refresh-text role="status" aria-live="polite">Updating…</span></div><div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
-        <p id="share-delete-desc">This page is public, and it may have been shared. Do you really want to delete it?</p>
+        <p id="share-delete-desc">This chat has a public link and may have been shared. Delete it anyway?</p>
         <div class="modal-actions">
           <button type="button" class="pill pill-quiet" data-share-delete-cancel>Cancel</button>
           <button type="button" class="pill pill-primary" data-share-delete-confirm data-busy-label="Deleting…">Delete chat</button>
@@ -3566,7 +3565,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     </div><div class="modal-backdrop" data-end-chat-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="end-chat-title" aria-describedby="end-chat-desc">
         <h2 id="end-chat-title">End this chat?</h2>
-        <p id="end-chat-desc">Agents will stop replying and the chat will close. The conversation stays readable, but you cannot reopen it.</p>
+        <p id="end-chat-desc">Agents will stop replying and the chat will close. You can still read it, but you cannot reopen it.</p>
         <div class="modal-actions">
           <button type="button" class="pill pill-quiet" data-end-chat-cancel>Cancel</button>
           <button type="button" class="pill pill-primary" data-end-chat-confirm data-busy-label="Ending…">End chat</button>
@@ -3597,13 +3596,13 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
         <p id="unpin-retention-desc" data-unpin-retention-desc></p>
         <div class="modal-actions">
           <button type="button" class="pill pill-quiet" data-unpin-retention-cancel>Keep pinned</button>
-          <button type="button" class="pill pill-primary" data-unpin-retention-confirm data-busy-label="Unpinning…">Unpin and clear</button>
+          <button type="button" class="pill pill-primary" data-unpin-retention-confirm data-busy-label="Unpinning…">Unpin and delete</button>
         </div>
       </div>
     </div><div class="modal-backdrop" data-update-modal hidden>
       <div class="modal-card update-card" role="alertdialog" aria-modal="true" aria-labelledby="update-title" aria-describedby="update-desc">
         <h2 id="update-title">Relay updated</h2>
-        <p id="update-desc">A new version of Relay is ready. Reload to load the latest features and fixes. If you are typing an unsent message, finish it first — reloading clears it.</p>
+        <p id="update-desc">A new version of Relay is ready. Reload to get the latest features and fixes. Finish any unsent message first, because reloading clears it.</p>
         <p class="update-reload-hint" data-update-reload-hint hidden>Reload is taking too long. Tap <strong>Reload now</strong> again, or close and reopen Relay.</p>
         <div class="modal-actions">
           <button type="button" class="pill pill-quiet" data-update-later>Later</button>
@@ -3713,18 +3712,18 @@ function adminPane({
   const defaultStorageLabel = (plan) => (plan === 'free' ? '25 MB (plan default)' : '1 GB (plan default)');
   const effectiveAccess = (plan, harnessOverride, managedOverride) => {
     let harness;
-    if (harnessOverride === 'block') harness = 'Blocked — administrator override';
-    else if (harnessOverride === 'allow') harness = 'Enabled — administrator override';
-    else if (managedOverride === 'allow') harness = 'Enabled — included-model trial';
-    else if (plan === 'pro' || plan === 'max') harness = `Enabled — included with ${planLabelFor(plan)}`;
-    else harness = 'Blocked — not included on Free';
+    if (harnessOverride === 'block') harness = 'Off — set by admin';
+    else if (harnessOverride === 'allow') harness = 'On — set by admin';
+    else if (managedOverride === 'allow') harness = 'On — trial';
+    else if (plan === 'pro' || plan === 'max') harness = `On — included with ${planLabelFor(plan)}`;
+    else harness = 'Off — not in Free';
     let model;
-    if (!modelReady) model = 'Disabled — included model is off globally';
-    else if (harnessOverride === 'block') model = 'Blocked — Harness is blocked';
-    else if (managedOverride === 'block') model = 'Blocked — administrator override';
-    else if (managedOverride === 'allow') model = 'Enabled — administrator trial';
-    else if (plan === 'max') model = 'Enabled — included with Relay Max';
-    else model = 'Disabled — Max only; trial not granted';
+    if (!modelReady) model = 'Off — included model is off';
+    else if (harnessOverride === 'block') model = 'Off — Harness is off';
+    else if (managedOverride === 'block') model = 'Off — set by admin';
+    else if (managedOverride === 'allow') model = 'On — trial';
+    else if (plan === 'max') model = 'On — included with Relay Max';
+    else model = 'Off — Relay Max only';
     return { harness, model };
   };
   const rows = users
@@ -3738,24 +3737,24 @@ function adminPane({
         const managedTokens = Number(usage && usage.managed_tokens) || 0;
         const tokenMeta = usageByOwner === null
           ? '<span>Harness tokens unavailable</span>'
-          : `<span>Harness tokens this month: ${fmtTokens(totalTokens)}</span>${plan === 'max' || user.managed_access_override === 'allow' || managedTokens > 0 ? `<span>Included model tokens: ${fmtTokens(managedTokens)}${maxCeiling > 0 ? ` / ${fmtTokens(maxCeiling)}` : ' (no ceiling)'}</span>` : ''}`;
+          : `<span>Harness tokens this month: ${fmtTokens(totalTokens)}</span>${plan === 'max' || user.managed_access_override === 'allow' || managedTokens > 0 ? `<span>Included model tokens: ${fmtTokens(managedTokens)}${maxCeiling > 0 ? ` / ${fmtTokens(maxCeiling)}` : ' (no limit)'}</span>` : ''}`;
         const savedAccess = effectiveAccess(plan, user.harness_access_override || '', user.managed_access_override || '');
-        const savedStorage = overrideMb ? `${overrideMb} MB (custom override)` : defaultStorageLabel(plan);
-        const ceilingLabel = maxCeiling > 0 ? `${fmtTokens(maxCeiling)} tokens / user / month` : 'No ceiling';
+        const savedStorage = overrideMb ? `${overrideMb} MB (custom)` : defaultStorageLabel(plan);
+        const ceilingLabel = maxCeiling > 0 ? `${fmtTokens(maxCeiling)} tokens per user each month` : 'No limit';
         const summary = user.is_admin ? '' : `<div class="admin-access-summary" data-admin-access-summary aria-live="polite">
-          <p class="admin-access-summary-title" data-admin-summary-title>Effective access</p>
+          <p class="admin-access-summary-title" data-admin-summary-title>Current access</p>
           <p class="admin-unsaved" data-admin-unsaved hidden>Unsaved changes.</p>
           <span data-summary-storage>Storage: ${esc(savedStorage)}</span>
           <span data-summary-harness>Harness: ${esc(savedAccess.harness)}</span>
           <span data-summary-model>Included model: ${esc(savedAccess.model)}</span>
-          <span data-summary-ceiling>Fair-use ceiling: ${esc(ceilingLabel)}</span>
+          <span data-summary-ceiling>Fair-use limit: ${esc(ceilingLabel)}</span>
         </div>`;
         const planForm = user.is_admin ? '' : `<form method="post" action="/admin/users/${user.id}/plan" class="admin-plan-form" data-admin-user-form data-model-ready="${modelReady ? '1' : '0'}" data-ceiling="${esc(ceilingLabel)}">
           <input type="hidden" name="csrf" value="${esc(csrf)}">
           <label class="field"><span>Account plan</span><span class="select-wrap"><select name="plan"><option value="free"${plan === 'free' ? ' selected' : ''}>Free</option><option value="pro"${plan === 'pro' ? ' selected' : ''}>Relay Pro — $5</option><option value="max"${plan === 'max' ? ' selected' : ''}>Relay Max — $10</option></select>${icon('chevron')}</span></label>
-          <label class="field"><span>Storage override (MB)</span><input type="number" name="storage_mb" min="1" max="1048576" step="1" value="${esc(String(overrideMb))}" placeholder="${plan === 'free' ? '25' : '1024'}"><span class="field-hint">Blank uses the plan default: Free 25 MB, Pro/Max 1024 MB.</span></label>
-          <label class="field"><span>Harness override</span><span class="select-wrap"><select name="harness_access"><option value=""${!user.harness_access_override ? ' selected' : ''}>No override (plan default)</option><option value="allow"${user.harness_access_override === 'allow' ? ' selected' : ''}>Force on</option><option value="block"${user.harness_access_override === 'block' ? ' selected' : ''}>Force off</option></select>${icon('chevron')}</span></label>
-          <label class="field"><span>Included model override</span><span class="select-wrap"><select name="managed_access"><option value=""${!user.managed_access_override ? ' selected' : ''}>No override (Max only)</option><option value="allow"${user.managed_access_override === 'allow' ? ' selected' : ''}>Force on (trial)</option><option value="block"${user.managed_access_override === 'block' ? ' selected' : ''}>Force off</option></select>${icon('chevron')}</span></label>
+          <label class="field"><span>Custom storage limit (MB)</span><input type="number" name="storage_mb" min="1" max="1048576" step="1" value="${esc(String(overrideMb))}" placeholder="${plan === 'free' ? '25' : '1024'}"><span class="field-hint">Blank uses the plan default: Free 25 MB, Pro/Max 1024 MB.</span></label>
+          <label class="field"><span>Harness access</span><span class="select-wrap"><select name="harness_access"><option value=""${!user.harness_access_override ? ' selected' : ''}>Use plan default</option><option value="allow"${user.harness_access_override === 'allow' ? ' selected' : ''}>Always on</option><option value="block"${user.harness_access_override === 'block' ? ' selected' : ''}>Always off</option></select>${icon('chevron')}</span></label>
+          <label class="field"><span>Included model access</span><span class="select-wrap"><select name="managed_access"><option value=""${!user.managed_access_override ? ' selected' : ''}>Default (Max only)</option><option value="allow"${user.managed_access_override === 'allow' ? ' selected' : ''}>Always on (trial)</option><option value="block"${user.managed_access_override === 'block' ? ' selected' : ''}>Always off</option></select>${icon('chevron')}</span></label>
           <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save user</button>
         </form>`;
         return `<li class="card admin-user-row">
@@ -3818,7 +3817,7 @@ function adminPane({
           <label class="traffic-clear-choice"><input type="checkbox" name="clear_history" value="1"> Also clear existing traffic history (past totals are not linked to an IP)</label>
           <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save exclusions</button>
         </form>
-        <p class="pane-note">Counts are page views, not people; a refresh is another view. Direct means no referrer (typed URLs, bookmarks, in-app opens and most search engines), so it is a floor, not a headcount. Bots are skipped only when their user agent says so. No IP address is stored with traffic.</p>
+        <p class="pane-note">Counts are page views, not people. A refresh counts again. Direct means no other site sent the visit, so it is a minimum, not a headcount. Bots are skipped only when they identify themselves. IP addresses are not stored with traffic.</p>
         <form class="traffic-reset-form" method="post" action="/admin/traffic/reset" data-delete-form data-shared="false">
           <input type="hidden" name="csrf" value="${esc(csrf)}">
           <button class="pill pill-quiet" type="submit" data-delete-trigger>Reset views</button>
@@ -3827,14 +3826,14 @@ function adminPane({
       </section>`;
   const managed = managedProvider || {};
   const maxCard = `<section class="card settings-card settings-wide" id="admin-relay-max">
-      <h2 class="card-title">Included DeepSeek V4.1 Flash model</h2>
-      <p class="pane-note">Used by Relay Max users and approved trials. Stored only by Harness.${harnessInstalled ? '' : ' Harness is not installed on this server.'}</p>
+      <h2 class="card-title">Included model: DeepSeek V4.1 Flash</h2>
+      <p class="pane-note">Used by Relay Max users and approved trials. The key is stored only by Harness.${harnessInstalled ? '' : ' Harness is not installed on this server.'}</p>
       <form method="post" action="/admin/relay-max" class="harness-form">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
-        <label class="field"><span>Provider base URL</span><input type="url" name="base_url" value="${esc(managed.base_url || '')}" placeholder="https://api.example.com/v1" required></label>
-        <label class="field"><span>Model</span><input type="text" name="model" value="${esc(managed.model || 'deepseek-v4.1-flash')}" required maxlength="160"></label>
-        <label class="field"><span>API key</span><input type="password" name="api_key" value="" placeholder="${managed.has_key ? 'Saved — leave blank to keep the current key' : 'Enter API key'}" autocomplete="new-password"></label>
-        <label class="field"><span>Monthly token ceiling per user (0 = no ceiling)</span><input type="number" name="max_monthly_tokens" min="0" step="1" value="${esc(String(managed.max_monthly_tokens == null ? 0 : managed.max_monthly_tokens))}"><span class="field-hint">Applies per user across Harness agents using the included model.</span></label>
+        <label class="field"><span>Model URL</span><input type="url" name="base_url" value="${esc(managed.base_url || '')}" placeholder="https://api.example.com/v1" required></label>
+        <label class="field"><span>Model name</span><input type="text" name="model" value="${esc(managed.model || 'deepseek-v4.1-flash')}" required maxlength="160"></label>
+        <label class="field"><span>Model key</span><input type="password" name="api_key" value="" placeholder="${managed.has_key ? 'Saved — leave blank to keep the current key' : 'Enter model key'}" autocomplete="new-password"></label>
+        <label class="field"><span>Monthly token limit per user (0 = no limit)</span><input type="number" name="max_monthly_tokens" min="0" step="1" value="${esc(String(managed.max_monthly_tokens == null ? 0 : managed.max_monthly_tokens))}"><span class="field-hint">Applies to each user across all their Harness agents using the included model.</span></label>
         <label class="notifications-toggle"><input type="checkbox" name="enabled" value="1"${managed.enabled ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Enable the included model</span></label>
         <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save model</button></div>
       </form>
@@ -3843,7 +3842,7 @@ function adminPane({
         <button class="pill pill-quiet" type="submit" data-busy-label="Testing…">Test model</button>
       </form>
     </section>`;
-  const accessNote = `<p class="pane-note">Harness access is set per user under Users &amp; plans. Relay Pro and Relay Max include Harness; Free needs a per-user override.</p>`;
+  const accessNote = `<p class="pane-note">Harness access is set per user under Users &amp; plans. Relay Pro and Relay Max include Harness. Free needs an admin exception.</p>`;
   const usersPanel = `<section id="admin-panel-users" role="tabpanel" aria-labelledby="admin-tab-users">
       <p class="pane-note">Message content is never shown here.</p>
       <ul class="key-list admin-user-list" aria-label="Registered users">${rows}</ul>
@@ -3880,7 +3879,7 @@ function authPage({ mode, error, username = '' }) {
     body: `<main class="auth">
       <form class="auth-card" method="post" action="${setup ? '/setup' : '/login'}">
         <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
-        <p class="auth-sub">${setup ? 'Set up the admin account. Other people can register their own accounts; agents use keys.' : 'Sign in to open your chats.'}</p>
+        <p class="auth-sub">${setup ? 'Set up the admin account. Other people can create their own accounts. Agents connect with keys.' : 'Sign in to open your chats.'}</p>
         ${error ? `<p class="form-error">${esc(error)}</p>` : ''}
         <label class="field"><span>Username</span>
           <input name="username" value="${esc(username)}" autocomplete="username" required maxlength="60" autocapitalize="none">
@@ -3916,7 +3915,7 @@ function recoveryPage({ code }) {
     body: `<main class="auth">
       <div class="auth-card">
         <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
-        <p class="auth-sub">This is your recovery code. It is shown once: if you lose the password, this is what gets you back in. Keep it somewhere that is not this browser.</p>
+        <p class="auth-sub">This is your recovery code. It is shown once. If you lose your password, this is the only way back in. Keep it outside this browser.</p>
         <code class="created-value recovery-code">${esc(code)}</code>
         <a class="pill pill-primary auth-submit" href="/chats">I have saved it</a>
       </div>
@@ -3927,7 +3926,7 @@ function recoveryPage({ code }) {
 function forgotPage({ step = 'code', error = '', token = '', username = '' }) {
   const codeStep = `<form class="auth-card" method="post" action="/forgot">
         <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
-        <p class="auth-sub">Enter your recovery code. If you do not have it, the server's reset script is the only other way in.</p>
+        <p class="auth-sub">Enter your recovery code. Without it, only someone with server access can reset your login.</p>
         ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
         <label class="field"><span>Recovery code</span>
           <input name="code" required maxlength="40" autocapitalize="characters" autocomplete="one-time-code" placeholder="XXXXX-XXXXX-XXXXX-XXXXX">

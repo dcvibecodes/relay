@@ -13,7 +13,7 @@ const MAX_UPLOAD_BYTES = DOC_MAX_BYTES + 512 * 1024;
 const ATTACHMENT_ACCEPT =
   '.pdf,.md,.markdown,.doc,.docx,.txt,.csv,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.gif';
 const SUPPORTED_ATTACHMENT_TEXT =
-  'Supported files: PDF, MD, Word, TXT, Excel, CSV, and images (PNG, JPG, WEBP, GIF). Maximum size: 5 MB.';
+  'Supported files: PDF, Markdown, Word, text, Excel, CSV and images (PNG, JPG, WEBP, GIF). Maximum 5 MB.';
 
 const OLE_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04];
@@ -367,7 +367,7 @@ const ATTACHMENT_EXTENSIONS = Object.keys(TYPES);
 function attachmentErrorText(code) {
   const prefix =
     code === 'attachment_type'
-      ? 'Unsupported file.'
+      ? 'That file type is not supported.'
       : code === 'attachment_too_large'
         ? 'File too large.'
         : code === 'attachment_multiple'

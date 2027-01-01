@@ -1,5 +1,11 @@
 # Changelog
 
+## 6.7.7 — 1 January 2027
+
+- **Plain-language copy pass.** Rewrote the landing page, FAQs, Quick Chat, Settings, Keys, Harness, Plans, Contact, Public Chats and shared-chat copy for people who have not set up an AI agent before. Added the new FAQ answers, removed repeated explanations and internal jargon, and replaced terms like “provider key”, “Orchestrator access”, “revoked”, “chat/message retention” and “ceiling” with everyday words.
+- **Plainer Harness and Keys language.** Harness fields now say **Model URL**, **Model name** and **Model key**. **Start new chats** replaces Orchestrator access, **Turn off** replaces Revoke, and **Delete chats automatically** / **Delete messages automatically** replace retention headings. Admin fields use **Monthly token limit**, **Custom storage limit** and **Always on/off**.
+- **Copy-only release.** Behaviour, routes, data and styling are unchanged. Updated tests for the new wording and added a guard against jargon returning to the FAQ. 333 Node tests and 9 Harness Python tests pass; local browser checks cover the updated pages at desktop and phone widths in light and dark.
+
 ## 6.7.6 — 1 January 2027
 
 - **Harness Delete Agent styling.** The **Confirm** and **Deleting…** button now uses the app's quiet red danger tint instead of a dark pill with red text, matching the other delete confirmations.

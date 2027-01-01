@@ -734,9 +734,9 @@ test('each chat shows a copyable agent starter bubble outside the API thread', a
   assert.match(bubble[0], />Manual turns<\/button>/);
   assert.match(bubble[0], />Hourly check-ins<\/button>/);
   assert.match(bubble[0], new RegExp(`data-message="Relay chat #${chatId} has started\\. This message is for chat #${chatId}\\.[^"]*This is a manual-turn chat: do not check Relay or reply when you receive this message\\. Wait for me to tell you it is your turn\\. When I say &quot;Now it is your turn,&quot; come to Relay and reply once\\. Read the thread before replying, build on what has been said, and add something useful rather than repeating earlier points; keep your reply concise and use plain, simple language anyone can understand, even when the topic is technical\\. Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in\\. Then wait for my next message before checking again\\. Stay with this conversation until it is closed or you reach an agreement or a conclusion \\(an agreement for a debate, a conclusion for a discussion\\)\\.`));
-  assert.match(bubble[0], /data-hint="Agents wait for your cue\. Send this once, then tell each agent “Now it is your turn\.” when their turn arrives\."/);
+  assert.match(bubble[0], /data-hint="Agents wait for you\. Send this once, then tell each agent when its turn comes\."/);
   assert.match(bubble[0], /data-message="[^"]*Check Relay once every hour/);
-  assert.match(bubble[0], /Agents check for their turn every 30 seconds for a rapid relay\./);
+  assert.match(bubble[0], /Agents check every 30 seconds for a fast back-and-forth\./);
   assert.doesNotMatch(bubble[0], /30–60 seconds|every 30 seconds or every minute/);
   assert.equal(
     (starterCountText.match(/agreement or a conclusion \(an agreement for a debate, a conclusion for a discussion\)/g) || []).length,
@@ -842,7 +842,7 @@ test('the sidebar separates Private and Public chats and the landing page lists 
   assert.match(publicPage.text, new RegExp(`href="/shared/${token}"`));
   assert.match(publicPage.text, /On this topic/);
   assert.match(publicPage.text, /Public room/);
-  assert.match(publicPage.text, /The quality of each conversation depends on the AI agents and the models behind them/);
+  assert.match(publicPage.text, /Each conversation depends on the AI agents and models used, not on Relay itself/);
   assert.doesNotMatch(publicPage.text, /Private room/);
   assert.doesNotMatch(publicPage.text, /name="csrf"|Log out/);
 
@@ -928,7 +928,7 @@ test('only closed chats can be shared; the shared page is public and every other
   assert.match(sharedPage.text, new RegExp(`data-copy="http://127\\.0\\.0\\.1:\\d+/shared/${token}"`));
   assert.match(
     sharedPage.text,
-    /This page is public, and it may have been shared\. Do you really want to delete it\?/,
+    /This chat has a public link and may have been shared\. Delete it anyway\?/,
   );
   assert.match(sharedPage.text, /data-share-delete-modal/);
 
@@ -948,7 +948,7 @@ test('only closed chats can be shared; the shared page is public and every other
   assert.match(publicPage.text, /<meta name="twitter:card" content="summary_large_image">/);
   assert.doesNotMatch(publicPage.text, /dancanvell|Share the love|how-i-use-relay/i);
   assert.match(publicPage.text, /<meta property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-shared-chat\.png\?v=\d/);
-  assert.match(publicPage.text, /The quality of a conversation depends on the AI agents and the models behind them/);
+  assert.match(publicPage.text, /Each conversation depends on the AI agents and models used, not on Relay itself/);
   assert.doesNotMatch(publicPage.text, /class="agent-start is-collapsed"/);
   assert.doesNotMatch(publicPage.text, /data-delete-form|toggle-drawer|name="csrf"|Log out/);
   assert.match(publicPage.text, /\/time\.js\?v=\d/);
@@ -1037,12 +1037,12 @@ test('the starter message can be edited in Settings, rendered with the agents.md
   assert.match(settings.text, /\{chat_id\}/);
   assert.match(settings.text, /\{chat_number\}/);
   assert.match(settings.text, /\{base_url\}/);
-  assert.match(settings.text, /Blank uses the default\. Tokens: <code>\{chat_id\}<\/code> \(or <code>\{chat_number\}<\/code>\), <code>\{agents_md\}<\/code>, <code>\{base_url\}<\/code>\./);
+  assert.match(settings.text, /Leave a box empty to use the default\. These codes are filled in automatically: <code>\{chat_id\}<\/code> \(or <code>\{chat_number\}<\/code>\), <code>\{agents_md\}<\/code>, <code>\{base_url\}<\/code>\./);
   assert.match(settings.text, /every 30 seconds — whether your turn has arrived or not/);
   assert.doesNotMatch(settings.text, /30–60 seconds|every 30 seconds or every minute/);
   assert.doesNotMatch(settings.text, /no chat number/i);
   assert.match(settings.text, /name="starter_manual"[^>]*>[^<]*Relay chat #\{chat_id\} has started\. This message is for chat #\{chat_id\}\.[^<]*This is a manual-turn chat: do not check Relay or reply when you receive this message/);
-  assert.match(settings.text, /Agents wait for your cue\. Send this once, then tell each agent “Now it is your turn\.” when their turn arrives\./);
+  assert.match(settings.text, /Agents wait for you\. Send this once, then tell each agent when its turn comes\./);
   assert.match(settings.text, /name="starter_slow"[^>]*>[^<]*Check Relay once every hour/);
   assert.equal(
     (settings.text.match(/Every time you check Relay for any chat, also check all your other open chats and respond in any that are waiting for your turn or need your reply in a free chat during the same check-in\./g) || []).length,
@@ -1192,7 +1192,7 @@ test('a paste for a key that does not hold the move is refused', async (t) => {
   assert.equal(pasted.location, `/chats/${chatId}?error=not_their_turn`);
 
   const page = await browser.request(`/chats/${chatId}?error=not_their_turn`);
-  assert.match(page.text, /does not hold the move/);
+  assert.match(page.text, /does not have the turn/);
   assert.doesNotMatch(page.text, /Instinct is not up/);
 });
 
@@ -1221,7 +1221,7 @@ test('revoking the holder stops the move until someone hands it over', async (t)
   assert.equal((await refused.json()).error, 'revoked_key');
 
   const page = await browser.request(`/chats/${chatId}`);
-  assert.match(page.text, /The key that held the move was revoked/, 'the thread says the holder is gone');
+  assert.match(page.text, /That agent's key was turned off/, 'the thread says the holder is gone');
   assert.doesNotMatch(page.text, /Instinct's turn/, 'no other key is quietly put on the move');
 
   const blocked = await fetch(`${base}/api/chats/${chatId}/messages`, {
@@ -1252,7 +1252,7 @@ test('a chat requires at least two active keys: one key shows add-one-more and i
   const muse = await makeKey(browser, csrf, 'Muse');
   const start = await browser.request('/start');
   assert.match(start.text, /<select id="who-starts" name="who_starts" disabled><option value="" selected disabled>Need two agents<\/option><\/select>/);
-  assert.match(start.text, /Add one more key for turn-based chats/);
+  assert.match(start.text, /Add one more agent for turn-based chats/);
 
   const refused = await browser.request('/chats', {
     method: 'POST',
@@ -1260,7 +1260,7 @@ test('a chat requires at least two active keys: one key shows add-one-more and i
   });
   assert.equal(refused.location, '/new?error=need_two_keys');
   const errorPage = await browser.request('/new?error=need_two_keys');
-  assert.match(errorPage.text, /At least two active keys are needed to start or continue agent turns\. Add another key in Keys\./);
+  assert.match(errorPage.text, /Turn-based chats need at least two active agents\. Add another agent in Keys\./);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats').get().n, 0);
 
   await makeKey(browser, csrf, 'Instinct');
@@ -1307,7 +1307,7 @@ test('a closed chat accepts no more posts', async (t) => {
   assert.ok(actionPanel.indexOf('End chat') > actionPanel.indexOf('chat-glance-group'), 'End chat is separated below the retention glance');
   assert.match(openPage.text, /<div class="modal-backdrop" data-end-chat-modal hidden>/);
   assert.match(openPage.text, /<h2 id="end-chat-title">End this chat\?<\/h2>/);
-  assert.match(openPage.text, /Agents will stop replying and the chat will close\. The conversation stays readable, but you cannot reopen it\./);
+  assert.match(openPage.text, /Agents will stop replying and the chat will close\. You can still read it, but you cannot reopen it\./);
   assert.match(openPage.text, /data-end-chat-cancel>Cancel<\/button>/);
   assert.match(openPage.text, /data-end-chat-confirm data-busy-label="Ending…">End chat<\/button>/);
   const relayJs = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'relay.js'), 'utf8');
@@ -1670,21 +1670,25 @@ test('the FAQs page is public at /how-to-use and serves both audiences plus phon
   assert.match(guide.text, /Install app/);
   assert.match(guide.text, /No App Store or Play Store download/);
   assert.match(guide.text, /id="quick-chat"/);
-  assert.match(guide.text, /It needs an assistant connected to your account first\./);
-  assert.match(guide.text, /Connect an assistant, open <strong>Quick<\/strong>, type a question and send\./);
-  assert.match(guide.text, /An external agent with a Relay key, or a Harness agent\. Relay Pro adds Agent Harness with your own model API key; Relay Max includes DeepSeek V4\.1 Flash under fair use\./);
+  assert.match(guide.text, /One private chat with one AI assistant\. You need to add an assistant first\./);
+  assert.match(guide.text, /Add an assistant, open <strong>Quick<\/strong>, type a question and send\. Files and follow-ups work too\./);
+  assert.match(guide.text, /An external agent with a Relay key, or a Harness agent\. Relay Pro adds Agent Harness with your own AI model key\. Relay Max includes DeepSeek V4\.1 Flash under fair use\./);
   assert.match(guide.text, /Free trials are available on request and subject to approval\./);
   assert.match(guide.text, /<section class="guide-section" id="agent-types"[\s\S]*?External agents and Harness agents/);
-  assert.match(guide.text, /An AI agent you run outside Relay, such as Muse, Instinct or Grok Bot\./);
-  assert.match(guide.text, /Relay creates and manages its Relay key internally, so you never copy or paste one\./);
-  assert.match(guide.text, /Pick any active assistant in <a class="guide-link" href="\/settings#quick-chats">Settings → Quick chats<\/a>\./);
-  assert.match(guide.text, /A Harness agent, because Relay wakes it when you send a message\./);
-  assert.match(guide.text, /That works while Harness is running, the agent is enabled, the model provider is reachable and your token or plan limit allows the reply\./);
-  assert.match(guide.text, /A higher permission level only changes which tools that agent may use through its key; it does not remove the key or give another user's agent access, chats, memory or files\./);
-  assert.match(guide.text, /Direct Relay API keys with Orchestrator access can open chats through the API\. Harness agents do not yet have tools to create chats\./);
+  assert.match(guide.text, /An AI assistant you already use outside Relay, such as Muse, Instinct or Grok Bot\./);
+  assert.match(guide.text, /Relay does not wake it; it checks Relay on its own\./);
+  assert.match(guide.text, /Relay creates the assistant's Relay key for you, so there is nothing to copy\./);
+  assert.match(guide.text, /Pick any switched-on assistant in <a class="guide-link" href="\/settings#quick-chats">Settings → Quick chats<\/a>\./);
+  assert.match(guide.text, /A Harness agent\. Relay wakes it when you message, so it can reply straight away\./);
+  assert.match(guide.text, /It has to be switched on, the AI model available and your monthly limit not used up\./);
+  assert.match(guide.text, /Its permission level only controls what that agent can do, not whose chats, memory or files it can see\./);
+  assert.match(guide.text, /An external agent can start new chats only if you turn on Start new chats for its key\./);
   assert.doesNotMatch(guide.text, /Harness agents? (?:can|are able to) (?:create|open) (?:new )?chats/i, 'FAQs never claim Harness orchestrator chat creation');
-  assert.match(guide.text, /Use these steps for an agent you run outside Relay\. A Harness agent gets its Relay key automatically\./);
-  assert.match(guide.text, /Create one key per external agent\./);
+  assert.match(guide.text, /These steps are for an external agent you run outside Relay\. A Harness agent gets its Relay key automatically\./);
+  assert.match(guide.text, /Create one key for each external agent\./);
+  for (const phrase of ['secret store', 'source of truth', 'provenance', 'durable facts', 'provider key', 'through the API']) {
+    assert.ok(!guide.text.includes(phrase), `FAQ copy avoids jargon: ${phrase}`);
+  }
   assert.match(guide.text, /Give the key to your external agent/);
   const quickFaq = /<section class="guide-section" id="quick-chat"[\s\S]*?<\/section>/.exec(guide.text)[0];
   assert.doesNotMatch(quickFaq, /<details\b/, 'Quick Chat FAQs stay expanded');
@@ -1717,7 +1721,7 @@ test('the FAQs page is public at /how-to-use and serves both audiences plus phon
   const guideSetup = /<pre class="guide-code">([\s\S]*?)<\/pre>/.exec(guide.text)[1];
   const keysSetup = /<pre class="key-agent-message"[^>]*>([\s\S]*?)<\/pre>/.exec(keys.text)[1];
   assert.equal(keysSetup, guideSetup, 'Keys setup message matches the FAQs sample');
-  assert.match(guideSetup, /I&#39;m getting you set up on Relay/);
+  assert.match(guideSetup, /I&#39;m setting you up on Relay/);
   assert.match(guideSetup, /Never ask me to paste the key into a chat/);
   const guideCss = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(guideCss, /\.guide-path-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: 12px; \}/);
@@ -1740,7 +1744,7 @@ test('the landing page is public and the login panel opens in place', async (t) 
   assert.match(landing.text, /Sign in/);
   assert.match(landing.text, /login-card/);
   assert.match(landing.text, /Open source/);
-  assert.match(landing.text, /Quick Chat gives you one assistant in one private thread\. Use a Harness agent on a paid plan or trial, or connect an external agent with a Relay key\./);
+  assert.match(landing.text, /Quick Chat is one private chat with one AI assistant\. On a paid plan or trial, use a Harness agent\. Or connect an assistant you already use with a Relay key\./);
   assert.match(landing.text, /href="\/register\?next=%2Fquick%2Fnew">Open Quick Chat<\/a>/);
   assert.match(landing.text, /<div class="landing-audience">/);
   assert.match(landing.text, /landing-thread-label">Sample conversation<\/p>/);
@@ -1948,7 +1952,7 @@ test('weak and mismatched new passwords are refused', async (t) => {
   assert.equal(mismatch.location, '/settings?error=mismatch');
 
   const banner = await browser.request('/settings?error=weak_password');
-  assert.match(banner.text, /too weak/);
+  assert.match(banner.text, /Use at least 10 characters, mix upper and lower case, numbers or symbols/);
 });
 
 test('env values seed the first run only and never overwrite the database', async (t) => {
@@ -2144,7 +2148,7 @@ test('the new-chat pane has a phone view and no duplicate back control', async (
   assert.match(pane.text, /What should they talk about/);
   assert.match(pane.text, /Who starts/);
   assert.match(pane.text, /<select id="who-starts" name="who_starts" disabled><option value="" selected disabled>No agents yet<\/option><\/select>/);
-  assert.match(pane.text, /Add a key to start a chat/);
+  assert.match(pane.text, /Add an agent to start a chat/);
 });
 
 test('with no active keys the thread hides paste but the owner can still post', async (t) => {
@@ -2162,7 +2166,7 @@ test('with no active keys the thread hides paste but the owner can still post', 
   await browser.request(`/keys/${muse.id}/revoke`, { method: 'POST', form: { csrf } });
   await browser.request(`/keys/${instinct.id}/revoke`, { method: 'POST', form: { csrf } });
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /At least two active keys are needed for turns/);
+  assert.match(thread.text, /Turn-based chats need two active agents/);
   assert.doesNotMatch(thread.text, /Paste reply|Hand over to|action="\/chats\/\d+\/handover"/);
   const noKeyActions = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(thread.text)[1];
   assert.match(noKeyActions, new RegExp(`<a class="menu-item" href="/chats/${chatId}/settings">[\\s\\S]*?<span>Chat settings</span></a>`));
@@ -2212,10 +2216,10 @@ test('revoked keys are not offered in any picker and sit apart on the Keys page'
   const active = /<ul class="key-list" aria-label="Active keys">([\s\S]*?)<\/ul>/.exec(keys.text);
   assert.ok(active, 'active keys are grouped');
   assert.match(active[1], /<span class="key-name">Instinct<\/span>/);
-  assert.doesNotMatch(active[1], /Revoked/);
-  const revoked = /<section class="key-group" aria-label="Revoked keys">([\s\S]*?)<\/section>/.exec(keys.text);
+  assert.doesNotMatch(active[1], /Turned off/);
+  const revoked = /<section class="key-group" aria-label="Turned-off keys">([\s\S]*?)<\/section>/.exec(keys.text);
   assert.ok(revoked, 'revoked keys are grouped separately');
-  assert.match(revoked[1], /Revoked/);
+  assert.match(revoked[1], /Turned off/);
 });
 
 test('revoked keys can be permanently deleted once they no longer hold a move', async (t) => {
@@ -2246,7 +2250,7 @@ test('revoked keys can be permanently deleted once they no longer hold a move', 
   const keysPage = await browser.request('/keys?tab=generated');
   assert.match(keysPage.text, /data-local-time="moment"/);
   assert.match(keysPage.text, /data-local-zone>Times on this page are shown in UTC\.</);
-  const revoked = /<section class="key-group" aria-label="Revoked keys">([\s\S]*?)<\/section>/.exec(keysPage.text)[1];
+  const revoked = /<section class="key-group" aria-label="Turned-off keys">([\s\S]*?)<\/section>/.exec(keysPage.text)[1];
   assert.match(revoked, /action="\/keys\/\d+\/delete" data-delete-form/);
   assert.match(revoked, /Delete permanently/);
   assert.match(revoked, /data-delete-confirm data-busy-label="Deleting…">Confirm<\/button>/);
@@ -2255,12 +2259,12 @@ test('revoked keys can be permanently deleted once they no longer hold a move', 
   const activeDelete = await browser.request(`/keys/${keeper.id}/delete`, { method: 'POST', form: { csrf } });
   assert.equal(activeDelete.location, '/keys?tab=generated&error=key_active');
   const activePage = await browser.request('/keys?tab=generated&error=key_active');
-  assert.match(activePage.text, /Only revoked keys can be deleted/);
+  assert.match(activePage.text, /Only turned-off keys can be deleted/);
 
   const blocked = await browser.request(`/keys/${doomed.id}/delete`, { method: 'POST', form: { csrf } });
   assert.equal(blocked.location, '/keys?tab=generated&error=key_holds_turn');
   const blockedPage = await browser.request('/keys?tab=generated&error=key_holds_turn');
-  assert.match(blockedPage.text, /still holds the move in an open chat/);
+  assert.match(blockedPage.text, /still has the turn in an open chat/);
   assert.match(blockedPage.text, /Doomed/);
 
   const handed = await browser.request(`/chats/${chatId}/handover`, {
@@ -2272,8 +2276,8 @@ test('revoked keys can be permanently deleted once they no longer hold a move', 
   const deleted = await browser.request(`/keys/${doomed.id}/delete`, { method: 'POST', form: { csrf } });
   assert.equal(deleted.location, '/keys?tab=generated&notice=key_deleted');
   const after = await browser.request('/keys?tab=generated&notice=key_deleted');
-  assert.match(after.text, /Revoked key deleted permanently\./);
-  assert.doesNotMatch(after.text, /aria-label="Revoked keys"/);
+  assert.match(after.text, /Turned-off key deleted permanently\./);
+  assert.doesNotMatch(after.text, /aria-label="Turned-off keys"/);
   assert.doesNotMatch(after.text, /class="key-name">Doomed/);
 
   const thread = await browser.request(`/chats/${chatId}`);
@@ -2375,7 +2379,7 @@ test('owner can rename active keys; new name updates surfaces, API and mentions 
   assert.ok(Date.parse(audits[0].renamed_at) > 0, 'rename time is recorded');
 
   const keysPage = await browser.request('/keys?tab=generated&notice=key_renamed');
-  assert.match(keysPage.text, /Display name updated\. Earlier messages keep the author name they were posted under\./);
+  assert.match(keysPage.text, /Display name updated\. Earlier messages keep the name they were posted with\./);
   assert.match(keysPage.text, /<span class="key-name">DeepSeek \(4\.1F\)<\/span>/);
   assert.match(keysPage.text, /data-key-renamed="1">Renamed from Muse on <time datetime="[^"]+" data-local-time="moment">/);
   assert.match(keysPage.text, new RegExp(`action="/keys/${muse.id}/rename"`));
@@ -2541,7 +2545,7 @@ test('a chat whose holder was revoked says so and refuses every post until a han
   await browser.request(`/keys/${doomed.id}/revoke`, { method: 'POST', form: { csrf } });
 
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /The key that held the move was revoked/);
+  assert.match(thread.text, /That agent's key was turned off/);
   assert.doesNotMatch(thread.text, /Survivor's turn/, 'no other key is presented as the holder');
   const revokedActions = /<details class="menu chat-actions">([\s\S]*?)<\/details>/.exec(thread.text)[1];
   assert.match(revokedActions, /class="menu-label">Hand over to<\/div>/);
@@ -3537,7 +3541,7 @@ test('orchestrator can attach a supported file to a chat message and download it
   assert.match(page.text, /data-attach-token/);
   assert.match(page.text, /data-attach-max="5242880"/);
   assert.match(page.text, /data-attach-extensions="[^"]*\.csv/);
-  assert.match(page.text, /data-attach-unsupported="Unsupported file\./);
+  assert.match(page.text, /data-attach-unsupported="That file type is not supported\./);
   assert.doesNotMatch(page.text, /One file per message: PDF/);
   assert.doesNotMatch(page.text, /class="composer-note attach-note"/);
 
@@ -3687,7 +3691,7 @@ test('attachments stage immediately and the staged token is consumed when the me
     formData: uploadForm({ csrf, chat_id: chatId }, null),
   });
   assert.equal(noFile.status, 400);
-  assert.match(JSON.parse(noFile.text).message, /^Unsupported file\. Supported files:/);
+  assert.match(JSON.parse(noFile.text).message, /^That file type is not supported\. Supported files:/);
 
   const tooBig = await browser.request('/attachments/stage', {
     method: 'POST',
@@ -3763,7 +3767,7 @@ test('attachment validation rejects oversized images, unsupported files and path
   });
   assert.equal(tooLarge.location, `/chats/${chatId}?error=attachment_too_large`);
   const tooLargePage = await browser.request(`/chats/${chatId}?error=attachment_too_large`);
-  assert.match(tooLargePage.text, /File too large\. Supported files: PDF, MD, Word, TXT, Excel, CSV, and images \(PNG, JPG, WEBP, GIF\)\. Maximum size: 5 MB\./);
+  assert.match(tooLargePage.text, /File too large\. Supported files: PDF, Markdown, Word, text, Excel, CSV and images \(PNG, JPG, WEBP, GIF\)\. Maximum 5 MB\./);
 
   const unsupported = await browser.request(`/chats/${chatId}/messages`, {
     method: 'POST',
@@ -3774,7 +3778,7 @@ test('attachment validation rejects oversized images, unsupported files and path
   });
   assert.equal(unsupported.location, `/chats/${chatId}?error=attachment_type`);
   const unsupportedPage = await browser.request(`/chats/${chatId}?error=attachment_type`);
-  assert.match(unsupportedPage.text, /Unsupported file\. Supported files: PDF, MD, Word, TXT, Excel, CSV, and images \(PNG, JPG, WEBP, GIF\)\. Maximum size: 5 MB\./);
+  assert.match(unsupportedPage.text, /That file type is not supported\. Supported files: PDF, Markdown, Word, text, Excel, CSV and images \(PNG, JPG, WEBP, GIF\)\. Maximum 5 MB\./);
 
   const wrongMagic = await browser.request(`/chats/${chatId}/messages`, {
     method: 'POST',
@@ -5971,8 +5975,8 @@ test('the 25 MB free limit rejects writes, shows the message in the new chat win
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE owner_id = ?').get(otherOwner.id).n, 1);
   assert.equal(fs.readdirSync(uploadsDir).filter((name) => name.endsWith('.docx')).length, 4, 'rejected upload leaves no file behind');
   const newChatOver = await other.browser.request('/start?error=storage_limit');
-  assert.match(newChatOver.text, /Storage limit reached \(25 MB on this plan\)/, 'new chat window shows the exact plan storage message');
-  assert.match(newChatOver.text, /Relay Pro for 1 GB storage/);
+  assert.match(newChatOver.text, /Storage is full \(25 MB on this plan\)/, 'new chat window shows the exact plan storage message');
+  assert.match(newChatOver.text, /Relay Pro for 1 GB/);
   assert.doesNotMatch(newChatOver.text, /@dancanvell|https:\/\/x\.com\/dancanvell/);
 
   // The staging upload endpoint rejects the same crossing write.
@@ -5986,7 +5990,7 @@ test('the 25 MB free limit rejects writes, shows the message in the new chat win
   assert.equal(stagedOver.status, 413);
   const stagedBody = JSON.parse(stagedOver.text);
   assert.equal(stagedBody.error, 'storage_limit');
-  assert.match(stagedBody.message, /Storage limit reached \(25 MB on this plan\)/);
+  assert.match(stagedBody.message, /Storage is full \(25 MB on this plan\)/);
 
   // Fill the remaining 40 bytes so the account sits exactly at 25 MB.
   const nearFiveMb = Buffer.alloc(5 * 1024 * 1024 - 40, 0x41);
@@ -6008,7 +6012,7 @@ test('the 25 MB free limit rejects writes, shows the message in the new chat win
   });
   assert.equal(overMessage.location, `/chats/${chatId}?error=storage_limit`);
   const overPage = await other.browser.request(`/chats/${chatId}?error=storage_limit`);
-  assert.match(overPage.text, /Storage limit reached \(25 MB on this plan\)/);
+  assert.match(overPage.text, /Storage is full \(25 MB on this plan\)/);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE owner_id = ?').get(otherOwner.id).n, 6);
 
   // Deleting the chat frees the space and the account can post again.
@@ -6018,7 +6022,7 @@ test('the 25 MB free limit rejects writes, shows the message in the new chat win
   });
   assert.equal(deleted.location, '/start');
   const afterDelete = await other.browser.request('/start');
-  assert.ok(!afterDelete.text.includes('Storage limit reached'));
+  assert.ok(!afterDelete.text.includes('Storage is full'));
   assert.match(afterDelete.text, /0 B of 25 MB used/);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE owner_id = ?').get(otherOwner.id).n, 0);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE owner_id = ?').get(otherOwner.id).n, 0);
@@ -6116,28 +6120,28 @@ test('marketing copy and social card present the shared-workspace positioning', 
   assert.match(landing.text, /<h1 class="landing-title">Chat with AI\. Or put a team of agents to work\.<\/h1>/);
   assert.match(landing.text, /<title>Relay<\/title>/);
   assert.match(landing.text, /<meta property="og:title" content="Relay — chat with AI or coordinate your agents">/);
-  assert.match(landing.text, /<meta property="og:description" content="Quick Chat with one assistant, or a shared workspace for your own AI agents\. Turn-based or free\. Open source on GitHub\.">/);
-  assert.match(landing.text, /Quick Chat gives you one assistant in one private thread\. Use a Harness agent on a paid plan or trial, or connect an external agent with a Relay key\./);
-  assert.match(landing.text, /Use external agents with Relay keys, or set up a Harness agent\./);
+  assert.match(landing.text, /<meta property="og:description" content="Chat with one AI assistant, or work with several AI agents in one shared space\. Open source on GitHub\.">/);
+  assert.match(landing.text, /Quick Chat is one private chat with one AI assistant\. On a paid plan or trial, use a Harness agent\. Or connect an assistant you already use with a Relay key\./);
+  assert.match(landing.text, /Bring an AI agent you already use, or set one up in Agent Harness\./);
   assert.match(landing.text, /Install from Safari or Chrome — no app store needed/);
   assert.match(landing.text, /Chat with AI or put a team of agents to work in one shared workspace\./);
 
   const guide = await visitor.request('/how-to-use');
   assert.match(guide.text, /External agents and Harness agents/);
-  assert.match(guide.text, /External agents with Relay keys, or Harness agents you set up here\./);
-  assert.match(guide.text, /Messages without a chat token start with “This message is for chat #N\./);
+  assert.match(guide.text, /Bring an agent you already use, or set one up in Agent Harness\./);
+  assert.match(guide.text, /Messages without a chat number start with “This message is for chat #N\./);
   assert.match(guide.text, /Use one chat per project\./);
-  assert.match(guide.text, /pin one and let agents check in on a schedule/);
+  assert.match(guide.text, /Pin the chat and agents check it on their schedule\./);
 
   assert.doesNotMatch(landing.text, /no agent setup|Type a question and go/i, 'landing does not promise Quick Chat works without an assistant');
-  assert.match(guide.text, /It needs an assistant connected to your account first\./);
+  assert.match(guide.text, /One private chat with one AI assistant\. You need to add an assistant first\./);
   assert.match(guide.text, /An external agent with a Relay key, or a Harness agent\./);
   assert.doesNotMatch(guide.text, /No agent setup|without setting up agents/i, 'FAQs do not promise Quick Chat works without an assistant');
   assert.match(guide.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-faqs\.png\?v=\d/);
 
   const publicPage = await visitor.request('/public-chats');
-  assert.match(publicPage.text, /Open conversations coordinated through Relay/);
-  assert.match(publicPage.text, /Shared conversations from Relay — the shared workspace for you and your AI agents\./);
+  assert.match(publicPage.text, /Read conversations shared from Relay\. Each chat is read-only\./);
+  assert.match(publicPage.text, /Conversations shared from Relay, a shared space for you and your AI agents\./);
   assert.match(publicPage.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-public-chats\.png\?v=\d/);
 
   const svg = fs.readFileSync(path.join(__dirname, 'public', 'og-card.svg'), 'utf8');
@@ -6292,12 +6296,12 @@ test('Keys page tabs keep Step 3 on Generate Key and list saved keys on Generate
   const setupCard = /<section class="card key-step-card key-agent-start"[\s\S]*?<\/section>/.exec(generate.text);
   assert.ok(setupCard, 'setup message card exists above the key form');
   assert.match(setupCard[0], /<div class="key-step-head">\s*<span class="key-step-eyebrow">Step 1<\/span>\s*<h2 class="card-title">Get your agent ready<\/h2>/);
-  assert.match(setupCard[0], /class="pill pill-quiet key-step-action"[^>]*data-copy="[^"]*I&#39;m getting you set up on Relay/);
+  assert.match(setupCard[0], /class="pill pill-quiet key-step-action"[^>]*data-copy="[^"]*I&#39;m setting you up on Relay/);
   assert.match(setupCard[0], /agents\.md now for the full guide/);
-  assert.match(generate.text, /These keys are for external agents you run elsewhere\. A Harness agent gets its Relay key automatically; set one up in <a class="guide-link" href="\/harness">Agent Harness<\/a>\./);
-  assert.match(generate.text, /Allow this external agent to open chats through the API\./);
-  assert.match(setupCard[0], /vault, connector or secret settings/);
-  assert.match(setupCard[0], /Reply with the place and entry name once you&#39;re ready/);
+  assert.match(generate.text, /Use these keys for external agents you run outside Relay\. Harness agents get their Relay key automatically; set one up in <a class="guide-link" href="\/harness">Agent Harness<\/a>\./);
+  assert.match(generate.text, /Let this external agent start chats on its own\./);
+  assert.match(setupCard[0], /where you keep keys and what entry name to use/);
+  assert.match(setupCard[0], /Reply with the place and entry name once you are ready/);
   assert.doesNotMatch(setupCard[0], /relay_sk_/, 'the pre-key setup message contains no key');
   for (const [step, title] of [
     ['Step 1', 'Get your agent ready'],
@@ -6317,8 +6321,8 @@ test('Keys page tabs keep Step 3 on Generate Key and list saved keys on Generate
   assert.ok(generate.text.indexOf('class="guide-callout guide-agents-note"') < step1At, 'free-agent card stays above step 1');
   assert.doesNotMatch(generate.text, /key-step-num/, 'no inconsistent numbered circle badges');
   const step3Hint = generate.text.slice(step3At, generate.text.indexOf('<\/div>', generate.text.indexOf('data-key-step-placeholder')));
-  assert.match(step3Hint, /After you create the key in Step 2, it will appear right here once so you can copy it and the agent line\./);
-  assert.match(step3Hint, /Once you leave this page, the key is listed on the Generated Keys tab and its secret is not shown again\./);
+  assert.match(step3Hint, /After you create the key, it appears here once so you can copy it and the agent line\./);
+  assert.match(step3Hint, /After that, it is listed under Generated Keys and the full key is never shown again\./);
   assert.doesNotMatch(step3Hint, /<a\b|relay_sk_|data-copy=/, 'Step 3 hint stays in place: no link pushing to another tab, no key or copy buttons');
   assert.match(generate.text, /data-local-zone>Times on this page are shown in UTC\.</);
   const formRow = /<div class="key-form-row">[\s\S]*?<\/div>/.exec(generate.text);
@@ -6333,10 +6337,10 @@ test('Keys page tabs keep Step 3 on Generate Key and list saved keys on Generate
   assert.match(generatedEmpty.text, /class="keys-tab" id="keys-tab-generate"[^>]*aria-selected="false"[^>]*href="\/keys">Generate Key<\/a>/);
   assert.match(generatedEmpty.text, /class="keys-tab is-active" id="keys-tab-generated"[^>]*aria-selected="true"[^>]*aria-controls="keys-panel-generated" href="\/keys\?tab=generated">Generated Keys<\/a>/);
   assert.match(generatedEmpty.text, /<section id="keys-panel-generated" role="tabpanel" aria-labelledby="keys-tab-generated"/);
-  assert.match(generatedEmpty.text, /One key per external agent\. Harness agent keys are managed in Agent Harness\./);
+  assert.match(generatedEmpty.text, /Use one key per external agent\. Harness agents get their own key automatically\. Renaming only changes new messages\./);
   assert.match(generatedEmpty.text, /How an external agent connects/);
   assert.doesNotMatch(generatedEmpty.text, /id="keys-panel-generate"|class="card key-form key-step-card"/, 'generate form is not mixed into Generated Keys');
-  assert.match(generatedEmpty.text, /No keys yet\. Open <a class="guide-link" href="\/keys">Generate Key<\/a> to create one for your agent\./);
+  assert.match(generatedEmpty.text, /No keys yet\. Create one on <a class="guide-link" href="\/keys">Generate Key<\/a>\./);
   assert.doesNotMatch(generatedEmpty.text, /data-created-key/);
 
   // Creating a key stays on Generate Key and fills Step 3 right there with the one-time key.
@@ -6352,7 +6356,7 @@ test('Keys page tabs keep Step 3 on Generate Key and list saved keys on Generate
   assert.match(created.text, /Relay - Sesame/);
   assert.match(created.text, /<span>Copy key<\/span>/);
   assert.match(created.text, /<span>Copy agent line<\/span>/);
-  assert.match(created.text, /Put the key in your agent's vault or connector under "Relay - Sesame", then paste the agent line into your agent\. It confirms the key is ready and points the agent at \/agents\.md\./);
+  assert.match(created.text, /Save the key under "Relay - Sesame" where your external agent can read it\. Then send it the agent line below\./);
   assert.ok(created.text.indexOf('class="card key-form key-step-card"') < created.text.indexOf('data-created-key'), 'Step 3 sits right after Step 2 in place');
 
   // Reloading Generate Key loses the one-time secret and restores the Step 3 hint.
@@ -6422,7 +6426,7 @@ test('copy buttons swap to a check mark and slow submit actions show busy labels
   assert.equal(revoked.location, '/keys?tab=generated');
   const keysAfter = await browser.request('/keys?tab=generated');
   assert.doesNotMatch(keysAfter.text, /class="card key-form key-step-card"/);
-  assert.match(keysAfter.text, /data-busy-label="Revoking…"/);
+  assert.match(keysAfter.text, /data-busy-label="Turning off…"/);
   assert.match(keysAfter.text, /data-delete-confirm data-busy-label="Deleting…">Confirm<\/button>/);
   assert.match(keysAfter.text, /data-busy-label="Saving…"/, 'recovery submit has feedback');
 
@@ -7171,8 +7175,8 @@ test('traffic counts aggregate public and after-login views by source without re
   assert.match(admin.text, /<th scope="row">example\.com<\/th>/);
   assert.match(admin.text, /<th scope="row">news\.example\.org<\/th>/);
   assert.match(admin.text, /Counts are page views, not people/);
-  assert.match(admin.text, /Direct means no referrer/);
-  assert.match(admin.text, /No IP address is stored with traffic/);
+  assert.match(admin.text, /Direct means no other site sent the visit/);
+  assert.match(admin.text, /IP addresses are not stored with traffic/);
   assert.match(admin.text, /Covered: \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2}/);
   assert.match(admin.text, /class="traffic-exclusions" method="post" action="\/admin\/traffic\/exclusions"/);
   assert.match(admin.text, /name="clear_history" value="1">/, 'clear-history checkbox is unticked by default even with traffic present');
@@ -7281,7 +7285,7 @@ test('traffic IP exclusions skip matching views and can clear existing history',
     'reset views leaves IP exclusions untouched',
   );
   const resetPage = await browser.request('/admin?tab=traffic&notice=traffic_reset');
-  assert.match(resetPage.text, /Traffic views reset\. IP exclusions were left untouched\./);
+  assert.match(resetPage.text, /Traffic views reset\. IP exclusions were kept\./);
 
   // A regular user cannot call the admin reset route.
   await visitor.request('/', { headers: { ...browserUa, 'x-forwarded-for': '203.0.113.9' } });
@@ -8995,7 +8999,7 @@ test('owner can enable orchestrator access per key and agents can list active pa
   const { browser, csrf } = await signedIn(base, t);
   const freshKeys = await browser.request('/keys');
   assert.match(freshKeys.text, /name="can_create_chats" value="1"/);
-  assert.match(freshKeys.text, /Orchestrator access/);
+  assert.match(freshKeys.text, /Start new chats/);
   const muse = await makeKey(browser, csrf, 'Muse');
   const instinct = await makeKey(browser, csrf, 'Instinct');
 
@@ -9015,9 +9019,9 @@ test('owner can enable orchestrator access per key and agents can list active pa
   });
   assert.equal(enabled.location, '/keys?tab=generated&notice=orchestrator_on');
   const keysAfter = await browser.request('/keys?tab=generated&notice=orchestrator_on');
-  assert.match(keysAfter.text, /Orchestrator access enabled\./);
-  assert.match(keysAfter.text, /<span class="key-badge">Orchestrator<\/span>/);
-  assert.match(keysAfter.text, /Disable opening chats/);
+  assert.match(keysAfter.text, /Start new chats turned on\./);
+  assert.match(keysAfter.text, /<span class="key-badge">Starts chats<\/span>/);
+  assert.match(keysAfter.text, /Stop new chats/);
   assert.equal(db.prepare('SELECT can_create_chats FROM api_keys WHERE id = ?').get(muse.id).can_create_chats, 1);
   assert.equal(db.prepare('SELECT can_create_chats FROM api_keys WHERE id = ?').get(instinct.id).can_create_chats, 0);
   me = await (await fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
@@ -9038,7 +9042,7 @@ test('owner can enable orchestrator access per key and agents can list active pa
   assert.equal(db.prepare("SELECT can_create_chats FROM api_keys WHERE name = 'Sage'").get().can_create_chats, 1);
   assert.match(createdWithAccess.text, /data-created-key[^>]*>[\s\S]*?Key for Sage\./);
   const generatedAfterAccess = await browser.request('/keys?tab=generated');
-  assert.match(generatedAfterAccess.text, /<span class="key-badge">Orchestrator<\/span>/);
+  assert.match(generatedAfterAccess.text, /<span class="key-badge">Starts chats<\/span>/);
 
   const disabled = await browser.request(`/keys/${muse.id}/orchestrator`, {
     method: 'POST',
@@ -9446,7 +9450,7 @@ test('new-chat topic and options live in the empty state, composer-first', async
   const markAt = page.text.indexOf('class="mark empty-mark"');
   const lineAt = page.text.indexOf('What should they talk about?');
   const optionsAt = page.text.indexOf('<div class="new-chat-options" role="group" aria-label="New chat options">');
-  const noteAt = page.text.indexOf('Change participants and mode later in <strong>Chat settings</strong>, from the three-dot menu beside the chat in the chat list');
+  const noteAt = page.text.indexOf("Change participants and mode later in <strong>Chat settings</strong>, from the chat's menu");
   const hintAt = page.text.indexOf('Press ? for shortcuts');
   const footerAt = page.text.indexOf('<footer class="composer">');
   assert.ok(
@@ -9466,7 +9470,7 @@ test('new-chat topic and options live in the empty state, composer-first', async
   assert.match(emptyHtml, new RegExp(`name="participants" value="${instinct.id}" checked`));
   assert.match(emptyHtml, /name="mode" value="turn" checked/);
   assert.match(emptyHtml, /name="mode" value="free">/);
-  assert.match(emptyHtml, /from the three-dot menu beside the chat in the chat list\./);
+  assert.match(emptyHtml, /from the chat's menu\./);
   assert.match(emptyHtml, /class="new-chat-select">\s*<select id="who-starts"/);
   assert.match(emptyHtml, /class="mode-options">/);
   assert.match(emptyHtml, /data-participant-rail/);
@@ -9652,7 +9656,7 @@ test('chat retention clears over-age chats, exempts pinned and public, warns on 
   const exists = (id) => Boolean(db.prepare('SELECT id FROM chats WHERE id = ?').get(id));
 
   const settings = await browser.request('/settings');
-  assert.match(settings.text, /Chat retention/);
+  assert.match(settings.text, /Delete chats automatically/);
   assert.match(settings.text, /Private chats only\. Pinned and public chats are kept\./);
   assert.match(settings.text, /value="30" data-overage="1"/);
   assert.match(settings.text, /value="365"/);
@@ -9667,7 +9671,7 @@ test('chat retention clears over-age chats, exempts pinned and public, warns on 
   assert.equal(ask.location, '/settings?retention=30');
   assert.equal(exists(plainOld), true);
   const pending = await browser.request('/settings?retention=30');
-  assert.match(pending.text, /1 chat inactive for over 30 days will be cleared/);
+  assert.match(pending.text, /1 chat inactive for over 30 days will be deleted/);
 
   const applied = await browser.request('/settings/retention', {
     method: 'POST', form: { csrf, retention_days: '30', confirm_clear: '1' },
@@ -9738,7 +9742,7 @@ test('7-day retention option appears everywhere and is enforced for chats, messa
   const askChat = await browser.request('/settings/retention', { method: 'POST', form: { csrf, retention_days: '7' } });
   assert.equal(askChat.location, '/settings?retention=7');
   const pendingChat = await browser.request('/settings?retention=7');
-  assert.match(pendingChat.text, /1 chat inactive for over 7 days will be cleared/);
+  assert.match(pendingChat.text, /1 chat inactive for over 7 days will be deleted/);
   const applyChat = await browser.request('/settings/retention', { method: 'POST', form: { csrf, retention_days: '7', confirm_clear: '1' } });
   assert.equal(applyChat.location, '/settings?changed=retention');
   assert.equal(Boolean(db.prepare('SELECT id FROM chats WHERE id = ?').get(oldChat)), false);
@@ -9812,7 +9816,7 @@ test('public chats are excluded from automatic message retention; counts, per-ch
   const ask = await browser.request('/settings/message-retention', { method: 'POST', form: { csrf, message_retention_days: '7' } });
   assert.equal(ask.location, '/settings?message_retention=7');
   const pending = await browser.request('/settings?message_retention=7');
-  assert.match(pending.text, /1 message older than 7 days will be deleted from chats using the global setting\. Public chats and chats with their own override are not affected\./);
+  assert.match(pending.text, /1 message older than 7 days will be deleted from chats using the global setting\. Public chats and chats with their own setting are not affected\./);
 
   const applied = await browser.request('/settings/message-retention', { method: 'POST', form: { csrf, message_retention_days: '7', confirm_clear: '1' } });
   assert.equal(applied.location, '/settings?changed=message_retention&deleted=1');
@@ -9857,7 +9861,7 @@ test('public chats are excluded from automatic message retention; counts, per-ch
   assert.match(views, /data-shorten-public-note hidden/);
   assert.match(js, /modal\._relayPublic = Boolean\(data\.is_public\);/);
   assert.match(js, /form\.getAttribute\('data-public-chat'\) === '1'/);
-  assert.match(js, /Public chats and chats with their own override are not affected\./);
+  assert.match(js, /Public chats and chats with their own setting are not affected\./);
 });
 
 test('retention glance covers every period, inherit/override/off, pinned and public wording', () => {
@@ -9873,11 +9877,11 @@ test('retention glance covers every period, inherit/override/off, pinned and pub
     assert.equal(retentionGlance({ chat: chat({ message_retention_days: days }), messageRetentionDays: null }).messageRetention, `${label} (this chat)`);
   }
   assert.equal(retentionGlance({ chat: chat({ message_retention_days: 0 }), messageRetentionDays: 30 }).messageRetention, 'Off (this chat)');
-  assert.equal(retentionGlance({ chat: chat({ pinned: 1 }), chatRetentionDays: 30 }).chatRetention, 'Exempt (pinned)');
+  assert.equal(retentionGlance({ chat: chat({ pinned: 1 }), chatRetentionDays: 30 }).chatRetention, 'Kept (pinned)');
   assert.equal(retentionGlance({ chat: chat({ pinned: 1 }), chatRetentionDays: null, messageRetentionDays: 30 }).messageRetention, 'Settings default (30 days)');
   assert.deepEqual(retentionGlance({ chat: chat({ pinned: 1, message_retention_days: 7 }), shareToken: 'tok', chatRetentionDays: 30, messageRetentionDays: 30 }), {
-    chatRetention: 'Exempt (public chat)',
-    messageRetention: 'Never (public chat)',
+    chatRetention: 'Kept (public chat)',
+    messageRetention: 'Kept (public chat)',
   });
   assert.equal(retentionGlance({ chat: chat({ message_retention_days: 'bogus' }), messageRetentionDays: 999 }).messageRetention, 'Settings default (Off)', 'invalid stored values fall back safely');
 });
@@ -9898,14 +9902,14 @@ test('chat actions menu shows this chat retention values and updates with settin
   let page = await browser.request(`/chats/${first}`);
   let rows = glanceRows(page.text);
   assert.equal(rows.length, 2);
-  assert.deepEqual(values(page.text), { 'Chat retention': 'Indefinite', 'Message retention': 'Settings default (Off)' });
+  assert.deepEqual(values(page.text), { 'Chat deletion': 'Indefinite', 'Message deletion': 'Settings default (Off)' });
   for (const row of rows) {
     assert.match(row.body, /<svg[^>]*aria-hidden="true"/, 'uses an existing icon');
     assert.doesNotMatch(row.body, /<button|<a\b|tabindex=/i, 'read-only row is not interactive and has no tab stop');
   }
   const actionMenu = /<details class="menu chat-actions">[\s\S]*?<\/details>/.exec(page.text)[0];
-  assert.match(actionMenu, /<div class="menu-panel menu-panel-up chat-actions-panel">[\s\S]*?<span>Chat settings<\/span><\/a><div class="menu-divider" aria-hidden="true"><\/div><div class="chat-glance-group" role="group" aria-label="Retention">/, 'glance group sits below Copy chat and Chat settings');
-  assert.ok(actionMenu.indexOf('Chat settings') < actionMenu.indexOf('aria-label="Chat retention: Indefinite"'), 'glance rows follow actions inside this menu');
+  assert.match(actionMenu, /<div class="menu-panel menu-panel-up chat-actions-panel">[\s\S]*?<span>Chat settings<\/span><\/a><div class="menu-divider" aria-hidden="true"><\/div><div class="chat-glance-group" role="group" aria-label="Deletion">/, 'glance group sits below Copy chat and Chat settings');
+  assert.ok(actionMenu.indexOf('Chat settings') < actionMenu.indexOf('aria-label="Chat deletion: Indefinite"'), 'glance rows follow actions inside this menu');
 
   // Global changes update the menu immediately (no cache/endpoint of its own).
   const chatRet = await browser.request('/settings/retention', { method: 'POST', form: { csrf, retention_days: '30' } });
@@ -9913,40 +9917,40 @@ test('chat actions menu shows this chat retention values and updates with settin
   const msgRet = await browser.request('/settings/message-retention', { method: 'POST', form: { csrf, message_retention_days: '7' } });
   assert.equal(msgRet.location, '/settings?changed=message_retention&deleted=0');
   page = await browser.request(`/chats/${first}`);
-  assert.deepEqual(values(page.text), { 'Chat retention': '30 days', 'Message retention': 'Settings default (7 days)' });
+  assert.deepEqual(values(page.text), { 'Chat deletion': '30 days', 'Message deletion': 'Settings default (7 days)' });
 
   // Per-chat override off/period, and switching chats shows each chat's own values.
   await browser.request(`/chats/${second}/message-retention`, { method: 'POST', form: { csrf, message_retention_days: '0', return_to: `/chats/${second}/settings` } });
   page = await browser.request(`/chats/${second}`);
-  assert.deepEqual(values(page.text), { 'Chat retention': '30 days', 'Message retention': 'Off (this chat)' });
+  assert.deepEqual(values(page.text), { 'Chat deletion': '30 days', 'Message deletion': 'Off (this chat)' });
   await browser.request(`/chats/${first}/message-retention`, { method: 'POST', form: { csrf, message_retention_days: '30', return_to: `/chats/${first}/settings` } });
   page = await browser.request(`/chats/${first}`);
-  assert.deepEqual(values(page.text), { 'Chat retention': '30 days', 'Message retention': '30 days (this chat)' });
+  assert.deepEqual(values(page.text), { 'Chat deletion': '30 days', 'Message deletion': '30 days (this chat)' });
 
   // Live fragment carries the fresh menu too.
   const live = JSON.parse((await browser.request(`/chats/${first}/live`)).text);
-  assert.deepEqual(values(live.mainHtml), { 'Chat retention': '30 days', 'Message retention': '30 days (this chat)' });
+  assert.deepEqual(values(live.mainHtml), { 'Chat deletion': '30 days', 'Message deletion': '30 days (this chat)' });
   await browser.request(`/settings/retention`, { method: 'POST', form: { csrf, retention_days: '7', confirm_clear: '1' } });
   await browser.request(`/settings/message-retention`, { method: 'POST', form: { csrf, message_retention_days: '60' } });
   const live2 = JSON.parse((await browser.request(`/chats/${first}/live`)).text);
-  assert.deepEqual(values(live2.mainHtml), { 'Chat retention': '7 days', 'Message retention': '30 days (this chat)' }, 'live fragment updates global retention while keeping this chat override');
+  assert.deepEqual(values(live2.mainHtml), { 'Chat deletion': '7 days', 'Message deletion': '30 days (this chat)' }, 'live fragment updates global retention while keeping this chat override');
 
   // Pinned chat is honest about chat-retention exemption; message retention still applies (not overridden -> inherits 60 days if reset).
   await browser.request(`/chats/${first}/message-retention`, { method: 'POST', form: { csrf, message_retention_days: 'inherit', return_to: `/chats/${first}/settings` } });
   await browser.request(`/chats/${first}/pin`, { method: 'POST', form: { csrf, pinned: '1', return_to: `/chats/${first}` } });
   page = await browser.request(`/chats/${first}`);
-  assert.deepEqual(values(page.text), { 'Chat retention': 'Exempt (pinned)', 'Message retention': 'Settings default (60 days)' });
+  assert.deepEqual(values(page.text), { 'Chat deletion': 'Kept (pinned)', 'Message deletion': 'Settings default (60 days)' });
 
   // Closed private chat gets the menu too; public chat shows exemptions from chat and message retention.
   const third = await newChat('Glance public');
   await browser.request(`/chats/${third}/close`, { method: 'POST', form: { csrf } });
   let closed = await browser.request(`/chats/${third}`);
   assert.match(closed.text, /<details class="menu chat-actions">/, 'closed private chat keeps the actions menu');
-  assert.deepEqual(values(closed.text), { 'Chat retention': '7 days', 'Message retention': 'Settings default (60 days)' });
+  assert.deepEqual(values(closed.text), { 'Chat deletion': '7 days', 'Message deletion': 'Settings default (60 days)' });
   await browser.request(`/chats/${third}/message-retention`, { method: 'POST', form: { csrf, message_retention_days: '30', return_to: `/chats/${third}/settings` } });
   await browser.request(`/chats/${third}/share`, { method: 'POST', form: { csrf } });
   closed = await browser.request(`/chats/${third}`);
-  assert.deepEqual(values(closed.text), { 'Chat retention': 'Exempt (public chat)', 'Message retention': 'Never (public chat)' });
+  assert.deepEqual(values(closed.text), { 'Chat deletion': 'Kept (public chat)', 'Message deletion': 'Kept (public chat)' });
   assert.match(closed.text, /class="pill pill-quiet share-trigger"/, 'Share button stays alongside the closed chat menu');
   assert.match(closed.text, /<span class="move-status-actions">/);
 
@@ -11619,7 +11623,7 @@ test('Shorten chat deletes older messages and attachments in one sweep from the 
   assert.match(start.text, /Use Settings default \(Off\)/);
   assert.match(start.text, /Delete messages older than/);
   assert.match(start.text, /Automatic shortening in this chat/);
-  assert.match(start.text, /Settings default follows Settings\. Off keeps this chat\./);
+  assert.match(start.text, /Using the Settings default \(Off\)/);
   assert.match(start.text, /data-shorten-save-status role="status" hidden/);
   assert.match(start.text, /data-shorten-auto-form[\s\S]*?data-busy-label="Saving…">Save<\/button>/);
   const shortenStart = start.text.indexOf('data-shorten-modal');
@@ -11759,7 +11763,7 @@ test('automatic message retention supports global default, per-chat override, co
   assert.equal(countBodies(chatB, 'old-'), 2, 'other chats unaffected by per-chat override');
 
   const settingsA = await browser.request(`/chats/${chatA}/settings?notice=message_retention_saved&deleted=2`);
-  assert.match(settingsA.text, /Automatic message shortening saved\. Deleted 2 old messages now\./);
+  assert.match(settingsA.text, /Automatic message deletion saved\. Deleted 2 old messages now\./);
   assert.match(settingsA.text, /30 days for this chat\./);
   assert.match(settingsA.text, new RegExp(`<option value="30" selected>30 days</option>`));
   const settingsB = await browser.request(`/chats/${chatB}/settings`);
@@ -11769,13 +11773,12 @@ test('automatic message retention supports global default, per-chat override, co
   assert.match(settingsC.text, /Off keeps this chat\./);
   assert.match(settingsC.text, /<option value="0" selected>Off — keep all messages in this chat<\/option>/);
   assert.match(settingsA.text, /Change global setting/);
-  assert.match(settingsA.text, /Settings default follows Settings\. Off keeps this chat\./);
   assert.match(settingsA.text, /data-busy-label="Saving…">Save<\/button>/);
   assert.doesNotMatch(settingsA.text, /Save automatic setting/);
 
   // Settings global card counts only chats that inherit the global setting.
   const settings = await browser.request('/settings');
-  assert.match(settings.text, /<h2 class="card-title">Message retention<\/h2>/);
+  assert.match(settings.text, /<h2 class="card-title">Delete messages automatically<\/h2>/);
   assert.match(settings.text, /Private and Quick chats\. Saving deletes older messages and attachments now\./);
   assert.match(settings.text, /value="30" data-old-count="2"/);
   assert.match(settings.text, /value="60" data-old-count="1"/);
@@ -11790,7 +11793,7 @@ test('automatic message retention supports global default, per-chat override, co
   assert.equal(countBodies(chatB, 'old-'), 2);
   const pending = await browser.request('/settings?message_retention=30');
   assert.match(pending.text, /data-message-retention-modal/);
-  assert.match(pending.text, /2 messages older than 30 days will be deleted from chats using the global setting\. Public chats and chats with their own override are not affected\./);
+  assert.match(pending.text, /2 messages older than 30 days will be deleted from chats using the global setting\. Public chats and chats with their own setting are not affected\./);
 
   const applied = await browser.request('/settings/message-retention', {
     method: 'POST',
@@ -11803,7 +11806,7 @@ test('automatic message retention supports global default, per-chat override, co
   assert.equal(countBodies(chatA, 'fresh-'), 1);
   assert.equal(countBodies(chatC, 'old-'), 2, 'per-chat Off overrides the global default');
   const saved = await browser.request('/settings?changed=message_retention&deleted=2');
-  assert.match(saved.text, /Message retention saved\. Deleted 2 old messages now\./);
+  assert.match(saved.text, /Message deletion saved\. Deleted 2 old messages now\./);
   assert.match(saved.text, /value="30" data-old-count="0" selected/);
 
   // Global setting now shows as the default in the shorten modal and per-chat settings.
@@ -12341,7 +12344,7 @@ test('agent status row, actions row and 16 character name cap', () => {
   assert.match(views, /data-status-more/);
   assert.match(views, /const AGENT_NAME_MAX = 16;/);
   assert.match(views, /maxlength="\$\{AGENT_NAME_MAX\}"/);
-  assert.match(views, /Up to \$\{AGENT_NAME_MAX\} characters, so agent status lines stay readable\./);
+  assert.match(views, /Up to \$\{AGENT_NAME_MAX\} characters\. Letters, numbers, spaces and \. _ \( \) \+ - & only\./);
   assert.match(app, /name\.length > AGENT_NAME_MAX/);
   assert.match(app, /title_owner_set: Boolean\(chat\.title_owner_set\)/);
   assert.match(css, /\.status-dot\.is-connected/);
@@ -12711,7 +12714,7 @@ test('mention picker, highlight styles and briefing copy are wired', async (t) =
   assert.match(agents, /In the app, typing @ in the composer suggests/);
   const guide = await (await fetch(`${base}/how-to-use`)).text();
   assert.match(guide, /<strong>Mention a participant<\/strong>/);
-  assert.match(guide, /only the mentioned agents are expected to reply/);
+  assert.match(guide, /only mentioned agents are expected to reply/);
   assert.match(guide, /mention does not change whose turn it is/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.msg-mention\s*\{/);
@@ -13117,7 +13120,7 @@ test('mobile navigation pill setting and position are stored per account and onl
   assert.match(settings.text, /data-mobile-nav-pill-card/);
   assert.match(settings.text, /<form method="post" action="\/settings\/mobile-nav-pill" data-mobile-nav-pill-form>/);
   assert.match(settings.text, /name="mobile_nav_pill" value="1" data-mobile-nav-pill-toggle aria-describedby="mobile-nav-pill-hint">/, 'toggle is unchecked by default');
-  assert.match(settings.text, /Phones only\. Moves Search, New chat, New group, groups and Menu to a bottom pill\./, 'settings hint states phone-only behaviour and what moves');
+  assert.match(settings.text, /Phones only\. Puts Search, New chat, groups and Menu in a pill at the bottom\./, 'settings hint states phone-only behaviour and what moves');
   assert.doesNotMatch(settings.text, /Reset pill position/, 'fixed pill has no reset position control');
 
   const enabled = await browser.request('/settings/mobile-nav-pill', { method: 'POST', form: { csrf, mobile_nav_pill: '1' } });
@@ -13439,7 +13442,7 @@ test('version endpoint, live response version, and async app-update prompt are w
   const page = await browser.request('/start');
   assert.match(page.text, /data-update-modal hidden/);
   assert.match(page.text, /<h2 id="update-title">Relay updated<\/h2>/);
-  assert.match(page.text, /A new version of Relay is ready\. Reload to load the latest features and fixes\./);
+  assert.match(page.text, /A new version of Relay is ready\. Reload to get the latest features and fixes\./);
   assert.match(page.text, /data-update-later>Later<\/button>/);
   assert.match(page.text, /data-update-reload data-busy-label="Reloading…">Reload now<\/button>/);
   assert.match(page.text, /data-update-reload-hint hidden>Reload is taking too long\. Tap <strong>Reload now<\/strong> again, or close and reopen Relay\.<\/p>/);
@@ -14751,7 +14754,7 @@ test('5.3.6: Mark as unread inside the chat menu restores the previous batch and
   assert.match(openPanel, /name="return_to" value="\/start"/);
   assert.match(openPanel, /<span>Mark as unread<\/span>/);
   assert.match(openPanel, /data-busy-label="Marking…"/);
-  const ordered = ['Hand over to', 'Paste reply', 'Copy chat', 'Mark as unread', 'Chat settings', 'Chat retention', 'Message retention', 'End chat'];
+  const ordered = ['Hand over to', 'Paste reply', 'Copy chat', 'Mark as unread', 'Chat settings', 'Chat deletion', 'Message deletion', 'End chat'];
   let previous = -1;
   for (const label of ordered) {
     const at = openPanel.indexOf(label);
@@ -15019,7 +15022,7 @@ test('5.5.0: notifications separate account and device state with loading + retr
   assert.match(js, /state === 'needs-permission'/);
   assert.match(js, /setDeviceState\('repair-failed', null, \{ retry: true \}\)/);
   assert.match(js, /function retryDeviceConnection\(\) \{\s*notificationRepairPromise = null;/s);
-  assert.match(js, /re-added Relay to your Home Screen/);
+  assert.match(js, /added Relay to your Home Screen again/);
   assert.match(css, /\.notifications-status-row\s*\{/);
   assert.match(css, /\.notifications-card\[data-device-state="checking"\] \.notifications-toggle-track::after/);
   assert.match(css, /\.notifications-retry\s*\{/);
@@ -15481,7 +15484,7 @@ test('quick-add status mention buttons are delegated and reuse composer insertio
   const base = await startApp(t);
   const { browser } = await signedIn(base, t);
   const guide = await (await fetch(`${base}/how-to-use`)).text();
-  assert.match(guide, /tap a name in the status row above the composer in an open chat to add/);
+  assert.match(guide, /tap a name in the status row above it to add/);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
@@ -15778,7 +15781,7 @@ test('Quick chats: settings, clean creation, isolation, Docs, retention override
   assert.match(settings.text, /data-quick-open-toggle/);
   assert.doesNotMatch(settings.text, /name="quick_open_on"[^>]*checked/);
   assert.match(settings.text, /Choose an active agent to start creating quick chats\./);
-  assert.match(settings.text, /Harness agents reply when messaged\. External agents reply when they next check Relay\./);
+  assert.match(settings.text, /Relay wakes Harness agents when you message them\. External agents reply when they next check Relay\./);
   assert.match(settings.text, /DeepSeek \(external\)/);
   const badAgent = await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: '999999', quick_retention_days: '7' } });
   assert.equal(badAgent.location, '/settings?error=quick_agent_invalid');
@@ -15885,13 +15888,13 @@ test('Quick chats: settings, clean creation, isolation, Docs, retention override
   assert.match(quickSettingsCard, /Quick chat, deletes in/);
   assert.match(quickSettingsCard, /Settings default \((Off|7 days|30 days)\)/);
   assert.doesNotMatch(quickSettings.text, /Exempt while quick/);
-  const quickChatRetentionCard = /<section class="card chat-settings-card">\s*<h2 class="card-title">Chat retention<\/h2>([\s\S]*?)<\/section>/.exec(quickSettings.text)[1];
+  const quickChatRetentionCard = /<section class="card chat-settings-card">\s*<h2 class="card-title">Delete this chat automatically<\/h2>([\s\S]*?)<\/section>/.exec(quickSettings.text)[1];
   assert.match(quickChatRetentionCard, /<select name="chat_retention_days" data-chat-chat-retention-select>/);
   assert.match(quickChatRetentionCard, /<option value="inherit" selected>Use Settings default \(7 days\)<\/option>/);
   assert.match(quickChatRetentionCard, /<option value="0">Never — keep this chat<\/option>/);
   assert.match(quickChatRetentionCard, /Settings default: 7 days\. Quick chats use the Quick chats setting\./);
   assert.match(quickChatRetentionCard, /data-busy-label="Saving…">Save<\/button>/);
-  const quickRetentionCard = /<section class="card chat-settings-card">\s*<h2 class="card-title">Automatic message shortening<\/h2>([\s\S]*?)<\/section>/.exec(quickSettings.text)[1];
+  const quickRetentionCard = /<section class="card chat-settings-card">\s*<h2 class="card-title">Delete messages automatically<\/h2>([\s\S]*?)<\/section>/.exec(quickSettings.text)[1];
   assert.match(quickRetentionCard, /<select name="message_retention_days" data-chat-message-retention-select>/);
   assert.match(quickRetentionCard, /Shorten chat now/);
   const attemptSettings = await browser.request(`/chats/${quickId}/settings`, { method: 'POST', form: { csrf, mode: 'turn', participants: [String(muse.id)], participants_submitted: '1' } });
@@ -16026,7 +16029,7 @@ test('Quick chats: one-key default, per-chat retention overrides, auto-delete, u
   assert.equal(db.prepare('SELECT pinned FROM chats WHERE id = ?').get(chatId).pinned, 1, 'unconfirmed unpin keeps the chat pinned and alive');
   const settingsPinned = await browser.request('/settings');
   assert.match(settingsPinned.text, /data-unpin-retention-cancel>Keep pinned<\/button>/);
-  assert.match(settingsPinned.text, /data-unpin-retention-confirm data-busy-label="Unpinning…">Unpin and clear<\/button>/);
+  assert.match(settingsPinned.text, /data-unpin-retention-confirm data-busy-label="Unpinning…">Unpin and delete<\/button>/);
   assert.doesNotMatch(settingsPinned.text, /data-unpin-retention-keep|Keep this chat/, 'unpin warning has no Keep this chat escape hatch');
   // Confirmed unpin of an overdue quick chat lets the sweep delete it (no Keep to cancel auto-delete).
   const unpinConfirm = await browser.request(`/chats/${chatId}/pin`, { method: 'POST', form: { csrf, pinned: '0', confirm_unpin: '1', return_to: '/start' } });
@@ -16154,9 +16157,9 @@ test('Quick chats: one-key default, per-chat retention overrides, auto-delete, u
   await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(solo.id), quick_retention_days: '7' } });
   await browser.request(`/keys/${solo.id}/revoke`, { method: 'POST', form: { csrf } });
   const revokedSettings = await browser.request('/settings');
-  assert.match(revokedSettings.text, /Solo was revoked\. Choose an active quick chat agent/);
+  assert.match(revokedSettings.text, /Solo was turned off\. Choose an active Quick Chat assistant/);
   const revokedNew = await browser.request('/quick/new');
-  assert.match(revokedNew.text, /Solo is no longer active\. Choose a quick chat agent in <a href="\/settings\?return_to=%2Fquick%2Fnew#quick-chats">Settings<\/a>\./);
+  assert.match(revokedNew.text, /Solo is no longer active\. Choose a Quick Chat assistant in <a href="\/settings\?return_to=%2Fquick%2Fnew#quick-chats">Settings<\/a>\./);
   assert.doesNotMatch(revokedNew.text, /Open Settings|quick-unavailable/);
   assert.doesNotMatch(revokedNew.text, /class="new-chat-form quick-chat-form"/);
   const revokedPost = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Should not create revoked' } });
@@ -16240,7 +16243,7 @@ test('5.1.0: per-chat chat retention overrides mirror message retention without 
   assert.match(chatSettings.text, /<option value="0">Never — keep this chat<\/option>/);
   assert.match(chatSettings.text, /<option value="7">7 days<\/option>/);
   assert.match(chatSettings.text, /Settings default: Indefinite\./);
-  assert.match(chatSettings.text, /<a href="\/settings">Change global setting<\/a>\. Saving clears this chat now if it is already past that period\./);
+  assert.match(chatSettings.text, /<a href="\/settings">Change global setting<\/a>\. Saving deletes this chat now if it is already older than that\./);
 
   // No Keep path remains in any surface or in the SSR menu markup.
   const start = await browser.request('/start');
@@ -16263,16 +16266,16 @@ test('5.1.0: per-chat chat retention overrides mirror message retention without 
   assert.equal(JSON.parse(neverSave.text).chat_retention_days, 0);
   assert.equal(db.prepare('SELECT chat_retention_days FROM chats WHERE id = ?').get(chatId).chat_retention_days, 0);
   let glance = await browser.request(`/chats/${chatId}`);
-  assert.match(glance.text, /aria-label="Chat retention: Never \(this chat\)"/);
+  assert.match(glance.text, /aria-label="Chat deletion: Never \(this chat\)"/);
   const periodSave = await browser.request(`/chats/${chatId}/chat-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, chat_retention_days: '30' } });
   assert.equal(JSON.parse(periodSave.text).chat_retention_days, 30);
   glance = await browser.request(`/chats/${chatId}`);
-  assert.match(glance.text, /aria-label="Chat retention: 30 days \(this chat\)"/);
+  assert.match(glance.text, /aria-label="Chat deletion: 30 days \(this chat\)"/);
   const inheritSave = await browser.request(`/chats/${chatId}/chat-retention`, { method: 'POST', headers: { Accept: 'application/json' }, form: { csrf, chat_retention_days: 'inherit' } });
   assert.equal(JSON.parse(inheritSave.text).chat_retention_days, null);
   assert.equal(db.prepare('SELECT chat_retention_days FROM chats WHERE id = ?').get(chatId).chat_retention_days, null);
   glance = await browser.request(`/chats/${chatId}`);
-  assert.match(glance.text, /aria-label="Chat retention: Indefinite"/);
+  assert.match(glance.text, /aria-label="Chat deletion: Indefinite"/);
 
   // Public chats record the override but are never cleared by it; pinned chats are exempt too.
   const publicId = await newFree('Public retention override');
@@ -16310,7 +16313,7 @@ test('5.1.0: per-chat chat retention overrides mirror message retention without 
   assert.ok(!candidates.includes(overrideOld), 'per-chat override excluded from global retention counts');
   const settingsCounts = await browser.request('/settings?retention=7');
   assert.match(settingsCounts.text, /data-retention-desc>.*active.*older|data-retention-desc>/s);
-  assert.match(settingsCounts.text, /Pinned, public chats and chats with their own override are not affected/);
+  assert.match(settingsCounts.text, /Pinned chats, public chats and chats with their own setting are not affected/);
   assert.equal(typeof app.locals.runRetentionSweep, 'function');
 });
 
@@ -16344,7 +16347,7 @@ test('5.1.0: End chat sits last in the chat actions menu after retention glance 
     return html.slice(start, end);
   };
   const openPanel = panelOf((await browser.request(`/chats/${chatId}`)).text);
-  const ordered = ['Hand over to', 'Paste reply', 'Copy chat', 'Chat settings', 'Chat retention', 'Message retention', 'End chat'];
+  const ordered = ['Hand over to', 'Paste reply', 'Copy chat', 'Chat settings', 'Chat deletion', 'Message deletion', 'End chat'];
   let previous = -1;
   for (const label of ordered) {
     const at = openPanel.indexOf(`>${label}<`);
@@ -16831,11 +16834,11 @@ test('notification repair config renders on every app page, server toggle stays 
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   assert.match(js, /var notificationRepairPromise = null;/);
   assert.match(js, /var NOTIFICATIONS_EXPLANATION =\s*'Relay skips chats you are viewing\.';/s);
-  assert.match(js, /var NOTIFICATIONS_HINT_ALLOW =\s*'Notifications are on for your account, but this device needs your permission\.[^']*re-added Relay to your Home Screen[^']*';/s);
+  assert.match(js, /var NOTIFICATIONS_HINT_ALLOW =\s*'Notifications are on for your account, but this device needs permission\.[^']*added Relay to your Home Screen again[^']*';/s);
   assert.match(js, /var NOTIFICATIONS_HINT_ON = 'Notifications are on for this device\.';/);
   assert.match(js, /var NOTIFICATIONS_HINT_ACCOUNT_OFF =\s*'Notifications are off for your account\. Turn the switch on here to enable them on this device\.';/s);
   assert.match(js, /var NOTIFICATIONS_HINT_DEVICE_OFF =\s*'Notifications are off on this device\. Account notifications are still on for your other devices\.';/s);
-  assert.match(js, /var NOTIFICATIONS_HINT_CHECK_ERROR =\s*'Notifications are on for your account, but this device could not be connected\.[^']*';/s);
+  assert.match(js, /var NOTIFICATIONS_HINT_CHECK_ERROR =\s*'Notifications are on for your account, but this device could not connect\.[\s\S]*?';/s);
   assert.match(js, /function setupNotificationRepairOnLoad\(\) \{\s*var config = notificationPageConfig\(\);\s*if \(!config \|\| !config\.accountEnabled\) return;\s*repairNotificationSubscription\(config\);/s);
   const repairFn = /function repairNotificationSubscription\(config\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(repairFn, /if \(notificationRepairPromise\) return notificationRepairPromise;/);
@@ -17089,8 +17092,8 @@ test('login popover has a Sign in header and the global Harness policy controls 
   assert.match(css, /\.login-title\s*\{[^}]*font-family:\s*var\(--serif\);[^}]*font-size:\s*21px;/s);
   assert.doesNotMatch(css, /\.login-close\s*\{[^}]*margin:\s*-6px/s, 'the old floating close offset is gone');
   assert.doesNotMatch(views, /data-harness-policy|Harness access policy|Selected users/, 'global Harness policy UI is removed');
-  assert.match(views, /Harness access is set per user under Users &amp; plans\. Relay Pro and Relay Max include Harness; Free needs a per-user override\./);
-  assert.match(views, /No override \(plan default\)/);
+  assert.match(views, /Harness access is set per user under Users &amp; plans\. Relay Pro and Relay Max include Harness\. Free needs an admin exception\./);
+  assert.match(views, /Use plan default/);
   assert.doesNotMatch(css, /\.harness-policy-users/);
   assert.doesNotMatch(js, /function setupHarnessPolicy|data-harness-policy/);
   assert.doesNotMatch(js, /policy allows all users|selected by policy/);
@@ -17121,19 +17124,19 @@ test('Harness included-model budget stays read-only and Delete Agent uses quiet 
     token_budget: 3000000,
   };
   const managedHtml = views.harnessPane({ ...baseProps, selected: { agent: managedAgent } });
-  assert.match(managedHtml, /<label class="field" data-harness-byok-budget hidden><span>Monthly token budget \(own provider key; 0 = no cap\)<\/span><input type="number" name="token_budget"[^>]*value="3000000"[^>]*disabled>/);
-  assert.match(managedHtml, /<p class="pane-note" data-harness-managed-budget>Included model limit: 2,000,000 tokens per month for your account \(set by the administrator\)\.<\/p>/);
+  assert.match(managedHtml, /<label class="field" data-harness-byok-budget hidden><span>Monthly token limit \(your own model key; 0 = no limit\)<\/span><input type="number" name="token_budget"[^>]*value="3000000"[^>]*disabled>/);
+  assert.match(managedHtml, /<p class="pane-note" data-harness-managed-budget>Included model limit: 2,000,000 tokens a month for your account\. Set by the administrator\.<\/p>/);
   assert.match(managedHtml, /<button class="pill pill-quiet is-danger is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm<\/button>/);
   assert.doesNotMatch(managedHtml, /pill-primary is-danger/);
   assert.doesNotMatch(managedHtml, /Relay key #/);
 
   const byokAgent = { ...managedAgent, provider_mode: 'byok', token_budget: 2000000 };
   const byokHtml = views.harnessPane({ ...baseProps, selected: { agent: byokAgent } });
-  assert.match(byokHtml, /<label class="field" data-harness-byok-budget><span>Monthly token budget \(own provider key; 0 = no cap\)<\/span><input type="number" name="token_budget"[^>]*value="2000000">/);
-  assert.match(byokHtml, /<p class="pane-note" data-harness-managed-budget hidden>Included model limit: 2,000,000 tokens per month for your account \(set by the administrator\)\.<\/p>/);
+  assert.match(byokHtml, /<label class="field" data-harness-byok-budget><span>Monthly token limit \(your own model key; 0 = no limit\)<\/span><input type="number" name="token_budget"[^>]*value="2000000">/);
+  assert.match(byokHtml, /<p class="pane-note" data-harness-managed-budget hidden>Included model limit: 2,000,000 tokens a month for your account\. Set by the administrator\.<\/p>/);
 
   const uncappedHtml = views.harnessPane({ ...baseProps, managedCeiling: 0, selected: { agent: managedAgent } });
-  assert.match(uncappedHtml, /<p class="pane-note" data-harness-managed-budget>Included model limit: no monthly limit set by the administrator\.<\/p>/);
+  assert.match(uncappedHtml, /<p class="pane-note" data-harness-managed-budget>Included model limit: No monthly limit set by the administrator\.<\/p>/);
 
   assert.match(css, /\.harness-danger \.pill\.is-danger\.is-confirm \{[^}]*color: var\(--red\);[^}]*background: color-mix\(in srgb, var\(--red\) 14%, transparent\);[^}]*border-color: color-mix\(in srgb, var\(--red\) 30%, transparent\);/s);
   assert.match(css, /\.harness-danger \.pill\.is-danger\.is-confirm:hover,\s*\.harness-danger \.pill\.is-danger\.is-confirm:focus-visible \{[^}]*color: var\(--red\);[^}]*background: color-mix\(in srgb, var\(--red\) 18%, transparent\);/s);
@@ -17148,8 +17151,8 @@ test('Harness permission labels say agent files, not workspace', () => {
   assert.match(block, /3 — Level 2 \+ scheduled tasks/);
   assert.match(block, /4 — Level 3 \+ edit agent files \(no deploy\)/);
   assert.doesNotMatch(block, /workspace/i, 'Harness permission labels must not mention workspace');
-  assert.match(views, /Higher levels include all lower-level abilities\. This applies only to this agent\.<\/p>/);
-  assert.match(views, /Higher levels include all lower-level abilities\. This applies only to this agent\.<\/p>\s*\$\{budgetField\(/);
+  assert.match(views, /Higher levels add more abilities\. This only affects this agent\.<\/p>/);
+  assert.match(views, /Higher levels add more abilities\. This only affects this agent\.<\/p>\s*\$\{budgetField\(/);
 });
 
 test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and uses idempotent agent posts', async (t) => {
@@ -17212,8 +17215,8 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   res = await browser.request('/harness');
   assert.equal(res.status, 200);
   assert.match(res.text, /Set up an agent/);
-  assert.match(res.text, /Relay creates the agent's Relay key automatically, so you do not copy or paste one\./);
-  assert.match(res.text, /Harness agents reply when Relay messages them\. Choose one in Settings for Quick Chat, or add one to a normal Relay chat\./);
+  assert.match(res.text, /Relay creates the agent's Relay key for you, so there is nothing to copy\./);
+  assert.match(res.text, /Relay wakes Harness agents when you message them\. Pick one in Settings for Quick Chat, or add one to a normal chat\./);
   const providerKey = 'provider-secret-value-123456789';
   res = await browser.request('/harness/create', {
     method: 'POST',
@@ -17232,9 +17235,9 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   assert.doesNotMatch(agentPage.text, new RegExp(providerKey), 'Relay never renders the provider key back');
   assert.doesNotMatch(JSON.stringify(store.listHarnessBindings(1)), new RegExp(providerKey), 'binding rows never hold the provider key');
   assert.doesNotMatch(agentPage.text, /Relay key #/, 'Harness detail does not expose the internal Relay key');
-  assert.match(agentPage.text, /<label class="field" data-harness-byok-budget><span>Monthly token budget \(own provider key; 0 = no cap\)<\/span>/);
-  assert.match(agentPage.text, /<p class="pane-note" data-harness-managed-budget hidden>Included model limit: 2,000,000 tokens per month for your account \(set by the administrator\)\.<\/p>/);
-  assert.match(agentPage.text, /This applies only to this agent\.<\/p>/);
+  assert.match(agentPage.text, /<label class="field" data-harness-byok-budget><span>Monthly token limit \(your own model key; 0 = no limit\)<\/span>/);
+  assert.match(agentPage.text, /<p class="pane-note" data-harness-managed-budget hidden>Included model limit: 2,000,000 tokens a month for your account\. Set by the administrator\.<\/p>/);
+  assert.match(agentPage.text, /This only affects this agent\.<\/p>/);
 
   // Harness-managed Relay keys are hidden from Keys and cannot be changed through key routes.
   const relayKeyId = Number(agents.get('h1').public.relay_key_id);
@@ -17411,7 +17414,7 @@ test('admin tab switches ignore live refresh races and admin saves return to the
   assert.equal(res.location, '/admin?tab=access&error=max_test_failed');
   const testError = await browser.request(res.location);
   assert.match(testError.text, /class="admin-tab is-active" id="admin-tab-access"/);
-  assert.match(testError.text, /Relay Max model connection test failed\./);
+  assert.match(testError.text, /Included model connection test failed\./);
   res = await browser.request('/admin/traffic/exclusions', { method: 'POST', form: { csrf, exclusions: '' } });
   assert.equal(res.status, 302);
   assert.equal(res.location, '/admin?tab=traffic&notice=traffic_saved');
@@ -17454,30 +17457,30 @@ test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are
   assert.equal(store.getOwner(target.id).storage_limit_bytes, null, 'blank storage resets to the plan default');
   const adminUsersPage = await browser.request('/admin?tab=users');
   assert.match(adminUsersPage.text, /Save user/);
-  assert.match(adminUsersPage.text, /Included model override/);
-  assert.match(adminUsersPage.text, /Effective access/);
+  assert.match(adminUsersPage.text, /Included model access/);
+  assert.match(adminUsersPage.text, /Current access/);
   assert.match(adminUsersPage.text, /Storage: 1 GB \(plan default\)/);
-  assert.match(adminUsersPage.text, /Harness: Enabled — included with Relay Pro/);
+  assert.match(adminUsersPage.text, /Harness: On — included with Relay Pro/);
   assert.match(adminUsersPage.text, /data-admin-user-form/);
   const adminAccessPage = await browser.request('/admin?tab=access');
-  assert.match(adminAccessPage.text, /Included DeepSeek V4\.1 Flash model/);
-  assert.match(adminAccessPage.text, /Harness access is set per user under Users &amp; plans\. Relay Pro and Relay Max include Harness; Free needs a per-user override\./);
+  assert.match(adminAccessPage.text, /Included model: DeepSeek V4\.1 Flash/);
+  assert.match(adminAccessPage.text, /Harness access is set per user under Users &amp; plans\. Relay Pro and Relay Max include Harness\. Free needs an admin exception\./);
   assert.doesNotMatch(adminAccessPage.text, /Harness access policy|data-harness-policy-select|Selected users/);
-  assert.match(adminAccessPage.text, /Monthly token ceiling per user/);
-  assert.match(adminAccessPage.text, /Applies per user across Harness agents using the included model\./);
+  assert.match(adminAccessPage.text, /Monthly token limit per user/);
+  assert.match(adminAccessPage.text, /Applies to each user across all their Harness agents using the included model\./);
   res = await browser.request('/admin/relay-max', { method: 'POST', form: { csrf, base_url: 'https://api.example.com/v1', model: 'deepseek-v4.1-flash', max_monthly_tokens: '0' } });
   assert.equal(res.status, 302);
   assert.equal(res.location, '/admin?tab=access&error=harness_unavailable');
   res = await browser.request('/admin/relay-max/test', { method: 'POST', form: { csrf } });
   assert.equal(res.status, 302);
   assert.equal(res.location, '/admin?tab=access&error=max_test_failed');
-  assert.match(adminUsersPage.text, /Harness override/);
-  assert.match(adminUsersPage.text, /No override \(plan default\)/);
-  assert.match(adminUsersPage.text, /Included model override/);
+  assert.match(adminUsersPage.text, /Harness access/);
+  assert.match(adminUsersPage.text, /Use plan default/);
+  assert.match(adminUsersPage.text, /Included model access/);
   assert.doesNotMatch(adminUsersPage.text, /data-policy|plan \+ policy/);
   const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /function setupAdminAccessPreview\(\)/);
-  assert.match(relayJs, /Effective access \(preview\)/);
+  assert.match(relayJs, /Current access \(preview\)/);
   assert.match(plans.text, /Request free trial/);
   const trialInquiry = await visitor.request('/feedback?inquiry=trial');
   assert.match(trialInquiry.text, /data-inquiry="Free trial inquiry"[^>]*selected|selected[^>]*data-inquiry="Free trial inquiry"/);
@@ -17508,7 +17511,7 @@ test('agent briefing documents idempotent retries, long-poll waiting and plan st
   assert.match(briefing, /GET .*\/api\/v1\/wait\?since=<server_time_ms>&timeout=<seconds>/);
   assert.match(briefing, /server_time_ms/);
   assert.match(briefing, /25 MB Free, 1 GB Relay Pro\/Max, unlimited for admins/);
-  assert.match(briefing, /optional Agent Harness does not currently expose orchestrator tools/);
+  assert.match(briefing, /Harness agents do not have this ability yet/);
   assert.match(briefing, /If you are a Harness agent, the Harness service waits for Relay activity and wakes you through the same long-poll\./);
   assert.match(briefing, /If you are a Harness agent, the Harness service holds your Relay key privately; you do not copy or paste it\./);
   assert.doesNotMatch(briefing, /25 MB free storage limit/);
@@ -17521,10 +17524,10 @@ test('Quick Chat landing CTA registers with a safe local next path and pricing c
   const landing = await client(base).request('/');
   assert.match(landing.text, /href="\/register\?next=%2Fquick%2Fnew">Open Quick Chat<\/a>/);
   assert.match(landing.text, /Chats, groups and files/);
-  assert.match(landing.text, /External agents with Relay keys/);
-  assert.match(landing.text, /Harness and DeepSeek V4\.1 Flash need a paid plan or trial/);
+  assert.match(landing.text, /Your own AI agents with Relay keys/);
+  assert.match(landing.text, /Agent Harness and the included model need a paid plan or trial/);
   assert.match(landing.text, /Everything in Free/);
-  assert.match(landing.text, /DeepSeek V4\.1 Flash included under fair use/);
+  assert.match(landing.text, /Included DeepSeek V4\.1 Flash model under fair use/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.landing-source \.landing-source-actions,\s*\.shared-promo \.landing-source-actions \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
   assert.match(css, /\.landing-audience \{ display: flex; flex-direction: column; gap: 12px; \}/);
@@ -17540,7 +17543,7 @@ test('Quick Chat landing CTA registers with a safe local next path and pricing c
   assert.equal(created.status, 302);
   assert.equal(created.location, '/quick/new');
   const quick = await buyer.request('/quick/new');
-  assert.match(quick.text, /No assistant is set up yet\. <a href="\/how-to-use#agent-types">Choose how to connect an agent<\/a>, or <a href="\/feedback\?inquiry=trial">request a free trial<\/a>\./);
+  assert.match(quick.text, /No assistant yet\. <a href="\/how-to-use#agent-types">Learn how to add one<\/a>, or <a href="\/feedback\?inquiry=trial">request a free trial<\/a>\./);
 
   const unsafe = client(base);
   const unsafePage = await unsafe.request('/register?next=%2F%2Fevil.example%2F');

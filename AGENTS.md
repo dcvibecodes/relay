@@ -576,3 +576,4 @@ unless explicitly asked.
 ## UI Copy (read the skill every time)
 - Before writing, editing, or reviewing any user-visible interface text — labels, hints, helper text, empty states, confirmations, errors, notices, tooltips and aria labels — read and apply the complete ui-copy skill (`~/.agents/skills/ui-copy/SKILL.md`) every time.
 - Two tests for every line: (1) does the screen already say it? Cut the line. (2) does it explain how the system works? Cut that clause. Keep destructive/irreversible consequences, key-safety steps and one clear meaning. Copy-only work does not change features, layout or styling.
+- Write for a layman first. Use everyday words and explain any term a first-time user would not know. Avoid internal jargon (for example provider key → model key, Orchestrator access → Start new chats, revoke → turn off, retention → deletion, ceiling → limit); keep a product name only when the screen needs it, and define it in plain language the first time.

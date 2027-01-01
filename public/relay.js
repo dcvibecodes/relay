@@ -2602,7 +2602,7 @@
         if (!select.value || overAge < 1) return;
         event.preventDefault();
         var desc = modal.querySelector('[data-retention-desc]');
-        if (desc) desc.textContent = overAge + (overAge === 1 ? ' chat' : ' chats') + ' inactive for over ' + option.textContent + ' will be cleared when you apply this setting. Pinned and public chats are not affected.';
+        if (desc) desc.textContent = overAge + (overAge === 1 ? ' chat' : ' chats') + ' inactive for over ' + option.textContent + ' will be deleted when you save this setting. Pinned chats, public chats and chats with their own setting are not affected.';
         var days = modal.querySelector('[data-retention-confirm-days]');
         if (days) days.value = select.value;
         modal.hidden = false;
@@ -2641,10 +2641,10 @@
         var desc = unpinModal.querySelector('[data-unpin-retention-desc]');
         var confirmBtn = unpinModal.querySelector('[data-unpin-retention-confirm]');
         var quick = pinForm.getAttribute('data-retention-unpin-quick') === '1';
-        if (confirmBtn) confirmBtn.textContent = quick ? 'Unpin and delete' : 'Unpin and clear';
+        if (confirmBtn) confirmBtn.textContent = 'Unpin and delete';
         if (desc) desc.textContent = quick
-          ? 'This quick chat is past its delete window and pinned. Unpinning it lets the next quick-chat sweep delete it. To keep it, keep it pinned or set its chat retention to Never in Chat settings.'
-          : 'Your retention period is ' + pinForm.getAttribute('data-retention-unpin') + ' and this chat has been inactive longer than that. Unpinning it will clear it. To keep it, keep it pinned or change this chat\'s retention in Chat settings.';
+          ? 'This quick chat is past its delete time and is pinned. If you unpin it, the next cleanup will delete it. To keep it, leave it pinned or set its chat deletion to Never in Chat settings.'
+          : 'This chat has been inactive longer than its delete period of ' + pinForm.getAttribute('data-retention-unpin') + '. Unpinning it will delete it. To keep it, leave it pinned or change this chat\'s deletion setting in Chat settings.';
         unpinModal._relayForm = pinForm;
         unpinModal.hidden = false;
         document.body.classList.add('modal-open');
@@ -2674,7 +2674,7 @@
         if (!select.value || oldCount < 1) return;
         event.preventDefault();
         var desc = modal.querySelector('[data-message-retention-desc]');
-        if (desc) desc.textContent = oldCount + (oldCount === 1 ? ' message' : ' messages') + ' older than ' + option.textContent + ' will be deleted from chats using the global setting. Public chats and chats with their own override are not affected.';
+        if (desc) desc.textContent = oldCount + (oldCount === 1 ? ' message' : ' messages') + ' older than ' + option.textContent + ' will be deleted from chats using the global setting. Public chats and chats with their own setting are not affected.';
         var days = modal.querySelector('[data-message-retention-confirm-days]');
         if (days) days.value = select.value;
         modal.hidden = false;
@@ -2721,15 +2721,15 @@
     var value = select.value;
     var text;
     if (value === 'inherit') {
-      text = 'Using Settings default (' + globalLabel + ').';
+      text = 'Using the Settings default (' + globalLabel + ').';
     } else if (value === '0') {
-      text = 'Overridden for this chat: Off. The Settings default (' + globalLabel + ') does not apply here.';
+      text = 'Custom for this chat: Off. The Settings default (' + globalLabel + ') does not apply here.';
     } else {
       var option = select.options[select.selectedIndex];
-      text = 'Overridden for this chat: ' + (option ? option.textContent : value) + '. The Settings default (' + globalLabel + ') does not apply here.';
+      text = 'Custom for this chat: ' + (option ? option.textContent : value) + '. The Settings default (' + globalLabel + ') does not apply here.';
     }
     hint.textContent = text + (modal._relayPublic
-      ? ' Public chats are excluded from automatic message retention, so messages here are never deleted automatically.'
+      ? ' Public chats are never deleted automatically.'
       : ' Saving a period also deletes older messages now.');
   }
 
@@ -2791,9 +2791,9 @@
     }
     if (!hint) return;
     var base;
-    if (value === 'inherit') base = 'Using Settings default: ' + globalLabel + '.';
-    else if (value === '0') base = 'Overridden for this chat: Off. The Settings default (' + globalLabel + ') does not apply here.';
-    else base = 'Overridden for this chat: ' + shortenOptionLabel(modal, value) + '. The Settings default (' + globalLabel + ') does not apply here.';
+    if (value === 'inherit') base = 'Using the Settings default: ' + globalLabel + '.';
+    else if (value === '0') base = 'Custom for this chat: Off. The Settings default (' + globalLabel + ') does not apply here.';
+    else base = 'Custom for this chat: ' + shortenOptionLabel(modal, value) + '. The Settings default (' + globalLabel + ') does not apply here.';
     hint.textContent = base + ' ';
     var link = document.createElement('a');
     link.href = '/settings';
@@ -2801,8 +2801,8 @@
     hint.appendChild(link);
     var isPublic = form.getAttribute('data-public-chat') === '1' || Boolean(data.public_excluded);
     hint.appendChild(document.createTextNode(isPublic
-      ? '. Public chats are excluded from automatic message retention, so messages in this chat are never deleted automatically.'
-      : '. Saving a period also deletes older messages in this chat now and keeps clearing them automatically.'));
+      ? '. Public chats are never deleted automatically.'
+      : '. Saving a period also deletes older messages in this chat now and keeps deleting them automatically.'));
   }
 
   function closeShortenModal(modal, restoreFocus) {
@@ -9116,27 +9116,27 @@
         var v = values();
         var modelReady = form.getAttribute('data-model-ready') === '1';
         var storageText = v.storage && Number(v.storage) > 0
-          ? Number(v.storage) + ' MB (custom override)'
+          ? Number(v.storage) + ' MB (custom)'
           : (v.plan === 'free' ? '25 MB (plan default)' : '1 GB (plan default)');
         var harnessText;
-        if (v.harness === 'block') harnessText = 'Blocked — administrator override';
-        else if (v.harness === 'allow') harnessText = 'Enabled — administrator override';
-        else if (v.managed === 'allow') harnessText = 'Enabled — included-model trial';
-        else if (v.plan === 'pro' || v.plan === 'max') harnessText = 'Enabled — included with ' + planLabel(v.plan);
-        else harnessText = 'Blocked — not included on Free';
+        if (v.harness === 'block') harnessText = 'Off — set by admin';
+        else if (v.harness === 'allow') harnessText = 'On — set by admin';
+        else if (v.managed === 'allow') harnessText = 'On — trial';
+        else if (v.plan === 'pro' || v.plan === 'max') harnessText = 'On — included with ' + planLabel(v.plan);
+        else harnessText = 'Off — not in Free';
         var modelText;
-        if (!modelReady) modelText = 'Disabled — included model is off globally';
-        else if (v.harness === 'block') modelText = 'Blocked — Harness is blocked';
-        else if (v.managed === 'block') modelText = 'Blocked — administrator override';
-        else if (v.managed === 'allow') modelText = 'Enabled — administrator trial';
-        else if (v.plan === 'max') modelText = 'Enabled — included with Relay Max';
-        else modelText = 'Disabled — Max only; trial not granted';
+        if (!modelReady) modelText = 'Off — included model is off';
+        else if (v.harness === 'block') modelText = 'Off — Harness is off';
+        else if (v.managed === 'block') modelText = 'Off — set by admin';
+        else if (v.managed === 'allow') modelText = 'On — trial';
+        else if (v.plan === 'max') modelText = 'On — included with Relay Max';
+        else modelText = 'Off — Relay Max only';
         labels.storage.textContent = 'Storage: ' + storageText;
         labels.harness.textContent = 'Harness: ' + harnessText;
         labels.model.textContent = 'Included model: ' + modelText;
-        labels.ceiling.textContent = 'Fair-use ceiling: ' + form.getAttribute('data-ceiling');
+        labels.ceiling.textContent = 'Fair-use limit: ' + form.getAttribute('data-ceiling');
         var dirty = v.plan !== initial.plan || v.storage !== initial.storage || v.harness !== initial.harness || v.managed !== initial.managed;
-        title.textContent = dirty ? 'Effective access (preview)' : 'Effective access';
+        title.textContent = dirty ? 'Current access (preview)' : 'Current access';
         unsaved.hidden = !dirty;
       }
       [plan, storage, harness, managed].forEach(function (control) {
@@ -9195,16 +9195,16 @@
   var NOTIFICATIONS_EXPLANATION =
     'Relay skips chats you are viewing.';
   var NOTIFICATIONS_HINT_ALLOW =
-    'Notifications are on for your account, but this device needs your permission. Turn the switch on and allow notifications to receive them here. If you recently re-added Relay to your Home Screen, enable them again for this install.';
+    'Notifications are on for your account, but this device needs permission. Turn the switch on and allow notifications here. If you recently added Relay to your Home Screen again, turn them on for this install too.';
   var NOTIFICATIONS_HINT_ON = 'Notifications are on for this device.';
   var NOTIFICATIONS_HINT_ACCOUNT_OFF =
     'Notifications are off for your account. Turn the switch on here to enable them on this device.';
   var NOTIFICATIONS_HINT_DEVICE_OFF =
     'Notifications are off on this device. Account notifications are still on for your other devices.';
   var NOTIFICATIONS_HINT_ON_ERROR =
-    'Notifications could not be turned on for this device. Check browser notification permission and your connection, then try again.';
+    'Could not turn on notifications for this device. Check the browser\'s notification permission and your connection, then try again.';
   var NOTIFICATIONS_HINT_CHECK_ERROR =
-    'Notifications are on for your account, but this device could not be connected. Check browser permissions and your connection, then try again.';
+    'Notifications are on for your account, but this device could not connect. Check the browser\'s notification permission and your connection, then try again.';
 
   function notificationEnvironment() {
     var ua = String(navigator.userAgent || '');
@@ -9412,7 +9412,7 @@
       if (iosNeedsHomeScreen) {
         setDeviceState('needs-home-screen');
         hint.textContent =
-          'On iPhone and iPad, notifications only work after you add Relay to your Home Screen and open it from there (iOS 16.4 or newer).';
+          'On iPhone and iPad, add Relay to your Home Screen and open it from there to get notifications. Needs iOS 16.4 or newer.';
         return;
       }
       if (!hasPush) {

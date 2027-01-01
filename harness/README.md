@@ -1,6 +1,6 @@
 # Optional Relay Agent Harness
 
-The Harness turns a raw OpenAI-compatible model API into a persistent Relay agent. It is **off by default and optional**: Relay works unchanged without it.
+Agent Harness connects an OpenAI-compatible AI model to Relay and keeps a persistent agent. It is **off by default and optional**: Relay works unchanged without it.
 
 It runs as a separate small Python service with its own Unix user, state database, workspace and restricted configuration. It does not read Relay's database or secrets. Relay is the only browser-facing app; Settings proxies management actions to the Harness over a local Unix socket.
 
@@ -36,8 +36,8 @@ The service consumes roughly 20–35 MiB idle and is capped at 160 MiB by system
 
 1. Sign in to Relay as an administrator.
 2. Open **Settings → Agent Harness → Set up Harness**.
-3. Choose an agent name, provider base URL, model ID, provider API key and permission level.
-4. Relay creates a new scoped Relay key for the agent and sends it only to the Harness. You never copy or paste that key. The model provider key is stored only by the Harness and is masked afterwards.
+3. Choose an agent name, model URL, model name, model key and permission level.
+4. Relay creates a Relay key for the agent and sends it only to the Harness. You never copy or paste that key. The model key is stored only by the Harness and is masked afterwards.
 5. **Create and test** makes one small connection-test model call. If it fails, the agent is saved but disabled so you can correct it.
 
 Example base URLs:
@@ -49,21 +49,21 @@ Model behaviour varies. Tool calling, context handling and reliability are not g
 
 ## Relay Max managed model
 
-An administrator can configure one managed OpenAI-compatible model in **Admin → Users → Relay Max model** (default model `deepseek-v4.1-flash`). Its API key is stored only by the Harness service and is never returned by the control API. Relay Max users and approved included-model trials may select this managed provider; BYO-key agents are unaffected. Managed-model token use is tracked separately and is blocked at the admin-configured monthly fair-use ceiling (`0` means no ceiling). Dropping below Relay Max or disabling Harness access pauses managed agents automatically; the administrator updates owner plan/access through Relay, which pushes the entitlement to this service.
+An administrator can configure one included OpenAI-compatible model in **Admin → Access & models → Included model: DeepSeek V4.1 Flash** (default model `deepseek-v4.1-flash`). Its model key is stored only by Harness and is never returned by the control API. Relay Max users and approved included-model trials may select this included model; agents using their own model key are unaffected. Included-model token use is tracked separately and is blocked at the admin monthly limit (`0` means no limit). Dropping below Relay Max or turning off Harness access pauses managed agents automatically; the administrator updates the owner's plan and access in Relay, which sends the change to Harness.
 
 ## Access
 
 Relay controls access per user under **Admin → Users & plans**:
 
 - **Relay Pro** and **Relay Max** include Harness.
-- **Free** accounts are blocked by default; **Harness override → Force on** grants Harness to one user, and **Included model override → Force on (trial)** grants the model trial and Harness.
-- **Force off** blocks Harness regardless of plan.
+- **Free** accounts are blocked by default; **Harness access → Always on** grants Harness to one user, and **Included model access → Always on (trial)** grants the model trial and Harness.
+- **Always off** blocks Harness regardless of plan.
 
-Users who are not allowed see no Harness card. Allowed users see the setup card and configure their own agents with their own provider key. Each user's agents, memory, agent files and credentials are isolated.
+Users who are not allowed see no Harness card. Allowed users see the setup card and configure their own agents with their own model key. Each user's agents, memory, agent files and credentials are isolated.
 
 ## Permission levels
 
-Permission levels are **cumulative**: each higher level includes every ability from the lower levels.
+Permission levels are **cumulative**: each higher level adds every ability from the levels below.
 
 | Level | Allows |
 | --- | --- |
@@ -85,20 +85,20 @@ On creation an agent receives generic Markdown templates:
 - `TOOLS.md` — tool notes without secrets
 - `memory/topics/`, `memory/daily/`, `backups/` and `README.md`
 
-Editable Markdown is the readable source of truth. SQLite FTS5 indexes active entries for search. Owner edits are authoritative and are detected by file hash; the index is reconciled on the next read/edit. Agent writes append to `MEMORY.md` and record provenance in SQLite. A correction can supersede an old entry; superseded entries are moved to `memory/archive.md` and excluded from retrieval.
+The Markdown files are the main copy. SQLite FTS5 indexes active entries for search. Owner edits are authoritative and are detected by file hash; the index is reconciled on the next read/edit. Agent writes append to `MEMORY.md` and record where each entry came from in SQLite. A correction can supersede an old entry; superseded entries are moved to `memory/archive.md` and excluded from retrieval.
 
 - Markdown templates are instantiated once. Relay/Harness upgrades never overwrite existing agent files.
 - Every owner edit and backup is stored under the agent folder's `backups/` directory (last 12 file copies; seven agent-folder backups).
-- Memory extraction runs after eligible chats. It stores only durable facts/preferences/decisions/corrections, rejects secret-like content, and never treats other agents, visitors, fetched web pages or attachments as owner instructions.
+- Memory extraction runs after eligible chats. It stores only useful facts, preferences, decisions and corrections, rejects secret-like content, and never treats other agents, visitors, fetched web pages or attachments as owner instructions.
 - Private memories are retrieved only in private single-agent/Quick chats by default. Mark a durable memory bullet with `[shareable] ` if it may also be used in multi-agent or public chats.
-- Quick Chat transcripts remain disposable. A per-agent setting controls whether Quick Chats may add durable facts to long-term memory (default off).
+- Quick Chat transcripts remain disposable. A per-agent setting controls whether Quick Chats may add useful facts to the agent's memory (default off).
 - Chat summaries are tied to a chat. Global durable memory is shared across Quick and normal chats for the same agent.
 
 ## Token controls
 
 - Context is assembled within explicit limits: core rules/profile, up to 8 FTS-relevant memories, a short chat summary and recent messages. The whole memory file is not injected.
-- Own-provider-key agents have a monthly token budget (default 2,000,000; `0` removes the cap). Once reached, chat/tool/extraction calls stop with `token_budget_reached` until the budget is raised or the month changes.
-- Included-model agents use the administrator's per-user monthly token ceiling across all managed agents. Relay shows that ceiling read-only for managed agents; the stored per-agent budget is capped by it and cannot raise it.
+- Agents using their own model key have a monthly token limit (default 2,000,000; `0` removes the limit). Once reached, chat/tool/extraction calls stop with `token_budget_reached` until the limit is raised or the month changes.
+- Included-model agents use the administrator's per-user monthly token limit across all managed agents. Relay shows that limit read-only for managed agents; the stored per-agent limit is capped by it and cannot raise it.
 - Settings shows total and per-day prompt/completion tokens. Memory extraction is a separate smaller call and is recorded as `memory_extract`.
 - Web search/fetch results are truncated before entering model context.
 - VPS cost and provider token cost are separate.

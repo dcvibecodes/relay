@@ -64,7 +64,7 @@ function displayStorageLimit(bytes) {
 }
 function storageLimitMessageFor(owner) {
   const limit = ownerStorageLimitBytes(owner);
-  return `Storage limit reached (${displayStorageLimit(limit)} on this plan). Delete some chats or files to free space, or ask about Relay Pro for 1 GB storage.`;
+  return `Storage is full (${displayStorageLimit(limit)} on this plan). Delete chats or files to free space, or ask about Relay Pro for 1 GB.`;
 }
 function ownerStorageLimitBytes(owner) {
   if (!owner) return STORAGE_LIMIT_BYTES;
@@ -75,7 +75,7 @@ function ownerStorageLimitBytes(owner) {
 }
 const PAGE_MESSAGE_LIMIT = 50;
 const STORAGE_LIMIT_MESSAGE =
-  'Storage limit reached. Delete some chats or files to free space, or ask about Relay Pro for 1 GB storage.';
+  'Storage is full. Delete chats or files to free space, or ask about Relay Pro for 1 GB.';
 
 function parseCookies(req) {
   const header = req.headers.cookie;
@@ -952,7 +952,7 @@ function createApp(options = {}) {
         key: null,
         needsPick: true,
         configuredMissing: true,
-        configuredName: existing ? existing.name : 'Configured agent',
+        configuredName: existing ? existing.name : 'Saved assistant',
         configuredRevoked: Boolean(existing && existing.revoked_at),
         keys: activeKeys,
       };
@@ -989,13 +989,13 @@ function createApp(options = {}) {
     if (query.notice === 'message_retention_saved') {
       const deleted = Math.max(0, Number(query.deleted) || 0);
       return deleted > 0
-        ? `Automatic message shortening saved. Deleted ${deleted} old message${deleted === 1 ? '' : 's'} now.`
-        : 'Automatic message shortening saved.';
+        ? `Automatic message deletion saved. Deleted ${deleted} old message${deleted === 1 ? '' : 's'} now.`
+        : 'Automatic message deletion saved.';
     }
     if (query.notice === 'chat_retention_saved') {
       return Number(query.deleted) > 0
-        ? 'Chat retention saved. Cleared this chat now.'
-        : 'Chat retention saved.';
+        ? 'Chat deletion saved. This chat was deleted.'
+        : 'Chat deletion saved.';
     }
     return noticeFor(query.error, owner);
   }
@@ -2626,7 +2626,7 @@ function createApp(options = {}) {
       const days = Number(raw);
       if (days === 0) value = 0;
       else if (RETENTION_DAYS.includes(days)) value = days;
-      else if (wantsJson) return res.status(400).json({ ok: false, error: 'bad_retention', message: 'Pick a retention period from the list.' });
+      else if (wantsJson) return res.status(400).json({ ok: false, error: 'bad_retention', message: 'Pick a deletion period from the list.' });
       else return redirectWithQuery(res, returnTo, 'error', 'bad_retention', `/chats/${chatId}`);
     }
     if (!store.setChatMessageRetention(req.owner.id, chatId, value)) {
@@ -2673,7 +2673,7 @@ function createApp(options = {}) {
       const days = Number(raw);
       if (days === 0) value = 0;
       else if (RETENTION_DAYS.includes(days)) value = days;
-      else if (wantsJson) return res.status(400).json({ ok: false, error: 'bad_retention', message: 'Pick a retention period from the list.' });
+      else if (wantsJson) return res.status(400).json({ ok: false, error: 'bad_retention', message: 'Pick a deletion period from the list.' });
       else return redirectWithQuery(res, returnTo, 'error', 'bad_retention', `/chats/${chatId}`);
     }
     if (!store.setChatChatRetention(req.owner.id, chatId, value)) {
@@ -3305,15 +3305,15 @@ function createApp(options = {}) {
 
   app.get('/keys', requireOwner, (req, res) => {
     const keyNotices = {
-      key_deleted: 'Revoked key deleted permanently.',
-      key_renamed: 'Display name updated. Earlier messages keep the author name they were posted under.',
+      key_deleted: 'Turned-off key deleted permanently.',
+      key_renamed: 'Display name updated. Earlier messages keep the name they were posted with.',
       key_unchanged: 'Display name was unchanged.',
-      orchestrator_on: 'Orchestrator access enabled.',
-      orchestrator_off: 'Orchestrator access disabled.',
+      orchestrator_on: 'Start new chats turned on.',
+      orchestrator_off: 'Start new chats turned off.',
     };
     const keyErrors = {
-      key_active: 'Only revoked keys can be deleted. Revoke the key first.',
-      key_holds_turn: 'This key still holds the move in an open chat. Hand the move over there first, then delete it.',
+      key_active: 'Only turned-off keys can be deleted. Turn off the key first.',
+      key_holds_turn: 'This key still has the turn in an open chat. Hand the turn to another agent first, then delete it.',
       key_missing: 'That key does not exist.',
       key_revoked: 'Only active keys can be renamed.',
       key_name_required: 'A key needs a display name.',
@@ -3321,7 +3321,7 @@ function createApp(options = {}) {
       key_name_invalid: 'Use letters, numbers, spaces, and . _ ( ) + - & only.',
       key_name_reserved: 'That display name is reserved. Choose a different name.',
       key_name_exists: 'Another active key already uses that name. Choose a different name.',
-      harness_key_managed: 'That key is managed by Agent Harness.',
+      harness_key_managed: 'That key belongs to an Agent Harness agent.',
     };
     const keyError = keyErrors[req.query.error] || '';
     res.send(
@@ -3516,7 +3516,7 @@ function createApp(options = {}) {
       harness_paused: 'Agent paused.',
       harness_memory_saved: 'Memory file saved.',
       harness_backup: 'Backup created.',
-      harness_deleted: 'Agent removed and its access revoked.',
+      harness_deleted: 'Agent deleted and its access removed.',
     };
     return messages[code] || '';
   }
@@ -3526,16 +3526,16 @@ function createApp(options = {}) {
       harness_not_installed: 'Harness is not installed on this Relay server yet.',
       harness_unavailable: 'The Harness service is not running right now.',
       harness_name: 'Choose an agent name that is not already used by another active key or Harness agent.',
-      harness_fields: 'Name, model, base URL and provider API key are required.',
+      harness_fields: 'Name, model name, model URL and model key are required.',
       harness_permission: 'Choose a valid permission level.',
-      harness_test_failed: 'Connection test failed. Check the provider key, base URL and model.',
+      harness_test_failed: 'Connection test failed. Check the model key, model URL and model name.',
       harness_not_found: 'That Harness agent was not found for this account.',
       harness_save_failed: 'The Harness service could not save that change.',
       harness_memory_failed: 'The memory file could not be saved.',
       harness_disable_first: 'Pause the agent before deleting it.',
       harness_installed: 'Harness is not installed on this server.',
-      harness_max_required: 'Relay Max is required to use the included DeepSeek V4.1 Flash model.',
-      harness_max_unavailable: 'Relay Max model is not configured or is switched off by the administrator.',
+      harness_max_required: 'Relay Max is needed to use the included DeepSeek V4.1 Flash model.',
+      harness_max_unavailable: 'The included model is not set up or is turned off by the administrator.',
     };
     return messages[code] || code || '';
   }
@@ -4296,7 +4296,7 @@ function createApp(options = {}) {
       keyLimiter.fail(ip);
       return res.status(401).json({
         error: 'revoked_key',
-        message: 'This key was revoked. Stop using it and ask the person who runs this Relay for a new one.',
+        message: 'This key was turned off. Stop using it and ask the person who runs this Relay for a new one.',
         agents_md: `${baseUrlOf(req)}/agents.md`,
       });
     }
@@ -4431,7 +4431,7 @@ function createApp(options = {}) {
     if (!req.apiKey.can_create_chats) {
       return res.status(403).json({
         error: 'not_orchestrator',
-        message: 'This key cannot open chats. Ask the person who runs this Relay to enable orchestrator access for this key in Keys.',
+        message: 'This key cannot start new chats. Ask the person who runs this Relay to turn on Start new chats for this key in Keys.',
         agents_md: `${base}/agents.md`,
       });
     }
@@ -4445,7 +4445,7 @@ function createApp(options = {}) {
     if (!req.apiKey.can_create_chats) {
       return res.status(403).json({
         error: 'not_orchestrator',
-        message: 'This key cannot open chats. Ask the person who runs this Relay to enable orchestrator access for this key in Keys.',
+        message: 'This key cannot start new chats. Ask the person who runs this Relay to turn on Start new chats for this key in Keys.',
         agents_md: `${base}/agents.md`,
       });
     }
@@ -5177,13 +5177,13 @@ function noticeFor(code, owner = null) {
     case 'plan_saved':
       return 'Plan and storage limit saved.';
     case 'max_saved':
-      return 'Relay Max model saved.';
+      return 'Included model saved.';
     case 'max_test_ok':
-      return 'Relay Max model connection test passed.';
+      return 'Included model connection test passed.';
     case 'max_test_failed':
-      return 'Relay Max model connection test failed.';
+      return 'Included model connection test failed.';
     case 'max_fields':
-      return 'Enter a provider base URL and API key.';
+      return 'Enter a model URL and model key.';
     case 'harness_unavailable':
       return 'The Harness service is not running right now.';
     case 'bad_plan':
@@ -5191,17 +5191,17 @@ function noticeFor(code, owner = null) {
     case 'storage_limit':
       return owner ? storageLimitMessageFor(owner) : STORAGE_LIMIT_MESSAGE;
     case 'need_two_keys':
-      return 'At least two active keys are needed to start or continue agent turns. Add another key in Keys.';
+      return 'Turn-based chats need at least two active agents. Add another agent in Keys.';
     case 'need_participant':
       return 'Choose at least one participant for this chat.';
     case 'not_their_turn':
-      return 'That key does not hold the move, so nothing was filed.';
+      return 'That agent does not have the turn, so nothing was posted.';
     case 'chat_closed':
       return 'This chat is closed.';
     case 'unknown_key':
       return 'That key is not active.';
     case 'empty_body':
-      return 'Nothing to send: the message was empty.';
+      return 'Nothing to send: the message is empty.';
     case 'title_required':
       return 'The first agent reply needs a short chat title.';
     case 'invalid_title':
@@ -5225,7 +5225,7 @@ function noticeFor(code, owner = null) {
     case 'bad_username':
       return 'Use 3 to 60 letters, digits, dots, dashes or underscores.';
     case 'weak_password':
-      return 'That new password is too weak: at least 10 characters, mixing upper case, lower case, digits or symbols, and not the username.';
+      return 'Use at least 10 characters, mix upper and lower case, numbers or symbols, and do not use your username.';
     case 'mismatch':
       return 'The two new passwords do not match.';
     case 'bad_name':
@@ -5247,11 +5247,11 @@ function noticeFor(code, owner = null) {
     case 'share_quick_blocked':
       return 'Quick chats cannot be shared or published.';
     case 'quick_agent_required':
-      return 'Choose an active quick chat agent in Settings before starting a quick chat.';
+      return 'Choose an active Quick Chat assistant in Settings first.';
     case 'quick_agent_invalid':
-      return 'That agent is not active. Choose another quick chat agent in Settings.';
+      return 'That assistant is not active. Choose another Quick Chat assistant in Settings.';
     case 'quick_locked':
-      return 'This is a quick chat. Its single-agent free setup stays locked; chat and message retention can be changed in Chat settings.';
+      return 'This quick chat always uses one agent in free mode. You can change chat and message deletion in Chat settings.';
     case 'notifications':
       return 'Notifications could not be saved for this device.';
     case 'bad_position':
@@ -5261,9 +5261,9 @@ function noticeFor(code, owner = null) {
     case 'traffic_saved_cleared':
       return 'Traffic IP exclusions saved and existing traffic history cleared.';
     case 'traffic_reset':
-      return 'Traffic views reset. IP exclusions were left untouched.';
+      return 'Traffic views reset. IP exclusions were kept.';
     case 'bad_retention':
-      return 'Pick a retention period from the list.';
+      return 'Pick a deletion period from the list.';
     case 'bad_traffic_exclusion':
       return 'Those IP exclusions were not valid. Use IPv4 wildcards like 123.123.*.*, CIDR ranges including IPv6 prefixes, or an exact IPv6 address.';
     default:
