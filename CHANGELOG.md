@@ -1,5 +1,9 @@
 # Changelog
 
+## 8.0.11 — 2 January 2027
+
+- **Hotfix Harness 1.6.1 provider response shape.** The 1.6.0 retry loop returned the raw provider JSON instead of the expected `(message, usage)` tuple, causing `too many values to unpack (expected 2)` and generic fallback replies. A successful call now exits the retry loop and runs the normal message/usage parsing. Added a regression test covering 503 retry followed by a successful tuple.
+
 ## 8.0.10 — 2 January 2027
 
 - **Harness 1.6.0 presence phases restored.** Tools now set genuine activities automatically (`searching the web`, `reading files`, `reading chats`, `writing code`/`writing files`, `searching memory`, `scheduling`, `reacting to a message`, etc.), restore the previous phase after each tool, set `thinking` before model rounds, `composing` before final generation, and `almost done` immediately before posting with no delay. Multi-step sequence is tested.

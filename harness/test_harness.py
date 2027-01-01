@@ -2153,5 +2153,24 @@ class HarnessAuditFixTests(unittest.TestCase):
         row = h.DB.run("SELECT status,last_error FROM tasks WHERE id=?", (tid,), commit=False, fetch="one")
         self.assertEqual((row["status"], row["last_error"]), ("failed", "permission_denied"))
 
+    def test_provider_chat_retries_transient_error_and_returns_message_usage_tuple(self):
+        agent = self.tool_agent()
+        h.DB.run("UPDATE agents SET base_url=?, provider_key=?, model=? WHERE id=?", ("https://api.example.com/v1", "secret", "fake-model", agent["id"]))
+        agent = h.get_agent(agent["id"])
+        class Resp:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self, n=None):
+                return json.dumps({"choices": [{"message": {"role": "assistant", "content": "hello"}, "finish_reason": "stop"}], "usage": {"total_tokens": 12}}).encode()
+        err = h.urllib.error.HTTPError("https://api.example.com/v1/chat/completions", 503, "unavailable", {}, None)
+        err.read = lambda *a, **k: b"unavailable"
+        with mock.patch.object(h.socket, "getaddrinfo", return_value=[(h.socket.AF_INET, h.socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]), mock.patch.object(h.urllib.request, "urlopen", side_effect=[err, Resp()]) as opened, mock.patch.object(h.time, "sleep") as slept:
+            message, usage = h.provider_chat(agent, [{"role": "user", "content": "hi"}])
+        self.assertEqual(message.get("content"), "hello")
+        self.assertEqual(message.get("_finish_reason"), "stop")
+        self.assertEqual(usage.get("total_tokens"), 12)
+        self.assertEqual(opened.call_count, 2)
+        slept.assert_called_once_with(0.8)
+
 if __name__ == "__main__":
     unittest.main()

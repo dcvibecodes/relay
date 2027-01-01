@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.6.0"
+VERSION = "1.6.1"
 PROTOCOL = 1
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = ROOT / "templates"
@@ -1371,11 +1371,12 @@ def provider_chat(agent, messages, tools=None, max_tokens=1400, temperature=0.2)
     if "opencode.ai/inference/go" in url:
         req.add_header("x-opencode-session", "relay-harness-1")
     last_error = None
+    parsed = None
     for attempt in range(2):
         try:
             with urllib.request.urlopen(req, timeout=MODEL_TIMEOUT) as resp:
                 parsed = json.loads(resp.read(4_000_000).decode("utf-8"))
-            return parsed
+            break
         except urllib.error.HTTPError as error:
             raw = error.read(200_000).decode("utf-8", "replace")
             last_error = RuntimeError(f"provider_http_{error.code}: {raw[:300]}")
@@ -1386,6 +1387,8 @@ def provider_chat(agent, messages, tools=None, max_tokens=1400, temperature=0.2)
             if attempt == 1:
                 raise last_error
         time.sleep(0.8)
+    if parsed is None:
+        raise last_error or RuntimeError("provider_error: empty response")
     choices = parsed.get("choices") or []
     if not choices:
         raise RuntimeError("provider_empty_choices")
