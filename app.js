@@ -22,7 +22,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, nextKeyIdAfterRemoval, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, harnessPane, errorPage, landingPage, guidePage, creatorPage, feedbackPage, publicChatsPage, sharedChatPage, newChatPane, quickNewChatPane, chatSettingsPane, keysPane, threadPane, threadMessageItems, sidebar, reactionChips, replyExcerpt, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, harnessPane, plansPage, errorPage, landingPage, guidePage, creatorPage, feedbackPage, publicChatsPage, sharedChatPage, newChatPane, quickNewChatPane, chatSettingsPane, keysPane, threadPane, threadMessageItems, sidebar, reactionChips, replyExcerpt, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
 const { esc } = require('./render');
 const {
   MAX_UPLOAD_BYTES,
@@ -50,9 +50,32 @@ function savedChatTab(req) {
 }
 const TITLE_MAX = 80;
 const STORAGE_LIMIT_BYTES = 25 * 1024 * 1024;
+const PRO_STORAGE_LIMIT_BYTES = 1024 * 1024 * 1024;
+const PLAN_NAMES = ['free', 'pro', 'max'];
+function normalizePlan(value) {
+  return PLAN_NAMES.includes(value) ? value : 'free';
+}
+function planStorageLimitBytes(plan) {
+  return normalizePlan(plan) === 'free' ? STORAGE_LIMIT_BYTES : PRO_STORAGE_LIMIT_BYTES;
+}
+function displayStorageLimit(bytes) {
+  if (bytes >= 1024 * 1024 * 1024) return `${Math.round((bytes / (1024 * 1024 * 1024)) * 10) / 10} GB`;
+  return `${Math.max(1, Math.round(bytes / (1024 * 1024)))} MB`;
+}
+function storageLimitMessageFor(owner) {
+  const limit = ownerStorageLimitBytes(owner);
+  return `Storage limit reached (${displayStorageLimit(limit)} on this plan). Delete some chats or files to free space, or ask about Relay Pro for 1 GB storage.`;
+}
+function ownerStorageLimitBytes(owner) {
+  if (!owner) return STORAGE_LIMIT_BYTES;
+  if (owner.is_admin) return Number.MAX_SAFE_INTEGER;
+  const override = Number(owner.storage_limit_bytes);
+  if (Number.isFinite(override) && override > 0) return override;
+  return planStorageLimitBytes(owner.plan);
+}
 const PAGE_MESSAGE_LIMIT = 50;
 const STORAGE_LIMIT_MESSAGE =
-  'This is a free app built for testing, and the free tier stops at 25 MB. Delete some chats to free space, or message Dan Canvell on X about a paid plan. No paid plan exists yet.';
+  'Storage limit reached. Delete some chats or files to free space, or ask about Relay Pro for 1 GB storage.';
 
 function parseCookies(req) {
   const header = req.headers.cookie;
@@ -383,17 +406,20 @@ function createApp(options = {}) {
   function storageInfo(owner) {
     const usedBytes = store.storageBytesForOwner(owner.id);
     const isAdmin = Boolean(owner.is_admin);
+    const limitBytes = ownerStorageLimitBytes(owner);
     return {
       usedBytes,
-      limitBytes: STORAGE_LIMIT_BYTES,
+      limitBytes,
       isAdmin,
-      full: !isAdmin && usedBytes >= STORAGE_LIMIT_BYTES,
+      plan: normalizePlan(owner.plan),
+      full: !isAdmin && usedBytes >= limitBytes,
     };
   }
 
   function canStore(owner, additionalBytes) {
     if (owner.is_admin) return true;
-    return store.storageBytesForOwner(owner.id) + Math.max(0, Number(additionalBytes) || 0) <= STORAGE_LIMIT_BYTES;
+    const limit = ownerStorageLimitBytes(owner);
+    return store.storageBytesForOwner(owner.id) + Math.max(0, Number(additionalBytes) || 0) <= limit;
   }
 
   function attachMessageMetadata(ownerId, chatId, messages) {
@@ -931,7 +957,7 @@ function createApp(options = {}) {
     const ms = Date.parse(chat && chat.updated_at);
     return Number.isFinite(ms) ? ms : 0;
   }
-  function pageNotice(query = {}) {
+  function pageNotice(query = {}, owner = null) {
     if (query.shortened !== undefined) {
       const days = Number(query.shortened);
       const deleted = Math.max(0, Number(query.deleted) || 0);
@@ -952,7 +978,7 @@ function createApp(options = {}) {
         ? 'Chat retention saved. Cleared this chat now.'
         : 'Chat retention saved.';
     }
-    return noticeFor(query.error);
+    return noticeFor(query.error, owner);
   }
   function deleteChatFully(ownerId, chatId) {
     const files = store.listChatAttachmentNames(ownerId, chatId).concat(store.listStagedAttachmentNames(ownerId, chatId));
@@ -1206,6 +1232,7 @@ function createApp(options = {}) {
   function harnessCanUse(owner) {
     if (!owner) return false;
     if (owner.is_admin) return true;
+    if (normalizePlan(owner.plan) === 'pro' || normalizePlan(owner.plan) === 'max') return true;
     const policy = harnessPolicy();
     if (policy === 'all') return true;
     if (policy === 'selected') return harnessAllowedOwnerIds().includes(Number(owner.id));
@@ -1213,6 +1240,15 @@ function createApp(options = {}) {
   }
   function harnessAgentKey(ownerId, binding) {
     return store.getKey(ownerId, binding.relay_key_id);
+  }
+  async function syncHarnessEntitlement(owner) {
+    if (!owner || !harnessClient.available) return;
+    try {
+      const fresh = store.getOwner(owner.id) || owner;
+      await harnessClient.setEntitlement({ owner_id: fresh.id, plan: normalizePlan(fresh.plan), harness_allowed: harnessCanUse(fresh) });
+    } catch {
+      /* Harness may not be running; the next create/update will retry. */
+    }
   }
 
   const hasReadingPresenceTtlOption = options.agentPresenceReadingTtlMs !== undefined || options.agentPresenceTtlMs !== undefined;
@@ -1440,6 +1476,7 @@ function createApp(options = {}) {
       pathname === '/how-to-use' ||
       pathname === '/how-i-use-relay' ||
       pathname === '/feedback' ||
+      pathname === '/plans' ||
       pathname === '/public-chats' ||
       pathname === '/setup' ||
       pathname === '/forgot' ||
@@ -1520,7 +1557,7 @@ function createApp(options = {}) {
     if ((req.method === 'GET' || req.method === 'HEAD') && req.path === '/') {
       return res.send(landingPage({ marketing: true, baseUrl: baseUrlOf(req) }));
     }
-    if ((req.method === 'GET' || req.method === 'HEAD') && (req.path === '/how-to-use' || req.path === '/how-i-use-relay' || req.path === '/feedback' || req.path === '/agents.md' || req.path === '/agents' || req.path === '/public-chats')) {
+    if ((req.method === 'GET' || req.method === 'HEAD') && (req.path === '/how-to-use' || req.path === '/how-i-use-relay' || req.path === '/feedback' || req.path === '/plans' || req.path === '/agents.md' || req.path === '/agents' || req.path === '/public-chats')) {
       return next();
     }
     return res.status(404).type('text/plain; charset=utf-8').send('Not found');
@@ -1646,7 +1683,10 @@ function createApp(options = {}) {
     res.send(creatorPage({ baseUrl: baseUrlOf(req), signedIn: Boolean(currentSession(req)), marketing: isMarketingHost(req) }));
   });
 
-  app.get('/feedback', (req,res)=>{res.send(feedbackPage({signedIn:Boolean(currentSession(req)), xHandle:feedbackXHandle}));});
+  app.get('/feedback', (req,res)=>{res.send(feedbackPage({signedIn:Boolean(currentSession(req)), xHandle:feedbackXHandle, inquiry: req.query.inquiry === 'pro' || req.query.inquiry === 'max' ? req.query.inquiry : ''}));});
+  app.get('/plans', (req, res) => {
+    res.send(plansPage({ signedIn: Boolean(currentSession(req)) }));
+  });
   app.get('/public-chats', (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.send(
@@ -1909,7 +1949,7 @@ function createApp(options = {}) {
     }
     if (!canStore(req.owner, file.storedSize)) {
       removeAttachmentFile(file.storedName);
-      return res.status(413).json({ error: 'storage_limit', message: STORAGE_LIMIT_MESSAGE });
+      return res.status(413).json({ error: 'storage_limit', message: storageLimitMessageFor(req.owner) });
     }
     const token = generateToken();
     try {
@@ -1972,8 +2012,8 @@ function createApp(options = {}) {
   const startPage = (view) => (req, res) => {
     const storage = storageInfo(req.owner);
     const chats = store.listChats(req.owner.id);
-    let notice = pageNotice(req.query);
-    if (!notice && storage.full) notice = STORAGE_LIMIT_MESSAGE;
+    let notice = pageNotice(req.query, req.owner);
+    if (!notice && storage.full) notice = storageLimitMessageFor(req.owner);
     let group = null;
     const rawGroup = req.query && req.query.group;
     if (rawGroup !== undefined && String(rawGroup).trim() !== '') {
@@ -2016,8 +2056,8 @@ function createApp(options = {}) {
     const keys = store.listActiveKeys(owner.id);
     const quick = quickAgentFor(owner, keys);
     const storage = storageInfo(owner);
-    let notice = pageNotice(req.query);
-    if (!notice && storage.full) notice = STORAGE_LIMIT_MESSAGE;
+    let notice = pageNotice(req.query, req.owner);
+    if (!notice && storage.full) notice = storageLimitMessageFor(req.owner);
     res.send(
       appPage({
         notifications: notificationsConfig(owner),
@@ -2299,7 +2339,7 @@ function createApp(options = {}) {
       version: pkg.version,
       unreadAfterId,
       mainHtml: threadPaneFor(req, freshChat, {
-        notice: pageNotice(req.query),
+        notice: pageNotice(req.query, req.owner),
         aroundMessageId: jump ? jump.id : null,
         searchQuery: jump ? jump.query : '',
       }),
@@ -2520,7 +2560,7 @@ function createApp(options = {}) {
         csrf: req.csrf,
         storage: storageInfo(req.owner),
         main: threadPaneFor(req, chat, {
-          notice: pageNotice(req.query),
+          notice: pageNotice(req.query, req.owner),
           before,
           limit,
           showLatestLink: Boolean(before),
@@ -3006,7 +3046,7 @@ function createApp(options = {}) {
       req.query.notice === 'saved'
         ? 'Chat settings saved.'
         : req.query.shortened !== undefined || req.query.notice === 'message_retention_saved' || req.query.notice === 'chat_retention_saved'
-          ? pageNotice(req.query)
+          ? pageNotice(req.query, req.owner)
           : '';
     const error =
       req.query.error === 'need_two_keys'
@@ -3480,6 +3520,8 @@ function createApp(options = {}) {
       harness_memory_failed: 'The memory file could not be saved.',
       harness_disable_first: 'Pause the agent before deleting it.',
       harness_installed: 'Harness is not installed on this server.',
+      harness_max_required: 'Relay Max is required to use the included DeepSeek V4.1 Flash model.',
+      harness_max_unavailable: 'Relay Max model is not configured or is switched off by the administrator.',
     };
     return messages[code] || code || '';
   }
@@ -3562,13 +3604,14 @@ function createApp(options = {}) {
     }
   });
 
-  app.post('/harness/policy', requireOwner, checkCsrf, (req, res) => {
+  app.post('/harness/policy', requireOwner, checkCsrf, async (req, res) => {
     if (!req.owner.is_admin) return res.redirect('/harness?error=harness_unavailable');
     const policy = ['admins', 'selected', 'all'].includes(req.body.policy) ? req.body.policy : 'admins';
     const rawIds = Array.isArray(req.body.allowed_owner_ids) ? req.body.allowed_owner_ids : req.body.allowed_owner_ids ? [req.body.allowed_owner_ids] : [];
     const allowed = rawIds.map(Number).filter((id) => Number.isInteger(id) && id > 0);
     store.setMeta('harness_policy', policy);
     store.setMeta('harness_allowed_owners', JSON.stringify(allowed));
+    for (const user of store.listAdminUsers()) await syncHarnessEntitlement(store.getOwner(user.id));
     res.redirect('/harness?notice=harness_policy_saved');
   });
 
@@ -3580,11 +3623,15 @@ function createApp(options = {}) {
     const activeKeys = store.listActiveKeys(req.owner.id);
     const problem = agentNameProblem(name, { owner: req.owner, keys: activeKeys });
     if (problem) return renderHarnessPage(req, res, { status: 400, error: 'harness_name' });
+    const providerMode = req.body.provider_mode === 'managed' ? 'managed' : 'byok';
     const baseUrl = String(req.body.base_url || '').trim();
     const model = String(req.body.model || '').trim().slice(0, 160);
     const providerKey = String(req.body.provider_key || '').trim();
     const permission = Number(req.body.permission || 1);
-    if (!name || !baseUrl || !model || !providerKey || !/^https?:\/\//i.test(baseUrl)) {
+    if (providerMode === 'managed' && normalizePlan(req.owner.plan) !== 'max') {
+      return renderHarnessPage(req, res, { status: 403, error: 'harness_max_required' });
+    }
+    if (providerMode === 'byok' && (!name || !baseUrl || !model || !providerKey || !/^https?:\/\//i.test(baseUrl))) {
       return renderHarnessPage(req, res, { status: 400, error: 'harness_fields' });
     }
     if (![1, 2, 3, 4, 5].includes(permission)) return renderHarnessPage(req, res, { status: 400, error: 'harness_permission' });
@@ -3605,6 +3652,9 @@ function createApp(options = {}) {
         relay_base: harnessRelayBase || baseUrlOf(req),
         relay_key: generated.key,
         provider: 'openai-compatible',
+        provider_mode: providerMode,
+        plan: normalizePlan(req.owner.plan),
+        harness_allowed: true,
         base_url: baseUrl,
         model,
         provider_key: providerKey,
@@ -3628,7 +3678,8 @@ function createApp(options = {}) {
         }
       }
       console.error('relay: harness create failed:', err.message);
-      return renderHarnessPage(req, res, { status: 400, error: err.message === 'harness_timeout' ? 'harness_unavailable' : 'harness_save_failed' });
+      const mapped = err.message === 'relay_max_plan_required' ? 'harness_max_required' : err.message === 'relay_max_model_unavailable' ? 'harness_max_unavailable' : err.message === 'harness_timeout' ? 'harness_unavailable' : 'harness_save_failed';
+      return renderHarnessPage(req, res, { status: 400, error: mapped });
     }
   });
 
@@ -3637,18 +3688,26 @@ function createApp(options = {}) {
     const found = harnessAgentFor(req, agentId);
     if (!found) return res.redirect('/harness?error=harness_not_found');
     const payload = {};
+    const providerMode = req.body.provider_mode === 'managed' ? 'managed' : req.body.provider_mode === 'byok' ? 'byok' : '';
     if (req.body.permission !== undefined) payload.permission = Number(req.body.permission);
     if (req.body.token_budget !== undefined) payload.token_budget = Math.max(0, Math.min(1_000_000_000, Number(req.body.token_budget || 0) || 0));
     if (req.body.quick_memory !== undefined) payload.quick_memory = req.body.quick_memory === '1' || req.body.quick_memory === 'on';
-    if (req.body.model !== undefined && String(req.body.model).trim()) payload.model = String(req.body.model).trim().slice(0, 160);
-    if (req.body.base_url !== undefined && /^https?:\/\//i.test(String(req.body.base_url).trim())) payload.base_url = String(req.body.base_url).trim();
-    if (String(req.body.provider_key || '').trim()) payload.provider_key = String(req.body.provider_key).trim();
+    if (providerMode === 'managed') {
+      if (normalizePlan(req.owner.plan) !== 'max') return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_max_required`);
+      payload.provider_mode = 'managed';
+    } else {
+      if (providerMode === 'byok') payload.provider_mode = 'byok';
+      if (req.body.model !== undefined && String(req.body.model).trim()) payload.model = String(req.body.model).trim().slice(0, 160);
+      if (req.body.base_url !== undefined && /^https?:\/\//i.test(String(req.body.base_url).trim())) payload.base_url = String(req.body.base_url).trim();
+      if (String(req.body.provider_key || '').trim()) payload.provider_key = String(req.body.provider_key).trim();
+    }
     try {
       const result = await harnessClient.updateAgent(agentId, payload);
       store.setHarnessBindingEnabled(req.owner.id, agentId, Boolean(result.agent.enabled));
       return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&notice=harness_saved`);
     } catch (err) {
-      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=${encodeURIComponent(err.message === 'invalid_permission' ? 'harness_permission' : 'harness_save_failed')}`);
+      const code = err.message === 'invalid_permission' ? 'harness_permission' : err.message === 'relay_max_plan_required' ? 'harness_max_required' : err.message === 'relay_max_model_unavailable' ? 'harness_max_unavailable' : err.message === 'byok_fields_required' ? 'harness_fields' : 'harness_save_failed';
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=${encodeURIComponent(code)}`);
     }
   });
 
@@ -3746,7 +3805,7 @@ function createApp(options = {}) {
     const settingsReturnTo = safeReturnTo(req.query.return_to, '');
     const changed = ['name', 'username', 'password', 'starter', 'share_message', 'retention', 'message_retention', 'quick_chats', 'mobile_nav_pill', 'mobile_nav_pill_position', 'harness'].includes(req.query.changed) ? req.query.changed : '';
     const harnessAllowed = harnessCanUse(owner);
-    let harnessState = { allowed: harnessAllowed, installed: harnessClient.available, reachable: false, agents: [], health: null };
+    let harnessState = { allowed: harnessAllowed, installed: harnessClient.available, reachable: false, agents: [], health: null, plan: normalizePlan(owner.plan), policy: harnessPolicy() };
     if (harnessClient.available && (harnessAllowed || owner.is_admin)) {
       harnessState.health = await harnessClient.health(900);
       harnessState.reachable = Boolean(harnessState.health.reachable);
@@ -4042,7 +4101,7 @@ function createApp(options = {}) {
       : res.redirect('/settings?changed=notifications');
   });
 
-  app.get('/admin', requireOwner, (req, res) => {
+  app.get('/admin', requireOwner, async (req, res) => {
     if (!req.owner.is_admin) {
       return res.status(403).send(
         errorPage({
@@ -4080,9 +4139,55 @@ function createApp(options = {}) {
           notice: noticeFor(req.query.notice),
           error: noticeFor(req.query.error),
           tab: req.query.tab === 'users' ? 'users' : 'traffic',
+          harnessInstalled: harnessClient.available,
+          managedProvider: harnessClient.available ? await harnessClient.getManagedProvider().then((data) => data.provider || null).catch(() => null) : null,
         }),
       }),
     );
+  });
+
+  app.post('/admin/users/:id/plan', requireOwner, checkCsrf, async (req, res) => {
+    if (!req.owner.is_admin) return res.status(403).send(errorPage({ status: '403', title: 'Forbidden', message: 'That action is only for the admin account.', backHref: '/admin?tab=users', backLabel: 'Back to Admin' }));
+    const target = store.getOwner(Number(req.params.id));
+    if (!target || target.is_admin) return res.redirect('/admin?tab=users&error=bad_plan');
+    const plan = normalizePlan(req.body.plan);
+    const rawMb = String(req.body.storage_mb || '').trim();
+    let storageLimitBytes = null;
+    if (rawMb !== '') {
+      const mb = Number(rawMb);
+      if (!Number.isFinite(mb) || mb < 1 || mb > 1048576) return res.redirect('/admin?tab=users&error=bad_plan');
+      storageLimitBytes = Math.floor(mb * 1024 * 1024);
+    }
+    store.setOwnerPlanStorage(target.id, plan, storageLimitBytes);
+    await syncHarnessEntitlement(target);
+    res.redirect('/admin?tab=users&notice=plan_saved');
+  });
+
+  app.post('/admin/relay-max', requireOwner, checkCsrf, async (req, res) => {
+    if (!req.owner.is_admin) return res.status(403).send(errorPage({ status: '403', title: 'Forbidden', message: 'That action is only for the admin account.', backHref: '/admin?tab=users', backLabel: 'Back to Admin' }));
+    if (!harnessClient.available) return res.redirect('/admin?tab=users&error=harness_unavailable');
+    const baseUrl = String(req.body.base_url || '').trim();
+    const model = String(req.body.model || '').trim().slice(0, 160) || 'deepseek-v4.1-flash';
+    const apiKey = String(req.body.api_key || '').trim();
+    const enabled = req.body.enabled === '1' || req.body.enabled === 'on';
+    const cap = Math.max(0, Number(req.body.max_monthly_tokens || 0) || 0);
+    if (!/^https?:\/\//i.test(baseUrl)) return res.redirect('/admin?tab=users&error=max_fields');
+    try {
+      await harnessClient.saveManagedProvider({ base_url: baseUrl, model, api_key: apiKey, enabled, max_monthly_tokens: cap });
+      res.redirect('/admin?tab=users&notice=max_saved');
+    } catch (err) {
+      res.redirect(`/admin?tab=users&error=${encodeURIComponent(err.message === 'managed_provider_fields' ? 'max_fields' : 'harness_unavailable')}`);
+    }
+  });
+
+  app.post('/admin/relay-max/test', requireOwner, checkCsrf, async (req, res) => {
+    if (!req.owner.is_admin) return res.status(403).send(errorPage({ status: '403', title: 'Forbidden', message: 'That action is only for the admin account.', backHref: '/admin?tab=users', backLabel: 'Back to Admin' }));
+    try {
+      await harnessClient.testManagedProvider({});
+      res.redirect('/admin?tab=users&notice=max_test_ok');
+    } catch {
+      res.redirect('/admin?tab=users&error=max_test_failed');
+    }
   });
 
   app.post('/admin/traffic/reset', requireOwner, checkCsrf, (req, res) => {
@@ -4402,7 +4507,7 @@ function createApp(options = {}) {
     if (!owner || !canStore(owner, textBytes(topic))) {
       return res.status(409).json({
         error: 'storage_limit',
-        message: STORAGE_LIMIT_MESSAGE,
+        message: storageLimitMessageFor(owner),
         agents_md: `${base}/agents.md`,
       });
     }
@@ -4895,7 +5000,7 @@ function createApp(options = {}) {
           return {
             status: 409,
             error: 'storage_limit',
-            message: STORAGE_LIMIT_MESSAGE,
+            message: storageLimitMessageFor(owner),
             agents_md: `${baseUrlOf(req)}/agents.md`,
           };
         }
@@ -5034,10 +5139,22 @@ function previewOf(body) {
   return flat.length > 140 ? `${flat.slice(0, 139)}…` : flat;
 }
 
-function noticeFor(code) {
+function noticeFor(code, owner = null) {
   switch (code) {
+    case 'plan_saved':
+      return 'Plan and storage limit saved.';
+    case 'max_saved':
+      return 'Relay Max model saved.';
+    case 'max_test_ok':
+      return 'Relay Max model connection test passed.';
+    case 'max_test_failed':
+      return 'Relay Max model connection test failed.';
+    case 'max_fields':
+      return 'Enter a provider base URL and API key.';
+    case 'bad_plan':
+      return 'That plan or storage limit is not valid.';
     case 'storage_limit':
-      return STORAGE_LIMIT_MESSAGE;
+      return owner ? storageLimitMessageFor(owner) : STORAGE_LIMIT_MESSAGE;
     case 'need_two_keys':
       return 'At least two active keys are needed to start or continue agent turns. Add another key in Keys.';
     case 'need_participant':

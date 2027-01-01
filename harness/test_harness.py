@@ -117,5 +117,32 @@ class HarnessCoreTests(unittest.TestCase):
         self.assertIn("secret_not_allowed", result)
 
 
+class RelayMaxTests(unittest.TestCase):
+    def test_managed_provider_requires_max_and_respects_fair_use(self):
+        agent = make_agent("Max Tester")
+        h.DB.run("UPDATE agents SET provider_mode='managed', base_url='', model='deepseek-v4.1-flash', provider_key='' WHERE id=?", (agent["id"],))
+        agent = h.get_agent(agent["id"])
+        h.DB.run(
+            "INSERT INTO managed_provider(id,base_url,model,api_key,enabled,max_monthly_tokens,updated_at) VALUES(1,?,?,?,?,?,?) "
+            "ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url,model=excluded.model,api_key=excluded.api_key,enabled=excluded.enabled,max_monthly_tokens=excluded.max_monthly_tokens,updated_at=excluded.updated_at",
+            ("https://api.example.com/v1", "deepseek-v4.1-flash", "shared-secret", 1, 1000, h.now_iso()),
+        )
+        h.set_entitlement(agent["owner_id"], "pro", True)
+        with self.assertRaises(RuntimeError) as err:
+            h.effective_provider(agent)
+        self.assertIn("relay_max_plan_required", str(err.exception))
+        h.set_entitlement(agent["owner_id"], "max", True)
+        base_url, model, key, managed = h.effective_provider(agent)
+        self.assertEqual(model, "deepseek-v4.1-flash")
+        self.assertEqual(key, "shared-secret")
+        self.assertTrue(managed)
+        h.DB.run("INSERT INTO usage(agent_id,chat_id,model,prompt_tokens,completion_tokens,total_tokens,purpose,managed,created_at) VALUES(?,?,?,?,?,?,?,?,?)", (agent["id"], None, model, 600, 500, 1100, "chat", 1, h.now_iso()))
+        with self.assertRaises(RuntimeError) as err2:
+            h.effective_provider(agent)
+        self.assertIn("relay_max_usage_limit_reached", str(err2.exception))
+        h.set_entitlement(agent["owner_id"], "max", False)
+        self.assertFalse(h.entitlement_allows(agent))
+
+
 if __name__ == "__main__":
     unittest.main()

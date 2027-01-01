@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS owner (
   mobile_nav_pill INTEGER NOT NULL DEFAULT 0,
   mobile_nav_pill_x REAL,
   mobile_nav_pill_y REAL,
+  plan          TEXT NOT NULL DEFAULT 'free',
+  storage_limit_bytes INTEGER,
   created_at    TEXT NOT NULL
 );
 
@@ -312,13 +314,16 @@ function migrateOwnerTable(db) {
         mobile_nav_pill INTEGER NOT NULL DEFAULT 0,
         mobile_nav_pill_x REAL,
         mobile_nav_pill_y REAL,
+        plan          TEXT NOT NULL DEFAULT 'free',
+        storage_limit_bytes INTEGER,
         created_at    TEXT NOT NULL
       );
-      INSERT INTO owner_new (id, username, display_name, password_hash, recovery_hash, starter_message, starter_manual, starter_slow, share_message, is_admin, notifications_enabled, mobile_nav_pill, mobile_nav_pill_x, mobile_nav_pill_y, created_at)
+      INSERT INTO owner_new (id, username, display_name, password_hash, recovery_hash, starter_message, starter_manual, starter_slow, share_message, is_admin, notifications_enabled, mobile_nav_pill, mobile_nav_pill_x, mobile_nav_pill_y, plan, storage_limit_bytes, created_at)
       SELECT id, username, display_name, password_hash,
              ${value('recovery_hash')}, ${value('starter_message')}, ${value('starter_manual')}, ${value('starter_slow')}, ${value('share_message')},
              ${cols.has('is_admin') ? 'is_admin' : '1'}, ${cols.has('notifications_enabled') ? 'notifications_enabled' : '0'},
-             ${value('mobile_nav_pill', '0')}, ${value('mobile_nav_pill_x')}, ${value('mobile_nav_pill_y')}, created_at
+             ${value('mobile_nav_pill', '0')}, ${value('mobile_nav_pill_x')}, ${value('mobile_nav_pill_y')},
+             ${cols.has('plan') ? 'plan' : "'free'"}, ${value('storage_limit_bytes')}, created_at
       FROM owner;
       DROP TABLE owner;
       ALTER TABLE owner_new RENAME TO owner;
@@ -349,6 +354,8 @@ function migrateColumns(db) {
     ['mobile_nav_pill', 'INTEGER NOT NULL DEFAULT 0'],
     ['mobile_nav_pill_x', 'REAL'],
     ['mobile_nav_pill_y', 'REAL'],
+    ['plan', "TEXT NOT NULL DEFAULT 'free'"],
+    ['storage_limit_bytes', 'INTEGER'],
   ]) {
     if (!ownerColumns.has(column)) db.exec(`ALTER TABLE owner ADD COLUMN ${column} ${definition}`);
   }

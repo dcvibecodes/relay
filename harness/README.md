@@ -47,6 +47,10 @@ Example base URLs:
 
 Model behaviour varies. Tool calling, context handling and reliability are not guaranteed for every model. Start at Level 1 and test before raising permissions.
 
+## Relay Max managed model
+
+An administrator can configure one managed OpenAI-compatible model in **Admin → Users → Relay Max model** (default model `deepseek-v4.1-flash`). Its API key is stored only by the Harness service and is never returned by the control API. Only owners on the **Relay Max** plan may select this managed provider; BYO-key agents are unaffected. Managed-model token use is tracked separately and is blocked at the admin-configured monthly fair-use ceiling (`0` means no ceiling). Dropping below Relay Max or disabling Harness access pauses managed agents automatically; the administrator updates owner plan/access through Relay, which pushes the entitlement to this service.
+
 ## Access policy
 
 Administrators choose:

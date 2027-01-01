@@ -9099,6 +9099,29 @@
     });
   }
 
+  function setupHarnessProviderMode() {
+    document.querySelectorAll('[data-harness-provider-mode]').forEach(function (select) {
+      if (select._relayHarnessModeBound) return;
+      select._relayHarnessModeBound = true;
+      var form = select.closest('form');
+      var fields = form && form.querySelector('[data-harness-byok-fields]');
+      if (!fields) return;
+      function sync() {
+        var managed = select.value === 'managed';
+        fields.hidden = managed;
+        fields.querySelectorAll('input, textarea, select').forEach(function (input) {
+          if (managed) {
+            input.disabled = true;
+          } else {
+            input.disabled = false;
+          }
+        });
+      }
+      select.addEventListener('change', sync);
+      sync();
+    });
+  }
+
   function setupQuickSettings() {
     var card = document.querySelector('[data-quick-settings]');
     if (!card || card._relayQuickSettingsBound) return;
@@ -9451,6 +9474,7 @@
     setupTheme();
     setupCopy();
     setupHarnessPolicy();
+    setupHarnessProviderMode();
     setupQuickSettings();
     setupDeleteConfirm();
     setupInvite();

@@ -6049,8 +6049,8 @@ test('the 25 MB free limit rejects writes, shows the message in the new chat win
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE owner_id = ?').get(otherOwner.id).n, 1);
   assert.equal(fs.readdirSync(uploadsDir).filter((name) => name.endsWith('.docx')).length, 4, 'rejected upload leaves no file behind');
   const newChatOver = await other.browser.request('/start?error=storage_limit');
-  assert.ok(newChatOver.text.includes(STORAGE_LIMIT_MESSAGE), 'new chat window shows the exact storage message');
-  assert.match(newChatOver.text, /Dan Canvell on X/);
+  assert.match(newChatOver.text, /Storage limit reached \(25 MB on this plan\)/, 'new chat window shows the exact plan storage message');
+  assert.match(newChatOver.text, /Relay Pro for 1 GB storage/);
   assert.doesNotMatch(newChatOver.text, /@dancanvell|https:\/\/x\.com\/dancanvell/);
 
   // The staging upload endpoint rejects the same crossing write.
@@ -6064,7 +6064,7 @@ test('the 25 MB free limit rejects writes, shows the message in the new chat win
   assert.equal(stagedOver.status, 413);
   const stagedBody = JSON.parse(stagedOver.text);
   assert.equal(stagedBody.error, 'storage_limit');
-  assert.equal(stagedBody.message, STORAGE_LIMIT_MESSAGE);
+  assert.match(stagedBody.message, /Storage limit reached \(25 MB on this plan\)/);
 
   // Fill the remaining 40 bytes so the account sits exactly at 25 MB.
   const nearFiveMb = Buffer.alloc(5 * 1024 * 1024 - 40, 0x41);
@@ -6086,7 +6086,7 @@ test('the 25 MB free limit rejects writes, shows the message in the new chat win
   });
   assert.equal(overMessage.location, `/chats/${chatId}?error=storage_limit`);
   const overPage = await other.browser.request(`/chats/${chatId}?error=storage_limit`);
-  assert.ok(overPage.text.includes(STORAGE_LIMIT_MESSAGE));
+  assert.match(overPage.text, /Storage limit reached \(25 MB on this plan\)/);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE owner_id = ?').get(otherOwner.id).n, 6);
 
   // Deleting the chat frees the space and the account can post again.
@@ -6096,7 +6096,7 @@ test('the 25 MB free limit rejects writes, shows the message in the new chat win
   });
   assert.equal(deleted.location, '/start');
   const afterDelete = await other.browser.request('/start');
-  assert.ok(!afterDelete.text.includes(STORAGE_LIMIT_MESSAGE));
+  assert.ok(!afterDelete.text.includes('Storage limit reached'));
   assert.match(afterDelete.text, /0 B of 25 MB used/);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE owner_id = ?').get(otherOwner.id).n, 0);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE owner_id = ?').get(otherOwner.id).n, 0);
@@ -6252,7 +6252,7 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   assert.doesNotMatch(head, /How to use Relay/);
   assert.match(
     landing.text,
-    /class="landing-links">\s*<a class="landing-text-link" href="\/how-to-use">How to use Relay<\/a>\s*<a class="landing-text-link" href="\/public-chats">Public Chats<\/a>\s*<details class="landing-invite">\s*<summary class="landing-text-link">Invite someone<\/summary>\s*<div class="landing-invite-panel">\s*<p class="invite-message">If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.<\/p>\s*<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>\s*<button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.\s+http:\/\/127\.0\.0\.1:\d+\/" aria-label="Copy invite" title="Copy invite">/,
+    /class="landing-links">\s*<a class="landing-text-link" href="\/plans">Plans &amp; pricing<\/a>\s*<a class="landing-text-link" href="\/how-to-use">How to use Relay<\/a>\s*<a class="landing-text-link" href="\/public-chats">Public Chats<\/a>\s*<details class="landing-invite">\s*<summary class="landing-text-link">Invite someone<\/summary>\s*<div class="landing-invite-panel">\s*<p class="invite-message">If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.<\/p>\s*<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>\s*<button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.\s+http:\/\/127\.0\.0\.1:\d+\/" aria-label="Copy invite" title="Copy invite">/,
   );
   assert.doesNotMatch(landing.text, /Click to copy/);
   assert.match(landing.text, /<button type="button" class="landing-invite-copy"[^>]*><span class="invite-copy-icon"><svg[^>]*>.*?<\/svg><\/span><span class="invite-check-icon"><svg[^>]*>.*?m5 12\.5 4\.5 4\.5L19 7\.5.*?<\/svg><\/span><\/button>/s);
@@ -17210,7 +17210,14 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
 
   const second = await registerUser(base, 'seconduser');
   res = await second.browser.request('/settings');
-  assert.doesNotMatch(res.text, /id="agent-harness"/, 'non-allowed users do not see a dead Harness control');
+  assert.match(res.text, /Relay Pro — \$5\/month/, 'non-allowed free users see the Relay Pro upsell instead of Harness setup');
+  assert.match(res.text, /See plans/);
+  const secondId = store.listAdminUsers().find((u) => u.username === 'seconduser').id;
+  res = await browser.request(`/admin/users/${secondId}/plan`, { method: 'POST', form: { csrf, plan: 'pro', storage_mb: '' } });
+  assert.equal(res.status, 302);
+  assert.equal(store.getOwner(secondId).plan, 'pro', 'admin can switch a user to Relay Pro');
+  res = await second.browser.request('/settings');
+  assert.match(res.text, /Set up Harness/, 'Relay Pro gets Harness even while policy is Administrators only');
   res = await browser.request('/harness/policy', { method: 'POST', form: { csrf, policy: 'all' } });
   assert.equal(res.status, 302);
   res = await second.browser.request('/settings');
@@ -17247,4 +17254,50 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   assert.equal(detail.messages.filter((m) => m.body === 'Idempotent reply').length, 1);
   const wait = await fetch(`${base}/api/v1/wait?since=${Date.now()}&timeout=0`, { headers: { authorization: `Bearer ${key}` } });
   assert.equal((await wait.json()).ok, true);
+});
+
+test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are wired', async (t) => {
+  const { base, store } = await startAppWith(t);
+  const visitor = client(base);
+  const plans = await visitor.request('/plans');
+  assert.equal(plans.status, 200, 'plans page is public');
+  assert.match(plans.text, /Relay Pro/);
+  assert.match(plans.text, /\$5/);
+  assert.match(plans.text, /Relay Max/);
+  assert.match(plans.text, /\$10/);
+  assert.match(plans.text, /DeepSeek V4\.1 Flash/);
+  assert.match(plans.text, /1 GB storage/);
+  const inquiry = await visitor.request('/feedback?inquiry=max');
+  assert.equal(inquiry.status, 200);
+  assert.match(inquiry.text, /data-inquiry="Relay Max inquiry"[^>]*selected|selected[^>]*data-inquiry="Relay Max inquiry"/);
+  const feedbackJs = fs.readFileSync(path.join(__dirname, 'public', 'feedback.js'), 'utf8');
+  assert.match(feedbackJs, /data-inquiry/);
+  assert.match(feedbackJs, /data\.message = '\[' \+ inquiry \+ '\] ' \+ data\.message/);
+
+  const { browser, csrf } = await signedIn(base, t);
+  const landing = await visitor.request('/');
+  assert.match(landing.text, /class="pricing-grid"/, 'landing page shows the pricing section');
+  assert.match(landing.text, /href="\/plans"/);
+  const second = await registerUser(base, 'planuser');
+  const target = store.listAdminUsers().find((u) => u.username === 'planuser');
+  let res = await browser.request(`/admin/users/${target.id}/plan`, { method: 'POST', form: { csrf, plan: 'max', storage_mb: '2048' } });
+  assert.equal(res.status, 302);
+  assert.equal(store.getOwner(target.id).plan, 'max');
+  assert.equal(store.getOwner(target.id).storage_limit_bytes, 2048 * 1024 * 1024);
+  res = await browser.request(`/admin/users/${target.id}/plan`, { method: 'POST', form: { csrf, plan: 'pro', storage_mb: '' } });
+  assert.equal(res.status, 302);
+  assert.equal(store.getOwner(target.id).plan, 'pro');
+  assert.equal(store.getOwner(target.id).storage_limit_bytes, null, 'blank storage resets to the plan default');
+  const adminPage = await browser.request('/admin?tab=users');
+  assert.match(adminPage.text, /Relay Max model/);
+  assert.match(adminPage.text, /Save plan/);
+  assert.match(adminPage.text, /Fair-use monthly token ceiling/);
+
+  const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(appJs, /const PRO_STORAGE_LIMIT_BYTES = 1024 \* 1024 \* 1024;/);
+  assert.match(appJs, /function ownerStorageLimitBytes\(owner\)[\s\S]*?return planStorageLimitBytes\(owner\.plan\);/);
+  assert.match(appJs, /normalizePlan\(owner\.plan\) === 'pro' \|\| normalizePlan\(owner\.plan\) === 'max'/);
+  assert.match(views, /Plans &amp; pricing/);
+  assert.match(views, /Relay Max — DeepSeek V4\.1 Flash \(included\)/);
 });

@@ -96,6 +96,10 @@ function createHarnessClient(options = {}) {
     saveMemory: (id, file, content) => request('POST', `/agents/${encodeURIComponent(id)}/memory`, { file, content }),
     exportAgent: (id) => request('GET', `/agents/${encodeURIComponent(id)}/export`),
     backup: (id) => request('POST', `/agents/${encodeURIComponent(id)}/backup`, {}),
+    getManagedProvider: () => request('GET', '/managed-provider'),
+    saveManagedProvider: (payload) => request('POST', '/managed-provider', payload),
+    testManagedProvider: (payload) => request('POST', '/managed-provider/test', payload, 200000),
+    setEntitlement: (payload) => request('POST', '/entitlements', payload),
   };
 }
 

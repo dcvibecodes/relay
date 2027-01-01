@@ -2,6 +2,15 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.2.0 — 1 January 2027
+
+- **Relay plans: Free, Relay Pro ($5/month), Relay Max ($10/month).** Free 25 MB; Pro and Max 1 GB. Pro includes Agent Harness with a user-provided model key. Max includes Pro plus managed DeepSeek V4.1 Flash usage under fair use. Billing stays manual: plans and inquiries go through the existing message form, with no Stripe checkout.
+- **Admin plans and storage.** Admin → Users gets a plan selector (Free/Pro/Max), optional storage override in MB, and a Relay Max model card for base URL, model, shared API key (never returned), enable toggle, test connection, and fair-use monthly token ceiling. Pro/Max users always have Harness access when installed, even under Administrators only/Selected users.
+- **Harness managed model.** Harness stores the shared Max credential separately, only allows Max owners to select it, tracks managed usage separately for the fair-use ceiling, and pauses managed agents if the plan drops. Owner entitlement updates are pushed from Relay on plan/policy changes. Pro/Max users can still use their own provider key.
+- **Plans page, landing pricing, menu and feedback.** Added public `/plans`, three-tier pricing on the landing page, **Plans & pricing** in the burger menu, Free-user Settings upsell, and Relay Pro/Max inquiry choices in `/feedback` (sent to the existing inbox as `other` with an inquiry marker).
+- **Login links spacing.** Forgot password? and Create an account are grouped with an 8px gap and tighter spacing below the Sign in button.
+- **Verification.** Local Node tests, Harness Python unit tests and Playwright checks; deployed Relay 6.2.0 and updated Harness service.
+
 ## 6.1.0 — 1 January 2027
 
 - **Login popover gets a header.** The sign-in popover now has a **Sign in** title on the left and the close X on the right, replacing the lone floating X and empty top space. Fields, buttons and links are unchanged.

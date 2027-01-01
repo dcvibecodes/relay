@@ -249,6 +249,35 @@ class State:
                 """
             )
             self.db.commit()
+            for statement in (
+                "ALTER TABLE agents ADD COLUMN provider_mode TEXT NOT NULL DEFAULT 'byok'",
+                "ALTER TABLE usage ADD COLUMN managed INTEGER NOT NULL DEFAULT 0",
+            ):
+                try:
+                    self.db.execute(statement)
+                    self.db.commit()
+                except sqlite3.OperationalError:
+                    pass
+            self.db.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS owner_entitlements (
+                  owner_id INTEGER PRIMARY KEY,
+                  plan TEXT NOT NULL DEFAULT 'free',
+                  harness_allowed INTEGER NOT NULL DEFAULT 1,
+                  updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS managed_provider (
+                  id INTEGER PRIMARY KEY CHECK (id = 1),
+                  base_url TEXT NOT NULL DEFAULT '',
+                  model TEXT NOT NULL DEFAULT 'deepseek-v4.1-flash',
+                  api_key TEXT NOT NULL DEFAULT '',
+                  enabled INTEGER NOT NULL DEFAULT 0,
+                  max_monthly_tokens INTEGER NOT NULL DEFAULT 0,
+                  updated_at TEXT NOT NULL
+                );
+                """
+            )
+            self.db.commit()
 
     def run(self, sql, params=(), commit=True, fetch=None):
         with self.lock:
@@ -284,6 +313,7 @@ def public_agent(row):
         "provider": row["provider"],
         "base_url": row["base_url"],
         "model": row["model"],
+        "provider_mode": row.get("provider_mode", "byok"),
         "permission": row["permission"],
         "quick_memory": bool(row["quick_memory"]),
         "token_budget": row["token_budget"],
@@ -343,10 +373,69 @@ def record_usage(agent_id, chat_id, model, usage, purpose="chat"):
     prompt = int((usage or {}).get("prompt_tokens") or 0)
     completion = int((usage or {}).get("completion_tokens") or 0)
     total = int((usage or {}).get("total_tokens") or (prompt + completion))
+    row = DB.run("SELECT provider_mode FROM agents WHERE id = ?", (agent_id,), commit=False, fetch="one")
+    managed = 1 if row and row.get("provider_mode") == "managed" else 0
     DB.run(
-        "INSERT INTO usage(agent_id,chat_id,model,prompt_tokens,completion_tokens,total_tokens,purpose,created_at) VALUES(?,?,?,?,?,?,?,?)",
-        (agent_id, chat_id, model or "", prompt, completion, total, purpose, now_iso()),
+        "INSERT INTO usage(agent_id,chat_id,model,prompt_tokens,completion_tokens,total_tokens,purpose,managed,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+        (agent_id, chat_id, model or "", prompt, completion, total, purpose, managed, now_iso()),
     )
+
+
+def entitlement_for(owner_id):
+    return DB.run("SELECT * FROM owner_entitlements WHERE owner_id = ?", (owner_id,), commit=False, fetch="one") or {"owner_id": owner_id, "plan": "free", "harness_allowed": 1}
+
+
+def set_entitlement(owner_id, plan, allowed):
+    plan = plan if plan in ("free", "pro", "max") else "free"
+    DB.run(
+        "INSERT INTO owner_entitlements(owner_id,plan,harness_allowed,updated_at) VALUES(?,?,?,?) "
+        "ON CONFLICT(owner_id) DO UPDATE SET plan=excluded.plan, harness_allowed=excluded.harness_allowed, updated_at=excluded.updated_at",
+        (int(owner_id), plan, 1 if allowed else 0, now_iso()),
+    )
+    return entitlement_for(owner_id)
+
+
+def managed_provider():
+    return DB.run("SELECT * FROM managed_provider WHERE id = 1", commit=False, fetch="one")
+
+
+def managed_provider_public():
+    row = managed_provider()
+    if not row:
+        return {"configured": False, "base_url": "", "model": "deepseek-v4.1-flash", "enabled": False, "max_monthly_tokens": 0, "has_key": False}
+    return {"configured": bool(row["api_key"]), "base_url": row["base_url"], "model": row["model"], "enabled": bool(row["enabled"]), "max_monthly_tokens": int(row["max_monthly_tokens"] or 0), "has_key": bool(row["api_key"])}
+
+
+def effective_provider(agent):
+    if agent.get("provider_mode") != "managed":
+        return agent["base_url"], agent["model"], agent["provider_key"], False
+    ent = entitlement_for(agent["owner_id"])
+    if ent.get("plan") != "max" or not ent.get("harness_allowed"):
+        raise RuntimeError("relay_max_plan_required")
+    mp = managed_provider()
+    if not mp or not mp.get("enabled") or not mp.get("api_key") or not mp.get("base_url"):
+        raise RuntimeError("relay_max_model_unavailable")
+    cap = int(mp.get("max_monthly_tokens") or 0)
+    if cap > 0:
+        month = datetime.now(timezone.utc).strftime("%Y-%m-01T00:00:00.000Z")
+        used = DB.run(
+            "SELECT COALESCE(SUM(u.total_tokens),0) total FROM usage u JOIN agents a ON a.id=u.agent_id WHERE a.owner_id=? AND u.managed=1 AND u.created_at>=?",
+            (agent["owner_id"], month), commit=False, fetch="one",
+        )["total"]
+        if int(used) >= cap:
+            raise RuntimeError("relay_max_usage_limit_reached")
+    return mp["base_url"], mp["model"], mp["api_key"], True
+
+
+def entitlement_allows(agent):
+    ent = entitlement_for(agent["owner_id"])
+    if not ent.get("harness_allowed"):
+        DB.run("UPDATE agents SET status='paused_plan', last_error='Harness access is not enabled for this account.' WHERE id=?", (agent["id"],))
+        return False
+    if agent.get("provider_mode") == "managed" and ent.get("plan") != "max":
+        DB.run("UPDATE agents SET status='paused_plan', last_error='Relay Max plan required for the managed model.' WHERE id=?", (agent["id"],))
+        return False
+    return True
 
 
 def fts_add(entry_id, content):
@@ -590,13 +679,14 @@ def chat_url(base_url):
 
 
 def provider_chat(agent, messages, tools=None, max_tokens=1400, temperature=0.2):
-    url = chat_url(agent["base_url"])
-    body = {"model": agent["model"], "messages": messages, "max_tokens": max_tokens, "temperature": temperature, "stream": False}
+    base_url, model_id, provider_key, _managed = effective_provider(agent)
+    url = chat_url(base_url)
+    body = {"model": model_id, "messages": messages, "max_tokens": max_tokens, "temperature": temperature, "stream": False}
     if tools:
         body["tools"] = tools
         body["tool_choice"] = "auto"
     data = json.dumps(body).encode("utf-8")
-    req = urllib.request.Request(url, data=data, method="POST", headers={"Content-Type": "application/json", "Authorization": "Bearer " + agent["provider_key"], "User-Agent": "relay-harness/1.0"})
+    req = urllib.request.Request(url, data=data, method="POST", headers={"Content-Type": "application/json", "Authorization": "Bearer " + provider_key, "User-Agent": "relay-harness/1.0"})
     if "opencode.ai/inference/go" in url:
         req.add_header("x-opencode-session", "relay-harness-1")
     try:
@@ -615,6 +705,8 @@ def provider_chat(agent, messages, tools=None, max_tokens=1400, temperature=0.2)
 
 
 def check_budget(agent):
+    if agent.get("provider_mode") == "managed":
+        return
     budget = int(agent.get("token_budget") or 0)
     if budget <= 0:
         return
@@ -1149,6 +1241,8 @@ class AgentWorker:
             agent = get_agent(self.agent_id)
             if not agent or not agent["enabled"]:
                 return
+            if not entitlement_allows(agent):
+                return
             relay = RelayClient(agent)
             try:
                 self.process_due(agent, relay)
@@ -1247,12 +1341,27 @@ def agent_update(agent_id, data):
     if not agent:
         return None, (404, {"error": "agent_not_found"})
     fields = {}
-    for key in ("name", "provider", "base_url", "model", "permission", "quick_memory", "token_budget", "enabled", "relay_base", "owner_id", "relay_key_id"):
+    for key in ("name", "provider", "provider_mode", "base_url", "model", "permission", "quick_memory", "token_budget", "enabled", "relay_base", "owner_id", "relay_key_id"):
         if key in data:
             fields[key] = data[key]
     for secret_key in ("provider_key", "relay_key"):
         if data.get(secret_key):
             fields[secret_key] = str(data[secret_key])
+    if "provider_mode" in fields:
+        mode = fields["provider_mode"]
+        if mode not in ("byok", "managed"):
+            return None, (400, {"error": "invalid_provider_mode"})
+        if mode == "managed":
+            if entitlement_for(agent["owner_id"]).get("plan") != "max":
+                return None, (403, {"error": "relay_max_plan_required"})
+            mp = managed_provider()
+            if not mp or not mp.get("enabled") or not mp.get("api_key"):
+                return None, (409, {"error": "relay_max_model_unavailable"})
+            fields["base_url"] = mp["base_url"]
+            fields["model"] = mp["model"]
+            fields["provider_key"] = ""
+        elif agent.get("provider_mode") == "managed" and not (data.get("provider_key") and data.get("base_url") and data.get("model")):
+            return None, (400, {"error": "byok_fields_required"})
     if "permission" in fields:
         try:
             p = int(fields["permission"])
@@ -1290,6 +1399,8 @@ def agent_update(agent_id, data):
             start_worker(agent_id)
         else:
             stop_worker(agent_id)
+    elif "provider_mode" in fields and updated and updated.get("enabled"):
+        start_worker(agent_id)
     return public_agent(updated), None
 
 
@@ -1362,6 +1473,8 @@ class ControlHandler(BaseHTTPRequestHandler):
         parts = [p for p in parsed.path.split("/") if p]
         query = urllib.parse.parse_qs(parsed.query)
         try:
+            if parts == ["managed-provider"]:
+                return self._send(200, {"ok": True, "provider": managed_provider_public()})
             if parts == ["health"]:
                 agents = DB.run("SELECT COUNT(*) n, COALESCE(SUM(enabled),0) enabled FROM agents", commit=False, fetch="one")
                 return self._send(200, {"ok": True, "version": VERSION, "protocol": PROTOCOL, "agents": int(agents["n"]), "enabled_agents": int(agents["enabled"] or 0), "workspaces": str(WORKSPACES), "socket": SOCKET_PATH})
@@ -1408,6 +1521,52 @@ class ControlHandler(BaseHTTPRequestHandler):
         parts = [p for p in parsed.path.split("/") if p]
         try:
             data = self._body()
+            if parts == ["entitlements"]:
+                try:
+                    owner_id = int(data.get("owner_id"))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "invalid_owner"})
+                plan = data.get("plan") if data.get("plan") in ("free", "pro", "max") else "free"
+                allowed = data.get("harness_allowed") in (True, 1, "1", "true", "on")
+                ent = set_entitlement(owner_id, plan, allowed)
+                for row in DB.run("SELECT id FROM agents WHERE owner_id = ?", (owner_id,), commit=False, fetch="all"):
+                    stop_worker(row["id"])
+                    if allowed:
+                        agent = get_agent(row["id"])
+                        if agent and agent["enabled"] and (agent.get("provider_mode") != "managed" or plan == "max"):
+                            start_worker(row["id"])
+                return self._send(200, {"ok": True, "entitlement": ent})
+            if parts == ["managed-provider"]:
+                row = managed_provider() or {"base_url": "", "model": "deepseek-v4.1-flash", "api_key": "", "enabled": 0, "max_monthly_tokens": 0}
+                base_url = str(data.get("base_url") if data.get("base_url") is not None else row["base_url"]).strip()
+                model = str(data.get("model") if data.get("model") is not None else row["model"]).strip() or "deepseek-v4.1-flash"
+                api_key = str(data.get("api_key") or "").strip() or row["api_key"]
+                enabled = 1 if data.get("enabled") in (True, 1, "1", "true", "on") else 0
+                try:
+                    cap = max(0, int(data.get("max_monthly_tokens") if data.get("max_monthly_tokens") is not None else row["max_monthly_tokens"]))
+                except Exception:
+                    cap = 0
+                if enabled and (not base_url or not api_key):
+                    return self._send(400, {"ok": False, "error": "managed_provider_fields"})
+                DB.run(
+                    "INSERT INTO managed_provider(id,base_url,model,api_key,enabled,max_monthly_tokens,updated_at) VALUES(1,?,?,?,?,?,?) "
+                    "ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url, model=excluded.model, api_key=excluded.api_key, enabled=excluded.enabled, max_monthly_tokens=excluded.max_monthly_tokens, updated_at=excluded.updated_at",
+                    (base_url, model, api_key, enabled, cap, now_iso()),
+                )
+                return self._send(200, {"ok": True, "provider": managed_provider_public()})
+            if parts == ["managed-provider", "test"]:
+                mp = managed_provider()
+                key = str(data.get("api_key") or "").strip() or (mp.get("api_key") if mp else "")
+                base_url = str(data.get("base_url") or (mp.get("base_url") if mp else "")).strip()
+                model = str(data.get("model") or (mp.get("model") if mp else "")).strip() or "deepseek-v4.1-flash"
+                if not key or not base_url:
+                    return self._send(400, {"ok": False, "error": "managed_provider_fields"})
+                temp = {"provider_mode": "byok", "base_url": base_url, "model": model, "provider_key": key}
+                try:
+                    msg, _usage = provider_chat(temp, [{"role": "system", "content": "Reply with one word: OK"}, {"role": "user", "content": "Connection test."}], tools=None, max_tokens=128, temperature=0)
+                    return self._send(200, {"ok": True, "reply": str(msg.get("content") or "")[:120]})
+                except Exception as error:
+                    return self._send(502, {"ok": False, "error": "connection_failed", "message": str(error)[:300]})
             if parts == ["agents"]:
                 name = re.sub(r"\s+", " ", str(data.get("name") or "")).strip()
                 if not (1 <= len(name) <= 40):
@@ -1419,12 +1578,29 @@ class ControlHandler(BaseHTTPRequestHandler):
                     token_budget = max(0, int(data.get("token_budget") if data.get("token_budget") is not None else 2_000_000))
                 except Exception:
                     return self._send(400, {"ok": False, "error": "invalid_fields"})
+                provider_mode = data.get("provider_mode") or "byok"
+                if provider_mode not in ("byok", "managed"):
+                    return self._send(400, {"ok": False, "error": "invalid_provider_mode"})
+                owner_plan = data.get("plan") if data.get("plan") in ("free", "pro", "max") else "free"
+                harness_allowed = data.get("harness_allowed", True)
+                set_entitlement(owner_id, owner_plan, harness_allowed in (True, 1, "1", "true", "on"))
+                if not harness_allowed:
+                    return self._send(403, {"ok": False, "error": "harness_not_allowed"})
                 base_url = str(data.get("base_url") or "").strip()
                 model = str(data.get("model") or "").strip()
                 provider_key = str(data.get("provider_key") or "").strip()
                 relay_key = str(data.get("relay_key") or "").strip()
                 relay_base = str(data.get("relay_base") or "").strip()
-                if not base_url or not model or not provider_key or not relay_key or not relay_base:
+                if provider_mode == "managed":
+                    if owner_plan != "max":
+                        return self._send(403, {"ok": False, "error": "relay_max_plan_required"})
+                    mp = managed_provider()
+                    if not mp or not mp.get("enabled") or not mp.get("api_key") or not mp.get("base_url"):
+                        return self._send(409, {"ok": False, "error": "relay_max_model_unavailable"})
+                    base_url = mp["base_url"]
+                    model = mp["model"]
+                    provider_key = ""
+                if not base_url or not model or (provider_mode == "byok" and not provider_key) or not relay_key or not relay_base:
                     return self._send(400, {"ok": False, "error": "missing_provider_fields"})
                 if DB.run("SELECT id FROM agents WHERE relay_key_id=?", (relay_key_id,), commit=False, fetch="one"):
                     return self._send(409, {"ok": False, "error": "key_already_bound"})
@@ -1433,8 +1609,8 @@ class ControlHandler(BaseHTTPRequestHandler):
                 aid = uuid.uuid4().hex[:16]
                 ts = now_iso()
                 DB.run(
-                    "INSERT INTO agents(id,owner_id,relay_key_id,name,relay_base,relay_key,provider,base_url,model,provider_key,permission,quick_memory,token_budget,enabled,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (aid, owner_id, relay_key_id, name, relay_base.rstrip("/"), relay_key, "openai-compatible", base_url.rstrip("/"), model, provider_key, permission, 1 if data.get("quick_memory") else 0, token_budget, 1, "not_configured", ts, ts),
+                    "INSERT INTO agents(id,owner_id,relay_key_id,name,relay_base,relay_key,provider,provider_mode,base_url,model,provider_key,permission,quick_memory,token_budget,enabled,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (aid, owner_id, relay_key_id, name, relay_base.rstrip("/"), relay_key, "openai-compatible", provider_mode, base_url.rstrip("/"), model, provider_key, permission, 1 if data.get("quick_memory") else 0, token_budget, 1, "not_configured", ts, ts),
                 )
                 agent = get_agent(aid)
                 ensure_workspace(agent)

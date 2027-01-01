@@ -43,6 +43,12 @@
       data[key] = value;
     });
     data.source = 'relay';
+    var typeSelect = form.querySelector('select[name="type"]');
+    var chosenType = typeSelect && typeSelect.options[typeSelect.selectedIndex];
+    var inquiry = chosenType && chosenType.getAttribute('data-inquiry');
+    if (inquiry && data.message && data.message.indexOf('[' + inquiry + ']') !== 0) {
+      data.message = '[' + inquiry + '] ' + data.message;
+    }
     fetch('/api/contact', {
       method: 'POST',
       credentials: 'same-origin',
