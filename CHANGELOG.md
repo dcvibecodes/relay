@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.0.3 — 1 January 2027
+
+- **Quick Chat start spacing.** Moved the Quick hint and agent picker into a compact `.quick-start` block at the top of the composer footer, directly above the textarea, instead of vertically centring them inside the empty thread. Reduced the hint-to-picker gap to 8px desktop / 6px mobile, removed the extra bottom margins, and capped hint width; no more large empty area around the start controls. The no-agent empty state stays centred.
+- **Verification.** 342 Node tests and 55 Harness Python tests pass locally, including an assertion that the hint/picker block sits inside the composer before the textarea and uses the compact spacing.
+
 ## 8.0.2 — 1 January 2027
 
 - **Collapse/expand stays in the mobile toolbar and pill.** Removed the phone rule that hid `[data-groups-toggle-all]`, so it remains in the header when the floating pill is off and joins the six 44px controls in the pill when it is on. Removed the duplicate “Collapse or expand groups” item from the hamburger Menu. To fit six controls at 320–365px, only the “Relay” wordmark text is hidden below 366px, leaving the Relay mark; icons keep their 44px targets.

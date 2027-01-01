@@ -17454,6 +17454,12 @@ test('8.0.0 Quick Chat is disposable, hidden from Chats and disappears on close 
   assert.match(page.text, /Quick chat disappears when you close it\. Use Chats to keep a conversation\./);
   assert.match(page.text, /data-quick-hint/);
   assert.match(page.text, /aria-label="Quick chat" title="Quick chat"/);
+  const footerAt = page.text.indexOf('<footer class="composer">');
+  const quickStartAt = page.text.indexOf('data-quick-start');
+  const quickTextareaAt = page.text.indexOf('placeholder="Ask Dev"');
+  assert.ok(footerAt > 0 && quickStartAt > footerAt && quickStartAt < quickTextareaAt, 'Quick hint and agent picker sit compactly above the composer input');
+  const quickCss = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(quickCss, /\.quick-start \{[\s\S]*?gap:\s*8px;[\s\S]*?margin:\s*0 0 10px;/);
   const created = await browser.request('/quick/new', {
     method: 'POST',
     form: { csrf, agent_key_id: String(dev.id), body: 'Quick hello' },

@@ -11411,3 +11411,19 @@ button.move-status-chip:focus-visible {
 .shared-row-action:hover { color: var(--text); }
 
 .shared-row-link { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); }
+
+/* Quick Chat start controls sit with the composer, not floating in the empty thread. */
+.quick-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.quick-start .quick-hint { margin: 0; max-width: 46ch; }
+.quick-start .quick-agent-picker { margin: 0; gap: 6px; }
+@media (max-width: 720px) {
+  .quick-start { gap: 6px; margin-bottom: 8px; }
+  .quick-start .quick-hint { font-size: 12px; line-height: 1.4; }
+  .quick-start .quick-agent-picker { gap: 6px; }
+}

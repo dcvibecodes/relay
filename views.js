@@ -1478,9 +1478,10 @@ function quickNewChatPane({ agent = null, quick = null, keys = [], csrf = '', cl
   return `<main class="main quick-new-main glass-composer-main">
     ${threadHead({ title: 'Quick chat', csrf, storage, floatingBack: true })}
     <form class="new-chat-form quick-chat-form" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/quick/new">
-      <div class="thread thread-empty quick-thread-empty"><p class="quick-hint" data-quick-hint>Quick chat disappears when you close it. Use Chats to keep a conversation.</p>${picker}</div>
+      <div class="thread thread-empty quick-thread-empty"></div>
       <footer class="composer">
         ${noticeHtml}
+        <div class="quick-start" data-quick-start>${hint}${picker}</div>
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <input type="hidden" name="client_token" value="${esc(clientToken)}">
         <input type="hidden" name="attachment_token" data-attach-token value="">
