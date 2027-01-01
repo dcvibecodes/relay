@@ -1175,6 +1175,7 @@ class HarnessSchedulingTests(unittest.TestCase):
 
     def test_scheduled_quick_chat_creation_report_idempotency_and_restart(self):
         agent = {**make_agent("Scheduled Quick Runner"), "permission": 3}
+        h.DB.run("UPDATE agents SET permission=3 WHERE id=?", (agent["id"],))
         ctx = {"chat_id": 99, "source_message_id": None, "allow_private_memory": True, "can_create_chats": True, "self_name": agent["name"], "self_key_id": 5, "owner_timezone": "Asia/Kolkata"}
         result, ok = h.execute_tool(agent, None, {"id": 99}, ctx, "schedule_task", {"title": "Morning quick", "due_at": self._future_local(), "action": {"kind": "create_chat", "chat_kind": "quick", "topic": "Good morning"}})
         self.assertTrue(ok)
@@ -1237,6 +1238,7 @@ class HarnessSchedulingTests(unittest.TestCase):
 
     def test_scheduled_creation_failure_is_visible_and_not_retried_forever(self):
         agent = {**make_agent("Scheduled Failure Runner"), "permission": 3}
+        h.DB.run("UPDATE agents SET permission=3 WHERE id=?", (agent["id"],))
         ctx = {"chat_id": 99, "source_message_id": None, "allow_private_memory": True, "can_create_chats": True, "self_name": agent["name"], "self_key_id": 5, "owner_timezone": "UTC"}
         result, ok = h.execute_tool(agent, None, {"id": 99}, ctx, "schedule_task", {"title": "Bad quick", "due_at": self._future_local("UTC"), "action": {"kind": "create_chat", "chat_kind": "quick", "topic": "Will fail"}})
         self.assertTrue(ok)
@@ -1374,6 +1376,7 @@ class HarnessOwnerEditAndControlTests(unittest.TestCase):
 
     def test_duplicate_quick_chat_token_on_scheduled_retry_still_reports_once(self):
         agent = {**make_agent("Scheduled Duplicate Runner"), "permission": 3}
+        h.DB.run("UPDATE agents SET permission=3 WHERE id=?", (agent["id"],))
         ctx = {"chat_id": 99, "source_message_id": None, "allow_private_memory": True, "can_create_chats": True, "self_name": agent["name"], "self_key_id": 5, "owner_timezone": "UTC"}
         result, ok = h.execute_tool(agent, None, {"id": 99}, ctx, "schedule_task", {"title": "Duplicate quick", "due_at": (h.datetime.now(h.timezone.utc) + h.timedelta(days=2)).strftime("%Y-%m-%dT08:00:00"), "action": {"kind": "create_chat", "chat_kind": "quick", "topic": "Already exists"}})
         self.assertTrue(ok, result)
@@ -2035,6 +2038,120 @@ class HarnessReactionAndSearchTests(unittest.TestCase):
         self.assertNotIn("lite.duckduckgo.com", source)
         self.assertNotIn("result-link", source)
         self.assertIn("TAVILY_SEARCH_URL", source)
+
+class HarnessAuditFixTests(unittest.TestCase):
+    def tool_agent(self, permission=2):
+        return {**make_agent("Audit Fix Tester"), "permission": permission}
+
+    def test_tool_activity_mapping_and_restore(self):
+        cases = {
+            "web_search": "searching the web",
+            "web_fetch": "searching the web",
+            "read_file": "reading files",
+            "search_files": "reading files",
+            "read_attachment": "reading files",
+            "read_chat": "reading chats",
+            "search_relay": "reading chats",
+            "list_chats": "reading chats",
+            "write_file": "writing code",
+            "update_file_section": "writing code",
+            "remember": "saving memory",
+            "search_memory": "searching memory",
+            "schedule_task": "scheduling",
+            "react_message": "reacting to a message",
+        }
+        for name, expected in cases.items():
+            args = {"path": "agent.py"} if name in ("write_file", "update_file_section") else {}
+            self.assertEqual(h.tool_activity(name, args), expected, name)
+        self.assertEqual(h.tool_activity("update_file_section", {"path": "NOTES.md"}), "writing files")
+        class HB:
+            def __init__(self): self.activity = "thinking"; self.seen = []
+            def set_activity(self, value): self.activity = value; self.seen.append(value)
+        agent = {"_heartbeat": HB()}
+        with h.heartbeat_activity(agent, None, 1, "searching the web"):
+            self.assertEqual(agent["_heartbeat"].activity, "searching the web")
+        self.assertEqual(agent["_heartbeat"].activity, "thinking", "previous activity restored after tool")
+        self.assertEqual(agent["_heartbeat"].seen, ["searching the web", "thinking"])
+
+    def test_newest_message_survives_context_budget_and_metadata_is_rendered(self):
+        agent = self.tool_agent()
+        chat = {"id": 98, "title": "Budget", "mode": "free", "quick": True, "participants": [{"name": "Owner"}, {"name": agent["name"]}]}
+        messages = [
+            {"id": 1, "author_kind": "owner", "author": "Owner", "body": "old " * 400, "deleted": False},
+            {"id": 2, "author_kind": "owner", "author": "Owner", "body": "middle " * 300, "deleted": False},
+            {"id": 3, "author_kind": "owner", "author": "Owner", "body": "newest instruction", "deleted": False,
+             "at": "2027-01-02T10:00:00.000Z", "reply_to": {"id": 1, "author": "Owner"},
+             "mentions": [{"name": agent["name"]}],
+             "attachments": [{"id": 7, "filename": "report.txt", "kind": "txt", "size": 42, "deleted": False}]},
+        ]
+        with mock.patch.object(h, "RECENT_MESSAGES_BUDGET_CHARS", 350):
+            system, _ = h.build_context(agent, None, chat, messages, self_key_id=5)
+        self.assertIn("newest instruction", system)
+        self.assertIn("older message", system)
+        self.assertIn("report.txt", system)
+        self.assertIn("mentions: @" + agent["name"], system)
+        self.assertIn("reply to #1", system)
+        self.assertIn("2027-01-02T10:00:00", system)
+
+    def test_read_attachment_and_private_audit_metadata(self):
+        agent = self.tool_agent()
+        relay = FakeRelay([(200, {"attachment": {"id": 7, "filename": "notes.txt"}, "text": "Private attachment body"})])
+        result, ok = h.execute_tool(agent, relay, {"id": 98}, {"chat_id": 97, "allow_private_memory": True}, "read_attachment", {"chat_id": 97, "attachment_id": 7})
+        self.assertTrue(ok)
+        self.assertIn("Private attachment body", result)
+        row = h.DB.run("SELECT result FROM audit WHERE agent_id=? AND tool='read_attachment' ORDER BY id DESC LIMIT 1", (agent["id"],), commit=False, fetch="one")
+        self.assertIn("chars=", row["result"])
+        self.assertNotIn("Private attachment body", row["result"])
+        relay_closed = FakeRelay([(409, {"error": "attachment_not_text"})])
+        result, ok = h.execute_tool(agent, relay_closed, {"id": 98}, {"chat_id": 97}, "read_attachment", {"chat_id": 97, "attachment_id": 8})
+        self.assertFalse(ok)
+        self.assertIn("attachment_not_text", result)
+
+    def test_restricted_egress_and_quick_memory_guards(self):
+        agent = self.tool_agent()
+        ctx = {"chat_id": 97, "allow_private_memory": False, "restricted_egress": True, "chat": {"quick": True, "participants": [{"name": "Owner"}, {"name": agent["name"]}, {"name": "Other"}]}}
+        for name, args in (("web_search", {"query": "secret"}), ("web_fetch", {"url": "https://example.com/secret"}), ("list_chats", {}), ("search_relay", {"query": "x"}), ("read_chat", {"chat_id": 96})):
+            result, ok = h.execute_tool(agent, FakeRelay([]), {"id": 97}, ctx, name, args)
+            self.assertFalse(ok, name)
+            self.assertIn("restricted_chat_egress", h.DB.run("SELECT error FROM audit WHERE agent_id=? AND tool=? ORDER BY id DESC LIMIT 1", (agent["id"], name), commit=False, fetch="one")["error"])
+        relay = FakeRelay([(200, {"chat": {"id": 97}, "messages": []})])
+        result, ok = h.execute_tool(agent, relay, {"id": 97}, ctx, "read_chat", {"chat_id": 97})
+        self.assertTrue(ok, "current chat remains readable in restricted egress mode")
+        quick_agent = self.tool_agent()
+        quick_ctx = {"chat_id": 97, "allow_private_memory": True, "chat": {"quick": True}}
+        result, ok = h.execute_tool(quick_agent, FakeRelay([]), {"id": 97}, quick_ctx, "remember", {"content": "Owner likes tea"})
+        self.assertFalse(ok)
+        self.assertIn("quick_memory_disabled", result)
+
+    def test_provider_url_validation_blocks_private_and_http(self):
+        self.assertEqual(h.validate_provider_url("https://api.example.com/v1", resolve=False), "https://api.example.com/v1")
+        for bad in ("http://api.example.com/v1", "https://127.0.0.1/v1", "https://localhost/v1", "https://user:pass@api.example.com/v1", "https://api.example.com:8443/v1"):
+            with self.assertRaises(ValueError):
+                h.validate_provider_url(bad, resolve=False)
+        with mock.patch.object(h.socket, "getaddrinfo", return_value=[(h.socket.AF_INET, h.socket.SOCK_STREAM, 6, "", ("10.0.0.5", 443))]):
+            with self.assertRaises(ValueError) as caught:
+                h.validate_provider_url("https://internal.example/v1", resolve=True)
+            self.assertIn("private_address_blocked", str(caught.exception))
+        with mock.patch.dict(h.os.environ, {"HARNESS_ALLOW_PRIVATE_PROVIDER": "1"}):
+            h.ALLOW_PRIVATE_PROVIDER = True
+            try:
+                self.assertEqual(h.validate_provider_url("http://127.0.0.1:11434/v1", resolve=True), "http://127.0.0.1:11434/v1")
+            finally:
+                h.ALLOW_PRIVATE_PROVIDER = False
+
+    def test_scheduled_task_permission_recheck_and_recurrence_limit(self):
+        agent = self.tool_agent(permission=3)
+        h.DB.run("UPDATE agents SET permission=3 WHERE id=?", (agent["id"],))
+        ctx = {"chat_id": 98, "allow_private_memory": True, "can_create_chats": False, "self_key_id": 5}
+        result, ok = h.execute_tool(agent, None, {"id": 98}, ctx, "schedule_task", {"title": "Too fast", "due_at": "2099-01-01T00:00:00Z", "every_seconds": 1, "prompt": "ping"})
+        self.assertFalse(ok)
+        self.assertIn("recurring_too_frequent", result)
+        tid = h.DB.run("INSERT INTO tasks(agent_id,chat_id,title,prompt,due_at,every_seconds,status,action_kind,action_json,timezone,client_token,created_at,updated_at) VALUES(?,?,?,?,?,?,'pending','prompt','{}','UTC','',?,?)", (agent["id"], 98, "Downgraded", "ping", h.now_iso(), 0, h.now_iso(), h.now_iso()))
+        task = h.DB.run("SELECT * FROM tasks WHERE id=?", (tid,), commit=False, fetch="one")
+        h.DB.run("UPDATE agents SET permission=2 WHERE id=?", (agent["id"],))
+        h.process_task(agent, FakeRelay([]), task)
+        row = h.DB.run("SELECT status,last_error FROM tasks WHERE id=?", (tid,), commit=False, fetch="one")
+        self.assertEqual((row["status"], row["last_error"]), ("failed", "permission_denied"))
 
 if __name__ == "__main__":
     unittest.main()
