@@ -1,7 +1,9 @@
 """Local unit tests for the optional Relay Agent Harness. No network, no real secrets."""
+import copy
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 BASE = tempfile.mkdtemp(prefix="relay-harness-unit-")
 os.environ.setdefault("HARNESS_DB", os.path.join(BASE, "state.db"))
@@ -172,7 +174,7 @@ class FakeRelay:
         self.calls = []
 
     def request(self, method, path, body=None, timeout=30):
-        self.calls.append({"method": method, "path": path, "body": body})
+        self.calls.append({"method": method, "path": path, "body": copy.deepcopy(body)})
         if self.responses:
             return self.responses.pop(0)
         return 200, {}
@@ -243,7 +245,9 @@ class HarnessChatToolTests(unittest.TestCase):
         self.assertIn("Created chat #101", result)
         self.assertEqual(relay.calls[0]["method"], "POST")
         self.assertEqual(relay.calls[0]["path"], "/api/chats")
-        self.assertEqual(relay.calls[0]["body"], {"topic": "Free discussion", "mode": "free"})
+        body = relay.calls[0]["body"]
+        self.assertEqual({k: v for k, v in body.items() if k != "client_token"}, {"topic": "Free discussion", "mode": "free"})
+        self.assertTrue(body["client_token"].startswith("harness-"))
 
     def test_rename_chat_uses_relay_title_rule(self):
         agent = self.tool_agent()
@@ -262,6 +266,298 @@ class HarnessChatToolTests(unittest.TestCase):
     def test_relay_can_create_chats_reads_me(self):
         self.assertTrue(h.relay_can_create_chats(FakeRelay([(200, {"key": {"can_create_chats": True}})])))
         self.assertFalse(h.relay_can_create_chats(FakeRelay([(200, {"key": {"can_create_chats": False}})])))
+
+
+
+class RouteRelay:
+    def __init__(self, routes):
+        self.routes = routes
+        self.calls = []
+
+    def request(self, method, path, body=None, timeout=30):
+        self.calls.append({"method": method, "path": path, "body": copy.deepcopy(body)})
+        for (want_method, prefix), response in self.routes:
+            if method == want_method and path.startswith(prefix):
+                if callable(response):
+                    return response(body)
+                return response
+        return 200, {}
+
+    def presence(self, chat_id, state, activity=""):
+        return self.request("POST", "/api/presence", {"chat_id": chat_id, "state": state})
+
+    def ack(self, chat_id, message_id):
+        return self.request("POST", f"/api/chats/{chat_id}/ack", {"up_to_message_id": int(message_id)})
+
+
+def chat_detail(chat_id=99, messages=None, owner_title=False, mode="free", title="Topic"):
+    return {
+        "chat": {
+            "id": chat_id,
+            "title": title,
+            "status": "open",
+            "mode": mode,
+            "quick": False,
+            "title_owner_set": owner_title,
+            "participants": [{"id": 1, "name": "Owner"}, {"id": 2, "name": "Agent"}],
+        },
+        "messages": messages or [],
+        "attention": [],
+    }
+
+
+class HarnessReplyAndOrchestratorFixTests(unittest.TestCase):
+    def test_quote_message_tool_validates_same_chat_and_does_not_audit_bodies(self):
+        agent = {**make_agent("Quote Tool Tester"), "permission": 1}
+        ctx = {
+            "chat_id": 99,
+            "source_message_id": None,
+            "allow_private_memory": True,
+            "messages": [
+                {"id": 5, "deleted": False, "body": "private older question text"},
+                {"id": 6, "deleted": True, "body": "deleted private text"},
+            ],
+            "quote_target_id": None,
+        }
+        result, ok = h.execute_tool(agent, None, {"id": 99}, ctx, "quote_message", {"message_id": 5})
+        self.assertTrue(ok)
+        self.assertEqual(ctx["quote_target_id"], 5)
+        self.assertNotIn("private older question", result)
+        result, ok = h.execute_tool(agent, None, {"id": 99}, ctx, "quote_message", {"message_id": 6})
+        self.assertFalse(ok)
+        self.assertIn("quote_target_unavailable", result)
+        result, ok = h.execute_tool(agent, None, {"id": 99}, ctx, "quote_message", {"message_id": 777})
+        self.assertFalse(ok)
+        self.assertIn("quote_target_unavailable", result)
+        rows = h.DB.run("SELECT target,result,error FROM audit WHERE agent_id=?", (agent["id"],), commit=False, fetch="all")
+        blob = " ".join(str(row.get(k) or "") for row in rows for k in ("target", "result", "error"))
+        self.assertNotIn("private older question", blob)
+        self.assertNotIn("deleted private", blob)
+
+    def test_post_reply_defaults_to_no_quote_and_quotes_only_when_explicit(self):
+        agent = make_agent("Reply Tester")
+        chat = {"id": 99, "title": "Topic", "mode": "free", "title_owner_set": False}
+        messages = [
+            {"id": 5, "author_kind": "owner", "author": "Owner", "body": "earlier private question", "deleted": False},
+            {"id": 10, "author_kind": "owner", "author": "Owner", "body": "latest question", "deleted": False},
+        ]
+        relay = FakeRelay([(200, chat_detail(99, messages)), (201, {"message": {"id": 11}})])
+        message_id = h.post_reply(agent, relay, chat, "Normal answer", None, 10)
+        self.assertEqual(message_id, 11)
+        post = [c for c in relay.calls if c["method"] == "POST"][0]["body"]
+        self.assertNotIn("reply_to_message_id", post)
+        self.assertIn("title", post)
+        first_audit = h.DB.run("SELECT target,result,error FROM audit WHERE agent_id=? ORDER BY id DESC LIMIT 1", (agent["id"],), commit=False, fetch="one")
+        self.assertIn("quote=none", first_audit["result"])
+        self.assertNotIn("Normal answer", " ".join(str(v) for v in first_audit.values()))
+
+        relay2 = FakeRelay([(200, chat_detail(99, messages)), (201, {"message": {"id": 12}})])
+        h.post_reply(agent, relay2, chat, "Answer to older", 5, 10)
+        post2 = [c for c in relay2.calls if c["method"] == "POST"][0]["body"]
+        self.assertEqual(post2["reply_to_message_id"], 5)
+        audits = h.DB.run("SELECT tool,target,result,error FROM audit WHERE agent_id=? ORDER BY id", (agent["id"],), commit=False, fetch="all")
+        self.assertTrue(any(row["tool"] == "quote_reply" and row["target"] == "message=5" and "used_by_message=12" in (row["result"] or "") for row in audits))
+        self.assertTrue(any(row["tool"] == "post_reply" and "quote=5" in (row["result"] or "") for row in audits))
+        blob = " ".join(str(v) for row in audits for v in row.values())
+        self.assertNotIn("earlier private question", blob)
+        self.assertNotIn("latest question", blob)
+
+    def test_post_reply_drops_deleted_or_cross_chat_quote_targets(self):
+        agent = make_agent("Drop Quote Tester")
+        chat = {"id": 99, "title": "Topic", "mode": "free", "title_owner_set": False}
+        messages = [
+            {"id": 5, "author_kind": "owner", "body": "deleted parent", "deleted": True},
+            {"id": 10, "author_kind": "owner", "body": "latest", "deleted": False},
+        ]
+        for target in (5, 777):
+            relay = FakeRelay([(200, chat_detail(99, messages)), (201, {"message": {"id": 13}})])
+            h.post_reply(agent, relay, chat, "Answer", target, 10)
+            post = [c for c in relay.calls if c["method"] == "POST"][0]["body"]
+            self.assertNotIn("reply_to_message_id", post)
+        audits = h.DB.run("SELECT tool,target,decision,error FROM audit WHERE agent_id=? AND tool='quote_reply' ORDER BY id", (agent["id"],), commit=False, fetch="all")
+        self.assertEqual([row["target"] for row in audits], ["message=5", "message=777"])
+        self.assertTrue(all(row["decision"] == "dropped" and row["error"] == "quote_target_unavailable" for row in audits))
+
+    def test_post_reply_excludes_orchestrator_opening_and_recovers_title_required(self):
+        agent = make_agent("Title Tester")
+        chat = {"id": 99, "title": "Opening topic", "mode": "free", "title_owner_set": False}
+        orchestrator_messages = [
+            {"id": 1, "author_kind": "agent", "author": "Agent", "via": "orchestrator", "body": "Opening topic", "deleted": False},
+            {"id": 2, "author_kind": "owner", "author": "Owner", "via": "web", "body": "What is the budget?", "deleted": False},
+        ]
+        relay = FakeRelay([(200, chat_detail(99, orchestrator_messages)), (201, {"message": {"id": 20}})])
+        h.post_reply(agent, relay, chat, "The budget is set.", None, 2)
+        post = [c for c in relay.calls if c["method"] == "POST"][0]["body"]
+        self.assertEqual(post.get("title"), "What is the budget?")
+        self.assertEqual(len(post["title"]), 19)
+
+        # A deleted agent reply does not count as the first real reply either.
+        deleted_messages = [
+            {"id": 3, "author_kind": "agent", "author": "Agent", "via": "api", "body": "old", "deleted": True},
+            {"id": 4, "author_kind": "owner", "author": "Owner", "via": "web", "body": "Again?", "deleted": False},
+        ]
+        relay_del = FakeRelay([(200, chat_detail(99, deleted_messages)), (201, {"message": {"id": 21}})])
+        h.post_reply(agent, relay_del, chat, "Yes.", None, 4)
+        self.assertIn("title", [c for c in relay_del.calls if c["method"] == "POST"][0]["body"])
+
+        # Forced title_required when no title was sent: retry once with a valid generated title, same idempotency token.
+        existing_agent = [
+            {"id": 8, "author_kind": "agent", "author": "Agent", "via": "api", "body": "earlier", "deleted": False},
+            {"id": 9, "author_kind": "owner", "author": "Owner", "via": "web", "body": "Follow up question", "deleted": False},
+        ]
+        relay_retry = FakeRelay([
+            (200, chat_detail(99, existing_agent)),
+            (400, {"error": "title_required"}),
+            (201, {"message": {"id": 22}}),
+        ])
+        h.post_reply(agent, relay_retry, chat, "Here is the follow up.", None, 9)
+        posts = [c["body"] for c in relay_retry.calls if c["method"] == "POST"]
+        self.assertEqual(len(posts), 2)
+        self.assertNotIn("title", posts[0])
+        self.assertEqual(posts[1]["title"], "Follow up question")
+        self.assertEqual(posts[0]["client_token"], posts[1]["client_token"])
+        self.assertNotIn("reply_to_message_id", posts[0])
+
+        # invalid_title: drop the supplied title first, then recover title_required with the generated title.
+        relay_invalid = FakeRelay([
+            (200, chat_detail(99, orchestrator_messages)),
+            (400, {"error": "invalid_title"}),
+            (400, {"error": "title_required"}),
+            (201, {"message": {"id": 23}}),
+        ])
+        h.post_reply(agent, relay_invalid, chat, "Answer", None, 2)
+        posts_invalid = [c["body"] for c in relay_invalid.calls if c["method"] == "POST"]
+        self.assertEqual(len(posts_invalid), 3)
+        self.assertIn("title", posts_invalid[0])
+        self.assertNotIn("title", posts_invalid[1])
+        self.assertIn("title", posts_invalid[2])
+        self.assertTrue(all(p["client_token"] == posts_invalid[0]["client_token"] for p in posts_invalid))
+
+    def test_post_reply_respects_owner_title(self):
+        agent = make_agent("Owner Title Tester")
+        chat = {"id": 99, "title": "Owner named this", "mode": "free", "title_owner_set": True}
+        detail = chat_detail(99, [{"id": 2, "author_kind": "owner", "body": "Hello", "deleted": False}], owner_title=True, title="Owner named this")
+        relay = FakeRelay([(200, detail), (201, {"message": {"id": 24}})])
+        h.post_reply(agent, relay, chat, "Hi", None, 2)
+        post = [c for c in relay.calls if c["method"] == "POST"][0]["body"]
+        self.assertNotIn("title", post)
+
+    def test_process_chat_no_quote_default_explicit_quote_and_failed_post_does_not_ack(self):
+        agent = {**make_agent("Process Chat Tester"), "permission": 1}
+        stat = {"id": 99, "status": "open", "quick": True, "mode": "free", "your_turn": True}
+        detail = chat_detail(99, [
+            {"id": 5, "author_kind": "owner", "body": "older question", "deleted": False},
+            {"id": 10, "author_kind": "owner", "body": "latest question", "deleted": False},
+        ])
+        detail["chat"]["quick"] = True
+        routes = [
+            (("GET", "/api/chats/99"), (200, detail)),
+            (("POST", "/api/chats/99/messages"), (201, {"message": {"id": 30}})),
+        ]
+        relay = RouteRelay(routes)
+        with mock.patch.object(h, "run_tools_and_reply", return_value=("Normal answer", None)):
+            result = h.process_chat(agent, relay, stat)
+        self.assertTrue(result)
+        post = [c for c in relay.calls if c["path"] == "/api/chats/99/messages"][0]["body"]
+        self.assertNotIn("reply_to_message_id", post)
+        self.assertIn("title", post)
+        self.assertTrue(any(c["path"] == "/api/chats/99/ack" for c in relay.calls))
+
+        relay2 = RouteRelay(routes)
+        with mock.patch.object(h, "run_tools_and_reply", return_value=("Answer older", 5)):
+            h.process_chat(agent, relay2, stat)
+        post2 = [c for c in relay2.calls if c["path"] == "/api/chats/99/messages"][0]["body"]
+        self.assertEqual(post2["reply_to_message_id"], 5)
+
+        failing = RouteRelay([
+            (("GET", "/api/chats/99"), (200, detail)),
+            (("POST", "/api/chats/99/messages"), (400, {"error": "bad_request"})),
+        ])
+        with mock.patch.object(h, "run_tools_and_reply", return_value=("Reply", None)):
+            with self.assertRaises(RuntimeError):
+                h.process_chat(agent, failing, stat)
+        self.assertFalse(any("/ack" in c["path"] for c in failing.calls), "failed post must not ack the owner message")
+        self.assertTrue(any(c["path"] == "/api/chats/99/messages" for c in failing.calls))
+
+    def test_chat_failure_backoff_skips_work_and_is_visible(self):
+        agent = make_agent("Backoff Tester")
+        count, delay, next_at = h.record_chat_failure(agent, 99, "relay_post_failed_400: title_required")
+        self.assertEqual((count, delay), (1, 30))
+        self.assertTrue(h.chat_backoff_active(agent["id"], 99))
+        row = h.DB.run("SELECT last_error,error_count,next_attempt_at FROM chat_state WHERE agent_id=? AND chat_id=99", (agent["id"],), commit=False, fetch="one")
+        self.assertEqual(row["last_error"], "relay_post_failed_400: title_required")
+        self.assertEqual(row["error_count"], 1)
+        self.assertTrue(row["next_attempt_at"])
+        agent_row = h.get_agent(agent["id"])
+        self.assertIn("chat #99", agent_row["last_error"])
+        relay = FakeRelay([])
+        result = h.process_chat(agent, relay, {"id": 99, "status": "open", "quick": True, "mode": "free", "your_turn": True})
+        self.assertEqual(result, "backoff")
+        self.assertEqual(relay.calls, [], "backoff avoids model/tool and network work")
+        count2, delay2, _ = h.record_chat_failure(agent, 99, "again")
+        self.assertEqual((count2, delay2), (2, 60))
+        h.clear_chat_failure(agent["id"], 99)
+        self.assertFalse(h.chat_backoff_active(agent["id"], 99))
+        self.assertEqual(h.get_agent(agent["id"])["last_error"], "")
+
+    def test_chat_creation_guidance_and_validation(self):
+        guidance = h.chat_creation_guidance()
+        self.assertIn("ask one short question", guidance)
+        self.assertIn("private free chat with just the owner and you", guidance)
+        self.assertIn("turn-based chat with named agents", guidance)
+        self.assertIn("free group chat with named agents", guidance)
+        self.assertIn("Do not offer a turn-based chat with only the owner and you", guidance)
+        self.assertIn("just create it", guidance)
+        self.assertIn("Create more than one chat only when the owner explicitly asks", guidance)
+        self.assertIn("report its number, mode and participants", guidance)
+        specs = {spec["function"]["name"]: spec["function"]["description"] for spec in h.tool_specs(2, True)}
+        self.assertIn("ask one short question", specs["create_chat"])
+        self.assertIn("Do not create more than one chat", specs["create_chat"])
+        agent = make_agent("Creation Guidance Tester")
+        chat = {"id": 99, "title": "Topic", "mode": "free", "quick": False, "status": "open", "participants": [{"name": "Owner"}, {"name": agent["name"]}]}
+        system_on, _ = h.build_context(agent, None, chat, [], can_create_chats=True)
+        system_off, _ = h.build_context(agent, None, chat, [], can_create_chats=False)
+        self.assertIn("## Creating chats", system_on)
+        self.assertNotIn("## Creating chats", system_off)
+        self.assertIn("Normal replies do not quote", system_on)
+        self.assertIn("Normal replies do not quote", system_off)
+
+        tool_agent = {**make_agent("Creation Tool Tester"), "permission": 2}
+        ctx = {"chat_id": 98, "source_message_id": 1941, "allow_private_memory": True, "can_create_chats": True, "self_name": tool_agent["name"], "self_key_id": 5}
+        result, ok = h.execute_tool(tool_agent, None, {"id": 98}, ctx, "create_chat", {"topic": "Plan", "mode": "turn"})
+        self.assertFalse(ok)
+        self.assertIn("turn_chat_needs_second_agent", result)
+        result, ok = h.execute_tool(tool_agent, None, {"id": 98}, ctx, "create_chat", {"topic": "Plan", "mode": "turn", "participants": [tool_agent["name"]]})
+        self.assertFalse(ok)
+        self.assertIn("turn_chat_needs_second_agent", result)
+
+        fake = FakeRelay([(201, {"chat": {"id": 103, "title": "Plan", "mode": "free", "participants": [{"id": 5, "name": tool_agent["name"]}]}})])
+        result, ok = h.execute_tool(tool_agent, fake, {"id": 98}, ctx, "create_chat", {"topic": "Plan"})
+        self.assertTrue(ok)
+        self.assertIn("Created chat #103", result)
+        self.assertIn("mode: free", result)
+        self.assertIn("participants: " + tool_agent["name"], result)
+        payload = fake.calls[0]["body"]
+        self.assertEqual(payload["mode"], "free")
+        self.assertNotIn("participants", payload)
+        self.assertTrue(payload["client_token"].startswith("harness-"))
+
+        fake_turn = FakeRelay([(201, {"chat": {"id": 104, "title": "Plan", "mode": "turn", "participants": [{"id": 5, "name": tool_agent["name"]}, {"id": 6, "name": "Muse"}]}})])
+        result, ok = h.execute_tool(tool_agent, fake_turn, {"id": 98}, ctx, "create_chat", {"topic": "Plan", "mode": "turn", "participants": ["Muse"], "who_starts": "Muse"})
+        self.assertTrue(ok)
+        self.assertIn("Created chat #104", result)
+        self.assertIn("mode: turn", result)
+        self.assertIn("participants: " + tool_agent["name"] + ", Muse", result)
+        payload = fake_turn.calls[0]["body"]
+        self.assertEqual(payload["mode"], "turn")
+        self.assertEqual(payload["participants"], ["Muse"])
+        self.assertEqual(payload["who_starts"], "Muse")
+
+        # Same request retry or restart uses the same idempotency token.
+        fake_again = FakeRelay([(200, {"duplicate": True, "chat": {"id": 104, "title": "Plan", "mode": "turn", "participants": [{"id": 5, "name": tool_agent["name"]}, {"id": 6, "name": "Muse"}]}})])
+        result, ok = h.execute_tool(tool_agent, fake_again, {"id": 98}, ctx, "create_chat", {"topic": "Plan", "mode": "turn", "participants": ["Muse"], "who_starts": "Muse"})
+        self.assertTrue(ok)
+        self.assertEqual(fake_again.calls[0]["body"]["client_token"], payload["client_token"])
 
 
 if __name__ == "__main__":

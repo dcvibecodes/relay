@@ -4533,6 +4533,29 @@ function createApp(options = {}) {
         agents_md: `${base}/agents.md`,
       });
     }
+    const rawClientToken = typeof req.body?.client_token === 'string' ? req.body.client_token.trim().slice(0, 120) : '';
+    const clientToken = /^[A-Za-z0-9_.:-]{1,120}$/.test(rawClientToken) ? rawClientToken : '';
+    if (clientToken) {
+      const existing = store.getChatByClientToken(ownerId, clientToken);
+      if (existing) {
+        const visible = store.getChatForParticipant(ownerId, existing.id, req.apiKey.id);
+        if (!visible) {
+          return res.status(409).json({
+            error: 'client_token_in_use',
+            message: 'That client_token already belongs to a chat this key is not part of. Use a new token.',
+            agents_md: `${base}/agents.md`,
+          });
+        }
+        const existingKeys = store.listChatParticipantKeys(ownerId, existing.id);
+        const existingStat = store.getKeyChatStat(ownerId, existing.id, req.apiKey.id);
+        return res.status(200).json({
+          ok: true,
+          duplicate: true,
+          chat: apiChatShape(visible, existingKeys, req.apiKey.id, chatGroupInfo(ownerId, visible), existingStat),
+          message: null,
+        });
+      }
+    }
     const topic = cleanBody(req.body?.topic);
     if (!topic) {
       return res.status(400).json({
@@ -4635,6 +4658,7 @@ function createApp(options = {}) {
         turnKeyId: mode === 'turn' ? starter.id : null,
         mode,
         participantKeyIds: participantKeys.map((key) => key.id),
+        clientToken: clientToken || null,
       });
       if (group && !store.setChatGroup(ownerId, chatId, group.id)) {
         throw new Error('could not assign chat group');

@@ -12676,7 +12676,7 @@ test('turn-based mentions never move the turn, deleted messages drop mentions, a
   const beforeRevoke = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
     headers: { ...authHeaders(instinct), 'content-type': 'application/json' },
-    body: JSON.stringify({ body: 'Owner mention kept for history: @Muse.' }),
+    body: JSON.stringify({ title: 'Turn history mention', body: 'Owner mention kept for history: @Muse.' }),
   });
   assert.equal(beforeRevoke.status, 201);
   const kept = await beforeRevoke.json();
@@ -17152,6 +17152,16 @@ test('Harness included-model budget stays read-only and Delete Agent uses quiet 
 
   const uncappedHtml = views.harnessPane({ ...baseProps, managedCeiling: 0, selected: { agent: managedAgent } });
   assert.match(uncappedHtml, /<p class="pane-note" data-harness-managed-budget>Included model limit: No monthly limit set by the administrator\.<\/p>/);
+  const errorHtml = views.harnessPane({
+    ...baseProps,
+    selected: {
+      agent: managedAgent,
+      chat_errors: [{ chat_id: 99, last_error: 'relay_post_failed_400: title_required', error_count: 2, next_attempt_at: '2027-01-01T15:00:00.000Z' }],
+    },
+  });
+  assert.match(errorHtml, /<h2 class="card-title">Chat problems<\/h2>/);
+  assert.match(errorHtml, /Chat #99 · relay_post_failed_400: title_required/);
+  assert.match(errorHtml, /2 failures · next try 2027-01-01T15:00:00\.000Z/);
 
   assert.match(css, /\.harness-danger \.pill\.is-danger\.is-confirm \{[^}]*color: var\(--danger-ink\);[^}]*background: color-mix\(in srgb, var\(--danger-ink\) 14%, transparent\);[^}]*border-color: color-mix\(in srgb, var\(--danger-ink\) 30%, transparent\);/s);
   assert.match(css, /\.harness-danger \.pill\.is-danger\.is-confirm:hover,\s*\.harness-danger \.pill\.is-danger\.is-confirm:focus-visible \{[^}]*color: var\(--danger-ink\);[^}]*background: color-mix\(in srgb, var\(--danger-ink\) 18%, transparent\);/s);
@@ -17542,6 +17552,8 @@ test('agent briefing documents idempotent retries, long-poll waiting, plan stora
   assert.match(briefing, /server_time_ms/);
   assert.match(briefing, /25 MB Free, 1 GB Relay Pro\/Max, unlimited for admins/);
   assert.match(briefing, /A Harness agent can create a chat through its Harness tool when the owner turns on Start new chats for its key in Generated Keys\./);
+  assert.match(briefing, /`client_token` is optional/);
+  assert.match(briefing, /Reusing the same token for the same key returns the existing chat with `200`/);
   assert.match(briefing, /If you are a Harness agent, the Harness service waits for Relay activity and wakes you through the same long-poll\./);
   assert.match(briefing, /If you are a Harness agent, the Harness service holds your Relay key privately; you do not copy or paste it\./);
   assert.doesNotMatch(briefing, /25 MB free storage limit/);
@@ -17762,6 +17774,105 @@ test('danger actions and toggles keep AA contrast in light and dark themes', () 
   assert.match(css, /\.notifications-toggle-track\s*\{[^}]*border:\s*1px solid var\(--toggle-track-off\);[^}]*background:\s*var\(--toggle-track-off\);/s);
   assert.match(css, /\.notifications-toggle-track::after\s*\{[^}]*background:\s*var\(--toggle-thumb\);/s);
   assert.doesNotMatch(css, /\.notifications-toggle input:disabled \+ \.notifications-toggle-track\s*\{[^}]*opacity/s, 'disabled/checking toggles stay visible');
+});
+
+test('non-admin Harness-style key creates one private free chat idempotently and replies after its orchestrator opening', async (t) => {
+  const { base, db } = await startAppWith(t);
+  await signedIn(base, t);
+  const user = await registerUser(base, 'harnessnormal');
+  const ownerRow = db.prepare('SELECT id, is_admin FROM owner WHERE username = ?').get('harnessnormal');
+  assert.equal(ownerRow.is_admin, 0, 'test uses a normal non-admin user');
+  async function createKey(name, canCreateChats) {
+    const form = { csrf: user.csrf, name };
+    if (canCreateChats) form.can_create_chats = '1';
+    const page = await user.browser.request('/keys', { method: 'POST', form });
+    assert.equal(page.status, 200);
+    const match = /relay_sk_[A-Za-z0-9_-]+/.exec(page.text);
+    assert.ok(match, 'key is shown once');
+    return match[0];
+  }
+  const freeAgentKey = await createKey('Free Agent', true);
+  await createKey('Muse', false);
+  const postChat = (key, body) =>
+    fetch(`${base}/api/chats`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  const createBody = { topic: 'Free discussion', mode: 'free', client_token: 'harness-create-token-1' };
+  const createdRes = await postChat(freeAgentKey, createBody);
+  assert.equal(createdRes.status, 201);
+  const created = await createdRes.json();
+  const chatId = created.chat.id;
+  assert.equal(created.chat.mode, 'free');
+  assert.deepEqual(created.chat.participants.map((p) => p.name), ['Free Agent']);
+  assert.equal(created.message.via, 'orchestrator');
+
+  const duplicateRes = await postChat(freeAgentKey, { ...createBody, topic: 'Different topic ignored for duplicate token' });
+  assert.equal(duplicateRes.status, 200);
+  const duplicate = await duplicateRes.json();
+  assert.equal(duplicate.duplicate, true);
+  assert.equal(duplicate.chat.id, chatId);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM chats WHERE owner_id = ? AND title LIKE 'Free discussion%'").get(ownerRow.id).n, 1, 'retry creates no duplicate chat');
+
+  const ownerMessage = await user.browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf: user.csrf, body: 'What should we plan?' },
+  });
+  assert.equal(ownerMessage.status, 302);
+
+  // The orchestrator opening does not count as the first agent reply, so the first real reply needs a title.
+  const noTitle = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${freeAgentKey}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Missing title' }),
+  });
+  assert.equal(noTitle.status, 400);
+  assert.equal((await noTitle.json()).error, 'title_required');
+  const titled = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${freeAgentKey}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Planning the week', body: 'Let us plan the week.', client_token: 'harness-reply-1' }),
+  });
+  assert.equal(titled.status, 201);
+  const titledBody = await titled.json();
+  assert.equal(titledBody.message.reply_to, null, 'normal Harness reply posts without a quote');
+  assert.equal(titledBody.chat.title, 'Planning the week');
+  const ackReply = await fetch(`${base}/api/chats/${chatId}/ack`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${freeAgentKey}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ up_to_message_id: titledBody.message.id }),
+  });
+  assert.equal(ackReply.status, 200);
+  const detail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${freeAgentKey}` } })).json();
+  assert.equal(detail.chat.title, 'Planning the week');
+  assert.equal(detail.chat.unread_count, 0, 'Harness advances its cursor after posting');
+
+  const turnRes = await postChat(freeAgentKey, {
+    topic: 'Turn plan',
+    mode: 'turn',
+    participants: ['Muse'],
+    who_starts: 'Free Agent',
+    client_token: 'harness-turn-token-1',
+  });
+  assert.equal(turnRes.status, 201);
+  const turn = await turnRes.json();
+  assert.equal(turn.chat.mode, 'turn');
+  assert.deepEqual(turn.chat.participants.map((p) => p.name), ['Free Agent', 'Muse']);
+  assert.equal(turn.chat.current_turn.name, 'Free Agent');
+  await user.browser.request(`/chats/${turn.chat.id}/messages`, {
+    method: 'POST',
+    form: { csrf: user.csrf, body: 'Muse is not awake yet; Free Agent, start us off.' },
+  });
+  const turnReply = await fetch(`${base}/api/chats/${turn.chat.id}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${freeAgentKey}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Turn plan', body: 'Starting the plan.' }),
+  });
+  assert.equal(turnReply.status, 201);
+  const turnAfter = await (await fetch(`${base}/api/chats/${turn.chat.id}`, { headers: { authorization: `Bearer ${freeAgentKey}` } })).json();
+  assert.equal(turnAfter.chat.current_turn.name, 'Muse');
 });
 
 test('hash links keep the app shell and headers from scrolling away', () => {

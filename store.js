@@ -441,10 +441,10 @@ function createStore(db) {
       ORDER BY m.id DESC
       LIMIT ?`),
     hasAgentMessage: db.prepare(
-      "SELECT 1 AS found FROM messages WHERE owner_id = ? AND chat_id = ? AND author_kind = 'agent' AND via != 'orchestrator' LIMIT 1",
+      "SELECT 1 AS found FROM messages WHERE owner_id = ? AND chat_id = ? AND author_kind = 'agent' AND via != 'orchestrator' AND deleted_at IS NULL LIMIT 1",
     ),
     firstAgentMessage: db.prepare(
-      "SELECT author_key_id FROM messages WHERE owner_id = ? AND chat_id = ? AND author_kind = 'agent' AND via != 'orchestrator' ORDER BY id ASC LIMIT 1",
+      "SELECT author_key_id FROM messages WHERE owner_id = ? AND chat_id = ? AND author_kind = 'agent' AND via != 'orchestrator' AND deleted_at IS NULL ORDER BY id ASC LIMIT 1",
     ),
     countMessages: db.prepare('SELECT COUNT(*) AS count FROM messages WHERE owner_id = ? AND chat_id = ?'),
     insertMessage: db.prepare(

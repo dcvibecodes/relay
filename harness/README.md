@@ -67,12 +67,14 @@ Permission levels are **cumulative**: each higher level adds every ability from 
 
 | Level | Allows |
 | --- | --- |
-| 1 | Chat, durable memory and memory search |
+| 1 | Chat, durable memory, memory search and opt-in `quote_message` |
 | 2 | Read-only tools: web search/fetch, agent file read, Relay chat list/read/search, chat rename |
 | 3 | Save memory and create/list scheduled tasks |
 | 4 | Create/replace files in the agent folder (no shell or deployment) |
 
-Chat tools at level 2 cover only chats the agent's Relay key is in, including assigned Quick chats and closed chats: `list_chats`, `read_chat`, `search_relay` (titles and message text) and `rename_chat`. Rename follows Relay's existing rule: only the first agent to reply may set the title, and an owner-set title stays protected. When the owner turns on **Start new chats** for the agent's key in **Generated Keys**, the agent also gets `create_chat` and can create a new private chat with the owner (free mode by default; another agent can be added as a participant). Harness agents do not get access to chats their key is not in.
+Chat tools at level 2 cover only chats the agent's Relay key is in, including assigned Quick chats and closed chats: `list_chats`, `read_chat`, `search_relay` (titles and message text) and `rename_chat`. Rename follows Relay's existing rule: only the first agent to reply may set the title, and an owner-set title stays protected. Replies never quote by default; `quote_message` sets a specific earlier message in the same chat only when the agent chooses it, and validation refuses deleted, missing or cross-chat targets without leaking content.
+
+When the owner turns on **Start new chats** for the agent's key in **Generated Keys**, the agent also gets `create_chat`. If the owner has not said what kind of chat they want, the agent asks one short question first: private free chat (owner + agent), turn-based chat with named agents (needs at least two agents), or free group chat with named agents. If the owner says use your judgment or just create it, it defaults to a private free chat with only the owner and the agent. Turn-based with only the owner and the agent is refused and asks for a second agent or free mode. Chat creation uses `client_token` so retries and restarts do not duplicate the chat, and the agent reports the chat number, mode and participants. Harness agents do not get access to chats their key is not in.
 
 Higher-risk shell execution, automatic deployment and browser connectors are not included in this release. Do not give the service filesystem access outside its own data directory.
 
@@ -109,6 +111,7 @@ The Markdown files are the main copy. SQLite FTS5 indexes active entries for sea
 
 - Agents wait on Relay's agent wake long-poll instead of fixed 2-second polling; idle CPU is near zero.
 - Scheduled tasks live in SQLite with due dates, retries with backoff, and visible failures. A task is posted back into its originating chat.
+- A failed chat reply backs off per chat (30 seconds up to 30 minutes) and appears under Chat problems and the agent error line instead of rerunning model and tools in a loop. Owner messages stay unread until a reply posts or a deliberate no-reply decision is audited.
 - Presence uses Relay's real phases (`reading`, `working` with activity, `idle`); it never delays a reply for display.
 - Actions, tool results and errors appear under Recent actions. Agent files and tasks are included in Export.
 
