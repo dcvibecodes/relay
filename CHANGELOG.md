@@ -1,5 +1,9 @@
 # Changelog
 
+## 7.0.2 — 1 January 2027
+
+- Fixed a Python `SyntaxWarning` for an escaped hyphen in the Harness plain-name address check added in 7.0.1. No behaviour change.
+
 ## 7.0.1 — 1 January 2027
 
 - **Root cause and wake fix.** Harness only queued owner messages and `message_addressed_to_agent` returned false for every non-owner message unless it already had unresolved attention; Relay could also resolve attention for older messages when replying to a later owner batch, so an agent `@Dev` mention never produced a Harness turn. Relay now exposes `author_key_id` on API messages, keeps structured agent-to-agent mentions in attention, and Harness queues other-agent messages alongside owner messages in `message_queue` (unique agent/chat/message id) exactly once. Owner messages keep their existing wake rules; Quick/single-agent behaviour is preserved.

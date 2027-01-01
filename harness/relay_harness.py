@@ -30,7 +30,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 PROTOCOL = 1
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = ROOT / "templates"
@@ -2945,7 +2945,7 @@ def _plain_name_addresses_agent(agent, body):
     if leading:
         rest = text[leading.end():]
         rest_clean = re.sub(r"^[\s,;:!?—\-]+", "", rest)
-        if rest and (rest[0] in ",:;!?—\-" or rest[0].isspace() or not rest[0].isalnum()):
+        if rest and (rest[0] in ",:;!?—-" or rest[0].isspace() or not rest[0].isalnum()):
             if _has_agent_request_or_question(rest_clean):
                 return True
     # Vocative after comma: "Can you check this, Dev?"
