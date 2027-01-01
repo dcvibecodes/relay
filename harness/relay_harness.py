@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 PROTOCOL = 1
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = ROOT / "templates"
@@ -40,7 +40,7 @@ WORKSPACES = Path(os.environ.get("HARNESS_WORKSPACES", "/var/lib/relay-harness/a
 SOCKET_PATH = os.environ.get("HARNESS_SOCKET", "/run/relay-harness/control.sock")
 CONTROL_TOKEN = os.environ.get("HARNESS_TOKEN", "")
 POLL_WAIT = int(os.environ.get("HARNESS_WAIT_SECONDS", "25") or "25")
-MAX_TOOL_ROUNDS = 4
+MAX_TOOL_ROUNDS = 6
 TOOL_RESULT_LIMIT = 6000
 MODEL_TIMEOUT = 180
 LOG_QUIET = os.environ.get("HARNESS_QUIET", "") == "1"
@@ -3127,6 +3127,8 @@ def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, pu
             continue
         final_text = content
         break
+    # Strip accidental DSML/tool-markup leftovers before deciding whether the reply is empty.
+    final_text = re.sub(r"<[^>]*DSML[^>]*>.*", "", final_text, flags=re.S).strip()
     if not final_text:
         repair_finish_reason = ""
         repair_tool_calls_present = False
@@ -3147,7 +3149,7 @@ def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, pu
             record_usage(agent["id"], purpose_chat_id if purpose_chat_id is not None else chat["id"], agent["model"], repair_usage, purpose)
             repair_finish_reason = str(repair_message.get("_finish_reason") or "")
             repair_tool_calls_present = bool(repair_message.get("tool_calls"))
-            final_text = str(repair_message.get("content") or "").strip()
+            final_text = re.sub(r"<[^>]*DSML[^>]*>.*", "", str(repair_message.get("content") or ""), flags=re.S).strip()
         except Exception as error:
             repair_error = str(error)[:200]
             final_text = ""
@@ -3162,8 +3164,6 @@ def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, pu
         if repair_error:
             audit_parts.append(f"repair_error={repair_error}")
         audit(agent["id"], chat["id"], "empty_model_reply", f"message={ctx.get('source_message_id') or ''}", "allowed", result="; ".join(audit_parts))
-    # Remove accidental model-side tool markup leftovers.
-    final_text = re.sub(r"<[^>]*DSML[^>]*>.*", "", final_text, flags=re.S).strip()
     if not final_text:
         if int(ctx.get("failed_lookups") or 0) > 0:
             final_text = "I couldn't verify that with a fresh web lookup just now. Please try again in a little while."

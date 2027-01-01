@@ -2304,5 +2304,23 @@ class HarnessPresenceStreamingTests(unittest.TestCase):
         self.assertIn('hb.set_activity("composing")', source)
         self.assertIn('hb.set_activity("almost done")', source)
 
+    def test_dsml_only_final_round_triggers_repair_instead_of_silent_fallback(self):
+        agent = make_agent("DSML Repair Regression")
+        agent["permission"] = 2
+        relay = FakeRelay([(200, {"key": {"id": 5, "name": agent["name"], "can_create_chats": False}})])
+        chat = {"id": 125, "title": "Reminders", "mode": "free", "quick": False, "participants": [{"name": "Owner"}, {"name": agent["name"]}]}
+        messages = [{"id": 60, "author_kind": "owner", "author": "Owner", "body": "So it is scheduled?", "deleted": False}]
+        responses = [
+            ({"content": '<｜DSML｜invoke name="read_chat"><｜DSML｜parameter name="chat_id">124</｜DSML｜parameter></｜DSML｜invoke>', "_finish_reason": "stop"}, {"total_tokens": 5}),
+            ({"content": "Yes, it is scheduled for the agreed time.", "_finish_reason": "stop"}, {"total_tokens": 4}),
+        ]
+        with mock.patch.object(h, "MAX_TOOL_ROUNDS", 0), mock.patch.object(h, "provider_chat", side_effect=responses) as mocked:
+            reply, _quote = h.run_tools_and_reply(agent, relay, chat, messages)
+        self.assertEqual(reply, "Yes, it is scheduled for the agreed time.")
+        self.assertEqual(mocked.call_count, 2, "DSML-only final content gets one clean repair call")
+        audit_row = h.DB.run("SELECT result FROM audit WHERE agent_id=? AND tool='empty_model_reply' ORDER BY id DESC LIMIT 1", (agent["id"],), commit=False, fetch="one")
+        self.assertIn("outcome=repair", audit_row["result"])
+        self.assertGreaterEqual(h.MAX_TOOL_ROUNDS, 6, "busy tool-using replies get more than four tool rounds")
+
 if __name__ == "__main__":
     unittest.main()
