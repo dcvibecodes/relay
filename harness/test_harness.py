@@ -166,5 +166,103 @@ class RelayMaxTests(unittest.TestCase):
         self.assertEqual(updated["token_budget"], 3_000_000, "own provider key agents still control their budget")
 
 
+class FakeRelay:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def request(self, method, path, body=None, timeout=30):
+        self.calls.append({"method": method, "path": path, "body": body})
+        if self.responses:
+            return self.responses.pop(0)
+        return 200, {}
+
+
+class HarnessChatToolTests(unittest.TestCase):
+    def tool_agent(self):
+        return {**make_agent("Chat Tool Tester"), "permission": 2}
+
+    def ctx(self, can_create=True):
+        return {"chat_id": 98, "source_message_id": None, "allow_private_memory": True, "can_create_chats": can_create}
+
+    def test_chat_tool_specs_follow_permission_and_start_new_chats(self):
+        names2 = {spec["function"]["name"] for spec in h.tool_specs(2, False)}
+        for name in ("list_chats", "read_chat", "search_relay", "rename_chat"):
+            self.assertIn(name, names2)
+        self.assertNotIn("create_chat", names2)
+        self.assertNotIn("list_chats", {spec["function"]["name"] for spec in h.tool_specs(1)})
+        self.assertIn("create_chat", {spec["function"]["name"] for spec in h.tool_specs(2, True)})
+
+    def test_list_chats_includes_quick_and_closed(self):
+        agent = self.tool_agent()
+        relay = FakeRelay([(200, {"chats": [
+            {"id": 98, "title": "Hello", "status": "open", "mode": "free", "quick": False, "updated_at": "2027-01-01T14:11:52Z", "last_message": {"author": "Owner", "body": "Hi"}},
+            {"id": 97, "title": "Create a new chat.", "status": "closed", "mode": "free", "quick": True, "updated_at": "2027-01-01T14:00:03Z"},
+        ]})])
+        result, ok = h.execute_tool(agent, relay, {"id": 98}, self.ctx(), "list_chats", {})
+        self.assertTrue(ok)
+        self.assertIn("#97 Create a new chat. [closed, free, quick]", result)
+        self.assertIn("#98 Hello [open, free]", result)
+        self.assertEqual(relay.calls[0]["path"], "/api/chats")
+
+    def test_read_chat_returns_recent_messages(self):
+        agent = self.tool_agent()
+        relay = FakeRelay([(200, {
+            "chat": {"id": 97, "title": "Create a new chat.", "status": "open", "mode": "free", "quick": True},
+            "messages": [
+                {"id": 1941, "author": "Owner", "author_kind": "owner", "body": "first question", "deleted": False},
+                {"id": 1942, "author": "Free Agent", "author_kind": "agent", "body": "latest answer", "deleted": False},
+            ],
+        })])
+        result, ok = h.execute_tool(agent, relay, {"id": 98}, self.ctx(), "read_chat", {"chat_id": "#97", "limit": 1})
+        self.assertTrue(ok)
+        self.assertIn('Chat #97 "Create a new chat." [open, free, quick]', result)
+        self.assertIn("Latest 1 of 2 messages:", result)
+        self.assertIn("latest answer", result)
+        self.assertNotIn("first question", result)
+        self.assertEqual(relay.calls[0]["path"], "/api/chats/97")
+
+    def test_search_relay_uses_server_search_and_marks_quick(self):
+        agent = self.tool_agent()
+        relay = FakeRelay([(200, {"chats": [
+            {"id": 97, "title": "Create a new chat.", "status": "open", "mode": "free", "quick": True, "matched_message_id": 1941, "matched_body": "Create a new chat."},
+        ]})])
+        result, ok = h.execute_tool(agent, relay, {"id": 98}, self.ctx(), "search_relay", {"query": "create a new"})
+        self.assertTrue(ok)
+        self.assertEqual(relay.calls[0]["path"], "/api/v1/chats/search?q=create%20a%20new&limit=8")
+        self.assertIn("Chat #97 Create a new chat. [open, free, quick] - [1941] Create a new chat.", result)
+
+    def test_create_chat_requires_start_new_chats(self):
+        agent = self.tool_agent()
+        result, ok = h.execute_tool(agent, None, {"id": 98}, self.ctx(False), "create_chat", {"topic": "Free discussion"})
+        self.assertFalse(ok)
+        self.assertIn("Start new chats is off", result)
+        relay = FakeRelay([(201, {"chat": {"id": 101, "title": "Free discussion", "mode": "free"}})])
+        result, ok = h.execute_tool(agent, relay, {"id": 98}, self.ctx(True), "create_chat", {"topic": "Free discussion"})
+        self.assertTrue(ok)
+        self.assertIn("Created chat #101", result)
+        self.assertEqual(relay.calls[0]["method"], "POST")
+        self.assertEqual(relay.calls[0]["path"], "/api/chats")
+        self.assertEqual(relay.calls[0]["body"], {"topic": "Free discussion", "mode": "free"})
+
+    def test_rename_chat_uses_relay_title_rule(self):
+        agent = self.tool_agent()
+        relay = FakeRelay([(200, {"chat": {"id": 98, "title": "Project notes"}})])
+        result, ok = h.execute_tool(agent, relay, {"id": 98}, self.ctx(), "rename_chat", {"chat_id": 98, "title": "Project notes"})
+        self.assertTrue(ok)
+        self.assertIn('Renamed chat #98 to "Project notes".', result)
+        self.assertEqual(relay.calls[0]["method"], "PATCH")
+        self.assertEqual(relay.calls[0]["path"], "/api/chats/98")
+        self.assertEqual(relay.calls[0]["body"], {"title": "Project notes"})
+        denied = FakeRelay([(403, {"error": "title_owner_set", "message": "The owner set this title."})])
+        result, ok = h.execute_tool(agent, denied, {"id": 98}, self.ctx(), "rename_chat", {"chat_id": 98, "title": "Other"})
+        self.assertFalse(ok)
+        self.assertIn("The owner set this title.", result)
+
+    def test_relay_can_create_chats_reads_me(self):
+        self.assertTrue(h.relay_can_create_chats(FakeRelay([(200, {"key": {"can_create_chats": True}})])))
+        self.assertFalse(h.relay_can_create_chats(FakeRelay([(200, {"key": {"can_create_chats": False}})])))
+
+
 if __name__ == "__main__":
     unittest.main()

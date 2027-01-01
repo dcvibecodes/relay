@@ -68,9 +68,11 @@ Permission levels are **cumulative**: each higher level adds every ability from 
 | Level | Allows |
 | --- | --- |
 | 1 | Chat, durable memory and memory search |
-| 2 | Read-only tools: web search/fetch, agent file read, Relay chat search |
+| 2 | Read-only tools: web search/fetch, agent file read, Relay chat list/read/search, chat rename |
 | 3 | Save memory and create/list scheduled tasks |
 | 4 | Create/replace files in the agent folder (no shell or deployment) |
+
+Chat tools at level 2 cover only chats the agent's Relay key is in, including assigned Quick chats and closed chats: `list_chats`, `read_chat`, `search_relay` (titles and message text) and `rename_chat`. Rename follows Relay's existing rule: only the first agent to reply may set the title, and an owner-set title stays protected. When the owner turns on **Start new chats** for the agent's key in **Generated Keys**, the agent also gets `create_chat` and can create a new private chat with the owner (free mode by default; another agent can be added as a participant). Harness agents do not get access to chats their key is not in.
 
 Higher-risk shell execution, automatic deployment and browser connectors are not included in this release. Do not give the service filesystem access outside its own data directory.
 

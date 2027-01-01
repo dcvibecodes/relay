@@ -962,7 +962,7 @@ function createApp(options = {}) {
   }
   function visibleKeysForOwner(ownerId) {
     const bound = new Set(store.listHarnessBindings(ownerId).map((binding) => Number(binding.relay_key_id)));
-    return store.listKeys(ownerId).filter((key) => !bound.has(Number(key.id)));
+    return store.listKeys(ownerId).map((key) => ({ ...key, isHarness: bound.has(Number(key.id)) }));
   }
   function isHarnessManagedKey(ownerId, keyId) {
     return Boolean(store.getHarnessBindingByKey(ownerId, Number(keyId)));
@@ -3469,7 +3469,6 @@ function createApp(options = {}) {
 
   app.post('/keys/:id/orchestrator', requireOwner, checkCsrf, (req, res) => {
     const keyId = Number(req.params.id);
-    if (isHarnessManagedKey(req.owner.id, keyId)) return res.redirect('/keys?tab=generated&error=harness_key_managed');
     const key = store.getKey(req.owner.id, keyId);
     if (!key) return res.redirect('/keys?tab=generated&error=key_missing');
     if (key.revoked_at) return res.redirect('/keys?tab=generated&error=key_active');
@@ -4394,6 +4393,25 @@ function createApp(options = {}) {
       agentWaiters.delete(waiter);
       if (waiter.timer) clearTimeout(waiter.timer);
     });
+  });
+
+  app.get('/api/v1/chats/search', apiAuth, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const raw = Array.isArray(req.query.q) ? '' : req.query.q;
+    const query = String(raw ?? '').trim().slice(0, 200);
+    if (!query) return res.json({ ok: true, chats: [] });
+    const limit = Math.max(1, Math.min(20, Number(req.query.limit) || 10));
+    const chats = store.searchChatsForKey(req.apiKey.owner_id, req.apiKey.id, query, limit).map((chat) => ({
+      id: chat.id,
+      title: chat.title,
+      status: chat.status,
+      mode: chat.mode === 'free' ? 'free' : 'turn',
+      quick: Boolean(chat.is_quick),
+      updated_at: chat.updated_at,
+      matched_message_id: chat.matched_message_id === null || chat.matched_message_id === undefined ? null : Number(chat.matched_message_id),
+      matched_body: chat.matched_body ? previewOf(chat.matched_body) : null,
+    }));
+    res.json({ ok: true, chats });
   });
 
   app.get('/api/chats', apiAuth, (req, res) => {

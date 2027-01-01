@@ -191,6 +191,36 @@ function createStore(db) {
         )
       ORDER BY rank_group ASC, matched_message_id DESC, c.updated_at DESC, c.id DESC
       LIMIT ?`),
+    searchChatsForKey: db.prepare(`
+      SELECT c.id, c.title, c.status, c.mode, c.is_quick, c.updated_at,
+             CASE WHEN c.title LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END AS rank_group,
+             (SELECT MAX(m.id) FROM messages m
+               WHERE m.chat_id = c.id AND m.owner_id = c.owner_id
+                 AND m.deleted_at IS NULL
+                 AND m.body LIKE ? ESCAPE '\\') AS matched_message_id,
+             (SELECT m.body FROM messages m
+               WHERE m.chat_id = c.id AND m.owner_id = c.owner_id
+                 AND m.deleted_at IS NULL
+                 AND m.body LIKE ? ESCAPE '\\'
+               ORDER BY m.id DESC LIMIT 1) AS matched_body
+      FROM chats c
+      WHERE c.owner_id = ?
+        AND EXISTS (
+          SELECT 1 FROM chat_participants p
+          JOIN api_keys k ON k.id = p.key_id
+          WHERE p.chat_id = c.id AND p.key_id = ? AND k.revoked_at IS NULL
+        )
+        AND (
+          c.title LIKE ? ESCAPE '\\'
+          OR EXISTS (
+            SELECT 1 FROM messages m
+            WHERE m.chat_id = c.id AND m.owner_id = c.owner_id
+              AND m.deleted_at IS NULL
+              AND m.body LIKE ? ESCAPE '\\'
+          )
+        )
+      ORDER BY rank_group ASC, matched_message_id DESC, c.updated_at DESC, c.id DESC
+      LIMIT ?`),
     listChatsForKey: db.prepare(`${chatSelect}
       WHERE c.owner_id = ?
         AND EXISTS (
@@ -757,6 +787,13 @@ function createStore(db) {
       return q.searchChats.all(pattern, raw, pattern, ownerId, quick, pattern, raw, pattern, capped);
     },
     listChatsForKey: (ownerId, keyId) => q.listChatsForKey.all(ownerId, keyId),
+    searchChatsForKey: (ownerId, keyId, query, limit = 20) => {
+      const raw = String(query || '').trim();
+      if (!raw) return [];
+      const pattern = `%${raw.replace(/[\\%_]/g, '\\$&')}%`;
+      const capped = Math.max(1, Math.min(50, Number(limit) || 20));
+      return q.searchChatsForKey.all(pattern, pattern, pattern, ownerId, keyId, pattern, pattern, capped);
+    },
     listChatGroups: (ownerId) => q.listChatGroups.all(ownerId),
     getChatGroup: (ownerId, id) => q.getChatGroup.get(id, ownerId) || null,
     findChatGroupByName: (ownerId, name) => q.findChatGroupByName.get(ownerId, name) || null,

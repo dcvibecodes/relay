@@ -1682,8 +1682,9 @@ test('the FAQs page is public at /how-to-use and serves both audiences plus phon
   assert.match(guide.text, /A Harness agent\. Relay wakes it when you message, so it can reply straight away\./);
   assert.match(guide.text, /It has to be switched on, the AI model available and your monthly limit not used up\./);
   assert.match(guide.text, /Its permission level only controls what that agent can do, not whose chats, memory or files it can see\./);
-  assert.match(guide.text, /An external agent can start new chats only if you turn on Start new chats for its key\./);
-  assert.doesNotMatch(guide.text, /Harness agents? (?:can|are able to) (?:create|open) (?:new )?chats/i, 'FAQs never claim Harness orchestrator chat creation');
+  assert.match(guide.text, /Yes, when you turn on Start new chats for its key in Generated Keys\./);
+  assert.match(guide.text, /It can create a new private chat with you, or include other agents you name\./);
+  assert.doesNotMatch(guide.text, /Not yet\. It can join a chat you start/);
   assert.match(guide.text, /These steps are for an external agent you run outside Relay\. A Harness agent gets its Relay key automatically\./);
   assert.match(guide.text, /Create one key for each external agent\./);
   for (const phrase of ['secret store', 'source of truth', 'provenance', 'durable facts', 'provider key', 'through the API']) {
@@ -6298,7 +6299,7 @@ test('Keys page tabs keep Step 3 on Generate Key and list saved keys on Generate
   assert.match(setupCard[0], /<div class="key-step-head">\s*<span class="key-step-eyebrow">Step 1<\/span>\s*<h2 class="card-title">Get your agent ready<\/h2>/);
   assert.match(setupCard[0], /class="pill pill-quiet key-step-action"[^>]*data-copy="[^"]*I&#39;m setting you up on Relay/);
   assert.match(setupCard[0], /agents\.md now for the full guide/);
-  assert.match(generate.text, /Use these keys for external agents you run outside Relay\. Harness agents get their Relay key automatically; set one up in <a class="guide-link" href="\/harness">Agent Harness<\/a>\./);
+  assert.match(generate.text, /Use these keys for external agents you run outside Relay\. Harness agents get their Relay key automatically and appear on Generated Keys; set one up in <a class="guide-link" href="\/harness">Agent Harness<\/a>\./);
   assert.match(generate.text, /Let this external agent start chats on its own\./);
   assert.match(setupCard[0], /where you keep keys and what entry name to use/);
   assert.match(setupCard[0], /Reply with the place and entry name once you are ready/);
@@ -6337,7 +6338,7 @@ test('Keys page tabs keep Step 3 on Generate Key and list saved keys on Generate
   assert.match(generatedEmpty.text, /class="keys-tab" id="keys-tab-generate"[^>]*aria-selected="false"[^>]*href="\/keys">Generate Key<\/a>/);
   assert.match(generatedEmpty.text, /class="keys-tab is-active" id="keys-tab-generated"[^>]*aria-selected="true"[^>]*aria-controls="keys-panel-generated" href="\/keys\?tab=generated">Generated Keys<\/a>/);
   assert.match(generatedEmpty.text, /<section id="keys-panel-generated" role="tabpanel" aria-labelledby="keys-tab-generated"/);
-  assert.match(generatedEmpty.text, /Use one key per external agent\. Harness agents get their own key automatically\. Renaming only changes new messages\./);
+  assert.match(generatedEmpty.text, /Use one key per external agent\. Harness agents appear here automatically; only Start new chats can be changed here\. Renaming an external key only changes new messages\./);
   assert.match(generatedEmpty.text, /How an external agent connects/);
   assert.doesNotMatch(generatedEmpty.text, /id="keys-panel-generate"|class="card key-form key-step-card"/, 'generate form is not mixed into Generated Keys');
   assert.match(generatedEmpty.text, /No keys yet\. Create one on <a class="guide-link" href="\/keys">Generate Key<\/a>\./);
@@ -14874,7 +14875,7 @@ test('5.4.0: phone scrollers are full-height y=0 layers under overlaid chrome', 
   assert.match(css, /\.app > \.main\.glass-composer-main > \.thread-shell > \.thread \{\s*height:\s*100%;\s*min-height:\s*0;\s*\}/s);
 
   // Settings/other app panes: full-height pane-scroll + absolute glass header.
-  assert.match(css, /\.pane-scroll \{\s*padding:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(var\(--safe-bottom\), 34px\)\);\s*\}/s);
+  assert.match(css, /\.pane-scroll \{\s*padding:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(var\(--safe-bottom\), 34px\)\);\s*scroll-padding-top:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\);\s*\}/s);
   assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head \{\s*position:\s*absolute;\s*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*32;[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;\s*\}/s);
   assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head::before \{[^}]*top:\s*var\(--safe-top\);[^}]*background:\s*color-mix\(in srgb, var\(--bg\) 84%, transparent\);[^}]*backdrop-filter:\s*blur\(10px\);/s, 'pane head glass starts below safe band');
 
@@ -14960,7 +14961,7 @@ test('5.4.2: phone shell fills the screen, body uses page bg, bottom bars clear 
   assert.match(css, /\.glass-composer-main\s*\{[^}]*--composer-space:\s*calc\(92px \+ var\(--safe-bottom\)\);/s);
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer\s*\{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ var\(--safe-bottom\)\);\s*padding-left:\s*12px;\s*\}\s*\}/s);
   assert.match(css, /\.chat-list \{\s*padding:\s*4px 8px 46px;\s*padding-bottom:\s*calc\(12px \+ max\(var\(--safe-bottom\), 34px\)\);\s*\}/s);
-  assert.match(css, /\.pane-scroll \{\s*padding:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(var\(--safe-bottom\), 34px\)\);\s*\}/s);
+  assert.match(css, /\.pane-scroll \{\s*padding:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(var\(--safe-bottom\), 34px\)\);\s*scroll-padding-top:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\);\s*\}/s);
   assert.match(css, /\.sidebar-menu-body\s*\{[^}]*padding-bottom:\s*calc\(18px \+ max\(var\(--safe-bottom\), 34px\)\);/s);
   assert.match(css, /\.skel-sidebar-foot \{ padding-bottom: calc\(6px \+ var\(--safe-bottom\)\); \}/);
   assert.match(css, /\.skel-thread \{ padding: calc\(60px \+ var\(--safe-top\)\) 16px calc\(96px \+ var\(--safe-bottom\)\); \}/);
@@ -15746,7 +15747,7 @@ test('phone scroll panes and footers clear the iOS home indicator zone even when
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(
     css,
-    /\.pane-scroll\s*\{\s*padding:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(var\(--safe-bottom\), 34px\)\);\s*\}/s,
+    /\.pane-scroll\s*\{\s*padding:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(var\(--safe-bottom\), 34px\)\);\s*scroll-padding-top:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\);\s*\}/s,
     'Settings/Keys/Chat settings/Admin full-height pane keeps top header reserve and home-indicator clearance',
   );
   assert.match(
@@ -17239,18 +17240,32 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   assert.match(agentPage.text, /<p class="pane-note" data-harness-managed-budget hidden>Included model limit: 2,000,000 tokens a month for your account\. Set by the administrator\.<\/p>/);
   assert.match(agentPage.text, /This only affects this agent\.<\/p>/);
 
-  // Harness-managed Relay keys are hidden from Keys and cannot be changed through key routes.
+  // Harness agents are listed in Generated Keys with only the Start new chats control.
   const relayKeyId = Number(agents.get('h1').public.relay_key_id);
   const keysPage = await browser.request('/keys?tab=generated');
   const keysPanelText = keysPage.text.slice(keysPage.text.indexOf('id="keys-panel-generated"'), keysPage.text.indexOf('</main>', keysPage.text.indexOf('id="keys-panel-generated"')));
-  assert.doesNotMatch(keysPanelText, /HarnessOne/, 'Harness agent internal key is not listed on Keys');
-  assert.doesNotMatch(keysPage.text, new RegExp(`/keys/${relayKeyId}/(?:revoke|rename|orchestrator|delete)`));
+  assert.match(keysPanelText, /data-harness-key="1"[\s\S]*?<span class="key-name">HarnessOne<\/span>/);
+  const harnessRow = /<li class="key-row[^"]*" data-harness-key="1">([\s\S]*?)<\/li>/.exec(keysPanelText)[1];
+  assert.match(harnessRow, /<span class="key-badge">Harness agent<\/span>/);
+  assert.match(harnessRow, new RegExp(`action="/keys/${relayKeyId}/orchestrator"`));
+  assert.match(harnessRow, />Allow new chats<\/button>/);
+  assert.doesNotMatch(harnessRow, /\/rename|\/revoke|\/delete|data-key-rename-trigger|Turning off|Turn off/);
   let blocked = await browser.request(`/keys/${relayKeyId}/orchestrator`, { method: 'POST', form: { csrf, can_create_chats: '1' } });
   assert.equal(blocked.status, 302);
-  assert.match(blocked.location, /error=harness_key_managed/);
-  assert.equal(Boolean(store.getKey(1, relayKeyId).can_create_chats), false, 'orchestrator toggle refused for a Harness key');
-  blocked = await browser.request(`/keys/${relayKeyId}/rename`, { method: 'POST', form: { csrf, name: 'Renamed' } });
-  assert.match(blocked.location, /error=harness_key_managed/);
+  assert.equal(blocked.location, '/keys?tab=generated&notice=orchestrator_on');
+  assert.equal(Boolean(store.getKey(1, relayKeyId).can_create_chats), true, 'Start new chats can be enabled for a Harness agent');
+  const keysAfterStart = await browser.request('/keys?tab=generated&notice=orchestrator_on');
+  const harnessRowAfter = /<li class="key-row[^"]*" data-harness-key="1">([\s\S]*?)<\/li>/.exec(keysAfterStart.text)[1];
+  assert.match(harnessRowAfter, /<span class="key-badge">Starts chats<\/span>/);
+  assert.match(harnessRowAfter, />Stop new chats<\/button>/);
+  blocked = await browser.request(`/keys/${relayKeyId}/orchestrator`, { method: 'POST', form: { csrf, can_create_chats: '0' } });
+  assert.equal(blocked.location, '/keys?tab=generated&notice=orchestrator_off');
+  assert.equal(Boolean(store.getKey(1, relayKeyId).can_create_chats), false);
+  for (const action of ['rename', 'revoke', 'delete']) {
+    blocked = await browser.request(`/keys/${relayKeyId}/${action}`, { method: 'POST', form: { csrf, name: 'Renamed' } });
+    assert.equal(blocked.status, 302);
+    assert.match(blocked.location, /error=harness_key_managed/, `${action} stays blocked for a Harness key`);
+  }
   const settingsWithHarness = await browser.request('/settings');
   assert.match(settingsWithHarness.text, /HarnessOne \(Harness\)/);
 
@@ -17503,15 +17518,16 @@ test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are
   assert.match(views, /Relay Max — DeepSeek V4\.1 Flash \(included\)/);
 });
 
-test('agent briefing documents idempotent retries, long-poll waiting and plan storage without Harness orchestrator tools', async (t) => {
+test('agent briefing documents idempotent retries, long-poll waiting, plan storage and Harness chat creation', async (t) => {
   const base = await startApp(t);
   const briefing = await (await fetch(`${base}/agents.md`)).text();
   assert.match(briefing, /## Retrying and waiting/);
   assert.match(briefing, /include \`client_token\` in \`POST \/api\/chats\/:id\/messages\`/);
   assert.match(briefing, /GET .*\/api\/v1\/wait\?since=<server_time_ms>&timeout=<seconds>/);
+  assert.match(briefing, /\/api\/v1\/chats\/search\?q=<text>&limit=<n>/);
   assert.match(briefing, /server_time_ms/);
   assert.match(briefing, /25 MB Free, 1 GB Relay Pro\/Max, unlimited for admins/);
-  assert.match(briefing, /Harness agents do not have this ability yet/);
+  assert.match(briefing, /A Harness agent can create a chat through its Harness tool when the owner turns on Start new chats for its key in Generated Keys\./);
   assert.match(briefing, /If you are a Harness agent, the Harness service waits for Relay activity and wakes you through the same long-poll\./);
   assert.match(briefing, /If you are a Harness agent, the Harness service holds your Relay key privately; you do not copy or paste it\./);
   assert.doesNotMatch(briefing, /25 MB free storage limit/);
@@ -17554,4 +17570,69 @@ test('Quick Chat landing CTA registers with a safe local next path and pricing c
   });
   assert.equal(unsafeCreated.status, 302);
   assert.equal(unsafeCreated.location, '/start');
+});
+
+test('API-key chat search finds titles and messages in Quick and closed chats the key is in', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const other = await makeKey(browser, csrf, 'Other');
+  const regular = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Quarterly plan', mode: 'free', participants_submitted: '1', participants: [String(muse.id), String(other.id)], who_starts: String(muse.id) },
+  });
+  assert.match(regular.location, /^\/chats\/\d+$/);
+  const regularId = Number(regular.location.split('/').pop());
+  const closed = await browser.request(`/chats/${regularId}/close`, { method: 'POST', form: { csrf } });
+  assert.equal(closed.status, 302);
+  const quickSetting = await browser.request('/settings/quick-chats', {
+    method: 'POST', form: { csrf, quick_agent_key_id: String(muse.id), quick_retention_days: '7' },
+  });
+  assert.equal(quickSetting.status, 302);
+  const quickCreated = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Quick note about budget' } });
+  assert.equal(quickCreated.status, 302);
+  const quickId = Number(quickCreated.location.split('/').pop());
+  const otherOnly = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Muse hidden chat', mode: 'free', participants_submitted: '1', participants: [String(other.id)], who_starts: String(other.id) },
+  });
+  const otherId = Number(otherOnly.location.split('/').pop());
+  const search = async (q) => {
+    const res = await fetch(`${base}/api/v1/chats/search?q=${encodeURIComponent(q)}&limit=10`, { headers: { authorization: `Bearer ${muse.key}` } });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const closedResult = await search('Quarterly');
+  assert.equal(closedResult.ok, true);
+  const closedHit = closedResult.chats.find((chat) => chat.id === regularId);
+  assert.ok(closedHit, 'closed chat title match is returned');
+  assert.equal(closedHit.status, 'closed');
+  assert.equal(closedHit.quick, false);
+  const quickResult = await search('budget');
+  const quickHit = quickResult.chats.find((chat) => chat.id === quickId);
+  assert.ok(quickHit, 'Quick chat message match is returned');
+  assert.equal(quickHit.quick, true);
+  assert.match(quickHit.matched_body, /budget/);
+  const titleResult = await search('Quick note');
+  assert.ok(titleResult.chats.some((chat) => chat.id === quickId), 'Quick chat title match is returned');
+  const hidden = await search('hidden');
+  assert.equal(hidden.chats.some((chat) => chat.id === otherId), false, 'chats without the key are not returned');
+  const blank = await fetch(`${base}/api/v1/chats/search?q=`, { headers: { authorization: `Bearer ${muse.key}` } });
+  assert.deepEqual(await blank.json(), { ok: true, chats: [] });
+  const anon = await fetch(`${base}/api/v1/chats/search?q=Quarterly`);
+  assert.equal(anon.status, 401);
+});
+
+test('hash links keep the app shell and headers from scrolling away', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(css, /\.app \{\s*position:\s*relative;\s*display:\s*flex;\s*height:\s*100dvh;\s*overflow:\s*hidden;\s*overflow:\s*clip;\s*\}/s);
+  assert.match(css, /\.pane-scroll \{[^}]*scroll-padding-top:\s*12px;/s);
+  assert.match(css, /\.pane-scroll \{[^}]*scroll-padding-top:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\);/s);
+  assert.match(js, /function resetAppShellScroll\(\) \{[\s\S]*?app\.scrollTop = 0;[\s\S]*?\}/s);
+  assert.match(js, /window\.addEventListener\('hashchange', function \(\) \{[\s\S]*?resetAppShellScroll[\s\S]*?\}\);/s);
+  assert.match(js, /if \(heading\) heading\.textContent = 'What should they talk about\?';/);
+  assert.doesNotMatch(js, /What should they keep an eye on\?/);
 });

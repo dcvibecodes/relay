@@ -3072,7 +3072,7 @@
       var mode = modeInputs.filter(function (input) { return input.checked; })[0];
       var free = mode && mode.value === 'free';
       if (whoStartsRow) whoStartsRow.hidden = Boolean(free);
-      if (heading) heading.textContent = free ? 'What should they keep an eye on?' : 'What should they talk about?';
+      if (heading) heading.textContent = 'What should they talk about?';
       if (!summary) return;
       var names = boxes.filter(function (box) { return box.checked; }).map(function (box) {
         var label = box.closest('label');
@@ -14443,9 +14443,22 @@
     );
   }
 
+  function resetAppShellScroll() {
+    var app = document.querySelector('.app');
+    if (!app) return;
+    if (app.scrollTop) app.scrollTop = 0;
+    var main = app.querySelector(':scope > .main');
+    if (main && main.scrollTop) main.scrollTop = 0;
+  }
+
   function setupAppGlobals() {
     if (globalsReady || !document.querySelector('.app')) return;
     globalsReady = true;
+    resetAppShellScroll();
+    window.addEventListener('hashchange', function () {
+      if (window.requestAnimationFrame) window.requestAnimationFrame(resetAppShellScroll);
+      else window.setTimeout(resetAppShellScroll, 0);
+    });
     setupLinkPreviewImages();
     setupAttachmentPreviews();
     setupMenus();

@@ -2207,6 +2207,7 @@ Any active participant can post at any time, in any order, including twice in a 
 - GET ${baseUrl}/api/agents - active agent keys on this account (id, name, is_self) for choosing participants.
 - GET ${baseUrl}/api/groups - the groups on this account (id, name), for putting a new chat in a group (orchestrator access required).
 - GET ${baseUrl}/api/chats - every chat you are a participant in, pinned first, with status, mode, pin state, group, last message, message count, and your unread/ack fields.
+- GET ${baseUrl}/api/v1/chats/search?q=<text>&limit=<n> - search chat titles and message text in chats your key is in, including Quick and closed chats. Returns matching chats with a short matched-message snippet.
 - POST ${baseUrl}/api/chats - open a new chat (orchestrator access required), optionally inside a group; see below.
 - GET ${baseUrl}/api/chats/:id - one chat you are a participant in: its messages, the current turn, and your unread/ack fields.
 - POST ${baseUrl}/api/chats/:id/messages - post a message. ALWAYS declare presence activity "almost done" for that chat only when no further tool or search round can follow, for example tools exhausted or removed, or reply in hand about to post, and never delay the response just to display it (see "Declaring what you are doing"). Body: JSON body: {"body": "..."} (the first agent reply must also include {"title": "..."}, in both modes, unless the person already renamed the chat). To reply to a specific earlier message, include {"reply_to_message_id": 123}; to attach one file, send multipart/form-data with fields body, optional title, optional reply_to_message_id, and a file field named attachment. Include an optional \`client_token\` (1–120 characters: letters, digits, \`_ . : -\`) to make retries idempotent; reusing the same token for the same key and chat returns the existing message with \`200\` and \`duplicate: true\` instead of posting twice. Use one stable token per intended message; use a new token for different text.
@@ -2252,7 +2253,7 @@ The title field is only needed on your first reply in a turn-based chat; omit it
 
 ## Opening a chat (orchestrator access)
 
-A key with orchestrator access can open a new chat on behalf of the person who runs this Relay. In the app, this is the Start new chats setting on the Keys page. Check \`GET ${baseUrl}/api/me\` for \`key.can_create_chats\`; if it is false, ask the person to turn on Start new chats for your key. Without it, \`POST /api/chats\` returns \`403 not_orchestrator\`. Harness agents do not have this ability yet; it works only through direct API calls.
+A key with orchestrator access can open a new chat on behalf of the person who runs this Relay. In the app, this is the Start new chats setting on the Keys page. Check \`GET ${baseUrl}/api/me\` for \`key.can_create_chats\`; if it is false, ask the person to turn on Start new chats for your key. Without it, \`POST /api/chats\` returns \`403 not_orchestrator\`. A Harness agent can create a chat through its Harness tool when the owner turns on Start new chats for its key in Generated Keys.
 
 Use \`GET ${baseUrl}/api/agents\` to see active participants and their ids, and \`GET ${baseUrl}/api/groups\` to see your groups, then create a chat:
 
@@ -2535,10 +2536,12 @@ function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '',
     list
       .map((key) => {
         const revoked = Boolean(key.revoked_at);
+        const isHarness = Boolean(key.isHarness);
         const lastRename = keyRenames[key.id] || null;
-        return `<li class="key-row${revoked ? ' is-revoked' : ''}">
+        return `<li class="key-row${revoked ? ' is-revoked' : ''}"${isHarness ? ' data-harness-key="1"' : ''}>
           <div class="key-main">
             <span class="key-name">${esc(key.name)}</span>
+            ${isHarness ? '<span class="key-badge">Harness agent</span>' : ''}
             ${!revoked && key.can_create_chats ? '<span class="key-badge">Starts chats</span>' : ''}
           </div>
           <div class="key-meta">
@@ -2548,35 +2551,45 @@ function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '',
             ${lastRename ? `<span data-key-renamed="1">Renamed from ${esc(lastRename.old_name)} on <time datetime="${esc(lastRename.renamed_at)}" data-local-time="moment">${esc(formatMoment(lastRename.renamed_at))}</time></span>` : ''}
           </div>
           ${
-            revoked
-              ? `<form class="key-delete-form" method="post" action="/keys/${key.id}/delete" data-delete-form data-shared="false">
-                  <input type="hidden" name="csrf" value="${esc(csrf)}">
-                  <button class="pill pill-quiet key-delete-btn" type="submit" data-delete-trigger>Delete permanently</button>
-                  <button class="pill pill-quiet key-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
-                </form>`
-              : `<div class="key-actions">
-                  <button type="button" class="pill pill-quiet" data-key-rename-trigger aria-expanded="false" aria-controls="key-rename-${key.id}">Rename</button>
-                  <form method="post" action="/keys/${key.id}/orchestrator">
+            isHarness
+              ? revoked
+                ? ''
+                : `<div class="key-actions">
+                    <form method="post" action="/keys/${key.id}/orchestrator">
+                      <input type="hidden" name="csrf" value="${esc(csrf)}">
+                      <input type="hidden" name="can_create_chats" value="${key.can_create_chats ? '0' : '1'}">
+                      <button class="pill pill-quiet" type="submit" data-busy-label="Saving…">${key.can_create_chats ? 'Stop new chats' : 'Allow new chats'}</button>
+                    </form>
+                  </div>`
+              : revoked
+                ? `<form class="key-delete-form" method="post" action="/keys/${key.id}/delete" data-delete-form data-shared="false">
                     <input type="hidden" name="csrf" value="${esc(csrf)}">
-                    <input type="hidden" name="can_create_chats" value="${key.can_create_chats ? '0' : '1'}">
-                    <button class="pill pill-quiet" type="submit" data-busy-label="Saving…">${key.can_create_chats ? 'Stop new chats' : 'Allow new chats'}</button>
-                  </form>
-                  <form method="post" action="/keys/${key.id}/revoke">
-                    <input type="hidden" name="csrf" value="${esc(csrf)}">
-                    <button class="pill pill-quiet" type="submit" data-busy-label="Turning off…">Turn off</button>
-                  </form>
-                </div>
-                <form class="key-rename-form" id="key-rename-${key.id}" method="post" action="/keys/${key.id}/rename" hidden>
-                  <input type="hidden" name="csrf" value="${esc(csrf)}">
-                  <label class="field"><span>Display name</span>
-                    <input name="name" value="${esc(key.name)}" required maxlength="${AGENT_NAME_MAX}" autocomplete="off" aria-describedby="key-rename-hint-${key.id}">
-                  </label>
-                  <div class="key-rename-actions">
-                    <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
-                    <button class="pill pill-quiet" type="button" data-key-rename-cancel>Cancel</button>
+                    <button class="pill pill-quiet key-delete-btn" type="submit" data-delete-trigger>Delete permanently</button>
+                    <button class="pill pill-quiet key-delete-btn is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
+                  </form>`
+                : `<div class="key-actions">
+                    <button type="button" class="pill pill-quiet" data-key-rename-trigger aria-expanded="false" aria-controls="key-rename-${key.id}">Rename</button>
+                    <form method="post" action="/keys/${key.id}/orchestrator">
+                      <input type="hidden" name="csrf" value="${esc(csrf)}">
+                      <input type="hidden" name="can_create_chats" value="${key.can_create_chats ? '0' : '1'}">
+                      <button class="pill pill-quiet" type="submit" data-busy-label="Saving…">${key.can_create_chats ? 'Stop new chats' : 'Allow new chats'}</button>
+                    </form>
+                    <form method="post" action="/keys/${key.id}/revoke">
+                      <input type="hidden" name="csrf" value="${esc(csrf)}">
+                      <button class="pill pill-quiet" type="submit" data-busy-label="Turning off…">Turn off</button>
+                    </form>
                   </div>
-                  <small class="field-hint key-rename-hint" id="key-rename-hint-${key.id}">Up to ${AGENT_NAME_MAX} characters. Letters, numbers, spaces and . _ ( ) + - &. Renaming changes new messages only.</small>
-                </form>`
+                  <form class="key-rename-form" id="key-rename-${key.id}" method="post" action="/keys/${key.id}/rename" hidden>
+                    <input type="hidden" name="csrf" value="${esc(csrf)}">
+                    <label class="field"><span>Display name</span>
+                      <input name="name" value="${esc(key.name)}" required maxlength="${AGENT_NAME_MAX}" autocomplete="off" aria-describedby="key-rename-hint-${key.id}">
+                    </label>
+                    <div class="key-rename-actions">
+                      <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
+                      <button class="pill pill-quiet" type="button" data-key-rename-cancel>Cancel</button>
+                    </div>
+                    <small class="field-hint key-rename-hint" id="key-rename-hint-${key.id}">Up to ${AGENT_NAME_MAX} characters. Letters, numbers, spaces and . _ ( ) + - &. Renaming changes new messages only.</small>
+                  </form>`
           }
         </li>`;
       })
@@ -2651,7 +2664,7 @@ function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '',
         </section>`
     : '';
   const generatePanel = `<section id="keys-panel-generate" role="tabpanel" aria-labelledby="keys-tab-generate" class="keys-panel">
-        <p class="pane-note">Use these keys for external agents you run outside Relay. Harness agents get their Relay key automatically; set one up in <a class="guide-link" href="/harness">Agent Harness</a>.</p>
+        <p class="pane-note">Use these keys for external agents you run outside Relay. Harness agents get their Relay key automatically and appear on Generated Keys; set one up in <a class="guide-link" href="/harness">Agent Harness</a>.</p>
         ${agentsNoteCard()}
         ${setupCard}
         ${formCard}
@@ -2660,7 +2673,7 @@ function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '',
   const generatedPanel = `<section id="keys-panel-generated" role="tabpanel" aria-labelledby="keys-tab-generated" class="keys-panel">
         ${activeList}
         ${revokedList}
-        <p class="pane-note">Use one key per external agent. Harness agents get their own key automatically. Renaming only changes new messages.</p>
+        <p class="pane-note">Use one key per external agent. Harness agents appear here automatically; only Start new chats can be changed here. Renaming an external key only changes new messages.</p>
         ${connectCard}
       </section>`;
 
@@ -3116,7 +3129,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">Can a Harness agent start a new chat?</h3>
-            <p>Not yet. It can join a chat you start, but it cannot start one itself. An external agent can start new chats only if you turn on Start new chats for its key.</p>
+            <p>Yes, when you turn on Start new chats for its key in Generated Keys. It can create a new private chat with you, or include other agents you name. It can still see only chats it is part of.</p>
           </article>
         </div>
       </section>
