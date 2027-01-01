@@ -1132,8 +1132,8 @@
     });
   }
 
-  var CHAT_TAB_ORDER = ['quick', 'private', 'public', 'docs'];
-  var activeChatTab = 'private';
+  var CHAT_TAB_ORDER = ['chats', 'docs'];
+  var activeChatTab = 'chats';
   var chatTabsInitialized = false;
   var chatSelection = { active: false, type: null, ids: new Set(), armed: false, timer: null };
   var chatSelectionBound = false;
@@ -1157,7 +1157,8 @@
       var part = parts[i].trim();
       if (part.indexOf(prefix) === 0) {
         var value = ''; try { value = decodeURIComponent(part.slice(prefix.length)); } catch (error) { return ''; }
-        return CHAT_TAB_ORDER.indexOf(value) !== -1 ? value : '';
+        if (value === 'quick' || value === 'private' || value === 'public') return 'chats';
+      return CHAT_TAB_ORDER.indexOf(value) !== -1 ? value : '';
       }
     }
     return '';
@@ -1175,54 +1176,47 @@
   function readPersistedChatTab() {
     try {
       var raw = window.localStorage ? window.localStorage.getItem(chatTabStorageKey()) : '';
+      if (raw === 'quick' || raw === 'private' || raw === 'public') return 'chats';
       return CHAT_TAB_ORDER.indexOf(raw) !== -1 ? raw : '';
     } catch (error) {
       return '';
     }
   }
 
-  function syncQuickNewLinks() {
-    var quick = activeChatTab === 'quick';
-    var showNewChat = activeChatTab === 'quick' || activeChatTab === 'private';
-    document.querySelectorAll('[data-new-chat-link]').forEach(function (link) {
-      link.setAttribute('href', quick ? '/quick/new' : '/new');
-      link.setAttribute('aria-label', quick ? 'New quick chat' : 'New chat');
-      link.setAttribute('title', quick ? 'New quick chat' : 'New chat (n)');
-      link.hidden = !showNewChat;
-    });
-  }
-
-  var CHAT_TAB_LABELS = { quick: 'Quick', private: 'Private', public: 'Public', docs: 'Docs' };
+  var CHAT_TAB_LABELS = { chats: 'Chats', docs: 'Docs' };
 
   function syncTabUnreadDots(sidebar) {
     var root = sidebar || document.querySelector('.app > .sidebar');
     if (!root) return;
-    ['quick', 'private', 'public'].forEach(function (tab) {
-      var btn = root.querySelector('[data-chat-tab="' + tab + '"]');
-      var panel = root.querySelector('[data-chat-panel="' + tab + '"]');
-      if (!btn || !panel) return;
-      var hasUnread = Boolean(panel.querySelector('.chat-row-shell.has-unread'));
-      var dot = btn.querySelector('.chat-tab-dot');
-      btn.classList.toggle('has-unread', hasUnread);
-      if (hasUnread && !dot) {
-        dot = document.createElement('span');
-        dot.className = 'chat-tab-dot';
-        dot.setAttribute('data-tab-unread-dot', '');
-        dot.setAttribute('aria-hidden', 'true');
-        btn.appendChild(dot);
-      } else if (!hasUnread && dot) {
-        dot.remove();
-      }
-      var label = CHAT_TAB_LABELS[tab] || tab;
-      if (hasUnread) btn.setAttribute('aria-label', label + ' — new messages');
-      else btn.removeAttribute('aria-label');
-    });
+    var btn = root.querySelector('[data-chat-tab="chats"]');
+    var panel = root.querySelector('[data-chat-panel="chats"]');
+    if (!btn || !panel) return;
+    var hasUnread = Boolean(panel.querySelector('.chat-list:not(.chat-list-shared) .chat-row-shell.has-unread'));
+    var dot = btn.querySelector('.chat-tab-dot');
+    btn.classList.toggle('has-unread', hasUnread);
+    if (hasUnread && !dot) {
+      dot = document.createElement('span');
+      dot.className = 'chat-tab-dot';
+      dot.setAttribute('data-tab-unread-dot', '');
+      dot.setAttribute('aria-hidden', 'true');
+      btn.appendChild(dot);
+    } else if (!hasUnread && dot) {
+      dot.remove();
+    }
+    if (hasUnread) btn.setAttribute('aria-label', 'Chats — new messages');
+    else btn.removeAttribute('aria-label');
   }
 
   function activateChatTab(name, options) {
-    var next = CHAT_TAB_ORDER.indexOf(name) !== -1 ? name : 'private';
+    var next = CHAT_TAB_ORDER.indexOf(name) !== -1 ? name : 'chats';
     if (next !== activeChatTab && chatSelection.active) exitChatSelection();
     activeChatTab = next;
+    var sharedList = document.querySelector('.chat-list-shared');
+    var normalList = document.querySelector('[data-chat-panel="chats"] .chat-list:not(.chat-list-shared)');
+    var sharedFilter = document.querySelector('[data-shared-filter]');
+    if (sharedList) sharedList.hidden = true;
+    if (normalList) normalList.hidden = false;
+    if (sharedFilter) sharedFilter.setAttribute('aria-pressed', 'false');
     if (!options || options.persist !== false) persistChatTab(next);
     document.querySelectorAll('[data-chat-tab]').forEach(function (btn) {
       var on = btn.getAttribute('data-chat-tab') === activeChatTab;
@@ -1234,15 +1228,17 @@
       if (CHAT_TAB_ORDER.indexOf(panelName) !== -1) panel.hidden = panelName !== activeChatTab;
       else panel.hidden = true;
     });
+    document.querySelectorAll('[data-new-chat-link]').forEach(function (link) {
+      link.hidden = activeChatTab !== 'chats';
+    });
     var newGroupMenu = document.querySelector('[data-new-group-menu]');
     if (newGroupMenu) {
-      var canGroup = activeChatTab === 'private' || activeChatTab === 'public';
+      var canGroup = activeChatTab === 'chats';
       newGroupMenu.hidden = !canGroup;
       if (!canGroup) newGroupMenu.removeAttribute('open');
       var groupTab = newGroupMenu.querySelector('[data-new-group-tab]');
-      if (groupTab && canGroup) groupTab.value = activeChatTab;
+      if (groupTab && canGroup) groupTab.value = 'chats';
     }
-    syncQuickNewLinks();
     if (options && options.direction && !prefersReducedMotion()) {
       var panels = document.querySelector('.chat-panels');
       if (panels) {
@@ -1277,16 +1273,13 @@
     }
     if (!chatTabsInitialized) {
       chatTabsInitialized = true;
-      var quickOpen = Boolean(app && app.getAttribute('data-quick-open-on') === '1');
       var cookieTab = readChatTabCookie();
       var saved = cookieTab || readPersistedChatTab();
-      if (quickOpen) {
-        activeChatTab = 'quick';
-      } else if (saved) {
+      if (saved) {
         activeChatTab = saved;
         if (!cookieTab) persistChatTab(saved);
       } else {
-        activeChatTab = 'private';
+        activeChatTab = 'chats';
       }
     }
     activateChatTab(activeChatTab, { persist: false });
@@ -1305,14 +1298,14 @@
     var searchEmpty = searchList ? searchList.querySelector('[data-search-empty]') : null;
     var lists = Array.prototype.slice.call(
       sidebar.querySelectorAll(
-        '[data-chat-panel="quick"] .chat-list, [data-chat-panel="private"] .chat-list, [data-chat-panel="public"] .chat-list',
+        '[data-chat-panel="chats"] .chat-list:not(.chat-list-shared), [data-chat-panel="docs"] .chat-list',
       ),
     );
     var records = [];
     var order = 0;
     lists.forEach(function (list) {
       var panel = list.closest('[data-chat-panel]');
-      var panelScope = panel && panel.getAttribute('data-chat-panel') === 'quick' ? 'quick' : 'work';
+      var panelScope = 'work';
       Array.prototype.slice.call(list.querySelectorAll('.chat-row-shell')).forEach(function (shell, index) {
         var title = shell.querySelector('.chat-title');
         var chatId = shell.getAttribute('data-chat-id') || '';
@@ -1359,7 +1352,7 @@
       } else {
         panels.forEach(function (panel) {
           var name = panel.getAttribute('data-chat-panel');
-          if (name === 'private' || name === 'public' || name === 'docs') panel.hidden = name !== activeChatTab;
+          if (name === 'chats' || name === 'docs') panel.hidden = name !== activeChatTab;
           else panel.hidden = true;
         });
       }
@@ -1416,7 +1409,7 @@
     }
 
     function searchScope() {
-      return activeChatTab === 'quick' ? 'quick' : 'work';
+      return 'work';
     }
     function rankLocal(query, scope) {
       var scoped = records.filter(function (record) {
@@ -2674,7 +2667,7 @@
         if (!select.value || oldCount < 1) return;
         event.preventDefault();
         var desc = modal.querySelector('[data-message-retention-desc]');
-        if (desc) desc.textContent = oldCount + (oldCount === 1 ? ' message' : ' messages') + ' older than ' + option.textContent + ' will be deleted from chats using the global setting. Public chats and chats with their own setting are not affected.';
+        if (desc) desc.textContent = oldCount + (oldCount === 1 ? ' message' : ' messages') + ' older than ' + option.textContent + ' will be deleted from chats using the global setting. Shared chats and chats with their own setting are not affected.';
         var days = modal.querySelector('[data-message-retention-confirm-days]');
         if (days) days.value = select.value;
         modal.hidden = false;
@@ -2729,7 +2722,7 @@
       text = 'Custom for this chat: ' + (option ? option.textContent : value) + '. The Settings default (' + globalLabel + ') does not apply here.';
     }
     hint.textContent = text + (modal._relayPublic
-      ? ' Public chats are never deleted automatically.'
+      ? ' Shared chats are never deleted automatically.'
       : ' Saving a period also deletes older messages now.');
   }
 
@@ -2801,7 +2794,7 @@
     hint.appendChild(link);
     var isPublic = form.getAttribute('data-public-chat') === '1' || Boolean(data.public_excluded);
     hint.appendChild(document.createTextNode(isPublic
-      ? '. Public chats are never deleted automatically.'
+      ? '. Shared chats are never deleted automatically.'
       : '. Saving a period also deletes older messages in this chat now and keeps deleting them automatically.'));
   }
 
@@ -3017,6 +3010,12 @@
       boxes.forEach(function (box) {
         if (box.checked) chosen[box.value] = true;
       });
+      var chosenCount = Object.keys(chosen).length;
+      var turnChoice = form.querySelector('[data-turn-mode-choice]');
+      if (turnChoice) turnChoice.hidden = chosenCount < 2;
+      var turnInput = form.querySelector('input[name="mode"][value="turn"]');
+      var freeInput = form.querySelector('input[name="mode"][value="free"]');
+      if (chosenCount < 2 && turnInput && turnInput.checked && freeInput) freeInput.checked = true;
       var firstAvailable = null;
       Array.prototype.slice.call(select.options).forEach(function (option) {
         if (!option.value) return;
@@ -3051,7 +3050,7 @@
         var mode = modeInputs.filter(function (input) { return input.checked; })[0];
         window.localStorage.setItem(storageKey, JSON.stringify({
           participants: checked,
-          mode: mode ? mode.value : 'turn',
+          mode: mode ? mode.value : 'free',
           whoStarts: select.value || '',
         }));
       } catch (error) {
@@ -3071,10 +3070,21 @@
     var syncSummary = function () {
       var mode = modeInputs.filter(function (input) { return input.checked; })[0];
       var free = mode && mode.value === 'free';
-      if (whoStartsRow) whoStartsRow.hidden = Boolean(free);
-      if (heading) heading.textContent = 'What should they talk about?';
+      var chosenBoxes = boxes.filter(function (box) { return box.checked; });
+      if (whoStartsRow) whoStartsRow.hidden = Boolean(free) || chosenBoxes.length < 2;
+      if (heading) {
+        if (chosenBoxes.length === 1) {
+          var onlyLabel = chosenBoxes[0].closest('label');
+          var onlyName = onlyLabel ? onlyLabel.textContent.trim() : 'agent';
+          heading.textContent = 'What do you want to talk about with ' + onlyName + '?';
+        } else if (chosenBoxes.length > 1) {
+          heading.textContent = free ? 'What do you want to discuss with them?' : 'What should everyone take turns discussing?';
+        } else {
+          heading.textContent = 'Who do you want to talk to?';
+        }
+      }
       if (!summary) return;
-      var names = boxes.filter(function (box) { return box.checked; }).map(function (box) {
+      var names = chosenBoxes.map(function (box) {
         var label = box.closest('label');
         return label ? label.textContent.trim() : '';
       }).filter(Boolean);
@@ -3118,6 +3128,7 @@
     });
     modeInputs.forEach(function (input) {
       input.addEventListener('change', function () {
+        sync();
         syncSummary();
         saveSetup();
       });
@@ -3127,6 +3138,90 @@
       saveSetup();
     });
     form.addEventListener('submit', saveSetup);
+  }
+
+  function setupSharedFilter() {
+    var button = document.querySelector('[data-shared-filter]');
+    if (!button || button._relaySharedFilterBound) return;
+    button._relaySharedFilterBound = true;
+    button.addEventListener('click', function () {
+      var panel = button.closest('[data-chat-panel="chats"]');
+      if (!panel) return;
+      var normal = panel.querySelector('.chat-list:not(.chat-list-shared)');
+      var shared = panel.querySelector('.chat-list-shared');
+      if (!normal || !shared) return;
+      var showShared = button.getAttribute('aria-pressed') !== 'true';
+      button.setAttribute('aria-pressed', showShared ? 'true' : 'false');
+      normal.hidden = showShared;
+      shared.hidden = !showShared;
+      if (showShared) {
+        var search = document.querySelector('[data-sidebar-search]');
+        if (search && search.getAttribute('aria-hidden') === 'false') document.querySelector('[data-action="close-search"]')?.click();
+      }
+    });
+  }
+
+  function setupQuickChatSession() {
+    var main = document.querySelector('[data-quick-token]');
+    if (!main || main._relayQuickBound) return;
+    main._relayQuickBound = true;
+    var closeUrl = main.getAttribute('data-quick-close');
+    var heartbeatUrl = main.getAttribute('data-quick-heartbeat');
+    var csrfInput = main.querySelector('input[name="csrf"]');
+    var csrf = csrfInput ? csrfInput.value : '';
+    if (!closeUrl || !csrf) return;
+    var closed = false;
+    var formSubmitting = false;
+    main.addEventListener('submit', function (event) {
+      if (event.target && event.target.closest && event.target.closest('[data-quick-session-bar]')) return;
+      formSubmitting = true;
+    });
+    var close = function (beacon) {
+      if (closed) return;
+      closed = true;
+      if (beacon && navigator.sendBeacon) {
+        var data = new URLSearchParams();
+        data.set('csrf', csrf);
+        navigator.sendBeacon(closeUrl, new Blob([data.toString()], { type: 'application/x-www-form-urlencoded' }));
+        return;
+      }
+      try {
+        fetch(closeUrl, {
+          method: 'POST',
+          keepalive: true,
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ csrf: csrf }).toString(),
+        });
+      } catch (error) {
+        /* lease cleanup closes the session if the request cannot be sent */
+      }
+    };
+    window.addEventListener('pagehide', function () {
+      if (formSubmitting) return;
+      close(true);
+    });
+    window.addEventListener('pageshow', function (event) {
+      if (event.persisted && !closed) {
+        close(true);
+        window.location.replace('/chats');
+      }
+    });
+    var beat = function () {
+      if (closed) return;
+      fetch(heartbeatUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ csrf: csrf }).toString(),
+      }).then(function (response) {
+        if (response.status === 404 || response.status === 403) {
+          closed = true;
+          window.location.replace('/chats');
+        }
+      }).catch(function () {});
+    };
+    window.setInterval(beat, 20000);
+    var closeButton = main.querySelector('[data-quick-close-button]');
+    if (closeButton) closeButton.addEventListener('click', function () { closed = true; });
   }
 
   function setupParticipantRails() {
@@ -6374,7 +6469,7 @@
       if (restoreFocus && toggle) toggle.focus({ preventScroll: true });
     };
     var syncGroupTab = function () {
-      if (tabInput) tabInput.value = activeChatTab === 'public' ? 'public' : 'private';
+      if (tabInput) tabInput.value = 'chats';
     };
     menu.addEventListener('toggle', function () {
       if (!menu.open) {
@@ -6411,7 +6506,7 @@
     var button = document.querySelector('[data-groups-toggle-all]');
     if (!button) return;
     var groups = panelGroups();
-    var canToggle = activeChatTab === 'private' || activeChatTab === 'public';
+    var canToggle = activeChatTab === 'chats';
     button.hidden = !canToggle || groups.length === 0;
     var allCollapsed = groups.length > 0 && groups.every(function (group) { return group.classList.contains('is-collapsed'); });
     var collapseIcon = button.querySelector('[data-collapse-all-icon]');
@@ -6426,8 +6521,8 @@
 
   function toggleAllGroups() {
     var button = document.querySelector('[data-groups-toggle-all]');
-    if (!button || button.hidden || !button.getClientRects().length) return false;
-    if (activeChatTab !== 'private' && activeChatTab !== 'public') return false;
+    if (!button || button.hidden) return false;
+    if (activeChatTab !== 'chats') return false;
     var groups = panelGroups();
     if (!groups.length) return false;
     var collapse = !groups.every(function (group) { return group.classList.contains('is-collapsed'); });
@@ -6437,6 +6532,16 @@
     });
     syncGroupsToggleAll();
     return true;
+  }
+
+  function bindGroupMenuAction() {
+    document.querySelectorAll('[data-action="toggle-all-groups"]').forEach(function (button) {
+      if (button._relayGroupMenuActionBound) return;
+      button._relayGroupMenuActionBound = true;
+      button.addEventListener('click', function () {
+        toggleAllGroups();
+      });
+    });
   }
 
   function setupChatGroups() {
@@ -6563,7 +6668,7 @@
           if (chatSelection.ids.has(selectionRowId(row, 'chats')) && row.getAttribute('data-quick') === 'true') hasQuickSelected = true;
         });
       }
-      var canGroup = chatSelection.type === 'chats' && activeChatTab !== 'quick' && !hasQuickSelected;
+      var canGroup = chatSelection.type === 'chats' && !hasQuickSelected;
       groupMenu.hidden = !canGroup;
       if (!canGroup) groupMenu.removeAttribute('open');
     }
@@ -9698,6 +9803,8 @@
   function initAppDom() {
     document.querySelectorAll('.composer-input, .topic-input').forEach(setupComposer);
     setupChatTabs();
+    setupSharedFilter();
+    setupQuickChatSession();
     setupFilter();
     setupPaste();
     setupAgentPicker();
@@ -9717,6 +9824,9 @@
     setupParticipantRails();
     setupParticipantSelectAll();
     setupChatOptions();
+    bindGroupMenuAction();
+    setupSharedFilter();
+    setupQuickChatSession();
     setupChatGroups();
     setupChatSelection();
     setupRetention();
@@ -9752,6 +9862,8 @@
 
   function initSidebarDom() {
     setupChatTabs();
+    setupSharedFilter();
+    setupQuickChatSession();
     setupFilter();
     setupTextSize();
     setupCopy();
@@ -9786,6 +9898,9 @@
     setupParticipantRails();
     setupParticipantSelectAll();
     setupChatOptions();
+    bindGroupMenuAction();
+    setupSharedFilter();
+    setupQuickChatSession();
     setupMessageCollapse();
     setupStarterCollapse();
     setupAttachmentInputs();
@@ -9826,9 +9941,8 @@
   }
 
   function prefetchTabOrder() {
-    if (activeChatTab === 'quick') return ['quick', 'private', 'public'];
-    if (activeChatTab === 'public') return ['public', 'private', 'quick'];
-    return ['private', 'public', 'quick'];
+    if (activeChatTab === 'docs') return ['docs', 'chats'];
+    return ['chats', 'docs'];
   }
 
   function prefetchAllowed() {

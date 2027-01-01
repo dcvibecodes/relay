@@ -572,7 +572,7 @@ class HarnessReplyAndOrchestratorFixTests(unittest.TestCase):
     def test_chat_creation_guidance_and_validation(self):
         guidance = h.chat_creation_guidance()
         self.assertIn("ask one short question", guidance)
-        self.assertIn("private free chat with just the owner and you", guidance)
+        self.assertIn("saved free chat with just the owner and you", guidance)
         self.assertIn("turn-based chat with named agents", guidance)
         self.assertIn("free group chat with named agents", guidance)
         self.assertIn("Do not offer a turn-based chat with only the owner and you", guidance)

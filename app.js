@@ -41,11 +41,12 @@ const { createLinkPreviewService } = require('./link-previews');
 const { createHarnessClient } = require('./harness');
 
 const SESSION_COOKIE = 'relay_session';
-const CHAT_TABS = ['quick', 'private', 'public', 'docs'];
+const CHAT_TABS = ['chats', 'docs'];
 
 function savedChatTab(req) {
   if (!req.owner) return '';
   const value = parseCookies(req)[`relay_chat_tab_${req.owner.id}`];
+  if (value === 'quick' || value === 'private' || value === 'public') return 'chats';
   return CHAT_TABS.includes(value) ? value : '';
 }
 const TITLE_MAX = 80;
@@ -717,7 +718,7 @@ function createApp(options = {}) {
     return { id: message.id, query: String(rawQuery ?? '').trim().slice(0, 200) };
   }
 
-  function threadPaneFor(req, chat, { notice = '', clientToken = null, before = null, limit = PAGE_MESSAGE_LIMIT, showLatestLink = false, aroundMessageId = null, searchQuery = '' } = {}) {
+  function threadPaneFor(req, chat, { notice = '', clientToken = null, before = null, limit = PAGE_MESSAGE_LIMIT, showLatestLink = false, aroundMessageId = null, searchQuery = '', quickToken = '' } = {}) {
     const keys = store.listChatParticipantKeys(req.owner.id, chat.id);
     const share = store.getShare(req.owner.id, chat.id);
     const baseUrl = baseUrlOf(req);
@@ -764,6 +765,7 @@ function createApp(options = {}) {
       chatRetentionDays: req.owner.chat_retention_days ?? null,
       messageRetentionDays: req.owner.message_retention_days ?? null,
       quickRetentionDays: quickRetentionDaysFor(req.owner),
+      quickToken,
       ownerDisplayName: req.owner.display_name,
     });
   }
@@ -783,7 +785,7 @@ function createApp(options = {}) {
       retentionDays: req.owner ? req.owner.chat_retention_days || null : null,
       quickRetentionDays: req.owner ? quickRetentionDaysFor(req.owner) : 7,
       quickOpenOn: Boolean(req.owner && req.owner.quick_open_on),
-      initialTab: req.owner && req.owner.quick_open_on ? '' : savedChatTab(req),
+      initialTab: savedChatTab(req),
       mobileNavPill: req.owner
         ? {
             enabled: Boolean(req.owner.mobile_nav_pill),
@@ -791,6 +793,7 @@ function createApp(options = {}) {
             y: req.owner.mobile_nav_pill_y,
           }
         : null,
+      baseUrl: baseUrlOf(req),
     });
   }
 
@@ -929,6 +932,14 @@ function createApp(options = {}) {
   }
 
   cleanupStagedAttachments();
+  try {
+    const keep = new Set(store.allStoredAttachmentNames());
+    for (const name of fs.readdirSync(uploadsDir)) {
+      if (!keep.has(name)) removeAttachmentFile(name);
+    }
+  } catch (error) {
+    console.error('relay: could not clean orphan attachments:', error.message);
+  }
   const stagedCleanupTimer = setInterval(cleanupStagedAttachments, 10 * 60 * 1000);
   if (typeof stagedCleanupTimer.unref === 'function') stagedCleanupTimer.unref();
 
@@ -957,8 +968,46 @@ function createApp(options = {}) {
         keys: activeKeys,
       };
     }
-    if (activeKeys.length === 1) return { key: activeKeys[0], needsPick: false, configuredMissing: false, configuredName: '', keys: activeKeys };
+    if (activeKeys.length >= 1) {
+      const harnessIds = new Set(store.listHarnessBindings(owner.id).map((binding) => Number(binding.relay_key_id)));
+      const preferred = activeKeys.find((key) => harnessIds.has(Number(key.id))) || activeKeys[0];
+      return { key: preferred, needsPick: false, configuredMissing: false, configuredName: '', keys: activeKeys };
+    }
     return { key: null, needsPick: true, configuredMissing: false, configuredName: '', keys: activeKeys };
+  }
+  const QUICK_LEASE_MS = 90 * 1000;
+  const QUICK_INVITE_MS = 24 * 60 * 60 * 1000;
+  function quickExpiry(ms = QUICK_LEASE_MS) {
+    return new Date(Date.now() + ms).toISOString();
+  }
+  function closeQuickSession(session) {
+    if (!session) return false;
+    const chat = store.getChat(session.owner_id, session.chat_id);
+    deleteChatFully(session.owner_id, session.chat_id);
+    return Boolean(chat);
+  }
+  function closeOpenQuickSessions(ownerId, exceptToken = '') {
+    for (const session of store.listOpenQuickSessionsForOwner(ownerId)) {
+      if (session.token === exceptToken) continue;
+      closeQuickSession(session);
+    }
+  }
+  function quickAwareChatPath(ownerId, chatId, suffix = '') {
+    const session = store.getQuickSessionByChatAndOwner(chatId, ownerId);
+    if (session && (session.state === 'active' || session.state === 'starting')) {
+      const nonce = generateToken();
+      store.setQuickContinueNonce({ token: session.token, ownerId, nonce, expiresAt: quickExpiry() });
+      const extra = suffix.startsWith('?') ? `&${suffix.slice(1)}` : suffix;
+      return `/quick/${encodeURIComponent(session.token)}/continue?n=${encodeURIComponent(nonce)}${extra}`;
+    }
+    return `/chats/${chatId}${suffix}`;
+  }
+  function quickSessionFromToken(req, token) {
+    const session = token ? store.getQuickSession(String(token), req.owner.id) : null;
+    if (!session) return null;
+    const chat = store.getChat(req.owner.id, session.chat_id);
+    if (!chat) return null;
+    return { session, chat };
   }
   function visibleKeysForOwner(ownerId) {
     const bound = new Set(store.listHarnessBindings(ownerId).map((binding) => Number(binding.relay_key_id)));
@@ -1029,16 +1078,18 @@ function createApp(options = {}) {
     return cleared;
   }
   function runQuickChatSweep(ownerId = null) {
-    const owners = ownerId
-      ? [store.getOwner(ownerId)].filter(Boolean)
-      : store.ownersWithQuickChats();
+    const active = new Set(store.listAllQuickChatIds());
     let cleared = 0;
+    for (const session of store.listExpiredQuickSessions()) {
+      if (ownerId !== null && Number(session.owner_id) !== Number(ownerId)) continue;
+      closeQuickSession(session);
+      cleared += 1;
+    }
+    // Safety net for any quick-marked chat without a live disposable session.
+    const owners = ownerId ? [store.getOwner(ownerId)].filter(Boolean) : store.ownersWithQuickChats();
     for (const owner of owners) {
       for (const row of store.chatRetentionRows(owner.id)) {
-        if (!row.is_quick) continue;
-        const effectiveDays = effectiveChatRetentionDays(owner, row);
-        if (!effectiveDays) continue;
-        if (!chatRetentionOverAge(row, effectiveDays)) continue;
+        if (!row.is_quick || active.has(Number(row.id))) continue;
         deleteChatFully(owner.id, row.id);
         cleared += 1;
       }
@@ -1378,6 +1429,8 @@ function createApp(options = {}) {
     runQuickChatSweep();
   }, 24 * 60 * 60 * 1000);
   if (typeof retentionTimer.unref === 'function') retentionTimer.unref();
+  const quickCleanupTimer = setInterval(() => runQuickChatSweep(), 5 * 60 * 1000);
+  if (typeof quickCleanupTimer.unref === 'function') quickCleanupTimer.unref();
 
 
   function notificationsConfig(owner) {
@@ -1738,6 +1791,7 @@ function createApp(options = {}) {
   });
 
   app.get('/shared/:token', (req, res) => {
+    res.set('X-Robots-Tag', 'noindex, nofollow');
     const token = String(req.params.token || '').trim();
     const shared = token ? store.getSharedChat(token) : null;
     if (!shared) {
@@ -1876,6 +1930,7 @@ function createApp(options = {}) {
   });
 
   app.post('/logout', requireOwner, checkCsrf, (req, res) => {
+    for (const session of store.listOpenQuickSessionsForOwner(req.owner.id)) closeQuickSession(session);
     store.deleteSession(req.session.id);
     res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, '', { maxAge: 0, secure: secureCookies }));
     // Stay inside the manifest scope: the installed shell keeps the app, not Safari.
@@ -2095,6 +2150,8 @@ function createApp(options = {}) {
     const owner = req.owner;
     const keys = store.listActiveKeys(owner.id);
     const quick = quickAgentFor(owner, keys);
+    const requestedAgent = Number(req.query.agent);
+    const picked = keys.find((key) => Number(key.id) === requestedAgent) || null;
     const storage = storageInfo(owner);
     let notice = pageNotice(req.query, req.owner);
     if (!notice && storage.full) notice = storageLimitMessageFor(req.owner);
@@ -2111,14 +2168,13 @@ function createApp(options = {}) {
         groups: store.listChatGroups(owner.id),
         activeId: -1,
         view: 'new',
-        forceTab: 'quick',
+        forceTab: 'chats',
         storage,
         csrf: req.csrf,
         main: quickNewChatPane({
-          agent: quick.key,
+          agent: picked || quick.key,
           quick,
           keys,
-          quickRetentionDays: quickRetentionDaysFor(owner),
           csrf: req.csrf,
           clientToken: generateToken(),
           notice,
@@ -2134,12 +2190,22 @@ function createApp(options = {}) {
     const clientToken = String((req.body && req.body.client_token) || '').trim().slice(0, 120) || null;
     if (clientToken) {
       const existing = store.getChatByClientToken(owner.id, clientToken);
-      if (existing) return res.redirect(`/chats/${existing.id}`);
+      if (existing) {
+        const existingQuick = existing.is_quick ? store.getQuickSessionByChatAndOwner(existing.id, owner.id) : null;
+        if (existingQuick) {
+          const live = store.getChat(owner.id, existing.id);
+          if (live) return res.redirect(`/quick/${encodeURIComponent(existingQuick.token)}`);
+        }
+        return res.redirect(`/chats/${existing.id}`);
+      }
     }
     const errorTarget = (code) => `/quick/new?error=${encodeURIComponent(code)}`;
     const keys = store.listActiveKeys(owner.id);
     const quick = quickAgentFor(owner, keys);
-    if (!quick.key) return res.redirect(errorTarget('quick_agent_required'));
+    const requestedAgent = Number(req.body && req.body.agent_key_id);
+    const pickedAgent = keys.find((key) => Number(key.id) === requestedAgent) || null;
+    const selectedAgent = pickedAgent || quick.key;
+    if (!selectedAgent) return res.redirect(errorTarget('quick_agent_required'));
     const body = cleanBody(req.body && (req.body.body !== undefined ? req.body.body : req.body.topic));
     if (!body) return res.redirect(errorTarget('empty_body'));
     const stagedToken = String((req.body && req.body.attachment_token) || '').trim();
@@ -2164,10 +2230,14 @@ function createApp(options = {}) {
     }
     let created;
     try {
+      closeOpenQuickSessions(owner.id);
       created = store.tx(() => {
         if (clientToken) {
           const duplicate = store.getChatByClientToken(owner.id, clientToken);
-          if (duplicate) return { duplicate: true, id: duplicate.id };
+          if (duplicate) {
+            const duplicateQuick = duplicate.is_quick ? store.getQuickSessionByChatAndOwner(duplicate.id, owner.id) : null;
+            return { duplicate: true, id: duplicate.id, quickToken: duplicateQuick ? duplicateQuick.token : null };
+          }
         }
         const added = textBytes(body) + (file ? file.storedSize : 0);
         if (!canStore(owner, added)) return { error: 'storage_limit' };
@@ -2176,7 +2246,7 @@ function createApp(options = {}) {
           title: titleFromTopic(body),
           turnKeyId: null,
           mode: 'free',
-          participantKeyIds: [quick.key.id],
+          participantKeyIds: [selectedAgent.id],
           clientToken,
           isQuick: true,
         });
@@ -2206,7 +2276,22 @@ function createApp(options = {}) {
             kind: file.kind,
           });
         }
-        return { id };
+        const token = generateToken();
+        store.createQuickSession({
+          token,
+          ownerId: owner.id,
+          chatId: id,
+          agentKeyId: selectedAgent.id,
+          state: 'starting',
+          expiresAt: quickExpiry(),
+        });
+        store.updateOwnerQuickChats({
+          ownerId: owner.id,
+          agentKeyId: selectedAgent.id,
+          retentionDays: quickRetentionDaysFor(owner),
+          openOn: false,
+        });
+        return { id, quickToken: token };
       })();
     } catch (error) {
       if (savedName) removeAttachmentFile(savedName);
@@ -2222,8 +2307,83 @@ function createApp(options = {}) {
       savedName = null;
     }
     if (!created.duplicate) publish('chat', created.id, originOf(req), owner.id);
+    if (created.quickToken) return res.redirect(`/quick/${encodeURIComponent(created.quickToken)}`);
     return res.redirect(`/chats/${created.id}`);
   });
+  function renderQuickSession(req, res, session, chat) {
+    res.set('Cache-Control', 'no-store');
+    res.send(
+      appPage({
+        notifications: { accountEnabled: false, vapidPublicKey: '' },
+        savedTab: 'chats',
+        returnTo: '/chats',
+        baseUrl: baseUrlOf(req),
+        owner: req.owner,
+        agentKeys: store.listActiveKeys(req.owner.id),
+        chats: store.listChats(req.owner.id),
+        docs: store.listDocsForOwner(req.owner.id),
+        groups: store.listChatGroups(req.owner.id),
+        activeId: -1,
+        forceTab: 'chats',
+        storage: storageInfo(req.owner),
+        csrf: req.csrf,
+        main: threadPaneFor(req, chat, { quickToken: session.token }),
+      }),
+    );
+  }
+
+  app.get('/quick/invite/:token', requireOwner, (req, res) => {
+    const found = quickSessionFromToken(req, req.params.token);
+    if (!found) return res.redirect('/chats');
+    if (found.session.state !== 'invite') {
+      if (found.session.state === 'active' || found.session.state === 'starting') return res.redirect('/chats');
+      closeQuickSession(found.session);
+      return res.redirect('/chats');
+    }
+    closeOpenQuickSessions(req.owner.id);
+    if (!store.activateQuickSession({ token: found.session.token, ownerId: req.owner.id, expiresAt: quickExpiry() })) return res.redirect('/chats');
+    return renderQuickSession(req, res, { ...found.session, state: 'active' }, found.chat);
+  });
+
+  app.get('/quick/:token/continue', requireOwner, (req, res) => {
+    const session = req.params.token ? store.getQuickSession(String(req.params.token), req.owner.id) : null;
+    if (!session || session.state !== 'active') return res.redirect('/chats');
+    const nonce = String(req.query.n || '');
+    const consumed = nonce ? store.consumeQuickContinueNonce({ token: session.token, ownerId: req.owner.id, nonce }) : null;
+    if (!consumed) {
+      closeQuickSession(session);
+      return res.redirect('/chats');
+    }
+    const chat = store.getChat(req.owner.id, session.chat_id);
+    if (!chat) return res.redirect('/chats');
+    return renderQuickSession(req, res, consumed, chat);
+  });
+
+  app.get('/quick/:token', requireOwner, (req, res) => {
+    const found = quickSessionFromToken(req, req.params.token);
+    if (!found) return res.redirect('/chats');
+    if (found.session.state !== 'starting') {
+      closeQuickSession(found.session);
+      return res.redirect('/chats');
+    }
+    if (!store.activateQuickSession({ token: found.session.token, ownerId: req.owner.id, expiresAt: quickExpiry() })) return res.redirect('/chats');
+    return renderQuickSession(req, res, { ...found.session, state: 'active' }, found.chat);
+  });
+
+  app.post('/quick/:token/heartbeat', requireOwner, checkCsrf, (req, res) => {
+    const found = quickSessionFromToken(req, req.params.token);
+    if (!found || found.session.state !== 'active') return res.status(404).json({ ok: false });
+    store.touchQuickSession({ token: found.session.token, ownerId: req.owner.id, expiresAt: quickExpiry() });
+    return res.json({ ok: true });
+  });
+
+  app.post('/quick/:token/close', requireOwner, checkCsrf, (req, res) => {
+    const found = quickSessionFromToken(req, req.params.token);
+    if (found) closeQuickSession(found.session);
+    if (req.is('application/json')) return res.json({ ok: true });
+    return res.redirect('/chats');
+  });
+
   app.get('/chats', requireOwner, (req, res) => {
     if (!req.query.new) return res.redirect('/start');
     const rawGroup = String(req.query.group ?? '').trim();
@@ -2249,7 +2409,7 @@ function createApp(options = {}) {
     const topic = cleanBody(req.body.topic);
     if (!topic) return res.redirect(errorTarget('empty_body'));
     const keys = store.listActiveKeys(req.owner.id);
-    const mode = req.body && req.body.mode === 'free' ? 'free' : 'turn';
+    const mode = req.body && req.body.mode === 'turn' ? 'turn' : 'free';
     const rawParticipants = participantIdsFromBody(req.body ? req.body.participants : undefined);
     const participantsSubmitted = Boolean(req.body && req.body.participants_submitted === '1');
     const selectAllParticipants = Boolean(req.body && (req.body.participants_all === '1' || req.body.participants_all === 'on'));
@@ -2577,6 +2737,11 @@ function createApp(options = {}) {
     if (!chat) {
       return res.status(404).send(errorPage({ status: '404', title: 'Not found', message: 'That chat does not exist.' }));
     }
+    if (chat.is_quick) {
+      const session = store.getQuickSessionByChatAndOwner(chat.id, req.owner.id);
+      if (session && session.state === 'invite') return res.redirect(`/quick/invite/${encodeURIComponent(session.token)}`);
+      return res.redirect('/chats');
+    }
     const { before, limit } = parsePageQuery(req.query);
     const jump = before ? null : searchJumpFor(req, chat);
     if (!before && !jump) {
@@ -2744,17 +2909,17 @@ function createApp(options = {}) {
     const chatId = Number(req.params.id);
     const clientToken = String(req.body.client_token || '').trim().slice(0, 120) || null;
     if (clientToken && store.getMessageByClientToken(req.owner.id, chatId, clientToken)) {
-      return res.redirect(`/chats/${chatId}#bottom`);
+      return res.redirect(quickAwareChatPath(req.owner.id, chatId, `#bottom`));
     }
     const body = cleanBody(req.body.body);
     const stagedToken = String(req.body.attachment_token || '').trim();
     const uploaded = stagedToken ? { file: null } : uploadedAttachment(req);
-    if (uploaded.error) return res.redirect(`/chats/${chatId}?error=${uploaded.error}`);
+    if (uploaded.error) return res.redirect(quickAwareChatPath(req.owner.id, chatId, `?error=${uploaded.error}`));
     const file = uploaded.file;
     let staged = null;
     if (stagedToken) {
       const picked = stagedAttachmentFor(req.owner.id, stagedToken, chatId);
-      if (picked.error) return res.redirect(`/chats/${chatId}?error=${picked.error}`);
+      if (picked.error) return res.redirect(quickAwareChatPath(req.owner.id, chatId, `?error=${picked.error}`));
       staged = picked.staged;
     }
     let savedName = null;
@@ -2764,7 +2929,7 @@ function createApp(options = {}) {
         savedName = file.storedName;
       } catch (error) {
         console.error('relay: could not prepare message attachment:', error.message);
-        return res.redirect(`/chats/${chatId}?error=attachment_invalid`);
+        return res.redirect(quickAwareChatPath(req.owner.id, chatId, `?error=attachment_invalid`));
       }
     }
     let result;
@@ -2815,7 +2980,7 @@ function createApp(options = {}) {
     } catch (error) {
       if (savedName) removeAttachmentFile(savedName);
       console.error('relay: could not save message attachment:', error.message);
-      return res.redirect(`/chats/${chatId}?error=attachment_invalid`);
+      return res.redirect(quickAwareChatPath(req.owner.id, chatId, `?error=attachment_invalid`));
     }
     if (savedName && (result.status !== 201 || result.duplicate)) {
       removeAttachmentFile(savedName);
@@ -2823,9 +2988,9 @@ function createApp(options = {}) {
     }
     if (result.status === 201) {
       if (!result.duplicate) publish('chat', chatId, originOf(req), req.owner.id);
-      return res.redirect(`/chats/${chatId}#bottom`);
+      return res.redirect(quickAwareChatPath(req.owner.id, chatId, `#bottom`));
     }
-    res.redirect(`/chats/${chatId}?error=${result.error}`);
+    res.redirect(quickAwareChatPath(req.owner.id, chatId, `?error=${result.error}`));
   });
 
   app.get('/chats/:id/attachments/:attachmentId', requireOwner, (req, res) => {
@@ -2879,8 +3044,8 @@ function createApp(options = {}) {
     const chat = store.getChat(req.owner.id, chatId);
     if (!chat) return res.redirect('/start');
     const message = store.getMessageForOwner(req.owner.id, chatId, messageId);
-    if (!message) return res.redirect(`/chats/${chatId}?error=message_not_found`);
-    if (message.author_kind === 'agent' && message.deleted_at) return res.redirect(`/chats/${chatId}`);
+    if (!message) return res.redirect(quickAwareChatPath(req.owner.id, chatId, `?error=message_not_found`));
+    if (message.author_kind === 'agent' && message.deleted_at) return res.redirect(quickAwareChatPath(req.owner.id, chatId));
     const files = store
       .listMessageAttachments(req.owner.id, chatId, messageId)
       .map((attachment) => attachment.stored_name);
@@ -2906,10 +3071,10 @@ function createApp(options = {}) {
         return true;
       })();
     }
-    if (!changed) return res.redirect(`/chats/${chatId}?error=message_not_found`);
+    if (!changed) return res.redirect(quickAwareChatPath(req.owner.id, chatId, `?error=message_not_found`));
     removeAttachmentFiles(files);
     publish('chat', chatId, originOf(req), req.owner.id);
-    res.redirect(`/chats/${chatId}`);
+    res.redirect(quickAwareChatPath(req.owner.id, chatId));
   });
 
   app.post('/chats/:id/messages/:messageId/reactions', requireOwner, checkCsrf, (req, res) => {
@@ -2919,7 +3084,7 @@ function createApp(options = {}) {
     const wantsJson = /(?:^|,|\s)application\/json(?:\s*;|,|$)/i.test(String(req.get('accept') || ''));
     const fail = (status, code) => {
       if (wantsJson) return res.status(status).json({ ok: false, error: code, message: noticeFor(code) });
-      return res.redirect(`/chats/${chatId}?error=${code}`);
+      return res.redirect(quickAwareChatPath(req.owner.id, chatId, `?error=${code}`));
     };
     const chat = store.getChat(req.owner.id, chatId);
     if (!chat) {
@@ -2955,7 +3120,7 @@ function createApp(options = {}) {
         reactions_html: reactionChips(rows, { interactive: true }),
       });
     }
-    res.redirect(`/chats/${chatId}`);
+    res.redirect(quickAwareChatPath(req.owner.id, chatId));
   });
 
   app.post('/chats/:id/paste', requireOwner, checkCsrf, (req, res) => {
@@ -3289,7 +3454,7 @@ function createApp(options = {}) {
     const name = cleanGroupName(req.body && req.body.name);
     if (!name) return redirectWithQuery(res, returnTo, 'error', 'group_name');
     if (store.findChatGroupByName(req.owner.id, name)) return redirectWithQuery(res, returnTo, 'error', 'group_exists');
-    const createdTab = req.body && req.body.created_tab === 'public' ? 'public' : 'private';
+    const createdTab = 'chats';
     store.createChatGroup({ ownerId: req.owner.id, name, createdTab });
     publish('chat', null, originOf(req), req.owner.id);
     res.redirect(safeReturnPath(returnTo, '/start'));
@@ -4734,11 +4899,29 @@ function createApp(options = {}) {
         });
         const chat = store.getChat(ownerId, chatId);
         const keys = store.listChatParticipantKeys(ownerId, chatId);
-        return { chatId, chat, keys, message };
+        const quickToken = generateToken();
+        store.createQuickSession({
+          token: quickToken,
+          ownerId,
+          chatId,
+          agentKeyId: req.apiKey.id,
+          state: 'invite',
+          expiresAt: quickExpiry(QUICK_INVITE_MS),
+        });
+        return { chatId, chat, keys, message, quickToken };
       })();
       publish('chat', createdQuick.chatId, '', ownerId);
       const quickStat = store.getKeyChatStat(ownerId, createdQuick.chatId, req.apiKey.id);
+      const quickUrl = `${base}/quick/invite/${encodeURIComponent(createdQuick.quickToken)}`;
+      notifyOwner(ownerId, {
+        title: `Quick chat from ${req.apiKey.name}`,
+        body: previewOf(createdQuick.message.body),
+        url: `/quick/invite/${encodeURIComponent(createdQuick.quickToken)}`,
+        tag: `relay-quick-invite-${createdQuick.chatId}`,
+      }).catch(() => {});
       return res.status(201).json({
+        quick_url: quickUrl,
+        quick_invite_expires_at: quickExpiry(QUICK_INVITE_MS),
         chat: apiChatShape(createdQuick.chat, createdQuick.keys, req.apiKey.id, chatGroupInfo(ownerId, createdQuick.chat), {
           ...(quickStat || {}),
           latest_message_id: createdQuick.message.id,
@@ -4765,7 +4948,7 @@ function createApp(options = {}) {
       : explicitKind === 'turn'
         ? 'turn'
         : '';
-    const mode = rawMode === undefined || rawMode === null || rawMode === '' ? (inferredKindMode || 'turn') : rawMode;
+    const mode = rawMode === undefined || rawMode === null || rawMode === '' ? (inferredKindMode || 'free') : rawMode;
     if (mode !== 'turn' && mode !== 'free') {
       return res.status(400).json({
         error: 'invalid_mode',
@@ -5433,14 +5616,16 @@ function createApp(options = {}) {
     }
     clearWorkingPresence(ownerId, req.apiKey.id, chatId);
     publish('chat', chatId, '', ownerId);
-    notifyOwner(ownerId, {
-      title: `New reply from ${req.apiKey.name}`,
-      body: `${result.title}: ${previewOf(result.message.body)}`,
-      url: `/chats/${chatId}?notify=${result.message.id}`,
-      chatId,
-      messageId: result.message.id,
-      tag: `relay-chat-${chatId}`,
-    }).catch(() => {});
+    if (!result.quick) {
+      notifyOwner(ownerId, {
+        title: `New reply from ${req.apiKey.name}`,
+        body: `${result.title}: ${previewOf(result.message.body)}`,
+        url: `/chats/${chatId}?notify=${result.message.id}`,
+        chatId,
+        messageId: result.message.id,
+        tag: `relay-chat-${chatId}`,
+      }).catch(() => {});
+    }
     res.status(201).json({
       message: {
         id: result.message.id,

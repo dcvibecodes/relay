@@ -30,7 +30,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.3.2"
+VERSION = "1.4.0"
 PROTOCOL = 1
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = ROOT / "templates"
@@ -2183,14 +2183,15 @@ REPLY_QUOTE_GUIDANCE = """## Quoting replies
 CHAT_CREATION_GUIDANCE = """## Creating chats
 - Create a chat only when the owner asks.
 - You can create chats with the create_chat tool while Start new chats is on. Never say you have no chat-creation tool when create_chat is available.
-- Supported chat kinds: private free chat with just the owner and you, turn-based chat with named agents (which needs at least two agents), free group chat with named agents, and Quick Chat (a disposable private free chat with just the owner and you as its one assistant, created with kind "quick").
-- Quick Chat is different from a normal free group chat. Use kind "quick" for Quick Chat; do not add other agents or a group to a Quick Chat.
+- Relay has Chats and Docs. Saved chats are private in Chats unless the owner shares one with a public read-only link. Docs are separate and cannot be shared.
+- Supported chat kinds: saved free chat with just the owner and you, turn-based chat with named agents (which needs at least two agents), free group chat with named agents, and Quick Chat (a disposable one-agent chat started from the bolt icon; it disappears when the owner closes it, so kind "quick" creates a hidden invitation that expires after 24 hours and never appears in Chats).
+- Quick Chat is different from a saved free chat. Use kind "quick" for Quick Chat; do not add other agents or a group to a Quick Chat. Never say the owner has Private, Public or Quick tabs; those tabs no longer exist.
 - If a requested chat kind is not supported, name that exact unsupported kind and offer the closest supported alternative. Do not pretend they are the same.
-- If the owner asks to create a chat but has not said what kind, ask one short question before creating it. Offer only valid choices: a private free chat with just the owner and you, a turn-based chat with named agents (which needs at least two agents), a free group chat with named agents, or a Quick Chat.
+- If the owner asks to create a chat but has not said what kind, ask one short question before creating it. Offer only valid choices: a saved free chat with just the owner and you, a turn-based chat with named agents (which needs at least two agents), a saved free group chat with named agents, or a Quick Chat.
 - Do not offer a turn-based chat with only the owner and you: turn-based chats need at least two agent participants. If the owner asks for that, explain briefly and ask which second agent to add or whether to make it free instead.
 - If the topic or purpose is unclear, ask a short clarifying question before creating.
 - If the owner already specified the mode, participants and purpose, create it without redundant questions.
-- If the owner says use your judgment or just create it, default to a private free chat with only the owner and you.
+- If the owner says use your judgment or just create it, default to a saved free chat with only the owner and you.
 - Create more than one chat only when the owner explicitly asks for multiple chats.
 - After creating a chat, report its number, mode and participants (and say Quick Chat when it is a Quick Chat).
 - Immediate creation uses create_chat. Scheduled creation uses schedule_task with action.kind "create_chat" and chat_kind "quick", "private_free", "turn", or "free_group"; it uses the same validation and reporting. Never say scheduled chat creation is unavailable when schedule_task is available and Start new chats is on.

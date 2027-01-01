@@ -4860,7 +4860,7 @@ body.drawer-open .pane-scroll {
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   flex: none;
   padding: 6px 10px;
@@ -9178,7 +9178,7 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 
 .skel-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   flex: none;
   padding: 6px 10px;
@@ -11340,3 +11340,75 @@ button.move-status-chip:focus-visible {
   .landing-source .landing-source-actions .pill,
   .shared-promo .landing-source-actions .pill { width: 100%; justify-content: center; }
 }
+
+
+/* Chats/Docs simplification */
+.chat-shared-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(100% - 20px);
+  margin: 8px 10px 4px;
+  padding: 9px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.chat-shared-filter > span:first-child { display: inline-flex; align-items: center; gap: 8px; }
+.chat-shared-filter:hover { background: var(--hover); color: var(--text); }
+.chat-shared-filter[aria-pressed="true"] { background: var(--hover); color: var(--text); border-color: var(--line); }
+.chat-shared-count { font-variant-numeric: tabular-nums; color: var(--text-3); }
+.menu-note { padding: 6px 12px 2px; color: var(--text-3); font-size: 11.5px; }
+.quick-session-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 16px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.quick-session-bar p { margin: 0; }
+.quick-session-bar form { margin: 0; flex: none; }
+.quick-hint { margin: 0 0 14px; color: var(--text-2); font-size: 13px; line-height: 1.5; text-align: center; }
+.quick-agent-picker { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 14px; }
+.quick-chat-link { flex: none; }
+@media (max-width: 720px) {
+  /* Four primary actions plus New group fit at 320px; collapse-all lives on the keyboard shortcut/menu. */
+  .sidebar-head .groups-toggle-all { display: none !important; }
+  .quick-session-bar { margin: 8px 10px 0; align-items: flex-start; }
+  .quick-session-bar p { font-size: 12px; }
+}
+
+.shared-row-meta { display: none; }
+.chat-list-shared .shared-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 8px 16px;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+.chat-list-shared .shared-row-meta form { margin: 0; }
+.shared-row-action {
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.shared-row-action:hover { color: var(--text); }
+
+.shared-row-link { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); }

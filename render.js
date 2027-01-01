@@ -329,6 +329,7 @@ function renderBody(text, mentions = []) {
 const ICONS = {
   back: '<path d="M15 5 8 12l7 7"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
+  bolt: '<path d="M13 3 5.5 13H11l-1 8 8.5-11H13l0-7Z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',

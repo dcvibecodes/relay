@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS chat_groups (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   owner_id    INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
   name        TEXT NOT NULL,
-  created_tab TEXT NOT NULL DEFAULT 'private',
+  created_tab TEXT NOT NULL DEFAULT 'chats',
   created_at  TEXT NOT NULL,
   updated_at  TEXT NOT NULL
 );
@@ -193,6 +193,22 @@ CREATE TABLE IF NOT EXISTS chat_shares (
   token      TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS quick_sessions (
+  token         TEXT PRIMARY KEY,
+  owner_id      INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+  chat_id       INTEGER NOT NULL UNIQUE REFERENCES chats(id) ON DELETE CASCADE,
+  agent_key_id  INTEGER NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+  state         TEXT NOT NULL DEFAULT 'starting',
+  created_at    TEXT NOT NULL,
+  opened_at     TEXT,
+  last_seen_at  TEXT NOT NULL,
+  continue_nonce TEXT,
+  continue_expires_at TEXT,
+  expires_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS quick_sessions_owner ON quick_sessions(owner_id, state);
+CREATE INDEX IF NOT EXISTS quick_sessions_expiry ON quick_sessions(expires_at);
 
 CREATE TABLE IF NOT EXISTS chat_participants (
   chat_id  INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
@@ -756,6 +772,25 @@ function migrateHarnessPolicy(db) {
   ).run();
 }
 
+function migrateQuickChats(db) {
+  const done = db.prepare("SELECT 1 AS found FROM app_meta WHERE key = 'quick_sessions_v1'").get();
+  if (done) return;
+  db.transaction(() => {
+    // Legacy Quick Chats were ordinary saved chats. They are removed once at the
+    // upgrade; new Quick Chats live only in quick_sessions and disappear on close.
+    const counts = {
+      chats: db.prepare('SELECT COUNT(*) AS n FROM chats WHERE is_quick = 1').get().n,
+      messages: db.prepare('SELECT COUNT(*) AS n FROM messages m JOIN chats c ON c.id = m.chat_id WHERE c.is_quick = 1').get().n,
+      attachments: db.prepare('SELECT COUNT(*) AS n FROM attachments a JOIN chats c ON c.id = a.chat_id WHERE c.is_quick = 1').get().n,
+      groups_moved: db.prepare("SELECT COUNT(*) AS n FROM chat_groups WHERE created_tab IN ('private', 'public', 'quick')").get().n,
+    };
+    db.prepare('DELETE FROM chats WHERE is_quick = 1').run();
+    db.prepare("UPDATE chat_groups SET created_tab = 'chats' WHERE created_tab IN ('private', 'public', 'quick')").run();
+    db.prepare("INSERT INTO app_meta (key, value) VALUES ('quick_sessions_v1', '1')").run();
+    db.prepare("INSERT INTO app_meta (key, value) VALUES ('quick_migration_8_0_0', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(counts));
+  })();
+}
+
 function openDatabase(file) {
   if (file !== ':memory:') {
     fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
@@ -776,6 +811,10 @@ function openDatabase(file) {
   migratePlainLanguageStarters(db);
   migrateTrafficTable(db);
   migrateHarnessPolicy(db);
+  migrateQuickChats(db);
+  const quickColumns = new Set(db.prepare('PRAGMA table_info(quick_sessions)').all().map((row) => row.name));
+  if (!quickColumns.has('continue_nonce')) db.exec('ALTER TABLE quick_sessions ADD COLUMN continue_nonce TEXT');
+  if (!quickColumns.has('continue_expires_at')) db.exec('ALTER TABLE quick_sessions ADD COLUMN continue_expires_at TEXT');
   db.exec(INDEXES);
   db.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS push_subscriptions_owner_device ON push_subscriptions(owner_id, device_id) WHERE device_id IS NOT NULL',

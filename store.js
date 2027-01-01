@@ -23,7 +23,7 @@ function createStore(db) {
            (SELECT COUNT(*) FROM messages AS unread
              WHERE unread.chat_id = c.id AND unread.owner_id = c.owner_id
                AND unread.author_kind = 'agent' AND unread.id > c.owner_last_read_message_id) AS unread_count,
-           s.token AS share_token
+           s.token AS share_token, s.created_at AS shared_at
     FROM chats c
     LEFT JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE chat_id = c.id AND owner_id = c.owner_id)
     LEFT JOIN chat_shares s ON s.chat_id = c.id`;
@@ -162,7 +162,7 @@ function createStore(db) {
     clearChatGroupRefs: db.prepare('UPDATE chats SET group_id = NULL WHERE group_id = ? AND owner_id = ?'),
     setChatGroup: db.prepare('UPDATE chats SET group_id = ? WHERE id = ? AND owner_id = ?'),
     listChats: db.prepare(`${chatSelect}
-      WHERE c.owner_id = ?
+      WHERE c.owner_id = ? AND c.is_quick = 0
       ORDER BY c.pinned DESC, c.updated_at DESC, c.id DESC`),
     getChatSummary: db.prepare(`${chatSelect}
       WHERE c.id = ? AND c.owner_id = ?`),
@@ -179,7 +179,7 @@ function createStore(db) {
                  AND m.body LIKE ? ESCAPE '\\') AS matched_message_id,
              c.updated_at
       FROM chats c
-      WHERE c.owner_id = ? AND c.is_quick = ?
+      WHERE c.owner_id = ? AND c.is_quick = 0
         AND (
           c.title LIKE ? ESCAPE '\\'
           OR CAST(c.id AS TEXT) = ?
@@ -205,7 +205,7 @@ function createStore(db) {
                  AND m.body LIKE ? ESCAPE '\\'
                ORDER BY m.id DESC LIMIT 1) AS matched_body
       FROM chats c
-      WHERE c.owner_id = ?
+      WHERE c.owner_id = ? AND c.is_quick = 0
         AND EXISTS (
           SELECT 1 FROM chat_participants p
           JOIN api_keys k ON k.id = p.key_id
@@ -223,7 +223,9 @@ function createStore(db) {
       ORDER BY rank_group ASC, matched_message_id DESC, c.updated_at DESC, c.id DESC
       LIMIT ?`),
     listChatsForKey: db.prepare(`${chatSelect}
+      LEFT JOIN quick_sessions qs ON qs.chat_id = c.id
       WHERE c.owner_id = ?
+        AND (c.is_quick = 0 OR qs.state IN ('starting', 'active'))
         AND EXISTS (
           SELECT 1 FROM chat_participants p
           JOIN api_keys k ON k.id = p.key_id
@@ -561,8 +563,30 @@ function createStore(db) {
       JOIN chats c ON c.id = a.chat_id AND c.owner_id = a.owner_id
       JOIN messages m ON m.id = a.message_id AND m.owner_id = a.owner_id
       JOIN owner o ON o.id = a.owner_id
-      WHERE a.owner_id = ? AND a.deleted_at IS NULL
+      WHERE a.owner_id = ? AND a.deleted_at IS NULL AND c.is_quick = 0
       ORDER BY a.created_at DESC, a.id DESC`),
+    createQuickSession: db.prepare(
+      'INSERT INTO quick_sessions(token, owner_id, chat_id, agent_key_id, state, created_at, opened_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    ),
+    getQuickSession: db.prepare('SELECT * FROM quick_sessions WHERE token = ? AND owner_id = ?'),
+    getQuickSessionByChat: db.prepare('SELECT * FROM quick_sessions WHERE chat_id = ?'),
+    getQuickSessionByChatAndOwner: db.prepare('SELECT * FROM quick_sessions WHERE chat_id = ? AND owner_id = ?'),
+    activateQuickSession: db.prepare(
+      "UPDATE quick_sessions SET state = 'active', opened_at = COALESCE(opened_at, ?), last_seen_at = ?, expires_at = ? WHERE token = ? AND owner_id = ? AND state IN ('starting', 'invite')",
+    ),
+    touchQuickSession: db.prepare(
+      "UPDATE quick_sessions SET last_seen_at = ?, expires_at = ? WHERE token = ? AND owner_id = ? AND state = 'active'",
+    ),
+    listOpenQuickSessionsForOwner: db.prepare(
+      "SELECT * FROM quick_sessions WHERE owner_id = ? AND state IN ('starting', 'active') ORDER BY created_at ASC",
+    ),
+    listExpiredQuickSessions: db.prepare(
+      "SELECT * FROM quick_sessions WHERE expires_at <= ? ORDER BY expires_at ASC LIMIT 100",
+    ),
+    setQuickContinueNonce: db.prepare("UPDATE quick_sessions SET continue_nonce = ?, continue_expires_at = ? WHERE token = ? AND owner_id = ? AND state = 'active'"),
+    consumeQuickContinueNonce: db.prepare("SELECT * FROM quick_sessions WHERE token = ? AND owner_id = ? AND state = 'active' AND continue_nonce = ? AND continue_expires_at > ?"),
+    clearQuickContinueNonce: db.prepare('UPDATE quick_sessions SET continue_nonce = NULL, continue_expires_at = NULL WHERE token = ?'),
+    listAllQuickChatIds: db.prepare('SELECT chat_id FROM quick_sessions'),
     insertStagedAttachment: db.prepare(
       'INSERT INTO staged_attachments (token, owner_id, chat_id, filename, stored_name, mime_type, size, stored_size, original_size, compression, optimization, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     ),
@@ -571,6 +595,7 @@ function createStore(db) {
     listStagedAttachmentNames: db.prepare(
       'SELECT stored_name FROM staged_attachments WHERE owner_id = ? AND chat_id = ?',
     ),
+    allStoredAttachmentNames: db.prepare('SELECT stored_name FROM attachments UNION SELECT stored_name FROM staged_attachments'),
     listStagedBefore: db.prepare('SELECT token, owner_id, stored_name FROM staged_attachments WHERE created_at < ?'),
     listStagedForOwnerChat: db.prepare(
       'SELECT token, owner_id, stored_name FROM staged_attachments WHERE owner_id = ? AND chat_id IS ?',
@@ -787,6 +812,25 @@ function createStore(db) {
     decideHarnessApproval: (ownerId, id, status) =>
       db.prepare("UPDATE harness_approvals SET status = ?, decided_at = ? WHERE id = ? AND owner_id = ? AND status = 'pending'").run(status, nowIso(), id, ownerId).changes > 0,
 
+    createQuickSession: ({ token, ownerId, chatId, agentKeyId, state = 'starting', expiresAt }) => {
+      const now = nowIso();
+      q.createQuickSession.run(token, ownerId, chatId, agentKeyId, state, now, state === 'active' ? now : null, now, expiresAt);
+      return q.getQuickSession.get(token, ownerId) || null;
+    },
+    getQuickSession: (token, ownerId) => q.getQuickSession.get(token, ownerId) || null,
+    getQuickSessionByChat: (chatId) => q.getQuickSessionByChat.get(chatId) || null,
+    getQuickSessionByChatAndOwner: (chatId, ownerId) => q.getQuickSessionByChatAndOwner.get(chatId, ownerId) || null,
+    activateQuickSession: ({ token, ownerId, expiresAt }) => q.activateQuickSession.run(nowIso(), nowIso(), expiresAt, token, ownerId).changes > 0,
+    touchQuickSession: ({ token, ownerId, expiresAt }) => q.touchQuickSession.run(nowIso(), expiresAt, token, ownerId).changes > 0,
+    listOpenQuickSessionsForOwner: (ownerId) => q.listOpenQuickSessionsForOwner.all(ownerId),
+    listExpiredQuickSessions: () => q.listExpiredQuickSessions.all(nowIso()),
+    setQuickContinueNonce: ({ token, ownerId, nonce, expiresAt }) => q.setQuickContinueNonce.run(nonce, expiresAt, token, ownerId).changes > 0,
+    consumeQuickContinueNonce: ({ token, ownerId, nonce }) => {
+      const row = q.consumeQuickContinueNonce.get(token, ownerId, nonce, nowIso()) || null;
+      if (row) q.clearQuickContinueNonce.run(token);
+      return row;
+    },
+    listAllQuickChatIds: () => q.listAllQuickChatIds.all().map((row) => row.chat_id),
     listChats: (ownerId) => q.listChats.all(ownerId),
     getChatSummary: (ownerId, chatId) => q.getChatSummary.get(chatId, ownerId) || null,
     searchChats: (ownerId, query, limit = 50, scope = 'work') => {
@@ -795,7 +839,7 @@ function createStore(db) {
       const pattern = `%${raw.replace(/[\\%_]/g, '\\$&')}%`;
       const capped = Math.max(1, Math.min(100, Number(limit) || 50));
       const quick = scope === 'quick' ? 1 : 0;
-      return q.searchChats.all(pattern, raw, pattern, ownerId, quick, pattern, raw, pattern, capped);
+      return q.searchChats.all(pattern, raw, pattern, ownerId, pattern, raw, pattern, capped);
     },
     listChatsForKey: (ownerId, keyId) => q.listChatsForKey.all(ownerId, keyId),
     searchChatsForKey: (ownerId, keyId, query, limit = 20) => {
@@ -810,7 +854,7 @@ function createStore(db) {
     findChatGroupByName: (ownerId, name) => q.findChatGroupByName.get(ownerId, name) || null,
     createChatGroup: ({ ownerId, name, createdTab = 'private' }) => {
       const now = nowIso();
-      const info = q.insertChatGroup.run(ownerId, name, createdTab === 'public' ? 'public' : 'private', now, now);
+      const info = q.insertChatGroup.run(ownerId, name, 'chats', now, now);
       return q.getChatGroup.get(Number(info.lastInsertRowid), ownerId);
     },
     renameChatGroup: (ownerId, id, name) => q.renameChatGroup.run(name, nowIso(), id, ownerId).changes > 0,
@@ -1057,6 +1101,7 @@ function createStore(db) {
     },
     listMessageAttachments: (ownerId, chatId, messageId) =>
       q.listMessageAttachments.all(ownerId, chatId, messageId),
+    allStoredAttachmentNames: () => q.allStoredAttachmentNames.all().map((row) => row.stored_name),
     listChatAttachmentNames: (ownerId, chatId) =>
       q.listChatAttachmentNames.all(ownerId, chatId).map((row) => row.stored_name),
     deleteAttachment: (ownerId, chatId, attachmentId) =>
