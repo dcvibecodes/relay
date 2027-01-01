@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **6.0.4** — Harness permission labels now show that each level includes the lower levels, with a note under the selector.
 - **6.0.3** — Harness permission labels now say “agent files” instead of “workspace”, avoiding confusion with the separate Workspace app.
 - **6.0.2** — Harness socket permissions fixed so Relay can connect while agent data stays private.
 - **6.0.1** — Harness connection test allows enough output tokens for reasoning models.

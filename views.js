@@ -1659,9 +1659,9 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
   }
   const permissionOptions = [
     [1, '1 — Chat and memory'],
-    [2, '2 — Read-only tools (web, agent files, Relay search)'],
-    [3, '3 — Memory and scheduled tasks'],
-    [4, '4 — Edit agent files (no deploy)'],
+    [2, '2 — Level 1 + read-only tools (web, agent files, Relay search)'],
+    [3, '3 — Level 2 + scheduled tasks'],
+    [4, '4 — Level 3 + edit agent files (no deploy)'],
   ];
   const permSelect = (current) => permissionOptions.map(([value, label]) => `<option value="${value}"${Number(current) === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
   if (selected) {
@@ -1742,6 +1742,7 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
               <label class="field"><span>Model</span><input type="text" name="model" value="${esc(a.model || '')}" required maxlength="160"></label>
               <label class="field"><span>Replace provider API key</span><input type="password" name="provider_key" value="" placeholder="Leave blank to keep the current key" autocomplete="new-password"></label>
               <label class="field"><span>Permission level</span><span class="select-wrap"><select name="permission">${permSelect(a.permission)}</select>${icon('chevron')}</span></label>
+              <p class="pane-note">Higher levels include all lower-level abilities. For example, Level 4 also has chat, memory, read-only tools and scheduled tasks.</p>
               <label class="field"><span>Monthly token budget (0 = no cap)</span><input type="number" name="token_budget" min="0" step="1" value="${esc(String(a.token_budget == null ? 2000000 : a.token_budget))}"></label>
               <label class="notifications-toggle"><input type="checkbox" name="quick_memory" value="1"${a.quick_memory ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Let Quick Chats contribute durable facts to long-term memory</span></label>
               <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save settings</button></div>
@@ -1828,6 +1829,7 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
             <label class="field"><span>Model</span><input type="text" name="model" required maxlength="160" placeholder="Provider model ID" autocomplete="off"></label>
             <label class="field"><span>Provider API key</span><input type="password" name="provider_key" required autocomplete="new-password"></label>
             <label class="field"><span>Permission level</span><span class="select-wrap"><select name="permission">${permSelect(1)}</select>${icon('chevron')}</span></label>
+            <p class="pane-note">Higher levels include all lower-level abilities.</p>
             <label class="field"><span>Monthly token budget (0 = no cap)</span><input type="number" name="token_budget" min="0" step="1" value="2000000"></label>
             <label class="notifications-toggle"><input type="checkbox" name="quick_memory" value="1"><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Let Quick Chats contribute durable facts to long-term memory</span></label>
             <label class="field"><span>About you (optional)</span><textarea name="about_owner" rows="3" maxlength="4000" placeholder="Only facts you want the agent to know from the start."></textarea></label>

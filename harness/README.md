@@ -59,6 +59,8 @@ Users who are not allowed see no Harness card. Allowed users see the setup card 
 
 ## Permission levels
 
+Permission levels are **cumulative**: each higher level includes every ability from the lower levels.
+
 | Level | Allows |
 | --- | --- |
 | 1 | Chat, durable memory and memory search |

@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.0.4 — 1 January 2027
+
+- **Harness levels are shown as cumulative.** Permission option labels now read as building on the previous level (`Level 1 + …`, `Level 2 + …`, `Level 3 + …`), and a note under both permission selectors says higher levels include all lower-level abilities. Harness README and `TOOLS.md` template explain the same rule.
+- **Verification.** Updated permission-label regression test; 326 local Node tests pass.
+
 ## 6.0.3 — 1 January 2027
 
 - **Harness permission wording.** User-facing Harness permission labels now say **agent files** instead of “workspace”, avoiding confusion with the separate Workspace app: Level 2 is “Read-only tools (web, agent files, Relay search)” and Level 4 is “Edit agent files (no deploy)”. Harness README and new-agent templates use “agent folder”/“agent files”; existing agent Markdown is untouched. No permission logic or stored levels changed.
