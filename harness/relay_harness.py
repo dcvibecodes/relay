@@ -407,6 +407,16 @@ def managed_provider():
     return DB.run("SELECT * FROM managed_provider WHERE id = 1", commit=False, fetch="one")
 
 
+def managed_ceiling():
+    mp = managed_provider()
+    if not mp:
+        return 0
+    try:
+        return max(0, int(mp.get("max_monthly_tokens") or 0))
+    except Exception:
+        return 0
+
+
 def managed_provider_public():
     row = managed_provider()
     if not row:
@@ -1387,6 +1397,17 @@ def agent_update(agent_id, data):
             fields["token_budget"] = max(0, int(fields["token_budget"]))
         except Exception:
             return None, (400, {"error": "invalid_token_budget"})
+    new_mode = fields.get("provider_mode", agent.get("provider_mode") or "byok")
+    if new_mode == "managed":
+        cap = managed_ceiling()
+        if cap > 0:
+            budget = fields.get("token_budget", agent.get("token_budget"))
+            try:
+                budget = int(budget or 0)
+            except Exception:
+                budget = 0
+            if budget <= 0 or budget > cap:
+                fields["token_budget"] = cap
     if not fields:
         return public_agent(agent), None
     if "base_url" in fields and not str(fields["base_url"]).strip():
@@ -1572,6 +1593,11 @@ class ControlHandler(BaseHTTPRequestHandler):
                     "ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url, model=excluded.model, api_key=excluded.api_key, enabled=excluded.enabled, max_monthly_tokens=excluded.max_monthly_tokens, updated_at=excluded.updated_at",
                     (base_url, model, api_key, enabled, cap, now_iso()),
                 )
+                if cap > 0:
+                    DB.run(
+                        "UPDATE agents SET token_budget = CASE WHEN token_budget = 0 OR token_budget > ? THEN ? ELSE token_budget END WHERE provider_mode='managed'",
+                        (cap, cap),
+                    )
                 return self._send(200, {"ok": True, "provider": managed_provider_public()})
             if parts == ["managed-provider", "test"]:
                 mp = managed_provider()
@@ -1620,6 +1646,9 @@ class ControlHandler(BaseHTTPRequestHandler):
                     base_url = mp["base_url"]
                     model = mp["model"]
                     provider_key = ""
+                    cap = managed_ceiling()
+                    if cap > 0 and (token_budget <= 0 or token_budget > cap):
+                        token_budget = cap
                 if not base_url or not model or (provider_mode == "byok" and not provider_key) or not relay_key or not relay_base:
                     return self._send(400, {"ok": False, "error": "missing_provider_fields"})
                 if DB.run("SELECT id FROM agents WHERE relay_key_id=?", (relay_key_id,), commit=False, fetch="one"):

@@ -9154,16 +9154,18 @@
       var form = select.closest('form');
       var fields = form && form.querySelector('[data-harness-byok-fields]');
       if (!fields) return;
+      var budget = form.querySelector('[data-harness-byok-budget]');
+      var budgetInput = budget && budget.querySelector('[name="token_budget"]');
+      var managedBudget = form.querySelector('[data-harness-managed-budget]');
       function sync() {
         var managed = select.value === 'managed';
         fields.hidden = managed;
         fields.querySelectorAll('input, textarea, select').forEach(function (input) {
-          if (managed) {
-            input.disabled = true;
-          } else {
-            input.disabled = false;
-          }
+          input.disabled = managed;
         });
+        if (budget) budget.hidden = managed;
+        if (budgetInput) budgetInput.disabled = managed;
+        if (managedBudget) managedBudget.hidden = !managed;
       }
       select.addEventListener('change', sync);
       sync();

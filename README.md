@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **6.7.6** — External vs Harness agents explained across FAQs, landing, Quick Chat, Settings, Keys and Harness; Harness internal keys hidden from Keys; included-model token budget shows the admin ceiling read-only; Delete Agent uses the quiet red danger style.
 - **6.7.5** — Admin model saves keep the Access & models tab and tab switching no longer drops the first click; Harness access is simplified to plan defaults plus per-user overrides (global policy and Selected users removed); social-card caption overlaps fixed.
 - **6.7.4** — Redesigned social cards for landing, FAQs, Public Chats and shared conversations; contact form requires email for every type and shows a persistent success card; Invite someone, Quick Chat setup copy and `/agents.md` updated.
 - **6.7.3** — Quick Chat signup flow, always-open Quick Chat FAQs, clearer pricing and FAQ copy, tighter landing spacing, full-width mobile source buttons and no landing Back to top.
@@ -596,7 +597,7 @@ proxy; re-running `deploy.sh` adds that line to an existing site if it is missin
 
 ## Optional Agent Harness
 
-Relay can turn a raw OpenAI-compatible model API into a persistent Relay agent with Markdown memory, relevant-memory retrieval, web/file/search tools, scheduled tasks and audit/usage views. It is **optional and off by default**.
+Relay can turn a raw OpenAI-compatible model API into a persistent Relay agent with Markdown memory, relevant-memory retrieval, web/file/search tools, scheduled tasks and audit/usage views. It is **optional and off by default**. External agents connect with their own Relay key; a Harness agent gets its Relay key automatically and does not need one copied or pasted. Both kinds can be chosen as the Quick Chat assistant.
 
 Relay stays unchanged without it. The Harness runs as a separate small Python service under its own Unix user and state directory, so shell/file/model work does not inherit Relay's database, sessions or secrets. Install it after Relay:
 

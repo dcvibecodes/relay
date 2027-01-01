@@ -143,6 +143,28 @@ class RelayMaxTests(unittest.TestCase):
         h.set_entitlement(agent["owner_id"], "max", False)
         self.assertFalse(h.entitlement_allows(agent))
 
+    def test_managed_agent_budget_is_capped_by_admin_ceiling(self):
+        agent = make_agent("Managed Budget Tester")
+        h.DB.run(
+            "INSERT INTO managed_provider(id,base_url,model,api_key,enabled,max_monthly_tokens,updated_at) VALUES(1,?,?,?,?,?,?) "
+            "ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url,model=excluded.model,api_key=excluded.api_key,enabled=excluded.enabled,max_monthly_tokens=excluded.max_monthly_tokens,updated_at=excluded.updated_at",
+            ("https://api.example.com/v1", "deepseek-v4.1-flash", "shared-secret", 1, 2_000_000, h.now_iso()),
+        )
+        h.set_entitlement(agent["owner_id"], "max", True)
+        updated, error = h.agent_update(agent["id"], {"provider_mode": "managed", "token_budget": 3_000_000})
+        self.assertIsNone(error)
+        self.assertEqual(updated["token_budget"], 2_000_000)
+        h.DB.run("UPDATE agents SET token_budget=? WHERE id=?", (3_000_000, agent["id"]))
+        updated, error = h.agent_update(agent["id"], {"permission": 2})
+        self.assertIsNone(error)
+        self.assertEqual(updated["token_budget"], 2_000_000, "existing managed agents are clamped when saved")
+        updated, error = h.agent_update(
+            agent["id"],
+            {"provider_mode": "byok", "base_url": "https://api.example.com/v1", "model": "my-model", "provider_key": "own-key", "token_budget": 3_000_000},
+        )
+        self.assertIsNone(error)
+        self.assertEqual(updated["token_budget"], 3_000_000, "own provider key agents still control their budget")
+
 
 if __name__ == "__main__":
     unittest.main()

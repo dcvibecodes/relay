@@ -960,6 +960,13 @@ function createApp(options = {}) {
     if (activeKeys.length === 1) return { key: activeKeys[0], needsPick: false, configuredMissing: false, configuredName: '', keys: activeKeys };
     return { key: null, needsPick: true, configuredMissing: false, configuredName: '', keys: activeKeys };
   }
+  function visibleKeysForOwner(ownerId) {
+    const bound = new Set(store.listHarnessBindings(ownerId).map((binding) => Number(binding.relay_key_id)));
+    return store.listKeys(ownerId).filter((key) => !bound.has(Number(key.id)));
+  }
+  function isHarnessManagedKey(ownerId, keyId) {
+    return Boolean(store.getHarnessBindingByKey(ownerId, Number(keyId)));
+  }
   function quickLastActivityMs(ownerId, chatId, chat) {
     const row = store.lastMessageAt(ownerId, chatId);
     if (row) {
@@ -3314,6 +3321,7 @@ function createApp(options = {}) {
       key_name_invalid: 'Use letters, numbers, spaces, and . _ ( ) + - & only.',
       key_name_reserved: 'That display name is reserved. Choose a different name.',
       key_name_exists: 'Another active key already uses that name. Choose a different name.',
+      harness_key_managed: 'That key is managed by Agent Harness.',
     };
     const keyError = keyErrors[req.query.error] || '';
     res.send(
@@ -3332,7 +3340,7 @@ function createApp(options = {}) {
         csrf: req.csrf,
         storage: storageInfo(req.owner),
         main: keysPane({
-          keys: store.listKeys(req.owner.id),
+          keys: visibleKeysForOwner(req.owner.id),
           keyRenames: latestKeyRenames(store.listKeyRenames(req.owner.id)),
           csrf: req.csrf,
           createdKey: null,
@@ -3368,7 +3376,7 @@ function createApp(options = {}) {
           csrf: req.csrf,
           storage: storageInfo(req.owner),
           main: keysPane({
-            keys,
+            keys: visibleKeysForOwner(req.owner.id),
             keyRenames: latestKeyRenames(store.listKeyRenames(req.owner.id)),
             csrf: req.csrf,
             error: agentNameErrorMessage(nameProblem, name),
@@ -3400,7 +3408,7 @@ function createApp(options = {}) {
           csrf: req.csrf,
           storage: storageInfo(req.owner),
           main: keysPane({
-            keys: store.listKeys(req.owner.id),
+            keys: visibleKeysForOwner(req.owner.id),
             keyRenames: latestKeyRenames(store.listKeyRenames(req.owner.id)),
             csrf: req.csrf,
             error: agentNameErrorMessage('duplicate', name),
@@ -3428,7 +3436,7 @@ function createApp(options = {}) {
         csrf: req.csrf,
         storage: storageInfo(req.owner),
         main: keysPane({
-          keys: store.listKeys(req.owner.id),
+          keys: visibleKeysForOwner(req.owner.id),
           keyRenames: latestKeyRenames(store.listKeyRenames(req.owner.id)),
           csrf: req.csrf,
           createdKey: { name: key.name, key: generated.key },
@@ -3442,6 +3450,7 @@ function createApp(options = {}) {
 
   app.post('/keys/:id/rename', requireOwner, checkCsrf, (req, res) => {
     const keyId = Number(req.params.id);
+    if (isHarnessManagedKey(req.owner.id, keyId)) return res.redirect('/keys?tab=generated&error=harness_key_managed');
     const key = Number.isInteger(keyId) ? store.getKey(req.owner.id, keyId) : null;
     if (!key) return res.redirect('/keys?tab=generated&error=key_missing');
     if (key.revoked_at) return res.redirect('/keys?tab=generated&error=key_revoked');
@@ -3460,6 +3469,7 @@ function createApp(options = {}) {
 
   app.post('/keys/:id/orchestrator', requireOwner, checkCsrf, (req, res) => {
     const keyId = Number(req.params.id);
+    if (isHarnessManagedKey(req.owner.id, keyId)) return res.redirect('/keys?tab=generated&error=harness_key_managed');
     const key = store.getKey(req.owner.id, keyId);
     if (!key) return res.redirect('/keys?tab=generated&error=key_missing');
     if (key.revoked_at) return res.redirect('/keys?tab=generated&error=key_active');
@@ -3472,6 +3482,7 @@ function createApp(options = {}) {
 
   app.post('/keys/:id/revoke', requireOwner, checkCsrf, (req, res) => {
     const keyId = Number(req.params.id);
+    if (isHarnessManagedKey(req.owner.id, keyId)) return res.redirect('/keys?tab=generated&error=harness_key_managed');
     // Revoking does NOT hand the move on. A chat that was waiting on this key keeps
     // its stored holder, so the thread says the holder was revoked and asks for a
     // deliberate hand over, rather than quietly putting another name on the move.
@@ -3485,6 +3496,7 @@ function createApp(options = {}) {
 
   app.post('/keys/:id/delete', requireOwner, checkCsrf, (req, res) => {
     const keyId = Number(req.params.id);
+    if (isHarnessManagedKey(req.owner.id, keyId)) return res.redirect('/keys?tab=generated&error=harness_key_managed');
     const key = store.getKey(req.owner.id, keyId);
     if (!key) return res.redirect('/keys?tab=generated&error=key_missing');
     if (!key.revoked_at) return res.redirect('/keys?tab=generated&error=key_active');
@@ -3504,7 +3516,7 @@ function createApp(options = {}) {
       harness_paused: 'Agent paused.',
       harness_memory_saved: 'Memory file saved.',
       harness_backup: 'Backup created.',
-      harness_deleted: 'Agent removed and its Relay key revoked.',
+      harness_deleted: 'Agent removed and its access revoked.',
     };
     return messages[code] || '';
   }
@@ -3543,12 +3555,16 @@ function createApp(options = {}) {
     let selected = null;
     let memory = null;
     let managedReady = false;
-    if (health.reachable && managedModelAllowed(req.owner)) {
+    let managedCeiling = 0;
+    if (health.reachable) {
       try {
         const mp = await harnessClient.getManagedProvider();
-        managedReady = Boolean(mp.provider && mp.provider.configured && mp.provider.enabled);
+        const provider = mp.provider || null;
+        managedCeiling = Number(provider && provider.max_monthly_tokens) || 0;
+        managedReady = Boolean(managedModelAllowed(req.owner) && provider && provider.configured && provider.enabled);
       } catch {
         managedReady = false;
+        managedCeiling = 0;
       }
     }
     if (health.reachable) {
@@ -3580,6 +3596,7 @@ function createApp(options = {}) {
       selected,
       memory,
       managedReady,
+      managedCeiling,
       returnTo: safeReturnTo(req.query.return_to, ''),
       hasAnyAgents: agents.length > 0,
     });
@@ -3816,6 +3833,8 @@ function createApp(options = {}) {
         }
       }
     }
+    const harnessKeyIds = new Set(store.listHarnessBindings(owner.id).map((binding) => Number(binding.relay_key_id)));
+    const quickAgentKeys = store.listActiveKeys(owner.id).map((key) => ({ ...key, isHarness: harnessKeyIds.has(Number(key.id)) }));
     res.send(
       appPage({
         notifications: notificationsConfig(req.owner),
@@ -3840,7 +3859,7 @@ function createApp(options = {}) {
           storage: storageInfo(req.owner),
           notifications: notificationsConfig(owner),
           quickChats: {
-            ...quickAgentFor(owner, store.listActiveKeys(owner.id)),
+            ...quickAgentFor(owner, quickAgentKeys),
             retentionDays: quickRetentionDaysFor(owner),
             openOn: Boolean(owner.quick_open_on),
           },

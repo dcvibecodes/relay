@@ -11195,7 +11195,24 @@ button.move-status-chip:focus-visible {
   .admin-plan-form { grid-template-columns: 1fr; }
   .admin-plan-form .pill { width: 100%; justify-self: stretch; }
 }
-.harness-danger .is-danger { color: var(--red); }
+.harness-danger .pill.is-danger { color: var(--red); }
+.harness-danger .pill.is-danger:hover,
+.harness-danger .pill.is-danger:focus-visible {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+  border-color: color-mix(in srgb, var(--red) 30%, transparent);
+}
+.harness-danger .pill.is-danger.is-confirm {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+  border-color: color-mix(in srgb, var(--red) 30%, transparent);
+}
+.harness-danger .pill.is-danger.is-confirm:hover,
+.harness-danger .pill.is-danger.is-confirm:focus-visible {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 18%, transparent);
+  border-color: color-mix(in srgb, var(--red) 38%, transparent);
+}
 @media (max-width: 720px) {
   .harness-head-row { align-items: flex-start; }
   .harness-form .field { max-width: none; }

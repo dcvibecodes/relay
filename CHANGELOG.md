@@ -1,5 +1,13 @@
 # Changelog
 
+## 6.7.6 — 1 January 2027
+
+- **Harness Delete Agent styling.** The **Confirm** and **Deleting…** button now uses the app's quiet red danger tint instead of a dark pill with red text, matching the other delete confirmations.
+- **Included-model token cap stays admin-controlled.** For agents using the included DeepSeek model, Relay hides the editable per-agent token budget and shows the administrator's per-user ceiling read-only. Own-provider-key agents keep their editable monthly budget. Harness also caps stored managed-agent budgets at the admin ceiling and updates existing managed agents when the ceiling changes. Admin copy explains the ceiling applies per user across included-model agents.
+- **External agents vs Harness agents explained.** Added a new FAQ section covering external agents, Harness agents, automatic internal Relay keys, Quick Chat choice and availability limits, per-user isolation and the current Harness orchestrator limitation. Updated landing, Quick Chat empty states, Settings Quick Chat labels/helper, Keys setup copy, Harness setup/detail copy, Plans and `/agents.md` to match.
+- **Harness internal keys stay internal.** Harness-managed Relay keys are hidden from the Keys list, and rename/orchestrator/revoke/delete key routes reject bound keys. Harness detail no longer shows `Relay key #…`.
+- **Verification.** 333 local Node tests and 9 Harness Python tests pass; local Playwright checked the Delete Agent confirm/busy colours, read-only managed budget and model-access switching, and phone light/dark copy surfaces for overflow.
+
 ## 6.7.5 — 1 January 2027
 
 - **Admin tabs stay put.** Saving or testing the included model now returns to **Access & models**; saving traffic exclusions or resetting views returns to **Traffic**. Fixed the first-click tab switch race caused by a focus/live-refresh request cancelling in-flight navigation. Admin also shows the real error when the Harness service is unavailable.

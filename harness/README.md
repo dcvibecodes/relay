@@ -37,7 +37,7 @@ The service consumes roughly 20–35 MiB idle and is capped at 160 MiB by system
 1. Sign in to Relay as an administrator.
 2. Open **Settings → Agent Harness → Set up Harness**.
 3. Choose an agent name, provider base URL, model ID, provider API key and permission level.
-4. Relay creates a new scoped agent key for the agent and sends it only to the Harness. The provider key is stored only by the Harness and is masked afterwards.
+4. Relay creates a new scoped Relay key for the agent and sends it only to the Harness. You never copy or paste that key. The model provider key is stored only by the Harness and is masked afterwards.
 5. **Create and test** makes one small connection-test model call. If it fails, the agent is saved but disabled so you can correct it.
 
 Example base URLs:
@@ -49,7 +49,7 @@ Model behaviour varies. Tool calling, context handling and reliability are not g
 
 ## Relay Max managed model
 
-An administrator can configure one managed OpenAI-compatible model in **Admin → Users → Relay Max model** (default model `deepseek-v4.1-flash`). Its API key is stored only by the Harness service and is never returned by the control API. Only owners on the **Relay Max** plan may select this managed provider; BYO-key agents are unaffected. Managed-model token use is tracked separately and is blocked at the admin-configured monthly fair-use ceiling (`0` means no ceiling). Dropping below Relay Max or disabling Harness access pauses managed agents automatically; the administrator updates owner plan/access through Relay, which pushes the entitlement to this service.
+An administrator can configure one managed OpenAI-compatible model in **Admin → Users → Relay Max model** (default model `deepseek-v4.1-flash`). Its API key is stored only by the Harness service and is never returned by the control API. Relay Max users and approved included-model trials may select this managed provider; BYO-key agents are unaffected. Managed-model token use is tracked separately and is blocked at the admin-configured monthly fair-use ceiling (`0` means no ceiling). Dropping below Relay Max or disabling Harness access pauses managed agents automatically; the administrator updates owner plan/access through Relay, which pushes the entitlement to this service.
 
 ## Access
 
@@ -97,7 +97,8 @@ Editable Markdown is the readable source of truth. SQLite FTS5 indexes active en
 ## Token controls
 
 - Context is assembled within explicit limits: core rules/profile, up to 8 FTS-relevant memories, a short chat summary and recent messages. The whole memory file is not injected.
-- Each agent has a monthly token budget (default 2,000,000; `0` removes the cap). Once reached, chat/tool/extraction calls stop with `token_budget_reached` until the budget is raised or the month changes.
+- Own-provider-key agents have a monthly token budget (default 2,000,000; `0` removes the cap). Once reached, chat/tool/extraction calls stop with `token_budget_reached` until the budget is raised or the month changes.
+- Included-model agents use the administrator's per-user monthly token ceiling across all managed agents. Relay shows that ceiling read-only for managed agents; the stored per-agent budget is capped by it and cannot raise it.
 - Settings shows total and per-day prompt/completion tokens. Memory extraction is a separate smaller call and is recorded as `memory_extract`.
 - Web search/fetch results are truncated before entering model context.
 - VPS cost and provider token cost are separate.
