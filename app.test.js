@@ -10213,11 +10213,11 @@ test('sidebar header carries the Menu icon on all widths and opens the full side
   assert.doesNotMatch(css, /\.list-menu\b|\.app-menu\b/);
   assert.match(css, /\.sidebar-menu-view\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*0;[^}]*clip-path:\s*inset\(0 0 0 100%\);[^}]*transition:\s*clip-path 0\.22s ease, opacity 0\.16s ease/s);
   assert.match(css, /\.sidebar-menu-view\.open\s*\{[^}]*clip-path:\s*inset\(0\);[^}]*pointer-events:\s*auto;/s);
-  assert.match(css, /\.sidebar\s*\{[^}]*flex:\s*0 0 var\(--sidebar-width, 352px\);[^}]*width:\s*var\(--sidebar-width, 352px\);/s);
+  assert.match(css, /\.sidebar\s*\{[^}]*flex:\s*0 0 var\(--sidebar-width, 392px\);[^}]*width:\s*var\(--sidebar-width, 392px\);/s);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.sidebar-menu-view,\s*\.sidebar-menu-view\.open\s*\{\s*transition:\s*none;\s*\}/s);
   assert.match(css, /body\.view-list \.sidebar\s*\{\s*position:\s*relative;\s*\}/s);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  assert.match(js, /var SIDEBAR_DEFAULT_WIDTH = 352;/);
+  assert.match(js, /var SIDEBAR_DEFAULT_WIDTH = 392;/);
   assert.match(js, /function setSidebarMenuOpen\(open, options\)/);
   assert.match(js, /function closeSidebarMenu\(restoreFocus\)/);
   assert.match(js, /function setupSidebarMenu\(\)/);
@@ -17559,6 +17559,13 @@ test('8.0.0 shared is a Chats filter, shared pages are noindex, and Docs have no
   page = await browser.request('/start');
   assert.match(page.text, /data-shared-filter/);
   assert.match(page.text, /class="chat-list chat-list-shared"/);
+  const chatsPanelStart = page.text.indexOf('id="panel-chats"');
+  const chatListAt = page.text.indexOf('<nav class="chat-list" aria-label="Chats">', chatsPanelStart);
+  const sharedFilterAt = page.text.indexOf('data-shared-filter', chatsPanelStart);
+  assert.ok(chatListAt > 0 && sharedFilterAt > chatListAt, 'Shared sits below the Chats list');
+  const sidebarStyles = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(sidebarStyles, /var\(--sidebar-width, 392px\)/);
+  assert.match(sidebarStyles, /\.pane-head\.sidebar-head > \.head-actions > \.icon-btn,[\s\S]*?width:\s*37px;/);
   assert.match(page.text, /shared-row-meta/);
   assert.match(page.text, /Copy link/);
   assert.match(page.text, /Stop sharing/);

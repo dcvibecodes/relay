@@ -617,13 +617,13 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     </div>
     <div class="chat-panels">
       <div class="chat-panel" id="panel-chats" role="tabpanel" aria-labelledby="tab-chats" data-chat-panel="chats"${activeTab === 'chats' ? '' : ' hidden'}>
-        ${sharedChats.length ? `<button type="button" class="chat-shared-filter" data-shared-filter aria-pressed="false"><span>${icon('share')} Shared</span><span class="chat-shared-count">${sharedChats.length}</span></button>` : ''}
         <nav class="chat-list" aria-label="Chats">
           ${renderGroupedPanel('chats', savedChats, 'No chats yet.')}
         </nav>
         ${sharedChats.length ? `<nav class="chat-list chat-list-shared" aria-label="Shared chats" hidden>
           ${renderRows(sharedChats, 'No shared chats yet.')}
         </nav>` : ''}
+        ${sharedChats.length ? `<button type="button" class="chat-shared-filter" data-shared-filter aria-pressed="false"><span>${icon('share')} Shared</span><span class="chat-shared-count">${sharedChats.length}</span></button>` : ''}
       </div>
       <div class="chat-panel" id="panel-docs" role="tabpanel" aria-labelledby="tab-docs" data-chat-panel="docs"${activeTab === 'docs' ? '' : ' hidden'}>
         <nav class="chat-list doc-list" aria-label="Docs">

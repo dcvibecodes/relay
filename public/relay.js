@@ -13612,8 +13612,8 @@
     }
   }
 
-  var SIDEBAR_DEFAULT_WIDTH = 352;
-  var SIDEBAR_MAX_WIDTH = 416;
+  var SIDEBAR_DEFAULT_WIDTH = 392;
+  var SIDEBAR_MAX_WIDTH = 448;
 
   function isPhoneViewport() {
     return Boolean(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 8.0.1 — 1 January 2027
+
+- **Sidebar header fit.** Desktop default/minimum sidebar width increased from 352px to 392px and maximum from 416px to 448px (`SIDEBAR_DEFAULT_WIDTH`, `SIDEBAR_MAX_WIDTH`, CSS fallbacks). Header action gap is now 0 on desktop and sidebar icon buttons in the desktop header are 37px wide, keeping Search, Quick, New chat, New group, Collapse and Menu compact and fully inside the sidebar. Phone targets and layout are unchanged.
+- **Shared moved to the bottom of Chats.** The Shared filter now renders after the Chats/Shared lists, pinned above the agent status row at the bottom of the Chats panel instead of directly below the tabs.
+- **Verification.** 342 Node tests and 55 Harness Python tests pass locally. Updated sidebar width and Shared-position assertions.
+
 ## 8.0.0 — 1 January 2027
 
 - **Simplified navigation.** Relay now has two top-level tabs, **Chats** and **Docs**. Quick, Private and Public tabs are removed, the segmented track has two columns, and saved local tab choices/cookies (`quick`, `private`, `public`) migrate to Chats.

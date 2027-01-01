@@ -288,8 +288,8 @@ html.keyboard-open .app {
 .sidebar {
   display: flex;
   flex-direction: column;
-  flex: 0 0 var(--sidebar-width, 352px);
-  width: var(--sidebar-width, 352px);
+  flex: 0 0 var(--sidebar-width, 392px);
+  width: var(--sidebar-width, 392px);
   min-width: 0;
   background: var(--surface);
   border-right: 1px solid var(--edge-border);
@@ -357,7 +357,7 @@ html.keyboard-open .app {
 .head-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   margin-left: auto;
 }
 
@@ -406,6 +406,16 @@ html.keyboard-open .app {
   background: transparent;
   color: var(--text);
   opacity: 1;
+}
+
+@media (min-width: 721px) {
+  .sidebar-head .head-actions {
+    gap: 0;
+  }
+  .pane-head.sidebar-head > .head-actions > .icon-btn,
+  .pane-head.sidebar-head > .head-actions > .menu > summary.icon-btn {
+    width: 37px;
+  }
 }
 
 @media (hover: none) and (pointer: coarse) {
@@ -9119,7 +9129,7 @@ html.relay-loading .app-skeleton,
 }
 
 .app-skeleton.nav-skeleton {
-  left: var(--sidebar-width, 352px);
+  left: var(--sidebar-width, 392px);
   transition: opacity 0.14s ease;
 }
 
@@ -9133,8 +9143,8 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
 }
 
 .skel-sidebar {
-  flex: 0 0 var(--sidebar-width, 352px);
-  width: var(--sidebar-width, 352px);
+  flex: 0 0 var(--sidebar-width, 392px);
+  width: var(--sidebar-width, 392px);
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -11347,8 +11357,9 @@ button.move-status-chip:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex: none;
   width: calc(100% - 20px);
-  margin: 8px 10px 4px;
+  margin: 6px 10px 8px;
   padding: 9px 12px;
   border: 1px solid var(--line-soft);
   border-radius: 9px;
