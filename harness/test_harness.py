@@ -284,7 +284,7 @@ class RouteRelay:
         return 200, {}
 
     def presence(self, chat_id, state, activity=""):
-        return self.request("POST", "/api/presence", {"chat_id": chat_id, "state": state})
+        return self.request("POST", "/api/presence", {"chat_id": chat_id, "state": state, "activity": activity})
 
     def ack(self, chat_id, message_id):
         return self.request("POST", f"/api/chats/{chat_id}/ack", {"up_to_message_id": int(message_id)})
@@ -443,42 +443,58 @@ class HarnessReplyAndOrchestratorFixTests(unittest.TestCase):
         self.assertNotIn("title", post)
 
     def test_process_chat_no_quote_default_explicit_quote_and_failed_post_does_not_ack(self):
-        agent = {**make_agent("Process Chat Tester"), "permission": 1}
-        stat = {"id": 99, "status": "open", "quick": True, "mode": "free", "your_turn": True}
-        detail = chat_detail(99, [
+        msgs = [
             {"id": 5, "author_kind": "owner", "body": "older question", "deleted": False},
             {"id": 10, "author_kind": "owner", "body": "latest question", "deleted": False},
-        ])
-        detail["chat"]["quick"] = True
+        ]
+        agent_a = {**make_agent("Process Chat Tester A"), "permission": 1}
+        detail_a = chat_detail(99, msgs)
+        detail_a["chat"]["quick"] = True
         routes = [
-            (("GET", "/api/chats/99"), (200, detail)),
+            (("GET", "/api/chats/99"), (200, detail_a)),
             (("POST", "/api/chats/99/messages"), (201, {"message": {"id": 30}})),
         ]
         relay = RouteRelay(routes)
+        stat_a = {"id": 99, "status": "open", "quick": True, "mode": "free", "your_turn": True}
         with mock.patch.object(h, "run_tools_and_reply", return_value=("Normal answer", None)):
-            result = h.process_chat(agent, relay, stat)
+            result = h.process_chat(agent_a, relay, stat_a)
         self.assertTrue(result)
         post = [c for c in relay.calls if c["path"] == "/api/chats/99/messages"][0]["body"]
         self.assertNotIn("reply_to_message_id", post)
         self.assertIn("title", post)
         self.assertTrue(any(c["path"] == "/api/chats/99/ack" for c in relay.calls))
+        queue = h.DB.run("SELECT message_id,status,reply_message_id FROM message_queue WHERE agent_id=? AND chat_id=99 ORDER BY message_id", (agent_a["id"],), commit=False, fetch="all")
+        self.assertEqual([row["message_id"] for row in queue], [5, 10])
+        self.assertTrue(all(row["status"] == "completed" and row["reply_message_id"] == 30 for row in queue))
 
-        relay2 = RouteRelay(routes)
+        agent_b = {**make_agent("Process Chat Tester B"), "permission": 1}
+        detail_b = chat_detail(98, msgs)
+        detail_b["chat"]["quick"] = True
+        relay2 = RouteRelay([
+            (("GET", "/api/chats/98"), (200, detail_b)),
+            (("POST", "/api/chats/98/messages"), (201, {"message": {"id": 31}})),
+        ])
+        stat_b = {"id": 98, "status": "open", "quick": True, "mode": "free", "your_turn": True}
         with mock.patch.object(h, "run_tools_and_reply", return_value=("Answer older", 5)):
-            h.process_chat(agent, relay2, stat)
-        post2 = [c for c in relay2.calls if c["path"] == "/api/chats/99/messages"][0]["body"]
+            h.process_chat(agent_b, relay2, stat_b)
+        post2 = [c for c in relay2.calls if c["path"] == "/api/chats/98/messages"][0]["body"]
         self.assertEqual(post2["reply_to_message_id"], 5)
 
+        agent_c = {**make_agent("Process Chat Tester C"), "permission": 1}
+        detail_c = chat_detail(97, msgs)
+        detail_c["chat"]["quick"] = True
         failing = RouteRelay([
-            (("GET", "/api/chats/99"), (200, detail)),
-            (("POST", "/api/chats/99/messages"), (400, {"error": "bad_request"})),
+            (("GET", "/api/chats/97"), (200, detail_c)),
+            (("POST", "/api/chats/97/messages"), (400, {"error": "bad_request"})),
         ])
+        stat_c = {"id": 97, "status": "open", "quick": True, "mode": "free", "your_turn": True}
         with mock.patch.object(h, "run_tools_and_reply", return_value=("Reply", None)):
-            with self.assertRaises(RuntimeError):
-                h.process_chat(agent, failing, stat)
+            result_c = h.process_chat(agent_c, failing, stat_c)
+        self.assertEqual(result_c, "backoff")
         self.assertFalse(any("/ack" in c["path"] for c in failing.calls), "failed post must not ack the owner message")
-        self.assertTrue(any(c["path"] == "/api/chats/99/messages" for c in failing.calls))
-
+        self.assertTrue(any(c["path"] == "/api/chats/97/messages" for c in failing.calls))
+        self.assertTrue(h.chat_backoff_active(agent_c["id"], 97))
+        self.assertTrue(any(r["tool"] == "post_reply" and r["decision"] == "error" for r in h.DB.run("SELECT tool,decision FROM audit WHERE agent_id=?", (agent_c["id"],), commit=False, fetch="all")))
 
     def test_no_results_stops_web_tool_loop_and_forces_repair_reply(self):
         agent = {**make_agent("Empty Reply Tester"), "permission": 2}
@@ -608,6 +624,242 @@ class HarnessReplyAndOrchestratorFixTests(unittest.TestCase):
         result, ok = h.execute_tool(tool_agent, fake_again, {"id": 98}, ctx, "create_chat", {"topic": "Plan", "mode": "turn", "participants": ["Muse"], "who_starts": "Muse"})
         self.assertTrue(ok)
         self.assertEqual(fake_again.calls[0]["body"]["client_token"], payload["client_token"])
+
+
+
+class HarnessBurstQueueTests(unittest.TestCase):
+    def test_five_back_to_back_messages_batch_into_one_reply_with_queued_presence(self):
+        agent = make_agent("Burst Queue Tester")
+        h.DB.run("UPDATE agents SET owner_id=2, permission=1 WHERE id=?", (agent["id"],))
+        agent = h.get_agent(agent["id"])
+        detail = chat_detail(120, [
+            {"id": 10, "author_kind": "owner", "body": "First question?", "deleted": False},
+            {"id": 11, "author_kind": "owner", "body": "Second question?", "deleted": False},
+            {"id": 12, "author_kind": "owner", "body": "Third question?", "deleted": False},
+            {"id": 13, "author_kind": "owner", "body": "Fourth question?", "deleted": False},
+            {"id": 14, "author_kind": "owner", "body": "Fifth and newest question?", "deleted": False},
+        ])
+        detail["chat"]["quick"] = True
+        relay = RouteRelay([
+            (("GET", "/api/chats/120"), (200, detail)),
+            (("POST", "/api/chats/120/messages"), (201, {"message": {"id": 100}})),
+        ])
+        stat = {"id": 120, "status": "open", "quick": True, "mode": "free", "your_turn": True}
+        with mock.patch.object(h, "run_tools_and_reply", return_value=("Combined answer to all five", None)) as run_mock, mock.patch.object(h, "extract_after_reply", return_value=None):
+            result = h.process_chat(agent, relay, stat)
+        self.assertTrue(result)
+        self.assertEqual(run_mock.call_count, 1)
+        context_messages = run_mock.call_args.args[3]
+        self.assertEqual([m["id"] for m in context_messages], [10, 11, 12, 13, 14])
+        instruction = run_mock.call_args.kwargs.get("extra_instruction")
+        self.assertIn("5 messages back to back", instruction)
+        self.assertIn("Do not ignore any message", instruction)
+        self.assertIn("newest message has priority", instruction)
+        for i in (10, 11, 12, 13, 14):
+            self.assertIn(f"message #{i}", instruction)
+        posts = [c for c in relay.calls if c["path"] == "/api/chats/120/messages"]
+        self.assertEqual(len(posts), 1)
+        self.assertNotIn("reply_to_message_id", posts[0]["body"])
+        queue = h.DB.run("SELECT message_id,status,reply_message_id FROM message_queue WHERE agent_id=? AND chat_id=120 ORDER BY message_id", (agent["id"],), commit=False, fetch="all")
+        self.assertEqual([row["message_id"] for row in queue], [10, 11, 12, 13, 14])
+        self.assertTrue(all(row["status"] == "completed" and row["reply_message_id"] == 100 for row in queue))
+        acks = [c for c in relay.calls if c["path"] == "/api/chats/120/ack"]
+        self.assertEqual(acks[-1]["body"]["up_to_message_id"], 14)
+        self.assertTrue(any(c["path"] == "/api/presence" and c["body"].get("activity") == "replying to 5 queued messages" for c in relay.calls))
+        self.assertTrue(any(c["path"] == "/api/presence" and c["body"].get("state") == "idle" for c in relay.calls))
+
+    def test_newer_owner_message_supersedes_stale_work_and_answers_combined_batch(self):
+        agent = {**make_agent("Supersede Queue Tester"), "permission": 1}
+        detail = chat_detail(121, [{"id": 20, "author_kind": "owner", "body": "Check again on the web.", "deleted": False}])
+        detail["chat"]["quick"] = True
+        relay = RouteRelay([
+            (("GET", "/api/chats/121"), (200, detail)),
+            (("POST", "/api/chats/121/messages"), (201, {"message": {"id": 101}})),
+        ])
+        stat = {"id": 121, "status": "open", "quick": True, "mode": "free", "your_turn": True}
+        calls = []
+
+        def fake_run(*args, **kwargs):
+            calls.append((args, kwargs))
+            if len(calls) == 1:
+                detail["messages"].append({"id": 21, "author_kind": "owner", "body": "Can you respond?", "deleted": False})
+                return "Stale web answer", None
+            return "Fresh combined answer", None
+
+        with mock.patch.object(h, "run_tools_and_reply", side_effect=fake_run), mock.patch.object(h, "extract_after_reply", return_value=None):
+            result = h.process_chat(agent, relay, stat)
+        self.assertTrue(result)
+        self.assertEqual(len(calls), 2)
+        second_context = calls[1][0][3]
+        self.assertEqual([m["id"] for m in second_context], [20, 21])
+        second_instruction = calls[1][1].get("extra_instruction")
+        self.assertIn("2 messages back to back", second_instruction)
+        self.assertIn("Can you respond?", second_instruction)
+        posts = [c for c in relay.calls if c["path"] == "/api/chats/121/messages"]
+        self.assertEqual(len(posts), 1, "stale reply must not post")
+        self.assertEqual(posts[0]["body"]["body"], "Fresh combined answer")
+        queue = h.DB.run("SELECT message_id,status,reply_message_id FROM message_queue WHERE agent_id=? AND chat_id=121 ORDER BY message_id", (agent["id"],), commit=False, fetch="all")
+        self.assertEqual([(r["message_id"], r["status"], r["reply_message_id"]) for r in queue], [(20, "completed", 101), (21, "completed", 101)])
+        audits = h.DB.run("SELECT tool,target,result FROM audit WHERE agent_id=? AND chat_id=121", (agent["id"],), commit=False, fetch="all")
+        self.assertTrue(any(r["tool"] == "superseded" and r["target"] == "messages=20" and r["result"] == "newer_owner_message" for r in audits))
+        self.assertTrue(any(c["path"] == "/api/chats/121/ack" and c["body"]["up_to_message_id"] == 21 for c in relay.calls))
+
+    def test_run_tools_aborts_before_provider_when_newer_check_reports_new_message(self):
+        agent = {**make_agent("Newer Check Tester"), "permission": 1}
+        relay = FakeRelay([(200, {"key": {"id": 5, "name": agent["name"], "can_create_chats": False}})])
+        chat = {"id": 122, "title": "Topic", "mode": "free", "quick": True, "status": "open", "participants": [{"name": "Owner"}, {"name": agent["name"]}]}
+        messages = [{"id": 30, "author_kind": "owner", "author": "Owner", "body": "Older", "deleted": False}]
+        with mock.patch.object(h, "provider_chat") as provider:
+            with self.assertRaises(h.SupersededReply):
+                h.run_tools_and_reply(agent, relay, chat, messages, newer_check=lambda: True)
+        self.assertEqual(provider.call_count, 0)
+
+    def test_web_search_and_fetch_dedupe_and_cap(self):
+        agent = {**make_agent("Web Dedupe Tester"), "permission": 2}
+        ctx = {"chat_id": 123, "source_message_id": None, "allow_private_memory": True, "can_create_chats": False}
+        with mock.patch.object(h, "web_search_text", return_value=[{"title": "Result", "url": "https://example.com"}]) as search:
+            result, ok = h.execute_tool(agent, None, {"id": 123}, ctx, "web_search", {"query": "Shillong Guwahati distance"})
+            self.assertTrue(ok)
+            self.assertEqual(search.call_count, 1)
+            self.assertIn("Result", result)
+            result, ok = h.execute_tool(agent, None, {"id": 123}, ctx, "web_search", {"query": "  shillong, guwahati distance! "})
+            self.assertTrue(ok)
+            self.assertEqual(search.call_count, 1)
+            self.assertIn("Duplicate web_search skipped", result)
+            self.assertEqual(ctx.get("duplicate_lookups"), 1)
+            result, ok = h.execute_tool(agent, None, {"id": 123}, ctx, "web_search", {"query": "SHILLONG GUWAHATI DISTANCE"})
+            self.assertIn("Duplicate web_search skipped", result)
+            self.assertEqual(search.call_count, 1)
+            self.assertTrue(ctx.get("stop_tools"))
+
+        ctx_fetch = {"chat_id": 123, "source_message_id": None, "allow_private_memory": True, "can_create_chats": False}
+        with mock.patch.object(h, "web_fetch_text", return_value="Fetched page body") as fetch:
+            result, ok = h.execute_tool(agent, None, {"id": 123}, ctx_fetch, "web_fetch", {"url": "https://www.Example.com/a/?x=1"})
+            self.assertTrue(ok)
+            self.assertEqual(fetch.call_count, 1)
+            result, ok = h.execute_tool(agent, None, {"id": 123}, ctx_fetch, "web_fetch", {"url": "https://example.com/a?x=1#section"})
+            self.assertTrue(ok)
+            self.assertEqual(fetch.call_count, 1)
+            self.assertIn("Duplicate web_fetch skipped", result)
+
+        ctx_cap = {"chat_id": 123, "source_message_id": None, "allow_private_memory": True, "can_create_chats": False}
+        with mock.patch.object(h, "web_search_text", return_value=[{"title": "OK"}]) as capped:
+            for index in range(6):
+                result, ok = h.execute_tool(agent, None, {"id": 123}, ctx_cap, "web_search", {"query": f"unique query {index}"})
+                self.assertTrue(ok)
+                self.assertNotIn("limit reached", result)
+            result, ok = h.execute_tool(agent, None, {"id": 123}, ctx_cap, "web_search", {"query": "seventh query"})
+            self.assertTrue(ok)
+            self.assertIn("Web lookup limit reached", result)
+            self.assertEqual(capped.call_count, 6)
+            self.assertTrue(ctx_cap.get("stop_tools"))
+
+    def test_empty_final_audit_records_finish_reason_and_tool_calls(self):
+        agent = {**make_agent("Empty Audit Tester"), "permission": 1}
+        relay = FakeRelay([(200, {"key": {"id": 5, "name": agent["name"], "can_create_chats": False}})])
+        chat = {"id": 124, "title": "Topic", "mode": "free", "quick": True, "status": "open", "participants": [{"name": "Owner"}, {"name": agent["name"]}]}
+        messages = [{"id": 50, "author_kind": "owner", "author": "Owner", "body": "Can you respond?", "deleted": False}]
+        responses = [
+            ({"content": "", "tool_calls": [{"id": "x", "type": "function", "function": {"name": "remember", "arguments": "{}"}}], "_finish_reason": "tool_calls"}, {"total_tokens": 5}),
+            ({"content": "Recovered final answer", "_finish_reason": "stop"}, {"total_tokens": 4}),
+        ]
+        with mock.patch.object(h, "MAX_TOOL_ROUNDS", 0), mock.patch.object(h, "provider_chat", side_effect=responses):
+            reply, quote = h.run_tools_and_reply(agent, relay, chat, messages)
+        self.assertEqual(reply, "Recovered final answer")
+        self.assertIsNone(quote)
+        audit_row = h.DB.run("SELECT tool,target,result FROM audit WHERE agent_id=? AND tool='empty_model_reply' ORDER BY id DESC LIMIT 1", (agent["id"],), commit=False, fetch="one")
+        self.assertIsNotNone(audit_row)
+        self.assertIn("finish_reason=tool_calls", audit_row["result"])
+        self.assertIn("tool_calls=true", audit_row["result"])
+        self.assertIn("repair_finish_reason=stop", audit_row["result"])
+        self.assertIn("repair_tool_calls=false", audit_row["result"])
+        self.assertIn("outcome=repair", audit_row["result"])
+
+    def test_dispatch_resume_after_post_failure_keeps_token_and_no_duplicate_after_restart(self):
+        agent = {**make_agent("Dispatch Resume Tester"), "permission": 1}
+        detail = chat_detail(130, [{"id": 30, "author_kind": "owner", "body": "Persist this reply", "deleted": False}])
+        detail["chat"]["quick"] = True
+        routes = [
+            (("GET", "/api/chats/130"), (200, detail)),
+            (("POST", "/api/chats/130/messages"), (500, {"error": "server_error"})),
+        ]
+        relay = RouteRelay(routes)
+        stat = {"id": 130, "status": "open", "quick": True, "mode": "free", "your_turn": True}
+        with mock.patch.object(h, "run_tools_and_reply", return_value=("Persist reply", None)), mock.patch.object(h, "extract_after_reply", return_value=None):
+            result = h.process_chat(agent, relay, stat)
+        self.assertEqual(result, "backoff")
+        dispatch = h.get_dispatch(agent["id"], 130)
+        self.assertIsNotNone(dispatch)
+        self.assertEqual(dispatch["body"], "Persist reply")
+        self.assertEqual(dispatch["until_message_id"], 30)
+        first_post = [c for c in relay.calls if c["path"] == "/api/chats/130/messages"][0]["body"]
+        self.assertEqual(first_post["client_token"], dispatch["token"])
+        self.assertFalse(any("/ack" in c["path"] for c in relay.calls))
+        queue = h.DB.run("SELECT status,last_error FROM message_queue WHERE agent_id=? AND chat_id=130", (agent["id"],), commit=False, fetch="one")
+        self.assertEqual(queue["status"], "pending")
+        self.assertTrue(queue["last_error"])
+        self.assertTrue(h.chat_backoff_active(agent["id"], 130))
+
+        # Simulate backoff expiring and a restart: the saved dispatch is delivered with the same token/body.
+        h.DB.run("UPDATE message_queue SET attempts=0, last_error='', next_attempt_at=NULL, last_error_at=NULL WHERE agent_id=? AND chat_id=130", (agent["id"],))
+        h.DB.run("UPDATE chat_state SET last_error='', error_count=0, next_attempt_at=NULL, last_error_at=NULL WHERE agent_id=? AND chat_id=130", (agent["id"],))
+        routes[1] = (("POST", "/api/chats/130/messages"), (201, {"message": {"id": 102}}))
+        with mock.patch.object(h, "run_tools_and_reply", side_effect=AssertionError("must not rerun model when dispatch exists")) as run_mock, mock.patch.object(h, "extract_after_reply", return_value=None):
+            result2 = h.process_chat(agent, relay, stat)
+        self.assertTrue(result2)
+        self.assertEqual(run_mock.call_count, 0)
+        posts = [c for c in relay.calls if c["path"] == "/api/chats/130/messages"]
+        self.assertEqual(len(posts), 2)
+        self.assertEqual(posts[1]["body"]["client_token"], first_post["client_token"])
+        self.assertEqual(posts[1]["body"]["body"], first_post["body"])
+        self.assertIsNone(h.get_dispatch(agent["id"], 130))
+        queue = h.DB.run("SELECT status,reply_message_id,last_error FROM message_queue WHERE agent_id=? AND chat_id=130", (agent["id"],), commit=False, fetch="one")
+        self.assertEqual((queue["status"], queue["reply_message_id"], queue["last_error"]), ("completed", 102, ""))
+        self.assertTrue(any(c["path"] == "/api/chats/130/ack" and c["body"]["up_to_message_id"] == 30 for c in relay.calls))
+
+        # A repeated start/check of the same chat must not create another reply.
+        result3 = h.process_chat(agent, relay, stat)
+        self.assertIsNone(result3)
+        self.assertEqual(len([c for c in relay.calls if c["path"] == "/api/chats/130/messages"]), 2)
+
+    def test_provider_error_posts_visible_fallback_then_continues_with_new_message(self):
+        agent = {**make_agent("Fallback Queue Tester"), "permission": 1}
+        detail = chat_detail(131, [
+            {"id": 40, "author_kind": "owner", "body": "Question one", "deleted": False},
+            {"id": 41, "author_kind": "owner", "body": "Question two", "deleted": False},
+        ])
+        detail["chat"]["quick"] = True
+        post_count = []
+
+        def post_handler(body):
+            post_count.append(body)
+            return 201, {"message": {"id": 200 + len(post_count)}}
+
+        relay = RouteRelay([
+            (("GET", "/api/chats/131"), (200, detail)),
+            (("POST", "/api/chats/131/messages"), post_handler),
+        ])
+        stat = {"id": 131, "status": "open", "quick": True, "mode": "free", "your_turn": True}
+        with mock.patch.object(h, "run_tools_and_reply", side_effect=RuntimeError("provider_http_503")), mock.patch.object(h, "extract_after_reply", return_value=None):
+            result = h.process_chat(agent, relay, stat)
+        self.assertTrue(result)
+        self.assertEqual(len(post_count), 1)
+        self.assertIn("couldn't finish that reply", post_count[0]["body"])
+        queue = h.DB.run("SELECT message_id,status,reply_message_id FROM message_queue WHERE agent_id=? AND chat_id=131 ORDER BY message_id", (agent["id"],), commit=False, fetch="all")
+        self.assertEqual([(r["message_id"], r["status"], r["reply_message_id"]) for r in queue], [(40, "completed", 201), (41, "completed", 201)])
+        audit_row = h.DB.run("SELECT tool,decision,target,result,error FROM audit WHERE agent_id=? AND tool='reply_fallback' ORDER BY id DESC LIMIT 1", (agent["id"],), commit=False, fetch="one")
+        self.assertIsNotNone(audit_row)
+        self.assertEqual(audit_row["result"], "provider_or_tool_error")
+        self.assertIn("provider_http_503", audit_row["error"])
+
+        detail["messages"].append({"id": 42, "author_kind": "owner", "body": "Are you back?", "deleted": False})
+        with mock.patch.object(h, "run_tools_and_reply", return_value=("Yes, I can continue now.", None)), mock.patch.object(h, "extract_after_reply", return_value=None):
+            result2 = h.process_chat(agent, relay, stat)
+        self.assertTrue(result2)
+        self.assertEqual(len(post_count), 2)
+        self.assertEqual(post_count[1]["body"], "Yes, I can continue now.")
+        queue2 = h.DB.run("SELECT message_id,status,reply_message_id FROM message_queue WHERE agent_id=? AND chat_id=131 AND message_id=42", (agent["id"],), commit=False, fetch="one")
+        self.assertEqual((queue2["status"], queue2["reply_message_id"]), ("completed", 202))
 
 
 if __name__ == "__main__":

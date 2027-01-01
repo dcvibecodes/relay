@@ -29,7 +29,7 @@ from datetime import datetime, timezone, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 PROTOCOL = 1
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = ROOT / "templates"
@@ -207,6 +207,35 @@ class State:
                   error_count INTEGER NOT NULL DEFAULT 0,
                   next_attempt_at TEXT,
                   last_error_at TEXT,
+                  enqueued_owner_id INTEGER NOT NULL DEFAULT 0,
+                  updated_at TEXT NOT NULL,
+                  PRIMARY KEY (agent_id, chat_id)
+                );
+                CREATE TABLE IF NOT EXISTS message_queue (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  agent_id TEXT NOT NULL,
+                  chat_id INTEGER NOT NULL,
+                  message_id INTEGER NOT NULL,
+                  status TEXT NOT NULL DEFAULT 'pending',
+                  attempts INTEGER NOT NULL DEFAULT 0,
+                  last_error TEXT NOT NULL DEFAULT '',
+                  next_attempt_at TEXT,
+                  last_error_at TEXT,
+                  reply_message_id INTEGER,
+                  created_at TEXT NOT NULL,
+                  updated_at TEXT NOT NULL,
+                  completed_at TEXT,
+                  UNIQUE(agent_id, chat_id, message_id)
+                );
+                CREATE INDEX IF NOT EXISTS message_queue_pending ON message_queue(agent_id, chat_id, status, message_id);
+                CREATE TABLE IF NOT EXISTS chat_dispatch (
+                  agent_id TEXT NOT NULL,
+                  chat_id INTEGER NOT NULL,
+                  token TEXT NOT NULL,
+                  body TEXT NOT NULL,
+                  until_message_id INTEGER NOT NULL,
+                  quote_target INTEGER,
+                  created_at TEXT NOT NULL,
                   updated_at TEXT NOT NULL,
                   PRIMARY KEY (agent_id, chat_id)
                 );
@@ -260,6 +289,7 @@ class State:
                 "ALTER TABLE chat_state ADD COLUMN error_count INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE chat_state ADD COLUMN next_attempt_at TEXT",
                 "ALTER TABLE chat_state ADD COLUMN last_error_at TEXT",
+                "ALTER TABLE chat_state ADD COLUMN enqueued_owner_id INTEGER NOT NULL DEFAULT 0",
             ):
                 try:
                     self.db.execute(statement)
@@ -726,7 +756,9 @@ def provider_chat(agent, messages, tools=None, max_tokens=1400, temperature=0.2)
     choices = parsed.get("choices") or []
     if not choices:
         raise RuntimeError("provider_empty_choices")
-    message = choices[0].get("message") or {}
+    choice = choices[0]
+    message = choice.get("message") or {}
+    message["_finish_reason"] = str(choice.get("finish_reason") or "")
     return message, parsed.get("usage") or {}
 
 
@@ -821,6 +853,30 @@ def web_search_text(query, limit=5):
     return items
 
 
+class SupersededReply(Exception):
+    """Abort a reply attempt when newer owner messages have arrived."""
+
+
+def normalize_search_query(value):
+    return re.sub(r"[^a-z0-9]+", " ", str(value or "").lower()).strip()
+
+
+def normalize_fetch_url(value):
+    raw = str(value or "").strip()
+    try:
+        parsed = urllib.parse.urlsplit(raw)
+        host = (parsed.hostname or "").lower()
+        if host.startswith("www."):
+            host = host[4:]
+        path = parsed.path.rstrip("/") or "/"
+        return urllib.parse.urlunsplit((parsed.scheme.lower(), host, path, parsed.query, ""))
+    except Exception:
+        return raw.lower()
+
+
+MAX_WEB_TOOL_CALLS = 6
+
+
 def tool_specs(permission, can_create_chats=False):
     specs = []
 
@@ -890,17 +946,51 @@ def execute_tool(agent, relay, chat, ctx, name, args):
                 sync_memory_file(agent, force=True)
             result = f"Wrote {rel} ({len(content)} characters)."
         elif name == "web_fetch":
-            result = web_fetch_text(args.get("url"), TOOL_RESULT_LIMIT)
-        elif name == "web_search":
-            items = web_search_text(args.get("query"))
-            if not items:
-                ctx["failed_lookups"] = int(ctx.get("failed_lookups") or 0) + 1
-                result = "No search results found. Web search is unavailable or found nothing; do not repeat the same search. Answer from what you already know and say that a fresh web lookup failed."
-                if ctx["failed_lookups"] >= 2:
+            raw_url = str(args.get("url") or "").strip()
+            web_cache = ctx.setdefault("web_cache", {})
+            key = "fetch:" + normalize_fetch_url(raw_url)
+            if key in web_cache:
+                ctx["duplicate_lookups"] = int(ctx.get("duplicate_lookups") or 0) + 1
+                if ctx["duplicate_lookups"] >= 2:
                     ctx["stop_tools"] = True
-                    result += " Web lookups have failed twice; stop using web tools and write your reply now."
+                result = "Duplicate web_fetch skipped: this URL was already fetched in this reply. Use the earlier result and do not repeat it. Answer now from available evidence or say you could not verify."
             else:
-                result = json.dumps(items, ensure_ascii=False)
+                calls = int(ctx.get("web_calls") or 0) + 1
+                ctx["web_calls"] = calls
+                if calls > MAX_WEB_TOOL_CALLS:
+                    ctx["stop_tools"] = True
+                    result = "Web lookup limit reached for this reply. Stop using web tools and write the answer now from existing evidence, saying what you could not verify."
+                else:
+                    web_cache[key] = True
+                    result = web_fetch_text(raw_url, TOOL_RESULT_LIMIT)
+        elif name == "web_search":
+            raw_query = str(args.get("query") or "").strip()
+            if not raw_query:
+                raise ValueError("empty_query")
+            web_cache = ctx.setdefault("web_cache", {})
+            key = "search:" + normalize_search_query(raw_query)
+            if key in web_cache:
+                ctx["duplicate_lookups"] = int(ctx.get("duplicate_lookups") or 0) + 1
+                if ctx["duplicate_lookups"] >= 2:
+                    ctx["stop_tools"] = True
+                result = "Duplicate web_search skipped: this query was already searched in this reply. Use the earlier result and do not repeat it. Answer now from available evidence or say you could not verify."
+            else:
+                calls = int(ctx.get("web_calls") or 0) + 1
+                ctx["web_calls"] = calls
+                if calls > MAX_WEB_TOOL_CALLS:
+                    ctx["stop_tools"] = True
+                    result = "Web lookup limit reached for this reply. Stop using web tools and write the answer now from existing evidence, saying what you could not verify."
+                else:
+                    web_cache[key] = True
+                    items = web_search_text(raw_query)
+                    if not items:
+                        ctx["failed_lookups"] = int(ctx.get("failed_lookups") or 0) + 1
+                        result = "No search results found. Web search is unavailable or found nothing; do not repeat the same search. Answer from what you already know and say that a fresh web lookup failed."
+                        if ctx["failed_lookups"] >= 2:
+                            ctx["stop_tools"] = True
+                            result += " Web lookups have failed twice; stop using web tools and write your reply now."
+                    else:
+                        result = json.dumps(items, ensure_ascii=False)
         elif name == "list_chats":
             status, listing = relay.request("GET", "/api/chats")
             if status != 200:
@@ -1193,7 +1283,7 @@ def relay_can_create_chats(relay):
     return bool(relay_key_info(relay).get("can_create_chats"))
 
 
-def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, purpose="chat", purpose_chat_id=None):
+def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, purpose="chat", purpose_chat_id=None, newer_check=None):
     check_budget(agent)
     key_info = relay_key_info(relay)
     can_create_chats = bool(key_info.get("can_create_chats"))
@@ -1211,14 +1301,24 @@ def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, pu
         "self_name": key_info.get("name") or agent.get("name") or "",
         "messages": messages,
         "quote_target_id": None,
+        "web_cache": {},
+        "failed_lookups": 0,
+        "duplicate_lookups": 0,
+        "web_calls": 0,
     }
     final_text = ""
+    last_finish_reason = ""
+    last_tool_calls_present = False
     for round_no in range(MAX_TOOL_ROUNDS + 1):
+        if newer_check and newer_check():
+            raise SupersededReply()
         final_round = round_no >= MAX_TOOL_ROUNDS or bool(ctx.get("stop_tools"))
         message, usage = provider_chat(agent, model_messages, tools=None if final_round else allowed_tools, max_tokens=1400)
         record_usage(agent["id"], purpose_chat_id if purpose_chat_id is not None else chat["id"], agent["model"], usage, purpose)
         calls = message.get("tool_calls") or []
         content = str(message.get("content") or "").strip()
+        last_finish_reason = str(message.get("_finish_reason") or "")
+        last_tool_calls_present = bool(calls)
         if not calls and allowed_tools and not final_round:
             dsml_calls, cleaned = extract_dsml_calls(content)
             if dsml_calls:
@@ -1242,6 +1342,9 @@ def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, pu
         final_text = content
         break
     if not final_text:
+        repair_finish_reason = ""
+        repair_tool_calls_present = False
+        repair_error = ""
         try:
             repair_note = "Tools are finished or unavailable. Do not call any tool. Write the final plain-text reply to the owner now using what you already know. If a fresh web lookup failed, say so briefly."
             repair_messages = list(model_messages)
@@ -1251,13 +1354,30 @@ def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, pu
                 repair_messages.append({"role": "user", "content": repair_note})
             repair_message, repair_usage = provider_chat(agent, repair_messages, tools=None, max_tokens=1000)
             record_usage(agent["id"], purpose_chat_id if purpose_chat_id is not None else chat["id"], agent["model"], repair_usage, purpose)
+            repair_finish_reason = str(repair_message.get("_finish_reason") or "")
+            repair_tool_calls_present = bool(repair_message.get("tool_calls"))
             final_text = str(repair_message.get("content") or "").strip()
-        except Exception:
+        except Exception as error:
+            repair_error = str(error)[:200]
             final_text = ""
+        outcome = "repair" if final_text else "fallback"
+        audit_parts = [
+            f"finish_reason={last_finish_reason or 'none'}",
+            f"tool_calls={str(last_tool_calls_present).lower()}",
+            f"repair_finish_reason={repair_finish_reason or 'none'}",
+            f"repair_tool_calls={str(repair_tool_calls_present).lower()}",
+            f"outcome={outcome}",
+        ]
+        if repair_error:
+            audit_parts.append(f"repair_error={repair_error}")
+        audit(agent["id"], chat["id"], "empty_model_reply", f"message={ctx.get('source_message_id') or ''}", "allowed", result="; ".join(audit_parts))
     # Remove accidental model-side tool markup leftovers.
     final_text = re.sub(r"<[^>]*DSML[^>]*>.*", "", final_text, flags=re.S).strip()
     if not final_text:
-        final_text = "I couldn't finish that reply just now. Please try again in a little while."
+        if int(ctx.get("failed_lookups") or 0) > 0:
+            final_text = "I couldn't verify that with a fresh web lookup just now. Please try again in a little while."
+        else:
+            final_text = "I couldn't finish that reply just now. Please try again in a little while."
     return final_text, ctx.get("quote_target_id")
 
 
@@ -1356,7 +1476,7 @@ def generated_reply_title(chat, owner_msg):
     return "New chat"
 
 
-def post_reply(agent, relay, chat, body, reply_to, original_latest_id, task_id=None, purpose_basis=None):
+def post_reply(agent, relay, chat, body, reply_to, original_latest_id, task_id=None, purpose_basis=None, client_token=None, owner_message_id=None):
     """Post a reply. Quoting is opt-in: reply_to must come from an explicit quote choice."""
     status, detail = relay.request("GET", f"/api/chats/{chat['id']}")
     if status != 200:
@@ -1367,10 +1487,17 @@ def post_reply(agent, relay, chat, body, reply_to, original_latest_id, task_id=N
         m.get("author_kind") == "agent" and m.get("via") != "orchestrator" and not m.get("deleted")
         for m in msgs
     )
-    owner_msg = next((m for m in reversed(msgs) if m.get("author_kind") == "owner" and not m.get("deleted")), None)
+    owner_msg = None
+    if owner_message_id is not None:
+        owner_msg = next(
+            (m for m in msgs if m.get("author_kind") == "owner" and not m.get("deleted") and int(m.get("id") or 0) == int(owner_message_id)),
+            None,
+        )
+    if owner_msg is None:
+        owner_msg = next((m for m in reversed(msgs) if m.get("author_kind") == "owner" and not m.get("deleted")), None)
     fallback_title = generated_reply_title(fresh_chat, owner_msg)
     title = None if has_agent or fresh_chat.get("title_owner_set") else fallback_title
-    token = unique_token(agent, chat["id"], purpose_basis or (f"msg:{original_latest_id}"))
+    token = client_token or unique_token(agent, chat["id"], purpose_basis or (f"msg:{original_latest_id}"))
     payload = {"body": body[:5000], "client_token": token}
     quote = None
     if reply_to is not None:
@@ -1492,6 +1619,204 @@ def clear_chat_failure(agent_id, chat_id):
     refresh_agent_chat_error(agent_id)
 
 
+def queue_pending_rows(agent_id, chat_id):
+    return DB.run(
+        "SELECT * FROM message_queue WHERE agent_id=? AND chat_id=? AND status='pending' ORDER BY message_id ASC",
+        (agent_id, int(chat_id)),
+        commit=False,
+        fetch="all",
+    )
+
+
+def enqueue_owner_messages(agent, chat_id, messages, stat=None):
+    chat_id = int(chat_id)
+    state_row = DB.run(
+        "SELECT enqueued_owner_id FROM chat_state WHERE agent_id=? AND chat_id=?",
+        (agent["id"], chat_id),
+        commit=False,
+        fetch="one",
+    )
+    baseline = int((state_row or {}).get("enqueued_owner_id") or 0)
+    if baseline <= 0:
+        baseline = int((stat or {}).get("last_seen_message_id") or 0)
+    owner_messages = sorted(
+        [
+            m
+            for m in messages
+            if m.get("author_kind") == "owner"
+            and not m.get("deleted")
+            and int(m.get("id") or 0) > baseline
+        ],
+        key=lambda m: int(m.get("id") or 0),
+    )
+    stamp = now_iso()
+    added = 0
+    for msg in owner_messages:
+        message_id = int(msg.get("id") or 0)
+        DB.run(
+            "INSERT OR IGNORE INTO message_queue(agent_id,chat_id,message_id,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)",
+            (agent["id"], chat_id, message_id, stamp, stamp),
+        )
+        baseline = max(baseline, message_id)
+        added += 1
+    current = int((state_row or {}).get("enqueued_owner_id") or 0)
+    if state_row is None or current != baseline:
+        DB.run(
+            "INSERT INTO chat_state(agent_id,chat_id,enqueued_owner_id,updated_at) VALUES(?,?,?,?) "
+            "ON CONFLICT(agent_id,chat_id) DO UPDATE SET enqueued_owner_id=excluded.enqueued_owner_id, updated_at=excluded.updated_at",
+            (agent["id"], chat_id, baseline, stamp),
+        )
+    return added
+
+
+def message_addressed_to_agent(agent, chat, message, attention_ids, stat):
+    message_id = int(message.get("id") or 0)
+    if message_id in attention_ids:
+        return True
+    if message.get("author_kind") != "owner" or message.get("deleted"):
+        return False
+    participants = chat.get("participants") or []
+    single_agent = bool(chat.get("quick")) or len(participants) <= 2
+    if chat.get("mode") == "free":
+        if single_agent:
+            return True
+        body = str(message.get("body") or "").lower()
+        if agent["name"].lower() in body:
+            return True
+        key_id = agent.get("relay_key_id")
+        return any(int(m.get("id") or 0) == int(key_id or 0) for m in (message.get("mentions") or []) if isinstance(m, dict))
+    if chat.get("mode") == "turn":
+        return bool(stat.get("your_turn"))
+    return False
+
+
+def mark_queue_row_skipped(agent_id, chat_id, message_id):
+    stamp = now_iso()
+    DB.run(
+        "UPDATE message_queue SET status='completed', reply_message_id=NULL, last_error='', next_attempt_at=NULL, last_error_at=NULL, completed_at=?, updated_at=? "
+        "WHERE agent_id=? AND chat_id=? AND message_id=? AND status='pending'",
+        (stamp, stamp, agent_id, int(chat_id), int(message_id)),
+    )
+
+
+def finish_queue_rows(agent_id, chat_id, until_message_id, reply_message_id):
+    stamp = now_iso()
+    DB.run(
+        "UPDATE message_queue SET status='completed', reply_message_id=?, last_error='', next_attempt_at=NULL, last_error_at=NULL, completed_at=?, updated_at=? "
+        "WHERE agent_id=? AND chat_id=? AND status='pending' AND message_id <= ?",
+        (int(reply_message_id) if reply_message_id is not None else None, stamp, stamp, agent_id, int(chat_id), int(until_message_id)),
+    )
+
+
+def get_dispatch(agent_id, chat_id):
+    return DB.run(
+        "SELECT * FROM chat_dispatch WHERE agent_id=? AND chat_id=?",
+        (agent_id, int(chat_id)),
+        commit=False,
+        fetch="one",
+    )
+
+
+def save_dispatch(agent_id, chat_id, token, body, until_message_id, quote_target=None):
+    stamp = now_iso()
+    DB.run(
+        "INSERT INTO chat_dispatch(agent_id,chat_id,token,body,until_message_id,quote_target,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) "
+        "ON CONFLICT(agent_id,chat_id) DO UPDATE SET token=excluded.token, body=excluded.body, until_message_id=excluded.until_message_id, quote_target=excluded.quote_target, updated_at=excluded.updated_at",
+        (agent_id, int(chat_id), token, body, int(until_message_id), quote_target, stamp, stamp),
+    )
+
+
+def clear_dispatch(agent_id, chat_id):
+    DB.run("DELETE FROM chat_dispatch WHERE agent_id=? AND chat_id=?", (agent_id, int(chat_id)))
+
+
+def sync_chat_queue_state(agent_id, chat_id):
+    row = DB.run(
+        "SELECT message_id,last_error,attempts,next_attempt_at,last_error_at FROM message_queue "
+        "WHERE agent_id=? AND chat_id=? AND status='pending' AND (last_error!='' OR next_attempt_at IS NOT NULL) ORDER BY message_id ASC LIMIT 1",
+        (agent_id, int(chat_id)),
+        commit=False,
+        fetch="one",
+    )
+    stamp = now_iso()
+    if row:
+        error_text = f"message #{row['message_id']}: {row['last_error']}"
+        DB.run(
+            "INSERT INTO chat_state(agent_id,chat_id,last_error,error_count,next_attempt_at,last_error_at,updated_at) VALUES(?,?,?,?,?,?,?) "
+            "ON CONFLICT(agent_id,chat_id) DO UPDATE SET last_error=excluded.last_error, error_count=excluded.error_count, next_attempt_at=excluded.next_attempt_at, last_error_at=excluded.last_error_at, updated_at=excluded.updated_at",
+            (agent_id, int(chat_id), error_text[:500], int(row.get("attempts") or 0), row.get("next_attempt_at"), row.get("last_error_at"), stamp),
+        )
+    else:
+        DB.run(
+            "UPDATE chat_state SET last_error='', error_count=0, next_attempt_at=NULL, last_error_at=NULL, updated_at=? "
+            "WHERE agent_id=? AND chat_id=? AND (last_error!='' OR error_count!=0 OR next_attempt_at IS NOT NULL OR last_error_at IS NOT NULL)",
+            (stamp, agent_id, int(chat_id)),
+        )
+    refresh_agent_chat_error(agent_id)
+
+
+def record_queue_failure(agent, chat_id, error, until_message_id=None):
+    pending = queue_pending_rows(agent["id"], chat_id)
+    if until_message_id is not None:
+        batch = [row for row in pending if int(row["message_id"]) <= int(until_message_id)]
+        if not batch:
+            batch = pending
+    else:
+        batch = pending
+    max_attempts = max([int(row.get("attempts") or 0) for row in batch] or [0])
+    count = max_attempts + 1
+    delay = min(1800, 30 * (2 ** (min(count, 6) - 1)))
+    next_at = iso_after(delay)
+    stamp = now_iso()
+    message = str(error)[:500]
+    for row in batch:
+        DB.run(
+            "UPDATE message_queue SET attempts=?, last_error=?, next_attempt_at=?, last_error_at=?, updated_at=? WHERE id=?",
+            (count, message, next_at, stamp, stamp, row["id"]),
+        )
+    sync_chat_queue_state(agent["id"], chat_id)
+    ids = ",".join(str(row["message_id"]) for row in batch)
+    audit(agent["id"], int(chat_id), "message_error", f"messages={ids}", "error", error=message)
+    return count, delay, next_at
+
+
+def deliver_dispatch(agent, relay, chat, chat_id, dispatch):
+    message_id = post_reply(
+        agent,
+        relay,
+        chat,
+        dispatch["body"],
+        dispatch.get("quote_target"),
+        int(dispatch["until_message_id"]),
+        purpose_basis=f"batch:{dispatch['until_message_id']}",
+        client_token=dispatch["token"],
+        owner_message_id=int(dispatch["until_message_id"]),
+    )
+    clear_dispatch(agent["id"], chat_id)
+    finish_queue_rows(agent["id"], chat_id, int(dispatch["until_message_id"]), message_id)
+    sync_chat_queue_state(agent["id"], chat_id)
+    DB.run(
+        "INSERT INTO chat_state(agent_id,chat_id,last_replied_id,updated_at) VALUES(?,?,?,?) "
+        "ON CONFLICT(agent_id,chat_id) DO UPDATE SET last_replied_id=excluded.last_replied_id, updated_at=excluded.updated_at",
+        (agent["id"], int(chat_id), int(message_id or 0), now_iso()),
+    )
+    return message_id
+
+
+def batch_reply_instruction(batch_messages):
+    if len(batch_messages) <= 1:
+        return None
+    lines = []
+    for msg in batch_messages:
+        body = re.sub(r"\s+", " ", str(msg.get("body") or "")).strip()[:400]
+        lines.append(f"- message #{int(msg.get('id') or 0)}: {body}")
+    return (
+        f"The owner sent {len(batch_messages)} messages back to back. Read all of them and answer them together in one coherent reply. "
+        "Do not ignore any message. The newest message has priority: if it asks whether you can respond or changes the request, answer that first "
+        "and stop working on an older task. Oldest to newest:\n" + "\n".join(lines)
+    )
+
+
 def process_chat(agent, relay, stat):
     chat_id = int(stat["id"])
     if stat.get("status") != "open":
@@ -1507,51 +1832,170 @@ def process_chat(agent, relay, stat):
     messages = detail.get("messages") or []
     if not chat or chat.get("status") != "open":
         return
-    last_seen = int(stat.get("last_seen_message_id") or 0)
-    new_msgs = [m for m in messages if int(m.get("id") or 0) > last_seen and not m.get("deleted")]
-    attention = [row for row in (detail.get("attention") or []) if row.get("unresolved")]
-    attention_ids = {int(row.get("message_id") or 0) for row in attention}
-    attention_new = [m for m in new_msgs if int(m.get("id") or 0) in attention_ids]
-    owner_new = [m for m in new_msgs if m.get("author_kind") == "owner"]
-    non_self = [m for m in new_msgs if not (m.get("author_kind") == "agent" and m.get("author") == agent["name"])]
-    quick = bool(chat.get("quick"))
-    participants = chat.get("participants") or []
-    single_agent = quick or len(participants) <= 2
-    addressed = False
-    if attention_new:
-        addressed = True
-    elif chat.get("mode") == "free":
-        if single_agent and owner_new and non_self and non_self[-1].get("author_kind") == "owner":
-            addressed = True
-        elif any(agent["name"].lower() in str(m.get("body") or "").lower() for m in owner_new):
-            addressed = True
-    elif chat.get("mode") == "turn" and stat.get("your_turn"):
-        addressed = bool(new_msgs or attention_new)
-    if not addressed:
-        latest = max([int(m.get("id") or 0) for m in messages] or [0])
-        if latest > last_seen:
-            audit(agent["id"], chat_id, "no_reply", f"up_to={latest}", "allowed", result="not addressed to this agent")
-            relay.ack(chat_id, latest)
-        clear_chat_failure(agent["id"], chat_id)
-        return True
-    latest_id = max([int(m.get("id") or 0) for m in new_msgs] or [0])
-    relay.presence(chat_id, "reading", "")
-    with PresenceHeartbeat(relay, chat_id, "thinking") as hb:
-        agent["_heartbeat"] = hb
-        reply, quote_target = run_tools_and_reply(agent, relay, chat, messages, purpose="chat", purpose_chat_id=chat_id)
-        hb.set_activity("composing")
-        posted_id = post_reply(agent, relay, chat, reply, quote_target, latest_id)
-    agent["_heartbeat"] = None
-    for row in attention:
+    enqueue_owner_messages(agent, chat_id, messages, stat)
+
+    def newer_owner_check(batch_until):
+        st, fresh = relay.request("GET", f"/api/chats/{chat_id}", timeout=15)
+        if st != 200:
+            return False
+        fresh_messages = fresh.get("messages") or []
+        newer = any(
+            m.get("author_kind") == "owner"
+            and not m.get("deleted")
+            and int(m.get("id") or 0) > int(batch_until)
+            for m in fresh_messages
+        )
+        if newer:
+            enqueue_owner_messages(agent, chat_id, fresh_messages, stat)
+        return newer
+
+    processed = False
+    dispatch = get_dispatch(agent["id"], chat_id)
+    if dispatch:
+        relay.presence(chat_id, "reading", "")
         try:
-            relay.request("POST", f"/api/chats/{chat_id}/attention/resolve", {"message_id": int(row["message_id"]), "reason": "Replied in the chat."}, timeout=10)
-        except Exception:
-            pass
-    relay.ack(chat_id, latest_id)
-    DB.run("UPDATE chat_state SET last_replied_id=?, updated_at=? WHERE agent_id=? AND chat_id=?", (int(posted_id or 0), now_iso(), agent["id"], chat_id))
-    clear_chat_failure(agent["id"], chat_id)
-    extract_after_reply(agent, relay, chat, owner_new, reply)
-    return True
+            with PresenceHeartbeat(relay, chat_id, "composing") as hb:
+                agent["_heartbeat"] = hb
+                deliver_dispatch(agent, relay, chat, chat_id, dispatch)
+            agent["_heartbeat"] = None
+            relay.ack(chat_id, int(dispatch["until_message_id"]))
+            processed = True
+        except Exception as error:
+            agent["_heartbeat"] = None
+            record_queue_failure(agent, chat_id, error, dispatch["until_message_id"])
+            return "backoff"
+
+    loop_count = 0
+    refresh_needed = False
+    while loop_count < 20:
+        loop_count += 1
+        if processed or refresh_needed:
+            st, fresh = relay.request("GET", f"/api/chats/{chat_id}")
+            if st != 200:
+                break
+            chat = fresh.get("chat") or chat
+            if chat.get("status") != "open":
+                break
+            detail = fresh
+            messages = fresh.get("messages") or []
+            enqueue_owner_messages(agent, chat_id, messages, stat)
+            refresh_needed = False
+        attention = [row for row in (detail.get("attention") or []) if row.get("unresolved")]
+        attention_ids = {int(row.get("message_id") or 0) for row in attention}
+        by_id = {int(m.get("id") or 0): m for m in messages}
+        pending = queue_pending_rows(agent["id"], chat_id)
+        if not pending:
+            sync_chat_queue_state(agent["id"], chat_id)
+            break
+        addressed = []
+        skipped = False
+        for row in pending:
+            mid = int(row["message_id"])
+            msg = by_id.get(mid)
+            if not msg or msg.get("deleted"):
+                mark_queue_row_skipped(agent["id"], chat_id, mid)
+                audit(agent["id"], chat_id, "message_skipped", f"message={mid}", "allowed", result="deleted_or_missing")
+                relay.ack(chat_id, mid)
+                skipped = True
+                continue
+            if not message_addressed_to_agent(agent, chat, msg, attention_ids, stat):
+                mark_queue_row_skipped(agent["id"], chat_id, mid)
+                audit(agent["id"], chat_id, "no_reply", f"message={mid}", "allowed", result="not addressed to this agent")
+                relay.ack(chat_id, mid)
+                skipped = True
+                continue
+            addressed.append((row, msg))
+        if not addressed:
+            if skipped:
+                sync_chat_queue_state(agent["id"], chat_id)
+                continue
+            break
+        first_due = utc_from_iso(addressed[0][0].get("next_attempt_at"))
+        if first_due and first_due > datetime.now(timezone.utc):
+            return "backoff"
+        batch_rows = [row for row, _ in addressed]
+        batch_messages = [msg for _, msg in addressed]
+        batch_ids = [int(msg.get("id") or 0) for msg in batch_messages]
+        batch_until = max(batch_ids)
+        context_messages = sorted(
+            [m for m in messages if int(m.get("id") or 0) <= batch_until],
+            key=lambda m: int(m.get("id") or 0),
+        )
+        queued_count = len(batch_messages)
+        initial_activity = f"replying to {queued_count} queued messages" if queued_count > 1 else "thinking"
+        relay.presence(chat_id, "reading", "")
+        reply_text = ""
+        fallback_used = False
+        try:
+            with PresenceHeartbeat(relay, chat_id, initial_activity) as hb:
+                agent["_heartbeat"] = hb
+                try:
+                    reply_text, quote_target = run_tools_and_reply(
+                        agent,
+                        relay,
+                        chat,
+                        context_messages,
+                        extra_instruction=batch_reply_instruction(batch_messages),
+                        purpose="chat",
+                        purpose_chat_id=chat_id,
+                        newer_check=lambda: newer_owner_check(batch_until),
+                    )
+                    if newer_owner_check(batch_until):
+                        raise SupersededReply()
+                except SupersededReply:
+                    raise
+                except Exception as error:
+                    fallback_used = True
+                    quote_target = None
+                    reply_text = "I couldn't finish that reply just now. Please try again in a little while."
+                    audit(
+                        agent["id"],
+                        chat_id,
+                        "reply_fallback",
+                        f"messages={','.join(str(i) for i in batch_ids)}",
+                        "allowed",
+                        result="provider_or_tool_error",
+                        error=str(error)[:300],
+                    )
+                hb.set_activity("composing")
+                token = unique_token(agent, chat_id, "batch:" + ",".join(str(i) for i in batch_ids))
+                save_dispatch(agent["id"], chat_id, token, reply_text, batch_until, quote_target)
+                dispatch = get_dispatch(agent["id"], chat_id)
+                posted_id = deliver_dispatch(agent, relay, chat, chat_id, dispatch)
+            agent["_heartbeat"] = None
+        except SupersededReply:
+            agent["_heartbeat"] = None
+            audit(
+                agent["id"],
+                chat_id,
+                "superseded",
+                f"messages={','.join(str(i) for i in batch_ids)}",
+                "allowed",
+                result="newer_owner_message",
+            )
+            refresh_needed = True
+            continue
+        except Exception as error:
+            agent["_heartbeat"] = None
+            record_queue_failure(agent, chat_id, error, batch_until)
+            return "backoff"
+        processed = True
+        for row in attention:
+            if int(row.get("message_id") or 0) <= batch_until:
+                try:
+                    relay.request(
+                        "POST",
+                        f"/api/chats/{chat_id}/attention/resolve",
+                        {"message_id": int(row["message_id"]), "reason": "Replied in the chat."},
+                        timeout=10,
+                    )
+                except Exception:
+                    pass
+        relay.ack(chat_id, batch_until)
+        extract_after_reply(agent, relay, chat, batch_messages, reply_text)
+        if chat.get("mode") == "turn":
+            break
+    return True if processed else None
 
 
 def process_task(agent, relay, task):
@@ -1620,9 +2064,7 @@ class AgentWorker:
                         continue
                     try:
                         agent = get_agent(self.agent_id) or agent
-                        result = process_chat(agent, relay, chat)
-                        if result != "backoff":
-                            clear_chat_failure(agent["id"], chat.get("id"))
+                        process_chat(agent, relay, chat)
                     except Exception as error:
                         record_chat_failure(agent, chat.get("id"), error)
                         log("agent", self.agent_id[:8], "chat", chat.get("id"), "error:", str(error)[:300])
