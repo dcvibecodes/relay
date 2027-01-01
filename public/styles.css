@@ -11266,3 +11266,19 @@ button.move-status-chip:focus-visible {
   .landing-install-strip { align-items: flex-start; flex-direction: column; }
   .landing-install-strip .pill { width: 100%; justify-content: center; }
 }
+
+/* Landing rhythm and static FAQ cards */
+.landing-audience { display: flex; flex-direction: column; gap: 12px; }
+.landing-paths { margin: 0; }
+.landing-install-strip { margin: 0; }
+.landing-thread { margin: 0; }
+.landing-thread-label { margin: 0 0 10px; font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); }
+.guide-faq-item.is-static { padding: 14px 16px; }
+.guide-faq-item.is-static .guide-faq-question { margin: 0 0 6px; color: var(--text); font-size: 14px; font-weight: 600; }
+.guide-faq-item.is-static p { margin: 0; }
+@media (max-width: 720px) {
+  .landing-source .landing-source-actions,
+  .shared-promo .landing-source-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .landing-source .landing-source-actions .pill,
+  .shared-promo .landing-source-actions .pill { width: 100%; justify-content: center; }
+}

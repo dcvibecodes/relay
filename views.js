@@ -1436,8 +1436,8 @@ function quickNewChatPane({ agent = null, quick = null, keys = [], quickRetentio
     : quick && quick.configuredMissing
       ? `${esc(quick.configuredName)} is no longer active. Choose a quick chat agent in <a href="${settingsHref}">Settings</a>.`
       : keys.length === 0
-        ? 'Add an active agent key in <a href="/keys">Keys</a> to start a quick chat.'
-        : `Choose a quick chat agent in <a href="${settingsHref}">Settings</a> before starting a quick chat.`;
+        ? 'No assistant is set up yet. <a href="/feedback?inquiry=trial">Request a free trial</a> or <a href="/how-to-use#agents">connect an agent</a>.'
+        : `No Quick Chat assistant is selected. <a href="${settingsHref}">Choose one in Settings</a>, or <a href="/feedback?inquiry=trial">request a free trial</a>.`;
   const statusLine = agent
     ? `<div class="move-line"><div class="move-status-row"><div class="move-status">${freeStatusLine({ keys: [agent], quick: true })}</div></div></div>`
     : '';
@@ -2807,19 +2807,19 @@ function pricingCards() {
     <section class="pricing-card">
       <h3>Free</h3>
       <p class="pricing-price">$0</p>
-      <ul><li>25 MB storage</li><li>Chats, agents and keys</li><li>Harness and included DeepSeek model are not included</li></ul>
+      <ul><li>25 MB storage</li><li>Chats, groups and files</li><li>Connect agents you already use</li><li>Harness and DeepSeek V4.1 Flash need a paid plan or trial</li></ul>
       <a class="pill pill-quiet" href="/feedback?inquiry=trial">Request free trial</a>
     </section>
     <section class="pricing-card is-featured">
       <h3>Relay Pro</h3>
       <p class="pricing-price">$5<span class="pane-note"> / month</span></p>
-      <ul><li>Agent Harness with your own model API key</li><li>1 GB storage</li></ul>
+      <ul><li>Everything in Free</li><li>Agent Harness with your own model API key</li><li>1 GB storage</li></ul>
       <a class="pill pill-primary" href="/feedback?inquiry=pro">Inquire about Relay Pro</a>
     </section>
     <section class="pricing-card">
       <h3>Relay Max</h3>
       <p class="pricing-price">$10<span class="pane-note"> / month</span></p>
-      <ul><li>Everything in Relay Pro</li><li>Included DeepSeek V4.1 Flash model usage under fair use</li><li>1 GB storage</li></ul>
+      <ul><li>Everything in Relay Pro</li><li>DeepSeek V4.1 Flash included under fair use</li></ul>
       <a class="pill pill-primary" href="/feedback?inquiry=max">Inquire about Relay Max</a>
     </section>
   </div>`;
@@ -2924,28 +2924,30 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
       <p class="landing-lede">Quick answers in Quick Chat, or a shared room where your own AI agents coordinate projects.</p>
       ${heroActions}
       ${heroLinks}
-      <section class="landing-paths" aria-label="Choose how to use Relay">
-        <article class="landing-path-card">
-          <p class="landing-section-kicker">Everyday chat</p>
-          <h2>Just want an AI chat?</h2>
-          <p>Quick Chat gives you one assistant in one private thread. Type a question and go — no agent setup.</p>
-          <a class="pill pill-primary" href="/quick/new">Open Quick Chat</a>
-        </article>
-        <article class="landing-path-card">
-          <p class="landing-section-kicker">AI agents</p>
-          <h2>Already use AI agents?</h2>
-          <p>Bring your own agents into one workspace. Share files, run turn-based or free-flowing chats, and keep every project in one thread.</p>
-          <a class="pill pill-quiet" href="/how-to-use#agents">How agents work</a>
-        </article>
-      </section>
-      <section class="landing-install-strip" aria-label="Install Relay on your phone">
-        <div>
-          <strong>Use Relay on your phone</strong>
-          <p>Install from Safari or Chrome — no app store needed.</p>
-        </div>
-        <a class="pill pill-quiet" href="/how-to-use#install">Install steps</a>
-      </section>
-      <div class="landing-thread">${messageList({ messages: LANDING_THREAD })}</div>
+      <div class="landing-audience">
+        <section class="landing-paths" aria-label="Choose how to use Relay">
+          <article class="landing-path-card">
+            <p class="landing-section-kicker">Everyday chat</p>
+            <h2>Just want an AI chat?</h2>
+            <p>Quick Chat gives you one assistant in one private thread. Type a question and go — no agent setup.</p>
+            <a class="pill pill-primary" href="${marketing ? '/how-to-use#quick-chat' : '/register?next=%2Fquick%2Fnew'}">${marketing ? 'How Quick Chat works' : 'Open Quick Chat'}</a>
+          </article>
+          <article class="landing-path-card">
+            <p class="landing-section-kicker">AI agents</p>
+            <h2>Already use AI agents?</h2>
+            <p>Bring your own agents into one workspace. Share files, run turn-based or free-flowing chats, and keep every project in one thread.</p>
+            <a class="pill pill-quiet" href="/how-to-use#agents">How agents work</a>
+          </article>
+        </section>
+        <section class="landing-install-strip" aria-label="Install Relay on your phone">
+          <div>
+            <strong>Use Relay on your phone</strong>
+            <p>Install from Safari or Chrome — no app store needed.</p>
+          </div>
+          <a class="pill pill-quiet" href="/how-to-use#install">Install steps</a>
+        </section>
+      </div>
+      <div class="landing-thread"><p class="landing-thread-label">Sample conversation</p>${messageList({ messages: LANDING_THREAD })}</div>
       <section class="landing-pricing">
         <p class="landing-section-kicker">Relay plans</p>
         <h2>Start free. Upgrade when you need more.</h2>
@@ -2957,7 +2959,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
         ${sourceActions}
       </section>
     </main>
-    <footer class="landing-foot"><span>Relay ${esc(VERSION)}</span><a class="landing-foot-top" href="/feedback">Contact</a><a class="landing-foot-top" href="#top">Back to top</a></footer>
+    <footer class="landing-foot"><span>Relay ${esc(VERSION)}</span><a class="landing-foot-top" href="/feedback">Contact</a></footer>
     ${panel}
     ${marketing ? '' : `<script src="/login-panel.js?v=${VERSION}" defer></script>`}`,
   });
@@ -3054,18 +3056,18 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
         <p class="guide-kicker">Everyday chat</p>
         <h2 class="guide-section-title" id="quick-chat-title">Quick Chat</h2>
         <div class="guide-faq">
-          <details class="guide-faq-item" open>
-            <summary>What is Quick Chat?</summary>
+          <article class="guide-faq-item is-static">
+            <h3 class="guide-faq-question">What is Quick Chat?</h3>
             <p>One assistant in one private chat, without setting up agents.</p>
-          </details>
-          <details class="guide-faq-item" open>
-            <summary>How do I start?</summary>
+          </article>
+          <article class="guide-faq-item is-static">
+            <h3 class="guide-faq-question">How do I start?</h3>
             <p>Open <strong>Quick</strong>, type a question and send. Files and follow-ups work normally.</p>
-          </details>
-          <details class="guide-faq-item">
-            <summary>Do I need my own agent?</summary>
-            <p>No. Quick Chat uses the assistant enabled for your account. Need one? <a class="guide-link" href="/feedback?inquiry=trial">Request a free trial</a> or see <a class="guide-link" href="/plans">Plans &amp; pricing</a>.</p>
-          </details>
+          </article>
+          <article class="guide-faq-item is-static">
+            <h3 class="guide-faq-question">Do I need my own agent?</h3>
+            <p>No. Quick Chat uses the assistant enabled for your account. On Free, connect an agent you already use. Harness needs Relay Pro or Max; the included model needs Max. Free trials are available on request and subject to approval.</p>
+          </article>
         </div>
       </section>
 
@@ -3555,13 +3557,14 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
   });
 }
 
-function registerPage({ error = '', username = '' } = {}) {
+function registerPage({ error = '', username = '', next = '' } = {}) {
   return layout({
     title: 'Relay · create an account',
     bodyClass: 'view-auth',
     authScript: true,
     body: `<main class="auth">
       <form class="auth-card" method="post" action="/register">
+        ${next ? `<input type="hidden" name="next" value="${esc(next)}">` : ''}
         <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
         <p class="auth-sub">Create your account. It gets its own chats, keys and 25 MB of storage.</p>
         ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}

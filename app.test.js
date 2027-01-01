@@ -1609,6 +1609,8 @@ test('a separate marketing host serves the public page with GitHub links and no 
   assert.match(page.text, /Just want an AI chat\?/);
   assert.match(page.text, /Already use AI agents\?/);
   assert.match(page.text, /Install from Safari or Chrome — no app store needed\./);
+  assert.match(page.text, /href="\/how-to-use#quick-chat">How Quick Chat works<\/a>/);
+  assert.doesNotMatch(page.text, /\/register\?next=/, 'marketing host does not link to a missing registration route');
   assert.match(page.text, /Download from GitHub/);
   assert.match(page.text, /Install instructions/);
   assert.doesNotMatch(page.text, /dancanvell|Share the love|how-i-use-relay/i);
@@ -1669,7 +1671,11 @@ test('the FAQs page is public at /how-to-use and serves both audiences plus phon
   assert.match(guide.text, /No App Store or Play Store download/);
   assert.match(guide.text, /id="quick-chat"/);
   assert.match(guide.text, /One assistant in one private chat, without setting up agents\./);
-  assert.match(guide.text, /href="\/feedback\?inquiry=trial">Request a free trial<\/a>/);
+  assert.match(guide.text, /Free trials are available on request and subject to approval\./);
+  const quickFaq = /<section class="guide-section" id="quick-chat"[\s\S]*?<\/section>/.exec(guide.text)[0];
+  assert.doesNotMatch(quickFaq, /<details\b/, 'Quick Chat FAQs stay expanded');
+  assert.match(quickFaq, /class="guide-faq-item is-static"/);
+  assert.match(guide.text, /id="agents"[\s\S]*<details class="guide-faq-item">/, 'Step 6 management items remain collapsible');
   assert.match(guide.text, /id="agents"/);
   assert.match(guide.text, /Bring your own AI agents\. Relay does not provide any agents\./);
   assert.match(guide.text, /Get your agent ready/);
@@ -1721,7 +1727,9 @@ test('the landing page is public and the login panel opens in place', async (t) 
   assert.match(landing.text, /login-card/);
   assert.match(landing.text, /Open source/);
   assert.match(landing.text, /Quick Chat gives you one assistant in one private thread/);
-  assert.match(landing.text, /href="\/quick\/new">Open Quick Chat<\/a>/);
+  assert.match(landing.text, /href="\/register\?next=%2Fquick%2Fnew">Open Quick Chat<\/a>/);
+  assert.match(landing.text, /<div class="landing-audience">/);
+  assert.match(landing.text, /landing-thread-label">Sample conversation<\/p>/);
   assert.match(landing.text, /href="\/how-to-use#agents">How agents work<\/a>/);
   assert.match(landing.text, /href="\/how-to-use#install">Install steps<\/a>/);
   assert.match(landing.text, /https:\/\/github\.com\/dcvibecodes\/relay/);
@@ -6739,7 +6747,7 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
   assert.match(landing.text, /<header class="landing-head" id="top">/);
   assert.match(
     landing.text,
-    new RegExp(`<footer class="landing-foot"><span>Relay ${version.replace(/\./g, '\\.')}<\\/span><a class="landing-foot-top" href="/feedback">Contact</a><a class="landing-foot-top" href="#top">Back to top</a></footer>`),
+    new RegExp(`<footer class="landing-foot"><span>Relay ${version.replace(/\./g, '\\.')}<\\/span><a class="landing-foot-top" href="/feedback">Contact</a></footer>`),
   );
   assert.doesNotMatch(landing.text, /to-top\.js|class="to-top"/, 'landing uses the footer link, not the floating arrow');
   assert.doesNotMatch(landing.text, /jump-latest/);
@@ -16083,9 +16091,8 @@ test('Quick chats: one-key default, per-chat retention overrides, auto-delete, u
   db.prepare('UPDATE owner SET quick_agent_key_id = NULL WHERE id = 1').run();
   const multiNew = await browser.request('/quick/new');
   assert.doesNotMatch(multiNew.text, /class="new-chat-form quick-chat-form"/, 'no composer until an agent is picked');
-  assert.match(multiNew.text, /Choose a quick chat agent in <a href="\/settings\?return_to=%2Fquick%2Fnew#quick-chats">Settings<\/a> before starting a quick chat\./);
+  assert.match(multiNew.text, /No Quick Chat assistant is selected\. <a href="\/settings\?return_to=%2Fquick%2Fnew#quick-chats">Choose one in Settings<\/a>, or <a href="\/feedback\?inquiry=trial">request a free trial<\/a>\./);
   assert.doesNotMatch(multiNew.text, /Open Settings|quick-unavailable/, 'no separate Open Settings button');
-  assert.doesNotMatch(multiNew.text, /<a[^>]*>[^<]*Choose a quick chat agent in Settings<\/a>/, 'only the word Settings is a link, not the whole row');
   const multiPost = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Should not create' } });
   assert.equal(multiPost.location, '/quick/new?error=quick_agent_required');
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM chats WHERE title = 'Should not create'").get().n, 0);
@@ -17232,4 +17239,42 @@ test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are
   const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
   assert.match(render, /^  tag: '<path d="M20 13\.2 13\.2 20a2 2 0 0 1-2\.8 0L4 13\.6V4h9\.6l6\.4 6\.4a2 2 0 0 1 0 2\.8Z"\/><circle cx="8\.5" cy="8\.5" r="1\.2" fill="currentColor" stroke="none"\/>',$/m, 'pricing tag icon exists in the normal menu icon set');
   assert.match(views, /Relay Max — DeepSeek V4\.1 Flash \(included\)/);
+});
+
+test('Quick Chat landing CTA registers with a safe local next path and pricing copy is clear', async (t) => {
+  const { base } = await startAppWith(t);
+  await signedIn(base, t);
+  const landing = await client(base).request('/');
+  assert.match(landing.text, /href="\/register\?next=%2Fquick%2Fnew">Open Quick Chat<\/a>/);
+  assert.match(landing.text, /Chats, groups and files/);
+  assert.match(landing.text, /Connect agents you already use/);
+  assert.match(landing.text, /Harness and DeepSeek V4\.1 Flash need a paid plan or trial/);
+  assert.match(landing.text, /Everything in Free/);
+  assert.match(landing.text, /DeepSeek V4\.1 Flash included under fair use/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.landing-source \.landing-source-actions,\s*\.shared-promo \.landing-source-actions \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(css, /\.landing-audience \{ display: flex; flex-direction: column; gap: 12px; \}/);
+  assert.match(css, /\.landing-thread \{ margin: 0; \}/);
+
+  const buyer = client(base);
+  const form = await buyer.request('/register?next=%2Fquick%2Fnew');
+  assert.match(form.text, /name="next" value="\/quick\/new"/);
+  const created = await buyer.request('/register', {
+    method: 'POST',
+    form: { username: 'quickuser', password: 'Correct-Horse-9', password_confirm: 'Correct-Horse-9', next: '/quick/new' },
+  });
+  assert.equal(created.status, 302);
+  assert.equal(created.location, '/quick/new');
+  const quick = await buyer.request('/quick/new');
+  assert.match(quick.text, /No assistant is set up yet\. <a href="\/feedback\?inquiry=trial">Request a free trial<\/a> or <a href="\/how-to-use#agents">connect an agent<\/a>\./);
+
+  const unsafe = client(base);
+  const unsafePage = await unsafe.request('/register?next=%2F%2Fevil.example%2F');
+  assert.doesNotMatch(unsafePage.text, /name="next"/);
+  const unsafeCreated = await unsafe.request('/register', {
+    method: 'POST',
+    form: { username: 'safeuser', password: 'Correct-Horse-9', password_confirm: 'Correct-Horse-9', next: '//evil.example/' },
+  });
+  assert.equal(unsafeCreated.status, 302);
+  assert.equal(unsafeCreated.location, '/start');
 });

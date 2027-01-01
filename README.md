@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **6.7.3** — Quick Chat signup flow, always-open Quick Chat FAQs, clearer pricing and FAQ copy, tighter landing spacing, full-width mobile source buttons and no landing Back to top.
 - **6.7.2** — Every visible “How to use Relay” link is now **FAQs** (same `/how-to-use` URL).
 - **6.7.1** — Landing page now leads with both everyday Quick Chat and AI-agent paths, plus a phone-install strip.
 - **6.7.0** — The `/how-to-use` page is now **Relay FAQs**, with separate Quick Chat and AI-agent paths, phone PWA install steps, and a new two-audience layout.

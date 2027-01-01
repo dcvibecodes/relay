@@ -102,6 +102,18 @@ function serializeCookie(name, value, { maxAge, secure } = {}) {
   return bits.join('; ');
 }
 
+function safeNextPath(value) {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  if (!raw.startsWith('/') || raw.startsWith('//') || /[\\\r\n]/.test(raw)) return '';
+  try {
+    const parsed = new URL(raw, 'http://relay.local');
+    if (parsed.origin !== 'http://relay.local') return '';
+    return parsed.pathname + parsed.search + parsed.hash;
+  } catch {
+    return '';
+  }
+}
+
 function safeEqualText(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a === '' || b === '') return false;
   return hashesMatch(sha256(a), sha256(b));
@@ -1773,26 +1785,27 @@ function createApp(options = {}) {
   app.get('/register', (req, res) => {
     if (store.countOwners() === 0) return res.redirect('/setup');
     if (currentSession(req)) return res.redirect('/start');
-    res.send(registerPage());
+    res.send(registerPage({ next: safeNextPath(req.query.next) }));
   });
 
   app.post('/register', (req, res) => {
     if (store.countOwners() === 0) return res.redirect('/setup');
+    const next = safeNextPath(req.body.next);
     const username = String(req.body.username || '').trim();
     const password = String(req.body.password || '');
     const confirm = String(req.body.password_confirm || '');
     if (!/^[a-zA-Z0-9._-]{3,60}$/.test(username)) {
-      return res.status(400).send(registerPage({ error: 'Use 3 to 60 letters, digits, dots, dashes or underscores.', username }));
+      return res.status(400).send(registerPage({ error: 'Use 3 to 60 letters, digits, dots, dashes or underscores.', username, next }));
     }
     if (store.getOwnerByUsername(username)) {
-      return res.status(409).send(registerPage({ error: 'That username is already taken.', username }));
+      return res.status(409).send(registerPage({ error: 'That username is already taken.', username, next }));
     }
     const problem = passwordProblem(password, username);
     if (problem) {
-      return res.status(400).send(registerPage({ error: problem, username }));
+      return res.status(400).send(registerPage({ error: problem, username, next }));
     }
     if (password !== confirm) {
-      return res.status(400).send(registerPage({ error: 'The two passwords do not match.', username }));
+      return res.status(400).send(registerPage({ error: 'The two passwords do not match.', username, next }));
     }
     let ownerId;
     try {
@@ -1809,7 +1822,7 @@ function createApp(options = {}) {
       throw error;
     }
     startSession(res, ownerId);
-    res.redirect('/start');
+    res.redirect(next || '/start');
   });
 
   // /login is the landing page; the sign-in panel opens only when the person

@@ -2,6 +2,13 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.7.3 — 1 January 2027
+
+- **Quick Chat FAQ and signup path.** Quick Chat FAQ cards stay expanded and clarify Free, Harness, Max and trial access. Landing **Open Quick Chat** now goes through registration with a safe local `next=/quick/new` path; the marketing host links to the FAQ section instead. Quick Chat’s empty state offers a trial request or agent connection.
+- **Landing polish.** Audience cards and phone-install strip share a uniform 12px gap; the sample conversation gets an in-card **Sample conversation** label with balanced outer spacing; **Back to top** removed from the landing footer. Mobile GitHub/Install buttons fill the row as two equal-width buttons.
+- **Pricing copy.** Free clarifies chats/groups/files, existing agents, and paid/trial requirements for Harness and DeepSeek. Pro starts with “Everything in Free”; Max starts with “Everything in Relay Pro” and removes duplicated storage.
+- **Verification.** Added registration-next, safe-path, CTA, pricing, FAQ and layout tests; 329 local Node tests pass.
+
 ## 6.7.2 — 1 January 2027
 
 - **All guide links named FAQs.** Renamed visible **How to use Relay** links to **FAQs** in the app menu, landing page, Settings, Plans, Public Chats, shared chats and Contact. `/how-to-use` remains the URL.
