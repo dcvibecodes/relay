@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.0.3 — 1 January 2027
+
+- **Harness permission wording.** User-facing Harness permission labels now say **agent files** instead of “workspace”, avoiding confusion with the separate Workspace app: Level 2 is “Read-only tools (web, agent files, Relay search)” and Level 4 is “Edit agent files (no deploy)”. Harness README and new-agent templates use “agent folder”/“agent files”; existing agent Markdown is untouched. No permission logic or stored levels changed.
+- **Verification.** Harness permission-label regression test added; 326 local Node tests and 7 Harness Python tests pass.
+
 ## 6.0.2 — 1 January 2027
 
 - **Harness socket permissions fix.** The Harness no longer changes its parent data directory to owner-only mode when it starts. `/var/lib/relay-harness` stays traversable by the Relay group so Relay can connect to `/var/lib/relay-harness/run/control.sock`; the state database stays mode 0600 and agent workspaces stay private. The installer also enforces the directory/socket permissions after restart.

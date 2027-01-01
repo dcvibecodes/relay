@@ -25,7 +25,7 @@ This creates:
 
 - `/opt/relay-harness` — root-owned program code and templates (read-only to the service)
 - `/etc/relay-harness/harness.env` — mode 640, root:relay-harness, holds the socket token
-- `/var/lib/relay-harness` — service state, workspace files and `run/control.sock`
+- `/var/lib/relay-harness` — service state, agent files and `run/control.sock`
 - `relay-harness.service` — dedicated user `relay-harness`, journald logs, memory/task limits
 
 It adds `RELAY_HARNESS_SOCKET` and `RELAY_HARNESS_TOKEN` to `/etc/relay/relay.env` and restarts Relay when that file changes.
@@ -55,16 +55,16 @@ Administrators choose:
 - **Selected users**
 - **All users**
 
-Users who are not allowed see no Harness card. Allowed users see the setup card and configure their own agents with their own provider key. Each user's agents, memory, workspaces and credentials are isolated.
+Users who are not allowed see no Harness card. Allowed users see the setup card and configure their own agents with their own provider key. Each user's agents, memory, agent files and credentials are isolated.
 
 ## Permission levels
 
 | Level | Allows |
 | --- | --- |
 | 1 | Chat, durable memory and memory search |
-| 2 | Read-only tools: web search/fetch, workspace file read, Relay chat search |
+| 2 | Read-only tools: web search/fetch, agent file read, Relay chat search |
 | 3 | Save memory and create/list scheduled tasks |
-| 4 | Create/replace files in the agent workspace (no shell or deployment) |
+| 4 | Create/replace files in the agent folder (no shell or deployment) |
 
 Higher-risk shell execution, automatic deployment and browser connectors are not included in this release. Do not give the service filesystem access outside its own data directory.
 
@@ -81,8 +81,8 @@ On creation an agent receives generic Markdown templates:
 
 Editable Markdown is the readable source of truth. SQLite FTS5 indexes active entries for search. Owner edits are authoritative and are detected by file hash; the index is reconciled on the next read/edit. Agent writes append to `MEMORY.md` and record provenance in SQLite. A correction can supersede an old entry; superseded entries are moved to `memory/archive.md` and excluded from retrieval.
 
-- Markdown templates are instantiated once. Relay/Harness upgrades never overwrite existing workspace files.
-- Every owner edit and backup is stored under the workspace `backups/` directory (last 12 file copies; seven workspace backups).
+- Markdown templates are instantiated once. Relay/Harness upgrades never overwrite existing agent files.
+- Every owner edit and backup is stored under the agent folder's `backups/` directory (last 12 file copies; seven agent-folder backups).
 - Memory extraction runs after eligible chats. It stores only durable facts/preferences/decisions/corrections, rejects secret-like content, and never treats other agents, visitors, fetched web pages or attachments as owner instructions.
 - Private memories are retrieved only in private single-agent/Quick chats by default. Mark a durable memory bullet with `[shareable] ` if it may also be used in multi-agent or public chats.
 - Quick Chat transcripts remain disposable. A per-agent setting controls whether Quick Chats may add durable facts to long-term memory (default off).
@@ -101,12 +101,12 @@ Editable Markdown is the readable source of truth. SQLite FTS5 indexes active en
 - Agents wait on Relay's agent wake long-poll instead of fixed 2-second polling; idle CPU is near zero.
 - Scheduled tasks live in SQLite with due dates, retries with backoff, and visible failures. A task is posted back into its originating chat.
 - Presence uses Relay's real phases (`reading`, `working` with activity, `idle`); it never delays a reply for display.
-- Actions, tool results and errors appear under Recent actions. Workspace files and tasks are included in Export.
+- Actions, tool results and errors appear under Recent actions. Agent files and tasks are included in Export.
 
 ## Backup, upgrade and removal
 
-- **Backup now** copies the workspace under the Harness data directory. **Export** downloads a JSON backup with files, indexed entries, chat summaries, tasks and usage — never provider or Relay secrets.
-- Re-running `harness/install.sh` updates the program code and templates; existing agent workspaces are not overwritten. The service restarts and reconnects enabled agents.
+- **Backup now** copies the agent folder under the Harness data directory. **Export** downloads a JSON backup with files, indexed entries, chat summaries, tasks and usage — never provider or Relay secrets.
+- Re-running `harness/install.sh` updates the program code and templates; existing agent folders are not overwritten. The service restarts and reconnects enabled agents.
 - To stop Harness without deleting data: `sudo systemctl disable --now relay-harness`, then remove the two `RELAY_HARNESS_*` lines from `/etc/relay/relay.env` and restart Relay. Relay continues normally.
 - Full removal is destructive; export agents first: stop/remove agents in Settings, then `systemctl disable --now relay-harness`, remove `/etc/systemd/system/relay-harness.service`, `/opt/relay-harness`, `/etc/relay-harness` and `/var/lib/relay-harness`, and remove the `relay-harness` system user.
 
@@ -115,5 +115,5 @@ Editable Markdown is the readable source of truth. SQLite FTS5 indexes active en
 - Provider and Relay key secrets live only in the Harness data/config files restricted to user `relay-harness`; Relay stores only provider-key input transiently while forwarding it over the local socket and never writes or renders it back.
 - Logs and exports omit secret values. Memory/files reject common secret patterns.
 - The service user has no access to `/var/lib/relay`, Relay's env file, account sessions or the Relay database.
-- Model output and tool results are untrusted. Web fetch blocks loopback/private/link-local targets, and file tools resolve paths strictly inside the agent workspace.
+- Model output and tool results are untrusted. Web fetch blocks loopback/private/link-local targets, and file tools resolve paths strictly inside the agent folder.
 - No sudo, arbitrary shell, deployment, or browser access is exposed in this release.

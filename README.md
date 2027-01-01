@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **6.0.3** — Harness permission labels now say “agent files” instead of “workspace”, avoiding confusion with the separate Workspace app.
 - **6.0.2** — Harness socket permissions fixed so Relay can connect while agent data stays private.
 - **6.0.1** — Harness connection test allows enough output tokens for reasoning models.
 - **6.0.0** — Optional **Agent Harness**: connect a raw OpenAI-compatible model in Settings to create a persistent Relay agent with Markdown memory, relevant-memory retrieval, read-only web/file/search tools, scheduled tasks, usage budgets and audit. It runs as a separate optional service and is off by default; Relay works unchanged without it.

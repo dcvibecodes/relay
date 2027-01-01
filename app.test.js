@@ -17107,6 +17107,14 @@ test('5.11.25 phone row popovers sit above the floating navigation pill', () => 
   assert.doesNotMatch(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{[^}]*z-index:\s*1;\s*\}/s, 'no phone chat-panels stacking context traps popovers under the pill');
 });
 
+test('Harness permission labels say agent files, not workspace', () => {
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const block = views.slice(views.indexOf('const permissionOptions = ['), views.indexOf('const permSelect ='));
+  assert.match(block, /2 — Read-only tools \(web, agent files, Relay search\)/);
+  assert.match(block, /4 — Edit agent files \(no deploy\)/);
+  assert.doesNotMatch(block, /workspace/i, 'Harness permission labels must not mention workspace');
+});
+
 test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and uses idempotent agent posts', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-harness-test-'));
   const socketPath = path.join(dir, 'control.sock');

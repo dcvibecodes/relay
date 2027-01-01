@@ -1659,9 +1659,9 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
   }
   const permissionOptions = [
     [1, '1 — Chat and memory'],
-    [2, '2 — Read-only tools (web, workspace files, Relay search)'],
+    [2, '2 — Read-only tools (web, agent files, Relay search)'],
     [3, '3 — Memory and scheduled tasks'],
-    [4, '4 — Workspace code edits (no deploy)'],
+    [4, '4 — Edit agent files (no deploy)'],
   ];
   const permSelect = (current) => permissionOptions.map(([value, label]) => `<option value="${value}"${Number(current) === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
   if (selected) {

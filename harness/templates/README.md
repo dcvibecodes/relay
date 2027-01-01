@@ -1,7 +1,7 @@
 <!-- relay-template: readme v1 -->
-# Agent workspace
+# Agent folder
 
-This folder is the agent's editable workspace and memory.
+This folder is the agent's editable files and memory.
 
 - `AGENTS.md` — operating and safety rules.
 - `IDENTITY.md` — the agent's name, role and voice.
@@ -12,4 +12,4 @@ This folder is the agent's editable workspace and memory.
 - `memory/daily/` — raw daily notes before consolidation.
 - `backups/` — dated copies made before edits and upgrades.
 
-The Markdown files are the readable source of truth. Relay's harness indexes them for search and keeps provenance in its own database. Owner edits win over agent edits. Files in this workspace are never overwritten by a Relay upgrade; new templates are offered separately for comparison and merge.
+The Markdown files are the readable source of truth. Relay's harness indexes them for search and keeps provenance in its own database. Owner edits win over agent edits. Files in this agent folder are never overwritten by a Relay upgrade; new templates are offered separately for comparison and merge.
