@@ -11154,7 +11154,7 @@ button.move-status-chip:focus-visible {
 .feedback-form button:disabled{opacity:.65;cursor:wait}
 .feedback-status{font-size:13px;line-height:1.5;color:var(--text-2);margin:0}
 .feedback-status.is-error{color:var(--form-error)}
-.feedback-status.is-success{color:var(--form-success)}
+.feedback-status.is-success{color:var(--text-2)}
 .feedback-form .feedback-honeypot{display:none!important}
 
 /* Agent Harness */

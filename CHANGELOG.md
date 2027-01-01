@@ -2,6 +2,10 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.6.2 — 1 January 2027
+
+- **Contact success message colour matched to Relay status text.** “Sent. Thank you.” now uses the muted `--text-2` colour in both themes instead of the green form-success colour. Error styling is unchanged.
+
 ## 6.6.1 — 1 January 2027
 
 - **UI copy tightened.** Removed repeated hints and explanatory restatements across Harness, Admin, pricing and Contact: permission note keeps only “Higher levels include all lower-level abilities.”; setup note becomes “OpenAI-compatible model API. Tool calling is required for tools.”; provider-key note shortened; Admin tab notes trimmed; model card note shortened; plan bullets de-duplicated; Contact intro removed; unsaved warning shortened; email error no longer mentions leaving it blank. Contact inquiry email requirement and admin form layout unchanged.
