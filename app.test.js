@@ -17430,7 +17430,7 @@ test('hash links keep the app shell and headers from scrolling away', () => {
   assert.doesNotMatch(js, /What should they keep an eye on\?/);
 });
 
-test('8.0.0 Quick Chat is disposable, hidden from Chats and disappears on close or reload', async (t) => {
+test('8.0.0 Quick Chat is disposable, hidden from Chats, survives reload and disappears on deliberate close', async (t) => {
   const { base, db } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const dev = await makeKey(browser, csrf, 'Dev');
@@ -17459,6 +17459,7 @@ test('8.0.0 Quick Chat is disposable, hidden from Chats and disappears on close 
   });
   assert.equal(created.status, 302);
   assert.match(created.location, /^\/quick\/[A-Za-z0-9_-]+$/);
+  const token = created.location.split('/').pop();
   const opened = await browser.request(created.location);
   assert.equal(opened.status, 200);
   assert.match(opened.text, /Quick chat disappears when you close it/);
@@ -17476,10 +17477,23 @@ test('8.0.0 Quick Chat is disposable, hidden from Chats and disappears on close 
   const continued = await browser.request(sent.location);
   assert.equal(continued.status, 200);
   assert.match(continued.text, /Second quick line/);
-  const reloaded = await browser.request(sent.location);
-  assert.equal(reloaded.status, 302);
-  assert.equal(reloaded.location, '/chats');
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(chatId).n, 0, 'reload closes and deletes the Quick Chat');
+  const reusedNonce = await browser.request(sent.location);
+  assert.equal(reusedNonce.status, 302);
+  assert.equal(reusedNonce.location, `/quick/${token}`, 'a reloaded continue URL returns to the active Quick URL and never deletes it');
+  const canonical = await browser.request(reusedNonce.location);
+  assert.equal(canonical.status, 200);
+  assert.match(canonical.text, /Quick hello/);
+  assert.match(canonical.text, /Second quick line/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(chatId).n, 1, 'reload keeps the same Quick Chat');
+  const reloaded = await browser.request(created.location);
+  assert.equal(reloaded.status, 200, 'refreshing the original Quick URL re-renders the active session');
+  assert.match(reloaded.text, new RegExp(`data-chat-id="${chatId}"`));
+  assert.match(reloaded.text, /Second quick line/);
+  const closed = await browser.request(`/quick/${token}/close`, { method: 'POST', form: { csrf } });
+  assert.equal(closed.status, 302);
+  assert.equal(closed.location, '/chats');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(chatId).n, 0, 'deliberate Close deletes the Quick Chat');
+  assert.equal((await browser.request(created.location)).location, '/chats', 'a closed Quick URL cannot be reopened');
   const missing = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
     headers: { authorization: `Bearer ${dev.key}`, 'content-type': 'application/json' },
@@ -18140,4 +18154,82 @@ test('8.0.9 toolbar sync keeps folder controls view-specific while basics remain
   assert.match(views, /const showGroupsToggle = view !== 'docs' && panelHtml\.includes\('class="chat-group'\);/);
   assert.match(views, /new-group-menu" data-new-group-menu\$\{view === 'docs' \? ' hidden' : ''\}/);
   assert.match(views, /data-groups-toggle-all[^>]*\$\{showGroupsToggle \? '' : ' hidden'\}/);
+});
+
+test('8.0.13 Quick Chat survives refresh, cannot be resurrected by stale tabs, and keeps its draft safely', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const dev = await makeKey(browser, csrf, 'Dev');
+  await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(dev.id) } });
+  const startQuick = async (body) => {
+    const created = await browser.request('/quick/new', { method: 'POST', form: { csrf, agent_key_id: String(dev.id), body } });
+    assert.equal(created.status, 302);
+    const token = created.location.split('/').pop();
+    const page = await browser.request(created.location);
+    assert.equal(page.status, 200);
+    const chatId = Number(/data-chat-id="(\d+)"/.exec(page.text)[1]);
+    return { token, chatId, url: created.location };
+  };
+
+  const first = await startQuick('First quick message');
+  await browser.request(`/chats/${first.chatId}/messages`, { method: 'POST', form: { csrf, body: 'Second line before refresh', client_token: 'quick-refresh-2' } });
+  for (let i = 0; i < 3; i += 1) {
+    const refreshed = await browser.request(first.url);
+    assert.equal(refreshed.status, 200, 'GET active Quick URL re-renders instead of deleting');
+    assert.match(refreshed.text, /First quick message/);
+    assert.match(refreshed.text, /Second line before refresh/);
+    assert.equal(db.prepare('SELECT state FROM quick_sessions WHERE token = ?').get(first.token).state, 'active');
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(first.chatId).n, 1);
+  const beat = await browser.request(`/quick/${first.token}/heartbeat`, { method: 'POST', form: { csrf } });
+  assert.equal(beat.status, 200);
+  assert.equal(JSON.parse(beat.text).ok, true);
+
+  // An expired session cannot be revived by a stale tab or heartbeat.
+  db.prepare('UPDATE quick_sessions SET expires_at = ? WHERE token = ?').run('2000-01-01T00:00:00.000Z', first.token);
+  const expiredBeat = await browser.request(`/quick/${first.token}/heartbeat`, { method: 'POST', form: { csrf } });
+  assert.equal(expiredBeat.status, 404);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(first.chatId).n, 0, 'expired heartbeat deletes rather than revives');
+  assert.equal((await browser.request(first.url)).location, '/chats');
+
+  const second = await startQuick('Second quick session');
+  const third = await startQuick('Third quick session');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(second.chatId).n, 0, 'starting a new Quick closes the previous one');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(third.chatId).n, 1);
+  assert.equal((await browser.request(`/quick/${second.token}/heartbeat`, { method: 'POST', form: { csrf } })).status, 404, 'stale tab heartbeat fails cleanly');
+  assert.equal((await browser.request(second.url)).location, '/chats', 'stale tab cannot reopen the replaced Quick');
+  const staleClose = await browser.request(`/quick/${second.token}/close`, { method: 'POST', form: { csrf } });
+  assert.equal(staleClose.status, 302);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(third.chatId).n, 1, 'stale tab close cannot delete the newer Quick');
+
+  // A reloaded continue URL redirects to the active Quick canonical URL and does not delete it.
+  const sent = await browser.request(`/chats/${third.chatId}/messages`, { method: 'POST', form: { csrf, body: 'Third message', client_token: 'quick-refresh-3' } });
+  assert.match(sent.location, /\/continue\?n=/);
+  assert.equal((await browser.request(sent.location)).status, 200);
+  const reused = await browser.request(sent.location);
+  assert.equal(reused.status, 302);
+  assert.equal(reused.location, `/quick/${third.token}`);
+  const activeAgain = await browser.request(reused.location);
+  assert.equal(activeAgain.status, 200);
+  assert.match(activeAgain.text, /Third message/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(third.chatId).n, 1, 'reused continue nonce does not delete the active Quick');
+
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const quickFn = /function setupQuickChatSession\(\) \{([\s\S]*?)\n  \}\n\n  function setupParticipantRails/.exec(js)[1];
+  assert.doesNotMatch(quickFn, /pagehide|sendBeacon\(closeUrl|navigator\.sendBeacon/, 'pagehide/unload no longer deletes an active Quick Chat');
+  assert.match(quickFn, /sessionStorage/);
+  assert.match(js, /'relay-quick-draft:'/);
+  assert.match(quickFn, /draftField\.value = storedDraft;/);
+  assert.match(quickFn, /draftField\.addEventListener\('input', saveDraft\)/);
+  assert.match(quickFn, /if \(form\.closest\('\[data-quick-session-bar\]'\)\) \{\s*closed = true;\s*clearDraft\(\);/s, 'deliberate Close clears its draft');
+  assert.match(quickFn, /if \(response\.status === 404 \|\| response\.status === 403\) \{\s*closed = true;\s*clearDraft\(\);\s*window\.location\.replace\('\/chats'\);/s, 'stale heartbeat clears draft and leaves Chats untouched');
+  assert.match(quickFn, /if \(event\.persisted && !closed\) beat\(\);/);
+  assert.match(quickFn, /\n    beat\(\);$/, 'heartbeat resumes immediately after reload');
+  assert.match(js, /function patchThreadFooter[\s\S]*?var keepComposer = Boolean\(oldComposer && newComposer\);[\s\S]*?syncComposerForm\(oldComposer, newComposer\);/s, 'live refresh preserves the existing composer node, focus, cursor and draft');
+  const syncFn = /function syncComposerForm\(oldForm, newForm\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.doesNotMatch(syncFn, /\.value\s*=\s*new.*composer-input|composer-input.*\.value\s*=/, 'live refresh never overwrites the composer textarea value');
+
+  const logout = await browser.request('/logout', { method: 'POST', form: { csrf } });
+  assert.equal(logout.status, 302);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(third.chatId).n, 0, 'logout still closes the open Quick Chat');
 });

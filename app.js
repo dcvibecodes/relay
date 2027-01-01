@@ -1020,6 +1020,10 @@ function createApp(options = {}) {
     if (!chat) return null;
     return { session, chat };
   }
+  function quickSessionExpired(session, now = Date.now()) {
+    const expires = Date.parse(String((session && session.expires_at) || ''));
+    return !Number.isFinite(expires) || expires <= now;
+  }
   function visibleKeysForOwner(ownerId) {
     const bound = new Set(store.listHarnessBindings(ownerId).map((binding) => Number(binding.relay_key_id)));
     return store.listKeys(ownerId).map((key) => ({ ...key, isHarness: bound.has(Number(key.id)) }));
@@ -2198,6 +2202,7 @@ function createApp(options = {}) {
   app.get('/quick/new', requireOwner, quickNewPage);
   app.post('/quick/new', requireOwner, multipartUpload, checkCsrfWithUpload, async (req, res) => {
     const owner = req.owner;
+    runQuickChatSweep(owner.id);
     const clientToken = String((req.body && req.body.client_token) || '').trim().slice(0, 120) || null;
     if (clientToken) {
       const existing = store.getChatByClientToken(owner.id, clientToken);
@@ -2343,6 +2348,10 @@ function createApp(options = {}) {
       closeQuickSession(found.session);
       return res.redirect('/chats');
     }
+    if (quickSessionExpired(found.session)) {
+      closeQuickSession(found.session);
+      return res.redirect('/chats');
+    }
     closeOpenQuickSessions(req.owner.id);
     if (!store.activateQuickSession({ token: found.session.token, ownerId: req.owner.id, expiresAt: quickExpiry() })) return res.redirect('/chats');
     return renderQuickSession(req, res, { ...found.session, state: 'active' }, found.chat);
@@ -2351,11 +2360,15 @@ function createApp(options = {}) {
   app.get('/quick/:token/continue', requireOwner, (req, res) => {
     const session = req.params.token ? store.getQuickSession(String(req.params.token), req.owner.id) : null;
     if (!session || session.state !== 'active') return res.redirect('/chats');
+    if (quickSessionExpired(session)) {
+      closeQuickSession(session);
+      return res.redirect('/chats');
+    }
     const nonce = String(req.query.n || '');
     const consumed = nonce ? store.consumeQuickContinueNonce({ token: session.token, ownerId: req.owner.id, nonce }) : null;
     if (!consumed) {
-      closeQuickSession(session);
-      return res.redirect('/chats');
+      // A reloaded, already-used or copied continue URL must never delete an active Quick Chat.
+      return res.redirect(`/quick/${encodeURIComponent(session.token)}`);
     }
     const chat = store.getChat(req.owner.id, session.chat_id);
     if (!chat) return res.redirect('/chats');
@@ -2365,6 +2378,15 @@ function createApp(options = {}) {
   app.get('/quick/:token', requireOwner, (req, res) => {
     const found = quickSessionFromToken(req, req.params.token);
     if (!found) return res.redirect('/chats');
+    if (quickSessionExpired(found.session)) {
+      closeQuickSession(found.session);
+      return res.redirect('/chats');
+    }
+    if (found.session.state === 'active') {
+      // Refresh, reload, tab restore and update reload re-render the same disposable chat.
+      store.touchQuickSession({ token: found.session.token, ownerId: req.owner.id, expiresAt: quickExpiry() });
+      return renderQuickSession(req, res, found.session, found.chat);
+    }
     if (found.session.state !== 'starting') {
       closeQuickSession(found.session);
       return res.redirect('/chats');
@@ -2376,6 +2398,10 @@ function createApp(options = {}) {
   app.post('/quick/:token/heartbeat', requireOwner, checkCsrf, (req, res) => {
     const found = quickSessionFromToken(req, req.params.token);
     if (!found || found.session.state !== 'active') return res.status(404).json({ ok: false });
+    if (quickSessionExpired(found.session)) {
+      closeQuickSession(found.session);
+      return res.status(404).json({ ok: false });
+    }
     store.touchQuickSession({ token: found.session.token, ownerId: req.owner.id, expiresAt: quickExpiry() });
     return res.json({ ok: true });
   });

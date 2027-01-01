@@ -3180,44 +3180,82 @@
     });
   }
 
+  function quickDraftKey(token) {
+    return 'relay-quick-draft:' + String(token || '');
+  }
+
+  function clearQuickDraftsExcept(token) {
+    try {
+      if (!window.sessionStorage) return;
+      var keep = token ? quickDraftKey(token) : '';
+      var remove = [];
+      for (var i = 0; i < window.sessionStorage.length; i += 1) {
+        var key = window.sessionStorage.key(i);
+        if (key && key.indexOf('relay-quick-draft:') === 0 && key !== keep) remove.push(key);
+      }
+      remove.forEach(function (key) { window.sessionStorage.removeItem(key); });
+    } catch (error) {
+      /* session storage unavailable: no draft persistence */
+    }
+  }
+
   function setupQuickChatSession() {
     var main = document.querySelector('[data-quick-token]');
-    if (!main || main._relayQuickBound) return;
+    if (!main) {
+      clearQuickDraftsExcept('');
+      return;
+    }
+    if (main._relayQuickBound) return;
     main._relayQuickBound = true;
+    var token = main.getAttribute('data-quick-token') || '';
     var closeUrl = main.getAttribute('data-quick-close');
     var heartbeatUrl = main.getAttribute('data-quick-heartbeat');
     var csrfInput = main.querySelector('input[name="csrf"]');
     var csrf = csrfInput ? csrfInput.value : '';
-    if (!closeUrl || !csrf) return;
+    if (!closeUrl || !heartbeatUrl || !csrf) return;
+    clearQuickDraftsExcept(token);
+    var draftKey = quickDraftKey(token);
+    var draftField = main.querySelector('.composer-row textarea.composer-input');
     var closed = false;
-    var formSubmitting = false;
-    main.addEventListener('submit', function (event) {
-      if (event.target && event.target.closest && event.target.closest('[data-quick-session-bar]')) return;
-      formSubmitting = true;
-    });
-    var close = function (beacon) {
-      if (closed) return;
-      closed = true;
-      if (beacon && navigator.sendBeacon) {
-        var data = new URLSearchParams();
-        data.set('csrf', csrf);
-        navigator.sendBeacon(closeUrl, new Blob([data.toString()], { type: 'application/x-www-form-urlencoded' }));
-        return;
-      }
+    var saveDraft = function () {
+      if (!draftField || closed) return;
       try {
-        fetch(closeUrl, {
-          method: 'POST',
-          keepalive: true,
-          headers: { 'content-type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ csrf: csrf }).toString(),
-        });
+        if (!window.sessionStorage) return;
+        var value = draftField.value;
+        if (value && value.trim() !== '') window.sessionStorage.setItem(draftKey, value);
+        else window.sessionStorage.removeItem(draftKey);
       } catch (error) {
-        /* lease cleanup closes the session if the request cannot be sent */
+        /* private mode or storage full */
       }
     };
-    window.addEventListener('pagehide', function () {
-      if (formSubmitting) return;
-      close(true);
+    var clearDraft = function () {
+      try {
+        if (window.sessionStorage) window.sessionStorage.removeItem(draftKey);
+      } catch (error) {
+        /* storage unavailable */
+      }
+    };
+    if (draftField) {
+      try {
+        var storedDraft = window.sessionStorage ? window.sessionStorage.getItem(draftKey) : '';
+        if (storedDraft && draftField.value === '') {
+          draftField.value = storedDraft;
+          grow(draftField);
+        }
+      } catch (error) {
+        /* storage unavailable */
+      }
+      draftField.addEventListener('input', saveDraft);
+    }
+    main.addEventListener('submit', function (event) {
+      var form = event.target && event.target.closest ? event.target : null;
+      if (!form) return;
+      if (form.closest('[data-quick-session-bar]')) {
+        closed = true;
+        clearDraft();
+        return;
+      }
+      if (form.classList.contains('composer-row')) clearDraft();
     });
     var beat = function () {
       if (closed) return;
@@ -3228,6 +3266,7 @@
       }).then(function (response) {
         if (response.status === 404 || response.status === 403) {
           closed = true;
+          clearDraft();
           window.location.replace('/chats');
         }
       }).catch(function () {});
@@ -3239,8 +3278,14 @@
       if (!document.hidden && !closed) beat();
     });
     window.setInterval(beat, 20000);
-    var closeButton = main.querySelector('[data-quick-close-button]');
-    if (closeButton) closeButton.addEventListener('click', function () { closed = true; });
+    var closeButton = main.querySelector('[data-quick-close-button], [data-quick-session-bar] button[type="submit"]');
+    if (closeButton) {
+      closeButton.addEventListener('click', function () {
+        closed = true;
+        clearDraft();
+      });
+    }
+    beat();
   }
 
   function setupParticipantRails() {

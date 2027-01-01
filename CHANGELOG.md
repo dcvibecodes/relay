@@ -1,5 +1,13 @@
 # Changelog
 
+## 8.0.13 — 2 January 2027
+
+- **Refresh no longer deletes Quick Chat.** Removed the `pagehide` close beacon from `setupQuickChatSession`. Temporary unload, refresh, tab discard, PWA/update reload and BFCache restore keep the session; deliberate Close still posts `/quick/:token/close` and deletes immediately. Truly abandoned chats rely on the existing 20-second heartbeat and 30-minute lease sweep.
+- **Active Quick URLs render again.** `GET /quick/:token` now re-renders an authenticated owner’s `active` session and touches its lease instead of deleting it. A consumed/reused `/quick/:token/continue?n=…` URL redirects to the canonical Quick URL instead of closing the session. Expired sessions are rejected on GET, continue, invite and heartbeat before the periodic sweep, so a stale tab cannot revive them.
+- **Stale tabs cannot affect a newer Quick Chat.** Old tokens are deleted when a new Quick starts; their heartbeat returns 404, their GET/continue redirects to Chats, and their close route is a no-op. The stale client clears its draft and redirects to Chats without deleting the newer session.
+- **Draft preservation and live typing.** Unsent composer text is saved per Quick token in `sessionStorage`, restored on refresh/restore, and cleared on deliberate Close, message submit, heartbeat 404/403, logout/navigation to a non-Quick page, or lease expiry. `patchThreadFooter`/`syncComposerForm` remain responsible for live updates and keep the existing composer node, focus, cursor and text.
+- **Verification.** 355 Node tests pass locally, including reload/reuse/close/replace/expiry/logout lifecycle and draft-source coverage. Harness unchanged (78 Python tests pass). Real iPhone PWA/Safari confirmation is still required.
+
 ## 8.0.12 — 2 January 2027
 
 - **“Almost done” now starts during final answer generation.** Harness 1.7.0 streams OpenAI-compatible chat completions for live agent replies, Quick Chat, agent-triggered replies, repairs and scheduled prompt tasks. The first non-whitespace final `delta.content` chunk sets presence to `almost done` while generation is still running; the reply posts immediately when generation completes, with no hold or extra model call.
