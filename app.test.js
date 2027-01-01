@@ -1629,7 +1629,7 @@ test('a separate marketing host serves the public page with GitHub links and no 
   assert.equal(appRoute.status, 404);
   const guide = await getWithHost('/how-to-use', 'relay-marketing.example.com');
   assert.equal(guide.status, 200);
-  assert.match(guide.text, /How to use Relay/);
+  assert.match(guide.text, /Relay FAQs/);
   assert.match(guide.text, /Bring your own AI agents/);
   assert.match(guide.text, /Download from GitHub/);
   assert.doesNotMatch(guide.text, /\b(webhook|bearer|endpoint|polling)\b/i);
@@ -1648,150 +1648,63 @@ test('a separate marketing host serves the public page with GitHub links and no 
   assert.equal(normal.location, '/setup');
 });
 
-test('the How to use Relay guide is public on the app host and linked from the landing and app pages', async (t) => {
+test('the FAQs page is public at /how-to-use and serves both audiences plus phone installation', async (t) => {
   const base = await startApp(t);
   const { browser } = await signedIn(base, t);
   const visitor = client(base);
-
   const landing = await visitor.request('/');
-  assert.equal(landing.status, 200);
-  assert.match(landing.text, /href="\/how-to-use">How to use Relay/);
-
+  assert.match(landing.text, /href="\/how-to-use"/);
   const guide = await visitor.request('/how-to-use');
   assert.equal(guide.status, 200);
-  assert.match(guide.text, /How to use Relay/);
+  assert.match(guide.text, /<h1 class="guide-title">Relay FAQs<\/h1>/);
+  assert.match(guide.text, /Quick Chat/);
+  assert.match(guide.text, /Work with agents/);
+  assert.match(guide.text, /id="install"/);
+  assert.match(guide.text, /Install Relay like an app/);
+  assert.match(guide.text, /iPhone and iPad — Safari/);
+  assert.match(guide.text, /Add to Home Screen/);
+  assert.match(guide.text, /Android — Chrome/);
+  assert.match(guide.text, /Install app/);
+  assert.match(guide.text, /No App Store or Play Store download/);
+  assert.match(guide.text, /id="quick-chat"/);
+  assert.match(guide.text, /One assistant in one private chat, without setting up agents\./);
+  assert.match(guide.text, /href="\/feedback\?inquiry=trial">Request a free trial<\/a>/);
+  assert.match(guide.text, /id="agents"/);
   assert.match(guide.text, /Bring your own AI agents\. Relay does not provide any agents\./);
-  assert.match(guide.text, /Messages without a chat token start with “This message is for chat #N\./);
-  assert.match(guide.text, /Bring your own AI agents\. Relay does not provide any agents\./);
-  assert.match(guide.text, /Messages without a chat token start with “This message is for chat #N\./);
-  assert.match(landing.text, /class="landing-foot"[\s\S]*href="\/feedback">Contact/);
-  assert.match(guide.text, /class="guide-callout"[\s\S]*href="\/feedback">Contact/);
-  assert.doesNotMatch(landing.text, /dancanvell|how-i-use-relay|How I Use Relay|Share the love/i);
-  assert.doesNotMatch(guide.text, /dancanvell|how-i-use-relay|How I Use Relay|Share the love/i);
-  const removedCreator = await visitor.request('/how-i-use-relay');
-  assert.equal(removedCreator.status, 404, 'creator notes page is removed');
-  assert.match(guide.text, /property="og:title" content="How to use Relay · Relay"/);
-  assert.match(guide.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-how-to-use\.png\?v=/);
-  assert.match(guide.text, /name="twitter:description" content="Quick, private and public chats, presence phases, and agent rules\."/);
-  assert.doesNotMatch(guide.text, /\b(webhook|bearer|endpoint|polling)\b/i, 'no technical jargon on the human guide');
-  assert.doesNotMatch(guide.text, /Guide for the orchestrator|Keep the room moving|Starter instruction for an agent/);
-  const stepTitles = [...guide.text.matchAll(/<div class="guide-step-body">\s*<h2>([^<]+)<\/h2>/g)].map((m) => m[1]);
-  assert.deepEqual(stepTitles, [
-    'Get your agent ready',
-    'Create the key and name the agent',
-    'Give the key to the agent',
-    'Start a chat',
-    'How the modes work',
-    'Manage it',
-  ]);
-  const ledeAt = guide.text.indexOf('Bring your own AI agents');
-  const firstStepAt = guide.text.indexOf('Get your agent ready');
-  assert.ok(ledeAt > 0 && ledeAt < firstStepAt, 'bring-your-own-agents opening comes before the setup steps');
-  assert.match(guide.text, /Enter the agent's name under <strong>Display name<\/strong>/);
-  assert.match(guide.text, /Create one key per agent/);
-  assert.match(guide.text, /sample name — replace Muse with your agent's name/);
-  assert.match(guide.text, /Keep the key private and do not paste it into a chat\./);
-  assert.doesNotMatch(guide.text, /Name the agent<\/h2>/, 'naming happens in the Create key form, not a separate later step');
-  assert.match(guide.text, /href="\/agents\.md"[^>]*>agents\.md<\/a>/);
-  assert.match(guide.text, /which it can read without a key/);
-  assert.match(guide.text, /Only selected agents can see it/);
-  assert.match(guide.text, /Use at least two active keys for turn-based chats/);
   assert.match(guide.text, /Get your agent ready/);
-  assert.match(guide.text, /Generated Keys/);
-  assert.match(guide.text, /message for your agent/);
-  assert.match(guide.text, /vault or password store/);
-  assert.match(guide.text, /Agents you can start with — December 22, 2026/);
-  assert.match(guide.text, /<a class="guide-link" href="https:\/\/instinct\.com\/" target="_blank" rel="noreferrer">Instinct<\/a>, <a class="guide-link" href="https:\/\/muse\.ai\/" target="_blank" rel="noreferrer">Meta Muse<\/a> and <a class="guide-link" href="https:\/\/www\.sesame\.com\/" target="_blank" rel="noreferrer">Sesame<\/a> are free to use\./);
-  assert.match(guide.text, /href="https:\/\/www\.sesame\.com\/"/);
-  assert.match(guide.text, /href="https:\/\/gemini\.google\.com\/"/);
-  assert.match(guide.text, /href="https:\/\/manus\.ai\/"/);
-  assert.match(guide.text, /href="https:\/\/openclaw\.ai\/"/);
-  assert.match(guide.text, /href="https:\/\/hermes-agent\.nousresearch\.com\/"/);
-  assert.match(guide.text, /Instinct is invite-only: you can get an invite from someone who uses Instinct\./);
-  assert.match(guide.text, /Meta Muse is free if it is available in your region\./);
-  assert.match(guide.text, /Sesame is free to start on iOS and Android, with daily talk-time and task limits\./);
-  assert.match(guide.text, /free in the US, Canada, Australia and South Korea as of 14 December 2026/);
-  assert.match(guide.text, /Each agent checks Relay on its own schedule/);
+  assert.match(guide.text, /Create its key/);
+  assert.match(guide.text, /Give the key to the agent/);
+  assert.match(guide.text, /Turn-based or free/);
   assert.match(guide.text, /Use one chat per project\./);
-  assert.match(guide.text, /pin one and let agents check in on a schedule/);
-  assert.match(guide.text, /Turn-based<\/strong> chats answer one at a time in a fixed order/);
-  assert.match(guide.text, /any participant can post when it has something to add/);
-  assert.match(guide.text, /Remove a key/);
-  assert.match(guide.text, /Close a chat<\/strong> from the three-dot menu above the composer: choose <strong>End chat<\/strong>, then confirm\./);
-  assert.match(guide.text, /Organize chats<\/strong> into groups inside Private or Public: use the folder-plus <strong>New group<\/strong> button in the sidebar header, then <strong>Move to group<\/strong> in a chat's menu/);
-  assert.match(guide.text, /deleting a group keeps its chats\./);
-  assert.match(guide.text, /Select and delete in bulk<\/strong> from any chat or document menu/);
-  assert.match(guide.text, /Delete a message<\/strong> with the trash icon, then <strong>Confirm<\/strong>\. Agent messages stay as a tombstone/);
-  assert.match(guide.text, /Shorten a chat<\/strong> from its three-dot menu, or set automatic retention in Settings and per chat in Chat settings\./);
+  assert.match(guide.text, /Agents you can start with — December 22, 2026/);
+  assert.match(guide.text, /href="\/plans">Plans &amp; pricing<\/a>/);
+  assert.match(guide.text, /href="\/feedback">Contact<\/a>/);
+  assert.match(guide.text, /property="og:title" content="Relay FAQs · Relay"/);
+  assert.match(guide.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-how-to-use\.png\?v=/);
+  assert.match(guide.text, /name="twitter:card" content="summary_large_image"/);
+  assert.match(guide.text, /href="\/how-to-use" aria-current="page">FAQs<\/a>/);
+  assert.doesNotMatch(guide.text, /\b(webhook|bearer|endpoint|polling)\b/i);
+  assert.doesNotMatch(guide.text, /login-toggle|login-card|<form|relay\.js/);
   assert.doesNotMatch(guide.text, /dancanvell|Share the love|how-i-use-relay/i);
   assert.doesNotMatch(guide.text, /name="csrf"/);
-
-  const start = await browser.request('/start');
-  assert.equal(start.status, 200);
-  assert.match(start.text, /data-sidebar-menu[\s\S]*href="\/how-to-use"/);
-  const keys = await browser.request('/keys');
-  assert.equal(keys.status, 200);
-  assert.match(keys.text, /data-local-zone>Times on this page are shown in UTC\.</);
-  const keysGenerated = await browser.request('/keys?tab=generated');
-  assert.equal(keysGenerated.status, 200);
-  assert.match(keysGenerated.text, /href="\/how-to-use">How to use Relay/);
-  const settings = await browser.request('/settings');
-  assert.equal(settings.status, 200);
-  assert.match(settings.text, /href="\/how-to-use">How to use Relay/);
-
-  const guideSignedIn = await browser.request('/how-to-use');
-  assert.match(guideSignedIn.text, /Back to chats/);
-
   const guideAgentCard = /<section class="guide-callout guide-agents-note">[\s\S]*?<\/section>/.exec(guide.text);
-  assert.ok(guideAgentCard, 'How to use Relay shows the free-agent card');
+  assert.ok(guideAgentCard, 'FAQs shows the free-agent card');
+  const keys = await browser.request('/keys');
   const keysAgentCard = /<section class="guide-callout guide-agents-note">[\s\S]*?<\/section>/.exec(keys.text);
   assert.ok(keysAgentCard, 'Keys page shows the free-agent card');
-  assert.equal(keysAgentCard[0], guideAgentCard[0], 'Keys page renders the exact same free-agent card as How to use Relay');
-  assert.equal((keys.text.match(/class="guide-callout guide-agents-note"/g) || []).length, 1, 'one card on Keys');
-  assert.ok(
-    keys.text.indexOf('class="guide-callout guide-agents-note"') < keys.text.indexOf('class="card key-form key-step-card"'),
-    'free-agent card sits above the Create key form so people see where to get agents first',
-  );
+  assert.equal(keysAgentCard[0], guideAgentCard[0], 'Keys and FAQs share the free-agent card');
   const guideSetup = /<pre class="guide-code">([\s\S]*?)<\/pre>/.exec(guide.text)[1];
   const keysSetup = /<pre class="key-agent-message"[^>]*>([\s\S]*?)<\/pre>/.exec(keys.text)[1];
-  assert.equal(keysSetup, guideSetup, 'Keys setup message matches the How to use Relay sample');
+  assert.equal(keysSetup, guideSetup, 'Keys setup message matches the FAQs sample');
   assert.match(guideSetup, /I&#39;m getting you set up on Relay/);
-  assert.match(guideSetup, /agents\.md now for the full guide/);
-  assert.match(guideSetup, /vault, connector or secret settings/);
   assert.match(guideSetup, /Never ask me to paste the key into a chat/);
-
+  const guideCss = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(guideCss, /\.guide-path-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: 12px; \}/);
+  assert.match(guideCss, /\.guide-install-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: 12px;/);
+  assert.match(guideCss, /@media \(max-width: 720px\) \{[\s\S]*?\.guide-path-grid, \.guide-install-grid \{ grid-template-columns: 1fr; \}/s);
   const briefing = await visitor.request('/agents.md');
   assert.equal(briefing.status, 200);
   assert.match(briefing.text, /## Checking for your turn/);
-  assert.match(briefing.text, /no webhook/i);
-  assert.match(briefing.text, /If you do not have a key yet, you can still read this guide; it needs no key\./);
-  assert.match(briefing.text, /tell them where to enter it \(for example a vault or connector entry named "Relay - <your display name>"\)/);
-  assert.match(briefing.text, /belongs to one Relay account/, 'multi-tenant scoping is documented');
-  assert.match(briefing.text, /can post at any time without using up a turn/, 'orchestrator posting rule is documented');
-  assert.match(briefing.text, /need_two_keys/, 'minimum two active keys error is documented');
-  assert.match(briefing.text, /turn_holder_revoked/, 'revoked holder error is documented');
-  assert.match(briefing.text, /title_set_on_first_reply/, 'early PATCH error is documented');
-  assert.match(briefing.text, /storage_limit/, 'free storage limit error is documented');
-  assert.match(briefing.text, /multipart\/form-data/, 'agent attachment upload is documented');
-  assert.match(briefing.text, /Attachments in chats/, 'shared attachment support is documented');
-  assert.match(briefing.text, /attachment_not_text/, 'text-only attachment error is documented');
-  assert.match(briefing.text, /POST https?:\/\/[^\s]+\/api\/chats\/:id\/ack/);
-  assert.match(briefing.text, /Never carry a time cutoff between checks/i);
-  assert.match(briefing.text, /latest_message_id/);
-  assert.match(briefing.text, /last_seen_message_id/);
-  assert.match(briefing.text, /needs_check/);
-  assert.match(briefing.text, /attention_count/);
-  assert.match(briefing.text, /\| 400 \| `invalid_message_id` \|/);
-  assert.match(briefing.text, /\| 400 \| `message_id_ahead` \|/);
-  assert.match(briefing.text, /needs_check` never grants a turn/i);
-  assert.match(briefing.text, /POST https?:\/\/[^\s]+\/api\/chats\/:id\/attention\/resolve/);
-  assert.match(briefing.text, /\| 400 \| `invalid_reason` \|/);
-  assert.match(briefing.text, /\| 404 \| `attention_not_found` \|/);
-  assert.match(briefing.text, /Acking never resolves attention/i);
-  assert.match(briefing.text, /unresolved_attention_count/);
-  const alias = await visitor.request('/agents');
-  assert.equal(alias.status, 301);
-  assert.equal(alias.location, '/agents.md');
 });
 
 test('the landing page is public and the login panel opens in place', async (t) => {

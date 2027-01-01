@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **6.7.0** — The `/how-to-use` page is now **Relay FAQs**, with separate Quick Chat and AI-agent paths, phone PWA install steps, and a new two-audience layout.
 - **6.6.2** — Contact success message now uses Relay muted status colour in both themes.
 - **6.6.1** — UI copy tightened across Harness, Admin, pricing and Contact without changing behaviour.
 - **6.6.0** — Contact form requires email for plan and free-trial inquiries, and the Admin user controls use a consistent equal-width responsive grid with a full-width mobile button.

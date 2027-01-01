@@ -11221,3 +11221,31 @@ button.move-status-chip:focus-visible {
 .admin-access-summary-title { margin: 0 0 2px; font-weight: 600; color: var(--text); }
 .admin-unsaved { margin: 0 0 2px; color: var(--form-error); font-weight: 600; }
 .admin-unsaved[hidden] { display: none; }
+
+/* FAQs and phone install */
+.guide-path-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.guide-path-card { display: flex; flex-direction: column; gap: 8px; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--elev); }
+.guide-path-card h2 { margin: 0; font-family: var(--serif); font-size: 24px; color: var(--text); }
+.guide-path-card p:not(.guide-kicker) { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.5; }
+.guide-path-card .pill { margin-top: auto; align-self: flex-start; }
+.guide-install { padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--elev); }
+.guide-install h2 { margin: 6px 0 0; font-family: var(--serif); font-size: 28px; color: var(--text); }
+.guide-install > p:not(.guide-kicker):not(.guide-install-note) { margin: 8px 0 0; color: var(--text-2); font-size: 15px; }
+.guide-install-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.guide-install-card { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.guide-install-card h3 { margin: 0; font-size: 15px; color: var(--text); }
+.guide-install-card ol { margin: 8px 0 0; padding-left: 20px; color: var(--text-2); font-size: 14px; line-height: 1.6; }
+.guide-install-note { margin: 12px 0 0; color: var(--text-3); font-size: 12.5px; }
+.guide-section { display: flex; flex-direction: column; gap: 12px; }
+.guide-section-title { margin: 0; font-family: var(--serif); font-size: 30px; color: var(--text); }
+.guide-faq { display: grid; gap: 8px; }
+.guide-faq-item { padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--elev); }
+.guide-faq-item summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 600; }
+.guide-faq-item p { margin: 0 0 12px; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+.guide-faq-item .guide-list { margin: 0 0 12px; padding-left: 18px; }
+.guide-step-body > .guide-faq-item { margin-top: 8px; background: var(--surface); }
+@media (max-width: 720px) {
+  .guide-path-grid, .guide-install-grid { grid-template-columns: 1fr; }
+  .guide-install { padding: 16px; }
+  .guide-path-card .pill { align-self: stretch; justify-content: center; }
+}

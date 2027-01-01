@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.7.0 — 1 January 2027
+
+- **FAQs page revamp.** `/how-to-use` (URL unchanged) is now **Relay FAQs** with two clear paths: **Quick Chat** for everyday chat and **Work with agents** for AI-agent users. Added a prominent **Install Relay like an app** section with iPhone/Safari and Android/Chrome steps. Quick Chat gets plain-language FAQs; agent setup and management sit in a separate section, with management details collapsible. Kept `agentSetupMessage()` as the single source shared with Keys.
+- **Verification.** Updated guide tests cover both audiences, install steps, anchors, unchanged URL and agent setup parity; 328 local Node tests pass.
+
 ## 6.6.2 — 1 January 2027
 
 - **Contact success message colour matched to Relay status text.** “Sent. Thank you.” now uses the muted `--text-2` colour in both themes instead of the green form-success colour. Error styling is unchanged.
