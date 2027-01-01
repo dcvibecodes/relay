@@ -17298,6 +17298,8 @@ test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are
   assert.match(appJs, /const PRO_STORAGE_LIMIT_BYTES = 1024 \* 1024 \* 1024;/);
   assert.match(appJs, /function ownerStorageLimitBytes\(owner\)[\s\S]*?return planStorageLimitBytes\(owner\.plan\);/);
   assert.match(appJs, /normalizePlan\(owner\.plan\) === 'pro' \|\| normalizePlan\(owner\.plan\) === 'max'/);
-  assert.match(views, /Plans &amp; pricing/);
+  assert.match(views, /icon\('tag'\)\}<span>Plans &amp; pricing<\/span>/);
+  const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+  assert.match(render, /^  tag: '<path d="M20 13\.2 13\.2 20a2 2 0 0 1-2\.8 0L4 13\.6V4h9\.6l6\.4 6\.4a2 2 0 0 1 0 2\.8Z"\/><circle cx="8\.5" cy="8\.5" r="1\.2" fill="currentColor" stroke="none"\/>',$/m, 'pricing tag icon exists in the normal menu icon set');
   assert.match(views, /Relay Max — DeepSeek V4\.1 Flash \(included\)/);
 });

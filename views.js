@@ -228,7 +228,7 @@ function sidebarMenu({ csrf = '', storage = null } = {}) {
         <form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="menu-item" type="submit">${icon('logout')}<span>Sign out</span></button></form>
         <div class="menu-divider" aria-hidden="true"></div>
         <button type="button" class="menu-item" data-action="open-invite">${icon('share')}<span>Invite someone</span></button>
-        <a class="menu-item" href="/plans">${icon('heart')}<span>Plans &amp; pricing</span></a>
+        <a class="menu-item" href="/plans">${icon('tag')}<span>Plans &amp; pricing</span></a>
         <a class="menu-item" href="/how-to-use">${icon('book')}<span>How to use Relay</span></a>
         <a class="menu-item" href="/feedback">${icon('chat')}<span>Send feedback</span></a>
         <button type="button" class="menu-item" data-action="open-shortcuts">${icon('key')}<span>Keyboard shortcuts</span></button>

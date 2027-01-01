@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.2.1 — 1 January 2027
+
+- **Plans & pricing menu icon.** Added a normal stroke-style tag icon to the menu icon set and used it on the burger-menu **Plans & pricing** row. The row previously called a reaction-only icon name and rendered no icon. No other changes.
+- **Verification.** Regression test covers the menu icon and icon path; 328 local Node tests pass.
+
 ## 6.2.0 — 1 January 2027
 
 - **Relay plans: Free, Relay Pro ($5/month), Relay Max ($10/month).** Free 25 MB; Pro and Max 1 GB. Pro includes Agent Harness with a user-provided model key. Max includes Pro plus managed DeepSeek V4.1 Flash usage under fair use. Billing stays manual: plans and inquiries go through the existing message form, with no Stripe checkout.

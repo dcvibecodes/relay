@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **6.2.1** — The **Plans & pricing** row in the burger menu now has a matching tag icon.
 - **6.2.0** — Adds **Relay Pro ($5/month)** and **Relay Max ($10/month, managed DeepSeek V4.1 Flash fair use)** plans, 1 GB paid storage, admin plan/storage controls, Harness access for paid plans, public plans page, landing pricing, menu link and plan inquiries.
 - **6.1.0** — The login popover has a proper **Sign in** heading, and Harness “Selected users” checkboxes appear only when Selected users access is chosen.
 - **6.0.4** — Harness permission labels now show that each level includes the lower levels, with a note under the selector.
