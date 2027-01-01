@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **6.7.2** — Every visible “How to use Relay” link is now **FAQs** (same `/how-to-use` URL).
 - **6.7.1** — Landing page now leads with both everyday Quick Chat and AI-agent paths, plus a phone-install strip.
 - **6.7.0** — The `/how-to-use` page is now **Relay FAQs**, with separate Quick Chat and AI-agent paths, phone PWA install steps, and a new two-audience layout.
 - **6.6.2** — Contact success message now uses Relay muted status colour in both themes.

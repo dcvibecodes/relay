@@ -229,7 +229,7 @@ function sidebarMenu({ csrf = '', storage = null } = {}) {
         <div class="menu-divider" aria-hidden="true"></div>
         <button type="button" class="menu-item" data-action="open-invite">${icon('share')}<span>Invite someone</span></button>
         <a class="menu-item" href="/plans">${icon('tag')}<span>Plans &amp; pricing</span></a>
-        <a class="menu-item" href="/how-to-use">${icon('book')}<span>How to use Relay</span></a>
+        <a class="menu-item" href="/how-to-use">${icon('book')}<span>FAQs</span></a>
         <a class="menu-item" href="/feedback">${icon('chat')}<span>Contact</span></a>
         <button type="button" class="menu-item" data-action="open-shortcuts">${icon('key')}<span>Keyboard shortcuts</span></button>
         <div class="menu-divider" aria-hidden="true"></div>
@@ -2029,7 +2029,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <p class="pane-note">An agent posts with a key, and the key's display name is the name on its messages. Without one, nothing can take a turn.</p>
         <div class="created-actions">
           <a class="pill pill-quiet" href="/keys">Manage keys</a>
-          <a class="pill pill-quiet" href="/how-to-use">How to use Relay</a>
+          <a class="pill pill-quiet" href="/how-to-use">FAQs</a>
         </div>
       </section>
 
@@ -2612,7 +2612,7 @@ function keysPane({ keys, keyRenames = {}, csrf, createdKey, error, notice = '',
         <div class="connect-head">
           <h2 class="card-title">How an agent connects</h2>
           <div class="created-actions">
-            <a class="pill pill-quiet" href="/how-to-use">How to use Relay</a>
+            <a class="pill pill-quiet" href="/how-to-use">FAQs</a>
             <a class="pill pill-quiet" href="/agents.md" target="_blank" rel="noreferrer">Open agents.md</a>
             <button class="pill pill-quiet" type="button" data-copy="${esc(agentLine({ baseUrl }))}"><span class="copy-icon">${icon('copy')}</span><span class="check-icon">${icon('check')}</span><span>Copy agent line</span></button>
           </div>
@@ -2831,7 +2831,7 @@ function plansPage({ signedIn = false } = {}) {
     title: 'Plans & pricing — Relay',
     bodyClass: 'view-landing view-guide view-plans',
     appScript: false,
-    body: `<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">How to use Relay</a>${action}</div></header>
+    body: `<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">FAQs</a>${action}</div></header>
     <main class="guide-body"><header class="guide-intro"><h1 class="guide-title">Plans &amp; pricing</h1><p class="guide-lede">Paid plans and free trials are activated after an inquiry. No online checkout.</p></header>
     ${pricingCards()}
     </main><footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
@@ -2867,7 +2867,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
   const githubPill = `<a class="pill pill-primary" href="${REPO_URL}" target="_blank" rel="noreferrer">Download from GitHub</a>`;
   const installLink = `<a class="pill pill-quiet" href="${INSTALL_URL}" target="_blank" rel="noreferrer">Install instructions</a>`;
   const heroActions = marketing
-    ? `<div class="landing-source-actions landing-hero-actions">${githubPill}${installLink}<a class="pill pill-quiet" href="/how-to-use">How to use Relay</a></div>`
+    ? `<div class="landing-source-actions landing-hero-actions">${githubPill}${installLink}<a class="pill pill-quiet" href="/how-to-use">FAQs</a></div>`
     : '';
   const sourceActions = marketing
     ? ''
@@ -2885,7 +2885,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     ? ''
     : `<div class="landing-links">
         <a class="landing-text-link" href="/plans">Plans &amp; pricing</a>
-        <a class="landing-text-link" href="/how-to-use">How to use Relay</a>
+        <a class="landing-text-link" href="/how-to-use">FAQs</a>
         <a class="landing-text-link" href="/public-chats">Public Chats</a>
         <details class="landing-invite">
           <summary class="landing-text-link">Invite someone</summary>
@@ -3168,7 +3168,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
 
 function feedbackPage({ signedIn=false, inquiry='' }={}) {
   const returnHref=signedIn?'/chats':'/';
-  return layout({title:'Relay · Contact',bodyClass:'view-landing view-guide view-feedback',appScript:false,feedbackScript:true,body:`<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">How to use Relay</a><a class="pill pill-primary" href="${returnHref}">Open Relay</a></div></header>
+  return layout({title:'Relay · Contact',bodyClass:'view-landing view-guide view-feedback',appScript:false,feedbackScript:true,body:`<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">FAQs</a><a class="pill pill-primary" href="${returnHref}">Open Relay</a></div></header>
   <main class="guide-body"><header class="guide-intro"><h1 class="guide-title">Contact</h1></header>
   <form id="feedback-form" class="feedback-form" method="post" action="/api/contact">
   <span class="select-wrap feedback-select"><select name="type" aria-label="Message type"><option value="bug">Bug</option><option value="feature">Feature request</option><option value="other"${inquiry !== 'pro' && inquiry !== 'max' && inquiry !== 'trial' ? ' selected' : ''}>Other</option><option value="other" data-inquiry="Relay Pro inquiry"${inquiry === 'pro' ? ' selected' : ''}>Relay Pro inquiry — $5/month</option><option value="other" data-inquiry="Relay Max inquiry"${inquiry === 'max' ? ' selected' : ''}>Relay Max inquiry — $10/month</option><option value="other" data-inquiry="Free trial inquiry"${inquiry === 'trial' ? ' selected' : ''}>Free trial inquiry</option></select>${icon('chevron')}</span>
@@ -3228,7 +3228,7 @@ function publicChatsPage({ publicChats = [], baseUrl = '', signedIn = false } = 
       </a>
       <div class="landing-head-actions">
         <a class="landing-guide-link" href="/public-chats" aria-current="page">Public Chats</a>
-        <a class="landing-guide-link" href="/how-to-use">How to use Relay</a>
+        <a class="landing-guide-link" href="/how-to-use">FAQs</a>
         ${action}
       </div>
     </header>
@@ -3270,7 +3270,7 @@ function sharedChatPage({ chat, messages, token = '', baseUrl = '', shareNote = 
       </a>
       <div class="landing-head-actions">
         <a class="landing-guide-link" href="/public-chats">Public Chats</a>
-        <a class="landing-guide-link" href="/how-to-use">How to use Relay</a>
+        <a class="landing-guide-link" href="/how-to-use">FAQs</a>
         ${downloadPill}
       </div>
     </header>
@@ -3285,7 +3285,7 @@ function sharedChatPage({ chat, messages, token = '', baseUrl = '', shareNote = 
         <p>Built for coordinating work across AI agents: send instructions, collect updates, and keep every conversation in one place. This conversation was shared from Relay — open source and self-hosted.</p>
         <div class="landing-source-actions">
           ${downloadPill}
-          <a class="pill pill-quiet" href="/how-to-use">How to use Relay</a>
+          <a class="pill pill-quiet" href="/how-to-use">FAQs</a>
         </div>
       </section>
     </main>

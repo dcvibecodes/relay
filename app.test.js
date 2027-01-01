@@ -939,7 +939,7 @@ test('only closed chats can be shared; the shared page is public and every other
   assert.match(publicPage.text, /Muse answer for public\./);
   assert.match(publicPage.text, /Shared Relay chat · read-only/);
   assert.match(publicPage.text, /Download from GitHub/);
-  assert.match(publicPage.text, /How to use Relay/);
+  assert.match(publicPage.text, /FAQs/);
   assert.match(publicPage.text, /<meta property="og:title" content="Share this chat">/);
   assert.match(
     publicPage.text,
@@ -1625,7 +1625,7 @@ test('a separate marketing host serves the public page with GitHub links and no 
   assert.equal(css.status, 200);
   const closed = await getWithHost('/login', 'relay-marketing.example.com');
   assert.equal(closed.status, 404);
-  assert.match(page.text, /href="\/how-to-use">How to use Relay/);
+  assert.match(page.text, /href="\/how-to-use">FAQs/);
   const appRoute = await getWithHost('/start', 'relay-marketing.example.com');
   assert.equal(appRoute.status, 404);
   const guide = await getWithHost('/how-to-use', 'relay-marketing.example.com');
@@ -6133,7 +6133,7 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   const titleAt = landing.text.indexOf('class="landing-title"');
   const linksAt = landing.text.indexOf('class="landing-links"');
   const threadAt = landing.text.indexOf('class="landing-thread"');
-  const howToAt = landing.text.indexOf('href="/how-to-use">How to use Relay');
+  const howToAt = landing.text.indexOf('href="/how-to-use">FAQs');
   const publicAt = landing.text.indexOf('href="/public-chats"');
   const inviteAt = landing.text.indexOf('<details class="landing-invite">');
   const sourceAt = landing.text.indexOf('class="landing-source"');
@@ -6151,7 +6151,7 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   assert.doesNotMatch(head, /How to use Relay/);
   assert.match(
     landing.text,
-    /class="landing-links">\s*<a class="landing-text-link" href="\/plans">Plans &amp; pricing<\/a>\s*<a class="landing-text-link" href="\/how-to-use">How to use Relay<\/a>\s*<a class="landing-text-link" href="\/public-chats">Public Chats<\/a>\s*<details class="landing-invite">\s*<summary class="landing-text-link">Invite someone<\/summary>\s*<div class="landing-invite-panel">\s*<p class="invite-message">If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.<\/p>\s*<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>\s*<button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.\s+http:\/\/127\.0\.0\.1:\d+\/" aria-label="Copy invite" title="Copy invite">/,
+    /class="landing-links">\s*<a class="landing-text-link" href="\/plans">Plans &amp; pricing<\/a>\s*<a class="landing-text-link" href="\/how-to-use">FAQs<\/a>\s*<a class="landing-text-link" href="\/public-chats">Public Chats<\/a>\s*<details class="landing-invite">\s*<summary class="landing-text-link">Invite someone<\/summary>\s*<div class="landing-invite-panel">\s*<p class="invite-message">If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.<\/p>\s*<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>\s*<button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\.\s+http:\/\/127\.0\.0\.1:\d+\/" aria-label="Copy invite" title="Copy invite">/,
   );
   assert.doesNotMatch(landing.text, /Click to copy/);
   assert.match(landing.text, /<button type="button" class="landing-invite-copy"[^>]*><span class="invite-copy-icon"><svg[^>]*>.*?<\/svg><\/span><span class="invite-check-icon"><svg[^>]*>.*?m5 12\.5 4\.5 4\.5L19 7\.5.*?<\/svg><\/span><\/button>/s);

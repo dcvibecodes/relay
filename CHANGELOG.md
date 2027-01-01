@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.7.2 — 1 January 2027
+
+- **All guide links named FAQs.** Renamed visible **How to use Relay** links to **FAQs** in the app menu, landing page, Settings, Plans, Public Chats, shared chats and Contact. `/how-to-use` remains the URL.
+- **Verification.** Link/menu tests updated; 328 local Node tests pass.
+
 ## 6.7.1 — 1 January 2027
 
 - **Landing page speaks to both audiences.** New hero: “Chat with AI. Or put a team of agents to work.” Two matching cards lead everyday visitors to **Quick Chat** and AI-agent users to setup guidance. Added a compact phone-install strip linking to the FAQ install steps; replaced the three agent-only points. Social metadata updated to the broader positioning.
