@@ -1133,6 +1133,10 @@
   }
 
   var CHAT_TAB_ORDER = ['chats', 'docs'];
+  var LIST_VIEWS = ['chats', 'closed', 'shared', 'docs'];
+  function normalizeListView(name) {
+    return LIST_VIEWS.indexOf(name) !== -1 ? name : 'chats';
+  }
   var activeChatTab = 'chats';
   var chatTabsInitialized = false;
   var chatSelection = { active: false, type: null, ids: new Set(), armed: false, timer: null };
@@ -1183,7 +1187,7 @@
     }
   }
 
-  var CHAT_TAB_LABELS = { chats: 'Chats', docs: 'Docs' };
+  var CHAT_TAB_LABELS = { chats: 'Chats', closed: 'Closed Chats', shared: 'Shared chats', docs: 'Docs' };
 
   function syncTabUnreadDots(sidebar) {
     var root = sidebar || document.querySelector('.app > .sidebar');
@@ -1221,7 +1225,7 @@
   }
 
   function activateChatTab(name, options) {
-    var next = CHAT_TAB_ORDER.indexOf(name) !== -1 ? name : 'chats';
+    var next = normalizeListView(name);
     if (next !== activeChatTab && chatSelection.active) exitChatSelection();
     activeChatTab = next;
     setSharedView(false);
@@ -1233,7 +1237,7 @@
     });
     document.querySelectorAll('[data-chat-panel]').forEach(function (panel) {
       var panelName = panel.getAttribute('data-chat-panel');
-      if (CHAT_TAB_ORDER.indexOf(panelName) !== -1) panel.hidden = panelName !== activeChatTab;
+      if (LIST_VIEWS.indexOf(panelName) !== -1) panel.hidden = panelName !== activeChatTab;
       else panel.hidden = true;
     });
     document.querySelectorAll('[data-new-chat-link]').forEach(function (link) {
@@ -1266,7 +1270,7 @@
     if (!tabs.length) {
       var viewSidebar = document.querySelector('.app > .sidebar');
       var serverView = viewSidebar ? viewSidebar.getAttribute('data-chat-view') || '' : '';
-      activeChatTab = serverView === 'docs' || serverView === 'shared' ? serverView : 'chats';
+      activeChatTab = normalizeListView(serverView);
       return;
     }
     tabs.forEach(function (btn) {
@@ -6533,7 +6537,7 @@
     var button = document.querySelector('[data-groups-toggle-all]');
     if (!button) return;
     var groups = panelGroups();
-    var canToggle = activeChatTab === 'chats';
+    var canToggle = activeChatTab === 'chats' || activeChatTab === 'closed';
     button.hidden = !canToggle || groups.length === 0;
     var allCollapsed = groups.length > 0 && groups.every(function (group) { return group.classList.contains('is-collapsed'); });
     var collapseIcon = button.querySelector('[data-collapse-all-icon]');
@@ -6549,7 +6553,7 @@
   function toggleAllGroups() {
     var button = document.querySelector('[data-groups-toggle-all]');
     if (!button || button.hidden) return false;
-    if (activeChatTab !== 'chats') return false;
+    if (activeChatTab !== 'chats' && activeChatTab !== 'closed') return false;
     var groups = panelGroups();
     if (!groups.length) return false;
     var collapse = !groups.every(function (group) { return group.classList.contains('is-collapsed'); });
@@ -6967,6 +6971,7 @@
         if (Math.abs(dx) < TAB_SWIPE_THRESHOLD || Math.abs(dx) <= Math.abs(dy) * 1.2) return;
         var direction = dx < 0 ? 1 : -1;
         var index = CHAT_TAB_ORDER.indexOf(activeChatTab);
+        if (index === -1) return;
         var next = CHAT_TAB_ORDER[(index + direction + CHAT_TAB_ORDER.length) % CHAT_TAB_ORDER.length];
         suppressClickUntil = performance.now() + 500;
         activateChatTab(next, { direction: direction });
@@ -7052,7 +7057,7 @@
           closeSearch();
           return;
         }
-        if (!popToPhoneList({ history: 'push' })) navigateTo('/start');
+        if (!popToPhoneList({ history: 'push' })) navigateTo(phoneListHref());
       },
       { passive: true },
     );
@@ -7078,12 +7083,21 @@
 
   // ---- layered navigation, live refresh ----------------------------------
 
+  function phoneListHref(explicit) {
+    if (explicit) return explicit;
+    if (location.pathname === '/start') return location.pathname + location.search;
+    var viewSidebar = document.querySelector('.app > .sidebar');
+    var view = normalizeListView(viewSidebar ? viewSidebar.getAttribute('data-chat-view') : '');
+    return view === 'chats' ? '/start' : '/start?view=' + view;
+  }
+
   function popToPhoneList(opts) {
     opts = opts || {};
     if (!isPhoneViewport() || document.body.classList.contains('view-list')) return false;
+    var listHref = phoneListHref(opts.listHref);
     closeAttachmentPreview(false, { immediate: true });
     if (isUpdatePending()) {
-      window.location.href = '/start';
+      window.location.href = listHref;
       return true;
     }
     dismissEditableFocus();
@@ -7102,10 +7116,10 @@
       node.classList.remove('is-selected');
     });
     sidebar.querySelectorAll('input[name="return_to"]').forEach(function (input) {
-      input.value = '/start';
+      input.value = listHref;
     });
     document.querySelectorAll('.modal-backdrop input[name="return_to"]').forEach(function (input) {
-      input.value = '/start';
+      input.value = listHref;
     });
     if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
     var main = document.querySelector('.app > .main');
@@ -7121,7 +7135,7 @@
     document.title = 'Relay';
     if (opts.history === 'push') {
       try {
-        history.pushState({}, '', '/start');
+        history.pushState({}, '', listHref);
       } catch (error) {
         /* history may be unavailable in a sandbox */
       }
@@ -7131,7 +7145,7 @@
       animateScreenTransition(false, snapshot);
     }
     window.setTimeout(function () {
-      if (location.pathname !== '/start' || !document.body.classList.contains('view-list')) return;
+      if (location.pathname !== '/start' || location.pathname + location.search !== listHref || !document.body.classList.contains('view-list')) return;
       syncPresence();
       requestResumeRefresh(0);
     }, reduced ? 0 : 260);
@@ -9956,6 +9970,7 @@
   }
 
   function prefetchTabOrder() {
+    if (activeChatTab === 'closed' || activeChatTab === 'shared') return [activeChatTab, 'chats'];
     if (activeChatTab === 'docs') return ['docs', 'chats'];
     return ['chats', 'docs'];
   }
@@ -12254,9 +12269,12 @@
       var url = new URL(link.href, location.href);
       if (url.origin !== location.origin) return;
       if (url.pathname.indexOf('/api/') === 0 || url.pathname === '/agents.md') return;
-      if ((url.pathname === '/start' || (url.pathname === '/chats' && !url.search)) && popToPhoneList({ history: 'push' })) {
-        event.preventDefault();
-        return;
+      if (url.pathname === '/start' || (url.pathname === '/chats' && !url.search)) {
+        var listHref = url.pathname === '/start' ? url.pathname + url.search : '/start';
+        if (popToPhoneList({ history: 'push', listHref: listHref })) {
+          event.preventDefault();
+          return;
+        }
       }
       if (openCachedChat(url, { history: 'push', animateScreen: true })) {
         event.preventDefault();
@@ -12318,7 +12336,7 @@
 
     window.addEventListener('popstate', function () {
       chatRouteSeq += 1;
-      if (location.pathname === '/start' && popToPhoneList({ history: 'none' })) return;
+      if (location.pathname === '/start' && popToPhoneList({ history: 'none', listHref: location.pathname + location.search })) return;
       var popUrl = new URL(location.href);
       if (openCachedChat(popUrl, { history: 'none', animateScreen: true, allowSamePath: true })) return;
       if (/^\/chats\/\d+$/.test(popUrl.pathname) && !popUrl.search) {

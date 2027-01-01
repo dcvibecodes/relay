@@ -22,7 +22,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, nextKeyIdAfterRemoval, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, harnessPane, plansPage, errorPage, landingPage, guidePage, feedbackPage, publicChatsPage, sharedChatPage, newChatPane, quickNewChatPane, chatSettingsPane, keysPane, threadPane, threadMessageItems, sidebar, reactionChips, replyExcerpt, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, harnessPane, plansPage, errorPage, landingPage, guidePage, feedbackPage, publicChatsPage, sharedChatPage, newChatPane, quickNewChatPane, chatSettingsPane, keysPane, threadPane, threadMessageItems, sidebar, reactionChips, replyExcerpt, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel, normalizeListView } = require('./views');
 const { esc } = require('./render');
 const {
   MAX_UPLOAD_BYTES,
@@ -775,7 +775,7 @@ function createApp(options = {}) {
     try {
       const url = new URL(String(returnTo || '/start'), 'http://relay.local');
       const view = url.searchParams.get('view');
-      if (view === 'docs' || view === 'shared') return view;
+      if (view === 'docs' || view === 'shared' || view === 'closed') return view;
       if (/^\/chats\/\d+/.test(url.pathname)) {
         const nested = url.searchParams.get('return_to');
         if (nested) return listViewFromReturnTo(nested);
@@ -2117,7 +2117,7 @@ function createApp(options = {}) {
 
   const startPage = (view) => (req, res) => {
     const storage = storageInfo(req.owner);
-    const sidebarView = req.query && (req.query.view === 'docs' || req.query.view === 'shared') ? req.query.view : 'chats';
+    const sidebarView = normalizeListView(req.query && req.query.view);
     const chats = store.listChats(req.owner.id);
     let notice = pageNotice(req.query, req.owner);
     if (!notice && storage.full) notice = storageLimitMessageFor(req.owner);
@@ -2538,7 +2538,8 @@ function createApp(options = {}) {
     const freshChat = store.getChat(req.owner.id, chat.id) || chat;
     const quickSession = freshChat.is_quick ? store.getQuickSessionByChatAndOwner(freshChat.id, req.owner.id) : null;
     const liveReturnTo = safeReturnTo(req.query.return_to, '');
-    const liveView = liveReturnTo ? listViewFromReturnTo(liveReturnTo) : 'chats';
+    const liveView = liveReturnTo ? listViewFromReturnTo(liveReturnTo) : freshChat.status === 'open' ? 'chats' : 'closed';
+    const liveBackHref = liveView === 'chats' ? '' : liveReturnTo || '/start?view=closed';
     res.set('Cache-Control', 'no-store');
     res.json({
       ok: true,
@@ -2549,11 +2550,11 @@ function createApp(options = {}) {
         aroundMessageId: jump ? jump.id : null,
         searchQuery: jump ? jump.query : '',
         quickToken: quickSession && (quickSession.state === 'active' || quickSession.state === 'starting') ? quickSession.token : '',
-        backHref: liveView === 'chats' ? '' : liveReturnTo,
+        backHref: liveBackHref,
       }),
       sidebarHtml: sidebarHtmlFor(req, {
         activeId: freshChat.id,
-        returnTo: safeReturnTo(req.query.return_to, `/chats/${freshChat.id}`),
+        returnTo: liveBackHref || safeReturnTo(req.query.return_to, `/chats/${freshChat.id}`),
         chatStatus: freshChat.status,
       }),
     });
@@ -2758,7 +2759,8 @@ function createApp(options = {}) {
     }
     const chats = store.listChats(req.owner.id);
     const threadReturnTo = safeReturnTo(req.query.return_to, '');
-    const threadView = threadReturnTo ? listViewFromReturnTo(threadReturnTo) : 'chats';
+    const threadView = threadReturnTo ? listViewFromReturnTo(threadReturnTo) : chat.status === 'open' ? 'chats' : 'closed';
+    const threadBackHref = threadView === 'chats' ? '' : threadReturnTo || '/start?view=closed';
     res.send(
       appPage({
         notifications: notificationsConfig(req.owner),
@@ -2782,7 +2784,7 @@ function createApp(options = {}) {
           showLatestLink: Boolean(before),
           aroundMessageId: jump ? jump.id : null,
           searchQuery: jump ? jump.query : '',
-          backHref: threadView === 'chats' ? '' : threadReturnTo,
+          backHref: threadBackHref,
         }),
       }),
     );
@@ -4702,16 +4704,24 @@ function createApp(options = {}) {
     const query = String(raw ?? '').trim().slice(0, 200);
     if (!query) return res.json({ ok: true, chats: [] });
     const limit = Math.max(1, Math.min(20, Number(req.query.limit) || 10));
-    const chats = store.searchChatsForKey(req.apiKey.owner_id, req.apiKey.id, query, limit).map((chat) => ({
-      id: chat.id,
-      title: chat.title,
-      status: chat.status,
-      mode: chat.mode === 'free' ? 'free' : 'turn',
-      quick: Boolean(chat.is_quick),
-      updated_at: chat.updated_at,
-      matched_message_id: chat.matched_message_id === null || chat.matched_message_id === undefined ? null : Number(chat.matched_message_id),
-      matched_body: chat.matched_body ? previewOf(chat.matched_body) : null,
-    }));
+    const chats = store.searchChatsForKey(req.apiKey.owner_id, req.apiKey.id, query, limit).map((chat) => {
+      const matchedId = chat.matched_message_id === null || chat.matched_message_id === undefined ? null : Number(chat.matched_message_id);
+      const matched = matchedId ? store.getMessageForOwner(req.apiKey.owner_id, chat.id, matchedId) : null;
+      return {
+        id: chat.id,
+        title: chat.title,
+        status: chat.status,
+        mode: chat.mode === 'free' ? 'free' : 'turn',
+        quick: Boolean(chat.is_quick),
+        updated_at: chat.updated_at,
+        matched_message_id: matchedId,
+        matched_body: chat.matched_body ? previewOf(chat.matched_body) : null,
+        matched_reactions:
+          matched && !matched.deleted_at
+            ? apiReactionsShape(store.listMessageReactionsForMessage(req.apiKey.owner_id, chat.id, matchedId))
+            : null,
+      };
+    });
     res.json({ ok: true, chats });
   });
 

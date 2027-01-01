@@ -2305,7 +2305,7 @@ html.keyboard-open .app {
     bottom: 0;
     left: 0;
     z-index: 0;
-    background: linear-gradient(to bottom, var(--bg) 0 var(--safe-top), color-mix(in srgb, var(--bg) 84%, transparent) var(--safe-top));
+    background: linear-gradient(to bottom, var(--bg) 0 var(--safe-top), color-mix(in srgb, var(--bg) 84%, transparent) calc(var(--safe-top) + 8px));
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
     pointer-events: none;
@@ -10073,7 +10073,7 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     bottom: 0;
     left: 0;
     z-index: 0;
-    background: linear-gradient(to bottom, var(--bg) 0 var(--safe-top), color-mix(in srgb, var(--bg) 84%, transparent) var(--safe-top));
+    background: linear-gradient(to bottom, var(--bg) 0 var(--safe-top), color-mix(in srgb, var(--bg) 84%, transparent) calc(var(--safe-top) + 8px));
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
     pointer-events: none;

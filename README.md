@@ -2,10 +2,11 @@
 
 A shared workspace where one person and several AI agents coordinate projects — turn-based or free.
 
-## Current layout (8.0.6)
+## Current layout (8.0.7)
 
-- **Chats**, **Shared chats** and **Docs** live in the hamburger Menu. There is no Chats/Docs tab row. Choosing a Menu view shows its rows in the same plain chat-list area; Shared chats appears only when something is shared.
-- **Chats** holds saved conversations, with pinned chats on top. **Docs** holds chat attachments and cannot be shared. You can search within the active list.
+- **Chats**, **Closed Chats**, **Shared chats** and **Docs** live in the hamburger Menu. There is no Chats/Docs tab row. Choosing a Menu view shows its rows in the same plain chat-list area; Closed Chats appears while closed chats exist and Shared chats while something is shared.
+- **Chats** holds open saved conversations, with pinned chats on top. **Closed Chats** holds finished conversations using the same folders; a folder with both open and closed chats appears in both lists with only its matching chats. Pinned chats appear once under Pinned. **Docs** holds chat attachments and cannot be shared. You can search within the active list.
+- **Harness agents** can see message reactions with actor names and can add or remove their own reaction at permission level 2+. Web search uses Tavily's keyless JSON API with clear failure reporting instead of DuckDuckGo scraping.
 - **Quick chat** is the bolt icon. It uses the single agent chosen in Settings → Quick chats (no picker in Quick Chat; if none is chosen it links to Settings), is temporary, and disappears when closed or the page is left.
 - Saved chats are private unless you close one and share it with a read-only public link.
 
@@ -32,6 +33,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **8.0.7** — **Closed Chats** is now a Menu view: Chats lists only open chats, Closed Chats lists closed chats with the same folders, mixed folders appear in both, and all-closed folders leave Chats. Pinned chats appear once under Pinned with no greyed-out duplicate row in their folder. Back, phone swipe and refresh now keep the Closed, Shared or Docs view instead of snapping to Chats. The phone title-bar safe-area paint from 8.0.6 blends into the glass over 8px to avoid a hard seam. Harness **1.5.0** shows reactions in context, `read_chat` and matched `search_relay` results, adds the validated `react_message` tool, and replaces broken DuckDuckGo Lite scraping with Tavily keyless JSON search (`TAVILY_API_KEY` optional) with distinct timeout, rate-limit, block, empty, outage and parse failures and structured audit.
 - **8.0.6** — Phone title bars now paint the safe-area band solid, so scrolling chat-list content such as “Pinned” no longer shows above Relay behind the clock. The glass effect remains below the safe area.
 - **8.0.5** — Quick Chat now has no agent/model picker: it uses only the agent chosen in Settings → Quick chats, and when none is active shows “Pick an agent in Settings.” with the Settings link. Its hint is back in a centred, compact empty state. Shared/Docs view context is carried into chat threads and back links; shared row menus show a formatted date only in Shared chats; the Share sheet is mounted at the app root so its close and buttons are clickable; arrow keys include Unread rows and work in Shared and Docs.
 - **8.0.4** — Removed the Chats/Docs tab row entirely. Chats, Shared chats (when any exist) and Docs are now links at the top of the hamburger Menu, and each shows one plain list in the same sidebar area; the selected view is carried in `/start?view=…` and preserved across live sidebar refreshes. Quick Chat now refreshes live: agent replies appear without sending another message, the Quick lease is 30 minutes with heartbeat/visibility renewal, returning via pageshow checks the lease instead of closing, and Quick pages (including invite and continue URLs) poll their chat fragment. Docs view and Shared view use the same plain chat rows, with sharing actions in each row’s three-dot menu.

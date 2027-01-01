@@ -803,13 +803,19 @@ test('the sidebar separates Private and Public chats and the landing page lists 
   assert.match(start.text, /data-chat-view="chats"/);
   const menuHtml = /<div class="sidebar-menu-view" id="sidebar-menu"[\s\S]*?<div class="chat-select-bar"/.exec(start.text)[0];
   assert.match(menuHtml, /href="\/start"[^>]*>.*?<span>Chats<\/span>/s);
+  assert.match(menuHtml, /href="\/start\?view=closed"[^>]*>.*?<span>Closed Chats<\/span>/s);
   assert.match(menuHtml, /href="\/start\?view=shared"[^>]*>.*?<span>Shared chats<\/span>/s);
   assert.match(menuHtml, /href="\/start\?view=docs"[^>]*>.*?<span>Docs<\/span>/s);
-  assert.ok(menuHtml.indexOf('>Chats<') < menuHtml.indexOf('>Shared chats<') && menuHtml.indexOf('>Shared chats<') < menuHtml.indexOf('>Docs<'), 'Menu order is Chats, Shared chats, Docs');
+  assert.ok(menuHtml.indexOf('>Chats<') < menuHtml.indexOf('>Closed Chats<') && menuHtml.indexOf('>Closed Chats<') < menuHtml.indexOf('>Shared chats<') && menuHtml.indexOf('>Shared chats<') < menuHtml.indexOf('>Docs<'), 'Menu order is Chats, Closed Chats, Shared chats, Docs');
   const chatsPanel = /<div class="chat-panel"[^>]*data-chat-panel="chats"[\s\S]*?<div class="chat-panel chat-panel-search"/.exec(start.text)[0];
   assert.match(chatsPanel, /Private room/);
-  assert.match(chatsPanel, /Public room/);
+  assert.doesNotMatch(chatsPanel, /Public room/, 'closed chats stay out of the main chat list');
   assert.doesNotMatch(chatsPanel, /chat-list-shared/);
+  const closedView = await browser.request('/start?view=closed');
+  assert.match(closedView.text, /data-chat-view="closed"/);
+  const closedPanel = /<div class="chat-panel"[^>]*data-chat-panel="closed"[\s\S]*?<div class="chat-panel chat-panel-search"/.exec(closedView.text)[0];
+  assert.match(closedPanel, /Public room/);
+  assert.doesNotMatch(closedPanel, /Private room/);
   const sharedView = await browser.request('/start?view=shared');
   assert.match(sharedView.text, /data-chat-view="shared"/);
   const sharedPanel = /<div class="chat-panel"[^>]*data-chat-panel="shared"[\s\S]*?<div class="chat-panel chat-panel-search"/.exec(sharedView.text)[0];
@@ -843,9 +849,12 @@ test('the sidebar separates Private and Public chats and the landing page lists 
   assert.doesNotMatch(publicAfter.text, /Public room/);
   assert.match(publicAfter.text, /No public conversations yet/);
   const startAfter = await browser.request('/start');
-  assert.doesNotMatch(startAfter.text, /data-action="open-shared-chats"|class="chat-list chat-list-shared"/, 'Shared disappears from the Menu after the last unshare');
+  assert.doesNotMatch(startAfter.text, /data-action="open-shared-chats"|class="chat-list chat-list-shared"|href="\/start\?view=shared"/, 'Shared disappears from the Menu after the last unshare');
   assert.match(startAfter.text, /Private room/);
-  assert.match(startAfter.text, /Public room/);
+  assert.doesNotMatch(startAfter.text, /Public room/);
+  const closedAfter = await browser.request('/start?view=closed');
+  assert.match(closedAfter.text, /Public room/);
+  assert.match(closedAfter.text, /href="\/start\?view=closed"[^>]*>.*?<span>Closed Chats<\/span>/s);
 
   // Public again, then delete the shared chat: it must disappear from the public page too.
   await browser.request(`/chats/${publicId}/share`, { method: 'POST', form: { csrf } });
@@ -4289,7 +4298,7 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /var CHAT_TAB_ORDER = \['chats', 'docs'\];/);
   assert.match(js, /function activateChatTab\(name, options\)/);
-  assert.match(js, /CHAT_TAB_ORDER\.indexOf\(panelName\) !== -1/);
+  assert.match(js, /LIST_VIEWS\.indexOf\(panelName\) !== -1/);
   assert.match(js, /function scrollToTargetMessage\(url\)/);
   assert.match(js, /\^#message-\(\\d\+\)\$/);
   assert.match(js, /thread\.scrollTop = Math\.max\(0, top\);/);
@@ -5327,7 +5336,8 @@ test('5.0.5: pill list header collapse, tab unread dots, top safe veil and compa
   // Chats/Docs tab row is gone; views are Menu links and the sidebar carries the server view.
   assert.doesNotMatch(views, /class="chat-tab\$|data-chat-tab=/);
   assert.match(views, /data-chat-view="\$\{esc\(view\)\}"/);
-  assert.match(js, /function setupChatTabs\(\) \{[\s\S]*?if \(!tabs\.length\) \{[\s\S]*?serverView === 'docs' \|\| serverView === 'shared'/s);
+  assert.match(js, /var LIST_VIEWS = \['chats', 'closed', 'shared', 'docs'\];/);
+  assert.match(js, /function setupChatTabs\(\) \{[\s\S]*?if \(!tabs\.length\) \{[\s\S]*?activeChatTab = normalizeListView\(serverView\);/s);
   assert.match(js, /syncTabUnreadDots\(\);/);
 
   // Pill-active mobile list keeps the normal title bar stack; only the head actions move into the pill.
@@ -5495,7 +5505,7 @@ test('chat pane prefetch is lightweight, idle and non-blocking; catch-up spinner
   const fetchPrefetch = /function fetchChatPanePrefetch\(id\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.doesNotMatch(fetchPrefetch, /innerHTML|template\.content|createElement\('template'\)/, 'prefetch stores HTML strings without DOM parsing on the main thread');
   assert.match(js, /requestIdleCallback/);
-  assert.match(js, /function prefetchTabOrder\(\) \{\s*if \(activeChatTab === 'docs'\) return \['docs', 'chats'\];\s*return \['chats', 'docs'\];\s*\}/s);
+  assert.match(js, /function prefetchTabOrder\(\) \{\s*if \(activeChatTab === 'closed' \|\| activeChatTab === 'shared'\) return \[activeChatTab, 'chats'\];\s*if \(activeChatTab === 'docs'\) return \['docs', 'chats'\];\s*return \['chats', 'docs'\];\s*\}/s);
   assert.match(js, /var SYNC_INDICATOR_DELAY_MS = 150;/);
   assert.match(js, /function startChatSyncIndicator\(chatId\)/);
   assert.match(js, /chatSyncState\.pendingChatId = chatId;/);
@@ -6082,8 +6092,8 @@ test('public chats listing shows only the admin public chats while every public 
   assert.match(adminShared.text, /Admin public topic/);
   assert.match(adminShared.text, /class="shared-thread"/);
 
-  // A user's own Public Chats sidebar tab still shows their own public chat.
-  const otherStart = await other.browser.request('/start');
+  // A user's own closed view still shows their own closed public chat.
+  const otherStart = await other.browser.request('/start?view=closed');
   assert.match(otherStart.text, /Other public topic/);
   assert.match(otherStart.text, new RegExp(`/chats/${otherPublic.chatId}`));
 
@@ -9673,7 +9683,7 @@ test('chat retention clears over-age chats, exempts pinned and public, warns on 
   assert.equal(db.prepare('SELECT pinned FROM chats WHERE id = ?').get(pinnedOld).pinned, 1);
 
   // Sidebar carries the warning hook for the popover.
-  const page = await browser.request('/settings');
+  const page = await browser.request('/start?view=closed');
   assert.match(page.text, /data-retention-unpin="30 days"/);
   assert.match(page.text, /data-unpin-retention-modal/);
 
@@ -10444,13 +10454,13 @@ test('phone chat-to-list pop slides the chat snapshot above the live list via ba
   assert.match(js, /if \(main\) \{\s*pruneUnreadAnchorOnLeave\(main\.getAttribute\('data-chat-id'\) \|\| ''\);\s*main\.remove\(\);\s*\}/s);
   assert.match(js, /document\.body\.className = 'view-list';/);
   assert.match(js, /document\.title = 'Relay';/);
-  assert.match(js, /history\.pushState\(\{\}, '', '\/start'\)/);
+  assert.match(js, /history\.pushState\(\{\}, '', listHref\)/);
   assert.match(js, /if \(snapshot\) \{\s*mountScreenSnapshot\(snapshot\);\s*animateScreenTransition\(false, snapshot\);\s*\}/);
   assert.match(js, /snapshot\.animate\(\s*\[\{ transform: 'none' \}, \{ transform: 'translateX\(100%\)' \}\],\s*\{ duration: duration, easing: easing \}/);
   assert.match(js, /:\s*'cubic-bezier\(0\.4, 0, 0\.2, 1\)';/);
-  assert.match(js, /if \(!popToPhoneList\(\{ history: 'push' \}\)\) navigateTo\('\/start'\);/);
-  assert.match(js, /if \(location\.pathname === '\/start' && popToPhoneList\(\{ history: 'none' \}\)\) return;/);
-  assert.match(js, /url\.pathname === '\/start' \|\| \(url\.pathname === '\/chats' && !url\.search\)\) && popToPhoneList\(\{ history: 'push' \}\)/);
+  assert.match(js, /if \(!popToPhoneList\(\{ history: 'push' \}\)\) navigateTo\(phoneListHref\(\)\);/);
+  assert.match(js, /if \(location\.pathname === '\/start' && popToPhoneList\(\{ history: 'none', listHref: location\.pathname \+ location\.search \}\)\) return;/);
+  assert.match(js, /var listHref = url\.pathname === '\/start' \? url\.pathname \+ url\.search : '\/start';\s*if \(popToPhoneList\(\{ history: 'push', listHref: listHref \}\)\)/);
   assert.match(js, /var pop = animate && !fromList && toList;/);
   assert.match(js, /else if \(pop\) snapshot = screenSnapshot\('\.main', 35\);/);
 
@@ -10476,7 +10486,7 @@ test('phone swipe right anywhere in a chat or new chat triggers the Workspace po
   assert.match(swipeFn, /if \(dx < SWIPE_THRESHOLD \|\| dx <= Math\.abs\(dy\) \* 1\.2\) return;/);
   assert.match(swipeFn, /suppressClickUntil = Date\.now\(\) \+ 500;/);
   assert.match(swipeFn, /if \(document\.body\.classList\.contains\('view-list'\)\) \{\s*closeSearch\(\);\s*return;\s*\}/, 'open search closes on the in-app swipe instead of navigating');
-  assert.match(swipeFn, /if \(!popToPhoneList\(\{ history: 'push' \}\)\) navigateTo\('\/start'\);/);
+  assert.match(swipeFn, /if \(!popToPhoneList\(\{ history: 'push' \}\)\) navigateTo\(phoneListHref\(\)\);/);
   assert.match(swipeFn, /if \(Date\.now\(\) >= suppressClickUntil\) return;\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);/);
   assert.match(css, /body\.view-thread \.thread-head,\s*body\.view-thread \.thread-shell,\s*body\.view-thread \.composer\s*\{[^}]*touch-action:\s*pan-y pinch-zoom;/s, 'vertical scrolling stays native on chat content');
   assert.doesNotMatch(css, /body\.swipe-back|\.swipe-back/, 'no live-drag fixed sidebar layer remains to mis-composite on mobile Safari');
@@ -10567,7 +10577,7 @@ test('sidebar menu has Chats and Docs links and the thread header has no hamburg
   assert.match(thread.text, /class="icon-btn only-mobile" href="\/start" aria-label="Back to chats"/);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.doesNotMatch(js, /data-action="open-chats"|var openChats/);
-  assert.match(js, /if \(!popToPhoneList\(\{ history: 'push' \}\)\) navigateTo\('\/start'\);/);
+  assert.match(js, /if \(!popToPhoneList\(\{ history: 'push' \}\)\) navigateTo\(phoneListHref\(\)\);/);
 });
 
 test('pinned chat icon is a polished slanted pushpin on the title row beside #', async (t) => {
@@ -11397,7 +11407,7 @@ test('deep sweep: group button mobile hit area, attachment download links and pa
   assert.match(js, /oldApp\.classList\.remove\('drawer-open'\);/);
   assert.match(js, /var newHasComposer = Boolean\(newMain\.querySelector\(':scope > \.composer > \.composer-row'\)\);/);
   assert.match(js, /if \(newHasComposer && oldPendingNodes\.length\) \{/);
-  assert.match(js, /document\.querySelectorAll\('\.modal-backdrop input\[name="return_to"\]'\)\.forEach\(function \(input\) \{\s*input\.value = '\/start';/);
+  assert.match(js, /document\.querySelectorAll\('\.modal-backdrop input\[name="return_to"\]'\)\.forEach\(function \(input\) \{\s*input\.value = listHref;/);
   const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   assert.match(appJs, /if \(typeof value === 'string' \|\| typeof value === 'number'\) return String\(value\)\.trim\(\) !== '';\s*return true;/);
 
@@ -11460,7 +11470,9 @@ test('Select and bulk delete remove multiple docs and chats, warn about shared c
   assert.match(page.text, /data-select-item data-select-type="chats" data-select-id="\d+"/);
   const docsBefore = await browser.request('/start?view=docs');
   assert.match(docsBefore.text, /data-select-item data-select-type="docs" data-select-id="\d+"/);
-  assert.match(page.text, new RegExp(`data-chat-id="${c3}" data-shared="true"`));
+  assert.doesNotMatch(page.text, new RegExp(`data-chat-id="${c3}"`), 'closed shared chat stays out of Chats');
+  const closedPage = await browser.request('/start?view=closed');
+  assert.match(closedPage.text, new RegExp(`data-chat-id="${c3}" data-shared="true"`));
   assert.match(page.text, new RegExp(`data-chat-id="${c1}" data-shared="false"`));
 
   const docsGone = await browser.request('/docs/bulk-delete', {
@@ -11983,16 +11995,24 @@ test('pinned chats render in a top Pinned section once, without meta/group label
   const pinnedSection = /<section class="chat-group chat-system-section chat-pinned-section"[^>]*data-pinned-section>[\s\S]*?<\/section>/.exec(chats)[0];
   assert.ok(pinnedSection, 'Chats has a Pinned section');
   const pinnedTitles = [...pinnedSection.matchAll(/class="chat-title">([^<]+)</g)].map((match) => match[1]);
-  for (const title of ['Pinned ungrouped plan', 'Pinned grouped plan', 'Pinned solo plan', 'Public pinned plan']) {
+  for (const title of ['Pinned ungrouped plan', 'Pinned grouped plan', 'Pinned solo plan']) {
     assert.ok(pinnedTitles.includes(title), `${title} appears in Pinned`);
   }
+  assert.equal(pinnedTitles.includes('Public pinned plan'), false, 'a closed pinned chat is not in the open Chats list');
   assert.ok(chats.indexOf('data-pinned-section') < chats.indexOf(`data-group-id="${research.id}"`), 'Pinned sits above groups');
   assert.ok(chats.indexOf('data-pinned-section') < chats.indexOf('Ungrouped chat one'), 'Pinned sits above ungrouped chats');
   assert.ok(chats.indexOf(`data-group-id="${research.id}"`) < chats.indexOf('Ungrouped chat one'), 'ungrouped chats stay below groups');
   for (const id of [pGrouped, pUngrouped, pSolo, u1, g1, g2]) {
     assert.equal(rowCount(chats, id), 1, `chat ${id} appears once in Chats`);
   }
-  assert.equal(rowCount(chats, pubPinned), 1, 'a shared pinned chat appears once in Chats');
+  assert.equal(rowCount(chats, pubPinned), 0, 'a closed pinned chat stays out of Chats');
+  const closedView = await browser.request('/start?view=closed');
+  const closedPanel = /<div class="chat-panel"[^>]*data-chat-panel="closed"[\s\S]*?<div class="chat-panel chat-panel-search"/.exec(closedView.text)[0];
+  assert.match(closedPanel, /Public pinned plan/);
+  assert.equal(rowCount(closedPanel, pubPinned), 1, 'closed pinned chat appears once in Closed Chats');
+  const sharedView = await browser.request('/start?view=shared');
+  const sharedPanel = /<div class="chat-panel"[^>]*data-chat-panel="shared"[\s\S]*?<div class="chat-panel chat-panel-search"/.exec(sharedView.text)[0];
+  assert.match(sharedPanel, /Public pinned plan/);
   const pGroupedStart = pinnedSection.indexOf(`data-chat-id="${pGrouped}"`);
   const pGroupedEnd = pinnedSection.indexOf('data-chat-id="', pGroupedStart + 1);
   const pGroupedRow = pinnedSection.slice(pGroupedStart, pGroupedEnd === -1 ? undefined : pGroupedEnd);
@@ -12001,8 +12021,13 @@ test('pinned chats render in a top Pinned section once, without meta/group label
   assert.match(chats, new RegExp(`data-group-id="${research.id}"`));
   assert.match(chats, /Group chat one/);
   assert.match(chats, /Group chat two/);
-  assert.match(chats, new RegExp(`<div class="chat-pinned-ghost" data-pinned-ghost="${pGrouped}" aria-hidden="true">`));
-  assert.match(chats, new RegExp(`<div class="chat-pinned-ghost" data-pinned-ghost="${pSolo}" aria-hidden="true">`));
+  assert.doesNotMatch(chats, /chat-pinned-ghost|data-pinned-ghost/, 'pinned rows are never repeated as greyed-out folder ghosts');
+  const researchSection = new RegExp(`<section class="chat-group" data-group-id="${research.id}"[\\s\\S]*?<\\/section>`).exec(chats)[0];
+  assert.doesNotMatch(researchSection, /Pinned grouped plan/, 'a pinned chat does not also sit in its folder');
+  assert.match(researchSection, /Group chat one/);
+  const soloSection = new RegExp(`<section class="chat-group" data-group-id="${solo.id}"[\\s\\S]*?<\\/section>`).exec(chats);
+  assert.equal(soloSection, null, 'a folder with only a pinned chat has no duplicate ghost row');
+  assert.equal(rowCount(chats, pSolo), 1, 'pinned chat appears only once in the Pinned section');
 
   // Unpinning the grouped pinned chat returns it to its group rows and removes the ghost.
   await pin(pGrouped, '0');
@@ -12014,14 +12039,16 @@ test('pinned chats render in a top Pinned section once, without meta/group label
   assert.doesNotMatch(afterChats, new RegExp(`data-pinned-ghost="${pGrouped}"`));
   assert.equal(rowCount(afterChats, pGrouped), 1);
 
-  // Unpinning the remaining non-shared pinned chats leaves only the shared pinned chat.
+  // Unpinning the remaining open pinned chats removes the open Pinned section; the closed pinned chat stays in Closed Chats.
   await pin(pUngrouped, '0');
   await pin(pSolo, '0');
   after = await browser.request('/start');
   afterChats = after.text.slice(after.text.indexOf('data-chat-panel="chats"'), after.text.indexOf('data-chat-panel="docs"'));
-  afterPinned = /<section class="chat-group chat-system-section chat-pinned-section"[^>]*data-pinned-section>[\s\S]*?<\/section>/.exec(afterChats)[0];
-  assert.match(afterPinned, /Public pinned plan/);
-  assert.doesNotMatch(afterPinned, /Pinned ungrouped plan|Pinned grouped plan|Pinned solo plan/);
+  assert.doesNotMatch(afterChats, /data-pinned-section/, 'no Pinned section remains when no open chat is pinned');
+  const closedAfter = await browser.request('/start?view=closed');
+  const closedAfterPanel = /<div class="chat-panel"[^>]*data-chat-panel="closed"[\s\S]*?<div class="chat-panel chat-panel-search"/.exec(closedAfter.text)[0];
+  assert.match(closedAfterPanel, /data-pinned-section[\s\S]*Public pinned plan/);
+  assert.doesNotMatch(closedAfterPanel, /Pinned ungrouped plan|Pinned grouped plan|Pinned solo plan/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
@@ -12136,7 +12163,7 @@ test('expand/collapse-all header icon is scaled to match the other header glyphs
 test('unread section appears only with unread chats and pinned collapses', () => {
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  assert.match(views, /const unreadChats = items\.filter/);
+  assert.match(views, /const unreadChats = panelName === 'closed' \? \[\] : items\.filter/);
   assert.match(views, /const unreadSection = unreadChats\.length/);
   assert.match(views, /kind: 'unread'/);
   assert.match(views, /kind: 'pinned'/);
@@ -13422,7 +13449,7 @@ test('version endpoint, live response version, and async app-update prompt are w
   assert.match(js, /var docVersion = decodeAssetVersion\(docVersionMeta \? docVersionMeta\.getAttribute\('content'\) : ''\);\s*if \(docVersion && loadedAssetVersionValue\(\) && docVersion !== loadedAssetVersionValue\(\)\)/s);
   assert.match(js, /var ajaxVersion = decodeAssetVersion\(ajaxVersionMeta \? ajaxVersionMeta\.getAttribute\('content'\) : ''\);\s*if \(ajaxVersion && loadedAssetVersionValue\(\) && ajaxVersion !== loadedAssetVersionValue\(\)\)/s);
   assert.match(js, /if \(isUpdatePending\(\)\) \{\s*window\.location\.href = url\.href;\s*return true;\s*\}/s);
-  assert.match(js, /if \(isUpdatePending\(\)\) \{\s*window\.location\.href = '\/start';\s*return true;\s*\}/s);
+  assert.match(js, /if \(isUpdatePending\(\)\) \{\s*window\.location\.href = listHref;\s*return true;\s*\}/s);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.update-ready-pill,\s*\.sidebar-sync-pill \{[^}]*position:\s*fixed;[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);/s);
   assert.match(css, /\.update-ready-pill \{\s*top:\s*calc\(8px \+ env\(safe-area-inset-top\)\);\s*z-index:\s*95;\s*\}/s);
@@ -14438,7 +14465,7 @@ test('5.3.0: transparent iPhone status bar, phone back chevron, settings rhythm 
   assert.match(css, /body\.view-list \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar > \.chat-tabs \{[^}]*position:\s*absolute;[^}]*top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\)\);[^}]*z-index:\s*26;/s, 'tabs overlay the full-height scroller');
   assert.match(css, /body\.view-list \.sidebar > \.agent-strip-wrap,\s*\.nav-snapshot\.sidebar > \.agent-strip-wrap \{\s*grid-row:\s*2;\s*grid-column:\s*1;\s*z-index:\s*2;\s*padding-bottom:\s*var\(--safe-bottom\);\s*\}/s, 'agent strip footer sits in the second grid row below the scroller');
   assert.match(css, /body\.view-list \.chat-list,\s*\.nav-snapshot\.sidebar \.chat-list\s*\{\s*padding-top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\) \+ var\(--chat-tabs-stack\) \+ 6px\);\s*\}/s);
-  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head::before,[\s\S]*?top:\s*0;[\s\S]*?background:\s*linear-gradient\(to bottom, var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) var\(--safe-top\)\);[\s\S]*?backdrop-filter:\s*blur\(10px\);/s, 'sidebar glass paints safe-top band solid');
+  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head::before,[\s\S]*?top:\s*0;[\s\S]*?background:\s*linear-gradient\(to bottom, var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) calc\(var\(--safe-top\) \+ 8px\)\);[\s\S]*?backdrop-filter:\s*blur\(10px\);/s, 'sidebar glass paints safe-top band solid');
 
   // Tightened settings rhythm, based on the main Settings card spacing.
   assert.match(css, /\.settings-grid\s*\{\s*display:\s*grid;\s*gap:\s*10px;/s);
@@ -14734,7 +14761,7 @@ test('5.3.7: transparent top veil and phone tap-to-top strip follow the active s
   assert.doesNotMatch(css, /\.top-veil \{[^}]*background:\s*(?:linear-gradient|color-mix)/s, 'veil never paints a colour');
   assert.doesNotMatch(css, /\.top-veil \{[^}]*saturate/s, 'veil blur is neutral and never shifts the page colour');
   assert.match(css, /body\.view-list \.sidebar > \.sidebar-head,\s*\.nav-snapshot\.sidebar > \.sidebar-head \{[^}]*z-index:\s*32;[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;[^}]*\}/s);
-  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head::before,\s*\.nav-snapshot\.sidebar > \.sidebar-head::before \{[^}]*top:\s*0;[^}]*background:\s*linear-gradient\(to bottom, var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) var\(--safe-top\)\);[^}]*backdrop-filter:\s*blur\(10px\);/s, 'sidebar glass paints safe-top band solid');
+  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head::before,\s*\.nav-snapshot\.sidebar > \.sidebar-head::before \{[^}]*top:\s*0;[^}]*background:\s*linear-gradient\(to bottom, var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) calc\(var\(--safe-top\) \+ 8px\)\);[^}]*backdrop-filter:\s*blur\(10px\);/s, 'sidebar glass paints safe-top band solid');
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.sidebar-menu-head \{\s*height:\s*calc\(56px \+ var\(--safe-top\)\);\s*padding:\s*var\(--safe-top\) 8px 0 14px;\s*\}/s, 'sidebar menu close button stays below the safe strip');
   assert.doesNotMatch(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head\s*\{/, 'pill mode keeps the normal title bar stack');
   assert.match(css, /\.top-scroll-zone \{\s*display:\s*none;\s*\}/);
@@ -14793,7 +14820,7 @@ test('5.4.0: phone scrollers are full-height y=0 layers under overlaid chrome', 
   // Settings/other app panes: full-height pane-scroll + absolute glass header.
   assert.match(css, /\.pane-scroll \{\s*padding:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(var\(--safe-bottom\), 34px\)\);\s*scroll-padding-top:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\);\s*\}/s);
   assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head \{\s*position:\s*absolute;\s*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*32;[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;\s*\}/s);
-  assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head::before \{[^}]*top:\s*0;[^}]*background:\s*linear-gradient\(to bottom, var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) var\(--safe-top\)\);[^}]*backdrop-filter:\s*blur\(10px\);/s, 'pane head glass starts below safe band');
+  assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head::before \{[^}]*top:\s*0;[^}]*background:\s*linear-gradient\(to bottom, var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) calc\(var\(--safe-top\) \+ 8px\)\);[^}]*backdrop-filter:\s*blur\(10px\);/s, 'pane head glass starts below safe band');
 
   // Skeleton parity: phone backgrounds use --bg; settings head overlays body with reserved top padding.
   assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.app-skeleton,\s*\.skel-sidebar,\s*\.skel-main \{ background: var\(--bg\); \}[\s\S]*?\.skel-main-head \{\s*position:\s*absolute;\s*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*3;\s*background:\s*transparent;\s*border-bottom:\s*0;\s*\}/s);
@@ -14814,7 +14841,7 @@ test('5.4.1: header/tab glass starts below safe-top; universal translucent statu
 
   // Sidebar head itself paints nothing; glass layer starts at safe-top, children sit above it.
   assert.match(css, /body\.view-list \.sidebar > \.sidebar-head,\s*\.nav-snapshot\.sidebar > \.sidebar-head \{[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;[^}]*\}/s);
-  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head::before,\s*\.nav-snapshot\.sidebar > \.sidebar-head::before \{\s*content:\s*"";\s*position:\s*absolute;\s*top:\s*0;\s*right:\s*0;\s*bottom:\s*0;\s*left:\s*0;\s*z-index:\s*0;\s*background:\s*linear-gradient\(to bottom, var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) var\(--safe-top\)\);\s*-webkit-backdrop-filter:\s*blur\(10px\);\s*backdrop-filter:\s*blur\(10px\);\s*pointer-events:\s*none;\s*\}/s);
+  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head::before,\s*\.nav-snapshot\.sidebar > \.sidebar-head::before \{\s*content:\s*"";\s*position:\s*absolute;\s*top:\s*0;\s*right:\s*0;\s*bottom:\s*0;\s*left:\s*0;\s*z-index:\s*0;\s*background:\s*linear-gradient\(to bottom, var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) calc\(var\(--safe-top\) \+ 8px\)\);\s*-webkit-backdrop-filter:\s*blur\(10px\);\s*backdrop-filter:\s*blur\(10px\);\s*pointer-events:\s*none;\s*\}/s);
   assert.match(css, /body\.view-list \.sidebar > \.sidebar-head > \.wordmark,\s*body\.view-list \.sidebar > \.sidebar-head > \.head-actions[\s\S]*?position:\s*relative;\s*z-index:\s*1;/s);
   assert.doesNotMatch(css, /\.sidebar-head[^{}]*\{[^}]*linear-gradient\(to bottom, transparent 0, transparent var\(--safe-top\)/s, 'sidebar head has no transparent-stop gradient');
 
@@ -14828,7 +14855,7 @@ test('5.4.1: header/tab glass starts below safe-top; universal translucent statu
 
   // Settings pane header follows the same unpainted-safe-band rule.
   assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head \{[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;[^}]*\}/s);
-  assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head::before \{[^}]*top:\s*0;[^}]*background:\s*linear-gradient\(to bottom, var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) var\(--safe-top\)\);[^}]*backdrop-filter:\s*blur\(10px\);/s);
+  assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head::before \{[^}]*top:\s*0;[^}]*background:\s*linear-gradient\(to bottom, var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) calc\(var\(--safe-top\) \+ 8px\)\);[^}]*backdrop-filter:\s*blur\(10px\);/s);
 
   // Universal meta + safe-top padding for landing/auth/guide/shared pages.
   assert.match(render, /interactive-widget=resizes-content, viewport-fit=cover">/);
@@ -16340,7 +16367,7 @@ test('5.11.21 single-line rows show title + # with state icons, no meta line, 44
   assert.match(views, /const chatRowSide = \(chat\) => `<span class="chat-side"><span class="chat-id">#\$\{chat\.id\}<\/span>/);
   assert.match(views, /chat\.pinned \? `<span class="chat-pin" title="Pinned" aria-label="Pinned">\$\{icon\('pin'\)\}<\/span>` : ''/);
   assert.match(views, /chat\.status !== 'open' \? `<span class="chat-closed" title="Closed" aria-label="Closed">\$\{icon\('lock'\)\}<\/span>` : ''/);
-  assert.match(views, /<span class="chat-title">\$\{esc\(chat\.title\)\}<\/span>\s*\$\{chatRowSide\(chat\)\}/);
+  assert.match(views, /<a class="chat-row chat-unread-row[^>]*>\s*<span class="chat-title">\$\{esc\(chat\.title\)\}<\/span>[\s\S]*?\$\{chatRowSide\(chat\)\}\s*<\/a>/);
   assert.match(views, /<a class="doc-row" href="\$\{chatHref\}" title="Open chat at this message">\s*<span class="doc-title">\$\{esc\(doc\.filename\)\}<\/span>\s*<span class="doc-chat">#\$\{doc\.chat_id\}<\/span>\s*<\/a>/);
   assert.match(views, /<div class="skel-chat-row"><span class="skel skel-chat-title"><\/span><span class="skel skel-chat-id"><\/span><\/div>/);
   assert.match(render, /lock: '<rect x="5" y="10\.5" width="14" height="10" rx="2"\/>/);
@@ -17786,4 +17813,149 @@ test('8.0.5 share sheet portals to the app root, closes via backdrop, and arrow 
   assert.match(navRows, /activeChatTab === 'docs' \? '\.doc-row-shell\[data-doc-id\] > a\.doc-row'/, 'Docs rows use the same arrow navigation');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.menu-shared-date \{[^}]*padding:\s*8px 10px 2px;[^}]*font-size:\s*11\.5px;/s);
+});
+
+test('8.0.7 closed chats move out of Chats into Closed Chats, folders split by state, and pinned chats are never duplicated', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const makeGroup = async (name) => {
+    await browser.request('/groups', { method: 'POST', form: { csrf, name, created_tab: 'chats', return_to: '/start' } });
+    return db.prepare('SELECT * FROM chat_groups WHERE name = ?').get(name);
+  };
+  const debates = await makeGroup('Debates');
+  const history = await makeGroup('History');
+  const finance = await makeGroup('Finance');
+  const makeChat = async (topic, groupId) => {
+    const res = await browser.request('/chats', {
+      method: 'POST',
+      form: { csrf, mode: 'turn', topic, group_id: String(groupId), who_starts: String(muse.id) },
+    });
+    return Number(res.location.split('/').pop());
+  };
+  const closeChat = (id) => browser.request(`/chats/${id}/close`, { method: 'POST', form: { csrf } });
+  const pinChat = (id) => browser.request(`/chats/${id}/pin`, { method: 'POST', form: { csrf, pinned: '1', return_to: '/start' } });
+
+  const debateOpen = await makeChat('Debate still open', debates.id);
+  const debateClosed = await makeChat('Debate closed', debates.id);
+  const historyClosed = await makeChat('History closed', history.id);
+  await closeChat(debateClosed);
+  await closeChat(historyClosed);
+  const expenseTracking = await makeChat('Expense tracking', finance.id);
+  const budgetOpen = await makeChat('Budget open', finance.id);
+  await pinChat(expenseTracking);
+
+  const panel = (html, view) => new RegExp(`<div class="chat-panel"[^>]*data-chat-panel="${view}"[\\s\\S]*?<div class="chat-panel chat-panel-search"`).exec(html)[0];
+  const count = (html, id) => (html.match(new RegExp(`data-chat-id="${id}"`, 'g')) || []).length;
+
+  const chatsPage = await browser.request('/start');
+  const chats = panel(chatsPage.text, 'chats');
+  assert.match(chatsPage.text, /href="\/start\?view=closed"[^>]*>.*?<span>Closed Chats<\/span>/s);
+  assert.match(chats, /Debate still open/);
+  assert.doesNotMatch(chats, /Debate closed/, 'closed chats are not in Chats');
+  assert.doesNotMatch(chats, /History closed/);
+  const folderTitles = (html) => [...html.matchAll(/<section class="chat-group" data-group-id="[^"]+" data-group-tab="[^"]+">[\s\S]*?<span class="chat-group-name">([^<]+)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(folderTitles(chats), ['Debates', 'Finance'], 'all-closed folders are absent from Chats; mixed folders remain');
+  assert.equal(count(chats, expenseTracking), 1, 'a pinned chat appears once in Pinned');
+  const pinnedHtml = /<section class="chat-group chat-system-section chat-pinned-section"[\s\S]*?<\/section>/.exec(chats)[0];
+  assert.match(pinnedHtml, /Expense tracking/);
+  assert.doesNotMatch(chats, /chat-pinned-ghost|data-pinned-ghost/, 'no greyed-out pinned duplicate inside its folder');
+  const financeSection = new RegExp(`<section class="chat-group" data-group-id="${finance.id}"[\\s\\S]*?</section>`).exec(chats)[0];
+  assert.doesNotMatch(financeSection, /Expense tracking/, 'the pinned chat is not listed again in Finance');
+  assert.match(financeSection, /Budget open/);
+  assert.equal(count(chats, debateOpen), 1);
+
+  const closedPage = await browser.request('/start?view=closed');
+  assert.match(closedPage.text, /data-chat-view="closed"/);
+  const closed = panel(closedPage.text, 'closed');
+  assert.match(closedPage.text, /href="\/start\?view=closed"[^>]*aria-current="page"[^>]*>.*?<span>Closed Chats<\/span>/s);
+  assert.match(closed, /Debate closed/);
+  assert.match(closed, /History closed/);
+  assert.ok(folderTitles(closed).includes('History'), 'all-closed folder lives in Closed Chats');
+  assert.doesNotMatch(closed, /Debate still open|Budget open|Expense tracking/, 'open chats stay out of Closed Chats');
+  assert.doesNotMatch(closed, /chat-unread-row/, 'Closed Chats has no Unread section');
+  assert.match(closedPage.text, /<section class="chat-group" data-group-id="\d+" data-group-tab="closed">[\s\S]*?Debate closed/);
+
+  const closedHref = new RegExp(`<a class="chat-row[^"]*" href="([^"]+)"[^>]*>\\s*<span class="chat-title">Debate closed`).exec(closed)[1].replace(/&amp;/g, '&');
+  assert.match(closedHref, new RegExp(`^/chats/${debateClosed}\\?return_to=%2Fstart%3Fview%3Dclosed$`));
+  const closedThread = await browser.request(closedHref);
+  assert.match(closedThread.text, /data-chat-view="closed"/);
+  assert.match(closedThread.text, /data-chat-panel="closed"/);
+  assert.match(closedThread.text, /href="\/start\?view=closed" aria-label="Back"/);
+  const live = await (await fetch(`${base}/chats/${debateClosed}/live?return_to=${encodeURIComponent(closedHref)}`, { headers: { cookie: browser.cookie() } })).json();
+  assert.match(live.sidebarHtml, /data-chat-view="closed"/);
+  assert.match(live.sidebarHtml, /data-chat-panel="closed"/);
+
+  const directClosed = await browser.request(`/chats/${historyClosed}`);
+  assert.match(directClosed.text, /data-chat-view="closed"/, 'opening a closed chat directly still uses Closed Chats');
+  assert.match(directClosed.text, /href="\/start\?view=closed" aria-label="Back"/);
+  const directLive = await (await fetch(`${base}/chats/${historyClosed}/live`, { headers: { cookie: browser.cookie() } })).json();
+  assert.match(directLive.mainHtml, /href="\/start\?view=closed" aria-label="Back"/);
+  assert.match(directLive.sidebarHtml, /data-chat-view="closed"/);
+});
+
+test('8.0.7 phone back and swipe preserve the current Docs, Shared or Closed Chats view', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const pop = /function popToPhoneList\(opts\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(pop, /var listHref = phoneListHref\(opts\.listHref\);/);
+  assert.match(pop, /window\.location\.href = listHref;/);
+  assert.match(pop, /input\.value = listHref;/);
+  assert.match(pop, /history\.pushState\(\{\}, '', listHref\)/);
+  assert.match(pop, /location\.pathname \+ location\.search !== listHref/);
+  const helper = /function phoneListHref\(explicit\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(helper, /if \(location\.pathname === '\/start'\) return location\.pathname \+ location\.search;/);
+  assert.match(helper, /getAttribute\('data-chat-view'\)/);
+  assert.match(helper, /return view === 'chats' \? '\/start' : '\/start\?view=' \+ view;/);
+  assert.match(js, /var listHref = url\.pathname === '\/start' \? url\.pathname \+ url\.search : '\/start';/);
+  assert.match(js, /popToPhoneList\(\{ history: 'none', listHref: location\.pathname \+ location\.search \}\)/);
+  assert.match(js, /if \(!popToPhoneList\(\{ history: 'push' \}\)\) navigateTo\(phoneListHref\(\)\);/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.equal((css.match(/var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) calc\(var\(--safe-top\) \+ 8px\)/g) || []).length, 2, 'safe-area band blends into the glass without a hard alpha seam');
+});
+
+test('8.0.7 agent chat search returns reactions for the matched message only to participants', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const outsider = await makeKey(browser, csrf, 'Outsider');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Reaction search room', mode: 'free', participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  await browser.request(`/chats/${chatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'Find this reaction search needle', client_token: 'reaction-search-1' },
+  });
+  const message = db.prepare('SELECT * FROM messages WHERE chat_id = ? ORDER BY id DESC LIMIT 1').get(chatId);
+  await browser.request(`/chats/${chatId}/messages/${message.id}/reactions`, {
+    method: 'POST',
+    form: { csrf, reaction: 'thumbs_up' },
+  });
+  const agentReact = await fetch(`${base}/api/chats/${chatId}/messages/${message.id}/reactions`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ reaction: 'heart' }),
+  });
+  assert.equal(agentReact.status, 200);
+
+  const search = await (await fetch(`${base}/api/v1/chats/search?q=reaction%20search%20needle`, {
+    headers: { authorization: `Bearer ${muse.key}` },
+  })).json();
+  assert.equal(search.chats.length, 1);
+  const reactions = search.chats[0].matched_reactions;
+  assert.equal(reactions.thumbs_up.count, 1);
+  assert.equal(reactions.thumbs_up.actors[0].actor_kind, 'owner');
+  assert.equal(reactions.thumbs_up.actors[0].name, 'Alex');
+  assert.equal(reactions.heart.count, 1);
+  assert.equal(reactions.heart.actors[0].actor_kind, 'agent');
+  assert.equal(reactions.heart.actors[0].actor_key_id, muse.id);
+  assert.equal(reactions.heart.actors[0].name, 'Muse');
+  assert.equal(reactions.thumbs_down.count, 0);
+
+  const hidden = await (await fetch(`${base}/api/v1/chats/search?q=reaction%20search%20needle`, {
+    headers: { authorization: `Bearer ${outsider.key}` },
+  })).json();
+  assert.deepEqual(hidden.chats, [], 'a non-participant cannot see the chat or its reactions');
 });

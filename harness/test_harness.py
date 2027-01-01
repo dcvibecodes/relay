@@ -1,11 +1,14 @@
 """Local unit tests for the optional Relay Agent Harness. No network, no real secrets."""
 import copy
 import http.client
+import io
+import json
 import os
 import socket
 import tempfile
 import threading
 import unittest
+import urllib.error
 from unittest import mock
 
 BASE = tempfile.mkdtemp(prefix="relay-harness-unit-")
@@ -1787,6 +1790,251 @@ class HarnessAgentWakeTests(unittest.TestCase):
         result3 = h.process_chat(agent, relay, stat)
         self.assertIsNone(result3)
         self.assertEqual(len([c for c in relay.calls if c["path"] == "/api/chats/96/messages"]), 2)
+
+class HarnessReactionAndSearchTests(unittest.TestCase):
+    def tool_agent(self, permission=2):
+        return {**make_agent("Reaction Search Tester"), "permission": permission}
+
+    def ctx(self, **extra):
+        ctx = {"chat_id": 98, "source_message_id": None, "allow_private_memory": True, "can_create_chats": False, "self_key_id": 5}
+        ctx.update(extra)
+        return ctx
+
+    def test_reactions_are_formatted_with_owner_self_and_other_agents(self):
+        reactions = {
+            "thumbs_up": {"count": 2, "actors": [
+                {"actor_kind": "owner", "actor_key_id": None, "name": "Owner"},
+                {"actor_kind": "agent", "actor_key_id": 5, "name": "Dev"},
+            ]},
+            "thumbs_down": {"count": 1, "actors": [{"actor_kind": "agent", "actor_key_id": 9, "name": "Marcus"}]},
+            "heart": {"count": 0, "actors": []},
+        }
+        text = h.format_reactions(reactions, self_key_id=5)
+        self.assertIn("thumbs_up by Owner (owner), Dev (you, agent)", text)
+        self.assertIn("thumbs_down by Marcus (agent #9)", text)
+        self.assertNotIn("heart", text)
+        self.assertEqual(h.format_reactions({}), "")
+        self.assertEqual(h.format_reactions(None), "")
+
+    def test_context_and_chat_reads_include_reactions_but_not_on_deleted_messages(self):
+        agent = self.tool_agent()
+        reactions = {
+            "thumbs_up": {"count": 1, "actors": [{"actor_kind": "owner", "actor_key_id": None, "name": "Owner"}]},
+            "heart": {"count": 1, "actors": [{"actor_kind": "agent", "actor_key_id": 5, "name": "Dev"}]},
+        }
+        messages = [
+            {"id": 11, "author_kind": "owner", "author": "Owner", "body": "live message", "deleted": False, "reactions": reactions},
+            {"id": 12, "author_kind": "owner", "author": "Owner", "body": "removed", "deleted": True, "reactions": reactions},
+        ]
+        chat = {"id": 98, "title": "Reactions", "mode": "free", "quick": True, "participants": [{"name": "Owner"}, {"name": "Dev"}]}
+        system, _user = h.build_context(agent, None, chat, messages, self_key_id=5)
+        self.assertIn("[reactions: thumbs_up by Owner (owner); heart by Dev (you, agent)]", system)
+        self.assertEqual(system.count("[reactions:"), 1, "deleted message reactions are omitted")
+
+        relay = FakeRelay([(200, {"chat": {"id": 97, "title": "Reactions", "status": "open"}, "messages": messages})])
+        result, ok = h.execute_tool(agent, relay, {"id": 98}, self.ctx(), "read_chat", {"chat_id": 97})
+        self.assertTrue(ok)
+        self.assertIn("thumbs_up by Owner (owner); heart by Dev (you, agent)", result)
+        self.assertEqual(result.count("[reactions:"), 1, "deleted message reactions are omitted from read_chat")
+
+    def test_search_relay_includes_matched_reactions(self):
+        agent = self.tool_agent()
+        relay = FakeRelay([(200, {"chats": [{
+            "id": 97, "title": "Search room", "status": "open", "mode": "free", "quick": False,
+            "matched_message_id": 1941, "matched_body": "Search hit",
+            "matched_reactions": {"heart": {"count": 1, "actors": [{"actor_kind": "agent", "actor_key_id": 5, "name": "Dev"}]}},
+        }]})])
+        result, ok = h.execute_tool(agent, relay, {"id": 98}, self.ctx(), "search_relay", {"query": "hit"})
+        self.assertTrue(ok)
+        self.assertIn("Search hit [reactions: heart by Dev (you, agent)]", result)
+
+    def test_react_message_specs_permissions_and_agent_trigger_block(self):
+        self.assertIn("react_message", {spec["function"]["name"] for spec in h.tool_specs(2, False)})
+        self.assertNotIn("react_message", {spec["function"]["name"] for spec in h.tool_specs(1, False)})
+        self.assertNotIn("react_message", {spec["function"]["name"] for spec in h.tool_specs(2, False, agent_triggered=True)})
+        agent = self.tool_agent(permission=1)
+        result, ok = h.execute_tool(agent, FakeRelay([]), {"id": 98}, self.ctx(), "react_message", {"chat_id": 97, "message_id": 4, "reaction": "heart"})
+        self.assertFalse(ok)
+        self.assertIn("not allowed", result)
+        agent = self.tool_agent(permission=2)
+        result, ok = h.execute_tool(agent, FakeRelay([]), {"id": 98}, self.ctx(agent_triggered=True), "react_message", {"chat_id": 97, "message_id": 4, "reaction": "heart"})
+        self.assertFalse(ok)
+        self.assertIn("triggered only by another agent", result)
+
+    def test_react_message_adds_removes_idempotently_and_validates(self):
+        agent = self.tool_agent()
+        shape = {"thumbs_up": {"count": 1, "actors": [{"actor_kind": "agent", "actor_key_id": 5, "name": "Dev"}]}}
+        relay = FakeRelay([(200, {"ok": True, "your_reaction": "thumbs_up", "reactions": shape})])
+        result, ok = h.execute_tool(agent, relay, {"id": 98}, self.ctx(), "react_message", {"chat_id": 97, "message_id": 4, "reaction": "thumbs_up"})
+        self.assertTrue(ok)
+        self.assertIn("Set your reaction on message #4", result)
+        self.assertEqual((relay.calls[0]["method"], relay.calls[0]["path"], relay.calls[0]["body"]), ("POST", "/api/chats/97/messages/4/reactions", {"reaction": "thumbs_up"}))
+
+        # Retrying the same add is the same idempotent POST and succeeds.
+        relay_retry = FakeRelay([(200, {"ok": True, "your_reaction": "thumbs_up", "reactions": shape})])
+        result2, ok2 = h.execute_tool(agent, relay_retry, {"id": 98}, self.ctx(), "react_message", {"chat_id": 97, "message_id": 4, "reaction": "thumbs_up"})
+        self.assertTrue(ok2)
+        self.assertIn("thumbs_up", result2)
+
+        # Removing checks the current reaction and only then deletes.
+        detail = {"chat": {"id": 97}, "messages": [{"id": 4, "deleted": False, "reactions": shape}]}
+        relay_remove = FakeRelay([(200, detail), (200, {"ok": True, "your_reaction": None, "reactions": {}})])
+        result, ok = h.execute_tool(agent, relay_remove, {"id": 98}, self.ctx(), "react_message", {"chat_id": 97, "message_id": 4, "reaction": "thumbs_up", "remove": True})
+        self.assertTrue(ok)
+        self.assertIn("Removed thumbs_up", result)
+        self.assertEqual([c["method"] for c in relay_remove.calls], ["GET", "DELETE"])
+        self.assertEqual(relay_remove.calls[1]["path"], "/api/chats/97/messages/4/reactions")
+
+        # A retry after removal sees no own reaction and changes nothing.
+        relay_again = FakeRelay([(200, {"chat": {"id": 97}, "messages": [{"id": 4, "deleted": False, "reactions": {}}]})])
+        result, ok = h.execute_tool(agent, relay_again, {"id": 98}, self.ctx(), "react_message", {"chat_id": 97, "message_id": 4, "reaction": "thumbs_up", "remove": True})
+        self.assertTrue(ok)
+        self.assertIn("No change", result)
+        self.assertEqual([c["method"] for c in relay_again.calls], ["GET"])
+
+        # Removing a different reaction does not delete the existing one.
+        relay_wrong = FakeRelay([(200, detail)])
+        result, ok = h.execute_tool(agent, relay_wrong, {"id": 98}, self.ctx(), "react_message", {"chat_id": 97, "message_id": 4, "reaction": "heart", "remove": True})
+        self.assertTrue(ok)
+        self.assertIn("Nothing was removed", result)
+        self.assertEqual([c["method"] for c in relay_wrong.calls], ["GET"])
+
+        relay_bad = FakeRelay([])
+        result, ok = h.execute_tool(agent, relay_bad, {"id": 98}, self.ctx(), "react_message", {"chat_id": 97, "message_id": 4, "reaction": "laugh"})
+        self.assertFalse(ok)
+        self.assertIn("invalid_reaction", result)
+        self.assertEqual(relay_bad.calls, [])
+        relay_closed = FakeRelay([(409, {"error": "chat_closed"})])
+        result, ok = h.execute_tool(agent, relay_closed, {"id": 98}, self.ctx(), "react_message", {"chat_id": 97, "message_id": 4, "reaction": "heart"})
+        self.assertFalse(ok)
+        self.assertIn("chat_closed", result)
+        row = h.DB.run("SELECT target,result,error FROM audit WHERE agent_id=? AND tool='react_message' ORDER BY id DESC LIMIT 1", (agent["id"],), commit=False, fetch="one")
+        self.assertIn("chat=97; message=4; reaction=heart", row["target"])
+        self.assertIn("chat_closed", row["error"])
+        self.assertNotIn("relay_sk_", row["error"])
+
+    class FakeResponse:
+        def __init__(self, payload, status=200, headers=None):
+            self.data = payload if isinstance(payload, bytes) else (json.dumps(payload).encode("utf-8") if not isinstance(payload, str) else payload.encode("utf-8"))
+            self.status = status
+            self.headers = headers or {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, limit=None):
+            return self.data[:limit] if limit else self.data
+
+    def http_error(self, status, body, headers=None):
+        return urllib.error.HTTPError("https://api.tavily.com/search", status, "error", headers or {}, io.BytesIO(body.encode("utf-8")))
+
+    def test_tavily_success_uses_keyless_header_and_returns_clean_unique_results(self):
+        response = self.FakeResponse({"results": [
+            {"title": "Shillong weather", "url": "https://weather.example/shillong", "content": "  Current   temperature  "},
+            {"title": "Duplicate", "url": "https://weather.example/shillong/", "content": "duplicate"},
+            {"title": "Open-Meteo", "url": "https://open-meteo.com/", "content": "Forecast API"},
+            {"title": "Bad URL", "url": "javascript:alert(1)", "content": "bad"},
+        ]})
+        with mock.patch.dict(os.environ, {"HARNESS_SEARCH_PROVIDER": "tavily", "TAVILY_API_KEY": ""}, clear=False), mock.patch.object(h.urllib.request, "urlopen", return_value=response) as opened:
+            items = h.web_search_text("Shillong temperature now")
+        self.assertEqual([i["url"] for i in items], ["https://weather.example/shillong", "https://open-meteo.com/"])
+        self.assertEqual(items[0]["snippet"], "Current temperature")
+        req = opened.call_args.args[0]
+        headers = {k.lower(): v for k, v in req.header_items()}
+        self.assertEqual(headers.get("x-tavily-access-mode"), "keyless")
+        self.assertNotIn("authorization", headers)
+        body = json.loads(req.data.decode("utf-8"))
+        self.assertEqual(body["query"], "Shillong temperature now")
+        self.assertEqual(body["max_results"], 5)
+        self.assertFalse(body["include_raw_content"])
+
+    def test_tavily_uses_optional_key_without_leaking_it(self):
+        response = self.FakeResponse({"results": [{"title": "Example", "url": "https://example.com/", "content": "ok"}]})
+        with mock.patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test-secret"}, clear=False), mock.patch.object(h.urllib.request, "urlopen", return_value=response) as opened:
+            h.web_search_text("query")
+        req = opened.call_args.args[0]
+        headers = {k.lower(): v for k, v in req.header_items()}
+        self.assertEqual(headers.get("authorization"), "Bearer tvly-test-secret")
+        self.assertNotIn("x-tavily-access-mode", headers)
+
+    def test_tavily_empty_and_failure_kinds_are_distinct(self):
+        agent = self.tool_agent()
+        with mock.patch.object(h, "web_search_text", return_value=[]):
+            ctx = self.ctx()
+            result, ok = h.execute_tool(agent, None, {"id": 98}, ctx, "web_search", {"query": "empty"})
+            self.assertTrue(ok)
+            self.assertIn("No search results found by the web search provider", result)
+            row = h.DB.run("SELECT result,error FROM audit WHERE agent_id=? AND tool='web_search' ORDER BY id DESC LIMIT 1", (agent["id"],), commit=False, fetch="one")
+            self.assertIn("status=empty", row["result"])
+            self.assertIn("results=0", row["result"])
+
+        cases = [
+            (self.http_error(429, '{"error":"rate limit"}', {"Retry-After": "60"}), "rate_limited", "rate limited"),
+            (self.FakeResponse("<html>unusual traffic anomaly page</html>", status=200), "provider_blocked", "provider blocked"),
+            (self.FakeResponse("<html>please complete the captcha</html>", status=200), "captcha", "captcha"),
+            (self.FakeResponse("not json", status=200), "parse_failure", "parse failure"),
+            (urllib.error.URLError(socket.timeout("timed out")), "timeout", "timeout"),
+            (self.http_error(503, "unavailable"), "provider_unavailable", "provider unavailable"),
+            (self.FakeResponse({"unexpected": []}, status=200), "parse_failure", "parse failure"),
+        ]
+        for outcome, kind, needle in cases:
+            with self.subTest(kind=kind):
+                patcher = mock.patch.object(h.urllib.request, "urlopen", side_effect=outcome) if isinstance(outcome, BaseException) else mock.patch.object(h.urllib.request, "urlopen", return_value=outcome)
+                with mock.patch.dict(os.environ, {"HARNESS_SEARCH_PROVIDER": "tavily", "TAVILY_API_KEY": ""}, clear=False), patcher:
+                    with self.assertRaises(h.WebSearchError) as caught:
+                        h.web_search_text("test query")
+                self.assertEqual(caught.exception.kind, kind)
+                self.assertIn(needle, str(caught.exception))
+                self.assertNotIn("tvly-", str(caught.exception))
+
+    def test_web_search_provider_failure_is_audited_not_called_no_results_and_stops(self):
+        agent = self.tool_agent()
+        ctx = self.ctx()
+        error = h.WebSearchError("provider_blocked", provider="tavily", status=200, latency_ms=12)
+        with mock.patch.object(h, "web_search_text", side_effect=error):
+            result, ok = h.execute_tool(agent, None, {"id": 98}, ctx, "web_search", {"query": "Shillong temperature now"})
+            self.assertFalse(ok)
+            self.assertIn("provider blocked", result)
+            self.assertIn("does not mean there are no results", result)
+            self.assertNotIn("No search results found", result)
+            self.assertEqual(ctx["failed_lookups"], 1)
+            self.assertFalse(ctx.get("stop_tools"))
+            result2, ok2 = h.execute_tool(agent, None, {"id": 98}, ctx, "web_search", {"query": "Open-Meteo weather API"})
+            self.assertFalse(ok2)
+            self.assertIn("failed twice", result2)
+            self.assertEqual(ctx["failed_lookups"], 2)
+            self.assertTrue(ctx["stop_tools"])
+        row = h.DB.run("SELECT target,error FROM audit WHERE agent_id=? AND tool='web_search' ORDER BY id DESC LIMIT 1", (agent["id"],), commit=False, fetch="one")
+        self.assertEqual(row["target"], "Open-Meteo weather API")
+        self.assertIn("kind=provider_blocked", row["error"])
+        self.assertIn("provider=tavily", row["error"])
+        self.assertIn("latency_ms=12", row["error"])
+        self.assertNotIn("Shillong", row["error"])
+
+    def test_successful_search_audit_has_provider_count_and_latency_without_snippets(self):
+        agent = self.tool_agent()
+        ctx = self.ctx()
+        items = [{"title": "Result", "url": "https://example.com/", "snippet": "private page snippet"}]
+        with mock.patch.object(h, "web_search_text", return_value=items):
+            result, ok = h.execute_tool(agent, None, {"id": 98}, ctx, "web_search", {"query": "Open-Meteo weather API"})
+        self.assertTrue(ok)
+        self.assertIn("private page snippet", result)
+        row = h.DB.run("SELECT result,error FROM audit WHERE agent_id=? AND tool='web_search' ORDER BY id DESC LIMIT 1", (agent["id"],), commit=False, fetch="one")
+        self.assertIn("provider=tavily", row["result"])
+        self.assertIn("status=ok", row["result"])
+        self.assertIn("results=1", row["result"])
+        self.assertIn("latency_ms=", row["result"])
+        self.assertNotIn("private page snippet", row["result"])
+        self.assertEqual(row["error"], "")
+
+    def test_duckduckgo_scraper_is_gone(self):
+        source = h.Path(h.__file__).read_text(encoding="utf-8")
+        self.assertNotIn("lite.duckduckgo.com", source)
+        self.assertNotIn("result-link", source)
+        self.assertIn("TAVILY_SEARCH_URL", source)
 
 if __name__ == "__main__":
     unittest.main()

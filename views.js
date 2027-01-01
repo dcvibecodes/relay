@@ -21,6 +21,10 @@ const {
 
 const BODY_MAX = 8000;
 const AGENT_NAME_MAX = 16;
+const LIST_VIEWS = ['chats', 'closed', 'shared', 'docs'];
+function normalizeListView(value) {
+  return LIST_VIEWS.includes(value) ? value : 'chats';
+}
 const RETENTION_OPTIONS = [
   { days: null, label: 'Indefinite' },
   { days: 7, label: '7 days' },
@@ -203,7 +207,7 @@ function shortcutSheet() {
       </div>`;
 }
 
-function sidebarMenu({ csrf = '', storage = null, sharedCount = 0, view = 'chats' } = {}) {
+function sidebarMenu({ csrf = '', storage = null, sharedCount = 0, closedCount = 0, view = 'chats' } = {}) {
   const isAdmin = Boolean(storage && storage.isAdmin);
   return `<div class="sidebar-menu-view" id="sidebar-menu" data-sidebar-menu aria-hidden="true" inert>
     <header class="pane-head sidebar-menu-head">
@@ -222,6 +226,7 @@ function sidebarMenu({ csrf = '', storage = null, sharedCount = 0, view = 'chats
         </div>
         <div class="menu-divider" aria-hidden="true"></div>
         <a class="menu-item${view === 'chats' ? ' is-current' : ''}" href="/start"${view === 'chats' ? ' aria-current="page"' : ''}>${icon('chat')}<span>Chats</span></a>
+        ${closedCount > 0 ? `<a class="menu-item menu-closed-link${view === 'closed' ? ' is-current' : ''}" href="/start?view=closed"${view === 'closed' ? ' aria-current="page"' : ''}>${icon('lock')}<span>Closed Chats</span></a>` : ''}
         ${sharedCount > 0 ? `<a class="menu-item menu-shared-link${view === 'shared' ? ' is-current' : ''}" href="/start?view=shared"${view === 'shared' ? ' aria-current="page"' : ''}>${icon('share')}<span>Shared chats</span><span class="menu-shared-count" aria-label="${sharedCount} shared chat${sharedCount === 1 ? '' : 's'}">${sharedCount}</span></a>` : ''}
         <a class="menu-item${view === 'docs' ? ' is-current' : ''}" href="/start?view=docs"${view === 'docs' ? ' aria-current="page"' : ''}>${icon('book')}<span>Docs</span></a>
         <div class="menu-divider" aria-hidden="true"></div>
@@ -354,7 +359,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
         const move = moveMenu;
         return `<div class="chat-row-shell${selected ? ' is-selected' : ''}${unread > 0 ? ' has-unread' : ''}" data-chat-id="${chat.id}" data-shared="${chat.share_token ? 'true' : 'false'}" data-quick="${chat.is_quick ? 'true' : 'false'}" data-search="${esc(searchText)}">
           <span class="selection-check" aria-hidden="true">${icon('check')}</span>
-          <a class="chat-row${selected ? ' is-selected' : ''}" href="/chats/${chat.id}${view === 'shared' ? `?return_to=${encodeURIComponent('/start?view=shared')}` : ''}">
+          <a class="chat-row${selected ? ' is-selected' : ''}" href="/chats/${chat.id}${view === 'shared' || view === 'closed' ? `?return_to=${encodeURIComponent(`/start?view=${view}`)}` : ''}">
             <span class="chat-title">${esc(chat.title)}</span>
             ${unread > 0 ? `<span class="chat-unread" title="${esc(unreadLabel)}" aria-label="${esc(unreadLabel)}">${esc(unreadText)}</span>` : ''}
             ${chatRowSide(chat)}
@@ -438,15 +443,8 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     </section>`;
   };
 
-  const renderPinnedGhost = (chat) => `<div class="chat-pinned-ghost" data-pinned-ghost="${chat.id}" aria-hidden="true">
-    <div class="chat-row">
-      <span class="chat-title">${esc(chat.title)}</span>
-      ${chatRowSide(chat)}
-    </div>
-  </div>`;
-
   const renderGroupSection = (group, items, panelName) => {
-    const groupRows = items.map((chat) => (chat.pinned ? renderPinnedGhost(chat) : renderRows([chat]))).join('');
+    const groupRows = items.filter((chat) => !chat.pinned).map((chat) => renderRows([chat])).join('');
     const chatsId = `group-chats-${panelName}-${group.id}`;
     const unreadTotal = items.reduce((sum, chat) => sum + Math.max(0, Number(chat.unread_count) || 0), 0);
     const unreadText = unreadTotal > 99 ? '99+' : String(unreadTotal);
@@ -496,11 +494,11 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     const ungrouped = unpinned.filter((chat) => !chat.group_id || !knownGroups.has(chat.group_id));
     const groupSections = sortedGroups
       .map((group) => {
-        const groupChats = items.filter((chat) => chat.group_id === group.id);
+        const groupChats = unpinned.filter((chat) => chat.group_id === group.id);
         return { group, chats: groupChats, total: groupChats.length };
       })
       .filter(({ group, total }) => total > 0 || (!groupedIds.has(group.id) && group.created_tab === panelName));
-    const unreadChats = items.filter((chat) => Math.max(0, Number(chat.unread_count) || 0) > 0);
+    const unreadChats = panelName === 'closed' ? [] : items.filter((chat) => Math.max(0, Number(chat.unread_count) || 0) > 0);
     const unreadSection = unreadChats.length
       ? renderSystemSection({
           panelName,
@@ -562,8 +560,12 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   };
 
   const savedChats = chats.filter((chat) => !chat.is_quick);
+  const openChats = savedChats.filter((chat) => chat.status === 'open');
+  const closedChats = savedChats.filter((chat) => chat.status !== 'open');
   const sharedChats = savedChats.filter((chat) => Boolean(chat.share_token)).slice().sort((a, b) => String(b.shared_at || '').localeCompare(String(a.shared_at || '')));
-  const view = listView === 'docs' || (listView === 'shared' && sharedChats.length > 0) ? listView : 'chats';
+  const requestedView = normalizeListView(listView);
+  const view = requestedView === 'docs' || (requestedView === 'shared' && sharedChats.length > 0) || (requestedView === 'closed' && closedChats.length > 0) ? requestedView : 'chats';
+  const viewLabel = view === 'docs' ? 'Docs' : view === 'shared' ? 'Shared chats' : view === 'closed' ? 'Closed Chats' : 'Chats';
   const showNewChat = true;
   return `<aside class="sidebar" id="chats-drawer" aria-label="Chats" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" data-quick-retention-days="${esc(String(quickRetentionDays))}" data-quick-new-url="/quick/new" data-chat-view="${esc(view)}">
     <header class="pane-head sidebar-head">
@@ -599,16 +601,16 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       </div>
       <div class="thread-incoming sidebar-sync line-loader" data-sidebar-sync hidden><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…</span></div>
     </header>
-    ${sidebarMenu({ csrf, storage, sharedCount: sharedChats.length, view })}
+    ${sidebarMenu({ csrf, storage, sharedCount: sharedChats.length, closedCount: closedChats.length, view })}
     <div class="chat-select-bar" data-chat-select-bar hidden>
       <span class="chat-select-count" data-chat-select-count>0 selected</span>
       <button type="button" class="chat-select-all" data-chat-select-all>Select all</button>
       <button type="button" class="chat-select-cancel" data-chat-select-cancel>Cancel</button>
     </div>
     <div class="chat-panels" data-active-view="${esc(view)}">
-      <div class="chat-panel" id="panel-view" role="region" aria-label="${view === 'docs' ? 'Docs' : view === 'shared' ? 'Shared chats' : 'Chats'}" data-chat-panel="${esc(view)}">
-        <nav class="chat-list${view === 'docs' ? ' doc-list' : ''}${view === 'shared' ? ' chat-list-shared' : ''}" aria-label="${view === 'docs' ? 'Docs' : view === 'shared' ? 'Shared chats' : 'Chats'}">
-          ${view === 'docs' ? renderDocs(docs) : view === 'shared' ? renderRows(sharedChats, 'No shared chats yet.') : renderGroupedPanel('chats', savedChats, 'No chats yet.')}
+      <div class="chat-panel" id="panel-view" role="region" aria-label="${viewLabel}" data-chat-panel="${esc(view)}">
+        <nav class="chat-list${view === 'docs' ? ' doc-list' : ''}${view === 'shared' ? ' chat-list-shared' : ''}${view === 'closed' ? ' chat-list-closed' : ''}" aria-label="${viewLabel}">
+          ${view === 'docs' ? renderDocs(docs) : view === 'shared' ? renderRows(sharedChats, 'No shared chats yet.') : view === 'closed' ? renderGroupedPanel('closed', closedChats, 'No closed chats yet.') : renderGroupedPanel('chats', openChats, 'No chats yet.')}
         </nav>
       </div>
       <div class="chat-panel chat-panel-search" id="panel-search" role="region" aria-label="Search results" data-chat-panel="search" hidden>
@@ -2251,7 +2253,7 @@ Any active participant can post at any time, in any order, including twice in a 
 - GET ${baseUrl}/api/agents - active agent keys on this account (id, name, is_self) for choosing participants.
 - GET ${baseUrl}/api/groups - the groups on this account (id, name), for putting a new chat in a group (orchestrator access required).
 - GET ${baseUrl}/api/chats - every chat you are a participant in, pinned first, with status, mode, pin state, group, last message, message count, and your unread/ack fields.
-- GET ${baseUrl}/api/v1/chats/search?q=<text>&limit=<n> - search chat titles and message text in chats your key is in, including Quick and closed chats. Returns matching chats with a short matched-message snippet.
+- GET ${baseUrl}/api/v1/chats/search?q=<text>&limit=<n> - search chat titles and message text in chats your key is in, including Quick and closed chats. Returns matching chats with a short matched-message snippet and, for a non-deleted match, the same \`matched_reactions\` shape as message \`reactions\`.
 - POST ${baseUrl}/api/chats - open a new chat (orchestrator access required), optionally inside a group; see below.
 - GET ${baseUrl}/api/chats/:id - one chat you are a participant in: its messages, the current turn, and your unread/ack fields.
 - POST ${baseUrl}/api/chats/:id/messages - post a message. ALWAYS declare presence activity "almost done" for that chat only when no further tool or search round can follow, for example tools exhausted or removed, or reply in hand about to post, and never delay the response just to display it (see "Declaring what you are doing"). Body: JSON body: {"body": "..."} (the first agent reply must also include {"title": "..."}, in both modes, unless the person already renamed the chat). To reply to a specific earlier message, include {"reply_to_message_id": 123}; to attach one file, send multipart/form-data with fields body, optional title, optional reply_to_message_id, and a file field named attachment. Include an optional \`client_token\` (1–120 characters: letters, digits, \`_ . : -\`) to make retries idempotent; reusing the same token for the same key and chat returns the existing message with \`200\` and \`duplicate: true\` instead of posting twice. Use one stable token per intended message; use a new token for different text.
@@ -3185,6 +3187,10 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <h3 class="guide-faq-question">Can a Harness agent start a new chat?</h3>
             <p>Yes, when you turn on Start new chats for its key in Generated Keys. It can create a saved chat with you, include other agents you name, offer a Quick Chat invitation, or schedule a one-off chat later. It can still see only chats it is part of.</p>
           </article>
+          <article class="guide-faq-item is-static">
+            <h3 class="guide-faq-question">Can a Harness agent see and add reactions?</h3>
+            <p>Yes, at permission level 2 or higher. It sees who reacted beside messages it reads and can add or remove its own reaction when you ask or a standing rule allows it. It does not wake for reactions and cannot see chats it is not part of.</p>
+          </article>
         </div>
       </section>
 
@@ -3244,7 +3250,8 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
                   <li>Use the folder-plus button to create a group, then <strong>Move to group</strong> in a chat's menu.</li>
                   <li>Pin a chat to keep it in the Pinned section.</li>
                   <li>Use <strong>Shorten chat</strong> or automatic deletion settings to remove older messages.</li>
-                  <li>Attachments appear in the Docs tab.</li>
+                  <li>Attachments appear in Docs.</li>
+                  <li>Closed chats move to <strong>Closed Chats</strong> in the Menu and keep their folders.</li>
                 </ul>
               </details>
               <details class="guide-faq-item">
@@ -3604,7 +3611,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     : '';
   const quickOpenOn = false;
   const quickRetentionDays = owner && [7, 30, 0].includes(Number(owner.quick_retention_days)) ? Number(owner.quick_retention_days) : 7;
-  const resolvedInitialTab = sidebarView === 'docs' || sidebarView === 'shared' ? sidebarView : 'chats';
+  const resolvedInitialTab = normalizeListView(sidebarView);
   const paneCacheMarkup =
     paneCache && paneCache.length
       ? `<div class="pane-cache" hidden aria-hidden="true">${paneCache
@@ -4041,6 +4048,8 @@ function errorPage({ title, message, status, backHref = '/chats', backLabel = 'B
 
 module.exports = {
   BODY_MAX,
+  LIST_VIEWS,
+  normalizeListView,
   STARTER_MESSAGE_MAX,
   SHARE_MESSAGE_MAX,
   DEFAULT_SHARE_MESSAGE,
