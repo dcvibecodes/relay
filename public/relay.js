@@ -9099,6 +9099,71 @@
     });
   }
 
+  function setupAdminAccessPreview() {
+    document.querySelectorAll('[data-admin-user-form]').forEach(function (form) {
+      if (form._relayAdminPreviewBound) return;
+      form._relayAdminPreviewBound = true;
+      var card = form.closest('li');
+      var box = card && card.querySelector('[data-admin-access-summary]');
+      if (!box) return;
+      var plan = form.querySelector('[name="plan"]');
+      var storage = form.querySelector('[name="storage_mb"]');
+      var harness = form.querySelector('[name="harness_access"]');
+      var managed = form.querySelector('[name="managed_access"]');
+      if (!plan || !storage || !harness || !managed) return;
+      var title = box.querySelector('[data-admin-summary-title]');
+      var unsaved = box.querySelector('[data-admin-unsaved]');
+      var labels = {
+        storage: box.querySelector('[data-summary-storage]'),
+        harness: box.querySelector('[data-summary-harness]'),
+        model: box.querySelector('[data-summary-model]'),
+        ceiling: box.querySelector('[data-summary-ceiling]'),
+      };
+      function values() {
+        return { plan: plan.value, storage: storage.value.trim(), harness: harness.value, managed: managed.value };
+      }
+      var initial = values();
+      function planLabel(value) {
+        return value === 'max' ? 'Relay Max' : value === 'pro' ? 'Relay Pro' : 'Free';
+      }
+      function render() {
+        var v = values();
+        var freeTrial = form.getAttribute('data-policy') === 'all' || form.getAttribute('data-policy-allowed') === '1';
+        var modelReady = form.getAttribute('data-model-ready') === '1';
+        var storageText = v.storage && Number(v.storage) > 0
+          ? Number(v.storage) + ' MB (custom override)'
+          : (v.plan === 'free' ? '25 MB (plan default)' : '1 GB (plan default)');
+        var harnessText;
+        if (v.harness === 'block') harnessText = 'Blocked — administrator override';
+        else if (v.harness === 'allow') harnessText = 'Enabled — administrator override';
+        else if (v.managed === 'allow') harnessText = 'Enabled — included-model trial';
+        else if (v.plan === 'pro' || v.plan === 'max') harnessText = 'Enabled — included with ' + planLabel(v.plan);
+        else if (form.getAttribute('data-policy') === 'all') harnessText = 'Enabled — policy allows all users';
+        else if (form.getAttribute('data-policy') === 'selected' && freeTrial) harnessText = 'Enabled — selected by policy';
+        else harnessText = 'Blocked — not included by the current policy';
+        var modelText;
+        if (!modelReady) modelText = 'Disabled — included model is off globally';
+        else if (v.harness === 'block') modelText = 'Blocked — Harness is blocked';
+        else if (v.managed === 'block') modelText = 'Blocked — administrator override';
+        else if (v.managed === 'allow') modelText = 'Enabled — administrator trial';
+        else if (v.plan === 'max') modelText = 'Enabled — included with Relay Max';
+        else modelText = 'Disabled — Max only; trial not granted';
+        labels.storage.textContent = 'Storage: ' + storageText;
+        labels.harness.textContent = 'Harness: ' + harnessText;
+        labels.model.textContent = 'Included model: ' + modelText;
+        labels.ceiling.textContent = 'Fair-use ceiling: ' + form.getAttribute('data-ceiling');
+        var dirty = v.plan !== initial.plan || v.storage !== initial.storage || v.harness !== initial.harness || v.managed !== initial.managed;
+        title.textContent = dirty ? 'Effective access — preview (not saved)' : 'Effective access';
+        unsaved.hidden = !dirty;
+      }
+      [plan, storage, harness, managed].forEach(function (control) {
+        control.addEventListener('change', render);
+        control.addEventListener('input', render);
+      });
+      render();
+    });
+  }
+
   function setupHarnessProviderMode() {
     document.querySelectorAll('[data-harness-provider-mode]').forEach(function (select) {
       if (select._relayHarnessModeBound) return;
@@ -9475,6 +9540,7 @@
     setupCopy();
     setupHarnessPolicy();
     setupHarnessProviderMode();
+    setupAdminAccessPreview();
     setupQuickSettings();
     setupDeleteConfirm();
     setupInvite();

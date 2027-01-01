@@ -3569,26 +3569,59 @@ function adminPane({
     : error
       ? `<p class="form-error" role="alert">${esc(error)}</p>`
       : '';
+  const fmtTokens = (value) => Number(value || 0).toLocaleString('en-US');
+  const modelReady = Boolean(managedProvider && managedProvider.enabled && managedProvider.has_key);
+  const maxCeiling = Number(managedProvider && managedProvider.max_monthly_tokens) || 0;
+  const planLabelFor = (plan) => (plan === 'max' ? 'Relay Max' : plan === 'pro' ? 'Relay Pro' : 'Free');
+  const defaultStorageLabel = (plan) => (plan === 'free' ? '25 MB (plan default)' : '1 GB (plan default)');
+  const effectiveAccess = (plan, harnessOverride, managedOverride, selectedByPolicy) => {
+    let harness;
+    if (harnessOverride === 'block') harness = 'Blocked — administrator override';
+    else if (harnessOverride === 'allow') harness = 'Enabled — administrator override';
+    else if (managedOverride === 'allow') harness = 'Enabled — included-model trial';
+    else if (plan === 'pro' || plan === 'max') harness = `Enabled — included with ${planLabelFor(plan)}`;
+    else if (policy === 'all') harness = 'Enabled — policy allows all users';
+    else if (policy === 'selected' && selectedByPolicy) harness = 'Enabled — selected by policy';
+    else harness = 'Blocked — not included by the current policy';
+    let model;
+    if (!modelReady) model = 'Disabled — included model is off globally';
+    else if (harnessOverride === 'block') model = 'Blocked — Harness is blocked';
+    else if (managedOverride === 'block') model = 'Blocked — administrator override';
+    else if (managedOverride === 'allow') model = 'Enabled — administrator trial';
+    else if (plan === 'max') model = 'Enabled — included with Relay Max';
+    else model = 'Disabled — Max only; trial not granted';
+    return { harness, model };
+  };
   const rows = users
     .map(
       (user) => {
         const plan = ['free', 'pro', 'max'].includes(user.plan) ? user.plan : 'free';
-        const planLabel = plan === 'max' ? 'Relay Max' : plan === 'pro' ? 'Relay Pro' : 'Free';
+        const planLabel = planLabelFor(plan);
         const overrideMb = Number(user.storage_limit_bytes) > 0 ? Math.round(Number(user.storage_limit_bytes) / (1024 * 1024)) : '';
         const usage = usageByOwner && usageByOwner[user.id] ? usageByOwner[user.id] : null;
         const totalTokens = Number(usage && usage.total_tokens) || 0;
         const managedTokens = Number(usage && usage.managed_tokens) || 0;
-        const maxCeiling = Number(managedProvider && managedProvider.max_monthly_tokens) || 0;
-        const fmtTokens = (value) => Number(value || 0).toLocaleString('en-US');
         const tokenMeta = usageByOwner === null
           ? '<span>Harness tokens unavailable</span>'
           : `<span>Harness tokens this month: ${fmtTokens(totalTokens)}</span>${plan === 'max' || user.managed_access_override === 'allow' || managedTokens > 0 ? `<span>Included model tokens: ${fmtTokens(managedTokens)}${maxCeiling > 0 ? ` / ${fmtTokens(maxCeiling)}` : ' (no ceiling)'}</span>` : ''}`;
-        const planForm = user.is_admin ? '' : `<form method="post" action="/admin/users/${user.id}/plan" class="admin-plan-form">
+        const selectedByPolicy = policy === 'all' || (policy === 'selected' && allowedOwners.includes(Number(user.id)));
+        const savedAccess = effectiveAccess(plan, user.harness_access_override || '', user.managed_access_override || '', selectedByPolicy);
+        const savedStorage = overrideMb ? `${overrideMb} MB (custom override)` : defaultStorageLabel(plan);
+        const ceilingLabel = maxCeiling > 0 ? `${fmtTokens(maxCeiling)} tokens / user / month` : 'No ceiling';
+        const summary = user.is_admin ? '' : `<div class="admin-access-summary" data-admin-access-summary aria-live="polite">
+          <p class="admin-access-summary-title" data-admin-summary-title>Effective access</p>
+          <p class="admin-unsaved" data-admin-unsaved hidden>Unsaved changes — previewing the settings below.</p>
+          <span data-summary-storage>Storage: ${esc(savedStorage)}</span>
+          <span data-summary-harness>Harness: ${esc(savedAccess.harness)}</span>
+          <span data-summary-model>Included model: ${esc(savedAccess.model)}</span>
+          <span data-summary-ceiling>Fair-use ceiling: ${esc(ceilingLabel)}</span>
+        </div>`;
+        const planForm = user.is_admin ? '' : `<form method="post" action="/admin/users/${user.id}/plan" class="admin-plan-form" data-admin-user-form data-policy="${esc(policy)}" data-policy-allowed="${selectedByPolicy ? '1' : '0'}" data-model-ready="${modelReady ? '1' : '0'}" data-ceiling="${esc(ceilingLabel)}">
           <input type="hidden" name="csrf" value="${esc(csrf)}">
-          <label class="field"><span>Plan</span><span class="select-wrap"><select name="plan"><option value="free"${plan === 'free' ? ' selected' : ''}>Free</option><option value="pro"${plan === 'pro' ? ' selected' : ''}>Relay Pro — $5</option><option value="max"${plan === 'max' ? ' selected' : ''}>Relay Max — $10</option></select>${icon('chevron')}</span></label>
-          <label class="field"><span>Storage limit (MB; blank = plan default)</span><input type="number" name="storage_mb" min="1" max="1048576" step="1" value="${esc(String(overrideMb))}" placeholder="${plan === 'free' ? '25' : '1024'}"></label>
-          <label class="field"><span>Harness access</span><span class="select-wrap"><select name="harness_access"><option value=""${!user.harness_access_override ? ' selected' : ''}>Use policy default</option><option value="allow"${user.harness_access_override === 'allow' ? ' selected' : ''}>Allow</option><option value="block"${user.harness_access_override === 'block' ? ' selected' : ''}>Block</option></select>${icon('chevron')}</span></label>
-          <label class="field"><span>Included model access</span><span class="select-wrap"><select name="managed_access"><option value=""${!user.managed_access_override ? ' selected' : ''}>Plan default (Max only)</option><option value="allow"${user.managed_access_override === 'allow' ? ' selected' : ''}>Allow</option><option value="block"${user.managed_access_override === 'block' ? ' selected' : ''}>Block</option></select>${icon('chevron')}</span></label>
+          <label class="field"><span>Account plan</span><span class="select-wrap"><select name="plan"><option value="free"${plan === 'free' ? ' selected' : ''}>Free</option><option value="pro"${plan === 'pro' ? ' selected' : ''}>Relay Pro — $5</option><option value="max"${plan === 'max' ? ' selected' : ''}>Relay Max — $10</option></select>${icon('chevron')}</span></label>
+          <label class="field"><span>Storage override (MB)</span><input type="number" name="storage_mb" min="1" max="1048576" step="1" value="${esc(String(overrideMb))}" placeholder="${plan === 'free' ? '25' : '1024'}"><span class="field-hint">Blank uses the plan default: Free 25 MB, Pro/Max 1024 MB.</span></label>
+          <label class="field"><span>Harness override</span><span class="select-wrap"><select name="harness_access"><option value=""${!user.harness_access_override ? ' selected' : ''}>No override (plan + policy)</option><option value="allow"${user.harness_access_override === 'allow' ? ' selected' : ''}>Force on</option><option value="block"${user.harness_access_override === 'block' ? ' selected' : ''}>Force off</option></select>${icon('chevron')}</span></label>
+          <label class="field"><span>Included model override</span><span class="select-wrap"><select name="managed_access"><option value=""${!user.managed_access_override ? ' selected' : ''}>No override (Max only)</option><option value="allow"${user.managed_access_override === 'allow' ? ' selected' : ''}>Force on (trial)</option><option value="block"${user.managed_access_override === 'block' ? ' selected' : ''}>Force off</option></select>${icon('chevron')}</span></label>
           <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save user</button>
         </form>`;
         return `<li class="card admin-user-row">
@@ -3603,6 +3636,7 @@ function adminPane({
           <span>${esc(formatBytes(user.used_bytes))} disk usage</span>
           ${tokenMeta}
         </div>
+        ${summary}
         ${planForm}
       </li>`;
       },

@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.5.0 — 1 January 2027
+
+- **Clearer Admin user access controls.** Renamed fields to **Account plan**, **Storage override (MB)**, **Harness override**, and **Included model override**, with clearer options (No override / Force on / Force off). Added a live **Effective access** summary showing exactly what the user gets for storage, Harness and the included model, plus an **Unsaved changes** warning and preview while editing. Saving remains explicit.
+- **Verification.** Node tests cover labels, summary text and preview script; deployed Relay 6.5.0.
+
 ## 6.4.0 — 1 January 2027
 
 - **Admin consolidation.** Admin now has **Users & plans**, **Access & models**, and **Traffic** tabs. Global Harness access policy and the included DeepSeek model card moved from the Harness page into Admin → Access & models. Settings and Harness remain personal pages.

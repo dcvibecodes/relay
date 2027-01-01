@@ -11207,3 +11207,8 @@ button.move-status-chip:focus-visible {
 .view-feedback .guide-lede { margin-left: auto; margin-right: auto; }
 .view-feedback .feedback-form { width: 100%; margin: 0 auto; text-align: left; }
 .view-feedback .feedback-status { text-align: center; }
+
+.admin-access-summary { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--elev); font-size: 12.5px; color: var(--text-2); }
+.admin-access-summary-title { margin: 0 0 2px; font-weight: 600; color: var(--text); }
+.admin-unsaved { margin: 0 0 2px; color: var(--form-error); font-weight: 600; }
+.admin-unsaved[hidden] { display: none; }
