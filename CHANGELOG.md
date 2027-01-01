@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.6.1 — 1 January 2027
+
+- **UI copy tightened.** Removed repeated hints and explanatory restatements across Harness, Admin, pricing and Contact: permission note keeps only “Higher levels include all lower-level abilities.”; setup note becomes “OpenAI-compatible model API. Tool calling is required for tools.”; provider-key note shortened; Admin tab notes trimmed; model card note shortened; plan bullets de-duplicated; Contact intro removed; unsaved warning shortened; email error no longer mentions leaving it blank. Contact inquiry email requirement and admin form layout unchanged.
+- **Verification.** Updated copy assertions; 328 Node tests pass; deployed Relay 6.6.1.
+
 ## 6.6.0 — 1 January 2027
 
 - **Contact form requires email for paid-plan inquiries.** Selecting Relay Pro, Relay Max or Free trial inquiry now makes the email field required, changes its placeholder, validates before sending and focuses the field with a clear message if missing. Bug, feature request and other messages keep email optional.

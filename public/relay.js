@@ -9153,7 +9153,7 @@
         labels.model.textContent = 'Included model: ' + modelText;
         labels.ceiling.textContent = 'Fair-use ceiling: ' + form.getAttribute('data-ceiling');
         var dirty = v.plan !== initial.plan || v.storage !== initial.storage || v.harness !== initial.harness || v.managed !== initial.managed;
-        title.textContent = dirty ? 'Effective access — preview (not saved)' : 'Effective access';
+        title.textContent = dirty ? 'Effective access (preview)' : 'Effective access';
         unsaved.hidden = !dirty;
       }
       [plan, storage, harness, managed].forEach(function (control) {

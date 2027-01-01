@@ -38,7 +38,7 @@
   function errorText(code) {
     if (code === 'type') return 'Please choose a feedback type.';
     if (code === 'message') return 'Please enter a message of 5,000 characters or fewer.';
-    if (code === 'email') return 'Please enter a valid email address, or leave it blank.';
+    if (code === 'email') return 'Please enter a valid email address.';
     if (code === 'spam') return 'That message has too many links. Please shorten it and try again.';
     return 'Could not send. Please try again.';
   }

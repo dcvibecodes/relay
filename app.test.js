@@ -17119,7 +17119,7 @@ test('Harness permission labels say agent files, not workspace', () => {
   assert.match(block, /3 — Level 2 \+ scheduled tasks/);
   assert.match(block, /4 — Level 3 \+ edit agent files \(no deploy\)/);
   assert.doesNotMatch(block, /workspace/i, 'Harness permission labels must not mention workspace');
-  assert.match(views, /Higher levels include all lower-level abilities\. For example, Level 4 also has chat, memory, read-only tools and scheduled tasks\./);
+  assert.match(views, /Higher levels include all lower-level abilities\.<\/p>/);
   assert.match(views, /Higher levels include all lower-level abilities\.<\/p>\s*<label class="field"><span>Monthly token budget/);
 });
 
@@ -17294,14 +17294,13 @@ test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are
   const adminAccessPage = await browser.request('/admin?tab=access');
   assert.match(adminAccessPage.text, /Included DeepSeek V4\.1 Flash model/);
   assert.match(adminAccessPage.text, /Harness access policy/);
-  assert.match(adminAccessPage.text, /Fair-use monthly token ceiling/);
+  assert.match(adminAccessPage.text, /Monthly token ceiling per user/);
   assert.match(adminUsersPage.text, /Harness override/);
   assert.match(adminUsersPage.text, /Included model override/);
   const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /function setupAdminAccessPreview\(\)/);
-  assert.match(relayJs, /Unsaved changes|preview \(not saved\)/);
+  assert.match(relayJs, /Effective access \(preview\)/);
   assert.match(plans.text, /Request free trial/);
-  assert.match(plans.text, /free trials of Harness and the included model are available on request/i);
   const trialInquiry = await visitor.request('/feedback?inquiry=trial');
   assert.match(trialInquiry.text, /data-inquiry="Free trial inquiry"[^>]*selected|selected[^>]*data-inquiry="Free trial inquiry"/);
   res = await browser.request(`/admin/users/${target.id}/plan`, { method: 'POST', form: { csrf, plan: 'free', storage_mb: '', harness_access: 'allow', managed_access: 'allow' } });
