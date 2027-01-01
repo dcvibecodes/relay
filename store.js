@@ -852,9 +852,10 @@ function createStore(db) {
     listChatGroups: (ownerId) => q.listChatGroups.all(ownerId),
     getChatGroup: (ownerId, id) => q.getChatGroup.get(id, ownerId) || null,
     findChatGroupByName: (ownerId, name) => q.findChatGroupByName.get(ownerId, name) || null,
-    createChatGroup: ({ ownerId, name, createdTab = 'private' }) => {
+    createChatGroup: ({ ownerId, name, createdTab = 'chats' }) => {
       const now = nowIso();
-      const info = q.insertChatGroup.run(ownerId, name, 'chats', now, now);
+      const tab = ['chats', 'closed', 'shared'].includes(createdTab) ? createdTab : 'chats';
+      const info = q.insertChatGroup.run(ownerId, name, tab, now, now);
       return q.getChatGroup.get(Number(info.lastInsertRowid), ownerId);
     },
     renameChatGroup: (ownerId, id, name) => q.renameChatGroup.run(name, nowIso(), id, ownerId).changes > 0,

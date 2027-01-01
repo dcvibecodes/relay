@@ -1,5 +1,12 @@
 # Changelog
 
+## 8.0.9 — 2 January 2027
+
+- **Shared chats uses folder headers.** Shared renders through the same grouped list as Closed Chats: folders with at least one shared chat get normal headers and collapse toggles, shared rows keep the shared date/Copy link/Stop sharing menu, ungrouped shared chats sit below folders, pinned shared chats appear once under Pinned, and there is no Unread section. Folders containing only non-shared chats stay out of Shared.
+- **View-aware toolbar.** Search, Quick Chat, New chat and Menu stay in every view. New group is rendered in Chats, Closed Chats and Shared chats and hidden in Docs. Expand/collapse is rendered only in Chats, Closed Chats and Shared chats when the active panel has a collapsible header; Docs hides it. Server markup applies the initial hidden state and `syncViewToolbar()` reapplies it after live sidebar replacement, closing the New group popover and re-clamping the phone pill.
+- **Group creation belongs to the current list.** `POST /groups` and `createChatGroup` accept `created_tab` values `chats`, `closed` or `shared` (anything else, including `docs`, falls back to `chats`). The header form carries the active view, and an empty group created in Closed Chats or Shared chats appears in that view until chats are added. The old New chat hiding outside Chats is removed.
+- **Verification.** 354 Node tests pass locally, including view toolbar markup and sync rules, Shared folder/pin/menu rendering, and empty-folder placement by `created_tab`. Harness unchanged (66 Python tests still pass).
+
 ## 8.0.8 — 2 January 2027
 
 - **One loading line everywhere.** Replaced the four separate thin-line indicators with one shared `.app-loading-line` rendered outside the swappable `.app` shell, fixed at `top: env(safe-area-inset-top, 0px)` with z-index 1200 on phones and desktop. The under-Relay `.sidebar-sync` line, `.thread-head .sync-indicator`, desktop-only `.app-refresh-line` and temporary `.route-loader` are removed.

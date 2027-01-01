@@ -1241,17 +1241,6 @@
       if (LIST_VIEWS.indexOf(panelName) !== -1) panel.hidden = panelName !== activeChatTab;
       else panel.hidden = true;
     });
-    document.querySelectorAll('[data-new-chat-link]').forEach(function (link) {
-      link.hidden = activeChatTab !== 'chats';
-    });
-    var newGroupMenu = document.querySelector('[data-new-group-menu]');
-    if (newGroupMenu) {
-      var canGroup = activeChatTab === 'chats';
-      newGroupMenu.hidden = !canGroup;
-      if (!canGroup) newGroupMenu.removeAttribute('open');
-      var groupTab = newGroupMenu.querySelector('[data-new-group-tab]');
-      if (groupTab && canGroup) groupTab.value = 'chats';
-    }
     if (options && options.direction && !prefersReducedMotion()) {
       var panels = document.querySelector('.chat-panels');
       if (panels) {
@@ -1260,10 +1249,26 @@
         panels.classList.add(options.direction > 0 ? 'tab-swipe-left' : 'tab-swipe-right');
       }
     }
-    if (typeof syncGroupsToggleAll === 'function') syncGroupsToggleAll();
+    syncViewToolbar();
     syncTabUnreadDots();
-    if (typeof syncMobileNavPill === 'function') syncMobileNavPill();
     schedulePanePrefetch(0);
+  }
+
+  function syncViewToolbar() {
+    var canGroup = activeChatTab !== 'docs';
+    var newGroupMenu = document.querySelector('[data-new-group-menu]');
+    if (newGroupMenu) {
+      newGroupMenu.hidden = !canGroup;
+      if (!canGroup) newGroupMenu.removeAttribute('open');
+      var groupTab = newGroupMenu.querySelector('[data-new-group-tab]');
+      if (groupTab) groupTab.value = canGroup && (activeChatTab === 'closed' || activeChatTab === 'shared') ? activeChatTab : 'chats';
+    }
+    document.querySelectorAll('[data-new-chat-link]').forEach(function (link) {
+      link.hidden = false;
+    });
+    syncGroupsToggleAll();
+    syncTabUnreadDots();
+    syncMobileNavPill();
   }
 
   function setupChatTabs() {
@@ -1272,6 +1277,7 @@
       var viewSidebar = document.querySelector('.app > .sidebar');
       var serverView = viewSidebar ? viewSidebar.getAttribute('data-chat-view') || '' : '';
       activeChatTab = normalizeListView(serverView);
+      syncViewToolbar();
       return;
     }
     tabs.forEach(function (btn) {
@@ -6501,7 +6507,7 @@
       if (restoreFocus && toggle) toggle.focus({ preventScroll: true });
     };
     var syncGroupTab = function () {
-      if (tabInput) tabInput.value = 'chats';
+      if (tabInput) tabInput.value = activeChatTab === 'closed' || activeChatTab === 'shared' ? activeChatTab : 'chats';
     };
     menu.addEventListener('toggle', function () {
       if (!menu.open) {
@@ -6538,7 +6544,7 @@
     var button = document.querySelector('[data-groups-toggle-all]');
     if (!button) return;
     var groups = panelGroups();
-    var canToggle = activeChatTab === 'chats' || activeChatTab === 'closed';
+    var canToggle = activeChatTab === 'chats' || activeChatTab === 'closed' || activeChatTab === 'shared';
     button.hidden = !canToggle || groups.length === 0;
     var allCollapsed = groups.length > 0 && groups.every(function (group) { return group.classList.contains('is-collapsed'); });
     var collapseIcon = button.querySelector('[data-collapse-all-icon]');
@@ -6554,7 +6560,7 @@
   function toggleAllGroups() {
     var button = document.querySelector('[data-groups-toggle-all]');
     if (!button || button.hidden) return false;
-    if (activeChatTab !== 'chats' && activeChatTab !== 'closed') return false;
+    if (activeChatTab !== 'chats' && activeChatTab !== 'closed' && activeChatTab !== 'shared') return false;
     var groups = panelGroups();
     if (!groups.length) return false;
     var collapse = !groups.every(function (group) { return group.classList.contains('is-collapsed'); });

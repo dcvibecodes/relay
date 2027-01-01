@@ -5658,11 +5658,11 @@ test('New group icon sits in the sidebar header with a compact keyboard popover 
   assert.match(js, /function setupNewGroupMenu\(\)/);
   assert.match(js, /setupNewGroupMenu\(\);/);
   assert.match(js, /var newGroupMenu = document\.querySelector\('\[data-new-group-menu\]'\);/);
-  assert.match(js, /var canGroup = activeChatTab === 'chats';/);
+  assert.match(js, /var canGroup = activeChatTab !== 'docs';/);
   assert.match(js, /newGroupMenu\.hidden = !canGroup;/);
   assert.match(js, /if \(!canGroup\) newGroupMenu\.removeAttribute\('open'\);/);
-  assert.match(js, /groupTab\.value = 'chats';/);
-  assert.match(js, /if \(tabInput\) tabInput\.value = 'chats';/);
+  assert.match(js, /groupTab\.value = canGroup && \(activeChatTab === 'closed' \|\| activeChatTab === 'shared'\) \? activeChatTab : 'chats';/);
+  assert.match(js, /if \(tabInput\) tabInput\.value = activeChatTab === 'closed' \|\| activeChatTab === 'shared' \? activeChatTab : 'chats';/);
   assert.match(js, /if \(input\) input\.focus\(\{ preventScroll: true \}\);/);
   assert.doesNotMatch(js, /chat-group-create|data-group-create-cancel/, 'old toolbar handler is removed');
 
@@ -12162,7 +12162,7 @@ test('expand/collapse-all header icon is scaled to match the other header glyphs
 test('unread section appears only with unread chats and pinned collapses', () => {
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  assert.match(views, /const unreadChats = panelName === 'closed' \? \[\] : items\.filter/);
+  assert.match(views, /const unreadChats = panelName === 'closed' \|\| panelName === 'shared' \? \[\] : items\.filter/);
   assert.match(views, /const unreadSection = unreadChats\.length/);
   assert.match(views, /kind: 'unread'/);
   assert.match(views, /kind: 'pinned'/);
@@ -14524,7 +14524,9 @@ test('5.3.1: pill attaches to its bubble, clears the composer, re-clamps the nav
 
   // Mobile navigation pill: re-clamp after tab switches and any groups-toggle visibility change.
   const activateFn = /function activateChatTab\(name, options\) \{([\s\S]*?)\n  \}/.exec(js)[1];
-  assert.match(activateFn, /syncGroupsToggleAll\(\);[\s\S]*?syncMobileNavPill\(\);/s, 'tab switch re-clamps the pill after changing its visible options');
+  assert.match(activateFn, /syncViewToolbar\(\);/s, 'view switch refreshes toolbar visibility');
+  const toolbarFn = /function syncViewToolbar\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(toolbarFn, /syncGroupsToggleAll\(\);[\s\S]*?syncMobileNavPill\(\);/s, 'view toolbar change re-clamps the pill after changing its visible options');
   const groupsFn = /function syncGroupsToggleAll\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
   assert.match(groupsFn, /button\.setAttribute\('title', label\);[\s\S]*?syncMobileNavPill\(\);/s, 'groups toggle visibility change re-clamps the pill');
 
@@ -18006,4 +18008,136 @@ test('8.0.8 shared loader uses one delayed line and keeps it visible until every
   context.finishAppLoading(immediate);
   context.finishAppLoading(immediate);
   assert.equal(lineNode.hidden, true, 'double finish is harmless');
+});
+
+test('8.0.9 view toolbars follow the active view and Shared chats show folder headers', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  await makeKey(browser, csrf, 'Instinct');
+  const makeGroup = async (name, createdTab = 'chats') => {
+    const res = await browser.request('/groups', { method: 'POST', form: { csrf, name, created_tab: createdTab, return_to: '/start' } });
+    assert.equal(res.status, 302);
+    return db.prepare('SELECT * FROM chat_groups WHERE name = ?').get(name);
+  };
+  const makeChat = async (topic, groupId) => {
+    const res = await browser.request('/chats', {
+      method: 'POST',
+      form: { csrf, mode: 'turn', topic, group_id: groupId ? String(groupId) : '', who_starts: String(muse.id) },
+    });
+    return Number(res.location.split('/').pop());
+  };
+  const closeChat = (id) => browser.request(`/chats/${id}/close`, { method: 'POST', form: { csrf } });
+  const shareChat = (id) => browser.request(`/chats/${id}/share`, { method: 'POST', form: { csrf } });
+  const pinChat = (id) => browser.request(`/chats/${id}/pin`, { method: 'POST', form: { csrf, pinned: '1', return_to: '/start' } });
+  const panel = (html, view) => new RegExp(`<div class="chat-panel"[^>]*data-chat-panel="${view}"[\\s\\S]*?<div class="chat-panel chat-panel-search"`).exec(html)[0];
+  const actions = (html) => /<div class="head-actions"[^>]*>([\s\S]*?)<div class="search-bar-overlay"/.exec(html)[1];
+  const folderTitles = (html) => [...html.matchAll(/<section class="chat-group" data-group-id="[^"]+" data-group-tab="[^"]+">[\s\S]*?<span class="chat-group-name">([^<]+)<\/span>/g)].map((m) => m[1]);
+  const count = (html, id) => (html.match(new RegExp(`data-chat-id="${id}"`, 'g')) || []).length;
+
+  const sharedFolder = await makeGroup('Shared Folder');
+  const closedFolder = await makeGroup('Closed Folder');
+  const openInSharedFolder = await makeChat('Open in shared folder', sharedFolder.id);
+  const sharedOne = await makeChat('Shared one', sharedFolder.id);
+  const sharedPinned = await makeChat('Shared pinned', sharedFolder.id);
+  const closedOnly = await makeChat('Closed only', closedFolder.id);
+  const ungroupedShared = await makeChat('Shared ungrouped', null);
+  await closeChat(sharedOne);
+  await shareChat(sharedOne);
+  await closeChat(sharedPinned);
+  await shareChat(sharedPinned);
+  await pinChat(sharedPinned);
+  await closeChat(closedOnly);
+  await closeChat(ungroupedShared);
+  await shareChat(ungroupedShared);
+
+  const chatsPage = await browser.request('/start');
+  const chatsActions = actions(chatsPage.text);
+  assert.match(chatsActions, /data-action="open-search"/);
+  assert.match(chatsActions, /class="icon-btn quick-chat-link"/);
+  assert.match(chatsActions, /data-new-chat-link/);
+  assert.match(chatsActions, /<details class="menu new-group-menu" data-new-group-menu>/);
+  assert.match(chatsActions, /data-groups-toggle-all[^>]*aria-label="Collapse all groups"[^>]*><span/);
+  assert.match(chatsActions, /name="created_tab" value="chats" data-new-group-tab/);
+
+  const closedPage = await browser.request('/start?view=closed');
+  const closedActions = actions(closedPage.text);
+  assert.match(closedActions, /data-new-chat-link/, 'New chat stays available in Closed Chats');
+  assert.match(closedActions, /<details class="menu new-group-menu" data-new-group-menu>/, 'New group stays available in Closed Chats');
+  assert.match(closedActions, /name="created_tab" value="closed" data-new-group-tab/);
+  assert.doesNotMatch(closedActions, /data-groups-toggle-all[^>]*hidden/, 'Closed Chats shows collapse when folders exist');
+  assert.match(panel(closedPage.text, 'closed'), /Closed Folder/);
+
+  const sharedPage = await browser.request('/start?view=shared');
+  const sharedActions = actions(sharedPage.text);
+  assert.match(sharedActions, /data-new-chat-link/);
+  assert.match(sharedActions, /<details class="menu new-group-menu" data-new-group-menu>/);
+  assert.match(sharedActions, /name="created_tab" value="shared" data-new-group-tab/);
+  assert.doesNotMatch(sharedActions, /data-groups-toggle-all[^>]*hidden/, 'Shared chats shows collapse once folders are rendered');
+  const shared = panel(sharedPage.text, 'shared');
+  assert.deepEqual(folderTitles(shared), ['Shared Folder'], 'only folders containing shared chats render in Shared');
+  assert.match(shared, /Shared one/);
+  assert.match(shared, /Shared pinned/);
+  assert.match(shared, /Shared ungrouped/);
+  assert.doesNotMatch(shared, /Open in shared folder|Closed only/, 'Shared never shows open or unshared chats');
+  assert.doesNotMatch(shared, /chat-unread-row|data-system-section="unread"/, 'Shared has no Unread section');
+  const sharedPinnedSection = /<section class="chat-group chat-system-section chat-pinned-section"[\s\S]*?<\/section>/.exec(shared)[0];
+  assert.match(sharedPinnedSection, /Shared pinned/);
+  assert.equal(count(shared, sharedPinned), 1, 'pinned shared chat appears once');
+  const sharedFolderSection = new RegExp(`<section class="chat-group" data-group-id="${sharedFolder.id}"[\\s\\S]*?</section>`).exec(shared)[0];
+  assert.match(sharedFolderSection, /Shared one/);
+  assert.doesNotMatch(sharedFolderSection, /Shared pinned|Open in shared folder/, 'pinned chat is not duplicated in the shared folder and open chats stay out');
+  assert.match(sharedFolderSection, /data-group-toggle/, 'shared folder has a collapse header');
+  assert.match(sharedFolderSection, /menu-shared-date/);
+  assert.match(sharedFolderSection, /<span>Copy link<\/span>/);
+  assert.match(sharedFolderSection, /<span>Stop sharing<\/span>/);
+
+  const docsPage = await browser.request('/start?view=docs');
+  const docsActions = actions(docsPage.text);
+  assert.match(docsActions, /data-action="open-search"/);
+  assert.match(docsActions, /class="icon-btn quick-chat-link"/);
+  assert.match(docsActions, /data-new-chat-link/, 'Search, Quick Chat and New chat stay available in Docs');
+  assert.match(docsActions, /<details class="menu new-group-menu" data-new-group-menu hidden>/, 'Docs hides New group');
+  assert.match(docsActions, /data-groups-toggle-all[^>]*hidden/, 'Docs hides Expand/collapse');
+  assert.match(docsActions, /data-action="open-sidebar-menu"/);
+  const docs = panel(docsPage.text, 'docs');
+  assert.doesNotMatch(docs, /class="chat-group/, 'Docs renders no groups');
+
+  // A group created in Closed or Shared belongs to that view's empty-folder slot.
+  const freshClosed = await makeGroup('Fresh Closed', 'closed');
+  const freshShared = await makeGroup('Fresh Shared', 'shared');
+  const freshDocs = await makeGroup('Fresh Docs', 'docs');
+  assert.equal(freshDocs.created_tab, 'chats', 'Docs cannot create a group in the Docs view');
+  const closedAfter = panel((await browser.request('/start?view=closed')).text, 'closed');
+  assert.ok(folderTitles(closedAfter).includes('Fresh Closed'), 'Closed-created empty folder appears in Closed Chats');
+  assert.equal(folderTitles(panel((await browser.request('/start')).text, 'chats')).includes('Fresh Closed'), false, 'Closed-created folder is not shown in Chats before it has an open chat');
+  const sharedAfter = panel((await browser.request('/start?view=shared')).text, 'shared');
+  assert.ok(folderTitles(sharedAfter).includes('Fresh Shared'), 'Shared-created empty folder appears in Shared chats');
+  assert.ok(folderTitles(panel((await browser.request('/start')).text, 'chats')).includes('Fresh Docs'), 'invalid created_tab falls back to Chats');
+});
+
+test('8.0.9 toolbar sync keeps folder controls view-specific while basics remain everywhere', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const syncFn = /function syncViewToolbar\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(syncFn, /var canGroup = activeChatTab !== 'docs';/);
+  assert.match(syncFn, /newGroupMenu\.hidden = !canGroup;/);
+  assert.match(syncFn, /if \(!canGroup\) newGroupMenu\.removeAttribute\('open'\);/);
+  assert.match(syncFn, /groupTab\.value = canGroup && \(activeChatTab === 'closed' \|\| activeChatTab === 'shared'\) \? activeChatTab : 'chats';/);
+  assert.match(syncFn, /link\.hidden = false;/, 'New chat stays visible in every view');
+  assert.match(syncFn, /syncGroupsToggleAll\(\);/);
+  assert.match(syncFn, /syncMobileNavPill\(\);/);
+  assert.match(js, /activeChatTab = normalizeListView\(serverView\);\s*syncViewToolbar\(\);\s*return;/s, 'initial server view applies toolbar visibility');
+  const groupsFn = /function syncGroupsToggleAll\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(groupsFn, /var canToggle = activeChatTab === 'chats' \|\| activeChatTab === 'closed' \|\| activeChatTab === 'shared';/);
+  const toggleFn = /function toggleAllGroups\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(toggleFn, /if \(activeChatTab !== 'chats' && activeChatTab !== 'closed' && activeChatTab !== 'shared'\) return false;/);
+  const menuFn = /function setupNewGroupMenu\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(menuFn, /tabInput\.value = activeChatTab === 'closed' \|\| activeChatTab === 'shared' \? activeChatTab : 'chats';/);
+  assert.doesNotMatch(js, /link\.hidden = activeChatTab !== 'chats'/, 'old Basic-icons-hidden-outside-Chats rule is gone');
+  assert.match(views, /renderGroupedPanel\('shared', sharedChats, 'No shared chats yet\.'\)/);
+  assert.match(views, /const newGroupTab = view === 'closed' \|\| view === 'shared' \? view : 'chats';/);
+  assert.match(views, /const showGroupsToggle = view !== 'docs' && panelHtml\.includes\('class="chat-group'\);/);
+  assert.match(views, /new-group-menu" data-new-group-menu\$\{view === 'docs' \? ' hidden' : ''\}/);
+  assert.match(views, /data-groups-toggle-all[^>]*\$\{showGroupsToggle \? '' : ' hidden'\}/);
 });

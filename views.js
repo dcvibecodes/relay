@@ -498,7 +498,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
         return { group, chats: groupChats, total: groupChats.length };
       })
       .filter(({ group, total }) => total > 0 || (!groupedIds.has(group.id) && group.created_tab === panelName));
-    const unreadChats = panelName === 'closed' ? [] : items.filter((chat) => Math.max(0, Number(chat.unread_count) || 0) > 0);
+    const unreadChats = panelName === 'closed' || panelName === 'shared' ? [] : items.filter((chat) => Math.max(0, Number(chat.unread_count) || 0) > 0);
     const unreadSection = unreadChats.length
       ? renderSystemSection({
           panelName,
@@ -566,6 +566,9 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   const requestedView = normalizeListView(listView);
   const view = requestedView === 'docs' || (requestedView === 'shared' && sharedChats.length > 0) || (requestedView === 'closed' && closedChats.length > 0) ? requestedView : 'chats';
   const viewLabel = view === 'docs' ? 'Docs' : view === 'shared' ? 'Shared chats' : view === 'closed' ? 'Closed Chats' : 'Chats';
+  const newGroupTab = view === 'closed' || view === 'shared' ? view : 'chats';
+  const panelHtml = view === 'docs' ? renderDocs(docs) : view === 'shared' ? renderGroupedPanel('shared', sharedChats, 'No shared chats yet.') : view === 'closed' ? renderGroupedPanel('closed', closedChats, 'No closed chats yet.') : renderGroupedPanel('chats', openChats, 'No chats yet.');
+  const showGroupsToggle = view !== 'docs' && panelHtml.includes('class="chat-group');
   const showNewChat = true;
   return `<aside class="sidebar" id="chats-drawer" aria-label="Chats" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" data-quick-retention-days="${esc(String(quickRetentionDays))}" data-quick-new-url="/quick/new" data-chat-view="${esc(view)}">
     <header class="pane-head sidebar-head">
@@ -574,7 +577,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
         <button type="button" class="icon-btn search-open-btn" data-action="open-search" aria-label="Search chats" title="Search chats" aria-expanded="false" aria-controls="sidebar-search">${icon('search')}</button>
         <a class="icon-btn quick-chat-link" href="/quick/new" aria-label="Quick chat" title="Quick chat">${icon('bolt')}</a>
         ${showNew ? `<a class="icon-btn" href="/new" data-new-chat-link aria-label="New chat" title="New chat (n)"${showNewChat ? '' : ' hidden'}>${icon('plus')}</a>` : ''}
-        ${showNew ? `<details class="menu new-group-menu" data-new-group-menu>
+        ${showNew ? `<details class="menu new-group-menu" data-new-group-menu${view === 'docs' ? ' hidden' : ''}>
           <summary class="icon-btn new-group-toggle" aria-label="New group" title="New group">${icon('folder_plus')}</summary>
           <div class="menu-panel new-group-panel" data-new-group-panel>
             <div class="new-group-head">
@@ -584,13 +587,13 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
             <form method="post" action="/groups" data-new-group-form>
               <input type="hidden" name="csrf" value="${esc(csrf)}">
               <input type="hidden" name="return_to" value="${esc(returnTo)}">
-              <input type="hidden" name="created_tab" value="chats" data-new-group-tab>
+              <input type="hidden" name="created_tab" value="${esc(newGroupTab)}" data-new-group-tab>
               <input name="name" maxlength="60" required placeholder="Group name" aria-label="Group name" autocomplete="off">
               <button class="pill pill-primary new-group-submit" type="submit" data-busy-label="Creating…">Create</button>
             </form>
           </div>
         </details>` : ''}
-        <button type="button" class="icon-btn groups-toggle-all" data-groups-toggle-all aria-label="Collapse all groups" title="Collapse all groups"><span data-collapse-all-icon>${icon('collapse_all')}</span><span data-expand-all-icon hidden>${icon('expand_all')}</span></button>
+        <button type="button" class="icon-btn groups-toggle-all" data-groups-toggle-all aria-label="Collapse all groups" title="Collapse all groups"${showGroupsToggle ? '' : ' hidden'}><span data-collapse-all-icon>${icon('collapse_all')}</span><span data-expand-all-icon hidden>${icon('expand_all')}</span></button>
         <button type="button" class="icon-btn sidebar-menu-toggle" data-action="open-sidebar-menu" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="sidebar-menu">${icon('menu')}</button>
       </div>
       <div class="search-bar-overlay" id="sidebar-search" data-sidebar-search role="search" aria-hidden="true" inert>
@@ -609,7 +612,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     <div class="chat-panels" data-active-view="${esc(view)}">
       <div class="chat-panel" id="panel-view" role="region" aria-label="${viewLabel}" data-chat-panel="${esc(view)}">
         <nav class="chat-list${view === 'docs' ? ' doc-list' : ''}${view === 'shared' ? ' chat-list-shared' : ''}${view === 'closed' ? ' chat-list-closed' : ''}" aria-label="${viewLabel}">
-          ${view === 'docs' ? renderDocs(docs) : view === 'shared' ? renderRows(sharedChats, 'No shared chats yet.') : view === 'closed' ? renderGroupedPanel('closed', closedChats, 'No closed chats yet.') : renderGroupedPanel('chats', openChats, 'No chats yet.')}
+          ${panelHtml}
         </nav>
       </div>
       <div class="chat-panel chat-panel-search" id="panel-search" role="region" aria-label="Search results" data-chat-panel="search" hidden>

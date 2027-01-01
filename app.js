@@ -3468,7 +3468,8 @@ function createApp(options = {}) {
     const name = cleanGroupName(req.body && req.body.name);
     if (!name) return redirectWithQuery(res, returnTo, 'error', 'group_name');
     if (store.findChatGroupByName(req.owner.id, name)) return redirectWithQuery(res, returnTo, 'error', 'group_exists');
-    const createdTab = 'chats';
+    const requestedTab = String((req.body && req.body.created_tab) || '').trim();
+    const createdTab = ['chats', 'closed', 'shared'].includes(requestedTab) ? requestedTab : 'chats';
     store.createChatGroup({ ownerId: req.owner.id, name, createdTab });
     publish('chat', null, originOf(req), req.owner.id);
     res.redirect(safeReturnPath(returnTo, '/start'));
