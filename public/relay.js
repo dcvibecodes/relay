@@ -3954,8 +3954,21 @@
     drawerReturnFocus = null;
   }
 
+  function mountShareSheet() {
+    var app = document.querySelector('.app');
+    if (!app) return null;
+    var inMain = app.querySelector(':scope > .main .share-bar');
+    var all = Array.prototype.slice.call(document.querySelectorAll('.share-bar'));
+    var sheet = inMain || app.querySelector(':scope > .share-bar') || all[all.length - 1] || null;
+    all.forEach(function (candidate) {
+      if (candidate !== sheet) candidate.remove();
+    });
+    if (sheet && sheet.parentElement !== app) app.appendChild(sheet);
+    return sheet;
+  }
+
   function syncShareSheet() {
-    var sheet = document.querySelector('.share-bar');
+    var sheet = mountShareSheet();
     if (!sheet) {
       shareSheetOpen = false;
       document.body.classList.remove('share-sheet-open');
@@ -4007,6 +4020,12 @@
       }
       var close = event.target.closest && event.target.closest('[data-action="close-share-sheet"]');
       if (close) {
+        event.preventDefault();
+        closeShareSheet(true);
+        return;
+      }
+      var backdrop = event.target.closest && event.target.closest('.share-sheet-backdrop');
+      if (backdrop && shareSheetOpen) {
         event.preventDefault();
         closeShareSheet(true);
       }
@@ -13944,7 +13963,7 @@
   function sidebarNavigableRows() {
     var panel = document.querySelector('[data-chat-panel="' + activeChatTab + '"]:not([hidden])');
     if (!panel) return [];
-    var selector = activeChatTab === 'docs' ? '.doc-row-shell[data-doc-id] > a.doc-row' : '.chat-row-shell[data-chat-id] > a.chat-row';
+    var selector = activeChatTab === 'docs' ? '.doc-row-shell[data-doc-id] > a.doc-row' : '.chat-row-shell[data-chat-id] > a.chat-row, .chat-unread-row[data-unread-chat]';
     return Array.prototype.filter.call(panel.querySelectorAll(selector), function (row) {
       return row.getClientRects().length > 0;
     });

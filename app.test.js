@@ -4209,9 +4209,9 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   const docsPanel = start.text.slice(docsStart, searchStart);
   assert.match(docsPanel, /class="chat-list doc-list"/);
   assert.match(docsPanel, /agent-report\.pdf/);
-  assert.match(docsPanel, new RegExp(`<a class="doc-row" href="/chats/${secondId}\\?doc=${agentRow.id}#message-${agentRow.message_id}" title="Open chat at this message">\\s*<span class="doc-title">agent-report\\.pdf</span>\\s*<span class="doc-chat">#${secondId}</span>\\s*</a>`));
+  assert.match(docsPanel, new RegExp(`<a class="doc-row" href="/chats/${secondId}\\?doc=${agentRow.id}&return_to=%2Fstart%3Fview%3Ddocs#message-${agentRow.message_id}" title="Open chat at this message">\\s*<span class="doc-title">agent-report\\.pdf</span>\\s*<span class="doc-chat">#${secondId}</span>\\s*</a>`));
   assert.match(docsPanel, /owner-brief\.txt/);
-  assert.match(docsPanel, new RegExp(`<a class="doc-row" href="/chats/${firstId}\\?doc=${ownerRow.id}#message-${ownerRow.message_id}" title="Open chat at this message">\\s*<span class="doc-title">owner-brief\\.txt</span>\\s*<span class="doc-chat">#${firstId}</span>\\s*</a>`));
+  assert.match(docsPanel, new RegExp(`<a class="doc-row" href="/chats/${firstId}\\?doc=${ownerRow.id}&return_to=%2Fstart%3Fview%3Ddocs#message-${ownerRow.message_id}" title="Open chat at this message">\\s*<span class="doc-title">owner-brief\\.txt</span>\\s*<span class="doc-chat">#${firstId}</span>\\s*</a>`));
   assert.doesNotMatch(docsPanel, /doc-meta|doc-author|doc-sep/, 'Docs rows show filename and #chat only');
   assert.doesNotMatch(docsPanel, /<a class="doc-row"[^>]*data-attachment-preview/, 'the row link itself never opens a preview');
   assert.match(
@@ -4221,7 +4221,7 @@ test('Docs tab opens the chat at the message, downloads from the icon, deletes t
   );
   assert.match(
     docsPanel,
-    new RegExp(`<div class="chat-row-shell doc-row-shell has-preview-action" data-doc-id="${agentRow.id}">[\\s\\S]*?<a class="doc-row" href="/chats/${secondId}\\?doc=${agentRow.id}#message-${agentRow.message_id}" title="Open chat at this message">[\\s\\S]*?<a class="doc-preview"[\\s\\S]*?<a class="doc-download" href="/chats/${secondId}/attachments/${agentRow.id}" download[\\s\\S]*?<details class="chat-row-menu doc-row-menu">`),
+    new RegExp(`<div class="chat-row-shell doc-row-shell has-preview-action" data-doc-id="${agentRow.id}">[\\s\\S]*?<a class="doc-row" href="/chats/${secondId}\\?doc=${agentRow.id}&return_to=%2Fstart%3Fview%3Ddocs#message-${agentRow.message_id}" title="Open chat at this message">[\\s\\S]*?<a class="doc-preview"[\\s\\S]*?<a class="doc-download" href="/chats/${secondId}/attachments/${agentRow.id}" download[\\s\\S]*?<details class="chat-row-menu doc-row-menu">`),
     'Docs order is row link, preview icon, download icon, then the three-dot menu',
   );
   assert.match(docsPanel, new RegExp(`data-select-item data-select-type="docs" data-select-id="${agentRow.id}"[\\s\\S]*?<span>Select<\\/span>`));
@@ -4377,7 +4377,7 @@ test('previewable attachments render in chat and Docs with an in-app overlay whi
     const docShell = docsMenuShell(docsPanel, row.id);
     assert.match(
       docShell,
-      new RegExp(`<a class="doc-row" href="/chats/${chatId}\\?doc=${row.id}#message-${row.message_id}" title="Open chat at this message">\\s*<span class="doc-title">${label}</span>\\s*<span class="doc-chat">#${chatId}</span>\\s*</a>`),
+      new RegExp(`<a class="doc-row" href="/chats/${chatId}\\?doc=${row.id}&return_to=%2Fstart%3Fview%3Ddocs#message-${row.message_id}" title="Open chat at this message">\\s*<span class="doc-title">${label}</span>\\s*<span class="doc-chat">#${chatId}</span>\\s*</a>`),
       `Docs row ${label} is one full-row link to the chat message`,
     );
     assert.match(docShell, new RegExp(`<a class="doc-download" href="/chats/${chatId}/attachments/${row.id}" download aria-label="Download `));
@@ -16892,7 +16892,7 @@ test('Quick Chat landing CTA registers with a safe local next path and pricing c
   assert.equal(created.status, 302);
   assert.equal(created.location, '/quick/new');
   const quick = await buyer.request('/quick/new');
-  assert.match(quick.text, /No assistant yet\. <a href="\/how-to-use#agent-types">Learn how to add one<\/a>, or <a href="\/feedback\?inquiry=trial">request a free trial<\/a>\./);
+  assert.match(quick.text, /Pick an agent in <a href="\/settings\?return_to=%2Fquick%2Fnew#quick-chats">Settings<\/a>\./);
 
   const unsafe = client(base);
   const unsafePage = await unsafe.request('/register?next=%2F%2Fevil.example%2F');
@@ -17420,13 +17420,21 @@ test('8.0.0 Quick Chat is disposable, hidden from Chats and disappears on close 
   assert.equal(page.status, 200);
   assert.match(page.text, /Quick chat disappears when you close it\. Use Chats to keep a conversation\./);
   assert.match(page.text, /data-quick-hint/);
-  assert.match(page.text, /aria-label="Quick chat" title="Quick chat"/);
-  const footerAt = page.text.indexOf('<footer class="composer">');
-  const quickStartAt = page.text.indexOf('data-quick-start');
-  const quickTextareaAt = page.text.indexOf('placeholder="Ask Dev"');
-  assert.ok(footerAt > 0 && quickStartAt > footerAt && quickStartAt < quickTextareaAt, 'Quick hint and agent picker sit compactly above the composer input');
+  assert.match(page.text, /\/settings\?return_to=%2Fquick%2Fnew#quick-chats/);
+  assert.doesNotMatch(page.text, /placeholder="Ask Dev"|quick-agent-picker/, 'no picker or composer before Settings chooses an agent');
+  await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(dev.id) } });
+  const ready = await browser.request('/quick/new');
+  assert.equal(ready.status, 200);
+  assert.match(ready.text, /aria-label="Quick chat" title="Quick chat"/);
+  const threadAt = ready.text.indexOf('<div class="thread thread-empty quick-thread-empty">');
+  const quickStartAt = ready.text.indexOf('data-quick-start');
+  const footerAt = ready.text.indexOf('<footer class="composer">');
+  const quickTextareaAt = ready.text.indexOf('placeholder="Ask Dev"');
+  assert.ok(threadAt > 0 && quickStartAt > threadAt && quickStartAt < footerAt && footerAt < quickTextareaAt, 'Quick hint sits centred in the thread, above the composer');
+  assert.doesNotMatch(ready.text.slice(ready.text.indexOf('data-quick-start'), footerAt), /quick-agent-picker|<a class="pill/, 'Quick Chat has no agent/model picker');
   const quickCss = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(quickCss, /\.quick-start \{[\s\S]*?gap:\s*8px;[\s\S]*?margin:\s*0 0 10px;/);
+  assert.match(quickCss, /\.quick-start \{[\s\S]*?align-items:\s*center;[\s\S]*?text-align:\s*center;/);
+  assert.match(quickCss, /\.quick-start \.quick-hint \{[^}]*max-width:\s*42ch;/);
   const created = await browser.request('/quick/new', {
     method: 'POST',
     form: { csrf, agent_key_id: String(dev.id), body: 'Quick hello' },
@@ -17466,6 +17474,7 @@ test('8.0.0 Quick Chat close discards an in-flight reply and its attachments nev
   const { base, db, uploadsDir } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const dev = await makeKey(browser, csrf, 'Dev');
+  await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(dev.id) } });
   const created = await browser.request('/quick/new', {
     method: 'POST',
     form: { csrf, agent_key_id: String(dev.id), body: 'Quick with a file' },
@@ -17652,6 +17661,7 @@ test('8.0.4 Quick Chat live refresh fetches replies and does not treat the sessi
   const { base } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const dev = await makeKey(browser, csrf, 'Dev');
+  await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(dev.id) } });
   const created = await browser.request('/quick/new', {
     method: 'POST',
     form: { csrf, agent_key_id: String(dev.id), body: 'Quick live hello' },
@@ -17678,4 +17688,102 @@ test('8.0.4 Quick Chat live refresh fetches replies and does not treat the sessi
   assert.match(js, /event\.persisted && !closed\) beat\(\);/, 'returning to a Quick Chat on pageshow checks the lease instead of closing it');
   const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   assert.match(appJs, /const QUICK_LEASE_MS = 30 \* 60 \* 1000;/);
+});
+
+test('8.0.5 Quick Chat uses only the Settings agent, shows the Settings link when unset, and never renders an agent picker', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const dev = await makeKey(browser, csrf, 'Dev');
+  for (let i = 0; i < 49; i += 1) await makeKey(browser, csrf, `Agent ${i}`);
+  let page = await browser.request('/quick/new');
+  assert.match(page.text, /Pick an agent in <a href="\/settings\?return_to=%2Fquick%2Fnew#quick-chats">Settings<\/a>\./);
+  assert.doesNotMatch(page.text, /quick-agent-picker|data-quick-token|placeholder="Ask /, 'no picker with many agents');
+  const refused = await browser.request('/quick/new', {
+    method: 'POST',
+    form: { csrf, agent_key_id: String(dev.id), body: 'Should not start' },
+  });
+  assert.equal(refused.status, 302);
+  assert.match(refused.location, /^\/quick\/new\?error=quick_agent_required$/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM quick_sessions').get().n, 0);
+  await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(dev.id) } });
+  page = await browser.request('/quick/new?agent=99999');
+  assert.match(page.text, /placeholder="Ask Dev"/);
+  const quickMain = /<main class="main quick-new-main[\s\S]*?<\/main>/.exec(page.text)[0];
+  assert.doesNotMatch(quickMain, /quick-agent-picker|Agent 48|quick-agent-picker/, 'no model list or picker inside Quick Chat');
+  const created = await browser.request('/quick/new', {
+    method: 'POST',
+    form: { csrf, agent_key_id: '99999', body: 'Use Settings choice' },
+  });
+  assert.match(created.location, /^\/quick\/[^/]+$/);
+  const token = created.location.split('/').pop();
+  const session = db.prepare('SELECT * FROM quick_sessions WHERE token = ?').get(token);
+  assert.equal(session.agent_key_id, dev.id, 'forged agent_key_id cannot override Settings');
+});
+
+test('8.0.5 shared row menu shows a formatted date only in the Shared view', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const dev = await makeKey(browser, csrf, 'Dev');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Dated shared room', mode: 'free', participants_submitted: '1', participants: [String(dev.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+  db.prepare('UPDATE chat_shares SET created_at = ? WHERE chat_id = ?').run('2026-12-18T12:00:00.000Z', chatId);
+  const chats = await browser.request('/start');
+  const chatsPanel = /<div class="chat-panel"[^>]*data-chat-panel="chats"[\s\S]*?<div class="chat-panel chat-panel-search"/.exec(chats.text)[0];
+  assert.doesNotMatch(chatsPanel, /menu-shared-date|data-shared-date|Shared Dec 18, 2026|2026-12-18/, 'normal Chats menu has no raw shared date');
+  const shared = await browser.request('/start?view=shared');
+  const sharedPanel = /<div class="chat-panel"[^>]*data-chat-panel="shared"[\s\S]*?<div class="chat-panel chat-panel-search"/.exec(shared.text)[0];
+  assert.match(sharedPanel, /class="menu-shared-date" data-shared-date role="note"><svg[\s\S]*?<span>Shared Dec 18, 2026<\/span>/);
+  assert.doesNotMatch(sharedPanel, /Shared 2026-12-18/, 'no raw ISO date in share menu');
+  assert.match(sharedPanel, /<span>Copy link<\/span>/);
+  assert.match(sharedPanel, /<span>Stop sharing<\/span>/);
+});
+
+test('8.0.5 opening a Shared chat or Doc keeps its sidebar view and back target', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const dev = await makeKey(browser, csrf, 'Dev');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Context shared room', mode: 'free', participants_submitted: '1', participants: [String(dev.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  await browser.request(`/chats/${chatId}/messages`, { method: 'POST', formData: uploadForm({ csrf, body: 'Doc context file', client_token: 'ctx-doc' }, { filename: 'context.txt', mime: 'text/plain', buffer: TXT_BYTES }) });
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+  const shared = await browser.request('/start?view=shared');
+  const sharedPanel = /<div class="chat-panel"[^>]*data-chat-panel="shared"[\s\S]*?<div class="chat-panel chat-panel-search"/.exec(shared.text)[0];
+  const sharedHref = /<a class="chat-row[^"]*" href="([^"]+)"/.exec(sharedPanel)[1].replace(/&amp;/g, '&');
+  assert.match(sharedHref, /return_to=%2Fstart%3Fview%3Dshared/);
+  const sharedThread = await browser.request(sharedHref);
+  assert.match(sharedThread.text, /data-chat-view="shared"/);
+  assert.match(sharedThread.text, /data-chat-panel="shared"/);
+  assert.match(sharedThread.text, /href="\/start\?view=shared" aria-label="Back"/);
+  const sharedLive = await (await fetch(`${base}/chats/${chatId}/live?return_to=${encodeURIComponent(sharedHref)}`, { headers: { cookie: browser.cookie() } })).json();
+  assert.match(sharedLive.sidebarHtml, /data-chat-view="shared"/);
+  assert.match(sharedLive.sidebarHtml, /data-chat-panel="shared"/);
+  const docs = await browser.request('/start?view=docs');
+  const docsPanel = /<div class="chat-panel"[^>]*data-chat-panel="docs"[\s\S]*?<div class="chat-panel chat-panel-search"/.exec(docs.text)[0];
+  const docHref = /<a class="doc-row" href="([^"]+)"/.exec(docsPanel)[1].replace(/&amp;/g, '&');
+  assert.match(docHref, /return_to=%2Fstart%3Fview%3Ddocs/);
+  const docThread = await browser.request(docHref);
+  assert.match(docThread.text, /data-chat-view="docs"/);
+  assert.match(docThread.text, /data-chat-panel="docs"/);
+  assert.match(docThread.text, /context\.txt/);
+  assert.match(docThread.text, /href="\/start\?view=docs" aria-label="Back"/);
+});
+
+test('8.0.5 share sheet portals to the app root, closes via backdrop, and arrow keys include Unread/Shared/Docs rows', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /function mountShareSheet\(\) \{[\s\S]*?if \(sheet && sheet\.parentElement !== app\) app\.appendChild\(sheet\);[\s\S]*?function syncShareSheet\(\) \{\s*var sheet = mountShareSheet\(\);/s, 'share sheet leaves the composer stacking context');
+  assert.match(js, /event\.target\.closest\('\.share-sheet-backdrop'\)[\s\S]*?closeShareSheet\(true\);/s, 'backdrop click closes the share sheet');
+  const navRows = /function sidebarNavigableRows\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(navRows, /\.chat-row-shell\[data-chat-id\] > a\.chat-row, \.chat-unread-row\[data-unread-chat\]/, 'Unread section rows are included in arrow navigation');
+  assert.match(navRows, /activeChatTab === 'docs' \? '\.doc-row-shell\[data-doc-id\] > a\.doc-row'/, 'Docs rows use the same arrow navigation');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.menu-shared-date \{[^}]*padding:\s*8px 10px 2px;[^}]*font-size:\s*11\.5px;/s);
 });

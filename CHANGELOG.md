@@ -1,5 +1,14 @@
 # Changelog
 
+## 8.0.5 — 2 January 2027
+
+- **Quick Chat uses only the Settings agent.** Removed every agent/model pill and picker from Quick Chat. `quickAgentFor` no longer auto-falls back to the first agent; Quick Chat uses `owner.quick_agent_key_id` from Settings → Quick chats. When unset, missing or revoked it shows “Pick an agent in Settings.” with a link to `/settings?return_to=%2Fquick%2Fnew#quick-chats`. `POST /quick/new` ignores `agent_key_id` and always uses the Settings choice. The hint is centred again in the thread as a compact block; the 8.0.3 composer-footer placement is removed. Even with 50 agents no list is rendered.
+- **Shared/Docs context survives opening a chat.** Shared row links and Doc links carry `return_to=/start?view=shared|docs`; thread pages render the sidebar with that view, keep the Menu item current, and use a matching Back link. Live refresh derives the view recursively through a thread URL's `return_to`, so Shared/Docs do not snap back to Chats.
+- **Shared menu date cleaned up.** Removed the share block from ordinary Chats row menus. Shared view row menus show a divider and a properly aligned localized label “Shared Dec 18, 2026” (not raw `2026-12-18`), followed by Copy link and Stop sharing.
+- **Share sheet click fix.** `mountShareSheet()` moves the sheet to a direct child of `.app`, outside the composer's `z-index:20` stacking context, so the backdrop at z85 no longer covers the sheet at z90. Close X, Copy link, Create link, Stop sharing, Escape, and clicking the dimmed backdrop all work; focus returns to Share.
+- **Arrow navigation includes Unread, Shared and Docs.** `sidebarNavigableRows` now includes `.chat-unread-row[data-unread-chat]` alongside normal rows and already supports shared/doc rows; DOM order gives Unread → Pinned → groups → ungrouped, skips collapsed/hidden rows, and works in Shared and Docs views.
+- **Verification.** 348 Node tests and 55 Harness Python tests pass locally, including 50-agent Settings-only Quick Chat, forged agent rejection, Shared/Docs context and live refresh, formatted dates, share-sheet portal/backdrop source checks, and Unread/Shared/Docs arrow selector coverage.
+
 ## 8.0.4 — 1 January 2027
 
 - **Navigation moved fully into the hamburger Menu.** The Chats/Docs segmented row is gone. The Menu now starts with **Chats**, **Shared chats** (only while at least one shared chat exists, with count) and **Docs**, followed by Keys/Settings/etc. Each menu link opens `/start?view=chats|shared|docs` (Chats is `/start`), and the server renders one plain `.chat-list` panel for that view in the same place and style as the main chat list. Shared-specific inline meta and the All chats row are removed; row actions remain in the three-dot menu. Selection/search/presence understand the `shared` and `docs` views.

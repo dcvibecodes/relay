@@ -311,6 +311,11 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   const chatRowSide = (chat) => `<span class="chat-side"><span class="chat-id">#${chat.id}</span>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}${chat.status !== 'open' ? `<span class="chat-closed" title="Closed" aria-label="Closed">${icon('lock')}</span>` : ''}</span>`;
   const navPillEnabled = Boolean(mobileNavPill && mobileNavPill.enabled);
   const navPillAttrs = navPillEnabled ? ' data-mobile-nav-pill="1"' : '';
+  const sharedDateLabel = (iso) => {
+    const ms = Date.parse(String(iso || ''));
+    if (!Number.isFinite(ms)) return '';
+    return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  };
   const renderRows = (items, emptyText = '') => {
     const rows = items
       .map((chat) => {
@@ -349,7 +354,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
         const move = moveMenu;
         return `<div class="chat-row-shell${selected ? ' is-selected' : ''}${unread > 0 ? ' has-unread' : ''}" data-chat-id="${chat.id}" data-shared="${chat.share_token ? 'true' : 'false'}" data-quick="${chat.is_quick ? 'true' : 'false'}" data-search="${esc(searchText)}">
           <span class="selection-check" aria-hidden="true">${icon('check')}</span>
-          <a class="chat-row${selected ? ' is-selected' : ''}" href="/chats/${chat.id}">
+          <a class="chat-row${selected ? ' is-selected' : ''}" href="/chats/${chat.id}${view === 'shared' ? `?return_to=${encodeURIComponent('/start?view=shared')}` : ''}">
             <span class="chat-title">${esc(chat.title)}</span>
             ${unread > 0 ? `<span class="chat-unread" title="${esc(unreadLabel)}" aria-label="${esc(unreadLabel)}">${esc(unreadText)}</span>` : ''}
             ${chatRowSide(chat)}
@@ -375,7 +380,8 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
               </form>` : ''}
               <a class="menu-item" href="/chats/${chat.id}/settings">${icon('settings')}<span>Chat settings</span></a>
               <button type="button" class="menu-item" data-shorten-chat="${chat.id}" data-chat-title="${esc(chat.title)}">${icon('scissors')}<span>Shorten chat</span></button>
-              ${chat.share_token ? `<div class="menu-note" data-shared-date>Shared ${esc(String(chat.shared_at || '').slice(0, 10))}</div>
+              ${view === 'shared' && chat.share_token ? `<div class="menu-divider" aria-hidden="true"></div>
+                <div class="menu-shared-date" data-shared-date role="note">${icon('share')}<span>Shared ${esc(sharedDateLabel(chat.shared_at))}</span></div>
                 <button type="button" class="menu-item" data-copy="${esc(String(baseUrl || '').replace(/\/+$/, '') + '/shared/' + encodeURIComponent(chat.share_token))}">${icon('copy')}<span>Copy link</span></button>
                 <form method="post" action="/chats/${chat.id}/unshare">
                   <input type="hidden" name="csrf" value="${esc(csrf)}">
@@ -523,7 +529,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
     const rows = items
       .map((doc) => {
         const href = `/chats/${doc.chat_id}/attachments/${doc.id}`;
-        const chatHref = `/chats/${doc.chat_id}?doc=${doc.id}#message-${doc.message_id}`;
+        const chatHref = `/chats/${doc.chat_id}?doc=${doc.id}&return_to=${encodeURIComponent('/start?view=docs')}#message-${doc.message_id}`;
         const chatTitle = String(doc.chat_title || '').trim() || `Chat #${doc.chat_id}`;
         const previewKind = attachmentPreviewKind(doc.kind);
         const preview = previewKind
@@ -655,12 +661,14 @@ function threadHead({ title, chat, csrf, back = 'none', storage = null, backHref
     chat && chat.id
       ? `<span class="sync-indicator line-loader" data-sync-indicator role="status" aria-live="polite" hidden><span class="sr-only">Updating chat…</span></span>`
       : '';
+  const floatingTarget = backHref || '/start';
+  const floatingLabel = backHref ? 'Back' : 'Back to chats';
   const floatingBackLink = floatingBack
-    ? `<a class="icon-btn thread-mobile-back" href="/start" aria-label="Back to chats" title="Back to chats">${icon('back')}</a>`
+    ? `<a class="icon-btn thread-mobile-back" href="${esc(floatingTarget)}" aria-label="${floatingLabel}" title="${floatingLabel}">${icon('back')}</a>`
     : '';
   return `<header class="pane-head thread-head">
     ${floatingBackLink}
-    ${backLink || (chat && chat.id ? `<a class="icon-btn only-mobile" href="/start" aria-label="Back to chats">${icon('back')}</a>` : '')}
+    ${backLink || (chat && chat.id ? `<a class="icon-btn only-mobile" href="${esc(floatingTarget)}" aria-label="${floatingLabel}">${icon('back')}</a>` : '')}
     <h2 class="pane-title">${esc(title)}</h2>
     ${chat && chat.id ? chatNumberLabel(chat.id) : ''}
     <div class="head-actions">
@@ -1162,7 +1170,7 @@ function quickPullNewIndicator() {
   </div>`;
 }
 
-function threadPane({ chat, chatSummary = null, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', pasteClientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, unreadEarlier = false, hasOlder = false, oldestId = null, showLatestLink = false, searchMatchIds = null, chatRetentionDays = null, messageRetentionDays = null, quickRetentionDays = 7, quickToken = '' }) {
+function threadPane({ chat, chatSummary = null, messages, keys, turn, csrf, notice = '', ownerName = '', baseUrl = '', starterOptions = null, clientToken = '', pasteClientToken = '', shareToken = '', shareNote = '', storage = null, unreadAfterId = null, unreadEarlier = false, hasOlder = false, oldestId = null, showLatestLink = false, searchMatchIds = null, chatRetentionDays = null, messageRetentionDays = null, quickRetentionDays = 7, quickToken = '', backHref = '' }) {
   const closed = chat.status !== 'open';
   const isQuick = Boolean(chat.is_quick);
   const base = String(baseUrl || '').replace(/\/+$/, '');
@@ -1308,7 +1316,7 @@ function threadPane({ chat, chatSummary = null, messages, keys, turn, csrf, noti
     ? `<div class="quick-session-bar" data-quick-session-bar><p>Quick chat disappears when you close it. Use Chats to keep a conversation.</p><form method="post" action="/quick/${encodeURIComponent(quickToken)}/close"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="pill pill-quiet" type="submit" data-busy-label="Closing…">Close</button></form></div>`
     : '';
   return `<main class="main glass-composer-main${isQuick ? ' quick-chat-main' : ''}" data-chat-id="${esc(String(chat.id))}"${isQuick && quickToken ? ` data-quick-token="${esc(quickToken)}" data-quick-close="/quick/${encodeURIComponent(quickToken)}/close" data-quick-heartbeat="/quick/${encodeURIComponent(quickToken)}/heartbeat"` : ''}>
-    ${threadHead({ title: isQuick ? 'Quick chat' : chat.title, chat: isQuick ? null : chat, csrf, storage, floatingBack: true })}
+    ${threadHead({ title: isQuick ? 'Quick chat' : chat.title, chat: isQuick ? null : chat, csrf, storage, floatingBack: true, backHref: isQuick ? '' : backHref })}
     ${quickBar}
     <div class="thread-shell">
       <div class="thread"${unreadEarlier ? ' data-unread-earlier="1"' : ''}>${pagerLinks}${messages.length === 0 ? '<p class="thread-empty-note">No messages remain in this chat.</p>' : ''}${messagesHtml}${threadIncomingLoader()}${pendingAttachmentArea()}</div>
@@ -1417,24 +1425,13 @@ function quickNewChatPane({ agent = null, quick = null, keys = [], csrf = '', cl
   const name = agent ? agent.name : '';
   const settingsHref = '/settings?return_to=%2Fquick%2Fnew#quick-chats';
   const hint = '<p class="quick-hint" data-quick-hint>Quick chat disappears when you close it. Use Chats to keep a conversation.</p>';
-  const picker = keys.length > 1
-    ? `<div class="quick-agent-picker" role="group" aria-label="Agent">${keys.map((key) => `<a class="pill ${agent && Number(agent.id) === Number(key.id) ? 'pill-primary' : 'pill-quiet'}" href="/quick/new?agent=${key.id}"${agent && Number(agent.id) === Number(key.id) ? ' aria-current="true"' : ''}>${esc(key.name)}</a>`).join('')}</div>`
-    : '';
-  const emptyLine = agent
-    ? ''
-    : quick && quick.configuredMissing
-      ? `${esc(quick.configuredName)} is no longer active. Choose an agent below.`
-      : keys.length === 0
-        ? 'No assistant yet. <a href="/how-to-use#agent-types">Learn how to add one</a>, or <a href="/feedback?inquiry=trial">request a free trial</a>.'
-        : quick.needsPick
-          ? 'Choose an agent to start.'
-          : 'No agent is selected.';
+  const prompt = agent ? '' : `<p class="quick-settings-prompt" data-quick-settings-prompt>Pick an agent in <a href="${settingsHref}">Settings</a>.</p>`;
+  const center = `<div class="quick-start" data-quick-start>${hint}${prompt}</div>`;
   const statusLine = agent
     ? `<div class="move-line"><div class="move-status-row"><div class="move-status">${freeStatusLine({ keys: [agent], quick: true })}</div></div></div>`
     : '';
   const composer = agent
     ? `<div class="composer-row composer-row-end">
-          <input type="hidden" name="agent_key_id" value="${agent.id}">
           <textarea class="composer-input" name="body" rows="1" maxlength="${BODY_MAX}" placeholder="Ask ${esc(name)}" aria-label="Ask ${esc(name)}" autofocus required></textarea>
           ${attachmentInput()}
           <button class="pill pill-primary send-btn" type="submit" data-busy-label="Sending…" aria-label="Send"><span class="send-label">Send</span>${icon('send', 'send-icon')}</button>
@@ -1445,7 +1442,7 @@ function quickNewChatPane({ agent = null, quick = null, keys = [], csrf = '', cl
     return `<main class="main quick-new-main">
     ${threadHead({ title: 'Quick chat', csrf, storage, floatingBack: true })}
     <div class="thread thread-empty quick-thread-empty" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}">
-      ${noticeHtml}${hint}${picker}${emptyLine ? `<p class="pane-note quick-empty-note" data-quick-empty>${emptyLine}</p>` : ''}
+      ${noticeHtml}${center}
     </div>
     ${chatDropOverlay()}
   </main>`;
@@ -1453,10 +1450,9 @@ function quickNewChatPane({ agent = null, quick = null, keys = [], csrf = '', cl
   return `<main class="main quick-new-main glass-composer-main">
     ${threadHead({ title: 'Quick chat', csrf, storage, floatingBack: true })}
     <form class="new-chat-form quick-chat-form" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" ${attachmentFormAttrs()} enctype="multipart/form-data" method="post" action="/quick/new">
-      <div class="thread thread-empty quick-thread-empty"></div>
+      <div class="thread thread-empty quick-thread-empty">${center}</div>
       <footer class="composer">
         ${noticeHtml}
-        <div class="quick-start" data-quick-start>${hint}${picker}</div>
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <input type="hidden" name="client_token" value="${esc(clientToken)}">
         <input type="hidden" name="attachment_token" data-attach-token value="">

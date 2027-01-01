@@ -718,7 +718,7 @@ function createApp(options = {}) {
     return { id: message.id, query: String(rawQuery ?? '').trim().slice(0, 200) };
   }
 
-  function threadPaneFor(req, chat, { notice = '', clientToken = null, before = null, limit = PAGE_MESSAGE_LIMIT, showLatestLink = false, aroundMessageId = null, searchQuery = '', quickToken = '' } = {}) {
+  function threadPaneFor(req, chat, { notice = '', clientToken = null, before = null, limit = PAGE_MESSAGE_LIMIT, showLatestLink = false, aroundMessageId = null, searchQuery = '', quickToken = '', backHref = '' } = {}) {
     const keys = store.listChatParticipantKeys(req.owner.id, chat.id);
     const share = store.getShare(req.owner.id, chat.id);
     const baseUrl = baseUrlOf(req);
@@ -766,6 +766,7 @@ function createApp(options = {}) {
       messageRetentionDays: req.owner.message_retention_days ?? null,
       quickRetentionDays: quickRetentionDaysFor(req.owner),
       quickToken,
+      backHref,
       ownerDisplayName: req.owner.display_name,
     });
   }
@@ -774,7 +775,12 @@ function createApp(options = {}) {
     try {
       const url = new URL(String(returnTo || '/start'), 'http://relay.local');
       const view = url.searchParams.get('view');
-      return view === 'docs' || view === 'shared' ? view : 'chats';
+      if (view === 'docs' || view === 'shared') return view;
+      if (/^\/chats\/\d+/.test(url.pathname)) {
+        const nested = url.searchParams.get('return_to');
+        if (nested) return listViewFromReturnTo(nested);
+      }
+      return 'chats';
     } catch {
       return 'chats';
     }
@@ -977,11 +983,6 @@ function createApp(options = {}) {
         configuredRevoked: Boolean(existing && existing.revoked_at),
         keys: activeKeys,
       };
-    }
-    if (activeKeys.length >= 1) {
-      const harnessIds = new Set(store.listHarnessBindings(owner.id).map((binding) => Number(binding.relay_key_id)));
-      const preferred = activeKeys.find((key) => harnessIds.has(Number(key.id))) || activeKeys[0];
-      return { key: preferred, needsPick: false, configuredMissing: false, configuredName: '', keys: activeKeys };
     }
     return { key: null, needsPick: true, configuredMissing: false, configuredName: '', keys: activeKeys };
   }
@@ -2162,8 +2163,6 @@ function createApp(options = {}) {
     const owner = req.owner;
     const keys = store.listActiveKeys(owner.id);
     const quick = quickAgentFor(owner, keys);
-    const requestedAgent = Number(req.query.agent);
-    const picked = keys.find((key) => Number(key.id) === requestedAgent) || null;
     const storage = storageInfo(owner);
     let notice = pageNotice(req.query, req.owner);
     if (!notice && storage.full) notice = storageLimitMessageFor(req.owner);
@@ -2184,7 +2183,7 @@ function createApp(options = {}) {
         storage,
         csrf: req.csrf,
         main: quickNewChatPane({
-          agent: picked || quick.key,
+          agent: quick.key,
           quick,
           keys,
           csrf: req.csrf,
@@ -2214,9 +2213,7 @@ function createApp(options = {}) {
     const errorTarget = (code) => `/quick/new?error=${encodeURIComponent(code)}`;
     const keys = store.listActiveKeys(owner.id);
     const quick = quickAgentFor(owner, keys);
-    const requestedAgent = Number(req.body && req.body.agent_key_id);
-    const pickedAgent = keys.find((key) => Number(key.id) === requestedAgent) || null;
-    const selectedAgent = pickedAgent || quick.key;
+    const selectedAgent = quick.key;
     if (!selectedAgent) return res.redirect(errorTarget('quick_agent_required'));
     const body = cleanBody(req.body && (req.body.body !== undefined ? req.body.body : req.body.topic));
     if (!body) return res.redirect(errorTarget('empty_body'));
@@ -2296,12 +2293,6 @@ function createApp(options = {}) {
           agentKeyId: selectedAgent.id,
           state: 'starting',
           expiresAt: quickExpiry(),
-        });
-        store.updateOwnerQuickChats({
-          ownerId: owner.id,
-          agentKeyId: selectedAgent.id,
-          retentionDays: quickRetentionDaysFor(owner),
-          openOn: false,
         });
         return { id, quickToken: token };
       })();
@@ -2546,6 +2537,8 @@ function createApp(options = {}) {
     if (markedRead) publish('chat', chat.id, originOf(req), req.owner.id);
     const freshChat = store.getChat(req.owner.id, chat.id) || chat;
     const quickSession = freshChat.is_quick ? store.getQuickSessionByChatAndOwner(freshChat.id, req.owner.id) : null;
+    const liveReturnTo = safeReturnTo(req.query.return_to, '');
+    const liveView = liveReturnTo ? listViewFromReturnTo(liveReturnTo) : 'chats';
     res.set('Cache-Control', 'no-store');
     res.json({
       ok: true,
@@ -2556,6 +2549,7 @@ function createApp(options = {}) {
         aroundMessageId: jump ? jump.id : null,
         searchQuery: jump ? jump.query : '',
         quickToken: quickSession && (quickSession.state === 'active' || quickSession.state === 'starting') ? quickSession.token : '',
+        backHref: liveView === 'chats' ? '' : liveReturnTo,
       }),
       sidebarHtml: sidebarHtmlFor(req, {
         activeId: freshChat.id,
@@ -2763,6 +2757,8 @@ function createApp(options = {}) {
       if (markedRead) publish('chat', chat.id, originOf(req), req.owner.id);
     }
     const chats = store.listChats(req.owner.id);
+    const threadReturnTo = safeReturnTo(req.query.return_to, '');
+    const threadView = threadReturnTo ? listViewFromReturnTo(threadReturnTo) : 'chats';
     res.send(
       appPage({
         notifications: notificationsConfig(req.owner),
@@ -2775,6 +2771,7 @@ function createApp(options = {}) {
         docs: store.listDocsForOwner(req.owner.id),
         groups: store.listChatGroups(req.owner.id),
         activeId: chat.id,
+        sidebarView: threadView,
         chatStatus: chat.status,
         csrf: req.csrf,
         storage: storageInfo(req.owner),
@@ -2785,6 +2782,7 @@ function createApp(options = {}) {
           showLatestLink: Boolean(before),
           aroundMessageId: jump ? jump.id : null,
           searchQuery: jump ? jump.query : '',
+          backHref: threadView === 'chats' ? '' : threadReturnTo,
         }),
       }),
     );
