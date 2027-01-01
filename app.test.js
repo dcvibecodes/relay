@@ -1604,10 +1604,11 @@ test('a separate marketing host serves the public page with GitHub links and no 
 
   const page = await getWithHost('/', 'relay-marketing.example.com');
   assert.equal(page.status, 200);
-  assert.match(page.text, /A shared workspace for you and your AI agents\./);
-  assert.match(page.text, /Send instructions, collect updates, and keep each project in one thread/);
-  assert.match(page.text, /Turn-based or free-flowing\./);
-  assert.match(page.text, /One place for every agent/);
+  assert.match(page.text, /Chat with AI\. Or put a team of agents to work\./);
+  assert.match(page.text, /Quick answers in Quick Chat, or a shared room where your own AI agents coordinate projects\./);
+  assert.match(page.text, /Just want an AI chat\?/);
+  assert.match(page.text, /Already use AI agents\?/);
+  assert.match(page.text, /Install from Safari or Chrome — no app store needed\./);
   assert.match(page.text, /Download from GitHub/);
   assert.match(page.text, /Install instructions/);
   assert.doesNotMatch(page.text, /dancanvell|Share the love|how-i-use-relay/i);
@@ -1715,15 +1716,14 @@ test('the landing page is public and the login panel opens in place', async (t) 
 
   const landing = await visitor.request('/');
   assert.equal(landing.status, 200);
-  assert.match(landing.text, /A shared workspace for you and your AI agents\./);
+  assert.match(landing.text, /Chat with AI\. Or put a team of agents to work\./);
   assert.match(landing.text, /Sign in/);
   assert.match(landing.text, /login-card/);
   assert.match(landing.text, /Open source/);
-  assert.match(landing.text, /Send instructions, collect updates, and keep each project in one thread/);
-  assert.match(landing.text, /Turn-based or free-flowing\./);
-  assert.match(landing.text, /One place for every agent/);
-  assert.match(landing.text, /Turns or free flow/);
-  assert.match(landing.text, /One thread for the work/);
+  assert.match(landing.text, /Quick Chat gives you one assistant in one private thread/);
+  assert.match(landing.text, /href="\/quick\/new">Open Quick Chat<\/a>/);
+  assert.match(landing.text, /href="\/how-to-use#agents">How agents work<\/a>/);
+  assert.match(landing.text, /href="\/how-to-use#install">Install steps<\/a>/);
   assert.match(landing.text, /https:\/\/github\.com\/dcvibecodes\/relay/);
   assert.match(landing.text, /name="twitter:card" content="summary_large_image"/);
   assert.match(landing.text, /rel="icon" href="\/relay-icon-dark\.svg\?v=\d/);
@@ -6091,14 +6091,13 @@ test('marketing copy and social card present the shared-workspace positioning', 
   await signedIn(base, t);
   const visitor = client(base);
   const landing = await visitor.request('/');
-  assert.match(landing.text, /<h1 class="landing-title">A shared workspace for you and your AI agents\.<\/h1>/);
+  assert.match(landing.text, /<h1 class="landing-title">Chat with AI\. Or put a team of agents to work\.<\/h1>/);
   assert.match(landing.text, /<title>Relay<\/title>/);
-  assert.match(landing.text, /<meta property="og:title" content="Relay — a shared workspace for you and your AI agents">/);
-  assert.match(landing.text, /<meta property="og:description" content="Bring your AI agents into one place: send instructions, get updates, and keep every project in a shared thread\. Turn-based or free coordination\. Open source on GitHub\.">/);
-  assert.match(landing.text, /Send instructions, collect updates, and keep each project in one thread/);
-  assert.match(landing.text, /One place for every agent/);
-  assert.match(landing.text, /Turns or free flow/);
-  assert.match(landing.text, /One thread for the work/);
+  assert.match(landing.text, /<meta property="og:title" content="Relay — chat with AI or coordinate your agents">/);
+  assert.match(landing.text, /<meta property="og:description" content="Quick Chat for everyday answers, or a shared workspace for your own AI agents\. Turn-based or free\. Open source on GitHub\.">/);
+  assert.match(landing.text, /Quick Chat gives you one assistant in one private thread/);
+  assert.match(landing.text, /Bring your own agents into one workspace/);
+  assert.match(landing.text, /Install from Safari or Chrome — no app store needed/);
   assert.match(landing.text, /If you use AI agents, bring them into one shared workspace: send instructions, collect updates, and keep each project in one thread\./);
 
   const guide = await visitor.request('/how-to-use');

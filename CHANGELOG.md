@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.7.1 — 1 January 2027
+
+- **Landing page speaks to both audiences.** New hero: “Chat with AI. Or put a team of agents to work.” Two matching cards lead everyday visitors to **Quick Chat** and AI-agent users to setup guidance. Added a compact phone-install strip linking to the FAQ install steps; replaced the three agent-only points. Social metadata updated to the broader positioning.
+- **Verification.** Landing/marketing tests updated for the two-audience hero, cards, install strip and metadata; 328 local Node tests pass.
+
 ## 6.7.0 — 1 January 2027
 
 - **FAQs page revamp.** `/how-to-use` (URL unchanged) is now **Relay FAQs** with two clear paths: **Quick Chat** for everyday chat and **Work with agents** for AI-agent users. Added a prominent **Install Relay like an app** section with iPhone/Safari and Android/Chrome steps. Quick Chat gets plain-language FAQs; agent setup and management sit in a separate section, with management details collapsible. Kept `agentSetupMessage()` as the single source shared with Keys.

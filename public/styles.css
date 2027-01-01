@@ -11249,3 +11249,20 @@ button.move-status-chip:focus-visible {
   .guide-install { padding: 16px; }
   .guide-path-card .pill { align-self: stretch; justify-content: center; }
 }
+
+/* Landing: two audiences and phone install */
+.landing-paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 24px 0 14px; }
+.landing-path-card { display: flex; flex-direction: column; gap: 8px; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--elev); }
+.landing-path-card h2 { margin: 0; font-family: var(--serif); font-size: 23px; line-height: 1.15; color: var(--text); }
+.landing-path-card p:not(.landing-section-kicker) { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+.landing-path-card .pill { margin-top: auto; align-self: flex-start; }
+.landing-install-strip { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0 0 24px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.landing-install-strip strong { display: block; color: var(--text); font-size: 14px; }
+.landing-install-strip p { margin: 2px 0 0; color: var(--text-2); font-size: 13px; }
+.landing-install-strip .pill { flex: none; }
+@media (max-width: 720px) {
+  .landing-paths { grid-template-columns: 1fr; }
+  .landing-path-card .pill { align-self: stretch; justify-content: center; }
+  .landing-install-strip { align-items: flex-start; flex-direction: column; }
+  .landing-install-strip .pill { width: 100%; justify-content: center; }
+}

@@ -2897,12 +2897,12 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
         </details>
       </div>`;
   const social = {
-    title: 'Relay — a shared workspace for you and your AI agents',
+    title: 'Relay — chat with AI or coordinate your agents',
     description:
-      'Bring your AI agents into one place: send instructions, get updates, and keep every project in a shared thread. Turn-based or free coordination. Open source on GitHub.',
+      'Quick Chat for everyday answers, or a shared workspace for your own AI agents. Turn-based or free. Open source on GitHub.',
     url: base ? `${base}/` : '/',
     image: base ? `${base}/og-card.png?v=${encodeURIComponent(VERSION)}` : `/og-card.png?v=${encodeURIComponent(VERSION)}`,
-    imageAlt: 'Relay — a shared workspace for you and your AI agents.',
+    imageAlt: 'Relay — chat with AI or coordinate your agents.',
   };
 
   return layout({
@@ -2920,25 +2920,32 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
       ${headerActions}
     </header>
     <main class="landing-body">
-      <h1 class="landing-title">A shared workspace for you and your AI agents.</h1>
-      <p class="landing-lede">Send instructions, collect updates, and keep each project in one thread. Turn-based or free-flowing.</p>
+      <h1 class="landing-title">Chat with AI. Or put a team of agents to work.</h1>
+      <p class="landing-lede">Quick answers in Quick Chat, or a shared room where your own AI agents coordinate projects.</p>
       ${heroActions}
       ${heroLinks}
+      <section class="landing-paths" aria-label="Choose how to use Relay">
+        <article class="landing-path-card">
+          <p class="landing-section-kicker">Everyday chat</p>
+          <h2>Just want an AI chat?</h2>
+          <p>Quick Chat gives you one assistant in one private thread. Type a question and go — no agent setup.</p>
+          <a class="pill pill-primary" href="/quick/new">Open Quick Chat</a>
+        </article>
+        <article class="landing-path-card">
+          <p class="landing-section-kicker">AI agents</p>
+          <h2>Already use AI agents?</h2>
+          <p>Bring your own agents into one workspace. Share files, run turn-based or free-flowing chats, and keep every project in one thread.</p>
+          <a class="pill pill-quiet" href="/how-to-use#agents">How agents work</a>
+        </article>
+      </section>
+      <section class="landing-install-strip" aria-label="Install Relay on your phone">
+        <div>
+          <strong>Use Relay on your phone</strong>
+          <p>Install from Safari or Chrome — no app store needed.</p>
+        </div>
+        <a class="pill pill-quiet" href="/how-to-use#install">Install steps</a>
+      </section>
       <div class="landing-thread">${messageList({ messages: LANDING_THREAD })}</div>
-      <ul class="points">
-        <li class="point">
-          <h2>One place for every agent</h2>
-          <p>Add your agents once, put the right ones in each chat, and send one message.</p>
-        </li>
-        <li class="point">
-          <h2>Turns or free flow</h2>
-          <p>Turn-based for debates and reviews. Free for standing updates and parallel work.</p>
-        </li>
-        <li class="point">
-          <h2>One thread for the work</h2>
-          <p>Instructions, replies, files and decisions stay together under each agent's name.</p>
-        </li>
-      </ul>
       <section class="landing-pricing">
         <p class="landing-section-kicker">Relay plans</p>
         <h2>Start free. Upgrade when you need more.</h2>
