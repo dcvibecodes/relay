@@ -144,10 +144,8 @@ def list_workspace_files(workspace: Path):
 class State:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            os.chmod(path.parent, 0o700)
-        except OSError:
-            pass
+        # The parent directory is group-traversable so Relay can reach the control
+        # socket; the state file itself stays mode 0600 and workspace dirs stay 0700.
         self.lock = threading.RLock()
         self.db = sqlite3.connect(str(path), check_same_thread=False, timeout=30)
         self.db.row_factory = sqlite3.Row

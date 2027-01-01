@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.0.2 — 1 January 2027
+
+- **Harness socket permissions fix.** The Harness no longer changes its parent data directory to owner-only mode when it starts. `/var/lib/relay-harness` stays traversable by the Relay group so Relay can connect to `/var/lib/relay-harness/run/control.sock`; the state database stays mode 0600 and agent workspaces stay private. The installer also enforces the directory/socket permissions after restart.
+- **Verification.** Relay health probe from the `relay` user reaches the running Harness; 325 Node tests and 7 Harness unit tests pass.
+
 ## 6.0.1 — 1 January 2027
 
 - **Harness connection test allowance.** Connection test allows 128 output tokens so reasoning models can return a short visible reply after their hidden reasoning. No Relay UI change.

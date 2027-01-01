@@ -143,6 +143,9 @@ EOF
 systemctl daemon-reload
 systemctl enable "$SERVICE" >/dev/null
 systemctl restart "$SERVICE"
+chmod 0750 "$DATA_DIR"
+chmod 2770 "$DATA_DIR/run"
+chmod 0660 "$SOCKET" 2>/dev/null || true
 sleep 0.5
 if ! systemctl is-active --quiet "$SERVICE"; then
   echo "relay-harness install: service did not start" >&2
