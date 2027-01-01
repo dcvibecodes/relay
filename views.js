@@ -1797,14 +1797,14 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
   const policyHtml = owner.is_admin
     ? `<section class="card settings-card settings-wide" id="harness-policy">
         <h2 class="card-title">Who can use Harness</h2>
-        <form method="post" action="/harness/policy" class="harness-form">
+        <form method="post" action="/harness/policy" class="harness-form" data-harness-policy-form>
           <input type="hidden" name="csrf" value="${esc(csrf)}">
-          <label class="field"><span>Access</span><span class="select-wrap"><select name="policy">
+          <label class="field"><span>Access</span><span class="select-wrap"><select name="policy" data-harness-policy-select>
             <option value="admins"${policy === 'admins' ? ' selected' : ''}>Administrators only</option>
             <option value="selected"${policy === 'selected' ? ' selected' : ''}>Selected users</option>
             <option value="all"${policy === 'all' ? ' selected' : ''}>All users</option>
           </select>${icon('chevron')}</span></label>
-          ${userChoices.length ? `<div class="harness-policy-users"><p class="pane-note">Selected users:</p>${userChoices.map((user) => `<label class="notifications-toggle"><input type="checkbox" name="allowed_owner_ids" value="${user.id}"${allowedOwners.includes(Number(user.id)) ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">${esc(user.display_name || user.username || `User #${user.id}`)}</span></label>`).join('')}</div>` : '<p class="pane-note">No other user accounts yet.</p>'}
+          ${userChoices.length ? `<div class="harness-policy-users" data-harness-policy-users${policy === 'selected' ? '' : ' hidden'}><p class="pane-note">Selected users:</p>${userChoices.map((user) => `<label class="notifications-toggle"><input type="checkbox" name="allowed_owner_ids" value="${user.id}"${allowedOwners.includes(Number(user.id)) ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">${esc(user.display_name || user.username || `User #${user.id}`)}</span></label>`).join('')}</div>` : '<p class="pane-note">No other user accounts yet.</p>'}
           <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save access</button></div>
         </form>
       </section>`
@@ -2815,7 +2815,10 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     ? ''
     : `<input type="checkbox" id="login-toggle" class="panel-toggle"${open ? ' checked' : ''}>
       <form class="login-card" method="post" action="/login">
-        <label class="icon-btn login-close" for="login-toggle" aria-label="Close" title="Close">${icon('close')}</label>
+        <div class="login-head">
+          <h2 class="login-title">Sign in</h2>
+          <label class="icon-btn login-close" for="login-toggle" aria-label="Close" title="Close">${icon('close')}</label>
+        </div>
         ${reset ? '<p class="login-note" role="status">Credentials updated. Sign in with your new username and password.</p>' : ''}
         ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
         <label class="field"><span>Username</span>

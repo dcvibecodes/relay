@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.1.0 — 1 January 2027
+
+- **Login popover gets a header.** The sign-in popover now has a **Sign in** title on the left and the close X on the right, replacing the lone floating X and empty top space. Fields, buttons and links are unchanged.
+- **Selected-users list only appears for Selected users.** On **Agent Harness → Who can use Harness**, the user checkbox list starts hidden unless Access is already “Selected users” and appears only when that option is chosen. No policy logic changed.
+- **Verification.** Updated Node markup/JS contracts; 327 local Node tests pass.
+
 ## 6.0.4 — 1 January 2027
 
 - **Harness levels are shown as cumulative.** Permission option labels now read as building on the previous level (`Level 1 + …`, `Level 2 + …`, `Level 3 + …`), and a note under both permission selectors says higher levels include all lower-level abilities. Harness README and `TOOLS.md` template explain the same rule.

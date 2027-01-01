@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **6.1.0** — The login popover has a proper **Sign in** heading, and Harness “Selected users” checkboxes appear only when Selected users access is chosen.
 - **6.0.4** — Harness permission labels now show that each level includes the lower levels, with a note under the selector.
 - **6.0.3** — Harness permission labels now say “agent files” instead of “workspace”, avoiding confusion with the separate Workspace app.
 - **6.0.2** — Harness socket permissions fixed so Relay can connect while agent data stays private.

@@ -9084,6 +9084,21 @@
     });
   }
 
+  function setupHarnessPolicy() {
+    document.querySelectorAll('[data-harness-policy-form]').forEach(function (form) {
+      if (form._relayHarnessPolicyBound) return;
+      form._relayHarnessPolicyBound = true;
+      var select = form.querySelector('[data-harness-policy-select]');
+      var users = form.querySelector('[data-harness-policy-users]');
+      if (!select || !users) return;
+      function sync() {
+        users.hidden = select.value !== 'selected';
+      }
+      select.addEventListener('change', sync);
+      sync();
+    });
+  }
+
   function setupQuickSettings() {
     var card = document.querySelector('[data-quick-settings]');
     if (!card || card._relayQuickSettingsBound) return;
@@ -9435,6 +9450,7 @@
     setupTextSize();
     setupTheme();
     setupCopy();
+    setupHarnessPolicy();
     setupQuickSettings();
     setupDeleteConfirm();
     setupInvite();

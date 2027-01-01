@@ -17107,6 +17107,19 @@ test('5.11.25 phone row popovers sit above the floating navigation pill', () => 
   assert.doesNotMatch(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{[^}]*z-index:\s*1;\s*\}/s, 'no phone chat-panels stacking context traps popovers under the pill');
 });
 
+test('login popover has a Sign in header and Harness Selected users list hides unless selected', () => {
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(views, /<div class="login-head">\s*<h2 class="login-title">Sign in<\/h2>\s*<label class="icon-btn login-close"/, 'login popover has a titled header row with the close control');
+  assert.match(css, /\.login-head\s*\{\s*display:\s*flex;\s*align-items:\s*center;\s*justify-content:\s*space-between;/s);
+  assert.match(css, /\.login-title\s*\{[^}]*font-family:\s*var\(--serif\);[^}]*font-size:\s*21px;/s);
+  assert.doesNotMatch(css, /\.login-close\s*\{[^}]*margin:\s*-6px/s, 'the old floating close offset is gone');
+  assert.match(views, /data-harness-policy-select[\s\S]*?data-harness-policy-users\$\{policy === 'selected' \? '' : ' hidden'\}/, 'Selected users starts hidden unless Selected users is the saved policy');
+  assert.match(css, /\.harness-policy-users\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(js, /function setupHarnessPolicy\(\)[\s\S]*?users\.hidden = select\.value !== 'selected';/s);
+});
+
 test('Harness permission labels say agent files, not workspace', () => {
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   const block = views.slice(views.indexOf('const permissionOptions = ['), views.indexOf('const permSelect ='));
