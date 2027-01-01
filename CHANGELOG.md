@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.6.0 — 1 January 2027
+
+- **Contact form requires email for paid-plan inquiries.** Selecting Relay Pro, Relay Max or Free trial inquiry now makes the email field required, changes its placeholder, validates before sending and focuses the field with a clear message if missing. Bug, feature request and other messages keep email optional.
+- **Admin user form layout fixed.** The plan/storage/override fields now use an equal-width responsive grid (4 columns desktop, 2 tablet, 1 phone) with consistent control widths. The Save button sits on its own row, starts at the left on desktop and becomes full-width on mobile, matching other settings forms.
+- **Verification.** Node tests cover dynamic email requirement and form grid CSS; deployed Relay 6.6.0.
+
 ## 6.5.0 — 1 January 2027
 
 - **Clearer Admin user access controls.** Renamed fields to **Account plan**, **Storage override (MB)**, **Harness override**, and **Included model override**, with clearer options (No override / Force on / Force off). Added a live **Effective access** summary showing exactly what the user gets for storage, Harness and the included model, plus an **Unsaved changes** warning and preview while editing. Saving remains explicit.

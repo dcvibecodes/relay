@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **6.6.0** — Contact form requires email for plan and free-trial inquiries, and the Admin user controls use a consistent equal-width responsive grid with a full-width mobile button.
 - **6.5.0** — Admin user controls now show plain-language overrides, a live effective-access summary and an unsaved-changes warning.
 - **6.4.0** — Admin & users controls consolidate into Admin; free users can be granted Harness and the included DeepSeek model as trials, with Free-plan trial copy and inquiry option.
 - **6.3.0** — Admin → Users now shows each user’s Harness tokens for the current month and Relay Max managed usage against the fair-use ceiling.

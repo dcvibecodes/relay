@@ -6843,7 +6843,16 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
   assert.match(feedback.text, /class="select-wrap feedback-select"><select name="type" aria-label="Message type">/);
   assert.match(feedback.text, /<span class="select-wrap feedback-select">[\s\S]*?<svg[\s\S]*?<\/span>\n  <textarea/);
   assert.match(feedback.text, /aria-label="Message"/);
-  assert.match(feedback.text, /aria-label="Email, optional"/);
+  assert.match(feedback.text, /aria-label="Email"/);
+  assert.match(feedback.text, /placeholder="Email, optional"><input class="feedback-honeypot"|name="email"[^>]*placeholder="Email, optional"/);
+  const trialRequired = await visitor.request('/feedback?inquiry=trial');
+  assert.match(trialRequired.text, /name="email"[^>]*placeholder="Email \(required for plan inquiries\)"[^>]*required/);
+  const feedbackScriptSource = fs.readFileSync(path.join(__dirname, 'public', 'feedback.js'), 'utf8');
+  assert.match(feedbackScriptSource, /function syncEmailRequirement\(\)/);
+  assert.match(feedbackScriptSource, /Please enter your email so we can reply about this plan\./);
+  const adminCssSource = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(adminCssSource, /\.admin-plan-form \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/);
+  assert.match(adminCssSource, /@media \(max-width: 720px\) \{\s*\.admin-plan-form \{ grid-template-columns: 1fr; \}\s*\.admin-plan-form \.pill \{ width: 100%;/s);
   assert.match(feedback.text, /autocomplete="email"/);
   assert.doesNotMatch(feedback.text, /share feedback on X/, 'clone default hides X line without configured handle');
   assert.match(feedback.text, /view-feedback/);

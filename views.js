@@ -3094,7 +3094,7 @@ function feedbackPage({ signedIn=false, inquiry='' }={}) {
   <form id="feedback-form" class="feedback-form" method="post" action="/api/contact">
   <span class="select-wrap feedback-select"><select name="type" aria-label="Message type"><option value="bug">Bug</option><option value="feature">Feature request</option><option value="other"${inquiry !== 'pro' && inquiry !== 'max' && inquiry !== 'trial' ? ' selected' : ''}>Other</option><option value="other" data-inquiry="Relay Pro inquiry"${inquiry === 'pro' ? ' selected' : ''}>Relay Pro inquiry — $5/month</option><option value="other" data-inquiry="Relay Max inquiry"${inquiry === 'max' ? ' selected' : ''}>Relay Max inquiry — $10/month</option><option value="other" data-inquiry="Free trial inquiry"${inquiry === 'trial' ? ' selected' : ''}>Free trial inquiry</option></select>${icon('chevron')}</span>
   <textarea name="message" required maxlength="5000" rows="5" aria-label="Message" placeholder="Write your message"></textarea>
-  <input name="email" type="email" maxlength="200" autocomplete="email" aria-label="Email, optional" placeholder="Email, optional">
+  <input name="email" type="email" maxlength="200" autocomplete="email" aria-label="Email" placeholder="${inquiry === 'pro' || inquiry === 'max' || inquiry === 'trial' ? 'Email (required for plan inquiries)' : 'Email, optional'}"${inquiry === 'pro' || inquiry === 'max' || inquiry === 'trial' ? ' required' : ''}>
   <input class="feedback-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
   <button type="submit" class="pill pill-primary" data-busy-label="Sending…">Send message</button>
   <p class="feedback-status">Private.</p>

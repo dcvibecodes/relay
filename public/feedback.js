@@ -8,6 +8,24 @@
   var button = form.querySelector('button[type="submit"]');
   var label = button ? button.textContent : 'Send feedback';
   var sending = false;
+  var typeSelect = form.querySelector('select[name="type"]');
+  var emailInput = form.querySelector('input[name="email"]');
+
+  function selectedInquiry() {
+    var option = typeSelect && typeSelect.options[typeSelect.selectedIndex];
+    return option ? option.getAttribute('data-inquiry') || '' : '';
+  }
+
+  function syncEmailRequirement() {
+    if (!emailInput) return;
+    var required = Boolean(selectedInquiry());
+    emailInput.required = required;
+    emailInput.setAttribute('aria-required', required ? 'true' : 'false');
+    emailInput.placeholder = required ? 'Email (required for plan inquiries)' : 'Email, optional';
+  }
+
+  if (typeSelect) typeSelect.addEventListener('change', syncEmailRequirement);
+  syncEmailRequirement();
 
   function show(text, state) {
     if (!status) return;
@@ -32,6 +50,11 @@
   });
 
   function send() {
+    if (selectedInquiry() && emailInput && !emailInput.value.trim()) {
+      show('Please enter your email so we can reply about this plan.', 'error');
+      emailInput.focus();
+      return;
+    }
     sending = true;
     if (button) {
       button.disabled = true;
@@ -43,9 +66,7 @@
       data[key] = value;
     });
     data.source = 'relay';
-    var typeSelect = form.querySelector('select[name="type"]');
-    var chosenType = typeSelect && typeSelect.options[typeSelect.selectedIndex];
-    var inquiry = chosenType && chosenType.getAttribute('data-inquiry');
+    var inquiry = selectedInquiry();
     if (inquiry && data.message && data.message.indexOf('[' + inquiry + ']') !== 0) {
       data.message = '[' + inquiry + '] ' + data.message;
     }
@@ -64,6 +85,7 @@
           .then(function (payload) {
             if (response.ok) {
               form.reset();
+              syncEmailRequirement();
               show('Sent. Thank you.', 'success');
               return;
             }
