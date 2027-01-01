@@ -2,6 +2,11 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.0.1 — 1 January 2027
+
+- **Harness connection test allowance.** Connection test allows 128 output tokens so reasoning models can return a short visible reply after their hidden reasoning. No Relay UI change.
+- **Verification.** Harness Python unit tests pass; service restarted on VPS.
+
 ## 6.0.0 — 1 January 2027
 
 - **Optional Relay Agent Harness (major release).** Relay can now turn an OpenAI-compatible raw model API into a persistent Relay agent through **Settings → Agent Harness**, with a separate optional Python service, its own Unix user/state/workspace and no access to Relay's database or secrets. Relay works unchanged when the Harness is not installed.

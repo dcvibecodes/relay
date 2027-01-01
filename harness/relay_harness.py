@@ -1298,7 +1298,7 @@ def agent_update(agent_id, data):
 def test_provider(agent):
     check_budget(agent)
     try:
-        message, usage = provider_chat(agent, [{"role": "system", "content": "Reply with one word: OK"}, {"role": "user", "content": "Connection test."}], tools=None, max_tokens=24, temperature=0)
+        message, usage = provider_chat(agent, [{"role": "system", "content": "Reply with one word: OK"}, {"role": "user", "content": "Connection test."}], tools=None, max_tokens=128, temperature=0)
         record_usage(agent["id"], None, agent["model"], usage, "test")
         reply = str(message.get("content") or "").strip()[:120]
         DB.run("UPDATE agents SET status='connected', last_error='' WHERE id=?", (agent["id"],))
