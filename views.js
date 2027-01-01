@@ -1627,7 +1627,7 @@ function harnessStatusLabel(status) {
   return labels[status] || status || 'Not configured';
 }
 
-function harnessPane({ owner, csrf, version = '', notice = '', error = '', installed = false, health = null, agents = [], selectedId = '', selected = null, memory = null, policy = 'admins', allowedOwners = [], users = [], returnTo = '' }) {
+function harnessPane({ owner, csrf, version = '', notice = '', error = '', installed = false, health = null, agents = [], selectedId = '', selected = null, memory = null, managedReady = false, returnTo = '' }) {
   const banner = notice
     ? `<p class="banner" role="status">${esc(notice)}</p>`
     : error
@@ -1665,7 +1665,7 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
     [4, '4 — Level 3 + edit agent files (no deploy)'],
   ];
   const permSelect = (current) => permissionOptions.map(([value, label]) => `<option value="${value}"${Number(current) === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
-  const isMax = Boolean(owner && owner.plan === 'max');
+  const isMax = Boolean(managedReady);
   const modeSelect = (current) => `<label class="field" data-harness-mode-field><span>Model access</span><span class="select-wrap"><select name="provider_mode" data-harness-provider-mode>
     <option value="byok"${current !== 'managed' ? ' selected' : ''}>My own provider key</option>
     <option value="managed"${current === 'managed' ? ' selected' : ''}>Relay Max — DeepSeek V4.1 Flash (included)</option>
@@ -1802,28 +1802,11 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
         )
         .join('')
     : '<p class="pane-note">No Harness agents yet. Create one below.</p>';
-  const userChoices = users.filter((user) => !user.is_admin);
-  const policyHtml = owner.is_admin
-    ? `<section class="card settings-card settings-wide" id="harness-policy">
-        <h2 class="card-title">Who can use Harness</h2>
-        <form method="post" action="/harness/policy" class="harness-form" data-harness-policy-form>
-          <input type="hidden" name="csrf" value="${esc(csrf)}">
-          <label class="field"><span>Access</span><span class="select-wrap"><select name="policy" data-harness-policy-select>
-            <option value="admins"${policy === 'admins' ? ' selected' : ''}>Administrators only</option>
-            <option value="selected"${policy === 'selected' ? ' selected' : ''}>Selected users</option>
-            <option value="all"${policy === 'all' ? ' selected' : ''}>All users</option>
-          </select>${icon('chevron')}</span></label>
-          ${userChoices.length ? `<div class="harness-policy-users" data-harness-policy-users${policy === 'selected' ? '' : ' hidden'}><p class="pane-note">Selected users:</p>${userChoices.map((user) => `<label class="notifications-toggle"><input type="checkbox" name="allowed_owner_ids" value="${user.id}"${allowedOwners.includes(Number(user.id)) ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">${esc(user.display_name || user.username || `User #${user.id}`)}</span></label>`).join('')}</div>` : '<p class="pane-note">No other user accounts yet.</p>'}
-          <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save access</button></div>
-        </form>
-      </section>`
-    : '';
   return `<main class="main harness-main">
     ${threadHead({ title: 'Agent Harness', csrf, back: 'always', backHref: '/settings' })}
     <div class="pane-scroll">
       ${banner}
       <div class="settings-grid">
-        ${policyHtml}
         <section class="card settings-card settings-wide">
           <h2 class="card-title">Your Harness agents</h2>
           <div class="harness-agent-list">${cards}</div>
@@ -1869,8 +1852,8 @@ function harnessSettingsCard(owner, harness) {
   if (!allowed) {
     return `<section class="card settings-card harness-upsell-card" id="agent-harness">
         <h2 class="card-title">Relay Pro — $5/month</h2>
-        <p class="pane-note">Relay Pro includes Agent Harness access and 1 GB storage. Relay Max adds unlimited DeepSeek V4.1 Flash usage (fair use).</p>
-        <div class="settings-actions"><a class="pill pill-primary" href="/plans">See plans</a></div>
+        <p class="pane-note">Relay Pro includes Agent Harness access and 1 GB storage. Relay Max adds included DeepSeek V4.1 Flash model usage under fair use. Free trials are available on request.</p>
+        <div class="settings-actions"><a class="pill pill-primary" href="/plans">See plans</a><a class="pill pill-quiet" href="/feedback?inquiry=trial">Request free trial</a></div>
       </section>`;
   }
   if (!reachable) {
@@ -2824,18 +2807,19 @@ function pricingCards() {
     <section class="pricing-card">
       <h3>Free</h3>
       <p class="pricing-price">$0</p>
-      <ul><li>25 MB storage</li><li>Chats, agents and keys</li><li>Harness only if the administrator allows free users</li></ul>
+      <ul><li>25 MB storage</li><li>Chats, agents and keys</li><li>Agent Harness and the included DeepSeek model are not included in Free</li><li>Free trials of Harness and the included model are available on request</li></ul>
+      <a class="pill pill-quiet" href="/feedback?inquiry=trial">Request free trial</a>
     </section>
     <section class="pricing-card is-featured">
       <h3>Relay Pro</h3>
       <p class="pricing-price">$5<span class="pane-note"> / month</span></p>
-      <ul><li>Agent Harness with your own model API key</li><li>1 GB storage</li></ul>
+      <ul><li>Agent Harness with your own model API key</li><li>1 GB storage</li><li>Bring your own provider key</li></ul>
       <a class="pill pill-primary" href="/feedback?inquiry=pro">Inquire about Relay Pro</a>
     </section>
     <section class="pricing-card">
       <h3>Relay Max</h3>
       <p class="pricing-price">$10<span class="pane-note"> / month</span></p>
-      <ul><li>Everything in Relay Pro</li><li>Unlimited DeepSeek V4.1 Flash usage (fair use)</li><li>1 GB storage</li></ul>
+      <ul><li>Everything in Relay Pro</li><li>Included DeepSeek V4.1 Flash model usage under fair use</li><li>1 GB storage</li></ul>
       <a class="pill pill-primary" href="/feedback?inquiry=max">Inquire about Relay Max</a>
     </section>
   </div>`;
@@ -2848,9 +2832,9 @@ function plansPage({ signedIn = false } = {}) {
     bodyClass: 'view-landing view-guide view-plans',
     appScript: false,
     body: `<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">How to use Relay</a>${action}</div></header>
-    <main class="guide-body"><header class="guide-intro"><h1 class="guide-title">Plans &amp; pricing</h1><p class="guide-lede">Relay is free to try. Paid plans are activated manually after an inquiry — online checkout is not available yet.</p></header>
+    <main class="guide-body"><header class="guide-intro"><h1 class="guide-title">Plans &amp; pricing</h1><p class="guide-lede">Choose the plan that fits how you use Relay. Paid plans and free trials are activated after a short inquiry — online checkout is not available yet.</p></header>
     ${pricingCards()}
-    <p class="pane-note">Relay Max includes unlimited DeepSeek V4.1 Flash usage under fair use. Relay Pro and Relay Max include Agent Harness when the Harness service is installed on this server.</p>
+    <p class="pane-note">Relay Max includes the DeepSeek V4.1 Flash model under fair use. Agent Harness and the included model are available on Relay Pro and Relay Max, and free trials may be granted on request.</p>
     </main><footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
   });
 }
@@ -3108,7 +3092,7 @@ function feedbackPage({ signedIn=false, inquiry='' }={}) {
   return layout({title:'Relay · Contact',bodyClass:'view-landing view-guide view-feedback',appScript:false,feedbackScript:true,body:`<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">How to use Relay</a><a class="pill pill-primary" href="${returnHref}">Open Relay</a></div></header>
   <main class="guide-body"><header class="guide-intro"><h1 class="guide-title">Contact</h1><p class="guide-lede">Send a message about Relay, a bug, a feature, or a paid plan.</p></header>
   <form id="feedback-form" class="feedback-form" method="post" action="/api/contact">
-  <span class="select-wrap feedback-select"><select name="type" aria-label="Message type"><option value="bug">Bug</option><option value="feature">Feature request</option><option value="other"${inquiry !== 'pro' && inquiry !== 'max' ? ' selected' : ''}>Other</option><option value="other" data-inquiry="Relay Pro inquiry"${inquiry === 'pro' ? ' selected' : ''}>Relay Pro inquiry — $5/month</option><option value="other" data-inquiry="Relay Max inquiry"${inquiry === 'max' ? ' selected' : ''}>Relay Max inquiry — $10/month</option></select>${icon('chevron')}</span>
+  <span class="select-wrap feedback-select"><select name="type" aria-label="Message type"><option value="bug">Bug</option><option value="feature">Feature request</option><option value="other"${inquiry !== 'pro' && inquiry !== 'max' && inquiry !== 'trial' ? ' selected' : ''}>Other</option><option value="other" data-inquiry="Relay Pro inquiry"${inquiry === 'pro' ? ' selected' : ''}>Relay Pro inquiry — $5/month</option><option value="other" data-inquiry="Relay Max inquiry"${inquiry === 'max' ? ' selected' : ''}>Relay Max inquiry — $10/month</option><option value="other" data-inquiry="Free trial inquiry"${inquiry === 'trial' ? ' selected' : ''}>Free trial inquiry</option></select>${icon('chevron')}</span>
   <textarea name="message" required maxlength="5000" rows="5" aria-label="Message" placeholder="Write your message"></textarea>
   <input name="email" type="email" maxlength="200" autocomplete="email" aria-label="Email, optional" placeholder="Email, optional">
   <input class="feedback-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
@@ -3572,10 +3556,12 @@ function adminPane({
   trafficExclusions = [],
   notice = '',
   error = '',
-  tab = 'traffic',
+  tab = 'users',
   managedProvider = null,
   harnessInstalled = false,
   usageByOwner = null,
+  policy = 'admins',
+  allowedOwners = [],
 }) {
   const traffic = trafficSummary(trafficRows);
   const banner = notice
@@ -3596,12 +3582,14 @@ function adminPane({
         const fmtTokens = (value) => Number(value || 0).toLocaleString('en-US');
         const tokenMeta = usageByOwner === null
           ? '<span>Harness tokens unavailable</span>'
-          : `<span>Harness tokens this month: ${fmtTokens(totalTokens)}</span>${plan === 'max' || managedTokens > 0 ? `<span>Relay Max managed: ${fmtTokens(managedTokens)}${maxCeiling > 0 ? ` / ${fmtTokens(maxCeiling)}` : ' (no ceiling)'}</span>` : ''}`;
+          : `<span>Harness tokens this month: ${fmtTokens(totalTokens)}</span>${plan === 'max' || user.managed_access_override === 'allow' || managedTokens > 0 ? `<span>Included model tokens: ${fmtTokens(managedTokens)}${maxCeiling > 0 ? ` / ${fmtTokens(maxCeiling)}` : ' (no ceiling)'}</span>` : ''}`;
         const planForm = user.is_admin ? '' : `<form method="post" action="/admin/users/${user.id}/plan" class="admin-plan-form">
           <input type="hidden" name="csrf" value="${esc(csrf)}">
           <label class="field"><span>Plan</span><span class="select-wrap"><select name="plan"><option value="free"${plan === 'free' ? ' selected' : ''}>Free</option><option value="pro"${plan === 'pro' ? ' selected' : ''}>Relay Pro — $5</option><option value="max"${plan === 'max' ? ' selected' : ''}>Relay Max — $10</option></select>${icon('chevron')}</span></label>
           <label class="field"><span>Storage limit (MB; blank = plan default)</span><input type="number" name="storage_mb" min="1" max="1048576" step="1" value="${esc(String(overrideMb))}" placeholder="${plan === 'free' ? '25' : '1024'}"></label>
-          <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save plan</button>
+          <label class="field"><span>Harness access</span><span class="select-wrap"><select name="harness_access"><option value=""${!user.harness_access_override ? ' selected' : ''}>Use policy default</option><option value="allow"${user.harness_access_override === 'allow' ? ' selected' : ''}>Allow</option><option value="block"${user.harness_access_override === 'block' ? ' selected' : ''}>Block</option></select>${icon('chevron')}</span></label>
+          <label class="field"><span>Included model access</span><span class="select-wrap"><select name="managed_access"><option value=""${!user.managed_access_override ? ' selected' : ''}>Plan default (Max only)</option><option value="allow"${user.managed_access_override === 'allow' ? ' selected' : ''}>Allow</option><option value="block"${user.managed_access_override === 'block' ? ' selected' : ''}>Block</option></select>${icon('chevron')}</span></label>
+          <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save user</button>
         </form>`;
         return `<li class="card admin-user-row">
         <div class="admin-user-main">
@@ -3671,40 +3659,60 @@ function adminPane({
       </section>`;
   const managed = managedProvider || {};
   const maxCard = `<section class="card settings-card settings-wide" id="admin-relay-max">
-      <h2 class="card-title">Relay Max model</h2>
-      <p class="pane-note">Shared DeepSeek V4.1 Flash credential for Relay Max users. It is stored only by the Harness service and never shown again.${harnessInstalled ? '' : ' Harness is not installed on this server.'}</p>
+      <h2 class="card-title">Included DeepSeek V4.1 Flash model</h2>
+      <p class="pane-note">Shared model credential for Relay Max users and administrator-approved free trials. It is stored only by the Harness service and never shown again.${harnessInstalled ? '' : ' Harness is not installed on this server.'}</p>
       <form method="post" action="/admin/relay-max" class="harness-form">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <label class="field"><span>Provider base URL</span><input type="url" name="base_url" value="${esc(managed.base_url || '')}" placeholder="https://api.example.com/v1" required></label>
         <label class="field"><span>Model</span><input type="text" name="model" value="${esc(managed.model || 'deepseek-v4.1-flash')}" required maxlength="160"></label>
         <label class="field"><span>API key</span><input type="password" name="api_key" value="" placeholder="${managed.has_key ? 'Saved — leave blank to keep the current key' : 'Enter API key'}" autocomplete="new-password"></label>
         <label class="field"><span>Fair-use monthly token ceiling per Max user (0 = no ceiling)</span><input type="number" name="max_monthly_tokens" min="0" step="1" value="${esc(String(managed.max_monthly_tokens == null ? 0 : managed.max_monthly_tokens))}"></label>
-        <label class="notifications-toggle"><input type="checkbox" name="enabled" value="1"${managed.enabled ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Allow Relay Max users to use this model</span></label>
-        <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save Max model</button></div>
+        <label class="notifications-toggle"><input type="checkbox" name="enabled" value="1"${managed.enabled ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Enable the included model</span></label>
+        <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save model</button></div>
       </form>
       <form method="post" action="/admin/relay-max/test" class="settings-actions">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
-        <button class="pill pill-quiet" type="submit" data-busy-label="Testing…">Test saved Max model</button>
+        <button class="pill pill-quiet" type="submit" data-busy-label="Testing…">Test model</button>
+      </form>
+    </section>`;
+  const userChoices = users.filter((user) => !user.is_admin);
+  const policyCard = `<section class="card settings-card settings-wide" id="harness-policy">
+      <h2 class="card-title">Harness access policy</h2>
+      <form method="post" action="/admin/harness-policy" class="harness-form" data-harness-policy-form>
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <label class="field"><span>Access</span><span class="select-wrap"><select name="policy" data-harness-policy-select>
+          <option value="admins"${policy === 'admins' ? ' selected' : ''}>Administrators only</option>
+          <option value="selected"${policy === 'selected' ? ' selected' : ''}>Selected users</option>
+          <option value="all"${policy === 'all' ? ' selected' : ''}>All users</option>
+        </select>${icon('chevron')}</span></label>
+        ${userChoices.length ? `<div class="harness-policy-users" data-harness-policy-users${policy === 'selected' ? '' : ' hidden'}><p class="pane-note">Selected users:</p>${userChoices.map((user) => `<label class="notifications-toggle"><input type="checkbox" name="allowed_owner_ids" value="${user.id}"${allowedOwners.includes(Number(user.id)) ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">${esc(user.username || `User #${user.id}`)}</span></label>`).join('')}</div>` : '<p class="pane-note">No other user accounts yet.</p>'}
+        <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save policy</button></div>
       </form>
     </section>`;
   const usersPanel = `<section id="admin-panel-users" role="tabpanel" aria-labelledby="admin-tab-users">
-      ${maxCard}
-      <p class="pane-note">Accounts, plans and usage. Message content is never shown here.</p>
+      <p class="pane-note">Manage each account's plan, storage, Harness access and included-model trial access. Message content is never shown here.</p>
       <ul class="key-list admin-user-list" aria-label="Registered users">${rows}</ul>
+    </section>`;
+  const accessPanel = `<section id="admin-panel-access" role="tabpanel" aria-labelledby="admin-tab-access">
+      <p class="pane-note">Global controls for Harness and the included model.</p>
+      ${policyCard}
+      ${maxCard}
     </section>`;
   const trafficPanel = `<section id="admin-panel-traffic" role="tabpanel" aria-labelledby="admin-tab-traffic">
       ${trafficCard}
     </section>`;
-  const activeTab = tab === 'users' ? 'users' : 'traffic';
+  const activeTab = ['users', 'access', 'traffic'].includes(tab) ? tab : 'users';
+  const panel = activeTab === 'access' ? accessPanel : activeTab === 'traffic' ? trafficPanel : usersPanel;
   return `<main class="main">
     ${threadHead({ title: 'Admin', csrf, back: 'always', storage })}
     <div class="pane-scroll">
       ${banner}
       <nav class="admin-tabs" role="tablist" aria-label="Admin sections">
-        <a class="admin-tab${activeTab === 'traffic' ? ' is-active' : ''}" id="admin-tab-traffic" role="tab" aria-selected="${activeTab === 'traffic' ? 'true' : 'false'}" aria-controls="admin-panel-traffic" href="/admin">Traffic</a>
-        <a class="admin-tab${activeTab === 'users' ? ' is-active' : ''}" id="admin-tab-users" role="tab" aria-selected="${activeTab === 'users' ? 'true' : 'false'}" aria-controls="admin-panel-users" href="/admin?tab=users">Users</a>
+        <a class="admin-tab${activeTab === 'users' ? ' is-active' : ''}" id="admin-tab-users" role="tab" aria-selected="${activeTab === 'users' ? 'true' : 'false'}" aria-controls="admin-panel-users" href="/admin?tab=users">Users &amp; plans</a>
+        <a class="admin-tab${activeTab === 'access' ? ' is-active' : ''}" id="admin-tab-access" role="tab" aria-selected="${activeTab === 'access' ? 'true' : 'false'}" aria-controls="admin-panel-access" href="/admin?tab=access">Access &amp; models</a>
+        <a class="admin-tab${activeTab === 'traffic' ? ' is-active' : ''}" id="admin-tab-traffic" role="tab" aria-selected="${activeTab === 'traffic' ? 'true' : 'false'}" aria-controls="admin-panel-traffic" href="/admin?tab=traffic">Traffic</a>
       </nav>
-      ${activeTab === 'users' ? usersPanel : trafficPanel}
+      ${panel}
     </div>
   </main>`;
 }

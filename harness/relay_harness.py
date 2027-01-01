@@ -264,6 +264,7 @@ class State:
                   owner_id INTEGER PRIMARY KEY,
                   plan TEXT NOT NULL DEFAULT 'free',
                   harness_allowed INTEGER NOT NULL DEFAULT 1,
+                  managed_allowed INTEGER NOT NULL DEFAULT 0,
                   updated_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS managed_provider (
@@ -278,6 +279,11 @@ class State:
                 """
             )
             self.db.commit()
+            ent_cols = [row[1] for row in self.db.execute("PRAGMA table_info(owner_entitlements)").fetchall()]
+            if "managed_allowed" not in ent_cols:
+                self.db.execute("ALTER TABLE owner_entitlements ADD COLUMN managed_allowed INTEGER NOT NULL DEFAULT 0")
+                self.db.execute("UPDATE owner_entitlements SET managed_allowed=1 WHERE plan='max'")
+                self.db.commit()
 
     def run(self, sql, params=(), commit=True, fetch=None):
         with self.lock:
@@ -385,12 +391,14 @@ def entitlement_for(owner_id):
     return DB.run("SELECT * FROM owner_entitlements WHERE owner_id = ?", (owner_id,), commit=False, fetch="one") or {"owner_id": owner_id, "plan": "free", "harness_allowed": 1}
 
 
-def set_entitlement(owner_id, plan, allowed):
+def set_entitlement(owner_id, plan, allowed, managed_allowed=None):
     plan = plan if plan in ("free", "pro", "max") else "free"
+    if managed_allowed is None:
+        managed_allowed = plan == "max"
     DB.run(
-        "INSERT INTO owner_entitlements(owner_id,plan,harness_allowed,updated_at) VALUES(?,?,?,?) "
-        "ON CONFLICT(owner_id) DO UPDATE SET plan=excluded.plan, harness_allowed=excluded.harness_allowed, updated_at=excluded.updated_at",
-        (int(owner_id), plan, 1 if allowed else 0, now_iso()),
+        "INSERT INTO owner_entitlements(owner_id,plan,harness_allowed,managed_allowed,updated_at) VALUES(?,?,?,?,?) "
+        "ON CONFLICT(owner_id) DO UPDATE SET plan=excluded.plan, harness_allowed=excluded.harness_allowed, managed_allowed=excluded.managed_allowed, updated_at=excluded.updated_at",
+        (int(owner_id), plan, 1 if allowed else 0, 1 if managed_allowed else 0, now_iso()),
     )
     return entitlement_for(owner_id)
 
@@ -410,7 +418,7 @@ def effective_provider(agent):
     if agent.get("provider_mode") != "managed":
         return agent["base_url"], agent["model"], agent["provider_key"], False
     ent = entitlement_for(agent["owner_id"])
-    if ent.get("plan") != "max" or not ent.get("harness_allowed"):
+    if not ent.get("managed_allowed") or not ent.get("harness_allowed"):
         raise RuntimeError("relay_max_plan_required")
     mp = managed_provider()
     if not mp or not mp.get("enabled") or not mp.get("api_key") or not mp.get("base_url"):
@@ -432,8 +440,8 @@ def entitlement_allows(agent):
     if not ent.get("harness_allowed"):
         DB.run("UPDATE agents SET status='paused_plan', last_error='Harness access is not enabled for this account.' WHERE id=?", (agent["id"],))
         return False
-    if agent.get("provider_mode") == "managed" and ent.get("plan") != "max":
-        DB.run("UPDATE agents SET status='paused_plan', last_error='Relay Max plan required for the managed model.' WHERE id=?", (agent["id"],))
+    if agent.get("provider_mode") == "managed" and not ent.get("managed_allowed"):
+        DB.run("UPDATE agents SET status='paused_plan', last_error='Included model access is not enabled for this account.' WHERE id=?", (agent["id"],))
         return False
     return True
 
@@ -1352,7 +1360,7 @@ def agent_update(agent_id, data):
         if mode not in ("byok", "managed"):
             return None, (400, {"error": "invalid_provider_mode"})
         if mode == "managed":
-            if entitlement_for(agent["owner_id"]).get("plan") != "max":
+            if not entitlement_for(agent["owner_id"]).get("managed_allowed"):
                 return None, (403, {"error": "relay_max_plan_required"})
             mp = managed_provider()
             if not mp or not mp.get("enabled") or not mp.get("api_key"):
@@ -1538,12 +1546,13 @@ class ControlHandler(BaseHTTPRequestHandler):
                     return self._send(400, {"ok": False, "error": "invalid_owner"})
                 plan = data.get("plan") if data.get("plan") in ("free", "pro", "max") else "free"
                 allowed = data.get("harness_allowed") in (True, 1, "1", "true", "on")
-                ent = set_entitlement(owner_id, plan, allowed)
+                managed_allowed = data.get("managed_allowed") in (True, 1, "1", "true", "on")
+                ent = set_entitlement(owner_id, plan, allowed, managed_allowed)
                 for row in DB.run("SELECT id FROM agents WHERE owner_id = ?", (owner_id,), commit=False, fetch="all"):
                     stop_worker(row["id"])
                     if allowed:
                         agent = get_agent(row["id"])
-                        if agent and agent["enabled"] and (agent.get("provider_mode") != "managed" or plan == "max"):
+                        if agent and agent["enabled"] and (agent.get("provider_mode") != "managed" or managed_allowed):
                             start_worker(row["id"])
                 return self._send(200, {"ok": True, "entitlement": ent})
             if parts == ["managed-provider"]:
@@ -1593,7 +1602,8 @@ class ControlHandler(BaseHTTPRequestHandler):
                     return self._send(400, {"ok": False, "error": "invalid_provider_mode"})
                 owner_plan = data.get("plan") if data.get("plan") in ("free", "pro", "max") else "free"
                 harness_allowed = data.get("harness_allowed", True)
-                set_entitlement(owner_id, owner_plan, harness_allowed in (True, 1, "1", "true", "on"))
+                managed_allowed = data.get("managed_allowed", owner_plan == "max")
+                set_entitlement(owner_id, owner_plan, harness_allowed in (True, 1, "1", "true", "on"), managed_allowed in (True, 1, "1", "true", "on"))
                 if not harness_allowed:
                     return self._send(403, {"ok": False, "error": "harness_not_allowed"})
                 base_url = str(data.get("base_url") or "").strip()
@@ -1602,7 +1612,7 @@ class ControlHandler(BaseHTTPRequestHandler):
                 relay_key = str(data.get("relay_key") or "").strip()
                 relay_base = str(data.get("relay_base") or "").strip()
                 if provider_mode == "managed":
-                    if owner_plan != "max":
+                    if not (managed_allowed in (True, 1, "1", "true", "on")):
                         return self._send(403, {"ok": False, "error": "relay_max_plan_required"})
                     mp = managed_provider()
                     if not mp or not mp.get("enabled") or not mp.get("api_key") or not mp.get("base_url"):

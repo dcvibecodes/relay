@@ -552,7 +552,7 @@ function createStore(db) {
         (SELECT COALESCE(SUM(COALESCE(stored_size, size)), 0) FROM staged_attachments WHERE owner_id = ?)
         AS bytes`),
     listAdminUsers: db.prepare(`
-      SELECT o.id, o.username, o.is_admin, o.plan, o.storage_limit_bytes, o.created_at,
+      SELECT o.id, o.username, o.is_admin, o.plan, o.storage_limit_bytes, o.harness_access_override, o.managed_access_override, o.created_at,
              (SELECT COUNT(*) FROM chats c WHERE c.owner_id = o.id) AS chat_count,
              (SELECT COUNT(*) FROM messages m WHERE m.owner_id = o.id) AS message_count,
              ((SELECT COALESCE(SUM(LENGTH(CAST(m.body AS BLOB))), 0) FROM messages m WHERE m.owner_id = o.id) +
@@ -1074,6 +1074,8 @@ function createStore(db) {
     deleteOwnerPushSubscriptions: (ownerId) => q.deleteOwnerPushSubscriptions.run(ownerId),
     setOwnerPlanStorage: (ownerId, plan, storageLimitBytes) =>
       db.prepare('UPDATE owner SET plan = ?, storage_limit_bytes = ? WHERE id = ?').run(plan, storageLimitBytes ?? null, ownerId).changes > 0,
+    setOwnerAdminControls: (ownerId, { plan, storageLimitBytes = null, harnessOverride = null, managedOverride = null }) =>
+      db.prepare('UPDATE owner SET plan = ?, storage_limit_bytes = ?, harness_access_override = ?, managed_access_override = ? WHERE id = ?').run(plan, storageLimitBytes ?? null, harnessOverride ?? null, managedOverride ?? null, ownerId).changes > 0,
     setOwnerNotificationsEnabled: (ownerId, enabled) =>
       q.setOwnerNotificationsEnabled.run(enabled ? 1 : 0, ownerId).changes > 0,
     setOwnerMobileNavPill: (ownerId, enabled) =>

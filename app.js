@@ -1228,9 +1228,20 @@ function createApp(options = {}) {
       return [];
     }
   }
+  function managedModelAllowed(owner) {
+    if (!owner) return false;
+    if (owner.is_admin) return true;
+    if (owner.harness_access_override === 'block') return false;
+    if (owner.managed_access_override === 'block') return false;
+    if (owner.managed_access_override === 'allow') return true;
+    return normalizePlan(owner.plan) === 'max';
+  }
   function harnessCanUse(owner) {
     if (!owner) return false;
     if (owner.is_admin) return true;
+    if (owner.harness_access_override === 'block') return false;
+    if (owner.harness_access_override === 'allow') return true;
+    if (managedModelAllowed(owner)) return true;
     if (normalizePlan(owner.plan) === 'pro' || normalizePlan(owner.plan) === 'max') return true;
     const policy = harnessPolicy();
     if (policy === 'all') return true;
@@ -1244,7 +1255,7 @@ function createApp(options = {}) {
     if (!owner || !harnessClient.available) return;
     try {
       const fresh = store.getOwner(owner.id) || owner;
-      await harnessClient.setEntitlement({ owner_id: fresh.id, plan: normalizePlan(fresh.plan), harness_allowed: harnessCanUse(fresh) });
+      await harnessClient.setEntitlement({ owner_id: fresh.id, plan: normalizePlan(fresh.plan), harness_allowed: harnessCanUse(fresh), managed_allowed: managedModelAllowed(fresh) });
     } catch {
       /* Harness may not be running; the next create/update will retry. */
     }
@@ -1677,7 +1688,7 @@ function createApp(options = {}) {
     res.send(guidePage({ baseUrl: baseUrlOf(req), signedIn: Boolean(currentSession(req)), marketing: isMarketingHost(req) }));
   });
 
-  app.get('/feedback', (req,res)=>{res.send(feedbackPage({signedIn:Boolean(currentSession(req)), inquiry: req.query.inquiry === 'pro' || req.query.inquiry === 'max' ? req.query.inquiry : ''}));});
+  app.get('/feedback', (req,res)=>{res.send(feedbackPage({signedIn:Boolean(currentSession(req)), inquiry: ['pro', 'max', 'trial'].includes(req.query.inquiry) ? req.query.inquiry : ''}));});
   app.get('/plans', (req, res) => {
     res.send(plansPage({ signedIn: Boolean(currentSession(req)) }));
   });
@@ -3534,6 +3545,15 @@ function createApp(options = {}) {
     let agents = [];
     let selected = null;
     let memory = null;
+    let managedReady = false;
+    if (health.reachable && managedModelAllowed(req.owner)) {
+      try {
+        const mp = await harnessClient.getManagedProvider();
+        managedReady = Boolean(mp.provider && mp.provider.configured && mp.provider.enabled);
+      } catch {
+        managedReady = false;
+      }
+    }
     if (health.reachable) {
       try {
         agents = (await harnessClient.listAgents(req.owner.id)).agents || [];
@@ -3550,7 +3570,6 @@ function createApp(options = {}) {
         }
       }
     }
-    const users = req.owner.is_admin ? store.listAdminUsers() : [];
     const body = harnessPane({
       owner: req.owner,
       csrf: req.csrf,
@@ -3563,9 +3582,7 @@ function createApp(options = {}) {
       selectedId: selected ? selectedId : '',
       selected,
       memory,
-      policy: harnessPolicy(),
-      allowedOwners: harnessAllowedOwnerIds(),
-      users,
+      managedReady,
       returnTo: safeReturnTo(req.query.return_to, ''),
       hasAnyAgents: agents.length > 0,
     });
@@ -3598,15 +3615,15 @@ function createApp(options = {}) {
     }
   });
 
-  app.post('/harness/policy', requireOwner, checkCsrf, async (req, res) => {
-    if (!req.owner.is_admin) return res.redirect('/harness?error=harness_unavailable');
+  app.post('/admin/harness-policy', requireOwner, checkCsrf, async (req, res) => {
+    if (!req.owner.is_admin) return res.status(403).send(errorPage({ status: '403', title: 'Forbidden', message: 'That action is only for the admin account.', backHref: '/admin?tab=access', backLabel: 'Back to Admin' }));
     const policy = ['admins', 'selected', 'all'].includes(req.body.policy) ? req.body.policy : 'admins';
     const rawIds = Array.isArray(req.body.allowed_owner_ids) ? req.body.allowed_owner_ids : req.body.allowed_owner_ids ? [req.body.allowed_owner_ids] : [];
     const allowed = rawIds.map(Number).filter((id) => Number.isInteger(id) && id > 0);
     store.setMeta('harness_policy', policy);
     store.setMeta('harness_allowed_owners', JSON.stringify(allowed));
     for (const user of store.listAdminUsers()) await syncHarnessEntitlement(store.getOwner(user.id));
-    res.redirect('/harness?notice=harness_policy_saved');
+    res.redirect('/admin?tab=access&notice=harness_policy_saved');
   });
 
   app.post('/harness/create', requireOwner, checkCsrf, async (req, res) => {
@@ -3622,7 +3639,7 @@ function createApp(options = {}) {
     const model = String(req.body.model || '').trim().slice(0, 160);
     const providerKey = String(req.body.provider_key || '').trim();
     const permission = Number(req.body.permission || 1);
-    if (providerMode === 'managed' && normalizePlan(req.owner.plan) !== 'max') {
+    if (providerMode === 'managed' && !managedModelAllowed(req.owner)) {
       return renderHarnessPage(req, res, { status: 403, error: 'harness_max_required' });
     }
     if (providerMode === 'byok' && (!name || !baseUrl || !model || !providerKey || !/^https?:\/\//i.test(baseUrl))) {
@@ -3648,7 +3665,8 @@ function createApp(options = {}) {
         provider: 'openai-compatible',
         provider_mode: providerMode,
         plan: normalizePlan(req.owner.plan),
-        harness_allowed: true,
+        harness_allowed: harnessCanUse(req.owner),
+        managed_allowed: managedModelAllowed(req.owner),
         base_url: baseUrl,
         model,
         provider_key: providerKey,
@@ -3687,7 +3705,7 @@ function createApp(options = {}) {
     if (req.body.token_budget !== undefined) payload.token_budget = Math.max(0, Math.min(1_000_000_000, Number(req.body.token_budget || 0) || 0));
     if (req.body.quick_memory !== undefined) payload.quick_memory = req.body.quick_memory === '1' || req.body.quick_memory === 'on';
     if (providerMode === 'managed') {
-      if (normalizePlan(req.owner.plan) !== 'max') return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_max_required`);
+      if (!managedModelAllowed(req.owner)) return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_max_required`);
       payload.provider_mode = 'managed';
     } else {
       if (providerMode === 'byok') payload.provider_mode = 'byok';
@@ -4141,8 +4159,10 @@ function createApp(options = {}) {
           trafficExclusions: trafficExclusions.map((rule) => rule.text || '').filter(Boolean),
           notice: noticeFor(req.query.notice),
           error: noticeFor(req.query.error),
-          tab: req.query.tab === 'users' ? 'users' : 'traffic',
+          tab: ['users', 'access', 'traffic'].includes(req.query.tab) ? req.query.tab : 'users',
           harnessInstalled: harnessClient.available,
+          policy: harnessPolicy(),
+          allowedOwners: harnessAllowedOwnerIds(),
           managedProvider: harnessClient.available ? await harnessClient.getManagedProvider().then((data) => data.provider || null).catch(() => null) : null,
           usageByOwner,
         }),
@@ -4162,8 +4182,14 @@ function createApp(options = {}) {
       if (!Number.isFinite(mb) || mb < 1 || mb > 1048576) return res.redirect('/admin?tab=users&error=bad_plan');
       storageLimitBytes = Math.floor(mb * 1024 * 1024);
     }
-    store.setOwnerPlanStorage(target.id, plan, storageLimitBytes);
-    await syncHarnessEntitlement(target);
+    const override = (value) => (value === 'allow' || value === 'block' ? value : null);
+    store.setOwnerAdminControls(target.id, {
+      plan,
+      storageLimitBytes,
+      harnessOverride: override(req.body.harness_access),
+      managedOverride: override(req.body.managed_access),
+    });
+    await syncHarnessEntitlement(store.getOwner(target.id));
     res.redirect('/admin?tab=users&notice=plan_saved');
   });
 

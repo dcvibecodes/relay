@@ -5958,10 +5958,10 @@ test('a second account registers and cannot reach the admin chats, keys or files
   // The admin can see the account in the panel, with counts and size only.
   const defaultAdmin = await admin.browser.request('/admin');
   assert.equal(defaultAdmin.status, 200);
-  assert.match(defaultAdmin.text, /class="admin-tab is-active" id="admin-tab-traffic"[^>]*aria-selected="true"[^>]*href="\/admin">Traffic<\/a>/);
-  assert.match(defaultAdmin.text, /class="admin-tab" id="admin-tab-users"[^>]*aria-selected="false"[^>]*href="\/admin\?tab=users">Users<\/a>/);
-  assert.match(defaultAdmin.text, /class="card traffic-card"/);
-  assert.doesNotMatch(defaultAdmin.text, /admin-user-list/, 'Users starts on its own tab, below Traffic');
+  assert.match(defaultAdmin.text, /class="admin-tab is-active" id="admin-tab-users"[^>]*aria-selected="true"[^>]*href="\/admin\?tab=users">Users &amp; plans<\/a>/);
+  assert.match(defaultAdmin.text, /class="admin-tab" id="admin-tab-access"[^>]*aria-selected="false"[^>]*href="\/admin\?tab=access">Access &amp; models<\/a>/);
+  assert.match(defaultAdmin.text, /admin-user-list/);
+  assert.doesNotMatch(defaultAdmin.text, /class="card traffic-card"/);
   const panel = await admin.browser.request('/admin?tab=users');
   assert.equal(panel.status, 200);
   const panelMain = /<main class="main">([\s\S]*?)<\/main>/.exec(panel.text)[1];
@@ -5973,12 +5973,11 @@ test('a second account registers and cannot reach the admin chats, keys or files
   assert.match(secondRow, /disk usage/);
   assert.doesNotMatch(panelMain, /Admin private topic|Admin private message|Second own chat|Second own message|alex-secret/);
   assert.doesNotMatch(panel.text, /Second own chat|Second own message/);
-  assert.match(panel.text, /class="admin-tab" id="admin-tab-traffic"[^>]*aria-selected="false"[^>]*href="\/admin">Traffic<\/a>/);
-  assert.match(panel.text, /class="admin-tab is-active" id="admin-tab-users"[^>]*aria-selected="true"[^>]*href="\/admin\?tab=users">Users<\/a>/);
+  assert.match(panel.text, /class="admin-tab" id="admin-tab-traffic"[^>]*aria-selected="false"[^>]*href="\/admin\?tab=traffic">Traffic<\/a>/);
+  assert.match(panel.text, /class="admin-tab is-active" id="admin-tab-users"[^>]*aria-selected="true"[^>]*href="\/admin\?tab=users">Users &amp; plans<\/a>/);
   assert.doesNotMatch(panelMain, /class="card traffic-card"/, 'Traffic card is not mixed into the Users tab');
   const unknownTab = await admin.browser.request('/admin?tab=not-a-tab');
-  assert.match(unknownTab.text, /class="admin-tab is-active" id="admin-tab-traffic"/, 'admin always defaults to Traffic');
-  assert.match(unknownTab.text, /class="card traffic-card"/);
+  assert.match(unknownTab.text, /class="admin-tab is-active" id="admin-tab-users"/, 'admin defaults to Users & plans');
   assert.doesNotMatch(panel.text, new RegExp(`href="/chats/${otherChatId}"`), 'admin panel has no link into another account');
   assert.equal((await admin.browser.request(`/chats/${otherChatId}`)).status, 404);
   assert.equal((await admin.browser.request(`/chats/${otherChatId}/attachments/${otherAttachment.id}`)).status, 404);
@@ -7179,7 +7178,7 @@ test('traffic counts aggregate public and after-login views by source without re
   assert.equal(rows.some((row) => /query|secret|google/i.test(row.source)), false);
   assert.equal(rows.some((row) => row.source === 'styles.css'), false);
 
-  const admin = await browser.request('/admin');
+  const admin = await browser.request('/admin?tab=traffic');
   assert.match(admin.text, /<section class="card traffic-card"/);
   assert.match(admin.text, /<h2 class="card-title" id="traffic-title">Traffic<\/h2>/);
   assert.match(admin.text, /Page views/);
@@ -7202,7 +7201,7 @@ test('traffic counts aggregate public and after-login views by source without re
   assert.match(admin.text, /data-delete-confirm data-busy-label="Resetting…">Confirm<\/button>/);
   assert.match(admin.text, /class="admin-tab is-active" id="admin-tab-traffic"/);
   assert.match(admin.text, /class="card traffic-card"/);
-  assert.doesNotMatch(admin.text, /admin-user-list/, 'Traffic is the default admin tab; Users lives on the second tab');
+  assert.doesNotMatch(admin.text, /admin-user-list/, 'Traffic tab does not mix in Users');
 
   // A spammy referrer cannot grow the source list without limit.
   for (let i = 0; i < 55; i += 1) {
@@ -7236,7 +7235,7 @@ test('traffic IP exclusions skip matching views and can clear existing history',
   const stored = JSON.parse(db.prepare("SELECT value FROM app_meta WHERE key = 'traffic_excluded_ips'").get().value);
   assert.deepEqual(stored.map((rule) => rule.text), ['123.123.*.*', '127.0.*.*']);
 
-  const admin = await browser.request('/admin?notice=traffic_saved_cleared');
+  const admin = await browser.request('/admin?tab=traffic&notice=traffic_saved_cleared');
   assert.match(admin.text, /Traffic IP exclusions saved and existing traffic history cleared\./);
   assert.match(admin.text, /123\.123\.\*\.\*/);
   assert.match(admin.text, /127\.0\.\*\.\*/);
@@ -7282,7 +7281,7 @@ test('traffic IP exclusions skip matching views and can clear existing history',
     form: { csrf, exclusions: 'not-an-ip' },
   });
   assert.equal(bad.location, '/admin?error=bad_traffic_exclusion');
-  const badPage = await browser.request('/admin?error=bad_traffic_exclusion');
+  const badPage = await browser.request('/admin?tab=traffic&error=bad_traffic_exclusion');
   assert.match(badPage.text, /Those IP exclusions were not valid/);
   assert.deepEqual(
     JSON.parse(db.prepare("SELECT value FROM app_meta WHERE key = 'traffic_excluded_ips'").get().value).map((rule) => rule.text),
@@ -7300,7 +7299,7 @@ test('traffic IP exclusions skip matching views and can clear existing history',
     ['123.123.*.*', '127.0.*.*', '198.51.*.*'],
     'reset views leaves IP exclusions untouched',
   );
-  const resetPage = await browser.request('/admin?notice=traffic_reset');
+  const resetPage = await browser.request('/admin?tab=traffic&notice=traffic_reset');
   assert.match(resetPage.text, /Traffic views reset\. IP exclusions were left untouched\./);
 
   // A regular user cannot call the admin reset route.
@@ -17174,7 +17173,6 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   res = await browser.request('/harness');
   assert.equal(res.status, 200);
   assert.match(res.text, /Set up an agent/);
-  assert.match(res.text, /Administrators only/);
   const providerKey = 'provider-secret-value-123456789';
   res = await browser.request('/harness/create', {
     method: 'POST',
@@ -17206,8 +17204,8 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   const adminUsers = await browser.request('/admin?tab=users');
   assert.match(adminUsers.text, /Harness tokens this month: 1,234/);
   assert.match(adminUsers.text, /Harness tokens this month: 567/);
-  assert.match(adminUsers.text, /Relay Max managed: 500 \(no ceiling\)/);
-  res = await browser.request('/harness/policy', { method: 'POST', form: { csrf, policy: 'all' } });
+  assert.match(adminUsers.text, /Included model tokens: 500 \(no ceiling\)/);
+  res = await browser.request('/admin/harness-policy', { method: 'POST', form: { csrf, policy: 'all' } });
   assert.equal(res.status, 302);
   res = await second.browser.request('/settings');
   assert.match(res.text, /id="agent-harness"/);
@@ -17277,10 +17275,26 @@ test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are
   assert.equal(res.status, 302);
   assert.equal(store.getOwner(target.id).plan, 'pro');
   assert.equal(store.getOwner(target.id).storage_limit_bytes, null, 'blank storage resets to the plan default');
-  const adminPage = await browser.request('/admin?tab=users');
-  assert.match(adminPage.text, /Relay Max model/);
-  assert.match(adminPage.text, /Save plan/);
-  assert.match(adminPage.text, /Fair-use monthly token ceiling/);
+  const adminUsersPage = await browser.request('/admin?tab=users');
+  assert.match(adminUsersPage.text, /Save user/);
+  assert.match(adminUsersPage.text, /Included model access/);
+  const adminAccessPage = await browser.request('/admin?tab=access');
+  assert.match(adminAccessPage.text, /Included DeepSeek V4\.1 Flash model/);
+  assert.match(adminAccessPage.text, /Harness access policy/);
+  assert.match(adminAccessPage.text, /Fair-use monthly token ceiling/);
+  assert.match(adminUsersPage.text, /Harness access/);
+  assert.match(adminUsersPage.text, /Included model access/);
+  assert.match(plans.text, /Request free trial/);
+  assert.match(plans.text, /free trials of Harness and the included model are available on request/i);
+  const trialInquiry = await visitor.request('/feedback?inquiry=trial');
+  assert.match(trialInquiry.text, /data-inquiry="Free trial inquiry"[^>]*selected|selected[^>]*data-inquiry="Free trial inquiry"/);
+  res = await browser.request(`/admin/users/${target.id}/plan`, { method: 'POST', form: { csrf, plan: 'free', storage_mb: '', harness_access: 'allow', managed_access: 'allow' } });
+  assert.equal(res.status, 302);
+  assert.equal(store.getOwner(target.id).harness_access_override, 'allow');
+  assert.equal(store.getOwner(target.id).managed_access_override, 'allow');
+  res = await browser.request(`/admin/users/${target.id}/plan`, { method: 'POST', form: { csrf, plan: 'pro', storage_mb: '', harness_access: '', managed_access: '' } });
+  assert.equal(store.getOwner(target.id).harness_access_override, null);
+  assert.equal(store.getOwner(target.id).managed_access_override, null);
 
   const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');

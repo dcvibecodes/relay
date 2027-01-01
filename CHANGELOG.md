@@ -2,6 +2,14 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.4.0 — 1 January 2027
+
+- **Admin consolidation.** Admin now has **Users & plans**, **Access & models**, and **Traffic** tabs. Global Harness access policy and the included DeepSeek model card moved from the Harness page into Admin → Access & models. Settings and Harness remain personal pages.
+- **Per-user access controls.** Admin → Users & plans adds Harness access and Included model access overrides (policy/plan default, Allow, Block). Included-model Allow also grants Harness and can be used on Free/Pro accounts as a managed-model trial; Block wins. Relay pushes both entitlements to Harness.
+- **Free plan and trial copy.** Free plan states Harness and the included DeepSeek model are not included and offers **Request free trial**; contact form adds **Free trial inquiry** with marker. Settings upsell includes the trial link. Plan copy rewritten more clearly.
+- **Harness entitlement update.** Harness entitlements now carry explicit harness + managed-model permissions; existing Max entitlements migrate to managed allowed.
+- **Verification.** Node + Harness tests pass; deployed to relayround.com.
+
 ## 6.3.0 — 1 January 2027
 
 - **Per-user token usage in Admin → Users.** Each user card now shows **Harness tokens this month** and, for Max or managed usage, **Relay Max managed: X / ceiling** (or “no ceiling”). Numbers come from a new Harness control endpoint aggregating the current UTC month by owner; if Harness is unavailable it says so rather than showing zero.

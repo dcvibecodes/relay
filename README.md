@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **6.4.0** — Admin & users controls consolidate into Admin; free users can be granted Harness and the included DeepSeek model as trials, with Free-plan trial copy and inquiry option.
 - **6.3.0** — Admin → Users now shows each user’s Harness tokens for the current month and Relay Max managed usage against the fair-use ceiling.
 - **6.2.2** — Public pages no longer show the creator handle or creator page; the contact page is centered and matches Relay’s theme.
 - **6.2.1** — The **Plans & pricing** row in the burger menu now has a matching tag icon.
