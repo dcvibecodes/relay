@@ -813,7 +813,8 @@ test('the sidebar separates Private and Public chats and the landing page lists 
   const chatsPanel = start.text.slice(start.text.indexOf('id="panel-chats"'), start.text.indexOf('id="panel-docs"'));
   assert.match(chatsPanel, /Private room/);
   assert.match(chatsPanel, /Public room/);
-  assert.match(chatsPanel, /data-shared-filter/);
+  assert.match(chatsPanel, /class="chat-list chat-list-shared"/);
+  assert.match(start.text, /data-action="open-shared-chats"/);
   const sharedPanel = /<nav class="chat-list chat-list-shared"[\s\S]*?<\/nav>/.exec(start.text)[0];
   assert.match(sharedPanel, /Public room/);
   assert.doesNotMatch(sharedPanel, /Private room/);
@@ -844,7 +845,7 @@ test('the sidebar separates Private and Public chats and the landing page lists 
   assert.doesNotMatch(publicAfter.text, /Public room/);
   assert.match(publicAfter.text, /No public conversations yet/);
   const startAfter = await browser.request('/start');
-  assert.doesNotMatch(startAfter.text, /data-shared-filter|class="chat-list chat-list-shared"/, 'Shared disappears after the last unshare');
+  assert.doesNotMatch(startAfter.text, /data-action="open-shared-chats"|class="chat-list chat-list-shared"/, 'Shared disappears from the Menu after the last unshare');
   assert.match(startAfter.text, /Private room/);
   assert.match(startAfter.text, /Public room/);
 
@@ -5645,7 +5646,13 @@ test('New group icon sits in the sidebar header with a compact keyboard popover 
   assert.match(groupMenu, /<button class="pill pill-primary new-group-submit" type="submit" data-busy-label="Creating…">Create<\/button>/);
   assert.doesNotMatch(groupMenu, />Cancel<\/button>/, 'popover uses the close X only');
   assert.doesNotMatch(page.text, /data-group-toolbar|chat-group-create/, 'old panel toolbar is gone');
-
+  assert.match(actions, /data-groups-toggle-all[^>]*aria-label="Collapse all groups"/);
+  assert.ok(actions.indexOf('data-new-group-menu') < actions.indexOf('data-groups-toggle-all') && actions.indexOf('data-groups-toggle-all') < menuAt, 'Collapse all stays in the navigation toolbar before Menu');
+  const menuView = /<div class="sidebar-menu-view"[\s\S]*?<\/div>\s*<div class="chat-select-bar"/.exec(page.text)[0];
+  assert.doesNotMatch(menuView, /toggle-all-groups|Collapse or expand groups/, 'Collapse all is not duplicated inside the hamburger Menu');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.doesNotMatch(css, /\.sidebar-head \.groups-toggle-all\s*\{\s*display:\s*none/ , 'Collapse all is never hidden on phone');
+  assert.match(css, /@media \(max-width: 365px\)[\s\S]*?\.sidebar-head \.wordmark \.wordmark-text \{\s*display:\s*none;\s*\}/s, 'narrow phones keep six 44px targets by hiding only the wordmark text');
   const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
   assert.match(render, /folder_plus: '<g stroke-width="1\.45"><mask id="folder-plus-badge-mask"/);
   assert.match(render, /<path d="M18\.2 6\.17V10\.67M15\.95 8\.42H20\.45" fill="none" stroke="black" stroke-width="1\.15" stroke-linecap="round"\/>/);
@@ -5664,7 +5671,6 @@ test('New group icon sits in the sidebar header with a compact keyboard popover 
   assert.match(js, /if \(input\) input\.focus\(\{ preventScroll: true \}\);/);
   assert.doesNotMatch(js, /chat-group-create|data-group-create-cancel/, 'old toolbar handler is removed');
 
-  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.doesNotMatch(css, /\.chat-panel-toolbar|\.chat-group-create|\.chat-group-new-btn/);
   assert.match(css, /\.new-group-menu\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
   assert.match(css, /\.pane-head details\.new-group-menu:not\(\[hidden\]\)\s*\{\s*display:\s*block;\s*\}/);
@@ -12239,7 +12245,7 @@ test('sidebar title omits total chat count and thread header shows the chat numb
   assert.equal(chatId, 2, 'second chat number differs from its message count');
   const start = await browser.request('/start');
   const sidebarHead = /<header class="pane-head sidebar-head">([\s\S]*?)<\/header>/.exec(start.text)[1];
-  assert.match(sidebarHead, /<h1 class="wordmark landing-brand">[\s\S]*?<\/span>Relay<\/h1>\s*<div class="head-actions">/, 'no total chat count between the Relay title and header actions');
+  assert.match(sidebarHead, /<h1 class="wordmark landing-brand" aria-label="Relay">[\s\S]*?<span class="wordmark-text">Relay<\/span><\/h1>\s*<div class="head-actions">/, 'no total chat count between the Relay title and header actions');
   assert.doesNotMatch(sidebarHead, /class="chat-number"|class="count"/);
 
   const thread = await browser.request(`/chats/${chatId}`);
@@ -17553,16 +17559,18 @@ test('8.0.0 shared is a Chats filter, shared pages are noindex, and Docs have no
   const chatId = Number(created.location.split('/').pop());
   assert.equal(db.prepare('SELECT mode FROM chats WHERE id = ?').get(chatId).mode, 'free', 'new chats default to free');
   let page = await browser.request('/start');
-  assert.doesNotMatch(page.text, /data-shared-filter|chat-list-shared/, 'Shared is absent when nothing is shared');
+  assert.doesNotMatch(page.text, /data-action="open-shared-chats"|chat-list-shared/, 'Shared is absent from the Menu when nothing is shared');
   await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
   await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
   page = await browser.request('/start');
-  assert.match(page.text, /data-shared-filter/);
+  const menuStart = page.text.indexOf('id="sidebar-menu"');
+  const menuEnd = page.text.indexOf('class="agent-status', menuStart);
+  const menuHtml = page.text.slice(menuStart, menuEnd);
+  assert.match(menuHtml, /data-action="open-shared-chats"/);
+  assert.match(menuHtml, /Shared chats<\/span><span class="menu-shared-count"/);
+  assert.ok(menuHtml.indexOf('open-shared-chats') < menuHtml.indexOf('href="/keys"'), 'Shared chats sits before Keys in the Menu');
   assert.match(page.text, /class="chat-list chat-list-shared"/);
-  const chatsPanelStart = page.text.indexOf('id="panel-chats"');
-  const chatListAt = page.text.indexOf('<nav class="chat-list" aria-label="Chats">', chatsPanelStart);
-  const sharedFilterAt = page.text.indexOf('data-shared-filter', chatsPanelStart);
-  assert.ok(chatListAt > 0 && sharedFilterAt > chatListAt, 'Shared sits below the Chats list');
+  assert.match(page.text, /data-action="show-all-chats"/);
   const sidebarStyles = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(sidebarStyles, /var\(--sidebar-width, 392px\)/);
   assert.match(sidebarStyles, /\.pane-head\.sidebar-head > \.head-actions > \.icon-btn,[\s\S]*?width:\s*37px;/);
@@ -17577,7 +17585,7 @@ test('8.0.0 shared is a Chats filter, shared pages are noindex, and Docs have no
   assert.doesNotMatch(docs, /data-chat-tab|share-trigger|Create link|Copy link/);
   await browser.request(`/chats/${chatId}/unshare`, { method: 'POST', form: { csrf } });
   page = await browser.request('/start');
-  assert.doesNotMatch(page.text, /data-shared-filter|chat-list-shared/, 'Shared disappears after the last unshare');
+  assert.doesNotMatch(page.text, /data-action="open-shared-chats"|chat-list-shared/, 'Shared disappears from the Menu after the last unshare');
   assert.equal((await client(base).request(`/shared/${token}`)).status, 404, 'Stop sharing revokes the link');
 });
 

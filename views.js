@@ -203,7 +203,7 @@ function shortcutSheet() {
       </div>`;
 }
 
-function sidebarMenu({ csrf = '', storage = null } = {}) {
+function sidebarMenu({ csrf = '', storage = null, sharedCount = 0 } = {}) {
   const isAdmin = Boolean(storage && storage.isAdmin);
   return `<div class="sidebar-menu-view" id="sidebar-menu" data-sidebar-menu aria-hidden="true" inert>
     <header class="pane-head sidebar-menu-head">
@@ -221,7 +221,7 @@ function sidebarMenu({ csrf = '', storage = null } = {}) {
           </span>
         </div>
         <div class="menu-divider" aria-hidden="true"></div>
-        <button type="button" class="menu-item" data-action="toggle-all-groups">${icon('collapse_all')}<span>Collapse or expand groups</span></button>
+        ${sharedCount > 0 ? `<button type="button" class="menu-item menu-shared-link" data-action="open-shared-chats" data-shared-count="${sharedCount}">${icon('share')}<span>Shared chats</span><span class="menu-shared-count" aria-label="${sharedCount} shared chat${sharedCount === 1 ? '' : 's'}">${sharedCount}</span></button>` : ''}
         <a class="menu-item" href="/keys">${icon('key')}<span>Keys</span></a>
         <a class="menu-item" href="/settings">${icon('settings')}<span>Settings</span></a>
         ${isAdmin ? `<a class="menu-item" href="/admin">${icon('users')}<span>Admin</span></a>` : ''}
@@ -573,7 +573,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
 
   return `<aside class="sidebar" id="chats-drawer" aria-label="Chats" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" data-quick-retention-days="${esc(String(quickRetentionDays))}" data-quick-new-url="/quick/new">
     <header class="pane-head sidebar-head">
-      <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
+      <h1 class="wordmark landing-brand" aria-label="Relay"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark-text">Relay</span></h1>
       <div class="head-actions"${navPillAttrs}>
         <button type="button" class="icon-btn search-open-btn" data-action="open-search" aria-label="Search chats" title="Search chats" aria-expanded="false" aria-controls="sidebar-search">${icon('search')}</button>
         <a class="icon-btn quick-chat-link" href="/quick/new" aria-label="Quick chat" title="Quick chat">${icon('bolt')}</a>
@@ -605,7 +605,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
       </div>
       <div class="thread-incoming sidebar-sync line-loader" data-sidebar-sync hidden><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…</span></div>
     </header>
-    ${sidebarMenu({ csrf, storage })}
+    ${sidebarMenu({ csrf, storage, sharedCount: sharedChats.length })}
     <div class="chat-select-bar" data-chat-select-bar hidden>
       <span class="chat-select-count" data-chat-select-count>0 selected</span>
       <button type="button" class="chat-select-all" data-chat-select-all>Select all</button>
@@ -621,9 +621,9 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
           ${renderGroupedPanel('chats', savedChats, 'No chats yet.')}
         </nav>
         ${sharedChats.length ? `<nav class="chat-list chat-list-shared" aria-label="Shared chats" hidden>
+          <button type="button" class="chat-shared-back" data-action="show-all-chats">${icon('back')}<span>All chats</span></button>
           ${renderRows(sharedChats, 'No shared chats yet.')}
         </nav>` : ''}
-        ${sharedChats.length ? `<button type="button" class="chat-shared-filter" data-shared-filter aria-pressed="false"><span>${icon('share')} Shared</span><span class="chat-shared-count">${sharedChats.length}</span></button>` : ''}
       </div>
       <div class="chat-panel" id="panel-docs" role="tabpanel" aria-labelledby="tab-docs" data-chat-panel="docs"${activeTab === 'docs' ? '' : ' hidden'}>
         <nav class="chat-list doc-list" aria-label="Docs">

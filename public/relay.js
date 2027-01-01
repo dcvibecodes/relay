@@ -1207,16 +1207,24 @@
     else btn.removeAttribute('aria-label');
   }
 
+  function setSharedView(show) {
+    var panel = document.querySelector('[data-chat-panel="chats"]');
+    if (!panel) return;
+    var normal = panel.querySelector('.chat-list:not(.chat-list-shared)');
+    var shared = panel.querySelector('.chat-list-shared');
+    if (!normal || !shared) show = false;
+    if (normal) normal.hidden = Boolean(show);
+    if (shared) shared.hidden = !show;
+    document.querySelectorAll('[data-action="open-shared-chats"]').forEach(function (item) {
+      item.classList.toggle('is-current', Boolean(show));
+    });
+  }
+
   function activateChatTab(name, options) {
     var next = CHAT_TAB_ORDER.indexOf(name) !== -1 ? name : 'chats';
     if (next !== activeChatTab && chatSelection.active) exitChatSelection();
     activeChatTab = next;
-    var sharedList = document.querySelector('.chat-list-shared');
-    var normalList = document.querySelector('[data-chat-panel="chats"] .chat-list:not(.chat-list-shared)');
-    var sharedFilter = document.querySelector('[data-shared-filter]');
-    if (sharedList) sharedList.hidden = true;
-    if (normalList) normalList.hidden = false;
-    if (sharedFilter) sharedFilter.setAttribute('aria-pressed', 'false');
+    setSharedView(false);
     if (!options || options.persist !== false) persistChatTab(next);
     document.querySelectorAll('[data-chat-tab]').forEach(function (btn) {
       var on = btn.getAttribute('data-chat-tab') === activeChatTab;
@@ -3140,24 +3148,22 @@
     form.addEventListener('submit', saveSetup);
   }
 
-  function setupSharedFilter() {
-    var button = document.querySelector('[data-shared-filter]');
-    if (!button || button._relaySharedFilterBound) return;
-    button._relaySharedFilterBound = true;
-    button.addEventListener('click', function () {
-      var panel = button.closest('[data-chat-panel="chats"]');
-      if (!panel) return;
-      var normal = panel.querySelector('.chat-list:not(.chat-list-shared)');
-      var shared = panel.querySelector('.chat-list-shared');
-      if (!normal || !shared) return;
-      var showShared = button.getAttribute('aria-pressed') !== 'true';
-      button.setAttribute('aria-pressed', showShared ? 'true' : 'false');
-      normal.hidden = showShared;
-      shared.hidden = !showShared;
-      if (showShared) {
-        var search = document.querySelector('[data-sidebar-search]');
-        if (search && search.getAttribute('aria-hidden') === 'false') document.querySelector('[data-action="close-search"]')?.click();
-      }
+  function setupSharedMenu() {
+    document.querySelectorAll('[data-action="open-shared-chats"]').forEach(function (button) {
+      if (button._relaySharedMenuBound) return;
+      button._relaySharedMenuBound = true;
+      button.addEventListener('click', function () {
+        if (typeof closeSidebarMenu === 'function') closeSidebarMenu(false);
+        activateChatTab('chats');
+        setSharedView(true);
+      });
+    });
+    document.querySelectorAll('[data-action="show-all-chats"]').forEach(function (button) {
+      if (button._relaySharedBackBound) return;
+      button._relaySharedBackBound = true;
+      button.addEventListener('click', function () {
+        setSharedView(false);
+      });
     });
   }
 
@@ -6534,16 +6540,6 @@
     return true;
   }
 
-  function bindGroupMenuAction() {
-    document.querySelectorAll('[data-action="toggle-all-groups"]').forEach(function (button) {
-      if (button._relayGroupMenuActionBound) return;
-      button._relayGroupMenuActionBound = true;
-      button.addEventListener('click', function () {
-        toggleAllGroups();
-      });
-    });
-  }
-
   function setupChatGroups() {
     var groups = Array.prototype.slice.call(document.querySelectorAll('.chat-group'));
     if (!groups.length) return;
@@ -9803,7 +9799,7 @@
   function initAppDom() {
     document.querySelectorAll('.composer-input, .topic-input').forEach(setupComposer);
     setupChatTabs();
-    setupSharedFilter();
+    setupSharedMenu();
     setupQuickChatSession();
     setupFilter();
     setupPaste();
@@ -9824,8 +9820,7 @@
     setupParticipantRails();
     setupParticipantSelectAll();
     setupChatOptions();
-    bindGroupMenuAction();
-    setupSharedFilter();
+    setupSharedMenu();
     setupQuickChatSession();
     setupChatGroups();
     setupChatSelection();
@@ -9862,7 +9857,7 @@
 
   function initSidebarDom() {
     setupChatTabs();
-    setupSharedFilter();
+    setupSharedMenu();
     setupQuickChatSession();
     setupFilter();
     setupTextSize();
@@ -9898,8 +9893,7 @@
     setupParticipantRails();
     setupParticipantSelectAll();
     setupChatOptions();
-    bindGroupMenuAction();
-    setupSharedFilter();
+    setupSharedMenu();
     setupQuickChatSession();
     setupMessageCollapse();
     setupStarterCollapse();

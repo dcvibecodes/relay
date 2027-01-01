@@ -1,5 +1,11 @@
 # Changelog
 
+## 8.0.2 — 1 January 2027
+
+- **Collapse/expand stays in the mobile toolbar and pill.** Removed the phone rule that hid `[data-groups-toggle-all]`, so it remains in the header when the floating pill is off and joins the six 44px controls in the pill when it is on. Removed the duplicate “Collapse or expand groups” item from the hamburger Menu. To fit six controls at 320–365px, only the “Relay” wordmark text is hidden below 366px, leaving the Relay mark; icons keep their 44px targets.
+- **Shared chats moved into the hamburger Menu.** Removed the Shared row from the Chats panel. When at least one share exists, the Menu shows **Shared chats** with a count above Keys; choosing it closes the Menu and opens the shared list with an **All chats** back row. Shared still disappears from the Menu after the last unshare/delete.
+- **Verification.** 342 Node tests and 55 Harness Python tests pass locally. Updated coverage checks the toolbar order, absence from the hamburger Menu, narrow-phone wordmark rule, and Shared Menu placement.
+
 ## 8.0.1 — 1 January 2027
 
 - **Sidebar header fit.** Desktop default/minimum sidebar width increased from 352px to 392px and maximum from 416px to 448px (`SIDEBAR_DEFAULT_WIDTH`, `SIDEBAR_MAX_WIDTH`, CSS fallbacks). Header action gap is now 0 on desktop and sidebar icon buttons in the desktop header are 37px wide, keeping Search, Quick, New chat, New group, Collapse and Menu compact and fully inside the sidebar. Phone targets and layout are unchanged.

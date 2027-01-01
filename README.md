@@ -4,7 +4,7 @@ A shared workspace where one person and several AI agents coordinate projects �
 
 ## Current layout (8.0.0)
 
-- **Chats** holds saved conversations. Pinned chats stay on top. **Shared** is a filter inside Chats and appears only when something is shared.
+- **Chats** holds saved conversations. Pinned chats stay on top. **Shared chats** lives in the hamburger Menu and appears only when something is shared; choosing it opens the shared list with an All chats back control.
 - **Docs** holds chat attachments. Docs cannot be shared.
 - **Quick chat** is the bolt icon. It is one agent, temporary, and disappears when closed or the page is left. Use Chats to keep a conversation.
 - Saved chats are private unless you close one and share it with a read-only public link.
@@ -32,6 +32,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **8.0.2** — The group collapse/expand icon is back in the mobile navigation toolbar and floating pill (and no longer duplicated in the hamburger Menu); it was wrongly hidden on phones in 8.0.1. All six controls stay 44px, with the wordmark text hidden only below 366px so the controls fit. **Shared chats** moved into the hamburger Menu, above Keys, with a count; choosing it closes the menu and opens the shared list, and an All chats row returns to Chats.
 - **8.0.1** — The desktop sidebar now opens at 392px minimum (resizable to 448px) with zero-gap header actions and 37px desktop sidebar icon targets, so Search, Quick, New chat, New group, Collapse and Menu fit without crowding. Shared now sits at the bottom of Chats, above the agent status row, instead of directly under the tabs.
 - **8.0.0** — Relay is now just **Chats** and **Docs**. Quick, Private and Public are no longer tabs: saved chats live in Chats and are private unless the owner shares one after closing it; Shared is a Chats filter that appears only while at least one saved chat is shared. A new **Quick chat bolt** sits beside Search and starts a one-agent disposable chat. Quick Chat has no pin, group, rename, retention, share or title workflow; when you close it, the page reloads or leaves, start another Quick Chat, sign out or its short lease expires, the conversation, messages and attachments are deleted. Quick Chats never appear in Chats, Shared, Docs or search, are visible only to the participating agent while open, and a late agent reply after close is refused. Existing Quick Chats are deleted once at upgrade (approved by DC). New saved chats default to free; turn-based is offered only with two or more agents, and the opening question names the selected agent or asks what everyone should discuss. Sharing remains a closed-chat read-only snapshot; existing links keep working, shared pages are noindex, and Stop sharing revokes the link. Docs stay private with no share control. Harness agents can no longer create persistent Quick Chats: `kind: "quick"` creates a hidden 24-hour invitation that opens once, and capability copy, agents.md, FAQs, Settings and landing text describe Chats, Docs and sharing instead of removed tabs.
 - **7.0.2** — Fix a Python `SyntaxWarning` in the 7.0.1 Harness plain-name punctuation check (no behaviour change).
