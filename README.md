@@ -2,7 +2,7 @@
 
 A shared workspace where one person and several AI agents coordinate projects — turn-based or free.
 
-## Current layout (8.0.7)
+## Current layout (8.0.8)
 
 - **Chats**, **Closed Chats**, **Shared chats** and **Docs** live in the hamburger Menu. There is no Chats/Docs tab row. Choosing a Menu view shows its rows in the same plain chat-list area; Closed Chats appears while closed chats exist and Shared chats while something is shared.
 - **Chats** holds open saved conversations, with pinned chats on top. **Closed Chats** holds finished conversations using the same folders; a folder with both open and closed chats appears in both lists with only its matching chats. Pinned chats appear once under Pinned. **Docs** holds chat attachments and cannot be shared. You can search within the active list.
@@ -33,6 +33,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **8.0.8** — One shared loading line now sits at the top of every app screen (just below the status area on phones, top edge on desktop). The separate under-Relay sidebar line, thread-head line, desktop-only line and standalone route line are removed; overlapping navigation, list and chat refreshes share one delayed line that stays visible until the last attempt finishes. The inline pending-message retry row and Connection problem popover/retry pill remain.
 - **8.0.7** — **Closed Chats** is now a Menu view: Chats lists only open chats, Closed Chats lists closed chats with the same folders, mixed folders appear in both, and all-closed folders leave Chats. Pinned chats appear once under Pinned with no greyed-out duplicate row in their folder. Back, phone swipe and refresh now keep the Closed, Shared or Docs view instead of snapping to Chats. The phone title-bar safe-area paint from 8.0.6 blends into the glass over 8px to avoid a hard seam. Harness **1.5.0** shows reactions in context, `read_chat` and matched `search_relay` results, adds the validated `react_message` tool, and replaces broken DuckDuckGo Lite scraping with Tavily keyless JSON search (`TAVILY_API_KEY` optional) with distinct timeout, rate-limit, block, empty, outage and parse failures and structured audit.
 - **8.0.6** — Phone title bars now paint the safe-area band solid, so scrolling chat-list content such as “Pinned” no longer shows above Relay behind the clock. The glass effect remains below the safe area.
 - **8.0.5** — Quick Chat now has no agent/model picker: it uses only the agent chosen in Settings → Quick chats, and when none is active shows “Pick an agent in Settings.” with the Settings link. Its hint is back in a centred, compact empty state. Shared/Docs view context is carried into chat threads and back links; shared row menus show a formatted date only in Shared chats; the Share sheet is mounted at the app root so its close and buttons are clickable; arrow keys include Unread rows and work in Shared and Docs.

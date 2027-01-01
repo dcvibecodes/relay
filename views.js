@@ -599,7 +599,6 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
           <button type="button" class="icon-btn search-close-btn" data-action="close-search" aria-label="Close search" title="Close search">${icon('close')}</button>
         </div>
       </div>
-      <div class="thread-incoming sidebar-sync line-loader" data-sidebar-sync hidden><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…</span></div>
     </header>
     ${sidebarMenu({ csrf, storage, sharedCount: sharedChats.length, closedCount: closedChats.length, view })}
     <div class="chat-select-bar" data-chat-select-bar hidden>
@@ -659,10 +658,6 @@ function threadHead({ title, chat, csrf, back = 'none', storage = null, backHref
       : back === 'mobile'
         ? `<a class="icon-btn only-mobile" href="${esc(target)}" aria-label="${backLabel}">${icon('back')}</a>`
         : '';
-  const syncIndicator =
-    chat && chat.id
-      ? `<span class="sync-indicator line-loader" data-sync-indicator role="status" aria-live="polite" hidden><span class="sr-only">Updating chat…</span></span>`
-      : '';
   const floatingTarget = backHref || '/start';
   const floatingLabel = backHref ? 'Back' : 'Back to chats';
   const floatingBackLink = floatingBack
@@ -674,7 +669,6 @@ function threadHead({ title, chat, csrf, back = 'none', storage = null, backHref
     <h2 class="pane-title">${esc(title)}</h2>
     ${chat && chat.id ? chatNumberLabel(chat.id) : ''}
     <div class="head-actions">
-      ${syncIndicator}
       <button class="icon-btn sidebar-toggle" type="button" data-action="toggle-sidebar" aria-label="Hide sidebar" title="Hide sidebar" aria-controls="chats-drawer" aria-expanded="true">${icon('sidebar')}</button>
     </div>
   </header>`;
@@ -3626,7 +3620,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     bodyClass,
     appSkeleton: true,
     safeArea: true,
-    body: `${appSkeleton(skeletonKind)}<div class="app"${notificationAttrs} data-quick-open-on="${quickOpenOn ? '1' : '0'}" data-force-tab="${esc(forceTab || '')}" data-owner-timezone="${esc(owner && owner.timezone ? owner.timezone : '')}"><div class="top-veil" aria-hidden="true"></div><div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, quickRetentionDays, quickOpenOn, initialTab: resolvedInitialTab, listView: resolvedInitialTab, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null, baseUrl })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="app-refresh-line line-loader" data-app-refresh-line hidden><span class="sr-only" data-app-refresh-text role="status" aria-live="polite">Updating…</span></div><div class="modal-backdrop" data-share-delete-modal hidden>
+    body: `${appSkeleton(skeletonKind)}<div class="app"${notificationAttrs} data-quick-open-on="${quickOpenOn ? '1' : '0'}" data-force-tab="${esc(forceTab || '')}" data-owner-timezone="${esc(owner && owner.timezone ? owner.timezone : '')}"><div class="top-veil" aria-hidden="true"></div><div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, quickRetentionDays, quickOpenOn, initialTab: resolvedInitialTab, listView: resolvedInitialTab, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null, baseUrl })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
         <p id="share-delete-desc">This chat has a public link and may have been shared. Delete it anyway?</p>
@@ -3682,7 +3676,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
           <button type="button" class="pill pill-primary" data-update-reload data-busy-label="Reloading…">Reload now</button>
         </div>
       </div>
-    </div>${attachmentPreviewModal()}${newChatGroupModal(groups)}${shortenModal({ csrf, returnTo, globalDays: owner ? owner.message_retention_days || null : null })}<div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div>${paneCacheMarkup}<button type="button" class="pill pill-primary update-ready-pill" data-update-ready data-busy-label="Reloading…" hidden>Update ready — Reload</button><div class="skeleton-templates" hidden aria-hidden="true">${skeletonTemplates}</div>`,
+    </div>${attachmentPreviewModal()}${newChatGroupModal(groups)}${shortenModal({ csrf, returnTo, globalDays: owner ? owner.message_retention_days || null : null })}<div class="share-sheet-backdrop" aria-hidden="true" hidden></div></div><div class="app-loading-line line-loader" data-app-loading-line role="status" aria-live="polite" hidden><span class="sr-only" data-app-loading-text>Updating…</span></div>${paneCacheMarkup}<button type="button" class="pill pill-primary update-ready-pill" data-update-ready data-busy-label="Reloading…" hidden>Update ready — Reload</button><div class="skeleton-templates" hidden aria-hidden="true">${skeletonTemplates}</div>`,
   });
 }
 

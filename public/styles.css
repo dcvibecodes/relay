@@ -9606,13 +9606,12 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   position: relative;
 }
 
-.thread-head .sync-indicator,
-.sidebar-head > .sidebar-sync {
-  position: absolute;
+.app-loading-line.line-loader {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
   right: 0;
-  bottom: 0;
   left: 0;
-  z-index: 1;
+  z-index: 1200;
   display: block;
   width: auto;
   height: 2px;
@@ -9621,47 +9620,8 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   pointer-events: none;
 }
 
-.app > .app-refresh-line {
+.app-loading-line[hidden] {
   display: none;
-}
-
-@media (min-width: 721px) {
-  .app > .app-refresh-line {
-    position: absolute;
-    top: 0;
-    right: 0;
-    left: 0;
-    z-index: 30;
-    display: block;
-    width: auto;
-    height: 2px;
-    border-radius: 0;
-    overflow: hidden;
-    pointer-events: none;
-  }
-
-  .app > .app-refresh-line::after {
-    width: 20%;
-    animation: app-refresh-line-slide 1.05s ease-in-out infinite;
-  }
-
-  @keyframes app-refresh-line-slide {
-    0% { transform: translateX(-100%); }
-    100% { transform: translateX(400%); }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .app > .app-refresh-line::after {
-      animation: none;
-      transform: none;
-      left: 35%;
-      width: 30%;
-    }
-  }
-
-  .sidebar-head > .sidebar-sync {
-    display: none !important;
-  }
 }
 
 .thread > .thread-incoming {
@@ -9693,16 +9653,6 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   .thread-incoming-retry {
     height: 32px;
   }
-}
-
-.sidebar-head > .sidebar-sync .thread-incoming-text {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 .sidebar-sync-backdrop {
@@ -9804,20 +9754,6 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   pointer-events: none;
 }
 
-.route-loader {
-  position: fixed;
-  top: env(safe-area-inset-top, 0px);
-  right: 0;
-  left: 0;
-  z-index: 1200;
-  display: block;
-  width: auto;
-  height: 2px;
-  border-radius: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
 /* ---------- chat/new-chat headerless layout, floating sidebar toggle, top loading line ---------- */
 .app > .main[data-chat-id] > .thread-head,
 .app > .main.new-chat-main > .thread-head,
@@ -9858,12 +9794,6 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
   height: 0;
   margin: 0;
   padding: 0;
-}
-
-.app > .main[data-chat-id] > .thread-head .sync-indicator {
-  top: var(--safe-top);
-  bottom: auto;
-  z-index: 48;
 }
 
 @media (min-width: 721px) {

@@ -81,7 +81,8 @@
   var SYNC_INDICATOR_DELAY_MS = 150;
   var chatSyncState = { pendingChatId: null, pendingIncoming: false, pendingIncomingImmediate: false, attempt: null, timer: null, token: 0 };
   var SIDEBAR_REFRESH_TIMEOUT_MS = 10000;
-  var sidebarSyncState = { timer: null, token: 0, abort: null, failed: false, immediate: false, outage: false, collapsed: false };
+  var sidebarSyncState = { token: 0, attempt: null, abort: null, failed: false, immediate: false, outage: false, collapsed: false };
+  var appLoadingState = { seq: 0, active: {}, timer: null, visible: false };
   var relayAppReady = false;
   var chatRouteSeq = 0;
   var scrollActivity = { threadAt: 0, sidebarAt: 0 };
@@ -3515,7 +3516,7 @@
     if (isOpen) overlay.removeAttribute('inert');
     else overlay.setAttribute('inert', '');
     document.body.classList.toggle('sidebar-search-open', isOpen);
-    document.querySelectorAll('.sidebar-head > :not(.search-bar-overlay):not([data-sidebar-sync])').forEach(function (node) {
+    document.querySelectorAll('.sidebar-head > :not(.search-bar-overlay)').forEach(function (node) {
       if (isOpen) {
         node.setAttribute('inert', '');
         node.setAttribute('aria-hidden', 'true');
@@ -3836,7 +3837,7 @@
     overlay.classList.remove('open');
     overlay.setAttribute('aria-hidden', 'true');
     overlay.setAttribute('inert', '');
-    document.querySelectorAll('.sidebar-head > :not(.search-bar-overlay):not([data-sidebar-sync])').forEach(function (node) {
+    document.querySelectorAll('.sidebar-head > :not(.search-bar-overlay)').forEach(function (node) {
       node.removeAttribute('inert');
       node.removeAttribute('aria-hidden');
     });
@@ -10118,6 +10119,7 @@
     }
     var attempt = chatSyncState.attempt;
     chatSyncState.attempt = null;
+    if (attempt) finishAppLoading(attempt.loadingToken);
     if (attempt && attempt.indicator && attempt.indicator.isConnected) {
       if (attempt.incoming) setThreadIncomingState(attempt.indicator, 'hidden');
       else attempt.indicator.hidden = true;
@@ -10176,6 +10178,7 @@
   }
 
   function startThreadIncomingIndicator(chatId, immediate) {
+    if (chatSyncState.attempt) finishAppLoading(chatSyncState.attempt.loadingToken);
     if (chatSyncState.timer) {
       window.clearTimeout(chatSyncState.timer);
       chatSyncState.timer = null;
@@ -10211,45 +10214,56 @@
     return true;
   }
 
-  function sidebarSyncEl() {
-    var sidebar = document.querySelector('.app > .sidebar');
-    if (!sidebar) return null;
-    return sidebar.querySelector(':scope > .sidebar-head > [data-sidebar-sync]');
+  function appLoadingLineEl() {
+    return document.querySelector('[data-app-loading-line]');
   }
 
-  function appRefreshLineEl() {
-    return document.querySelector('.app > .app-refresh-line');
-  }
-
-  function setAppRefreshLine(visible) {
-    var node = appRefreshLineEl();
+  function setAppLoadingVisible(visible) {
+    var node = appLoadingLineEl();
     if (!node) return;
+    appLoadingState.visible = Boolean(visible);
     node.hidden = !visible;
     if (visible) {
-      var text = node.querySelector('[data-app-refresh-text]');
+      var text = node.querySelector('[data-app-loading-text]');
       if (text) text.textContent = 'Updating…';
     }
   }
 
-  function setSidebarSyncState(node, state) {
-    if (!node) return;
-    var text = node.querySelector('[data-sidebar-sync-text]');
-    if (state === 'loading') {
-      node.hidden = false;
-      if (text) text.textContent = 'Updating…';
-      setAppRefreshLine(true);
-    } else {
-      node.hidden = true;
-      if (text) text.textContent = 'Updating…';
-      setAppRefreshLine(false);
+  function hasActiveAppLoading() {
+    for (var key in appLoadingState.active) {
+      if (Object.prototype.hasOwnProperty.call(appLoadingState.active, key)) return true;
     }
+    return false;
   }
 
-  function revealSidebarSync(attempt) {
-    if (!attempt || attempt.token !== sidebarSyncState.token) return;
-    var row = sidebarSyncEl();
-    if (!row) return;
-    setSidebarSyncState(row, 'loading');
+  function startAppLoading(opts) {
+    opts = opts || {};
+    var token = 'loading-' + (++appLoadingState.seq);
+    appLoadingState.active[token] = true;
+    if (opts.immediate) {
+      if (appLoadingState.timer) {
+        window.clearTimeout(appLoadingState.timer);
+        appLoadingState.timer = null;
+      }
+      setAppLoadingVisible(true);
+    } else if (!appLoadingState.visible && !appLoadingState.timer) {
+      appLoadingState.timer = window.setTimeout(function () {
+        appLoadingState.timer = null;
+        if (hasActiveAppLoading()) setAppLoadingVisible(true);
+      }, SYNC_INDICATOR_DELAY_MS);
+    }
+    return token;
+  }
+
+  function finishAppLoading(token) {
+    if (!token) return;
+    delete appLoadingState.active[token];
+    if (hasActiveAppLoading()) return;
+    if (appLoadingState.timer) {
+      window.clearTimeout(appLoadingState.timer);
+      appLoadingState.timer = null;
+    }
+    if (appLoadingState.visible) setAppLoadingVisible(false);
   }
 
   function ensureSidebarSyncPopover() {
@@ -10444,52 +10458,36 @@
   }
 
   function startSidebarSyncIndicator(immediate) {
-    if (sidebarSyncState.timer) {
-      window.clearTimeout(sidebarSyncState.timer);
-      sidebarSyncState.timer = null;
-    }
+    if (sidebarSyncState.attempt) finishAppLoading(sidebarSyncState.attempt.loadingToken);
     if (sidebarSyncState.failed && !sidebarSyncPopoverOpen()) {
       sidebarSyncState.failed = false;
     }
+    if (immediate) sidebarSyncState.failed = false;
     sidebarSyncState.token += 1;
-    var attempt = { token: sidebarSyncState.token };
-    if (immediate) {
-      sidebarSyncState.failed = false;
-      revealSidebarSync(attempt);
-    } else if (!sidebarSyncState.failed) {
-      sidebarSyncState.timer = window.setTimeout(function () {
-        sidebarSyncState.timer = null;
-        revealSidebarSync(attempt);
-      }, SYNC_INDICATOR_DELAY_MS);
+    var attempt = { token: sidebarSyncState.token, loadingToken: '' };
+    if (immediate || !sidebarSyncState.failed) {
+      attempt.loadingToken = startAppLoading({ immediate: Boolean(immediate) });
     }
+    sidebarSyncState.attempt = attempt;
     return attempt;
   }
 
   function finishSidebarSyncIndicator(attempt, ok) {
     if (!attempt || attempt.token !== sidebarSyncState.token) return;
-    if (sidebarSyncState.timer) {
-      window.clearTimeout(sidebarSyncState.timer);
-      sidebarSyncState.timer = null;
-    }
+    if (sidebarSyncState.attempt === attempt) sidebarSyncState.attempt = null;
+    finishAppLoading(attempt.loadingToken);
     sidebarSyncState.failed = !ok;
-    var row = sidebarSyncEl();
-    if (row) setSidebarSyncState(row, 'hidden');
-    else setAppRefreshLine(false);
     if (ok) clearSidebarSyncOutage();
     else noteSidebarSyncFailure();
   }
 
   function cancelSidebarSyncIndicator(attempt) {
     if (attempt && attempt.token !== sidebarSyncState.token) return;
-    if (sidebarSyncState.timer) {
-      window.clearTimeout(sidebarSyncState.timer);
-      sidebarSyncState.timer = null;
-    }
+    finishAppLoading(attempt && attempt.loadingToken);
+    if (sidebarSyncState.attempt) finishAppLoading(sidebarSyncState.attempt.loadingToken);
+    sidebarSyncState.attempt = null;
     sidebarSyncState.token += 1;
     sidebarSyncState.failed = false;
-    var row = sidebarSyncEl();
-    if (row) setSidebarSyncState(row, 'hidden');
-    else setAppRefreshLine(false);
     closeSidebarSyncPopover(false);
     if (sidebarSyncState.outage) {
       sidebarSyncState.collapsed = true;
@@ -10498,10 +10496,8 @@
   }
 
   function resetSidebarSyncIndicator() {
-    if (sidebarSyncState.timer) {
-      window.clearTimeout(sidebarSyncState.timer);
-      sidebarSyncState.timer = null;
-    }
+    if (sidebarSyncState.attempt) finishAppLoading(sidebarSyncState.attempt.loadingToken);
+    sidebarSyncState.attempt = null;
     if (sidebarSyncState.abort) {
       try {
         sidebarSyncState.abort.abort();
@@ -10513,9 +10509,6 @@
     sidebarSyncState.token += 1;
     sidebarSyncState.failed = false;
     sidebarSyncState.immediate = false;
-    var row = sidebarSyncEl();
-    if (row) setSidebarSyncState(row, 'hidden');
-    else setAppRefreshLine(false);
     closeSidebarSyncPopover(false);
     if (sidebarSyncState.outage) {
       sidebarSyncState.collapsed = true;
@@ -10524,8 +10517,7 @@
   }
 
   function retrySidebarSync(button) {
-    var row = sidebarSyncEl();
-    if (!row || isUpdatePending()) return false;
+    if (isUpdatePending()) return false;
     if (activeFormSubmission() || document.querySelector('[data-optimistic-message]')) {
       liveState.pending = true;
       return false;
@@ -10537,7 +10529,6 @@
     } else {
       closeSidebarSyncPopover(false);
     }
-    setSidebarSyncState(row, 'loading');
     sidebarSyncState.failed = false;
     sidebarSyncState.immediate = true;
     if (resumeRefreshTimer) {
@@ -10570,23 +10561,10 @@
       window.clearTimeout(chatSyncState.timer);
       chatSyncState.timer = null;
     }
-    if (chatSyncState.attempt && chatSyncState.attempt.indicator && chatSyncState.attempt.indicator.isConnected) {
-      chatSyncState.attempt.indicator.hidden = true;
-    }
+    if (chatSyncState.attempt) finishAppLoading(chatSyncState.attempt.loadingToken);
     chatSyncState.token += 1;
-    var attempt = { chatId: String(chatId), token: chatSyncState.token, indicator: null };
+    var attempt = { chatId: String(chatId), token: chatSyncState.token, loadingToken: startAppLoading(), indicator: null };
     chatSyncState.attempt = attempt;
-    chatSyncState.timer = window.setTimeout(function () {
-      chatSyncState.timer = null;
-      if (chatSyncState.attempt !== attempt || attempt.token !== chatSyncState.token) return;
-      if (location.pathname !== '/chats/' + attempt.chatId) return;
-      var main = document.querySelector('.app > .main');
-      if (!main || main.getAttribute('data-chat-id') !== attempt.chatId) return;
-      var indicator = main.querySelector(':scope > .thread-head [data-sync-indicator]');
-      if (!indicator) return;
-      attempt.indicator = indicator;
-      indicator.hidden = false;
-    }, SYNC_INDICATOR_DELAY_MS);
     return attempt;
   }
 
@@ -10596,6 +10574,7 @@
       window.clearTimeout(chatSyncState.timer);
       chatSyncState.timer = null;
     }
+    finishAppLoading(attempt.loadingToken);
     if (attempt.incoming) {
       var row = attempt.indicator && attempt.indicator.isConnected ? attempt.indicator : threadIncomingEl(attempt.chatId);
       if (row) setThreadIncomingState(row, ok ? 'hidden' : 'error');
@@ -11176,26 +11155,11 @@
   }
 
   function startRouteLoader() {
-    var state = { node: null, timer: null };
-    state.timer = window.setTimeout(function () {
-      state.timer = null;
-      var node = document.createElement('div');
-      node.className = 'route-loader line-loader';
-      node.setAttribute('aria-hidden', 'true');
-      document.body.appendChild(node);
-      state.node = node;
-    }, SYNC_INDICATOR_DELAY_MS);
-    return state;
+    return startAppLoading();
   }
 
   function finishRouteLoader(state) {
-    if (!state) return;
-    if (state.timer) {
-      window.clearTimeout(state.timer);
-      state.timer = null;
-    }
-    if (state.node && state.node.parentNode) state.node.parentNode.removeChild(state.node);
-    state.node = null;
+    finishAppLoading(state);
   }
 
   function fetchChatPaneHtml(chatId, query) {
@@ -11507,6 +11471,7 @@
   async function loadWithStatus(url, opts = {}) {
     finishNavAnimation();
     cancelChatSyncIndicator();
+    var loadingToken = startRouteLoader();
     navigationInFlight += 1;
     cancelScheduledLiveRefresh();
     liveState.loading = true;
@@ -11516,6 +11481,7 @@
     try {
       await loadPage(url, Object.assign({}, opts, { animateScreen: animateScreen }));
     } finally {
+      finishRouteLoader(loadingToken);
       hideNavigationSkeleton(skeleton);
       navigationInFlight = Math.max(0, navigationInFlight - 1);
       finishLoading(before + 1);
@@ -12566,12 +12532,6 @@
     }
     var searchOpenBtn = clone.querySelector('[data-action="open-search"]');
     if (searchOpenBtn) searchOpenBtn.setAttribute('aria-expanded', 'false');
-    var sideSync = clone.querySelector('[data-sidebar-sync]');
-    if (sideSync) {
-      sideSync.setAttribute('hidden', '');
-      var sideText = sideSync.querySelector('[data-sidebar-sync-text]');
-      if (sideText) sideText.textContent = 'Updating…';
-    }
     clone.querySelectorAll('[style]').forEach(function (el) {
       el.removeAttribute('style');
     });

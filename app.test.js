@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { execFileSync } = require('node:child_process');
+const vm = require('node:vm');
 
 const { createApp } = require('./app');
 
@@ -5316,7 +5317,6 @@ test('chat and new-chat headers are hidden on desktop and mobile; first message 
   assert.match(headerless, /\.app > \.main\[data-chat-id\] > \.thread-head,\s*\.app > \.main\.new-chat-main > \.thread-head,\s*\.app > \.main\.quick-new-main > \.thread-head\s*\{[^}]*position:\s*absolute;[^}]*top:\s*0;[^}]*height:\s*0;[^}]*padding:\s*0;[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*pointer-events:\s*none;/s);
   assert.match(headerless, /\.app > \.main\[data-chat-id\] > \.thread-head > \.pane-title,\s*\.app > \.main\[data-chat-id\] > \.thread-head > \.chat-number,\s*\.app > \.main\[data-chat-id\] > \.thread-head > a\.icon-btn,\s*\.app > \.main\.new-chat-main > \.thread-head > \.pane-title,[\s\S]*?display:\s*none !important;/s);
   assert.match(headerless, /\.app > \.main\[data-chat-id\] > \.thread-head > \.head-actions,\s*\.app > \.main\.new-chat-main > \.thread-head > \.head-actions,\s*\.app > \.main\.quick-new-main > \.thread-head > \.head-actions\s*\{[^}]*position:\s*static;[^}]*height:\s*0;[^}]*margin:\s*0;[^}]*padding:\s*0;/s);
-  assert.match(headerless, /\.app > \.main\[data-chat-id\] > \.thread-head \.sync-indicator\s*\{\s*top:\s*var\(--safe-top\);\s*bottom:\s*auto;\s*z-index:\s*48;\s*\}/s);
   assert.match(headerless, /@media \(min-width: 721px\) \{[\s\S]*?\.sidebar-toggle\s*\{[^}]*position:\s*absolute;[^}]*top:\s*10px;[^}]*left:\s*10px;[^}]*width:\s*32px;[^}]*height:\s*32px;[^}]*pointer-events:\s*auto;/s, 'desktop floating sidebar toggle sits top-left of chat pane');
   assert.doesNotMatch(css, /html\.(?:chat-composer-open|keyboard-open) \.glass-composer-main \.composer \.move-line[\s\S]{0,120}display:\s*none;/, 'agent status row stays visible when keyboard/composer is open');
   assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*0;\s*\}/s, 'phone keyboard drops composer bottom padding to 0 against the iOS bar');
@@ -5469,7 +5469,7 @@ test('chat pane prefetch returns only the thread fragment and does not mark the 
   const trimmed = pane.text.trim();
   assert.match(trimmed, /^<main class="main[^"]*" data-chat-id="\d+">[\s\S]*<\/main>$/);
   assert.match(trimmed, /Latest agent update for the pane\./);
-  assert.match(trimmed, /data-sync-indicator/);
+  assert.doesNotMatch(trimmed, /data-sync-indicator/, 'chat loading uses the single global top line, not a thread-head duplicate');
   assert.doesNotMatch(trimmed, /class="app"|<aside class="sidebar"|data-app-skeleton|<script/, 'pane prefetch returns only the thread main fragment');
   assert.equal(
     db.prepare('SELECT owner_last_read_message_id FROM chats WHERE id = ?').get(chatId).owner_last_read_message_id,
@@ -5490,9 +5490,10 @@ test('chat pane prefetch returns only the thread fragment and does not mark the 
   assert.equal(opened.status, 200);
   assert.match(
     opened.text,
-    /class="head-actions">\s*<span class="sync-indicator line-loader" data-sync-indicator role="status" aria-live="polite" hidden><span class="sr-only">Updating chat…<\/span><\/span>\s*<button class="icon-btn sidebar-toggle"/,
-    'the catch-up line indicator is rendered hidden right before the hide-sidebar control',
+    /class="head-actions">\s*<button class="icon-btn sidebar-toggle"/,
+    'the thread head has no second loading line',
   );
+  assert.equal((opened.text.match(/data-app-loading-line/g) || []).length, 1, 'one shared loading line per app page');
   assert.match(opened.text, /Latest agent update for the pane\./);
 });
 
@@ -5520,19 +5521,17 @@ test('chat pane prefetch is lightweight, idle and non-blocking; catch-up spinner
   assert.match(js, /navigator\.serviceWorker\.register\(url, \{ scope: '\/', updateViaCache: 'none' \}\)/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.thread-head\s*\{\s*position:\s*relative;\s*\}/);
-  assert.match(css, /\.thread-head \.sync-indicator,\s*\.sidebar-head > \.sidebar-sync\s*\{[^}]*position:\s*absolute;[^}]*right:\s*0;[^}]*bottom:\s*0;[^}]*left:\s*0;[^}]*display:\s*block;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /\.app-loading-line\.line-loader\s*\{[^}]*position:\s*fixed;[^}]*top:\s*env\(safe-area-inset-top, 0px\);[^}]*z-index:\s*1200;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s, 'one fixed top loading line serves every screen');
   assert.match(css, /\.line-loader\s*\{[^}]*width:\s*24px;[^}]*height:\s*2px;[^}]*overflow:\s*hidden;[^}]*background:\s*color-mix\(in srgb, var\(--text-3\) 14%, transparent\);/s);
   assert.match(css, /\.line-loader::after\s*\{[^}]*width:\s*45%;[^}]*animation:\s*line-loader-slide 1\.05s ease-in-out infinite;/s);
   assert.match(css, /@keyframes line-loader-slide\s*\{[^}]*translateX\(-100%\);[^}]*\}\s*100%\s*\{[^}]*translateX\(223%\);/s);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.line-loader::after\s*\{[^}]*animation:\s*none;[^}]*transform:\s*none;[^}]*left:\s*25%;[^}]*width:\s*50%;/s);
   assert.doesNotMatch(css, /\.sync-spinner|@keyframes sync-spin\b/, 'no circular sync spinner CSS remains');
   assert.match(css, /\.load-earlier\s*\{[^}]*min-height:\s*44px;[^}]*border-radius:\s*999px;/s);
-  assert.match(css, /\.route-loader\s*\{[^}]*position:\s*fixed;[^}]*top:\s*env\(safe-area-inset-top, 0px\);[^}]*right:\s*0;[^}]*left:\s*0;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s, 'route loader is a full-width top line with no layout space');
-  assert.doesNotMatch(css, /\.route-spinner|route-loading/, 'old route spinner and hamburger hiding are removed');
-  assert.match(js, /function startRouteLoader\(\)/);
-  assert.match(js, /function finishRouteLoader\(state\)/);
-  assert.match(js, /node\.className = 'route-loader line-loader';/);
-  assert.match(js, /state\.node = node;\s*\}, SYNC_INDICATOR_DELAY_MS\);/s, 'route line appears only after the shared indicator delay');
+  assert.doesNotMatch(css, /\.route-loader|\.route-spinner|route-loading/, 'the separate route loader element is removed');
+  assert.match(js, /function startRouteLoader\(\) \{\s*return startAppLoading\(\);\s*\}/s);
+  assert.match(js, /function finishRouteLoader\(state\) \{\s*finishAppLoading\(state\);\s*\}/s);
+  assert.match(js, /function startAppLoading\(opts\) \{[\s\S]*?SYNC_INDICATOR_DELAY_MS\);[\s\S]*?return token;/s, 'the shared line appears only after the common indicator delay');
   assert.doesNotMatch(js, /syncRouteLoadingClass|route-spinner|route-loading/);
 });
 
@@ -13456,90 +13455,80 @@ test('version endpoint, live response version, and async app-update prompt are w
   assert.match(css, /\.update-card \.update-reload-hint\s*\{[^}]*border:\s*1px solid color-mix\(in srgb, var\(--red\) 28%, var\(--line\)\);/s);
 });
 
-test('sidebar refresh uses a header line and centered Connection problem popover everywhere', async (t) => {
-  const base = await startApp(t);
-  const { browser } = await signedIn(base, t);
+test('8.0.8: one shared top loading line replaces sidebar, thread and route duplicates', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Shared loader room', mode: 'free', participants_submitted: '1', participants: [String(muse.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
   const start = await browser.request('/start');
-  assert.equal(start.status, 200);
-  const barMarkup =
-    /<div class="thread-incoming sidebar-sync line-loader" data-sidebar-sync hidden><span class="thread-incoming-text" data-sidebar-sync-text role="status" aria-live="polite">Updating…<\/span><\/div>/;
-  assert.match(start.text, barMarkup, 'sidebar includes hidden Updating line status');
-  assert.match(start.text, /<div class="app-refresh-line line-loader" data-app-refresh-line hidden><span class="sr-only" data-app-refresh-text role="status" aria-live="polite">Updating…<\/span><\/div>/, 'desktop shell-level single refresh line is rendered hidden');
-  assert.doesNotMatch(start.text, /data-sidebar-sync-spinner|data-sidebar-sync-retry|data-sidebar-sync-error/, 'sidebar line has no leftover pill/spinner controls');
+  const thread = await browser.request(`/chats/${chatId}`);
+  for (const page of [start, thread]) {
+    assert.equal((page.text.match(/data-app-loading-line/g) || []).length, 1, 'each app page has exactly one shared loading line');
+    assert.match(page.text, /<div class="app-loading-line line-loader" data-app-loading-line role="status" aria-live="polite" hidden><span class="sr-only" data-app-loading-text>Updating…<\/span><\/div>/);
+    assert.doesNotMatch(page.text, /data-sidebar-sync|data-sync-indicator|data-app-refresh-line|route-loader/, 'no duplicate per-screen loading lines are rendered');
+  }
   const sideHead = /<header class="pane-head sidebar-head">[\s\S]*?<\/header>/.exec(start.text)[0];
-  assert.match(sideHead, barMarkup, 'status line lives in the Relay sidebar header');
-  assert.ok(sideHead.indexOf('data-sidebar-sync') > sideHead.indexOf('data-sidebar-search'), 'status line sits after the search overlay in sidebar head');
-  assert.ok(start.text.indexOf('data-sidebar-sync') < start.text.indexOf('<div class="chat-panels"'), 'status line sits along the Relay header border above the active list');
-  assert.doesNotMatch(start.text, /<div class="chat-panels">\s*<div class="thread-incoming sidebar-sync/, 'status line is no longer inside chat-panels');
-
+  assert.doesNotMatch(sideHead, /line-loader|data-sidebar-sync/, 'the sidebar header has no under-Relay loading line');
+  const threadHead = /<header class="pane-head thread-head">[\s\S]*?<\/header>/.exec(thread.text)[0];
+  assert.doesNotMatch(threadHead, /line-loader|data-sync-indicator/, 'the chat header has no second loading line');
+  assert.ok(start.text.indexOf('data-app-loading-line') > start.text.indexOf('class="app"'), 'the single line lives outside the swappable app shell');
   const landing = await client(base).request('/');
-  assert.doesNotMatch(landing.text, /data-sidebar-sync|sidebar-sync|data-app-refresh-line/, 'landing page has no refresh line');
+  assert.doesNotMatch(landing.text, /data-app-loading-line|data-sidebar-sync|data-app-refresh-line/, 'landing pages have no app loading line');
 
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
-  assert.match(js, /var SIDEBAR_REFRESH_TIMEOUT_MS = 10000;/);
-  assert.match(js, /function sidebarSyncEl\(\)/);
-  assert.match(js, /function appRefreshLineEl\(\)\s*\{\s*return document\.querySelector\('\.app > \.app-refresh-line'\);\s*\}/s);
-  assert.match(js, /function setAppRefreshLine\(visible\)/);
-  assert.match(js, /function appRefreshLineEl\(\)[\s\S]*?setAppRefreshLine\(true\);\s*\}\s*else\s*\{[\s\S]*?setAppRefreshLine\(false\);/);
-  assert.match(js, /return sidebar\.querySelector\(':scope > \.sidebar-head > \[data-sidebar-sync\]'\);/);
-  assert.match(js, /function livePath\(\) \{\s*return Boolean\(document\.querySelector\('\.app > \.sidebar'\)\);\s*\}/s, 'live refresh now runs on every app page with the sidebar');
-  assert.match(js, /function runLiveRefresh\(force\)[\s\S]*?sideSyncAttempt = startSidebarSyncIndicator\(sideImmediate\);[\s\S]*?if \(chatMatch && !syncAttempt\) syncAttempt = startChatSyncIndicator\(chatMatch\[1\]\);/);
-  assert.match(js, /function setSidebarSyncState\(node, state\)/);
-  assert.match(js, /function startSidebarSyncIndicator\(immediate\)/);
-  assert.match(js, /function finishSidebarSyncIndicator\(attempt, ok\)/);
-  assert.match(js, /function cancelSidebarSyncIndicator\(attempt\)/);
-  assert.match(js, /function resetSidebarSyncIndicator\(\)/);
-  assert.match(js, /resetSidebarSyncIndicator\(\);\s*resetMobileChatHeaderUi\(\);/);
-  assert.match(js, /resetSidebarSyncIndicator\(\);\s*var wasDrawerOpen = drawerOpen\(\);/);
-  assert.match(js, /resetSidebarSyncIndicator\(\);\s*chatSyncState\.pendingChatId = chatId;/);
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const state = /var appLoadingState = \{([^\n]+)\};/.exec(js)[1];
+  assert.match(state, /seq:\s*0/);
+  assert.match(state, /active:\s*\{\}/);
+  assert.match(state, /timer:\s*null/);
+  assert.match(state, /visible:\s*false/);
+  const startFn = /function startAppLoading\(opts\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(startFn, /var token = 'loading-' \+ \(\+\+appLoadingState\.seq\);/);
+  assert.match(startFn, /appLoadingState\.active\[token\] = true;/);
+  assert.match(startFn, /if \(opts\.immediate\) \{[\s\S]*?setAppLoadingVisible\(true\);/);
+  assert.match(startFn, /else if \(!appLoadingState\.visible && !appLoadingState\.timer\)/);
+  assert.match(startFn, /if \(hasActiveAppLoading\(\)\) setAppLoadingVisible\(true\);/);
+  const finishFn = /function finishAppLoading\(token\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.match(finishFn, /delete appLoadingState\.active\[token\];/);
+  assert.match(finishFn, /if \(hasActiveAppLoading\(\)\) return;/);
+  assert.match(finishFn, /if \(appLoadingState\.visible\) setAppLoadingVisible\(false\);/);
+  assert.match(js, /function hasActiveAppLoading\(\) \{[\s\S]*?appLoadingState\.active[\s\S]*?return false;/s);
+  assert.match(js, /return document\.querySelector\('\[data-app-loading-line\]'\);/);
+  assert.match(js, /var token = 'loading-' \+ \(\+\+appLoadingState\.seq\);/);
+  // Every loading source registers with the shared controller.
+  assert.match(js, /function startRouteLoader\(\) \{\s*return startAppLoading\(\);\s*\}/s);
+  assert.match(js, /function finishRouteLoader\(state\) \{\s*finishAppLoading\(state\);\s*\}/s);
+  assert.match(js, /attempt\.loadingToken = startAppLoading\(\{ immediate: Boolean\(immediate\) \}\);/);
+  assert.match(js, /loadingToken: startAppLoading\(\), indicator: null/);
+  assert.match(js, /async function loadWithStatus\(url, opts = \{\}\) \{[\s\S]*?var loadingToken = startRouteLoader\(\);[\s\S]*?finally \{[\s\S]*?finishRouteLoader\(loadingToken\);/s);
+  assert.match(js, /sideSyncAttempt = startSidebarSyncIndicator\(sideImmediate\);[\s\S]*?if \(chatMatch && !syncAttempt\) syncAttempt = startChatSyncIndicator\(chatMatch\[1\]\);/);
+  assert.match(js, /if \(attempt\) finishAppLoading\(attempt\.loadingToken\);/);
+  assert.match(js, /if \(sidebarSyncState\.attempt\) finishAppLoading\(sidebarSyncState\.attempt\.loadingToken\);/);
+  assert.match(js, /finishAppLoading\(attempt\.loadingToken\);/);
+  assert.doesNotMatch(js, /route-loader|app-refresh-line|data-sidebar-sync-text|data-sidebar-sync hidden|data-sync-indicator|setAppRefreshLine|revealSidebarSync/, 'old separate loader implementations are gone');
+
+  // Connection failure UX remains, but retry no longer depends on the removed sidebar line.
   assert.match(js, /function ensureSidebarSyncPopover\(\)/);
-  assert.match(js, /function sidebarSyncPopoverOpen\(\)/);
-  assert.match(js, /function openSidebarSyncPopover\(\)/);
-  assert.match(js, /function closeSidebarSyncPopover\(restoreFocus\)/);
-  assert.match(js, /function dismissSidebarSyncPopover\(restoreFocus\)/);
-  assert.match(js, /backdrop\.className = 'modal-backdrop sidebar-sync-backdrop';/);
-  assert.match(js, /data-sidebar-sync-popover/);
-  assert.match(js, /<h2 id="sidebar-sync-title">Connection problem<\/h2>/);
   assert.match(js, /<h2 id="sidebar-sync-title">Connection problem<\/h2>/);
   assert.match(js, /Relay can\\'t connect right now\. Messages may not send until the connection is back\./);
   assert.match(js, /data-sidebar-sync-dismiss>Dismiss</);
   assert.match(js, /data-sidebar-sync-retry>Try again</);
-  assert.match(js, /if \(sidebarSyncState\.failed && !sidebarSyncPopoverOpen\(\)\) \{/);
-  assert.match(js, /finishSidebarSyncIndicator\(attempt, ok\)[\s\S]*?if \(ok\) clearSidebarSyncOutage\(\);\s*else noteSidebarSyncFailure\(\);/);
-  assert.match(js, /if \(dismissSidebarSyncPopover\(true\)\) return true;/);
-  assert.match(js, /var filterWasFocused = Boolean\(oldFilter && document\.activeElement === oldFilter\)/);
-  assert.match(js, /if \(searchWasOpen\) setSearchOverlay\(true, \{ focus: filterWasFocused \}\);/);
-  assert.match(js, /function retrySidebarSync\(button\)/);
-  assert.match(js, /if \(!row \|\| isUpdatePending\(\)\) return false;/, 'sidebar retry works on every app page');
-  assert.match(js, /if \(!document\.querySelector\('\.app > \.sidebar'\)\) return false;\s*var backdrop = ensureSidebarSyncPopover\(\);/);
-  assert.match(js, /event\.target\.closest\('\[data-sidebar-sync-retry\]'\)/);
-  assert.match(js, /clone\.querySelector\('\[data-sidebar-sync\]'\)/, 'canonicalSidebarHtml normalizes transient sync state');
-  assert.match(js, /sideResponse\.redirected && \/\\\/login/);
-  assert.match(js, /sideAbort = new AbortController\(\);/);
-  assert.match(js, /sideFetchOpts\.signal = sideAbort\.signal;/);
+  assert.match(js, /function finishSidebarSyncIndicator\(attempt, ok\) \{[\s\S]*?if \(ok\) clearSidebarSyncOutage\(\);\s*else noteSidebarSyncFailure\(\);/s);
+  assert.match(js, /function retrySidebarSync\(button\) \{\s*if \(isUpdatePending\(\)\) return false;/s);
+  assert.match(js, /data-sidebar-sync-retry/);
+  assert.match(js, /function sidebarSyncPillLabel\(\)/);
+  assert.match(js, /sidebar-sync-pill/);
 
-  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.app\s*\{[^}]*position:\s*relative;[^}]*display:\s*flex;/s);
-  assert.match(css, /\.app > \.app-refresh-line\s*\{\s*display:\s*none;\s*\}/);
-  const desktopCss = /@media \(min-width: 721px\) \{\s*\.app > \.app-refresh-line \{([\s\S]*?)\.sidebar-head > \.sidebar-sync\s*\{\s*display:\s*none !important;\s*\}\s*\}/.exec(css);
-  assert.ok(desktopCss, 'desktop media block keeps app refresh line and hides sidebar line');
-  assert.match(desktopCss[1], /position:\s*absolute;[^}]*top:\s*0;[^}]*right:\s*0;[^}]*left:\s*0;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s, 'desktop refresh line sits at the top edge, no title-bar offset');
-  assert.doesNotMatch(desktopCss[0], /\.thread-head \.sync-indicator/, 'thread catch-up line stays visible on desktop at the top edge');
-  assert.match(desktopCss[1], /\.app > \.app-refresh-line::after\s*\{[^}]*width:\s*20%;[^}]*animation:\s*app-refresh-line-slide 1\.05s ease-in-out infinite;/s);
-  assert.match(desktopCss[1], /@keyframes app-refresh-line-slide\s*\{[^}]*translateX\(-100%\);[^}]*\}\s*100%\s*\{[^}]*translateX\(400%\);/s);
-  assert.match(desktopCss[1], /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.app > \.app-refresh-line::after\s*\{[^}]*animation:\s*none;[^}]*left:\s*35%;[^}]*width:\s*30%;/s);
-  assert.match(css, /\.chat-tabs\s*\{[^}]*padding:\s*6px 10px;/s, 'tab strip padding is vertically symmetric');
-  assert.match(css, /\.sidebar-head\s*\{\s*position:\s*relative;\s*\}/);
-  assert.match(css, /\.thread-head \.sync-indicator,\s*\.sidebar-head > \.sidebar-sync\s*\{[^}]*bottom:\s*0;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s);
-  assert.match(css, /\.sidebar-head > \.sidebar-sync \.thread-incoming-text\s*\{[^}]*clip-path:\s*inset\(50%\);/s);
-  assert.doesNotMatch(css, /\.chat-panels > \.sidebar-sync/);
-  assert.match(css, /\.sidebar-sync-backdrop\s*\{[^}]*z-index:\s*130;[^}]*background:\s*rgba\(44, 36, 27, 0\.24\);/s);
-  assert.match(css, /\.sidebar-sync-popover\s*\{[^}]*width:\s*min\(100%, 380px\);[^}]*border-color:\s*color-mix\(in srgb, var\(--text\) 18%, var\(--line\)\);[^}]*box-shadow:\s*0 24px 60px rgba\(44, 36, 27, 0\.24\);/s);
-  assert.match(css, /\.sidebar-sync-popover-icon\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--danger-ink\) 12%, transparent\);[^}]*color:\s*var\(--danger-ink\);/s);
-  assert.match(css, /:root\[data-theme="dark"\] \.sidebar-sync-backdrop\s*\{[^}]*background:\s*rgba\(0, 0, 0, 0\.56\);/s);
-  assert.match(css, /:root\[data-theme="dark"\] \.sidebar-sync-popover\s*\{[^}]*box-shadow:\s*0 24px 70px rgba\(0, 0, 0, 0\.62\);/s);
-  assert.match(css, /@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\) \.sidebar-sync-backdrop\s*\{[^}]*background:\s*rgba\(0, 0, 0, 0\.56\);/s);
-  assert.doesNotMatch(css, /data-sidebar-sync-error|sidebar-sync-line|\.sidebar-sync \.sync-spinner/);
+  // One fixed position on phone and desktop; no old under-Relay or desktop-only lines remain.
+  assert.match(css, /\.app-loading-line\.line-loader\s*\{[^}]*position:\s*fixed;[^}]*top:\s*env\(safe-area-inset-top, 0px\);[^}]*right:\s*0;[^}]*left:\s*0;[^}]*z-index:\s*1200;[^}]*display:\s*block;[^}]*width:\s*auto;[^}]*height:\s*2px;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /\.app-loading-line\[hidden\]\s*\{\s*display:\s*none;\s*\}/s);
+  assert.doesNotMatch(css, /\.app > \.app-refresh-line|\.route-loader|\.thread-head \.sync-indicator|\.sidebar-head > \.sidebar-sync|\.sidebar-head > \.sidebar-sync \.thread-incoming-text|app-refresh-line-slide/, 'duplicate line styles and rules are removed');
+  assert.match(css, /\.sidebar-sync-backdrop\s*\{[^}]*z-index:\s*130;/s);
+  assert.match(css, /\.sidebar-sync-popover\s*\{[^}]*width:\s*min\(100%, 380px\);/s);
 });
 
 test('composer send failures show inline feedback with draft preservation and Try again', () => {
@@ -15063,7 +15052,7 @@ test('5.6.1: Connection problem Dismiss collapses to a retry pill without reopen
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
 
-  assert.match(js, /var sidebarSyncState = \{ timer: null, token: 0, abort: null, failed: false, immediate: false, outage: false, collapsed: false \};/);
+  assert.match(js, /var sidebarSyncState = \{ token: 0, attempt: null, abort: null, failed: false, immediate: false, outage: false, collapsed: false \};/);
   assert.match(js, /function sidebarSyncPillLabel\(\) \{\s*return navigator\.onLine === false \? 'Offline — Try again' : 'Connection problem — Try again';\s*\}/s);
   assert.match(js, /function ensureSidebarSyncPill\(\) \{[\s\S]*?button\.className = 'pill pill-primary sidebar-sync-pill';[\s\S]*?data-sidebar-sync-pill[\s\S]*?data-busy-label', 'Connecting…'[\s\S]*?retrySidebarSync\(button\);/s);
   assert.match(js, /function showSidebarSyncPill\(busy\) \{[\s\S]*?button\.hidden = false;[\s\S]*?markButtonBusy\(button\);[\s\S]*?button\.textContent = sidebarSyncPillLabel\(\);/s);
@@ -15077,7 +15066,7 @@ test('5.6.1: Connection problem Dismiss collapses to a retry pill without reopen
   assert.doesNotMatch(dismissFn, /sidebarSyncState\.failed = false/);
   assert.match(dismissFn, /resumePendingLiveRefresh\(\);/);
   const retryFn = /function retrySidebarSync\(button\) \{([\s\S]*?)\n  \}/.exec(js)[1];
-  assert.match(retryFn, /if \(!row \|\| isUpdatePending\(\)\) return false;/);
+  assert.match(retryFn, /if \(isUpdatePending\(\)\) return false;/);
   assert.match(retryFn, /if \(activeFormSubmission\(\) \|\| document\.querySelector\('\[data-optimistic-message\]'\)\)/);
   assert.match(retryFn, /if \(sidebarSyncState\.outage\) \{\s*sidebarSyncState\.collapsed = true;\s*closeSidebarSyncPopover\(false\);\s*showSidebarSyncPill\(true\);\s*\}/);
   assert.match(retryFn, /runLiveRefresh\(true\);/);
@@ -17958,4 +17947,63 @@ test('8.0.7 agent chat search returns reactions for the matched message only to 
     headers: { authorization: `Bearer ${outsider.key}` },
   })).json();
   assert.deepEqual(hidden.chats, [], 'a non-participant cannot see the chat or its reactions');
+});
+
+
+test('8.0.8 shared loader uses one delayed line and keeps it visible until every attempt finishes', () => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const state = /  var appLoadingState = [^\n]+/.exec(js)[0];
+  const block = js.slice(js.indexOf('  function appLoadingLineEl()'), js.indexOf('  function ensureSidebarSyncPopover()'));
+  assert.match(block, /function startAppLoading\(opts\)/);
+  assert.match(block, /function finishAppLoading\(token\)/);
+  const textNode = { textContent: '' };
+  const lineNode = { hidden: true, querySelector() { return textNode; } };
+  let timerId = 0;
+  const timers = new Map();
+  const window = {
+    setTimeout(fn, ms) {
+      const id = (timerId += 1);
+      timers.set(id, { fn, ms });
+      return id;
+    },
+    clearTimeout(id) {
+      timers.delete(id);
+    },
+  };
+  const context = { window, SYNC_INDICATOR_DELAY_MS: 150, document: { querySelector(selector) { return selector === '[data-app-loading-line]' ? lineNode : null; } } };
+  vm.createContext(context);
+  vm.runInContext(`${state}\n${block}`, context);
+  const fireDueTimers = () => {
+    for (const [id, timer] of Array.from(timers.entries())) {
+      timers.delete(id);
+      timer.fn();
+    }
+  };
+
+  assert.equal(lineNode.hidden, true);
+  const first = context.startAppLoading();
+  const second = context.startAppLoading();
+  assert.equal(timers.size, 1, 'overlapping attempts share one delay timer');
+  assert.equal(lineNode.hidden, true, 'the line waits for the common 150ms delay');
+  assert.equal(Array.from(timers.values())[0].ms, 150);
+  fireDueTimers();
+  assert.equal(lineNode.hidden, false, 'the line appears once any attempt is still active');
+  assert.equal(textNode.textContent, 'Updating…');
+  context.finishAppLoading(first);
+  assert.equal(lineNode.hidden, false, 'finishing one attempt does not hide the line while another runs');
+  context.finishAppLoading(second);
+  assert.equal(lineNode.hidden, true, 'the line hides after the last attempt finishes');
+
+  const cancelled = context.startAppLoading();
+  assert.equal(timers.size, 1);
+  context.finishAppLoading(cancelled);
+  assert.equal(timers.size, 0, 'finishing before the delay clears the pending timer');
+  fireDueTimers();
+  assert.equal(lineNode.hidden, true, 'a cancelled attempt never flashes the line');
+
+  const immediate = context.startAppLoading({ immediate: true });
+  assert.equal(lineNode.hidden, false, 'an immediate retry shows the same line without waiting');
+  context.finishAppLoading(immediate);
+  context.finishAppLoading(immediate);
+  assert.equal(lineNode.hidden, true, 'double finish is harmless');
 });

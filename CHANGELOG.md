@@ -1,5 +1,12 @@
 # Changelog
 
+## 8.0.8 — 2 January 2027
+
+- **One loading line everywhere.** Replaced the four separate thin-line indicators with one shared `.app-loading-line` rendered outside the swappable `.app` shell, fixed at `top: env(safe-area-inset-top, 0px)` with z-index 1200 on phones and desktop. The under-Relay `.sidebar-sync` line, `.thread-head .sync-indicator`, desktop-only `.app-refresh-line` and temporary `.route-loader` are removed.
+- **Shared controller.** `startAppLoading`/`finishAppLoading` track active attempts by token; the line appears once after the existing 150ms delay, stays visible while any route, sidebar or chat refresh overlaps, and hides only when the last attempt finishes. Finishing or cancelling before the delay clears the timer without flashing. Sidebar and chat retry/cancel/reset paths release their tokens; `loadWithStatus` now uses the same route token. All row-navigation and live-refresh loading uses the same line.
+- **Preserved states.** The inline “Loading newer messages…” row and retry for pending agent messages remains separate in the conversation. The Connection problem popover and retry pill keep their existing failure behaviour; retry no longer depends on a sidebar line element. Reduced-motion styling uses the existing static `.line-loader` state.
+- **Verification.** 352 Node tests pass locally, including a VM test for single timer/delay, overlapping attempts, cancel-before-delay and double finish, plus server markup checks for exactly one loading line and no old indicators. Harness unchanged (66 Python tests still pass).
+
 ## 8.0.7 — 2 January 2027
 
 - **Closed Chats is a separate Menu view.** Chats shows only open chats. Closed Chats appears in the Menu while any closed chat exists and lists all closed chats using the same folders. A folder with both open and closed chats appears in both views with only the matching chats; a folder with only closed chats leaves Chats. Closed Chats has no Unread section.
