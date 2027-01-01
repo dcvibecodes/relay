@@ -3544,6 +3544,9 @@ function createApp(options = {}) {
       harness_enabled: 'Agent enabled.',
       harness_paused: 'Agent paused.',
       harness_memory_saved: 'Memory file saved.',
+      harness_memory_entry_saved: 'Memory updated.',
+      harness_memory_entry_deleted: 'Memory deleted.',
+      harness_index_rebuilt: 'Search index rebuilt.',
       harness_backup: 'Backup created.',
       harness_deleted: 'Agent deleted and its access removed.',
     };
@@ -3561,6 +3564,9 @@ function createApp(options = {}) {
       harness_not_found: 'That Harness agent was not found for this account.',
       harness_save_failed: 'The Harness service could not save that change.',
       harness_memory_failed: 'The memory file could not be saved.',
+      harness_memory_secret: 'That was not saved because it looks like a secret (password, key or token).',
+      harness_memory_entry_failed: 'That memory entry could not be updated.',
+      harness_reindex_failed: 'The search index could not be rebuilt. Existing sections were kept.',
       harness_disable_first: 'Pause the agent before deleting it.',
       harness_installed: 'Harness is not installed on this server.',
       harness_max_required: 'Relay Max is needed to use the included DeepSeek V4.1 Flash model.',
@@ -3799,8 +3805,36 @@ function createApp(options = {}) {
     try {
       await harnessClient.saveMemory(agentId, String(req.body.file || ''), String(req.body.content || ''));
       return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&notice=harness_memory_saved`);
-    } catch {
-      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_memory_failed`);
+    } catch (err) {
+      const code = err && err.message === 'secret_not_allowed' ? 'harness_memory_secret' : 'harness_memory_failed';
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=${code}`);
+    }
+  });
+  app.post('/harness/agents/:id/memory-entry', requireOwner, checkCsrf, async (req, res) => {
+    const agentId = String(req.params.id || '');
+    if (!harnessAgentFor(req, agentId)) return res.redirect('/harness?error=harness_not_found');
+    const action = String(req.body.action || 'update');
+    try {
+      await harnessClient.updateMemoryEntry(agentId, {
+        entry_id: Number(req.body.entry_id),
+        action,
+        content: String(req.body.content || ''),
+      });
+      const notice = action === 'delete' ? 'harness_memory_entry_deleted' : 'harness_memory_entry_saved';
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&notice=${notice}`);
+    } catch (err) {
+      const code = err && err.message === 'secret_not_allowed' ? 'harness_memory_secret' : 'harness_memory_entry_failed';
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=${code}`);
+    }
+  });
+  app.post('/harness/agents/:id/reindex', requireOwner, checkCsrf, async (req, res) => {
+    const agentId = String(req.params.id || '');
+    if (!harnessAgentFor(req, agentId)) return res.redirect('/harness?error=harness_not_found');
+    try {
+      await harnessClient.reindexAgent(agentId);
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&notice=harness_index_rebuilt`);
+    } catch (err) {
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_reindex_failed`);
     }
   });
 
@@ -3937,6 +3971,26 @@ function createApp(options = {}) {
     publish('retention', null, originOf(req), req.owner.id);
     if (returnTo === '/quick/new') return res.redirect('/quick/new');
     res.redirect(returnTo ? `/settings?changed=quick_chats&return_to=${encodeURIComponent(returnTo)}` : '/settings?changed=quick_chats');
+  });
+
+  app.post('/settings/timezone', requireOwner, checkCsrf, (req, res) => {
+    const raw = String((req.body && req.body.timezone) || '').trim().slice(0, 80);
+    let valid = false;
+    if (raw) {
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: raw }).format(new Date());
+        valid = true;
+      } catch {
+        valid = false;
+      }
+    }
+    if (!valid) {
+      if (req.accepts(['json', 'html']) === 'json') return res.status(400).json({ ok: false, error: 'invalid_timezone' });
+      return res.redirect('/settings?error=invalid_timezone');
+    }
+    if (raw !== (req.owner.timezone || '')) store.updateOwnerTimezone(req.owner.id, raw);
+    if (req.accepts(['json', 'html']) === 'json') return res.json({ ok: true, timezone: raw });
+    res.redirect('/settings');
   });
 
   app.post('/settings/mobile-nav-pill', requireOwner, checkCsrf, (req, res) => {
@@ -4384,6 +4438,7 @@ function createApp(options = {}) {
   }
 
   app.get('/api/me', apiAuth, (req, res) => {
+    const owner = store.getOwner(req.apiKey.owner_id);
     res.json({
       key: {
         id: req.apiKey.id,
@@ -4391,6 +4446,7 @@ function createApp(options = {}) {
         can_create_chats: Boolean(req.apiKey.can_create_chats),
         created_at: req.apiKey.created_at,
       },
+      owner_timezone: (owner && owner.timezone) || '',
     });
   });
 
@@ -4425,7 +4481,9 @@ function createApp(options = {}) {
         name: req.apiKey.name,
         key_id: req.apiKey.id,
         can_create_chats: Boolean(req.apiKey.can_create_chats),
+        timezone: (store.getOwner(ownerId) || {}).timezone || '',
       },
+      owner_timezone: (store.getOwner(ownerId) || {}).timezone || '',
       base_url: baseUrlOf(req),
       briefing: `${req.apiKey.name}, read ${baseUrlOf(req)}/agents.md. Your key is in your vault under "Relay - ${req.apiKey.name}".`,
       agents_md: `${baseUrlOf(req)}/agents.md`,
@@ -4564,8 +4622,150 @@ function createApp(options = {}) {
         agents_md: `${base}/agents.md`,
       });
     }
+    const explicitKind = typeof req.body?.kind === 'string' ? req.body.kind.trim().toLowerCase() : '';
+    const allowedKinds = new Set(['', 'quick', 'private', 'private_free', 'private_free_chat', 'turn', 'free', 'free_group', 'free_group_chat']);
+    if (!allowedKinds.has(explicitKind)) {
+      return res.status(400).json({
+        error: 'invalid_kind',
+        message: 'kind must be quick, private_free, turn or free_group (or omit it and use mode).',
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    const quickFlag = req.body?.quick === true || req.body?.quick === 1 || req.body?.quick === '1' || req.body?.quick === 'true';
+    const harnessBinding = store.getHarnessBindingByKey(ownerId, req.apiKey.id);
+    if (explicitKind === 'quick' && !harnessBinding) {
+      return res.status(403).json({
+        error: 'quick_requires_harness_agent',
+        message: 'Only a Harness agent with Start new chats on can create a Quick Chat. Use a normal private free chat instead.',
+        agents_md: `${base}/agents.md`,
+      });
+    }
+    const honorQuick = explicitKind === 'quick' || (quickFlag && Boolean(harnessBinding));
+    if (honorQuick) {
+      const ownerRow = store.getOwner(ownerId);
+      if (!harnessCanUse(ownerRow)) {
+        return res.status(403).json({
+          error: 'harness_not_allowed',
+          message: 'Agent Harness is not enabled for this account, so a Quick Chat cannot be created.',
+          agents_md: `${base}/agents.md`,
+        });
+      }
+      if (!harnessBinding.enabled) {
+        return res.status(409).json({
+          error: 'harness_agent_paused',
+          message: 'Pause is on for this Harness agent, so it cannot create a Quick Chat. Ask the owner to enable it first.',
+          agents_md: `${base}/agents.md`,
+        });
+      }
+      const rawQuickMode = req.body?.mode;
+      if (rawQuickMode !== undefined && rawQuickMode !== null && rawQuickMode !== '' && rawQuickMode !== 'free') {
+        return res.status(400).json({
+          error: 'invalid_quick_mode',
+          message: 'A Quick Chat is always a single-agent free chat. Omit mode or send mode "free".',
+          agents_md: `${base}/agents.md`,
+        });
+      }
+      if (hasGroupField(req.body?.group) || hasGroupField(req.body?.group_id)) {
+        return res.status(400).json({
+          error: 'quick_no_group',
+          message: 'Quick Chats cannot be added to a group. Omit group/group_id or create a normal chat.',
+          agents_md: `${base}/agents.md`,
+        });
+      }
+      if (req.body?.who_starts !== undefined && req.body?.who_starts !== null && String(req.body.who_starts).trim() !== '') {
+        return res.status(400).json({
+          error: 'invalid_quick_fields',
+          message: 'Quick Chats have only one agent and do not take who_starts.',
+          agents_md: `${base}/agents.md`,
+        });
+      }
+      const rawQuickParticipants = req.body?.participants;
+      if (rawQuickParticipants !== undefined && rawQuickParticipants !== null && !Array.isArray(rawQuickParticipants)) {
+        return res.status(400).json({
+          error: 'invalid_participants',
+          message: 'Send participants as an array of active agent names or ids; a Quick Chat may only include the creating Harness agent.',
+          agents_md: `${base}/agents.md`,
+        });
+      }
+      const ownerActiveKeys = store.listActiveKeys(ownerId);
+      for (const value of rawQuickParticipants || []) {
+        const key = resolveAgentReference(value, ownerActiveKeys);
+        if (!key) {
+          return res.status(400).json({
+            error: 'unknown_participant',
+            message: `No active agent matches participant "${String(value)}".`,
+            agents_md: `${base}/agents.md`,
+          });
+        }
+        if (Number(key.id) !== Number(req.apiKey.id)) {
+          return res.status(400).json({
+            error: 'quick_chat_self_only',
+            message: 'A Harness agent can only create a Quick Chat with itself as the single agent. Omit participants or use a normal chat for a group.',
+            agents_md: `${base}/agents.md`,
+          });
+        }
+      }
+      const quickOwner = ownerRow;
+      if (!quickOwner || !canStore(quickOwner, textBytes(topic))) {
+        return res.status(409).json({
+          error: 'storage_limit',
+          message: storageLimitMessageFor(quickOwner),
+          agents_md: `${base}/agents.md`,
+        });
+      }
+      const createdQuick = store.tx(() => {
+        const chatId = store.createChat({
+          ownerId,
+          title: titleFromTopic(topic),
+          turnKeyId: null,
+          mode: 'free',
+          participantKeyIds: [req.apiKey.id],
+          clientToken: clientToken || null,
+          isQuick: true,
+        });
+        const message = insertMessageWithMentions({
+          ownerId,
+          chatId,
+          authorKind: 'agent',
+          authorKeyId: req.apiKey.id,
+          authorName: req.apiKey.name,
+          body: topic,
+          via: 'orchestrator',
+        });
+        const chat = store.getChat(ownerId, chatId);
+        const keys = store.listChatParticipantKeys(ownerId, chatId);
+        return { chatId, chat, keys, message };
+      })();
+      publish('chat', createdQuick.chatId, '', ownerId);
+      const quickStat = store.getKeyChatStat(ownerId, createdQuick.chatId, req.apiKey.id);
+      return res.status(201).json({
+        chat: apiChatShape(createdQuick.chat, createdQuick.keys, req.apiKey.id, chatGroupInfo(ownerId, createdQuick.chat), {
+          ...(quickStat || {}),
+          latest_message_id: createdQuick.message.id,
+        }),
+        message: {
+          id: createdQuick.message.id,
+          author: createdQuick.message.author_name,
+          author_kind: createdQuick.message.author_kind,
+          body: createdQuick.message.body,
+          via: createdQuick.message.via,
+          at: createdQuick.message.created_at,
+          deleted: false,
+          deleted_at: null,
+          reply_to: null,
+          mentions: apiMentionsShape(createdQuick.message.mentions),
+          reactions: apiReactionsShape([]),
+          attachments: [],
+        },
+      });
+    }
     const rawMode = req.body?.mode;
-    const mode = rawMode === undefined || rawMode === null || rawMode === '' ? 'turn' : rawMode;
+    const inferredKindMode = explicitKind === 'free' || explicitKind === 'private' || explicitKind === 'private_free' || explicitKind === 'private_free_chat' || explicitKind === 'free_group' || explicitKind === 'free_group_chat'
+      ? 'free'
+      : explicitKind === 'turn'
+        ? 'turn'
+        : '';
+    const mode = rawMode === undefined || rawMode === null || rawMode === '' ? (inferredKindMode || 'turn') : rawMode;
     if (mode !== 'turn' && mode !== 'free') {
       return res.status(400).json({
         error: 'invalid_mode',

@@ -11196,6 +11196,19 @@ button.move-status-chip:focus-visible {
 .harness-memory-file { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
 .harness-memory-file summary { cursor: pointer; color: var(--text); font-size: 13px; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
 .harness-memory-file[open] summary { margin-bottom: 6px; }
+.harness-advanced-files { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.harness-advanced-files > summary { cursor: pointer; color: var(--text); font-size: 13px; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+.harness-file-meta { margin-left: auto; color: var(--text-3); font-size: 11.5px; font-weight: 400; padding-left: 10px; text-align: right; }
+.harness-file-preview { margin: 0 0 8px; padding: 10px 12px; max-height: 280px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text-2); font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.harness-file-warning { color: var(--text-2); }
+.harness-memory-edit { margin-top: 6px; }
+.harness-memory-edit > summary { cursor: pointer; color: var(--text-2); font-size: 12.5px; min-height: 30px; display: flex; align-items: center; }
+.harness-entry-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 8px; }
+.harness-entry-actions .harness-memory-edit { margin-top: 0; flex: 1 1 220px; }
+.harness-entry-actions .harness-memory-edit > summary { min-height: 34px; }
+.harness-entry-actions .harness-memory-edit[open] { flex-basis: 100%; }
+.harness-entry-delete { display: flex; align-items: center; gap: 6px; margin: 0; }
+.harness-entry-delete .pill { min-height: 34px; }
 .harness-subtitle { margin: 14px 0 4px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .harness-list { display: grid; gap: 6px; }
 .harness-row { border: 1px solid var(--line); border-radius: 10px; background: var(--elev); padding: 9px 11px; min-width: 0; }

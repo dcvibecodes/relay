@@ -45,6 +45,7 @@ function createStore(db) {
     updateOwnerRetention: db.prepare('UPDATE owner SET chat_retention_days = ? WHERE id = ?'),
     updateOwnerMessageRetention: db.prepare('UPDATE owner SET message_retention_days = ? WHERE id = ?'),
     updateOwnerQuickChats: db.prepare('UPDATE owner SET quick_agent_key_id = ?, quick_retention_days = ?, quick_open_on = ? WHERE id = ?'),
+    updateOwnerTimezone: db.prepare('UPDATE owner SET timezone = ? WHERE id = ?'),
     retentionCandidates: db.prepare(`
       SELECT c.id FROM chats c
       WHERE c.owner_id = ? AND c.pinned = 0 AND c.is_quick = 0 AND c.chat_retention_days IS NULL AND c.updated_at < ?
@@ -680,6 +681,7 @@ function createStore(db) {
     ownersWithQuickChats: () => q.ownersWithQuickChats.all(),
     updateOwnerQuickChats: ({ ownerId, agentKeyId = null, retentionDays = 7, openOn = false }) =>
       q.updateOwnerQuickChats.run(agentKeyId ?? null, retentionDays, openOn ? 1 : 0, ownerId).changes > 0,
+    updateOwnerTimezone: (ownerId, timezone) => q.updateOwnerTimezone.run(timezone || null, ownerId).changes > 0,
     ownersWithRetention: () => q.ownersWithRetention.all(),
     ownersWithMessageRetention: () => q.ownersWithMessageRetention.all(),
     setChatChatRetention: (ownerId, chatId, days) =>

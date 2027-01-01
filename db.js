@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS owner (
   storage_limit_bytes INTEGER,
   harness_access_override TEXT,
   managed_access_override TEXT,
+  timezone      TEXT,
   created_at    TEXT NOT NULL
 );
 
@@ -363,6 +364,7 @@ function migrateColumns(db) {
     ['storage_limit_bytes', 'INTEGER'],
     ['harness_access_override', 'TEXT'],
     ['managed_access_override', 'TEXT'],
+    ['timezone', 'TEXT'],
   ]) {
     if (!ownerColumns.has(column)) db.exec(`ALTER TABLE owner ADD COLUMN ${column} ${definition}`);
   }

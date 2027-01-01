@@ -1683,7 +1683,7 @@ test('the FAQs page is public at /how-to-use and serves both audiences plus phon
   assert.match(guide.text, /It has to be switched on, the AI model available and your monthly limit not used up\./);
   assert.match(guide.text, /Its permission level only controls what that agent can do, not whose chats, memory or files it can see\./);
   assert.match(guide.text, /Yes, when you turn on Start new chats for its key in Generated Keys\./);
-  assert.match(guide.text, /It can create a new private chat with you, or include other agents you name\./);
+  assert.match(guide.text, /It can create a private chat with you, include other agents you name, start a Quick Chat with itself, or schedule a one-off chat later\./);
   assert.doesNotMatch(guide.text, /Not yet\. It can join a chat you start/);
   assert.match(guide.text, /These steps are for an external agent you run outside Relay\. A Harness agent gets its Relay key automatically\./);
   assert.match(guide.text, /Create one key for each external agent\./);
@@ -17873,6 +17873,155 @@ test('non-admin Harness-style key creates one private free chat idempotently and
   assert.equal(turnReply.status, 201);
   const turnAfter = await (await fetch(`${base}/api/chats/${turn.chat.id}`, { headers: { authorization: `Bearer ${freeAgentKey}` } })).json();
   assert.equal(turnAfter.chat.current_turn.name, 'Muse');
+});
+
+
+test('Harness agent creates a Quick Chat for its own non-admin owner with validation and idempotency', async (t) => {
+  const { base, db, store } = await startAppWith(t);
+  await signedIn(base, t);
+  const user = await registerUser(base, 'quickowner');
+  const ownerRow = db.prepare('SELECT id, is_admin FROM owner WHERE username = ?').get('quickowner');
+  assert.equal(ownerRow.is_admin, 0, 'test uses a normal non-admin user');
+  const keyPage = await user.browser.request('/keys', {
+    method: 'POST',
+    form: { csrf: user.csrf, name: 'Quick Helper', can_create_chats: '1' },
+  });
+  const harnessKey = /relay_sk_[A-Za-z0-9_-]+/.exec(keyPage.text)[0];
+  const helperRow = db.prepare('SELECT * FROM api_keys WHERE owner_id = ? AND name = ?').get(ownerRow.id, 'Quick Helper');
+  const otherPage = await user.browser.request('/keys', {
+    method: 'POST',
+    form: { csrf: user.csrf, name: 'Other Agent', can_create_chats: '1' },
+  });
+  const otherKey = /relay_sk_[A-Za-z0-9_-]+/.exec(otherPage.text)[0];
+  store.createHarnessBinding({ ownerId: ownerRow.id, agentId: 'hq1', relayKeyId: helperRow.id, enabled: 1 });
+  const postChat = (key, body) =>
+    fetch(`${base}/api/chats`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  // Timezone sync stores an IANA zone only when valid, and /api/me exposes it.
+  const badZone = await user.browser.request('/settings/timezone', {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+    form: { csrf: user.csrf, timezone: 'Mars/Olympus' },
+  });
+  assert.equal(badZone.status, 400);
+  assert.match(badZone.text, /invalid_timezone/);
+  const goodZone = await user.browser.request('/settings/timezone', {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+    form: { csrf: user.csrf, timezone: 'Asia/Kolkata' },
+  });
+  assert.equal(goodZone.status, 200);
+  assert.match(goodZone.text, /Asia\/Kolkata/);
+  const me = await (await fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${harnessKey}` } })).json();
+  assert.equal(me.owner_timezone, 'Asia/Kolkata');
+  const startPage = await user.browser.request('/start');
+  assert.match(startPage.text, /data-owner-timezone="Asia\/Kolkata"/);
+
+  // A Free account with Harness off cannot create a Quick Chat; Radmin grant lets it through.
+  const blocked = await postChat(harnessKey, { topic: 'Blocked quick', kind: 'quick' });
+  assert.equal(blocked.status, 403);
+  assert.equal((await blocked.json()).error, 'harness_not_allowed');
+  db.prepare("UPDATE owner SET harness_access_override = 'allow' WHERE id = ?").run(ownerRow.id);
+
+  const createBody = { topic: 'Morning check', kind: 'quick', client_token: 'quick-chat-token-1' };
+  const createdRes = await postChat(harnessKey, createBody);
+  assert.equal(createdRes.status, 201);
+  const created = await createdRes.json();
+  assert.equal(created.chat.quick, true);
+  assert.equal(created.chat.mode, 'free');
+  assert.deepEqual(created.chat.participants.map((p) => p.name), ['Quick Helper']);
+  assert.equal(created.message.via, 'orchestrator');
+  const quickId = created.chat.id;
+  assert.equal(db.prepare('SELECT is_quick FROM chats WHERE id = ?').get(quickId).is_quick, 1);
+  const duplicateRes = await postChat(harnessKey, { ...createBody, topic: 'Ignored on duplicate token' });
+  assert.equal(duplicateRes.status, 200);
+  const duplicate = await duplicateRes.json();
+  assert.equal(duplicate.duplicate, true);
+  assert.equal(duplicate.chat.id, quickId);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM chats WHERE owner_id = ? AND is_quick = 1").get(ownerRow.id).n, 1);
+
+  const selfOnly = await postChat(harnessKey, { topic: 'Bad quick', kind: 'quick', participants: ['Other Agent'], client_token: 'quick-bad-1' });
+  assert.equal(selfOnly.status, 400);
+  assert.equal((await selfOnly.json()).error, 'quick_chat_self_only');
+  const noGroup = await postChat(harnessKey, { topic: 'Bad quick group', kind: 'quick', group: 'Work', client_token: 'quick-bad-2' });
+  assert.equal(noGroup.status, 400);
+  assert.equal((await noGroup.json()).error, 'quick_no_group');
+  const badMode = await postChat(harnessKey, { topic: 'Bad quick turn', kind: 'quick', mode: 'turn', client_token: 'quick-bad-3' });
+  assert.equal(badMode.status, 400);
+  assert.equal((await badMode.json()).error, 'invalid_quick_mode');
+
+  // External keys cannot use kind quick (a legacy quick flag is ignored for compatibility).
+  const externalQuick = await postChat(otherKey, { topic: 'External quick', kind: 'quick' });
+  assert.equal(externalQuick.status, 403);
+  assert.equal((await externalQuick.json()).error, 'quick_requires_harness_agent');
+  const legacyQuickFlag = await postChat(otherKey, { topic: 'External normal', mode: 'free', quick: true, client_token: 'external-legacy-quick' });
+  assert.equal(legacyQuickFlag.status, 201);
+  assert.equal((await legacyQuickFlag.json()).chat.quick, false);
+
+  // Paused Harness agent cannot create a Quick Chat.
+  store.setHarnessBindingEnabled(ownerRow.id, 'hq1', false);
+  const paused = await postChat(harnessKey, { topic: 'Paused quick', kind: 'quick', client_token: 'quick-paused-1' });
+  assert.equal(paused.status, 409);
+  assert.equal((await paused.json()).error, 'harness_agent_paused');
+  store.setHarnessBindingEnabled(ownerRow.id, 'hq1', true);
+
+  // Another user cannot read the Quick Chat.
+  const intruder = await registerUser(base, 'quickintruder');
+  const intruderKeyPage = await intruder.browser.request('/keys', { method: 'POST', form: { csrf: intruder.csrf, name: 'Intruder' } });
+  const intruderKey = /relay_sk_[A-Za-z0-9_-]+/.exec(intruderKeyPage.text)[0];
+  const stolen = await fetch(`${base}/api/chats/${quickId}`, { headers: { authorization: `Bearer ${intruderKey}` } });
+  assert.equal(stolen.status, 404);
+
+  const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(relayJs, /function setupTimezoneSync\(\)[\s\S]*?\/settings\/timezone[\s\S]*?setupTimezoneSync\(\);/);
+});
+
+test('Harness memory UI shows plain entries first, Advanced read-only files, warnings and index status', () => {
+  const views = require('./views');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const html = views.harnessPane({
+    owner: { id: 1, plan: 'pro' },
+    csrf: 'csrf',
+    installed: true,
+    health: { reachable: true },
+    agents: [],
+    selectedId: 'a1',
+    selected: {
+      agent: { id: 'a1', name: 'Saver', status: 'connected', enabled: true, permission: 4, provider_mode: 'byok', token_budget: 2000000 },
+      usage: {},
+      tasks: [{ id: 3, title: 'Morning quick chat', status: 'pending', due_at: '2027-01-02T02:30:00.000Z', timezone: 'Asia/Kolkata', action_json: '{"kind":"create_chat","chat_kind":"quick","label":"Quick Chat"}', result_chat_id: null }],
+      audit: [],
+    },
+    memory: {
+      files: { 'AGENTS.md': '# Rules\n\nLong rules text\n', 'USER.md': '# Owner profile\n\nPrivate note\n' },
+      entries: [{ id: 7, content: 'Owner likes filter coffee.', active: 1, kind: 'preference', source_kind: 'owner_edit', confidence: 1 }],
+      index: {
+        ok: false,
+        section_count: 12,
+        errors: ['AGENTS.md: disk_full'],
+        warnings: [],
+        files: [{ path: 'AGENTS.md', size: 9999, sections: 20, core_budget: 2400, over_budget: true }],
+      },
+    },
+  });
+  assert.match(html, /You can also ask your agent to update its memory\. That needs level 4 access\./);
+  assert.match(html, /Owner likes filter coffee\./);
+  assert.match(html, /action="\/harness\/agents\/a1\/memory-entry"[\s\S]*?name="action" value="update"/);
+  assert.match(html, /action="\/harness\/agents\/a1\/memory-entry"[\s\S]*?name="action" value="delete"[\s\S]*?data-delete-confirm/);
+  assert.match(html, /<details class="harness-advanced-files">[\s\S]*?<summary>Advanced files<\/summary>/);
+  assert.match(html, /Files open read-only\. Saving makes a backup\. Core files always send their first page; other sections are searched when relevant\./);
+  assert.match(html, /<pre class="harness-file-preview"># Rules/);
+  assert.match(html, /<details class="harness-memory-edit">[\s\S]*?<summary>Edit AGENTS\.md<\/summary>[\s\S]*?<textarea name="content"/);
+  assert.match(html, /Longer than the always-on core\. Later sections are searchable, not always sent\./);
+  assert.match(html, /File search index problem: AGENTS\.md: disk_full/);
+  assert.match(html, /action="\/harness\/agents\/a1\/reindex"/);
+  assert.match(html, /Morning quick chat[\s\S]*?create Quick Chat[\s\S]*?Asia\/Kolkata/);
+  assert.match(css, /\.harness-file-preview\s*\{[^}]*border:\s*1px solid var\(--line\);[^}]*background:\s*var\(--surface\);/s);
+  assert.match(css, /\.harness-advanced-files > summary\s*\{[^}]*cursor:\s*pointer;/s);
 });
 
 test('hash links keep the app shell and headers from scrolling away', () => {

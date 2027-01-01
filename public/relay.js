@@ -14633,6 +14633,44 @@
     if (main && main.scrollTop) main.scrollTop = 0;
   }
 
+  function setupTimezoneSync() {
+    var app = document.querySelector('.app');
+    if (!app) return;
+    var timezone = '';
+    try {
+      timezone = (window.Intl && Intl.DateTimeFormat().resolvedOptions().timeZone) || '';
+    } catch (error) {
+      timezone = '';
+    }
+    if (!timezone || app.getAttribute('data-owner-timezone') === timezone) return;
+    var csrf = app.getAttribute('data-csrf') || '';
+    if (!csrf) {
+      var card = app.querySelector('[data-notifications][data-csrf]');
+      csrf = card ? card.getAttribute('data-csrf') || '' : '';
+    }
+    if (!csrf) {
+      var holder = app.querySelector('input[name="csrf"]');
+      csrf = holder ? holder.value || '' : '';
+    }
+    if (!csrf) return;
+    var body = new URLSearchParams();
+    body.append('csrf', csrf);
+    body.append('timezone', timezone);
+    fetch('/settings/timezone', {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+      credentials: 'same-origin',
+    })
+      .then(function (response) {
+        return response.ok ? response.json() : null;
+      })
+      .then(function (data) {
+        if (data && data.ok && data.timezone) app.setAttribute('data-owner-timezone', data.timezone);
+      })
+      .catch(function () {});
+  }
+
   function setupAppGlobals() {
     if (globalsReady || !document.querySelector('.app')) return;
     globalsReady = true;
@@ -14665,6 +14703,7 @@
     setupStatusMentions();
     setupNotificationRepairOnLoad();
     setupMessageActions();
+    setupTimezoneSync();
     setupIncomingReveal();
     setupActiveChatPresence();
     window.setInterval(syncPresence, 15000);

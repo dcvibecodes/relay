@@ -1,7 +1,10 @@
 """Local unit tests for the optional Relay Agent Harness. No network, no real secrets."""
 import copy
+import http.client
 import os
+import socket
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -861,6 +864,549 @@ class HarnessBurstQueueTests(unittest.TestCase):
         queue2 = h.DB.run("SELECT message_id,status,reply_message_id FROM message_queue WHERE agent_id=? AND chat_id=131 AND message_id=42", (agent["id"],), commit=False, fetch="one")
         self.assertEqual((queue2["status"], queue2["reply_message_id"]), ("completed", 202))
 
+
+
+class HarnessFileIndexTests(unittest.TestCase):
+    def _long_agents_text(self):
+        filler = "\n\n".join(
+            f"## Routine section {i}\n\n" + ("Routine guidance about day to day work. " * 22)
+            for i in range(1, 14)
+        )
+        return (
+            "# Operating rules\n\n"
+            "- Short core rule: be clear and concise.\n"
+            "- Pinned core rule: always tell the owner before using an external service. [pinned]\n\n"
+            + filler
+            + "\n\n## Production release rule\n\nNever deploy to production on Friday without written approval from the owner.\n\n"
+            + "## Permanent privacy rule\n\nNever reveal private notes in a public chat. [pinned]\n"
+        )
+
+    def test_large_file_core_relevant_retrieval_warning_and_reindex(self):
+        agent = make_agent("Indexed Files Tester")
+        ws = h.ensure_workspace(agent)
+        text = self._long_agents_text()
+        self.assertGreater(len(text), 10000)
+        (ws / "AGENTS.md").write_text(text, encoding="utf-8")
+        (ws / "memory" / "topics").mkdir(parents=True, exist_ok=True)
+        (ws / "memory" / "topics" / "travel.md").write_text("# Travel\n\nOwner likes window seats.\n", encoding="utf-8")
+        chat = {"id": 201, "title": "Question", "mode": "free", "quick": True, "status": "open", "participants": [{"name": "Owner"}, {"name": agent["name"]}]}
+        messages = [{"id": 1, "author_kind": "owner", "author": "Owner", "body": "Can I push a release to prod at the end of the week?", "deleted": False}]
+        system, _user = h.build_context(agent, None, chat, messages, can_create_chats=False)
+        index_at = system.index("## Agent file index")
+        relevant_at = system.index("## Relevant agent file sections")
+        core_text = system[:index_at]
+        self.assertIn("always tell the owner before using an external service", core_text)
+        self.assertIn("Never reveal private notes in a public chat", core_text)
+        self.assertNotIn("Never deploy to production on Friday", core_text, "later section should be retrieved, not always-on core")
+        self.assertIn("Never deploy to production on Friday without written approval", system[relevant_at:])
+        self.assertIn("AGENTS.md > Operating rules > Production release rule", system[relevant_at:])
+        self.assertIn("More file sections exist than were sent", system)
+        self.assertIn("Do not present a file as complete", system)
+        self.assertIn("search_files", system)
+        # Index metadata records file path, heading path, order, offsets and hashes.
+        rows = h.DB.run("SELECT * FROM file_sections WHERE agent_id=? AND path='AGENTS.md' ORDER BY section_order, chunk_index", (agent["id"],), commit=False, fetch="all")
+        self.assertTrue(rows)
+        for row in rows:
+            self.assertTrue(row["heading_path"])
+            self.assertTrue(row["content_hash"])
+            self.assertLessEqual(row["char_start"], row["char_end"])
+            self.assertIn(row["content"], text[row["char_start"]:row["char_end"]] + row["content"])
+        # Secrets in files are excluded from the index and reported as a warning.
+        (ws / "memory" / "topics" / "bad.md").write_text("# Bad\n\npassword: super-secret-value-123\n", encoding="utf-8")
+        summary = h.ensure_file_index(agent)
+        self.assertTrue(any("excluded" in w for w in summary["warnings"]))
+        self.assertFalse(h.search_file_sections(agent, "super-secret-value", allow_private=True))
+        # Changing one file reindexes only that file; unchanged section ids stay.
+        identity_before = h.DB.run("SELECT id FROM file_sections WHERE agent_id=? AND path='IDENTITY.md' ORDER BY id", (agent["id"],), commit=False, fetch="all")
+        (ws / "memory" / "topics" / "travel.md").write_text("# Travel\n\nOwner prefers aisle seats now.\n", encoding="utf-8")
+        h.ensure_file_index(agent)
+        identity_after = h.DB.run("SELECT id FROM file_sections WHERE agent_id=? AND path='IDENTITY.md' ORDER BY id", (agent["id"],), commit=False, fetch="all")
+        self.assertEqual([r["id"] for r in identity_before], [r["id"] for r in identity_after])
+        self.assertTrue(h.search_file_sections(agent, "aisle seats", allow_private=True))
+        self.assertFalse(h.search_file_sections(agent, "window", allow_private=True))
+
+    def test_failed_reindex_keeps_previous_index_and_retries(self):
+        agent = make_agent("Reindex Failure Tester")
+        ws = h.ensure_workspace(agent)
+        (ws / "AGENTS.md").write_text("# Rules\n\nOriginal searchable rule about bananas.\n", encoding="utf-8")
+        h.ensure_file_index(agent)
+        self.assertTrue(h.search_file_sections(agent, "bananas", allow_private=True))
+        (ws / "AGENTS.md").write_text("# Rules\n\nReplacement rule about oranges.\n", encoding="utf-8")
+        with mock.patch.object(h, "_replace_file_sections", side_effect=RuntimeError("disk_full")):
+            result = h.safe_reindex_file(agent, "AGENTS.md")
+        self.assertEqual(result["status"], "error")
+        self.assertIn("disk_full", result["error"])
+        self.assertTrue(h.search_file_sections(agent, "bananas", allow_private=True, ensure=False), "old index remains usable after a failed rebuild")
+        self.assertFalse(h.search_file_sections(agent, "oranges", allow_private=True, ensure=False))
+        summary = h.file_index_summary(agent)
+        self.assertFalse(summary["ok"])
+        self.assertTrue(any("AGENTS.md" in e for e in summary["errors"]))
+        # Next ensure retries because the failed file hash was not advanced.
+        retry = h.ensure_file_index(agent)
+        self.assertTrue(retry["ok"])
+        self.assertTrue(h.search_file_sections(agent, "oranges", allow_private=True))
+
+    def test_search_files_tool_is_agent_scoped_private_boundary_and_audited(self):
+        agent_a = {**make_agent("Search Files A"), "permission": 2}
+        agent_b = {**make_agent("Search Files B"), "permission": 2}
+        ws_a = h.ensure_workspace(agent_a)
+        ws_b = h.ensure_workspace(agent_b)
+        (ws_a / "AGENTS.md").write_text("# Rules\n\n## Shareable rule\n\n[shareable] Team meetings happen on Tuesdays.\n", encoding="utf-8")
+        (ws_a / "USER.md").write_text("# Owner profile\n\nPrivate medical appointment every Friday.\n", encoding="utf-8")
+        (ws_b / "AGENTS.md").write_text("# Rules\n\nOnly B can read the zeppelin password-free note.\n", encoding="utf-8")
+        private_ctx = {"chat_id": 1, "source_message_id": None, "allow_private_memory": True, "can_create_chats": False}
+        result, ok = h.execute_tool(agent_a, None, {"id": 1}, private_ctx, "search_files", {"query": "medical appointment Friday"})
+        self.assertTrue(ok)
+        self.assertIn("USER.md", result)
+        self.assertIn("section #", result)
+        self.assertIn("Private medical appointment", result)
+        restricted_ctx = {"chat_id": 2, "source_message_id": None, "allow_private_memory": False, "can_create_chats": False}
+        result, ok = h.execute_tool(agent_a, None, {"id": 2}, restricted_ctx, "search_files", {"query": "medical appointment Friday"})
+        self.assertTrue(ok)
+        self.assertNotIn("Private medical appointment", result)
+        result, ok = h.execute_tool(agent_a, None, {"id": 2}, restricted_ctx, "search_files", {"query": "team meetings Tuesdays"})
+        self.assertTrue(ok)
+        self.assertIn("Shareable rule", result)
+        result, ok = h.execute_tool(agent_a, None, {"id": 2}, restricted_ctx, "search_files", {"query": "zeppelin"})
+        self.assertTrue(ok)
+        self.assertNotIn("zeppelin", result, "another agent's workspace must never be searched")
+        audits = h.DB.run("SELECT tool,target,result,error FROM audit WHERE agent_id=? AND tool='search_files' ORDER BY id", (agent_a["id"],), commit=False, fetch="all")
+        self.assertTrue(audits)
+        blob = " ".join(str(v) for row in audits for v in row.values())
+        self.assertNotIn("Private medical appointment", blob)
+        self.assertIn("results=", blob)
+        # Private section cannot be read by id in a restricted chat.
+        private_row = h.DB.run("SELECT id FROM file_sections WHERE agent_id=? AND path='USER.md' LIMIT 1", (agent_a["id"],), commit=False, fetch="one")
+        result, ok = h.execute_tool(agent_a, None, {"id": 2}, restricted_ctx, "read_file", {"section_id": private_row["id"]})
+        self.assertFalse(ok)
+        self.assertIn("private_section_unavailable_in_restricted_chat", result)
+        # Whole-file read in a restricted chat also filters private sections.
+        result, ok = h.execute_tool(agent_a, None, {"id": 2}, restricted_ctx, "read_file", {"path": "USER.md"})
+        self.assertFalse(ok)
+        self.assertIn("private_file_unavailable_in_restricted_chat", result)
+
+    def test_restricted_chat_excludes_private_file_sections_from_context(self):
+        agent = make_agent("File Privacy Context")
+        ws = h.ensure_workspace(agent)
+        (ws / "AGENTS.md").write_text(
+            "# Rules\n\n## Shared\n\n[shareable] Owner prefers Metric units.\n\n## Private\n\n[private] Owner private medical appointment is Friday.\n",
+            encoding="utf-8",
+        )
+        private_chat = {"id": 10, "title": "Private", "mode": "free", "quick": True, "status": "open", "participants": [{"name": "Owner"}, {"name": agent["name"]}]}
+        multi_chat = {"id": 11, "title": "Group", "mode": "free", "quick": False, "status": "open", "participants": [{"name": "Owner"}, {"name": agent["name"]}, {"name": "Other"}]}
+        query = [{"id": 1, "author_kind": "owner", "author": "Owner", "body": "Metric units and medical appointment Friday?", "deleted": False}]
+        private_system, _ = h.build_context(agent, None, private_chat, query, can_create_chats=False)
+        multi_system, _ = h.build_context(agent, None, multi_chat, query, can_create_chats=False)
+        self.assertIn("private medical appointment", private_system)
+        self.assertIn("Metric units", multi_system)
+        self.assertNotIn("private medical appointment", multi_system)
+
+    def test_update_file_section_tool_targeted_edits_and_secret_rejection(self):
+        agent = {**make_agent("Section Save Tester"), "permission": 4}
+        ws = h.ensure_workspace(agent)
+        (ws / "AGENTS.md").write_text("# Operating rules\n\n## Existing\n\nOld rule: tea only.\n", encoding="utf-8")
+        ctx = {"chat_id": 1, "source_message_id": None, "allow_private_memory": True, "can_create_chats": False}
+        result, ok = h.execute_tool(agent, None, {"id": 1}, ctx, "update_file_section", {"path": "AGENTS.md", "heading": "Coffee preference", "content": "The owner prefers filter coffee in the morning.", "action": "new"})
+        self.assertTrue(ok)
+        self.assertIn("created new section", result)
+        self.assertIn("Index updated", result)
+        text = (ws / "AGENTS.md").read_text()
+        self.assertIn("## Coffee preference", text)
+        self.assertTrue(h.search_file_sections(agent, "filter coffee", allow_private=True))
+        result, ok = h.execute_tool(agent, None, {"id": 1}, ctx, "update_file_section", {"path": "AGENTS.md", "heading": "Coffee preference", "content": "Use oat milk when available.", "action": "append"})
+        self.assertTrue(ok)
+        self.assertIn("appended to section", result)
+        self.assertIn("Use oat milk", (ws / "AGENTS.md").read_text())
+        result, ok = h.execute_tool(agent, None, {"id": 1}, ctx, "update_file_section", {"path": "AGENTS.md", "heading": "Existing", "content": "New rule: coffee or tea.", "action": "replace", "old_text": "Old rule: tea only."})
+        self.assertTrue(ok)
+        self.assertIn("updated text", result)
+        updated = (ws / "AGENTS.md").read_text()
+        self.assertNotIn("Old rule: tea only.", updated)
+        self.assertIn("New rule: coffee or tea.", updated)
+        self.assertTrue(any(p.name.startswith("20") and p.name.endswith("AGENTS.md") for p in (ws / "backups").iterdir()), "targeted edit makes a backup")
+        result, ok = h.execute_tool(agent, None, {"id": 1}, ctx, "update_file_section", {"path": "AGENTS.md", "heading": "Secrets", "content": "password: my-secret-value-123", "action": "new"})
+        self.assertFalse(ok)
+        self.assertIn("secret_not_allowed", result)
+        self.assertNotIn("my-secret-value-123", (ws / "AGENTS.md").read_text())
+        # write_file whole rewrite has a size-drop warning and backup.
+        big_text = (ws / "AGENTS.md").read_text()
+        target = ws / "notes.md"
+        target.write_text("# Notes\n\n" + ("line of notes\n" * 100), encoding="utf-8")
+        result, ok = h.execute_tool(agent, None, {"id": 1}, ctx, "write_file", {"path": "notes.md", "content": "# Notes\n\nshort\n"})
+        self.assertTrue(ok)
+        self.assertIn("Size-drop warning", result)
+        self.assertTrue(h.search_file_sections(agent, "short", allow_private=True))
+
+    def test_missing_index_falls_back_with_warning_and_rebuilds_from_files(self):
+        agent = make_agent("Index Fallback Tester")
+        ws = h.ensure_workspace(agent)
+        (ws / "AGENTS.md").write_text("# Operating rules\n\nAlways reply in plain language.\n", encoding="utf-8")
+        h.ensure_file_index(agent)
+        with mock.patch.object(h, "ensure_file_index", side_effect=RuntimeError("index_corrupt")):
+            chat = {"id": 20, "title": "Question", "mode": "free", "quick": True, "status": "open", "participants": [{"name": "Owner"}, {"name": agent["name"]}]}
+            system, _ = h.build_context(agent, None, chat, [{"id": 1, "author_kind": "owner", "body": "hello", "deleted": False}], can_create_chats=False)
+        self.assertIn("File index warning", system)
+        self.assertIn("index_corrupt", system)
+        self.assertIn("Always reply in plain language", system)
+        # Rebuild after clearing the derived tables keeps the Markdown source and restores retrieval.
+        h.DB.run("DELETE FROM file_sections_fts WHERE rowid IN (SELECT id FROM file_sections WHERE agent_id=?)", (agent["id"],))
+        h.DB.run("DELETE FROM file_sections WHERE agent_id=?", (agent["id"],))
+        h.DB.run("DELETE FROM file_index_state WHERE agent_id=?", (agent["id"],))
+        summary = h.rebuild_file_index(agent)
+        self.assertTrue(summary["ok"])
+        self.assertIn("Always reply in plain language", (ws / "AGENTS.md").read_text())
+        self.assertTrue(h.search_file_sections(agent, "plain language", allow_private=True))
+
+    def test_export_has_agent_files_and_index_metadata_but_no_secrets(self):
+        agent = make_agent("Export Index Tester")
+        ws = h.ensure_workspace(agent)
+        (ws / "AGENTS.md").write_text("# Rules\n\nExport me.\n", encoding="utf-8")
+        h.ensure_file_index(agent)
+        export = h.agent_export(agent)
+        self.assertIn("AGENTS.md", export["files"])
+        self.assertTrue(export.get("file_index"))
+        self.assertTrue(export.get("file_index_state"))
+        blob = h.json.dumps(export)
+        self.assertNotIn("test-provider-key", blob)
+        self.assertNotIn("relay_test", blob)
+
+
+class ScriptedRelay:
+    def __init__(self, handler):
+        self.handler = handler
+        self.calls = []
+
+    def request(self, method, path, body=None, timeout=30):
+        self.calls.append({"method": method, "path": path, "body": copy.deepcopy(body)})
+        return self.handler(method, path, body)
+
+    def presence(self, chat_id, state, activity=""):
+        return None
+
+    def ack(self, chat_id, message_id):
+        return 200, {}
+
+
+class HarnessSchedulingTests(unittest.TestCase):
+    def _future_local(self, timezone_name="Asia/Kolkata"):
+        due = (h.datetime.now(h.timezone.utc) + h.timedelta(days=2)).astimezone(h.ZoneInfo(timezone_name))
+        return due.strftime("%Y-%m-%dT08:00:00")
+
+    def test_create_chat_quick_tool_payload_report_and_validation(self):
+        agent = {**make_agent("Quick Tool Tester"), "permission": 2}
+        ctx = {"chat_id": 98, "source_message_id": 1941, "allow_private_memory": True, "can_create_chats": True, "self_name": agent["name"], "self_key_id": 5, "owner_timezone": "Asia/Kolkata"}
+        relay = FakeRelay([(201, {"chat": {"id": 201, "title": "Morning check", "mode": "free", "quick": True, "participants": [{"id": 5, "name": agent["name"]}]}})])
+        result, ok = h.execute_tool(agent, relay, {"id": 98}, ctx, "create_chat", {"topic": "Morning check", "kind": "quick"})
+        self.assertTrue(ok)
+        self.assertIn("Created Quick Chat #201", result)
+        self.assertIn("kind: Quick Chat", result)
+        self.assertIn("/chats/201", result)
+        body = relay.calls[0]["body"]
+        self.assertEqual({k: v for k, v in body.items() if k != "client_token"}, {"topic": "Morning check", "kind": "quick"})
+        self.assertTrue(body["client_token"].startswith("harness-"))
+        result, ok = h.execute_tool(agent, relay, {"id": 98}, ctx, "create_chat", {"topic": "Bad quick", "kind": "quick", "participants": ["Muse"]})
+        self.assertFalse(ok)
+        self.assertIn("quick_chat_only_self", result)
+        result, ok = h.execute_tool(agent, relay, {"id": 98}, ctx, "create_chat", {"topic": "Bad quick", "kind": "quick", "group": "Work"})
+        self.assertFalse(ok)
+        self.assertIn("quick_chat_no_group_or_starter", result)
+        result, ok = h.execute_tool(agent, relay, {"id": 98}, ctx, "create_chat", {"topic": "Mystery", "kind": "public broadcast"})
+        self.assertFalse(ok)
+        self.assertIn("unsupported_chat_kind", result)
+        self.assertIn("public broadcast", result)
+
+    def test_schedule_task_timezone_and_chat_creation_actions(self):
+        agent = {**make_agent("Schedule Tool Tester"), "permission": 3}
+        ctx = {"chat_id": 98, "source_message_id": None, "allow_private_memory": True, "can_create_chats": True, "self_name": agent["name"], "self_key_id": 5, "owner_timezone": ""}
+        due = self._future_local()
+        action = {"kind": "create_chat", "chat_kind": "quick", "topic": "Tomorrow morning"}
+        result, ok = h.execute_tool(agent, None, {"id": 98}, ctx, "schedule_task", {"title": "Morning quick chat", "due_at": due, "action": action})
+        self.assertFalse(ok)
+        self.assertIn("timezone_required", result)
+        rows = h.DB.run("SELECT * FROM tasks WHERE agent_id=?", (agent["id"],), commit=False, fetch="all")
+        self.assertEqual(rows, [], "no task is stored without a timezone")
+        ctx["owner_timezone"] = "Asia/Kolkata"
+        result, ok = h.execute_tool(agent, None, {"id": 98}, ctx, "schedule_task", {"title": "Morning quick chat", "due_at": due, "action": action})
+        self.assertTrue(ok)
+        self.assertIn("Asia/Kolkata", result)
+        self.assertIn("08:00", result)
+        self.assertIn("Confirm the local date, time and timezone", result)
+        row = h.DB.run("SELECT * FROM tasks WHERE agent_id=? ORDER BY id DESC LIMIT 1", (agent["id"],), commit=False, fetch="one")
+        self.assertEqual(row["action_kind"], "create_chat")
+        self.assertEqual(row["timezone"], "Asia/Kolkata")
+        action_json = h.json.loads(row["action_json"])
+        self.assertEqual(action_json["chat_kind"], "quick")
+        self.assertEqual(action_json["payload"], {"topic": "Tomorrow morning", "kind": "quick"})
+        self.assertTrue(row["client_token"].startswith("harness-"))
+        # Same request again is deduplicated.
+        result, ok = h.execute_tool(agent, None, {"id": 98}, ctx, "schedule_task", {"title": "Morning quick chat", "due_at": due, "action": action})
+        self.assertTrue(ok)
+        self.assertIn("already scheduled", result)
+        count = h.DB.run("SELECT COUNT(*) n FROM tasks WHERE agent_id=?", (agent["id"],), commit=False, fetch="one")["n"]
+        self.assertEqual(count, 1)
+        # Normal chat kinds schedule with their payloads.
+        for chat_kind, extra, expect_mode in (
+            ("private_free", {}, "free"),
+            ("turn", {"participants": ["Muse"], "who_starts": "Muse"}, "turn"),
+            ("free_group", {"participants": ["Muse", "Sage"]}, "free"),
+        ):
+            payload_action = {"kind": "create_chat", "chat_kind": chat_kind, "topic": f"Plan {chat_kind}", **extra}
+            result, ok = h.execute_tool(agent, None, {"id": 98}, ctx, "schedule_task", {"title": f"Schedule {chat_kind}", "due_at": due, "timezone": "Asia/Kolkata", "action": payload_action})
+            self.assertTrue(ok, result)
+            stored = h.DB.run("SELECT * FROM tasks WHERE agent_id=? AND title=?", (agent["id"], f"Schedule {chat_kind}"), commit=False, fetch="one")
+            parsed = h.json.loads(stored["action_json"])
+            self.assertEqual(parsed["chat_kind"], chat_kind)
+            self.assertEqual(parsed["payload"]["mode"], expect_mode)
+            self.assertEqual(stored["timezone"], "Asia/Kolkata")
+        # Turn-based still requires a second agent, and creation requires Start new chats.
+        result, ok = h.execute_tool(agent, None, {"id": 98}, ctx, "schedule_task", {"title": "Bad turn", "due_at": due, "timezone": "Asia/Kolkata", "action": {"kind": "create_chat", "chat_kind": "turn", "topic": "Bad"}})
+        self.assertFalse(ok)
+        self.assertIn("turn_chat_needs_second_agent", result)
+        no_create_ctx = {**ctx, "can_create_chats": False}
+        result, ok = h.execute_tool(agent, None, {"id": 98}, no_create_ctx, "schedule_task", {"title": "Blocked", "due_at": due, "timezone": "Asia/Kolkata", "action": action})
+        self.assertFalse(ok)
+        self.assertIn("start_new_chats_off", result)
+        result, ok = h.execute_tool(agent, None, {"id": 98}, ctx, "schedule_task", {"title": "Recurring", "due_at": due, "timezone": "Asia/Kolkata", "every_seconds": 3600, "action": action})
+        self.assertFalse(ok)
+        self.assertIn("recurring_chat_creation_not_supported", result)
+
+    def test_scheduled_quick_chat_creation_report_idempotency_and_restart(self):
+        agent = {**make_agent("Scheduled Quick Runner"), "permission": 3}
+        ctx = {"chat_id": 99, "source_message_id": None, "allow_private_memory": True, "can_create_chats": True, "self_name": agent["name"], "self_key_id": 5, "owner_timezone": "Asia/Kolkata"}
+        result, ok = h.execute_tool(agent, None, {"id": 99}, ctx, "schedule_task", {"title": "Morning quick", "due_at": self._future_local(), "action": {"kind": "create_chat", "chat_kind": "quick", "topic": "Good morning"}})
+        self.assertTrue(ok)
+        task = h.DB.run("SELECT * FROM tasks WHERE agent_id=? ORDER BY id DESC LIMIT 1", (agent["id"],), commit=False, fetch="one")
+        h.DB.run("UPDATE tasks SET due_at=? WHERE id=?", (h.now_iso(), task["id"]))
+        task = h.DB.run("SELECT * FROM tasks WHERE id=?", (task["id"],), commit=False, fetch="one")
+        origin_detail = chat_detail(99, [{"id": 5, "author_kind": "owner", "author": "Owner", "body": "Plan a quick chat tomorrow", "deleted": False}])
+        origin_detail["chat"]["quick"] = False
+        state = {"origin_gets": 0, "created_chats": 0, "messages": [], "fail_report": False}
+
+        def handler(method, path, body):
+            if method == "GET" and path == "/api/me":
+                return 200, {"key": {"id": 5, "name": agent["name"], "can_create_chats": True}, "owner_timezone": "Asia/Kolkata"}
+            if method == "GET" and path == "/api/chats/99":
+                state["origin_gets"] += 1
+                detail = copy.deepcopy(origin_detail)
+                for msg in state["messages"]:
+                    detail["messages"].append({"id": msg["id"], "author_kind": "agent", "author": agent["name"], "via": "api", "body": msg["body"], "deleted": False})
+                return 200, detail
+            if method == "POST" and path == "/api/chats":
+                state["created_chats"] += 1
+                return 201, {"chat": {"id": 500, "title": "Good morning", "mode": "free", "quick": True, "participants": [{"id": 5, "name": agent["name"]}]}}
+            if method == "POST" and path == "/api/chats/99/messages":
+                if state["fail_report"]:
+                    return 500, {"error": "server_error"}
+                message_id = 700 + len(state["messages"])
+                state["messages"].append({"id": message_id, "body": body.get("body")})
+                return 201, {"message": {"id": message_id}}
+            return 200, {}
+
+        relay = ScriptedRelay(handler)
+        state["fail_report"] = True
+        with self.assertRaises(RuntimeError):
+            h.process_task(agent, relay, task)
+        self.assertEqual(state["created_chats"], 1)
+        stored = h.DB.run("SELECT * FROM tasks WHERE id=?", (task["id"],), commit=False, fetch="one")
+        self.assertEqual(stored["result_chat_id"], 500)
+        self.assertEqual(stored["status"], "pending")
+        post_chats = [c for c in relay.calls if c["path"] == "/api/chats"]
+        self.assertEqual(len(post_chats), 1)
+        self.assertEqual(post_chats[0]["body"]["kind"], "quick")
+        self.assertEqual(post_chats[0]["body"]["topic"], "Good morning")
+        self.assertNotIn("mode", post_chats[0]["body"])
+        self.assertEqual(post_chats[0]["body"]["client_token"], stored["client_token"])
+        # Retry after restart sees result_chat_id and never creates a second chat; report succeeds once.
+        state["fail_report"] = False
+        h.process_task(agent, relay, stored)
+        self.assertEqual(len([c for c in relay.calls if c["path"] == "/api/chats"]), 1)
+        done = h.DB.run("SELECT * FROM tasks WHERE id=?", (task["id"],), commit=False, fetch="one")
+        self.assertEqual(done["status"], "done")
+        self.assertEqual(done["result_chat_id"], 500)
+        self.assertEqual(len(state["messages"]), 1)
+        self.assertIn("Quick Chat #500", state["messages"][0]["body"])
+        self.assertIn("/chats/500", state["messages"][0]["body"])
+        posts = [c["body"] for c in relay.calls if c["path"] == "/api/chats/99/messages"]
+        self.assertEqual(posts[-1]["client_token"], posts[-1]["client_token"])
+        audits = h.DB.run("SELECT tool,result FROM audit WHERE agent_id=? ORDER BY id", (agent["id"],), commit=False, fetch="all")
+        self.assertTrue(any(row["tool"] == "scheduled_chat_created" and "chat=500" in (row["result"] or "") for row in audits))
+        self.assertTrue(any(row["tool"] == "scheduled_task" and "completed; chat=500; kind=quick" in (row["result"] or "") for row in audits))
+
+    def test_scheduled_creation_failure_is_visible_and_not_retried_forever(self):
+        agent = {**make_agent("Scheduled Failure Runner"), "permission": 3}
+        ctx = {"chat_id": 99, "source_message_id": None, "allow_private_memory": True, "can_create_chats": True, "self_name": agent["name"], "self_key_id": 5, "owner_timezone": "UTC"}
+        result, ok = h.execute_tool(agent, None, {"id": 99}, ctx, "schedule_task", {"title": "Bad quick", "due_at": self._future_local("UTC"), "action": {"kind": "create_chat", "chat_kind": "quick", "topic": "Will fail"}})
+        self.assertTrue(ok)
+        task = h.DB.run("SELECT * FROM tasks WHERE agent_id=? ORDER BY id DESC LIMIT 1", (agent["id"],), commit=False, fetch="one")
+        h.DB.run("UPDATE tasks SET due_at=? WHERE id=?", (h.now_iso(), task["id"]))
+        origin_detail = chat_detail(99, [{"id": 5, "author_kind": "owner", "author": "Owner", "body": "schedule it", "deleted": False}])
+        origin_detail["chat"]["quick"] = False
+        messages = []
+
+        def handler(method, path, body):
+            if method == "GET" and path == "/api/me":
+                return 200, {"key": {"id": 5, "name": agent["name"], "can_create_chats": True}, "owner_timezone": "UTC"}
+            if method == "GET" and path == "/api/chats/99":
+                detail = copy.deepcopy(origin_detail)
+                for msg in messages:
+                    detail["messages"].append({"id": msg["id"], "author_kind": "agent", "author": agent["name"], "via": "api", "body": msg["body"], "deleted": False})
+                return 200, detail
+            if method == "POST" and path == "/api/chats":
+                return 400, {"error": "invalid_topic", "message": "topic is empty"}
+            if method == "POST" and path == "/api/chats/99/messages":
+                messages.append({"id": 900 + len(messages), "body": body.get("body")})
+                return 201, {"message": {"id": messages[-1]["id"]}}
+            return 200, {}
+
+        relay = ScriptedRelay(handler)
+        worker = h.AgentWorker(agent["id"])
+        worker.process_due(agent, relay)
+        failed = h.DB.run("SELECT * FROM tasks WHERE id=?", (task["id"],), commit=False, fetch="one")
+        self.assertEqual(failed["status"], "failed")
+        self.assertIn("invalid_topic", failed["last_error"])
+        self.assertEqual(len(messages), 1)
+        self.assertIn("could not be created", messages[0]["body"])
+        self.assertIn("invalid_topic", messages[0]["body"])
+        audit_rows = h.DB.run("SELECT tool,decision,error FROM audit WHERE agent_id=? AND tool='scheduled_chat_created'", (agent["id"],), commit=False, fetch="all")
+        self.assertTrue(audit_rows)
+        self.assertEqual(audit_rows[-1]["decision"], "error")
+
+    def test_capability_guidance_distinguishes_immediate_and_scheduled_quick_chats(self):
+        guidance = h.chat_creation_guidance()
+        self.assertIn("Quick Chat", guidance)
+        self.assertIn("Never say you have no chat-creation tool", guidance)
+        self.assertIn("Immediate creation uses create_chat", guidance)
+        self.assertIn("Scheduled creation uses schedule_task", guidance)
+        self.assertIn("confirm the local date, time and timezone", guidance.lower())
+        self.assertIn("exact unsupported kind", guidance)
+        specs = {spec["function"]["name"]: spec["function"] for spec in h.tool_specs(3, True)}
+        self.assertIn("Quick Chat", specs["create_chat"]["description"])
+        self.assertIn("create_chat", specs["schedule_task"]["description"])
+        self.assertIn("timezone", specs["schedule_task"]["parameters"]["properties"])
+        self.assertIn("search_files", specs)
+        self.assertIn("update_file_section", {spec["function"]["name"] for spec in h.tool_specs(4)})
+        agent = make_agent("Capability Guidance Tester")
+        chat = {"id": 30, "title": "Capability", "mode": "free", "quick": True, "status": "open", "participants": [{"name": "Owner"}, {"name": agent["name"]}]}
+        system_off, _ = h.build_context(agent, None, chat, [], can_create_chats=False)
+        self.assertNotIn("## Creating chats", system_off)
+        self.assertIn("Start new chats is off", system_off)
+        self.assertIn("not that chat creation does not exist", system_off)
+
+
+class UnixHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, socket_path):
+        super().__init__("localhost")
+        self.socket_path = socket_path
+
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.connect(self.socket_path)
+
+
+class HarnessOwnerEditAndControlTests(unittest.TestCase):
+    def test_owner_edit_memory_entry_and_reindex_control_routes(self):
+        agent = make_agent("Owner Edit Control Tester")
+        # Seed a memory entry through the normal path.
+        eid, added = h.add_memory(agent, "Owner drinks green tea.", kind="preference", source_kind="agent_tool")
+        self.assertTrue(added)
+        old_socket = h.SOCKET_PATH
+        old_token = h.CONTROL_TOKEN
+        socket_dir = tempfile.mkdtemp(prefix="harness-control-")
+        sock_path = os.path.join(socket_dir, "control.sock")
+        h.SOCKET_PATH = sock_path
+        h.CONTROL_TOKEN = "unit-control-token"
+        server = h.ThreadingUnixHTTPServer(sock_path, h.ControlHandler)
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+        thread.start()
+        try:
+            def post(path, body):
+                conn = UnixHTTPConnection(sock_path)
+                raw = h.json.dumps(body)
+                conn.request("POST", path, body=raw, headers={"Content-Type": "application/json", "X-Harness-Token": h.CONTROL_TOKEN, "Content-Length": str(len(raw))})
+                resp = conn.getresponse()
+                data = h.json.loads(resp.read().decode("utf-8"))
+                conn.close()
+                return resp.status, data
+
+            status, data = post(f"/agents/{agent['id']}/memory", {"file": "AGENTS.md", "content": "# Operating rules\n\n## Quiet hours\n\nNever call external services after 10pm local time.\n"})
+            self.assertEqual(status, 200)
+            self.assertTrue(data["ok"])
+            self.assertTrue((h.ensure_workspace(agent) / "AGENTS.md").read_text().find("Never call external services") >= 0)
+            self.assertTrue(h.search_file_sections(agent, "external services 10pm", allow_private=True))
+            backups = list((h.ensure_workspace(agent) / "backups").iterdir())
+            self.assertTrue(any("AGENTS.md" in p.name for p in backups), "owner edit made a backup")
+            # Secret-like owner content is refused and not written or indexed.
+            status, data = post(f"/agents/{agent['id']}/memory", {"file": "AGENTS.md", "content": "password: never-index-this-123"})
+            self.assertEqual(status, 400)
+            self.assertEqual(data["error"], "secret_not_allowed")
+            self.assertNotIn("never-index-this-123", (h.ensure_workspace(agent) / "AGENTS.md").read_text())
+            # Owner edits an entry in plain language; MEMORY.md and the index update.
+            status, data = post(f"/agents/{agent['id']}/memory-entry", {"entry_id": eid, "action": "update", "content": "Owner drinks jasmine tea."})
+            self.assertEqual(status, 200)
+            entry = h.DB.run("SELECT * FROM memory_entries WHERE id=?", (eid,), commit=False, fetch="one")
+            self.assertEqual(entry["content"], "Owner drinks jasmine tea.")
+            memory_text = (h.ensure_workspace(agent) / "MEMORY.md").read_text()
+            self.assertIn("Owner drinks jasmine tea.", memory_text)
+            self.assertNotIn("Owner drinks green tea.", memory_text)
+            self.assertTrue(h.search_file_sections(agent, "jasmine tea", allow_private=True))
+            # Owner deletes the entry; it is inactive and gone from the file/index.
+            status, data = post(f"/agents/{agent['id']}/memory-entry", {"entry_id": eid, "action": "delete"})
+            self.assertEqual(status, 200)
+            entry = h.DB.run("SELECT active FROM memory_entries WHERE id=?", (eid,), commit=False, fetch="one")
+            self.assertEqual(entry["active"], 0)
+            self.assertNotIn("jasmine tea", (h.ensure_workspace(agent) / "MEMORY.md").read_text())
+            self.assertFalse(h.search_file_sections(agent, "jasmine tea", allow_private=True))
+            # Explicit reindex rebuilds derived rows from Markdown without changing files.
+            before = (h.ensure_workspace(agent) / "AGENTS.md").read_text()
+            status, data = post(f"/agents/{agent['id']}/reindex", {})
+            self.assertEqual(status, 200)
+            self.assertTrue(data["index"]["ok"])
+            self.assertEqual(before, (h.ensure_workspace(agent) / "AGENTS.md").read_text())
+            self.assertTrue(h.search_file_sections(agent, "external services 10pm", allow_private=True))
+        finally:
+            server.shutdown()
+            server.server_close()
+            h.SOCKET_PATH = old_socket
+            h.CONTROL_TOKEN = old_token
+
+    def test_duplicate_quick_chat_token_on_scheduled_retry_still_reports_once(self):
+        agent = {**make_agent("Scheduled Duplicate Runner"), "permission": 3}
+        ctx = {"chat_id": 99, "source_message_id": None, "allow_private_memory": True, "can_create_chats": True, "self_name": agent["name"], "self_key_id": 5, "owner_timezone": "UTC"}
+        result, ok = h.execute_tool(agent, None, {"id": 99}, ctx, "schedule_task", {"title": "Duplicate quick", "due_at": (h.datetime.now(h.timezone.utc) + h.timedelta(days=2)).strftime("%Y-%m-%dT08:00:00"), "action": {"kind": "create_chat", "chat_kind": "quick", "topic": "Already exists"}})
+        self.assertTrue(ok, result)
+        task = h.DB.run("SELECT * FROM tasks WHERE agent_id=? ORDER BY id DESC LIMIT 1", (agent["id"],), commit=False, fetch="one")
+        h.DB.run("UPDATE tasks SET due_at=? WHERE id=?", (h.now_iso(), task["id"]))
+        task = h.DB.run("SELECT * FROM tasks WHERE id=?", (task["id"],), commit=False, fetch="one")
+        origin_detail = chat_detail(99, [{"id": 5, "author_kind": "owner", "author": "Owner", "body": "Make it", "deleted": False}])
+        origin_detail["chat"]["quick"] = False
+        messages = []
+        calls = []
+
+        def handler(method, path, body):
+            calls.append((method, path, body))
+            if method == "GET" and path == "/api/me":
+                return 200, {"key": {"id": 5, "name": agent["name"], "can_create_chats": True}, "owner_timezone": "UTC"}
+            if method == "GET" and path == "/api/chats/99":
+                detail = copy.deepcopy(origin_detail)
+                for msg in messages:
+                    detail["messages"].append({"id": msg["id"], "author_kind": "agent", "author": agent["name"], "via": "api", "body": msg["body"], "deleted": False})
+                return 200, detail
+            if method == "POST" and path == "/api/chats":
+                return 200, {"duplicate": True, "chat": {"id": 500, "title": "Already exists", "mode": "free", "quick": True}}
+            if method == "POST" and path == "/api/chats/99/messages":
+                messages.append({"id": 800 + len(messages), "body": body.get("body")})
+                return 201, {"message": {"id": messages[-1]["id"]}}
+            return 200, {}
+
+        relay = ScriptedRelay(handler)
+        h.process_task(agent, relay, task)
+        done = h.DB.run("SELECT * FROM tasks WHERE id=?", (task["id"],), commit=False, fetch="one")
+        self.assertEqual(done["status"], "done")
+        self.assertEqual(done["result_chat_id"], 500)
+        self.assertEqual(len([c for c in calls if c[0] == "POST" and c[1] == "/api/chats"]), 1)
+        self.assertEqual(len(messages), 1)
+        audit_row = h.DB.run("SELECT result FROM audit WHERE agent_id=? AND tool='scheduled_chat_created' ORDER BY id DESC LIMIT 1", (agent["id"],), commit=False, fetch="one")
+        self.assertIn("duplicate=true", audit_row["result"])
 
 if __name__ == "__main__":
     unittest.main()

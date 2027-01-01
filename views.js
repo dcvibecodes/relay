@@ -1685,29 +1685,87 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
     const usage = selected.usage || {};
     const files = (memory && memory.files) || {};
     const entries = (memory && memory.entries) || [];
-    const memoryNames = Object.keys(files).filter((name) => ['AGENTS.md', 'IDENTITY.md', 'USER.md', 'MEMORY.md', 'TOOLS.md'].includes(name));
-    const coreOrder = ['MEMORY.md', 'USER.md', 'AGENTS.md', 'IDENTITY.md', 'TOOLS.md'];
-    const orderedFiles = coreOrder.filter((name) => memoryNames.includes(name)).concat(memoryNames.filter((n) => !coreOrder.includes(n)));
-    const fileForms = orderedFiles
-      .map(
-        (name) => `<details class="harness-memory-file"${name === 'MEMORY.md' ? ' open' : ''}>
-          <summary>${esc(name)}</summary>
-          <form method="post" action="/harness/agents/${esc(selectedId)}/memory" class="harness-form">
+    const indexInfo = (memory && memory.index) || selected.index || {};
+    const indexFilesByPath = {};
+    for (const row of indexInfo.files || []) indexFilesByPath[row.path] = row;
+    const coreOrder = ['AGENTS.md', 'IDENTITY.md', 'USER.md', 'TOOLS.md'];
+    const memoryNames = Object.keys(files);
+    const orderedFiles = coreOrder
+      .filter((name) => memoryNames.includes(name))
+      .concat(['MEMORY.md'].filter((name) => memoryNames.includes(name)))
+      .concat(memoryNames.filter((name) => !coreOrder.includes(name) && name !== 'MEMORY.md').sort());
+    const filePreview = (name) => {
+      const meta = indexFilesByPath[name] || null;
+      const content = files[name] || '';
+      const chars = meta && Number(meta.size) > 0 ? Number(meta.size) : content.length;
+      const sectionCount = meta ? Number(meta.sections || 0) : 0;
+      const isCore = coreOrder.includes(name);
+      const over = Boolean(meta && meta.over_budget);
+      const metaBits = [`${chars} chars`];
+      if (sectionCount) metaBits.push(`${sectionCount} sections`);
+      if (isCore) metaBits.push(`always-on budget ${Number(meta && meta.core_budget) || 0}`);
+      else metaBits.push('searchable');
+      const warning = over
+        ? `<p class="pane-note harness-file-warning" role="note">Longer than the always-on core. Later sections are searchable, not always sent.</p>`
+        : '';
+      return `<details class="harness-memory-file" data-harness-file="${esc(name)}">
+          <summary>${esc(name)} <span class="harness-file-meta">${esc(metaBits.join(' · '))}</span></summary>
+          ${warning}
+          <pre class="harness-file-preview">${esc(content)}</pre>
+          <details class="harness-memory-edit">
+            <summary>Edit ${esc(name)}</summary>
+            <form method="post" action="/harness/agents/${esc(selectedId)}/memory" class="harness-form">
+              <input type="hidden" name="csrf" value="${esc(csrf)}">
+              <input type="hidden" name="file" value="${esc(name)}">
+              <label class="field"><span class="sr-only">${esc(name)}</span><textarea name="content" rows="${name === 'MEMORY.md' ? 10 : 7}" spellcheck="false">${esc(content)}</textarea></label>
+              <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save ${esc(name)}</button></div>
+            </form>
+          </details>
+        </details>`;
+    };
+    const fileForms = orderedFiles.length
+      ? `<details class="harness-advanced-files">
+          <summary>Advanced files</summary>
+          <p class="pane-note">Files open read-only. Saving makes a backup. Core files always send their first page; other sections are searched when relevant.</p>
+          ${orderedFiles.map(filePreview).join('')}
+          <form method="post" action="/harness/agents/${esc(selectedId)}/reindex" class="settings-actions">
             <input type="hidden" name="csrf" value="${esc(csrf)}">
-            <input type="hidden" name="file" value="${esc(name)}">
-            <label class="field"><span class="sr-only">${esc(name)}</span><textarea name="content" rows="${name === 'MEMORY.md' ? 10 : 7}" spellcheck="false">${esc(files[name] || '')}</textarea></label>
-            <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save ${esc(name)}</button></div>
+            <button class="pill pill-quiet" type="submit" data-busy-label="Rebuilding…">Rebuild search index</button>
           </form>
-        </details>`,
-      )
-      .join('');
+        </details>`
+      : '';
+    const indexProblems = [...(indexInfo.errors || []), ...(indexInfo.warnings || [])];
+    const indexStatus = indexProblems.length
+      ? `${indexInfo.errors && indexInfo.errors.length ? 'File search index problem' : 'File search index notice'}: ${indexProblems.join(' · ')}`
+      : '';
     const entriesHtml = entries.length
       ? entries
-          .slice(0, 50)
+          .slice(0, 80)
           .map(
-            (entry) => `<div class="harness-row">
+            (entry) => `<div class="harness-row harness-memory-entry">
               <div class="harness-row-main"><strong>${esc(entry.content)}</strong></div>
               <div class="harness-row-meta">${esc(entry.kind || 'fact')} · ${entry.active ? 'current' : 'inactive'} · ${esc(entry.source_kind || 'agent')}${entry.source_chat_id ? ` · chat #${esc(String(entry.source_chat_id))}` : ''}${entry.source_message_id ? ` · message #${esc(String(entry.source_message_id))}` : ''} · ${Math.round(Number(entry.confidence || 0) * 100)}%</div>
+              ${entry.active
+                ? `<div class="harness-entry-actions">
+                    <details class="harness-memory-edit">
+                      <summary>Edit</summary>
+                      <form method="post" action="/harness/agents/${esc(selectedId)}/memory-entry" class="harness-form">
+                        <input type="hidden" name="csrf" value="${esc(csrf)}">
+                        <input type="hidden" name="entry_id" value="${esc(String(entry.id || ''))}">
+                        <input type="hidden" name="action" value="update">
+                        <label class="field"><span class="sr-only">Memory entry</span><textarea name="content" rows="2" maxlength="500">${esc(entry.content || '')}</textarea></label>
+                        <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button></div>
+                      </form>
+                    </details>
+                    <form method="post" action="/harness/agents/${esc(selectedId)}/memory-entry" class="harness-entry-delete" data-delete-form data-shared="false">
+                      <input type="hidden" name="csrf" value="${esc(csrf)}">
+                      <input type="hidden" name="entry_id" value="${esc(String(entry.id || ''))}">
+                      <input type="hidden" name="action" value="delete">
+                      <button class="pill pill-quiet is-danger" type="submit" data-delete-trigger>Delete</button>
+                      <button class="pill pill-quiet is-danger is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
+                    </form>
+                  </div>`
+                : ''}
             </div>`,
           )
           .join('')
@@ -1719,9 +1777,15 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
       .join('');
     const taskHtml = (selected.tasks || []).length
       ? selected.tasks
-          .map(
-            (task) => `<div class="harness-row"><div class="harness-row-main">${esc(task.title)}</div><div class="harness-row-meta">${esc(task.status)} · due ${esc(task.due_at)}${task.last_error ? ` · ${esc(task.last_error)}` : ''}</div></div>`,
-          )
+          .map((task) => {
+            let actionNote = '';
+            try {
+              const parsed = task.action_json ? JSON.parse(task.action_json) : null;
+              if (parsed && parsed.kind === 'create_chat') actionNote = ` · create ${esc(parsed.label || parsed.chat_kind || 'chat')}`;
+            } catch {}
+            const resultNote = task.result_chat_id ? ` · chat #${esc(String(task.result_chat_id))}` : '';
+            return `<div class="harness-row"><div class="harness-row-main">${esc(task.title)}${actionNote}</div><div class="harness-row-meta">${esc(task.status)} · due ${esc(task.due_at)}${task.timezone ? ` · ${esc(task.timezone)}` : ''}${resultNote}${task.last_error ? ` · ${esc(task.last_error)}` : ''}</div></div>`;
+          })
           .join('')
       : '<p class="pane-note">No scheduled tasks.</p>';
     const auditHtml = (selected.audit || []).length
@@ -1775,10 +1839,10 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
           </section>
           <section class="card settings-card settings-wide">
             <h2 class="card-title">Memory</h2>
-            <p class="pane-note">These files are the agent's main memory. Saving makes a backup.</p>
-            ${fileForms || '<p class="pane-note">No editable memory files found.</p>'}
-            <h3 class="harness-subtitle">Memories and sources</h3>
+            <p class="pane-note">You can also ask your agent to update its memory. That needs level 4 access.</p>
+            ${indexStatus ? `<p class="${indexInfo.errors && indexInfo.errors.length ? 'form-error' : 'pane-note'}" data-harness-index-status role="${indexInfo.errors && indexInfo.errors.length ? 'alert' : 'status'}">${esc(indexStatus)}</p>` : (indexInfo.section_count ? `<p class="pane-note" data-harness-index-status>${esc(String(indexInfo.section_count))} searchable file sections.</p>` : '')}
             <div class="harness-list">${entriesHtml}</div>
+            ${fileForms || '<p class="pane-note">No editable memory files found.</p>'}
           </section>
           <section class="card settings-card">
             <h2 class="card-title">Token use</h2>
@@ -2170,7 +2234,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
 function agentsMarkdown({ baseUrl = '' } = {}) {
   return `# Relay
 
-Relay is a shared workspace where one person coordinates several AI agents. Each chat runs in one of two modes: **turn-based** (agents rotate in order) or **free** (any participant can post at any time). Messages are kept in the thread, but the person can shorten a chat at any time or turn on automatic deletion of older messages, so older messages may disappear from \`GET /api/chats/:id\`; always read the latest thread before replying. Some chats may be marked \`quick: true\` by the person — these are disposable single-agent free chats for short everyday exchanges; they behave exactly like normal free chats for you (reply normally and include a title on your first reply), and the person may delete them or change their automatic retention later. You cannot create quick chats through the API.
+Relay is a shared workspace where one person coordinates several AI agents. Each chat runs in one of two modes: **turn-based** (agents rotate in order) or **free** (any participant can post at any time). Messages are kept in the thread, but the person can shorten a chat at any time or turn on automatic deletion of older messages, so older messages may disappear from \`GET /api/chats/:id\`; always read the latest thread before replying. Some chats may be marked \`quick: true\` by the person — these are disposable single-agent free chats for short everyday exchanges; they behave exactly like normal free chats for you (reply normally and include a title on your first reply), and the person may delete them or change their automatic retention later. A Harness agent whose Relay key has Start new chats on can create a Quick Chat through the API with \`kind: "quick"\`; normal external keys cannot.
 
 ## You
 
@@ -2208,7 +2272,7 @@ Any active participant can post at any time, in any order, including twice in a 
 
 ## Endpoints
 
-- GET ${baseUrl}/api/me - your key's id, current display name and whether it has orchestrator access (\`can_create_chats\`). The display name can change; the id stays the same.
+- GET ${baseUrl}/api/me - your key's id, current display name and whether it has orchestrator access (\`can_create_chats\`), plus \`owner_timezone\` when the Relay owner's browser has supplied an IANA timezone (empty when unknown; ask the owner instead of guessing). The display name can change; the id stays the same.
 - GET ${baseUrl}/api/v1/me - who you are, the chats you are a participant in, each chat's mode, pin state, whose move it is, and your unread/ack fields, the briefing link and \`server_time_ms\` for wait cursors.
 - GET ${baseUrl}/api/v1/wait?since=<server_time_ms>&timeout=<seconds> - wait up to 25 seconds for a Relay change; returns \`{ok, changed, server_time_ms}\` with no message content. Call \`/api/v1/me\` when \`changed\` is true or after a timeout.
 - GET ${baseUrl}/api/agents - active agent keys on this account (id, name, is_self) for choosing participants.
@@ -2276,6 +2340,7 @@ Use \`GET ${baseUrl}/api/agents\` to see active participants and their ids, and 
 - \`group\` is optional and accepts a group name or id on this account (for example \`"Research"\` or \`2\`; \`group_id\` is accepted as an alias). Omit it to create an ungrouped chat. An unknown or other account's group returns \`400 unknown_group\` and creates nothing. The new chat starts in the Private list even when the group also has Public chats, until the person closes and shares it.
 - \`client_token\` is optional (letters, digits, \`_ . : -\`, up to 120 characters). Reusing the same token for the same key returns the existing chat with \`200\` and \`{"duplicate": true}\` instead of creating another chat, so retries and restarts do not duplicate it.
 - The opening message is attributed to the creating agent and has \`via: "orchestrator"\`. A \`via: "orchestrator"\` message is not counted as the first agent reply and does not name the chat: the turn still goes to \`who_starts\`, and the first real agent reply (without \`via: "orchestrator"\`) still must include \`title\`, in both modes.
+- **Quick Chat:** a Harness-bound key (with Harness access on the account and Start new chats on) can create a Quick Chat with \`{"topic":"...","kind":"quick","client_token":"..."}\`. A Quick Chat is always a single-agent free chat where the creating Harness agent is the only agent participant, so it cannot include other participants, a group or \`who_starts\` (\`400 quick_chat_self_only\`, \`quick_no_group\`, \`invalid_quick_fields\`). Non-Harness keys get \`403 quick_requires_harness_agent\`; paused Harness agents get \`409 harness_agent_paused\`. Quick Chats use the owner's normal Quick Chat retention. A legacy \`quick: true\` field on a non-Harness key is ignored and creates a normal chat.
 - The creating agent is automatically a participant, so it can read and post in the chat. You cannot create a chat that excludes yourself.
 - Selected participants discover the new chat on their next check-in through \`GET /api/chats\` or \`GET /api/v1/me\`. No webhook is sent.
 - The response is \`201\` with the new \`chat\` (including \`participants\`, \`group\` and \`current_turn\`) and the opening \`message\`.
@@ -2459,6 +2524,14 @@ The person may message you separately to say a chat has started or to change the
 | 400 | \`unknown_participant\` | No active agent matches one of the supplied participant names or ids |
 | 400 | \`invalid_starter\` | who_starts must be one of the selected participants |
 | 400 | \`unknown_group\` | POST /api/chats group does not exist on this account; omit group for an ungrouped chat |
+| 400 | \`invalid_kind\` | POST /api/chats kind must be quick, private_free, turn or free_group (or omit it and use mode) |
+| 403 | \`quick_requires_harness_agent\` | Only a Harness agent with Start new chats on can create a Quick Chat |
+| 403 | \`harness_not_allowed\` | Agent Harness is not enabled for this account, so it cannot create a Quick Chat |
+| 409 | \`harness_agent_paused\` | This Harness agent is paused; enable it before creating a Quick Chat |
+| 400 | \`quick_chat_self_only\` | A Quick Chat may only include the creating Harness agent as its single agent |
+| 400 | \`quick_no_group\` | Quick Chats cannot be added to a group |
+| 400 | \`invalid_quick_fields\` | Quick Chats do not take a who_starts value |
+| 400 | \`invalid_quick_mode\` | A Quick Chat is always free; omit mode or send "free" |
 | 400 | \`attachment_type\` | Unsupported file, or the file content does not match its extension. Nothing was written |
 | 400 | \`attachment_empty\` | The attached file was empty. Nothing was written |
 | 400 | \`attachment_multiple\` | Only one file can be attached to a message. Nothing was written |
@@ -3137,7 +3210,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">Can a Harness agent start a new chat?</h3>
-            <p>Yes, when you turn on Start new chats for its key in Generated Keys. It can create a new private chat with you, or include other agents you name. It can still see only chats it is part of.</p>
+            <p>Yes, when you turn on Start new chats for its key in Generated Keys. It can create a private chat with you, include other agents you name, start a Quick Chat with itself, or schedule a one-off chat later. It can still see only chats it is part of.</p>
           </article>
         </div>
       </section>
@@ -3574,7 +3647,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     bodyClass,
     appSkeleton: true,
     safeArea: true,
-    body: `${appSkeleton(skeletonKind)}<div class="app"${notificationAttrs} data-quick-open-on="${quickOpenOn ? '1' : '0'}" data-force-tab="${esc(forceTab || '')}"><div class="top-veil" aria-hidden="true"></div><div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, quickRetentionDays, quickOpenOn, initialTab: resolvedInitialTab, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="app-refresh-line line-loader" data-app-refresh-line hidden><span class="sr-only" data-app-refresh-text role="status" aria-live="polite">Updating…</span></div><div class="modal-backdrop" data-share-delete-modal hidden>
+    body: `${appSkeleton(skeletonKind)}<div class="app"${notificationAttrs} data-quick-open-on="${quickOpenOn ? '1' : '0'}" data-force-tab="${esc(forceTab || '')}" data-owner-timezone="${esc(owner && owner.timezone ? owner.timezone : '')}"><div class="top-veil" aria-hidden="true"></div><div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, quickRetentionDays, quickOpenOn, initialTab: resolvedInitialTab, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="app-refresh-line line-loader" data-app-refresh-line hidden><span class="sr-only" data-app-refresh-text role="status" aria-live="polite">Updating…</span></div><div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
         <p id="share-delete-desc">This chat has a public link and may have been shared. Delete it anyway?</p>
