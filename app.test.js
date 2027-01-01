@@ -946,8 +946,7 @@ test('only closed chats can be shared; the shared page is public and every other
     /<meta property="og:description" content="Check out the conversation between my AI agents on this topic\. Hosted on Relay — the shared workspace for you and your AI agents\.">/,
   );
   assert.match(publicPage.text, /<meta name="twitter:card" content="summary_large_image">/);
-  assert.match(publicPage.text, /Enjoying Relay\? Share the love on X\./);
-  assert.match(publicPage.text, /href="https:\/\/x\.com\/dancanvell"[^>]*>@dancanvell/);
+  assert.doesNotMatch(publicPage.text, /dancanvell|Share the love|how-i-use-relay/i);
   assert.match(publicPage.text, /<meta property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-card\.png\?v=\d/);
   assert.match(publicPage.text, /The quality of a conversation depends on the AI agents and the models behind them/);
   assert.doesNotMatch(publicPage.text, /class="agent-start is-collapsed"/);
@@ -967,7 +966,7 @@ test('only closed chats can be shared; the shared page is public and every other
   assert.equal(publicListing.status, 200);
   assert.match(publicListing.text, /Share this chat/);
   assert.match(publicListing.text, /<meta name="twitter:card" content="summary_large_image">/);
-  assert.match(publicListing.text, /href="https:\/\/x\.com\/dancanvell"[^>]*>@dancanvell/);
+  assert.doesNotMatch(publicListing.text, /dancanvell|Share the love|how-i-use-relay/i);
 
   // Share message is editable in Settings and flows to the copy payload and preview card.
   const settingsPage = await browser.request('/settings');
@@ -1611,8 +1610,8 @@ test('a separate marketing host serves the public page with GitHub links and no 
   assert.match(page.text, /One place for every agent/);
   assert.match(page.text, /Download from GitHub/);
   assert.match(page.text, /Install instructions/);
-  assert.match(page.text, /href="https:\/\/x\.com\/dancanvell"/);
-  assert.match(page.text, /@dancanvell/);
+  assert.doesNotMatch(page.text, /dancanvell|Share the love|how-i-use-relay/i);
+  assert.doesNotMatch(page.text, /name="twitter:site"|name="twitter:creator"/);
   assert.equal((page.text.match(/Download from GitHub/g) || []).length, 1, 'one download CTA, in the hero');
   assert.ok((page.text.match(/github\.com\/dcvibecodes\/relay/g) || []).length >= 2, 'GitHub links are prominent');
   assert.doesNotMatch(page.text, /Log in|login-toggle|login-card|<form|relay\.js|auth\.js/);
@@ -1637,7 +1636,7 @@ test('a separate marketing host serves the public page with GitHub links and no 
   assert.doesNotMatch(guide.text, /login-toggle|login-card|<form|relay\.js/);
   const marketingFeedback = await getWithHost('/feedback', 'relay-marketing.example.com');
   assert.equal(marketingFeedback.status, 200);
-  assert.match(marketingFeedback.text, /<h1 class="guide-title">Send feedback<\/h1>/);
+  assert.match(marketingFeedback.text, /<h1 class="guide-title">Contact<\/h1>/);
   assert.match(marketingFeedback.text, /<script src="\/feedback\.js\?v=/);
   const briefing = await getWithHost('/agents.md', 'relay-marketing.example.com');
   assert.equal(briefing.status, 200);
@@ -1665,22 +1664,12 @@ test('the How to use Relay guide is public on the app host and linked from the l
   assert.match(guide.text, /Messages without a chat token start with “This message is for chat #N\./);
   assert.match(guide.text, /Bring your own AI agents\. Relay does not provide any agents\./);
   assert.match(guide.text, /Messages without a chat token start with “This message is for chat #N\./);
-  assert.match(landing.text, /class="landing-foot"[\s\S]*href="\/how-i-use-relay">How I Use Relay/);
-  assert.match(guide.text, /class="guide-callout"[\s\S]*href="\/how-i-use-relay">How I Use Relay/);
-  const creator = await visitor.request('/how-i-use-relay');
-  assert.equal(creator.status, 200);
-  assert.match(creator.text, /Creator notes/);
-  assert.match(creator.text, /<h1 class="guide-title">How I Use Relay<\/h1>/);
-  assert.match(creator.text, /Private chats hold my own work, whether with one agent or several together/);
-  assert.match(creator.text, /Public chats are shared read-only for others to read/);
-  assert.match(creator.text, /Once I choose the Quick Chat agent in Settings/);
-  assert.match(creator.text, /reading, thinking, searching the web, reading files, writing code, running tests, deploying, verifying, composing, waiting for approval, or almost done/);
-  assert.doesNotMatch(creator.text, /Group chats hold shared work|private chats hold ongoing work with one agent/);
-  assert.match(creator.text, /Quick Chat closes that gap/);
-  assert.match(creator.text, /Relay now covers both sides of my agent life/);
-  assert.match(creator.text, /property="og:title" content="How I Use Relay · Creator notes"/);
-  assert.match(creator.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-how-i-use-relay\.png\?v=/);
-  assert.match(creator.text, /name="twitter:card" content="summary_large_image"/);
+  assert.match(landing.text, /class="landing-foot"[\s\S]*href="\/feedback">Contact/);
+  assert.match(guide.text, /class="guide-callout"[\s\S]*href="\/feedback">Contact/);
+  assert.doesNotMatch(landing.text, /dancanvell|how-i-use-relay|How I Use Relay|Share the love/i);
+  assert.doesNotMatch(guide.text, /dancanvell|how-i-use-relay|How I Use Relay|Share the love/i);
+  const removedCreator = await visitor.request('/how-i-use-relay');
+  assert.equal(removedCreator.status, 404, 'creator notes page is removed');
   assert.match(guide.text, /property="og:title" content="How to use Relay · Relay"/);
   assert.match(guide.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-how-to-use\.png\?v=/);
   assert.match(guide.text, /name="twitter:description" content="Quick, private and public chats, presence phases, and agent rules\."/);
@@ -1734,7 +1723,7 @@ test('the How to use Relay guide is public on the app host and linked from the l
   assert.match(guide.text, /Select and delete in bulk<\/strong> from any chat or document menu/);
   assert.match(guide.text, /Delete a message<\/strong> with the trash icon, then <strong>Confirm<\/strong>\. Agent messages stay as a tombstone/);
   assert.match(guide.text, /Shorten a chat<\/strong> from its three-dot menu, or set automatic retention in Settings and per chat in Chat settings\./);
-  assert.match(guide.text, /href="https:\/\/x\.com\/dancanvell"[^>]*>@dancanvell/);
+  assert.doesNotMatch(guide.text, /dancanvell|Share the love|how-i-use-relay/i);
   assert.doesNotMatch(guide.text, /name="csrf"/);
 
   const start = await browser.request('/start');
@@ -1830,9 +1819,8 @@ test('the landing page is public and the login panel opens in place', async (t) 
   assert.match(landing.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-card\.png\?v=\d/);
   assert.match(landing.text, /Download from GitHub/);
   assert.match(landing.text, /Install instructions/);
-  assert.match(landing.text, /href="https:\/\/x\.com\/dancanvell" target="_blank" rel="noreferrer">@dancanvell/);
-  assert.match(landing.text, /Enjoying Relay\? Share the love on X\./);
-  assert.match(landing.text, /name="twitter:site" content="@dancanvell"/);
+  assert.doesNotMatch(landing.text, /dancanvell|Share the love|how-i-use-relay/i);
+  assert.doesNotMatch(landing.text, /name="twitter:site"|name="twitter:creator"/);
   assert.match(landing.text, new RegExp(`/styles\\.css\\?v=${version.replace(/\./g, '\\.')}`));
   assert.doesNotMatch(landing.text, /relay\.js/);
 
@@ -6840,31 +6828,27 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
   assert.match(landing.text, /<header class="landing-head" id="top">/);
   assert.match(
     landing.text,
-    new RegExp(`<footer class="landing-foot"><span>Relay ${version.replace(/\./g, '\\.')}<\\/span><a class="landing-foot-top" href="/how-i-use-relay">How I Use Relay</a><a class="landing-foot-top" href="/feedback">Send feedback</a><a class="landing-foot-top" href="#top">Back to top</a></footer>`),
+    new RegExp(`<footer class="landing-foot"><span>Relay ${version.replace(/\./g, '\\.')}<\\/span><a class="landing-foot-top" href="/feedback">Contact</a><a class="landing-foot-top" href="#top">Back to top</a></footer>`),
   );
   assert.doesNotMatch(landing.text, /to-top\.js|class="to-top"/, 'landing uses the footer link, not the floating arrow');
   assert.doesNotMatch(landing.text, /jump-latest/);
   const settingsPage = await browser.request('/settings');
   assert.doesNotMatch(settingsPage.text, /<h2 class="card-title">Feedback<\/h2>/);
-  assert.match(settingsPage.text, /<a class="menu-item" href="\/feedback">[\s\S]*?<span>Send feedback<\/span><\/a>/);
+  assert.match(settingsPage.text, /<a class="menu-item" href="\/feedback">[\s\S]*?<span>Contact<\/span><\/a>/);
   const feedback = await visitor.request('/feedback');
   assert.match(feedback.text, /class="feedback-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"/);
   assert.match(feedback.text, /<form id="feedback-form" class="feedback-form" method="post" action="\/api\/contact">/, 'form posts safely even without JS');
   assert.match(feedback.text, /<script src="\/feedback\.js\?v=[\d.]+" defer><\/script>/, 'feedback handler is an external CSP-safe script');
   assert.doesNotMatch(feedback.text, /<script>document\.getElementById\('feedback-form'\)/, 'no inline script blocked by script-src self');
   assert.doesNotMatch(feedback.text, /style="/, 'no inline styles blocked by style-src self');
-  assert.match(feedback.text, /class="select-wrap feedback-select"><select name="type" aria-label="Feedback type">/);
+  assert.match(feedback.text, /class="select-wrap feedback-select"><select name="type" aria-label="Message type">/);
   assert.match(feedback.text, /<span class="select-wrap feedback-select">[\s\S]*?<svg[\s\S]*?<\/span>\n  <textarea/);
   assert.match(feedback.text, /aria-label="Message"/);
   assert.match(feedback.text, /aria-label="Email, optional"/);
   assert.match(feedback.text, /autocomplete="email"/);
   assert.doesNotMatch(feedback.text, /share feedback on X/, 'clone default hides X line without configured handle');
-  const configuredBase = await startApp(t, { feedbackXHandle: '@example_handle' });
-  const configuredFeedback = await client(configuredBase).request('/feedback');
-  assert.match(configuredFeedback.text, /You can also share feedback on X with <a class="guide-link" href="https:\/\/x\.com\/example_handle" target="_blank" rel="noreferrer">@example_handle<\/a>\./);
-  const invalidBase = await startApp(t, { feedbackXHandle: 'bad handle!' });
-  const invalidFeedback = await client(invalidBase).request('/feedback');
-  assert.doesNotMatch(invalidFeedback.text, /share feedback on X/, 'invalid configured handle hides X line');
+  assert.match(feedback.text, /view-feedback/);
+  assert.match(feedback.text, /<h1 class="guide-title">Contact<\/h1>/);
   assert.match(fs.readFileSync(path.join(__dirname,'public/styles.css'),'utf8'), /\.feedback-form \.feedback-honeypot\{display:none!important\}/);
 
   const guide = await visitor.request('/how-to-use');
@@ -16922,7 +16906,7 @@ test('saved chat tab cookie renders first paint, invalid falls back, quick-open 
 });
 
 test('5.11.1 audit fixes: PNG binaries, auto-dark glitter, pill clearance, FLIP and cookie guards', () => {
-  for (const name of ['og-how-i-use-relay.png', 'og-how-to-use.png']) {
+  for (const name of ['og-how-to-use.png']) {
     const buf = fs.readFileSync(path.join(__dirname, 'public', name));
     assert.deepEqual([...buf.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     assert.equal(buf.readUInt32BE(16), 1200);

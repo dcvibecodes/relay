@@ -22,7 +22,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, nextKeyIdAfterRemoval, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, harnessPane, plansPage, errorPage, landingPage, guidePage, creatorPage, feedbackPage, publicChatsPage, sharedChatPage, newChatPane, quickNewChatPane, chatSettingsPane, keysPane, threadPane, threadMessageItems, sidebar, reactionChips, replyExcerpt, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, harnessPane, plansPage, errorPage, landingPage, guidePage, feedbackPage, publicChatsPage, sharedChatPage, newChatPane, quickNewChatPane, chatSettingsPane, keysPane, threadPane, threadMessageItems, sidebar, reactionChips, replyExcerpt, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
 const { esc } = require('./render');
 const {
   MAX_UPLOAD_BYTES,
@@ -1113,7 +1113,6 @@ function createApp(options = {}) {
   const adminUser = options.admin?.username ?? process.env.RELAY_ADMIN_USER ?? '';
   const adminPassword = options.admin?.password ?? process.env.RELAY_ADMIN_PASSWORD ?? '';
   const adminName = options.admin?.displayName ?? process.env.RELAY_ADMIN_NAME ?? 'You';
-  const feedbackXHandle = options.feedbackXHandle ?? process.env.RELAY_FEEDBACK_X_HANDLE ?? '';
   const marketingHost = String(options.marketingHost ?? process.env.RELAY_MARKETING_HOST ?? '')
     .trim()
     .toLowerCase();
@@ -1467,14 +1466,13 @@ function createApp(options = {}) {
     if (req.method !== 'GET') return null;
     const pathname = req.path;
     if (isMarketingHost(req)) {
-      return pathname === '/' || pathname === '/how-to-use' || pathname === '/how-i-use-relay' || pathname === '/feedback' ? 'marketing' : null;
+      return pathname === '/' || pathname === '/how-to-use' || pathname === '/feedback' ? 'marketing' : null;
     }
     if (
       pathname === '/' ||
       pathname === '/login' ||
       pathname === '/register' ||
       pathname === '/how-to-use' ||
-      pathname === '/how-i-use-relay' ||
       pathname === '/feedback' ||
       pathname === '/plans' ||
       pathname === '/public-chats' ||
@@ -1557,7 +1555,7 @@ function createApp(options = {}) {
     if ((req.method === 'GET' || req.method === 'HEAD') && req.path === '/') {
       return res.send(landingPage({ marketing: true, baseUrl: baseUrlOf(req) }));
     }
-    if ((req.method === 'GET' || req.method === 'HEAD') && (req.path === '/how-to-use' || req.path === '/how-i-use-relay' || req.path === '/feedback' || req.path === '/plans' || req.path === '/agents.md' || req.path === '/agents' || req.path === '/public-chats')) {
+    if ((req.method === 'GET' || req.method === 'HEAD') && (req.path === '/how-to-use' || req.path === '/feedback' || req.path === '/plans' || req.path === '/agents.md' || req.path === '/agents' || req.path === '/public-chats')) {
       return next();
     }
     return res.status(404).type('text/plain; charset=utf-8').send('Not found');
@@ -1679,11 +1677,7 @@ function createApp(options = {}) {
     res.send(guidePage({ baseUrl: baseUrlOf(req), signedIn: Boolean(currentSession(req)), marketing: isMarketingHost(req) }));
   });
 
-  app.get('/how-i-use-relay', (req, res) => {
-    res.send(creatorPage({ baseUrl: baseUrlOf(req), signedIn: Boolean(currentSession(req)), marketing: isMarketingHost(req) }));
-  });
-
-  app.get('/feedback', (req,res)=>{res.send(feedbackPage({signedIn:Boolean(currentSession(req)), xHandle:feedbackXHandle, inquiry: req.query.inquiry === 'pro' || req.query.inquiry === 'max' ? req.query.inquiry : ''}));});
+  app.get('/feedback', (req,res)=>{res.send(feedbackPage({signedIn:Boolean(currentSession(req)), inquiry: req.query.inquiry === 'pro' || req.query.inquiry === 'max' ? req.query.inquiry : ''}));});
   app.get('/plans', (req, res) => {
     res.send(plansPage({ signedIn: Boolean(currentSession(req)) }));
   });

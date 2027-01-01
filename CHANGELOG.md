@@ -2,6 +2,12 @@
 
 Every release of Relay, newest first. Versions follow semver; the running version is shown
 
+## 6.2.2 — 1 January 2027
+
+- **Creator identity removed from public pages.** Removed the Share the love / @dancanvell block from landing, guide, Public Chats and shared chats; removed the `/how-i-use-relay` creator page, links and social image; removed Twitter creator/site metadata and the feedback X-handle line. Public contact is now labelled **Contact** (still `/feedback`) with heading **Contact** and button **Send message**.
+- **Contact page matches Relay.** Dedicated `view-feedback` styling uses the app background token in light and dark themes and centers the heading/lede/form column while keeping field text left-aligned.
+- **Verification.** 328 local Node tests pass; public pages contain no creator handle or creator-page link and `/how-i-use-relay` returns 404.
+
 ## 6.2.1 — 1 January 2027
 
 - **Plans & pricing menu icon.** Added a normal stroke-style tag icon to the menu icon set and used it on the burger-menu **Plans & pricing** row. The row previously called a reaction-only icon name and rendered no icon. No other changes.

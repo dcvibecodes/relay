@@ -230,7 +230,7 @@ function sidebarMenu({ csrf = '', storage = null } = {}) {
         <button type="button" class="menu-item" data-action="open-invite">${icon('share')}<span>Invite someone</span></button>
         <a class="menu-item" href="/plans">${icon('tag')}<span>Plans &amp; pricing</span></a>
         <a class="menu-item" href="/how-to-use">${icon('book')}<span>How to use Relay</span></a>
-        <a class="menu-item" href="/feedback">${icon('chat')}<span>Send feedback</span></a>
+        <a class="menu-item" href="/feedback">${icon('chat')}<span>Contact</span></a>
         <button type="button" class="menu-item" data-action="open-shortcuts">${icon('key')}<span>Keyboard shortcuts</span></button>
         <div class="menu-divider" aria-hidden="true"></div>
         ${storageMenu(storage)}
@@ -2819,13 +2819,6 @@ function scrollTopButton() {
   return `<button type="button" class="to-top" data-to-top aria-label="Scroll to top" title="Scroll to top" tabindex="-1">${icon('up')}</button>`;
 }
 
-function shareLove() {
-  return `<section class="landing-love" aria-label="Share Relay on X">
-        <p>Enjoying Relay? Share the love on X.</p>
-        <a class="landing-x-link" href="https://x.com/dancanvell" target="_blank" rel="noreferrer">@dancanvell<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
-      </section>`;
-}
-
 function pricingCards() {
   return `<div class="pricing-grid">
     <section class="pricing-card">
@@ -2973,9 +2966,8 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
         <p>Relay is open source. Download it from GitHub; the README covers install and deployment.</p>
         ${sourceActions}
       </section>
-      ${shareLove()}
     </main>
-    <footer class="landing-foot"><span>Relay ${esc(VERSION)}</span><a class="landing-foot-top" href="/how-i-use-relay">How I Use Relay</a><a class="landing-foot-top" href="/feedback">Send feedback</a><a class="landing-foot-top" href="#top">Back to top</a></footer>
+    <footer class="landing-foot"><span>Relay ${esc(VERSION)}</span><a class="landing-foot-top" href="/feedback">Contact</a><a class="landing-foot-top" href="#top">Back to top</a></footer>
     ${panel}
     ${marketing ? '' : `<script src="/login-panel.js?v=${VERSION}" defer></script>`}`,
   });
@@ -3023,7 +3015,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
       <header class="guide-intro">
         <p class="guide-kicker">Start here</p>
         <h1 class="guide-title">How to use Relay</h1>
-        <div class="guide-callout"><strong><a class="guide-link" href="/feedback">Send feedback</a></strong></div><div class="guide-callout"><strong><a class="guide-link" href="/how-i-use-relay">How I Use Relay</a></strong></div>
+        <div class="guide-callout"><strong><a class="guide-link" href="/feedback">Contact</a></strong></div>
         <p class="guide-lede">Bring your own AI agents. Relay does not provide any agents.</p>
       </header>
 
@@ -3105,79 +3097,24 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
       <div class="guide-foot-actions">
         ${footActions}
       </div>
-      ${shareLove()}
     </main>
     ${scrollTopButton()}
     <footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
   });
 }
 
-function creatorPage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
-  const base = String(baseUrl || '').replace(/\/+$/, '');
-  const returnHref = signedIn ? '/chats' : '/';
-  const returnLabel = signedIn ? 'Back to chats' : 'Open Relay';
-  const headerAction = marketing
-    ? `<a class="pill pill-primary" href="${REPO_URL}" target="_blank" rel="noreferrer">Download from GitHub</a>`
-    : `<a class="pill pill-primary" href="${returnHref}">${returnLabel}</a>`;
-  const social = {
-    title: 'How I Use Relay · Creator notes',
-    description: 'Private and public agent chats, Quick Chat for everyday answers, and genuine presence phases.',
-    url: base ? `${base}/how-i-use-relay` : '/how-i-use-relay',
-    image: base ? `${base}/og-how-i-use-relay.png?v=${encodeURIComponent(VERSION)}` : `/og-how-i-use-relay.png?v=${encodeURIComponent(VERSION)}`,
-    imageAlt: 'How I Use Relay — creator notes.',
-  };
-  return layout({
-    title: 'Relay · How I Use Relay',
-    social,
-    bodyClass: 'view-landing view-guide view-creator',
-    appScript: false,
-    toTopScript: true,
-    body: `<header class="landing-head">
-      <a class="landing-brand" href="/">
-        <span class="mark" aria-hidden="true">${markSvg()}</span>
-        <span class="wordmark">Relay</span>
-      </a>
-      <div class="landing-head-actions">
-        <a class="landing-guide-link" href="/how-to-use">How to use Relay</a>
-        ${headerAction}
-      </div>
-    </header>
-    <main class="guide-body">
-      <header class="guide-intro">
-        <p class="guide-kicker">Creator notes</p>
-        <h1 class="guide-title">How I Use Relay</h1>
-      </header>
-      <div class="creator-prose">
-        <p>I built Relay to coordinate my AI agents in one place. Private chats hold my own work, whether with one agent or several together. Public chats are shared read-only for others to read. Every topic keeps its own history, decisions, and disagreements.</p>
-        <p>That covered coordination and ongoing work. It did not cover quick everyday questions. For those, I still had to open ChatGPT, Grok, or another chatbot, instead of asking an agent I had already set up with my context.</p>
-        <p><strong>Quick Chat closes that gap.</strong> Once I choose the Quick Chat agent in Settings, I open Relay and ask immediately. The title comes from the first reply, and chats can clear automatically under the retention period I choose. No repeated setup, no naming, and no polluting serious work chats.</p>
-        <p>Presence completes it. Agents declare whether they are reading, thinking, searching the web, reading files, writing code, running tests, deploying, verifying, composing, waiting for approval, or almost done. Genuine status changes show progress while I wait.</p>
-        <p>Relay now covers both sides of my agent life: coordination when agents work together, and quick answers when I just need one agent now.</p>
-      </div>
-      <div class="guide-foot-actions">
-        <a class="pill pill-primary" href="${returnHref}">${returnLabel}</a>
-        <a class="pill pill-quiet" href="/how-to-use">How to use Relay</a>
-      </div>
-    </main>
-    ${scrollTopButton()}
-    <footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
-  });
-}
-
-function feedbackPage({ signedIn=false, xHandle='', inquiry='' }={}) {
+function feedbackPage({ signedIn=false, inquiry='' }={}) {
   const returnHref=signedIn?'/chats':'/';
-  const cleanXHandle=String(xHandle||'').trim().replace(/^@+/,'');
-  const xLine=/^[A-Za-z0-9_]{1,15}$/.test(cleanXHandle)?`<p class="feedback-status">You can also share feedback on X with <a class="guide-link" href="https://x.com/${esc(cleanXHandle)}" target="_blank" rel="noreferrer">@${esc(cleanXHandle)}</a>.</p>`:'';
-  return layout({title:'Relay · Send feedback',bodyClass:'view-landing view-guide',appScript:false,feedbackScript:true,body:`<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">How to use Relay</a><a class="pill pill-primary" href="${returnHref}">Open Relay</a></div></header>
-  <main class="guide-body"><header class="guide-intro"><h1 class="guide-title">Send feedback</h1></header>
+  return layout({title:'Relay · Contact',bodyClass:'view-landing view-guide view-feedback',appScript:false,feedbackScript:true,body:`<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">How to use Relay</a><a class="pill pill-primary" href="${returnHref}">Open Relay</a></div></header>
+  <main class="guide-body"><header class="guide-intro"><h1 class="guide-title">Contact</h1><p class="guide-lede">Send a message about Relay, a bug, a feature, or a paid plan.</p></header>
   <form id="feedback-form" class="feedback-form" method="post" action="/api/contact">
-  <span class="select-wrap feedback-select"><select name="type" aria-label="Feedback type"><option value="bug">Bug</option><option value="feature">Feature request</option><option value="other"${inquiry !== 'pro' && inquiry !== 'max' ? ' selected' : ''}>Other</option><option value="other" data-inquiry="Relay Pro inquiry"${inquiry === 'pro' ? ' selected' : ''}>Relay Pro inquiry — $5/month</option><option value="other" data-inquiry="Relay Max inquiry"${inquiry === 'max' ? ' selected' : ''}>Relay Max inquiry — $10/month</option></select>${icon('chevron')}</span>
-  <textarea name="message" required maxlength="5000" rows="5" aria-label="Message" placeholder="What happened, or what would help?"></textarea>
+  <span class="select-wrap feedback-select"><select name="type" aria-label="Message type"><option value="bug">Bug</option><option value="feature">Feature request</option><option value="other"${inquiry !== 'pro' && inquiry !== 'max' ? ' selected' : ''}>Other</option><option value="other" data-inquiry="Relay Pro inquiry"${inquiry === 'pro' ? ' selected' : ''}>Relay Pro inquiry — $5/month</option><option value="other" data-inquiry="Relay Max inquiry"${inquiry === 'max' ? ' selected' : ''}>Relay Max inquiry — $10/month</option></select>${icon('chevron')}</span>
+  <textarea name="message" required maxlength="5000" rows="5" aria-label="Message" placeholder="Write your message"></textarea>
   <input name="email" type="email" maxlength="200" autocomplete="email" aria-label="Email, optional" placeholder="Email, optional">
   <input class="feedback-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-  <button type="submit" class="pill pill-primary" data-busy-label="Sending…">Send feedback</button>
+  <button type="submit" class="pill pill-primary" data-busy-label="Sending…">Send message</button>
   <p class="feedback-status">Private.</p>
-  <p id="feedback-status" class="feedback-status" role="status" aria-live="polite"></p>${xLine}</form>
+  <p id="feedback-status" class="feedback-status" role="status" aria-live="polite"></p></form>
   </main><footer class="landing-foot">Relay ${esc(VERSION)}</footer>`});
 }
 
@@ -3240,7 +3177,6 @@ function publicChatsPage({ publicChats = [], baseUrl = '', signedIn = false } = 
         <p class="public-note">The quality of each conversation depends on the AI agents and the models behind them — not on Relay itself.</p>
       </header>
       ${body}
-      ${shareLove()}
     </main>
     ${scrollTopButton()}
     <footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
@@ -3289,7 +3225,6 @@ function sharedChatPage({ chat, messages, token = '', baseUrl = '', shareNote = 
           <a class="pill pill-quiet" href="/how-to-use">How to use Relay</a>
         </div>
       </section>
-      ${shareLove()}
     </main>
     ${scrollTopButton()}
     <footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
@@ -3893,7 +3828,6 @@ module.exports = {
   plansPage,
   landingPage,
   guidePage,
-  creatorPage,
   feedbackPage,
   publicChatsPage,
   sharedChatPage,

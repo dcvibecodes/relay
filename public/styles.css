@@ -11198,3 +11198,12 @@ button.move-status-chip:focus-visible {
 .pricing-card ul { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
 .pricing-card .pill { margin-top: auto; align-self: flex-start; }
 @media (max-width: 720px) { .pricing-grid { grid-template-columns: 1fr; } }
+
+/* Contact page: same palette as the app, centered column */
+.view-feedback { background: var(--bg); }
+.view-feedback .landing-head { background: var(--bg); }
+.view-feedback .guide-body { max-width: 680px; align-items: center; text-align: center; }
+.view-feedback .guide-intro { display: flex; flex-direction: column; align-items: center; }
+.view-feedback .guide-lede { margin-left: auto; margin-right: auto; }
+.view-feedback .feedback-form { width: 100%; margin: 0 auto; text-align: left; }
+.view-feedback .feedback-status { text-align: center; }

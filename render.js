@@ -407,8 +407,6 @@ function layout({ title, body, bodyClass = '', appScript = true, landingScript =
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${esc(social.imageAlt)}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:site" content="@dancanvell">
-<meta name="twitter:creator" content="@dancanvell">
 <meta name="twitter:title" content="${esc(social.title)}">
 <meta name="twitter:description" content="${esc(social.description)}">
 <meta name="twitter:image" content="${esc(social.image)}">
