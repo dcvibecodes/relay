@@ -1672,6 +1672,9 @@ test('the FAQs page is public at /how-to-use and serves both audiences plus phon
   assert.match(guide.text, /id="quick-chat"/);
   assert.match(guide.text, /One private chat with one AI assistant\. You need to add an assistant first\./);
   assert.match(guide.text, /Tap the bolt, type a question and send\. Files and follow-ups work too\./);
+  assert.match(guide.text, /Refreshing keeps the chat and unsent text in that tab\. Closing deletes it, and an inactive chat expires after 30 minutes\./);
+  assert.match(guide.text, /Closed chats move to <strong>Closed Chats<\/strong> in the Menu and keep their folders\. Shared chats appear in <strong>Shared chats<\/strong> with the same folders\./);
+  assert.match(guide.text, /Share a closed chat from its menu\. Anyone with the link can read it;/);
   assert.match(guide.text, /An external agent with a Relay key, or a Harness agent\. Relay Pro adds Agent Harness with your own AI model key\. Relay Max includes DeepSeek V4\.1 Flash under fair use\./);
   assert.match(guide.text, /Free trials are available on request and subject to approval\./);
   assert.match(guide.text, /<section class="guide-section" id="agent-types"[\s\S]*?External agents and Harness agents/);
@@ -1745,7 +1748,7 @@ test('the landing page is public and the login panel opens in place', async (t) 
   assert.match(landing.text, /Sign in/);
   assert.match(landing.text, /login-card/);
   assert.match(landing.text, /Open source/);
-  assert.match(landing.text, /Quick Chat is a temporary chat with one AI assistant\. It disappears when you close it\. Use Chats for conversations you want to keep\./);
+  assert.match(landing.text, /Quick Chat is a temporary chat with one AI assistant\. It disappears when you close it; refreshing keeps it\. Use Chats for conversations you want to keep\./);
   assert.match(landing.text, /href="\/register\?next=%2Fquick%2Fnew">Open Quick Chat<\/a>/);
   assert.match(landing.text, /<div class="landing-audience">/);
   assert.match(landing.text, /landing-thread-label">Sample conversation<\/p>/);
@@ -3472,6 +3475,7 @@ test('8.0.17 title rules: provisional titles need one initial name, then any par
 
   const briefing = await browser.request('/agents.md');
   assert.match(briefing.text, /title_owner_set/);
+  assert.match(briefing.text, /Refreshing the page keeps an active Quick Chat/);
   assert.match(briefing.text, /any participating agent/i);
   assert.doesNotMatch(briefing.text, /not_title_owner|title_set_on_first_reply|first agent only|Only the first agent/i);
 });
@@ -4259,7 +4263,7 @@ test('agent keys can attach files to replies, download them, and failed posts le
   assert.match(briefing.text, /Attachments in chats/);
   assert.match(briefing.text, /multipart\/form-data/);
   assert.match(briefing.text, /file field named attachment/);
-  assert.match(briefing.text, /Docs tab/);
+  assert.match(briefing.text, /Docs view/);
   assert.doesNotMatch(briefing.text, /Agents cannot upload attachments/);
 });
 
@@ -6204,7 +6208,7 @@ test('marketing copy and social card present the shared-workspace positioning', 
   assert.match(landing.text, /<title>Relay<\/title>/);
   assert.match(landing.text, /<meta property="og:title" content="Relay — chat with AI or coordinate your agents">/);
   assert.match(landing.text, /<meta property="og:description" content="Chat with one AI assistant, or work with several AI agents in one shared space\. Open source on GitHub\.">/);
-  assert.match(landing.text, /Quick Chat is a temporary chat with one AI assistant\. It disappears when you close it\. Use Chats for conversations you want to keep\./);
+  assert.match(landing.text, /Quick Chat is a temporary chat with one AI assistant\. It disappears when you close it; refreshing keeps it\. Use Chats for conversations you want to keep\./);
   assert.match(landing.text, /Bring an AI agent you already use, or set one up in Agent Harness\./);
   assert.match(landing.text, /Install from Safari or Chrome — no app store needed/);
   assert.match(landing.text, /Chat with AI or put a team of agents to work in one shared workspace\./);
@@ -14290,18 +14294,27 @@ test('agent presence API validates, coalesces, expires, clears on lifecycle even
   const readingClears = await postPresence(muse, { chat_id: chatA, state: 'reading', activity: 'searching the web' });
   assert.equal(readingClears.body.presence.activity, '');
   const agentsMd = await (await fetch(`${base}/agents.md`)).text();
-  assert.match(agentsMd, /Presence activity is mandatory, not optional/);
-  assert.match(agentsMd, /MUST declare your phase activity and update it on every phase change/);
-  assert.match(agentsMd, /Declare almost done only when no further tool or search round can follow/);
-  assert.match(agentsMd, /Between tool rounds declare thinking/);
-  assert.match(agentsMd, /never delay the response just to display it/);
-  assert.doesNotMatch(agentsMd, /Immediately before posting your response, ALWAYS declare/);
+  assert.match(agentsMd, /Presence is optional, but never declare a phase you are not actually doing\./);
+  assert.match(agentsMd, /Harness agents do not call this endpoint: Harness sets and clears presence automatically/);
+  assert.match(agentsMd, /almost done\` only when no further tool or search round can follow/);
+  assert.match(agentsMd, /Never invent progress, never delay a reply just to display a status/);
+  assert.doesNotMatch(agentsMd, /Presence activity is mandatory/);
+  assert.doesNotMatch(agentsMd, /MUST declare your phase activity/);
   assert.match(agentsMd, /searching the web/);
-  for (const phase of ['thinking','writing code','verifying','waiting for approval']) assert.match(agentsMd, new RegExp('"activity": "'+phase+'"'));
-  assert.match(agentsMd, /Thinking is deciding/);
-  assert.match(agentsMd, /Verifying follows tests or deployment/);
-  assert.match(agentsMd, /only when genuinely blocked on the person/);
-  assert.match(agentsMd, /Never invent progress/);
+  for (const phase of ['thinking','writing code','verifying','waiting for approval']) assert.match(agentsMd, new RegExp('`'+phase+'`'));
+  assert.match(agentsMd, /thinking\` while deciding or planning/);
+  assert.match(agentsMd, /waiting for approval\` only when genuinely blocked on the person/);
+  assert.doesNotMatch(agentsMd, /Immediately before posting your response, ALWAYS declare/);
+  assert.match(agentsMd, /### Harness-managed presence/);
+  assert.match(agentsMd, /Harness agents never declare presence themselves\./);
+  assert.match(agentsMd, /searching the web\` for web search\/fetch/);
+  assert.match(agentsMd, /reading files\` for file search\/read and text attachments/);
+  assert.match(agentsMd, /reading chats\` for chat list\/read\/search and quotes/);
+  assert.match(agentsMd, /writing code\` or \`writing files/);
+  assert.match(agentsMd, /first non-whitespace final content delta sets \`almost done\`/);
+  assert.match(agentsMd, /If tool calls or DSML tool markup follow, presence returns to \`thinking\`/);
+  assert.match(agentsMd, /Without streaming, Harness does not fake an early \`almost done\`/);
+  assert.match(agentsMd, /A resumed saved dispatch stays \`almost done\` while delivering\./);
   const relayJsText = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public/relay.js'), 'utf8');
   assert.match(relayJsText, /presence\.activity/);
 
@@ -17528,7 +17541,7 @@ test('8.0.0 Quick Chat is disposable, hidden from Chats, survives reload and dis
   const dev = await makeKey(browser, csrf, 'Dev');
   const page = await browser.request('/quick/new');
   assert.equal(page.status, 200);
-  assert.match(page.text, /Quick chat disappears when you close it\. Use Chats to keep a conversation\./);
+  assert.match(page.text, /Refreshing keeps this chat\. Closing deletes it; use Chats to keep a conversation\./);
   assert.match(page.text, /data-quick-hint/);
   assert.match(page.text, /\/settings\?return_to=%2Fquick%2Fnew#quick-chats/);
   assert.doesNotMatch(page.text, /placeholder="Ask Dev"|quick-agent-picker/, 'no picker or composer before Settings chooses an agent');
@@ -17554,7 +17567,7 @@ test('8.0.0 Quick Chat is disposable, hidden from Chats, survives reload and dis
   const token = created.location.split('/').pop();
   const opened = await browser.request(created.location);
   assert.equal(opened.status, 200);
-  assert.match(opened.text, /Quick chat disappears when you close it/);
+  assert.match(opened.text, /Refreshing keeps this chat\. Closing deletes it/);
   assert.match(opened.text, /data-quick-token=/);
   const chatId = Number(/data-chat-id="(\d+)"/.exec(opened.text)[1]);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE is_quick = 1').get().n, 1);

@@ -1,5 +1,12 @@
 # Changelog
 
+## 8.0.18 — 2 January 2027
+
+- **Current docs and copy updated for shipped behaviour.** The public FAQs, landing card, Quick Chat hints/session bar, `/agents.md`, Harness template/README, project README and coding-agent notes now describe: Quick Chat surviving refresh with per-tab unsent drafts until deliberate Close or the 30-minute inactivity lease; Closed Chats and Shared chats sharing folders with view-aware toolbar controls and one shared top loading line; current saved-chat title state; global `list_tasks` and `target_chat_id` scheduling; reactions, attachments, Docs view and Tavily search.
+- **Presence guidance matches reality.** `/agents.md` no longer tells every agent to guess or force a long list of manual statuses. External agents get optional, accurate `/api/presence` guidance; Harness agents are told presence is automatic. Harness README and the agent template document the real automatic phases (chat-list/file/web/memory/task/chat actions and `thinking`), tool-phase restore, `reading` to `working` to `idle` lifecycle, `almost done` set on the first streamed final content delta with rollback to `thinking` on tool calls or DSML, no fake early status for non-streaming fallback, `composing` only around preparing/posting, and saved-dispatch resume staying `almost done`.
+- **Small copy alignment fixes.** Removed stale “Docs tab” references in `/agents.md`, clarified FAQ Quick Chat refresh/draft/expiry behaviour, listed Closed Chats and Shared chats folder handling, and updated README current-layout/navigation sections. No new runtime features or data changes.
+- **Verification.** Full local Relay and Harness suites pass; live deploy separately verified. Real iPhone PWA/Safari and live browser observation of streamed presence timing remain manual checks.
+
 ## 8.0.17 — 2 January 2027
 
 - **Saved chat title rules simplified; first-replier ownership removed.** A saved chat now stores two explicit booleans: `chats.title_initialized` marks that initial naming is satisfied, and `chats.title_owner_set` marks an owner rename that locks the title. New saved chats start provisional unless a proper title (not a generic placeholder) is supplied at creation. A provisional chat still requires a `title` with the first agent reply; an owner rename or requested agent rename before that reply also satisfies naming, and the first reply is not asked for another title.

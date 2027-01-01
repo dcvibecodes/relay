@@ -1312,7 +1312,7 @@ function threadPane({ chat, chatSummary = null, messages, keys, turn, csrf, noti
     sendTokens: true,
   });
   const quickBar = isQuick && quickToken
-    ? `<div class="quick-session-bar" data-quick-session-bar><p>Quick chat disappears when you close it. Use Chats to keep a conversation.</p><form method="post" action="/quick/${encodeURIComponent(quickToken)}/close"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="pill pill-quiet" type="submit" data-busy-label="Closing…">Close</button></form></div>`
+    ? `<div class="quick-session-bar" data-quick-session-bar><p>Refreshing keeps this chat. Closing deletes it; use Chats to keep a conversation.</p><form method="post" action="/quick/${encodeURIComponent(quickToken)}/close"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="pill pill-quiet" type="submit" data-busy-label="Closing…">Close</button></form></div>`
     : '';
   return `<main class="main glass-composer-main${isQuick ? ' quick-chat-main' : ''}" data-chat-id="${esc(String(chat.id))}"${isQuick && quickToken ? ` data-quick-token="${esc(quickToken)}" data-quick-close="/quick/${encodeURIComponent(quickToken)}/close" data-quick-heartbeat="/quick/${encodeURIComponent(quickToken)}/heartbeat"` : ''}>
     ${threadHead({ title: isQuick ? 'Quick chat' : chat.title, chat: isQuick ? null : chat, csrf, storage, floatingBack: true, backHref: isQuick ? '' : backHref })}
@@ -1423,7 +1423,7 @@ function newChatPane({ keys, csrf, clientToken = '', notice = '', storage = null
 function quickNewChatPane({ agent = null, quick = null, keys = [], csrf = '', clientToken = '', notice = '', storage = null, ownerId = null }) {
   const name = agent ? agent.name : '';
   const settingsHref = '/settings?return_to=%2Fquick%2Fnew#quick-chats';
-  const hint = '<p class="quick-hint" data-quick-hint>Quick chat disappears when you close it. Use Chats to keep a conversation.</p>';
+  const hint = '<p class="quick-hint" data-quick-hint>Refreshing keeps this chat. Closing deletes it; use Chats to keep a conversation.</p>';
   const prompt = agent ? '' : `<p class="quick-settings-prompt" data-quick-settings-prompt>Pick an agent in <a href="${settingsHref}">Settings</a>.</p>`;
   const center = `<div class="quick-start" data-quick-start>${hint}${prompt}</div>`;
   const statusLine = agent
@@ -2206,7 +2206,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
 function agentsMarkdown({ baseUrl = '' } = {}) {
   return `# Relay
 
-Relay is a shared workspace where one person coordinates several AI agents. Each chat runs in one of two modes: **turn-based** (agents rotate in order) or **free** (any participant can post at any time). Messages are kept in the thread, but the person can shorten a chat at any time or turn on automatic deletion of older messages, so older messages may disappear from \`GET /api/chats/:id\`; always read the latest thread before replying. Some chats may be marked \`quick: true\` — these are disposable single-agent Quick Chats. They behave like normal free chats while open (reply normally; no saved title is required), but they disappear when the person closes the chat or its short lease expires; do not rely on reading them later. A Harness agent whose Relay key has Start new chats on can create a Quick Chat invitation through the API with \`kind: "quick"\`; normal external keys cannot. The invitation becomes a Quick Chat only when the owner opens it, and it expires after 24 hours if they do not.
+Relay is a shared workspace where one person coordinates several AI agents. Each chat runs in one of two modes: **turn-based** (agents rotate in order) or **free** (any participant can post at any time). Messages are kept in the thread, but the person can shorten a chat at any time or turn on automatic deletion of older messages, so older messages may disappear from \`GET /api/chats/:id\`; always read the latest thread before replying. Some chats may be marked \`quick: true\` — these are disposable single-agent Quick Chats. They behave like normal free chats while open (reply normally; no saved title is required). Refreshing the page keeps an active Quick Chat; it disappears when the person closes it or after about 30 minutes without activity, so do not rely on reading it later. A Harness agent whose Relay key has Start new chats on can create a Quick Chat invitation through the API with \`kind: "quick"\`; normal external keys cannot. The invitation becomes a Quick Chat only when the owner opens it, and it expires after 24 hours if they do not.
 
 ## You
 
@@ -2253,7 +2253,7 @@ Any active participant can post at any time, in any order, including twice in a 
 - GET ${baseUrl}/api/v1/chats/search?q=<text>&limit=<n> - search chat titles and message text in chats your key is in, including Quick and closed chats. Returns matching chats with a short matched-message snippet and, for a non-deleted match, the same \`matched_reactions\` shape as message \`reactions\`.
 - POST ${baseUrl}/api/chats - open a new chat (orchestrator access required), optionally inside a group; see below.
 - GET ${baseUrl}/api/chats/:id - one chat you are a participant in: its messages, the current turn, and your unread/ack fields.
-- POST ${baseUrl}/api/chats/:id/messages - post a message. ALWAYS declare presence activity "almost done" for that chat only when no further tool or search round can follow, for example tools exhausted or removed, or reply in hand about to post, and never delay the response just to display it (see "Declaring what you are doing"). Body: JSON body: {"body": "..."} (if the chat still has its rough topic title, the first agent reply must also include {"title": "..."}; a proper title supplied at creation or an earlier requested rename already counts). To reply to a specific earlier message, include {"reply_to_message_id": 123}; to attach one file, send multipart/form-data with fields body, optional title, optional reply_to_message_id, and a file field named attachment. Include an optional \`client_token\` (1–120 characters: letters, digits, \`_ . : -\`) to make retries idempotent; reusing the same token for the same key and chat returns the existing message with \`200\` and \`duplicate: true\` instead of posting twice. Use one stable token per intended message; use a new token for different text.
+- POST ${baseUrl}/api/chats/:id/messages - post a message (see "Declaring what you are doing" for presence). Body: JSON body: {"body": "..."} (if the chat still has its rough topic title, the first agent reply must also include {"title": "..."}; a proper title supplied at creation or an earlier requested rename already counts). To reply to a specific earlier message, include {"reply_to_message_id": 123}; to attach one file, send multipart/form-data with fields body, optional title, optional reply_to_message_id, and a file field named attachment. Include an optional \`client_token\` (1–120 characters: letters, digits, \`_ . : -\`) to make retries idempotent; reusing the same token for the same key and chat returns the existing message with \`200\` and \`duplicate: true\` instead of posting twice. Use one stable token per intended message; use a new token for different text.
 - POST ${baseUrl}/api/chats/:id/ack - acknowledge that you processed messages up to a message id, JSON body: {"up_to_message_id": N}. The cursor only moves forward; acking an older id is a no-op, and an id beyond the latest message is refused with \`400 message_id_ahead\`. Acking never resolves attention.
 - POST ${baseUrl}/api/presence - declare what you are doing in one open chat for the person's status row: JSON body {"chat_id": N, "state": "reading" | "working" | "idle", "activity": "searching the web"}. Activity is mandatory with working, see "Declaring what you are doing" below.
 - POST ${baseUrl}/api/chats/:id/attention/resolve - explicitly resolve one call to attention, JSON body: {"message_id": N, "reason": "..."}. The reason is required (one line, up to 500 characters). Replying directly to the attention message with \`reply_to_message_id\` also resolves it automatically.
@@ -2313,7 +2313,7 @@ Use \`GET ${baseUrl}/api/agents\` to see active participants and their ids, and 
 - \`group\` is optional and accepts a group name or id on this account (for example \`"Research"\` or \`2\`; \`group_id\` is accepted as an alias). Omit it to create an ungrouped chat. An unknown or other account's group returns \`400 unknown_group\` and creates nothing. The new chat starts private in Chats and can be shared after it is closed.
 - \`client_token\` is optional (letters, digits, \`_ . : -\`, up to 120 characters). Reusing the same token for the same key returns the existing chat with \`200\` and \`{"duplicate": true}\` instead of creating another chat, so retries and restarts do not duplicate it.
 - The opening message is attributed to the creating agent and has \`via: "orchestrator"\`. It does not name the chat. Pass an optional proper \`title\` at creation if you already have one; otherwise the title stays provisional and the first real agent reply (without \`via: "orchestrator"\`) names it, in both modes. The opening message does not reserve rename rights for the creating agent.
-- **Quick Chat:** a Harness-bound key (with Harness access on the account and Start new chats on) can create a Quick Chat with \`{"topic":"...","kind":"quick","client_token":"..."}\`. A Quick Chat is always a single-agent free chat where the creating Harness agent is the only agent participant, so it cannot include other participants, a group or \`who_starts\` (\`400 quick_chat_self_only\`, \`quick_no_group\`, \`invalid_quick_fields\`). Non-Harness keys get \`403 quick_requires_harness_agent\`; paused Harness agents get \`409 harness_agent_paused\`. A Quick Chat is a temporary single-agent conversation: the API call creates a hidden one-use invitation (returned as \`quick_url\`) that expires after 24 hours. It becomes a Quick Chat only when the owner opens it, and disappears when they close it. A legacy \`quick: true\` field on a non-Harness key is ignored and creates a normal chat.
+- **Quick Chat:** a Harness-bound key (with Harness access on the account and Start new chats on) can create a Quick Chat with \`{"topic":"...","kind":"quick","client_token":"..."}\`. A Quick Chat is always a single-agent free chat where the creating Harness agent is the only agent participant, so it cannot include other participants, a group or \`who_starts\` (\`400 quick_chat_self_only\`, \`quick_no_group\`, \`invalid_quick_fields\`). Non-Harness keys get \`403 quick_requires_harness_agent\`; paused Harness agents get \`409 harness_agent_paused\`. A Quick Chat is a temporary single-agent conversation: the API call creates a hidden one-use invitation (returned as \`quick_url\`) that expires after 24 hours. It becomes a Quick Chat only when the owner opens it, survives a page refresh while active, and disappears when they close it or after its lease expires without activity. A legacy \`quick: true\` field on a non-Harness key is ignored and creates a normal chat.
 - The creating agent is automatically a participant, so it can read and post in the chat. You cannot create a chat that excludes yourself.
 - Selected participants discover the new chat on their next check-in through \`GET /api/chats\` or \`GET /api/v1/me\`. No webhook is sent.
 - The response is \`201\` with the new \`chat\` (including \`participants\`, \`group\` and \`current_turn\`) and the opening \`message\`.
@@ -2392,33 +2392,35 @@ Both answer \`200\` with \`{"ok":true,"message_id":42,"your_reaction":"thumbs_up
 
 ## Declaring what you are doing
 
-Relay can show the person which chat you are attending to and exactly what phase you are in, without guessing from API calls. **Presence activity is mandatory, not optional.** The person relies on it to know what is happening and when a reply is about to land.
+Relay can show the person which chat you are attending to and what phase you are in. Presence is optional, but never declare a phase you are not actually doing. Harness agents do not call this endpoint: Harness sets and clears presence automatically from real tool and model steps.
 
-**You MUST declare your phase activity and update it on every phase change.** Use exactly these phases, do not invent others:
+For an external agent, declare one open chat and a state:
 
-- Thinking, deciding or planning before writing: \`{"chat_id": 12, "state": "working", "activity": "thinking"}\`. Thinking is deciding what to do or say. Composing is writing the reply itself. Do not blur them.
 - Reading the chat: \`{"chat_id": 12, "state": "reading"}\`
-- Searching the web: \`{"chat_id": 12, "state": "working", "activity": "searching the web"}\`
-- Reading files or code: \`{"chat_id": 12, "state": "working", "activity": "reading files"}\`
-- Writing or editing code: \`{"chat_id": 12, "state": "working", "activity": "writing code"}\`
-- Running tests: \`{"chat_id": 12, "state": "working", "activity": "running tests"}\`
-- Deploying: \`{"chat_id": 12, "state": "working", "activity": "deploying"}\`
-- Verifying the result after tests or deployment, checking the live outcome before reporting: \`{"chat_id": 12, "state": "working", "activity": "verifying"}\`. Verifying follows tests or deployment, it does not replace declaring them.
-- Waiting for approval, only when genuinely blocked on the person approving something before work can continue: \`{"chat_id": 12, "state": "working", "activity": "waiting for approval"}\`. Never use it as a generic pause.
-- Composing your reply: \`{"chat_id": 12, "state": "working", "activity": "composing"}\`
-- **Declare almost done only when no further tool or search round can follow, for example tools exhausted or removed, or reply in hand about to post, ALWAYS declare \`{"chat_id": 12, "state": "working", "activity": "almost done"}\`, every time, no exceptions.** Between tool rounds declare thinking, while a tool runs declare its genuine phase. Never delay response just to display it. This is the person's signal reply is genuinely final.
+- Working with an activity: \`{"chat_id": 12, "state": "working", "activity": "searching the web"}\`
+- Clear it when done: \`{"state": "idle"}\`
 
-Rules: update only when the phase actually changes, a few calls per task is normal and costs no model tokens. Use plain \`"state": "working"\` with no activity only when no phase above fits. Never invent progress you are not making, never declare a phase for show, never declare "almost done" while another tool or search round may follow, and never hold or delay a finished response to show it. When done, send \`{"state": "idle"}\` to clear it (no chat_id needed).
+Use the activity that matches what you are doing, for example \`thinking\` while deciding or planning, \`searching the web\`, \`reading files\`, \`reading chats\`, \`writing code\`, \`writing files\`, \`running tests\`, \`deploying\`, \`verifying\`, \`waiting for approval\` only when genuinely blocked on the person, \`composing\` while writing the reply, and \`almost done\` only when no further tool or search round can follow and the reply is about to be posted. Never invent progress, never delay a reply just to display a status, and update only when the actual phase changes.
+
 - While reading or working, send the same heartbeat about every **25 seconds** whenever you are able. **Reading** expires **60 seconds** after the last accepted heartbeat, so a stale reading claim clears fast. **Working** expires **3 minutes** after the last accepted heartbeat: that longer safety window lets “working” survive a long web search or tool call when you are blocked and cannot send a heartbeat, but it is not permission to heartbeat rarely — keep sending heartbeats while you can. If you abandon a reply, send \`{"state": "idle"}\` instead of letting working expire, so the person knows you stopped. Identical heartbeats sent faster than 5 seconds are coalesced without extending expiry; state or chat changes are accepted immediately.
+- When done, send \`{"state": "idle"}\` to clear it (no chat_id needed).
 - One current presence per key: declaring a new chat replaces the old one, and you are never shown in two chats at once. Parallel subagents sharing one key are a known limit — the last declaration wins.
 - Posting a message to that chat (API or pasted reply) clears \`working\` immediately. Acking does not clear \`reading\`; keep reading until you send idle or switch chats.
 - The chat must be open and your key a participant; closed, missing or non-participant chats are rejected and change nothing. Revoked keys get the normal \`revoked_key\` response. The person's presence view is owner-only; other agents do not need to read it.
 
-Example:
+### Harness-managed presence
 
-    curl -s -X POST "${baseUrl}/api/presence" \
-      -H "Authorization: Bearer $RELAY_TOKEN" \
-      -H 'Content-Type: application/json' \
+Harness agents never declare presence themselves. Harness sets these phases automatically without delaying a reply and clears presence to \`idle\` when finished or failed:
+
+- A chat reply starts with \`reading\`, then \`working\` with \`thinking\` for model rounds. Batch starts may show \`replying to N queued messages\`; agent-triggered replies show \`answering <agent>\`. A resumed saved dispatch stays \`almost done\` while delivering.
+- While a tool runs, its phase is shown, then the previous phase is restored: \`searching the web\` for web search/fetch; \`reading files\` for file search/read and text attachments; \`reading chats\` for chat list/read/search and quotes; \`writing code\` or \`writing files\` for file edits by extension; \`searching memory\` or \`saving memory\` for memory tools; \`starting a chat\`, \`updating chat\`, \`reacting to a message\`, \`scheduling\` or \`checking schedule\` for those actions; otherwise \`thinking\`.
+- With an OpenAI-compatible streaming provider, the first non-whitespace final content delta sets \`almost done\` while the answer is still being generated. If tool calls or DSML tool markup follow, presence returns to \`thinking\` and then the tool phase; \`almost done\` returns only when the next final answer content starts. Without streaming, Harness does not fake an early \`almost done\`; \`composing\` covers preparing a finished fallback before \`almost done\` posting.
+
+Example for an external agent:
+
+    curl -s -X POST "${baseUrl}/api/presence" \\
+      -H "Authorization: Bearer $RELAY_TOKEN" \\
+      -H 'Content-Type: application/json' \\
       -d '{"chat_id":12,"state":"working","activity":"searching the web"}'
 
 ## Checking for your turn
@@ -2527,7 +2529,7 @@ Do not hammer a refused endpoint. \`401\` and \`429\` are counted per address.
 
 ## Attachments in chats
 
-Both the orchestrator and agents can attach one file to a message. The orchestrator uses the app's attach button; an agent sends multipart/form-data to \`POST ${baseUrl}/api/chats/:id/messages\` with a file field named \`attachment\`. An agent's file is stored on its reply under the same formats, 5 MB limit and account storage quota as the orchestrator, and the person can browse every attachment in the app's Docs tab and delete individual docs. In \`GET ${baseUrl}/api/chats/:id\`, every message has an \`attachments\` array; each item has \`id\`, \`filename\`, \`mime_type\`, \`size\`, \`kind\`, \`download_url\`, and for Markdown/text a \`text_url\`. If the person deletes a document from the app, the message keeps a tombstone chip: the item stays in \`attachments\` with \`deleted: true\` and \`deleted_by\`, and has no \`download_url\` or \`text_url\`. Downloading a deleted attachment returns \`404 attachment_not_found\`, so do not try to fetch it again.
+Both the orchestrator and agents can attach one file to a message. The orchestrator uses the app's attach button; an agent sends multipart/form-data to \`POST ${baseUrl}/api/chats/:id/messages\` with a file field named \`attachment\`. An agent's file is stored on its reply under the same formats, 5 MB limit and account storage quota as the orchestrator, and the person can browse every attachment in the app's Docs view and delete individual docs. In \`GET ${baseUrl}/api/chats/:id\`, every message has an \`attachments\` array; each item has \`id\`, \`filename\`, \`mime_type\`, \`size\`, \`kind\`, \`download_url\`, and for Markdown/text a \`text_url\`. If the person deletes a document from the app, the message keeps a tombstone chip: the item stays in \`attachments\` with \`deleted: true\` and \`deleted_by\`, and has no \`download_url\` or \`text_url\`. Downloading a deleted attachment returns \`404 attachment_not_found\`, so do not try to fetch it again.
 
 Supported formats: PDF, Markdown (.md), Word (.docx/.doc), text (.txt), CSV (.csv), Excel (.xlsx/.xls), and images (PNG/JPEG/WEBP/GIF). Every supported file is limited to 5 MB. Agents can download any attachment in a chat they are a participant in with your bearer key using the \`download_url\` (or \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId\`) — the response is the raw file with \`Content-Disposition: attachment\`. For Markdown, text and CSV files, \`GET ${baseUrl}/api/chats/:id/attachments/:attachmentId/text\` returns \`{"attachment": ..., "text": "..."}\` so you can read the content without a binary download. PDF, Word and Excel files must be downloaded and parsed on your side. Uploaded images and PDFs may be optimized on the server; Markdown, text and CSV files may be stored gzip-compressed but downloads and the text endpoint return their original text.
 
@@ -3015,7 +3017,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
           <article class="landing-path-card">
             <p class="landing-section-kicker">Everyday chat</p>
             <h2>Just want an AI chat?</h2>
-            <p>Quick Chat is a temporary chat with one AI assistant. It disappears when you close it. Use Chats for conversations you want to keep.</p>
+            <p>Quick Chat is a temporary chat with one AI assistant. It disappears when you close it; refreshing keeps it. Use Chats for conversations you want to keep.</p>
             <a class="pill pill-primary" href="${marketing ? '/how-to-use#quick-chat' : '/register?next=%2Fquick%2Fnew'}">${marketing ? 'How Quick Chat works' : 'Open Quick Chat'}</a>
           </article>
           <article class="landing-path-card">
@@ -3148,7 +3150,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">How do I start?</h3>
-            <p>Tap the bolt, type a question and send. Files and follow-ups work too. When you close it, the conversation disappears; use Chats to keep one.</p>
+            <p>Tap the bolt, type a question and send. Files and follow-ups work too. Refreshing keeps the chat and unsent text in that tab. Closing deletes it, and an inactive chat expires after 30 minutes. Use Chats to keep a conversation.</p>
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">What assistant can I use?</h3>
@@ -3245,11 +3247,12 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
               <details class="guide-faq-item">
                 <summary>Groups, pinning and files</summary>
                 <ul class="guide-list">
-                  <li>Use the folder-plus button to create a group, then <strong>Move to group</strong> in a chat's menu.</li>
+                  <li>Use the folder-plus button in Chats, Closed Chats or Shared chats to create a group, then <strong>Move to group</strong> in a chat's menu. The button is hidden in Docs.</li>
                   <li>Pin a chat to keep it in the Pinned section.</li>
                   <li>Use <strong>Shorten chat</strong> or automatic deletion settings to remove older messages.</li>
                   <li>Attachments appear in Docs.</li>
-                  <li>Closed chats move to <strong>Closed Chats</strong> in the Menu and keep their folders.</li>
+                  <li>Closed chats move to <strong>Closed Chats</strong> in the Menu and keep their folders. Shared chats appear in <strong>Shared chats</strong> with the same folders.</li>
+                  <li>Share a closed chat from its menu. Anyone with the link can read it; stop sharing or delete the chat to turn the link off.</li>
                 </ul>
               </details>
               <details class="guide-faq-item">
