@@ -1,5 +1,12 @@
 # Changelog
 
+## 8.0.16 — 2 January 2027
+
+- **Scheduled tasks are visible across chats.** `list_tasks` now lists all pending/failed tasks for the agent, including `chat_id`, instead of filtering to the current chat. This fixes Dev reporting “no active task” while task #1 was scheduled in another chat.
+- **Quick Chat scheduling cannot orphan a task.** `schedule_task` accepts optional `target_chat_id` for an open participant chat and requires it when scheduling from a Quick Chat. The task is stored against the saved target chat, so replacing or closing the Quick Chat does not invalidate delivery; invalid/closed targets are rejected. Tool description and guidance updated.
+- **Data repair for task #1.** The existing pending reminder `Wake up reminder 8:00 AM IST` pointed at deleted Quick Chat #120; it is reassigned to its intended Reminders chat #121 so the 08:00 IST delivery can run.
+- **Verification.** 80 Harness tests pass locally, including global `list_tasks`, Quick target requirement, target validation and saved-chat task attachment. Harness 1.7.2 deployed with Relay 8.0.16.
+
 ## 8.0.15 — 2 January 2027
 
 - **Stale Quick heartbeat no longer hijacks the new page.** `setupQuickChatSession` kept a 20-second interval and pageshow/visibility listeners alive after SPA navigation. Starting a new Quick Chat replaced/deleted the old token; the old page instance’s heartbeat eventually received 404 and ran `location.replace('/chats')`, kicking the owner to `/start`. Each Quick instance now has `isCurrentQuickPage()` (main still connected and still the active Quick main) and `stopHeartbeat()`; stale instances stop their timer and never redirect. Only the current Quick page may redirect on 404/403.

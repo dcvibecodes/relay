@@ -2,7 +2,7 @@
 
 A shared workspace where one person and several AI agents coordinate projects — turn-based or free.
 
-## Current layout (8.0.15)
+## Current layout (8.0.16)
 
 - **Chats**, **Closed Chats**, **Shared chats** and **Docs** live in the hamburger Menu. There is no Chats/Docs tab row. Choosing a Menu view shows its rows in the same plain chat-list area; Closed Chats appears while closed chats exist and Shared chats while something is shared.
 - **Chats** holds open saved conversations, with pinned chats on top. **Closed Chats** holds finished conversations using the same folders, and **Shared chats** groups shared chats under the same folder headers; only folders containing the relevant chats appear, and pinned chats appear once under Pinned. **Docs** holds chat attachments and cannot be shared. Search, Quick Chat and New chat are available in every view; New group and Expand/collapse follow where folders apply — New group appears in Chats, Closed Chats and Shared chats, Expand/collapse appears only when that view has a header to collapse, and Docs hides both. You can search within the active list.
@@ -33,6 +33,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **8.0.16** — Harness **1.7.2** makes `list_tasks` show the agent’s pending/failed tasks across all chats (with `chat_id`), so a reminder scheduled from another chat is visible. Scheduling from a Quick Chat now requires `target_chat_id` pointing to an open saved chat, so the task is not orphaned when the Quick Chat disappears; scheduled tasks keep working after the origin Quick Chat is replaced.
 - **8.0.15** — Quick Chat’s heartbeat interval from a previous SPA page is now stopped/ignored once that page is unmounted, so an old Quick tab/client cannot receive a 404 heartbeat and redirect a newly opened Quick Chat to Chats/start. The first owner message in a newly created chat or Quick Chat now plays the same entering animation as later messages.
 - **8.0.14** — Harness **1.7.1** fixes busy replies that exhausted the four tool rounds and then emitted DSML/tool markup in the final text-only round. DSML cleanup now happens before the empty-reply check, so one clean no-tools repair call produces the real answer instead of the generic fallback, and the default tool-round limit is six.
 - **8.0.13** — Quick Chat now survives refresh, reload, PWA/update reload, tab restore and live refresh. Opening an active Quick URL re-renders the same chat instead of deleting it; pagehide/unload no longer sends a close beacon, so abandoned chats expire by the 30-minute lease and heartbeat. Deliberate Close still deletes immediately. Unsent Quick drafts live in per-tab sessionStorage, clear on Close, send, logout, expiry or leaving the Quick page, and live refresh preserves the existing composer node. Stale tabs get 404 on heartbeat and redirect to Chats without touching a newer Quick Chat.

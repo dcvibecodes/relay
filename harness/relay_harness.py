@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.7.1"
+VERSION = "1.7.2"
 PROTOCOL = 1
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = ROOT / "templates"
@@ -1804,13 +1804,14 @@ def tool_specs(permission, can_create_chats=False, agent_triggered=False):
     if permission >= 3:
         add(
             "schedule_task",
-            "Schedule a future reminder/follow-up in this chat, or a one-off scheduled chat creation. For a reminder, set prompt. For scheduled creation, set action.kind create_chat with action.chat_kind quick, private_free, turn or free_group and action.topic/participants/who_starts/group; this uses the same rules as create_chat and requires Start new chats. due_at is an ISO timestamp or seconds from now. Include timezone (IANA name) or rely on the owner's known timezone; if neither exists, ask the owner once instead of guessing. Confirm local date, time and timezone back.",
+            "Schedule a future reminder/follow-up, or a one-off scheduled chat creation. For a reminder, set prompt. For scheduled creation, set action.kind create_chat with action.chat_kind quick, private_free, turn or free_group and action.topic/participants/who_starts/group; this uses the same rules as create_chat and requires Start new chats. due_at is an ISO timestamp or seconds from now. Include timezone (IANA name) or rely on the owner's known timezone; if neither exists, ask the owner once instead of guessing. target_chat_id optionally sends the task/result to another open chat you participate in and is required when scheduling from a Quick Chat. Confirm local date, time and timezone back.",
             {
                 "title": {"type": "string"},
                 "prompt": {"type": "string"},
                 "due_at": {"type": "string"},
                 "timezone": {"type": "string"},
                 "every_seconds": {"type": "integer"},
+                "target_chat_id": {"type": "integer"},
                 "action": {
                     "type": "object",
                     "properties": {
@@ -1825,7 +1826,7 @@ def tool_specs(permission, can_create_chats=False, agent_triggered=False):
             },
             ["title", "due_at"],
         )
-        add("list_tasks", "List pending scheduled tasks for this chat, including action, timezone and result chat.", {})
+        add("list_tasks", "List pending and failed scheduled tasks for this agent across all chats, including chat_id, action, due time, timezone and result chat.", {})
     if permission >= 4:
         add("write_file", "Create or replace a file inside the agent workspace. Prefer update_file_section for saving rules and notes. A backup is made first.", {"path": {"type": "string"}, "content": {"type": "string"}}, ["path", "content"])
         add("update_file_section", "Add or update one section of an agent Markdown/text file. Use this instead of rewriting a large file to save a rule, fact, preference or correction. action new creates a clear section, append adds to an existing section, replace updates an existing section or old_text in place.", {"path": {"type": "string"}, "heading": {"type": "string"}, "content": {"type": "string"}, "action": {"type": "string", "enum": ["new", "append", "replace"]}, "old_text": {"type": "string"}}, ["path", "heading", "content"])
@@ -2438,6 +2439,20 @@ def execute_tool(agent, relay, chat, ctx, name, args):
             chat_info = data.get("chat") or {}
             result = f"Renamed chat #{chat_id} to \"{chat_info.get('title') or title}\"."
         elif name == "schedule_task":
+            task_chat_id = int(ctx["chat_id"])
+            raw_target_chat = args.get("target_chat_id")
+            if raw_target_chat is not None and str(raw_target_chat).strip() != "":
+                try:
+                    task_chat_id = int(str(raw_target_chat).strip().lstrip("#"))
+                except Exception:
+                    raise ValueError("invalid_target_chat_id")
+                if task_chat_id <= 0 or relay is None:
+                    raise ValueError("invalid_target_chat_id")
+                target_status, target_detail = relay.request("GET", f"/api/chats/{task_chat_id}")
+                if target_status != 200 or (target_detail or {}).get("chat", {}).get("status") != "open":
+                    raise ValueError("target_chat_not_open: target_chat_id must be an open Relay chat you participate in")
+            elif (ctx.get("chat") or {}).get("quick"):
+                raise ValueError("quick_chat_target_required: a Quick Chat disappears, so schedule the task into a saved open chat with target_chat_id")
             action_arg = args.get("action")
             if isinstance(action_arg, str):
                 action_arg = {"kind": action_arg}
@@ -2486,7 +2501,7 @@ def execute_tool(agent, relay, chat, ctx, name, args):
             action_text = json.dumps(action_json, sort_keys=True, ensure_ascii=False)
             existing = DB.run(
                 "SELECT id FROM tasks WHERE agent_id=? AND chat_id=? AND status='pending' AND title=? AND due_at=? AND action_kind=? AND action_json=? LIMIT 1",
-                (agent["id"], ctx["chat_id"], title[:120], due_iso, action_kind, action_text),
+                (agent["id"], task_chat_id, title[:120], due_iso, action_kind, action_text),
                 commit=False,
                 fetch="one",
             )
@@ -2498,7 +2513,7 @@ def execute_tool(agent, relay, chat, ctx, name, args):
                     "VALUES(?,?,?,?,?,?,'pending',?,?,?,'',?,?)",
                     (
                         agent["id"],
-                        ctx["chat_id"],
+                        task_chat_id,
                         title[:120],
                         prompt[:1500],
                         due_iso,
@@ -2511,7 +2526,7 @@ def execute_tool(agent, relay, chat, ctx, name, args):
                     ),
                 )
                 if action_kind == "create_chat":
-                    token = unique_token(agent, ctx["chat_id"], f"task-create:{tid}:{due_iso}")
+                    token = unique_token(agent, task_chat_id, f"task-create:{tid}:{due_iso}")
                     DB.run("UPDATE tasks SET client_token=? WHERE id=?", (token, tid))
                 kind_note = f" ({action_json['label']})" if action_kind == "create_chat" else ""
                 result = (
@@ -2520,9 +2535,9 @@ def execute_tool(agent, relay, chat, ctx, name, args):
                 )
         elif name == "list_tasks":
             rows = DB.run(
-                "SELECT id,title,due_at,timezone,action_kind,action_json,every_seconds,status,attempts,last_error,result_chat_id,result_kind "
-                "FROM tasks WHERE agent_id=? AND chat_id=? AND status IN ('pending','failed') ORDER BY due_at LIMIT 20",
-                (agent["id"], ctx["chat_id"]),
+                "SELECT id,chat_id,title,due_at,timezone,action_kind,action_json,every_seconds,status,attempts,last_error,result_chat_id,result_kind "
+                "FROM tasks WHERE agent_id=? AND status IN ('pending','failed') ORDER BY due_at LIMIT 20",
+                (agent["id"],),
                 commit=False,
                 fetch="all",
             )

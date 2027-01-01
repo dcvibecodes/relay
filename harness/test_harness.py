@@ -2322,5 +2322,30 @@ class HarnessPresenceStreamingTests(unittest.TestCase):
         self.assertIn("outcome=repair", audit_row["result"])
         self.assertGreaterEqual(h.MAX_TOOL_ROUNDS, 6, "busy tool-using replies get more than four tool rounds")
 
+    def test_list_tasks_is_global_and_quick_scheduling_requires_saved_target(self):
+        agent = {**make_agent("Global Task Tester"), "permission": 3}
+        h.DB.run("UPDATE agents SET permission=3 WHERE id=?", (agent["id"],))
+        h.DB.run("INSERT INTO tasks(agent_id,chat_id,title,prompt,due_at,every_seconds,status,action_kind,action_json,timezone,client_token,created_at,updated_at) VALUES(?,?,?,?,?,?,'pending','prompt','{}','UTC','',?,?)", (agent["id"], 100, "Reminder from another chat", "wake up", "2099-01-01T00:00:00.000Z", 0, h.now_iso(), h.now_iso()))
+        result, ok = h.execute_tool(agent, None, {"id": 200}, {"chat_id": 200, "allow_private_memory": True, "chat": {"id": 200, "quick": False}}, "list_tasks", {})
+        self.assertTrue(ok)
+        rows = json.loads(result)
+        self.assertTrue(any(r["title"] == "Reminder from another chat" and r["chat_id"] == 100 for r in rows), "tasks are visible from another chat")
+
+        quick_ctx = {"chat_id": 300, "allow_private_memory": True, "can_create_chats": False, "chat": {"id": 300, "quick": True}, "self_key_id": 5, "owner_timezone": "UTC"}
+        result, ok = h.execute_tool(agent, None, {"id": 300}, quick_ctx, "schedule_task", {"title": "Orphan risk", "due_at": "2099-01-01T00:00:00Z", "prompt": "remind me"})
+        self.assertFalse(ok)
+        self.assertIn("quick_chat_target_required", result)
+
+        relay = FakeRelay([(200, {"chat": {"id": 121, "status": "open"}})])
+        result, ok = h.execute_tool(agent, relay, {"id": 300}, quick_ctx, "schedule_task", {"title": "Reminder in saved chat", "due_at": "2099-01-01T00:00:00Z", "prompt": "remind me", "target_chat_id": 121})
+        self.assertTrue(ok, result)
+        self.assertEqual(relay.calls[0]["path"], "/api/chats/121")
+        row = h.DB.run("SELECT chat_id,title FROM tasks WHERE agent_id=? AND title=?", (agent["id"], "Reminder in saved chat"), commit=False, fetch="one")
+        self.assertEqual(row["chat_id"], 121, "task is attached to the saved target chat, not the Quick Chat")
+        relay_bad = FakeRelay([(404, {"error": "chat_not_found"})])
+        result, ok = h.execute_tool(agent, relay_bad, {"id": 300}, quick_ctx, "schedule_task", {"title": "Bad target", "due_at": "2099-01-01T00:00:00Z", "prompt": "remind me", "target_chat_id": 999})
+        self.assertFalse(ok)
+        self.assertIn("target_chat_not_open", result)
+
 if __name__ == "__main__":
     unittest.main()
