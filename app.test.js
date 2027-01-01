@@ -6,6 +6,7 @@ const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const http = require('node:http');
 const { execFileSync } = require('node:child_process');
 
 const { createApp } = require('./app');
@@ -16858,7 +16859,7 @@ test('notification repair config renders on every app page, server toggle stays 
   assert.match(startPage.text, /<div class="app" data-notifications-account-enabled="1" data-vapid-public-key="[^"]+" data-sw-url="\/sw\.js\?v=\d+\.\d+\.\d+" data-csrf="[^"]+"[^>]*>/, 'notification repair config is present on non-Settings app pages too');
 
   const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
-  assert.equal((appJs.match(/notifications: notificationsConfig\(req\.owner\),/g) || []).length, 10, 'every appPage call receives notification config');
+  assert.equal((appJs.match(/notifications: notificationsConfig\(req\.owner\),/g) || []).length, 11, 'every appPage call receives notification config');
   assert.match(appJs, /swUrl: `\/sw\.js\?v=\$\{encodeURIComponent\(pkg\.version\)\}`/);
 
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
@@ -17104,4 +17105,122 @@ test('5.11.25 phone row popovers sit above the floating navigation pill', () => 
   assert.match(css, /\.chat-row-popover \{[^}]*z-index:\s*60;/s);
   assert.match(css, /body\.mobile-nav-pill-active \.sidebar-head \.head-actions\[data-mobile-nav-pill="1"\],\s*\.nav-snapshot\.sidebar \.head-actions\[data-mobile-nav-pill="1"\] \{[^}]*z-index:\s*50;/s);
   assert.doesNotMatch(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{[^}]*z-index:\s*1;\s*\}/s, 'no phone chat-panels stacking context traps popovers under the pill');
+});
+
+test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and uses idempotent agent posts', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-harness-test-'));
+  const socketPath = path.join(dir, 'control.sock');
+  const token = 'test-token';
+  const agents = new Map();
+  const calls = [];
+  const fakeHarness = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      const parsed = raw ? JSON.parse(raw) : {};
+      const url = new URL(req.url, 'http://harness.local');
+      calls.push({ method: req.method, path: url.pathname, token: req.headers['x-harness-token'], body: parsed });
+      const send = (status, data) => {
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(data));
+      };
+      if (req.headers['x-harness-token'] !== token) return send(401, { ok: false, error: 'unauthorized' });
+      if (url.pathname === '/health') return send(200, { ok: true, version: '1.0.0', protocol: 1, agents: agents.size, enabled_agents: agents.size });
+      if (url.pathname === '/agents' && req.method === 'GET') {
+        const owner = Number(url.searchParams.get('owner_id'));
+        return send(200, { ok: true, agents: [...agents.values()].filter((a) => Number(a.owner_id) === owner).map((a) => a.public) });
+      }
+      if (url.pathname === '/agents' && req.method === 'POST') {
+        const id = 'h' + (agents.size + 1);
+        const agent = {
+          id,
+          owner_id: parsed.owner_id,
+          public: { id, owner_id: parsed.owner_id, relay_key_id: parsed.relay_key_id, name: parsed.name, provider: parsed.provider, base_url: parsed.base_url, model: parsed.model, permission: parsed.permission, quick_memory: Boolean(parsed.quick_memory), token_budget: parsed.token_budget, enabled: true, status: 'connected', last_error: '', has_provider_key: true, has_relay_key: true, created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+          relayKey: parsed.relay_key,
+        };
+        agents.set(id, agent);
+        return send(200, { ok: true, agent: agent.public, tested: true, test_reply: 'OK' });
+      }
+      const agentMatch = /^\/agents\/([^/]+)(?:\/(memory|test))?$/.exec(url.pathname);
+      if (agentMatch) {
+        const agent = agents.get(agentMatch[1]);
+        if (!agent) return send(404, { ok: false, error: 'agent_not_found' });
+        if (agentMatch[2] === 'memory' && req.method === 'GET') return send(200, { ok: true, files: { 'MEMORY.md': '# Durable memory\n' }, entries: [] });
+        if (agentMatch[2] === 'memory' && req.method === 'POST') return send(200, { ok: true, saved: parsed.file });
+        if (agentMatch[2] === 'test') return send(200, { ok: true, tested: true, reply: 'OK', agent: agent.public });
+        if (req.method === 'GET' && !agentMatch[2]) return send(200, { ok: true, agent: agent.public, usage: { total: 11, prompt: 10, completion: 1 }, usage_days: [], tasks: [], audit: [] });
+        if (req.method === 'PATCH') return send(200, { ok: true, agent: { ...agent.public, ...parsed } });
+      }
+      send(200, { ok: true });
+    });
+  });
+  await new Promise((resolve) => fakeHarness.listen(socketPath, resolve));
+  t.after(() => { try { fakeHarness.close(); } catch {} });
+
+  const { base, store } = await startAppWith(t, { harness: { socketPath, token } });
+  const { browser, csrf } = await signedIn(base, t);
+  let res = await browser.request('/settings');
+  assert.match(res.text, /id="agent-harness"/);
+  assert.match(res.text, /Set up Harness/);
+  res = await browser.request('/harness');
+  assert.equal(res.status, 200);
+  assert.match(res.text, /Set up an agent/);
+  assert.match(res.text, /Administrators only/);
+  const providerKey = 'provider-secret-value-123456789';
+  res = await browser.request('/harness/create', {
+    method: 'POST',
+    form: { csrf, name: 'HarnessOne', base_url: 'https://api.example.com/v1', model: 'test-model', provider_key: providerKey, permission: '2', token_budget: '500000', quick_memory: '1' },
+  });
+  assert.equal(res.status, 302);
+  assert.match(res.location, /^\/harness\?agent=h1&notice=harness_created/);
+  assert.equal(agents.size, 1);
+  assert.equal(agents.get('h1').relayKey.startsWith('relay_sk_'), true);
+  const bindings = store.listHarnessBindings(1);
+  assert.equal(bindings.length, 1);
+  assert.equal(bindings[0].harness_agent_id, 'h1');
+  assert.equal(bindings[0].relay_key_id, Number(agents.get('h1').public.relay_key_id));
+  const agentPage = await browser.request(res.location);
+  assert.equal(agentPage.status, 200);
+  assert.doesNotMatch(agentPage.text, new RegExp(providerKey), 'Relay never renders the provider key back');
+  assert.doesNotMatch(JSON.stringify(store.listHarnessBindings(1)), new RegExp(providerKey), 'binding rows never hold the provider key');
+
+  const second = await registerUser(base, 'seconduser');
+  res = await second.browser.request('/settings');
+  assert.doesNotMatch(res.text, /id="agent-harness"/, 'non-allowed users do not see a dead Harness control');
+  res = await browser.request('/harness/policy', { method: 'POST', form: { csrf, policy: 'all' } });
+  assert.equal(res.status, 302);
+  res = await second.browser.request('/settings');
+  assert.match(res.text, /id="agent-harness"/);
+  assert.match(res.text, /Set up Harness/);
+  res = await second.browser.request('/harness/create', {
+    method: 'POST',
+    form: { csrf: second.csrf, name: 'HarnessTwo', base_url: 'https://api.example.com/v1', model: 'test-model', provider_key: 'second-key', permission: '1', token_budget: '100000' },
+  });
+  assert.equal(res.status, 302);
+  assert.equal(agents.get('h2').public.owner_id, 2, 'each owner gets an isolated Harness agent');
+  assert.equal(store.listHarnessBindings(2).length, 1);
+  assert.equal(store.listHarnessBindings(1).length, 1);
+
+  const first = agents.get('h1');
+  const key = first.relayKey;
+  assert.equal((await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(first.public.relay_key_id), quick_retention_days: '7' } })).status, 302);
+  const quick = await browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Hello HarnessOne' } });
+  assert.equal(quick.status, 302);
+  const chatId = Number(quick.location.split('/').pop());
+  const me = await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${key}` } });
+  assert.equal(me.status, 200);
+  const meData = await me.json();
+  assert.equal(meData.server_time_ms > 0, true);
+  assert.equal(meData.chats.some((chat) => chat.id === chatId), true);
+  const sendAgent = () => fetch(`${base}/api/chats/${chatId}/messages`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Idempotent reply', body: 'Idempotent reply', client_token: 'idem-key-1' }) });
+  const posted = await sendAgent();
+  assert.equal(posted.status, 201);
+  const duplicate = await sendAgent();
+  assert.equal(duplicate.status, 200);
+  const dup = await duplicate.json();
+  assert.equal(dup.duplicate, true);
+  const detail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${key}` } })).json();
+  assert.equal(detail.messages.filter((m) => m.body === 'Idempotent reply').length, 1);
+  const wait = await fetch(`${base}/api/v1/wait?since=${Date.now()}&timeout=0`, { headers: { authorization: `Bearer ${key}` } });
+  assert.equal((await wait.json()).ok, true);
 });

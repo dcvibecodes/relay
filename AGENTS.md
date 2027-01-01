@@ -20,6 +20,8 @@ Stack: Node.js >= 20, Express 5, better-sqlite3, server-rendered HTML, plain CSS
 JS. There is **no build step, no bundler, and no frontend framework** — do not add one
 unless explicitly asked.
 
+**Optional Agent Harness (6.0.0).** Harness execution is a separate Python standard-library service under `harness/`; never fold shell/file/model loops into Relay's Node process. Relay owns settings, bindings (`harness_bindings`), approvals (`harness_approvals`), chats and Relay key hashes; the service owns provider keys, Relay key plaintext, Markdown workspaces, FTS index, tasks and usage in `/var/lib/relay-harness`. Relay talks to it only through the Unix socket client in `harness.js`. Provider keys must never be stored/logged/rendered by Relay. Allowed users are controlled by the admin policy (`admins`, `selected`, `all`); disallowed regular users see no Harness card. `harness/install.sh` is the optional systemd installer; `deploy.sh` must preserve `RELAY_HARNESS_SOCKET`/`RELAY_HARNESS_TOKEN`. Agent posts support `client_token` idempotency and `/api/v1/wait` long-poll. Generic templates live only under `harness/templates`; no private memory or keys belong in git. Permission levels currently cover 1–4 (chat/memory, read-only tools, tasks, workspace file edits); no shell/self-deploy/browser tool.
+
 ## Important product & UI rules
 
 - **Free-agent card has one source of truth.** The “Agents you can start with — December

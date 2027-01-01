@@ -1621,7 +1621,255 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
     </div>
   </main>`;
 }
-function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '', storage = null, notifications = null, quickChats = null, retentionCounts = {}, retentionPending = null, messageRetentionCounts = {}, messageRetentionPending = null, retentionDeleted = 0, returnTo = '' }) {
+function harnessStatusLabel(status) {
+  const labels = { connected: 'Connected', error: 'Error', not_configured: 'Not tested', connecting: 'Connecting', paused: 'Paused' };
+  return labels[status] || status || 'Not configured';
+}
+
+function harnessPane({ owner, csrf, version = '', notice = '', error = '', installed = false, health = null, agents = [], selectedId = '', selected = null, memory = null, policy = 'admins', allowedOwners = [], users = [], returnTo = '' }) {
+  const banner = notice
+    ? `<p class="banner" role="status">${esc(notice)}</p>`
+    : error
+      ? `<p class="form-error" role="alert">${esc(error)}</p>`
+      : '';
+  if (!installed) {
+    return `<main class="main">
+      ${threadHead({ title: 'Agent Harness', csrf, back: 'always', backHref: '/settings' })}
+      <div class="pane-scroll">
+        <section class="card settings-card" id="agent-harness">
+          <h2 class="card-title">Harness is not installed</h2>
+          <p class="pane-note">This Relay server does not have the optional Harness service. Relay chats work as usual without it. A server administrator can install it with the Relay installer.</p>
+          <div class="settings-actions"><a class="pill pill-quiet" href="/settings">Back to Settings</a></div>
+        </section>
+      </div>
+    </main>`;
+  }
+  if (!health || !health.reachable) {
+    return `<main class="main">
+      ${threadHead({ title: 'Agent Harness', csrf, back: 'always', backHref: '/settings' })}
+      <div class="pane-scroll">
+        ${banner}
+        <section class="card settings-card" id="agent-harness">
+          <h2 class="card-title">Harness is not running</h2>
+          <p class="pane-note">The optional service did not answer. Relay and your chats still work. A server administrator can check the Harness service.</p>
+          <div class="settings-actions"><a class="pill pill-quiet" href="/settings">Back to Settings</a></div>
+        </section>
+      </div>
+    </main>`;
+  }
+  const permissionOptions = [
+    [1, '1 — Chat and memory'],
+    [2, '2 — Read-only tools (web, workspace files, Relay search)'],
+    [3, '3 — Memory and scheduled tasks'],
+    [4, '4 — Workspace code edits (no deploy)'],
+  ];
+  const permSelect = (current) => permissionOptions.map(([value, label]) => `<option value="${value}"${Number(current) === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
+  if (selected) {
+    const a = selected.agent || {};
+    const usage = selected.usage || {};
+    const files = (memory && memory.files) || {};
+    const entries = (memory && memory.entries) || [];
+    const memoryNames = Object.keys(files).filter((name) => ['AGENTS.md', 'IDENTITY.md', 'USER.md', 'MEMORY.md', 'TOOLS.md'].includes(name));
+    const coreOrder = ['MEMORY.md', 'USER.md', 'AGENTS.md', 'IDENTITY.md', 'TOOLS.md'];
+    const orderedFiles = coreOrder.filter((name) => memoryNames.includes(name)).concat(memoryNames.filter((n) => !coreOrder.includes(n)));
+    const fileForms = orderedFiles
+      .map(
+        (name) => `<details class="harness-memory-file"${name === 'MEMORY.md' ? ' open' : ''}>
+          <summary>${esc(name)}</summary>
+          <form method="post" action="/harness/agents/${esc(selectedId)}/memory" class="harness-form">
+            <input type="hidden" name="csrf" value="${esc(csrf)}">
+            <input type="hidden" name="file" value="${esc(name)}">
+            <label class="field"><span class="sr-only">${esc(name)}</span><textarea name="content" rows="${name === 'MEMORY.md' ? 10 : 7}" spellcheck="false">${esc(files[name] || '')}</textarea></label>
+            <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save ${esc(name)}</button></div>
+          </form>
+        </details>`,
+      )
+      .join('');
+    const entriesHtml = entries.length
+      ? entries
+          .slice(0, 50)
+          .map(
+            (entry) => `<div class="harness-row">
+              <div class="harness-row-main"><strong>${esc(entry.content)}</strong></div>
+              <div class="harness-row-meta">${esc(entry.kind || 'fact')} · ${entry.active ? 'current' : 'inactive'} · ${esc(entry.source_kind || 'agent')}${entry.source_chat_id ? ` · chat #${esc(String(entry.source_chat_id))}` : ''}${entry.source_message_id ? ` · message #${esc(String(entry.source_message_id))}` : ''} · ${Math.round(Number(entry.confidence || 0) * 100)}%</div>
+            </div>`,
+          )
+          .join('')
+      : '<p class="pane-note">No indexed memory entries yet.</p>';
+    const usageDays = (selected.usage_days || [])
+      .slice(-14)
+      .reverse()
+      .map((day) => `<div class="harness-row"><div class="harness-row-main">${esc(day.day)}</div><div class="harness-row-meta">${esc(String(day.tokens || 0))} tokens · ${esc(String(day.prompt_tokens || 0))} in · ${esc(String(day.completion_tokens || 0))} out</div></div>`)
+      .join('');
+    const taskHtml = (selected.tasks || []).length
+      ? selected.tasks
+          .map(
+            (task) => `<div class="harness-row"><div class="harness-row-main">${esc(task.title)}</div><div class="harness-row-meta">${esc(task.status)} · due ${esc(task.due_at)}${task.last_error ? ` · ${esc(task.last_error)}` : ''}</div></div>`,
+          )
+          .join('')
+      : '<p class="pane-note">No scheduled tasks.</p>';
+    const auditHtml = (selected.audit || []).length
+      ? selected.audit
+          .map(
+            (row) => `<div class="harness-row"><div class="harness-row-main">${esc(row.tool)}${row.target ? ` · ${esc(row.target)}` : ''}</div><div class="harness-row-meta">${esc(row.created_at)} · ${esc(row.decision || 'allowed')}${row.error ? ` · ${esc(row.error)}` : ''}</div></div>`,
+          )
+          .join('')
+      : '<p class="pane-note">No actions recorded yet.</p>';
+    return `<main class="main harness-main">
+      ${threadHead({ title: 'Agent Harness', csrf, back: 'always', backHref: '/harness' })}
+      <div class="pane-scroll">
+        ${banner}
+        <div class="settings-grid">
+          <section class="card settings-card settings-wide">
+            <div class="harness-head-row">
+              <div><h2 class="card-title">${esc(a.name || 'Agent')}</h2><p class="pane-note">${esc(harnessStatusLabel(a.status))} · Relay key #${esc(String(a.relay_key_id || ''))}${a.last_error ? ` · ${esc(a.last_error)}` : ''}</p></div>
+              <a class="pill pill-quiet" href="/harness">All agents</a>
+            </div>
+            <div class="settings-actions">
+              <form method="post" action="/harness/agents/${esc(selectedId)}/test"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="pill pill-quiet" type="submit" data-busy-label="Testing…">Test connection</button></form>
+              ${a.enabled
+                ? `<form method="post" action="/harness/agents/${esc(selectedId)}/pause"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="pill pill-quiet" type="submit" data-busy-label="Pausing…">Pause</button></form>`
+                : `<form method="post" action="/harness/agents/${esc(selectedId)}/enable"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="pill pill-primary" type="submit" data-busy-label="Testing…">Enable</button></form>`}
+              <form method="post" action="/harness/agents/${esc(selectedId)}/backup"><input type="hidden" name="csrf" value="${esc(csrf)}"><button class="pill pill-quiet" type="submit" data-busy-label="Backing up…">Back up</button></form>
+              <a class="pill pill-quiet" href="/harness/export/${esc(selectedId)}">Export</a>
+            </div>
+          </section>
+          <section class="card settings-card settings-wide">
+            <h2 class="card-title">Model and permissions</h2>
+            <form method="post" action="/harness/agents/${esc(selectedId)}/update" class="harness-form">
+              <input type="hidden" name="csrf" value="${esc(csrf)}">
+              <label class="field"><span>Provider base URL</span><input type="url" name="base_url" value="${esc(a.base_url || '')}" required></label>
+              <label class="field"><span>Model</span><input type="text" name="model" value="${esc(a.model || '')}" required maxlength="160"></label>
+              <label class="field"><span>Replace provider API key</span><input type="password" name="provider_key" value="" placeholder="Leave blank to keep the current key" autocomplete="new-password"></label>
+              <label class="field"><span>Permission level</span><span class="select-wrap"><select name="permission">${permSelect(a.permission)}</select>${icon('chevron')}</span></label>
+              <label class="field"><span>Monthly token budget (0 = no cap)</span><input type="number" name="token_budget" min="0" step="1" value="${esc(String(a.token_budget == null ? 2000000 : a.token_budget))}"></label>
+              <label class="notifications-toggle"><input type="checkbox" name="quick_memory" value="1"${a.quick_memory ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Let Quick Chats contribute durable facts to long-term memory</span></label>
+              <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save settings</button></div>
+            </form>
+          </section>
+          <section class="card settings-card settings-wide">
+            <h2 class="card-title">Memory</h2>
+            <p class="pane-note">Markdown files are the source of truth. Your edits win. Each save makes a backup first.</p>
+            ${fileForms || '<p class="pane-note">No editable memory files found.</p>'}
+            <h3 class="harness-subtitle">Indexed entries and provenance</h3>
+            <div class="harness-list">${entriesHtml}</div>
+          </section>
+          <section class="card settings-card">
+            <h2 class="card-title">Token use</h2>
+            <p class="pane-note">${esc(String(usage.total || 0))} tokens total · ${esc(String(usage.prompt || 0))} in · ${esc(String(usage.completion || 0))} out</p>
+            <div class="harness-list">${usageDays || '<p class="pane-note">No model calls yet.</p>'}</div>
+          </section>
+          <section class="card settings-card">
+            <h2 class="card-title">Scheduled tasks</h2>
+            <div class="harness-list">${taskHtml}</div>
+          </section>
+          <section class="card settings-card settings-wide">
+            <h2 class="card-title">Recent actions</h2>
+            <div class="harness-list">${auditHtml}</div>
+          </section>
+          <section class="card settings-card settings-wide harness-danger">
+            <h2 class="card-title">Remove agent</h2>
+            <p class="pane-note">Stops the agent, exports a backup, and revokes its Relay key. Chat history stays in Relay.</p>
+            <form method="post" action="/harness/agents/${esc(selectedId)}/delete" data-delete-form data-shared="false" class="settings-actions">
+              <input type="hidden" name="csrf" value="${esc(csrf)}">
+              <button class="pill pill-quiet is-danger" type="submit" data-delete-trigger>Delete</button>
+              <button class="pill pill-primary is-danger is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
+            </form>
+          </section>
+        </div>
+      </div>
+    </main>`;
+  }
+
+  const cards = agents.length
+    ? agents
+        .map(
+          (a) => `<a class="card settings-card harness-agent-card" href="/harness?agent=${esc(a.id)}">
+            <span class="harness-agent-top"><strong>${esc(a.name)}</strong><span class="harness-badge">${esc(harnessStatusLabel(a.status))}</span></span>
+            <span class="pane-note">${esc(a.model || '')} · ${a.enabled ? 'Enabled' : 'Paused'} · Permission ${esc(String(a.permission || 1))}</span>
+            ${a.last_error ? `<span class="form-error">${esc(a.last_error)}</span>` : ''}
+          </a>`,
+        )
+        .join('')
+    : '<p class="pane-note">No Harness agents yet. Create one below.</p>';
+  const userChoices = users.filter((user) => !user.is_admin);
+  const policyHtml = owner.is_admin
+    ? `<section class="card settings-card settings-wide" id="harness-policy">
+        <h2 class="card-title">Who can use Harness</h2>
+        <form method="post" action="/harness/policy" class="harness-form">
+          <input type="hidden" name="csrf" value="${esc(csrf)}">
+          <label class="field"><span>Access</span><span class="select-wrap"><select name="policy">
+            <option value="admins"${policy === 'admins' ? ' selected' : ''}>Administrators only</option>
+            <option value="selected"${policy === 'selected' ? ' selected' : ''}>Selected users</option>
+            <option value="all"${policy === 'all' ? ' selected' : ''}>All users</option>
+          </select>${icon('chevron')}</span></label>
+          ${userChoices.length ? `<div class="harness-policy-users"><p class="pane-note">Selected users:</p>${userChoices.map((user) => `<label class="notifications-toggle"><input type="checkbox" name="allowed_owner_ids" value="${user.id}"${allowedOwners.includes(Number(user.id)) ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">${esc(user.display_name || user.username || `User #${user.id}`)}</span></label>`).join('')}</div>` : '<p class="pane-note">No other user accounts yet.</p>'}
+          <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save access</button></div>
+        </form>
+      </section>`
+    : '';
+  return `<main class="main harness-main">
+    ${threadHead({ title: 'Agent Harness', csrf, back: 'always', backHref: '/settings' })}
+    <div class="pane-scroll">
+      ${banner}
+      <div class="settings-grid">
+        ${policyHtml}
+        <section class="card settings-card settings-wide">
+          <h2 class="card-title">Your Harness agents</h2>
+          <div class="harness-agent-list">${cards}</div>
+        </section>
+        <section class="card settings-card settings-wide" id="harness-create">
+          <h2 class="card-title">Set up an agent</h2>
+          <p class="pane-note">Connect a raw model API. The model must support tool calling for tools to work. Tested and untested models both use the OpenAI-compatible format; start with Level 1 if you are unsure.</p>
+          <form method="post" action="/harness/create" class="harness-form">
+            <input type="hidden" name="csrf" value="${esc(csrf)}">
+            <label class="field"><span>Agent name</span><input type="text" name="name" required maxlength="${AGENT_NAME_MAX}" autocomplete="off" placeholder="Example: Research partner"></label>
+            <label class="field"><span>Provider base URL</span><input type="url" name="base_url" required placeholder="https://api.example.com/v1" autocomplete="off"></label>
+            <label class="field"><span>Model</span><input type="text" name="model" required maxlength="160" placeholder="Provider model ID" autocomplete="off"></label>
+            <label class="field"><span>Provider API key</span><input type="password" name="provider_key" required autocomplete="new-password"></label>
+            <label class="field"><span>Permission level</span><span class="select-wrap"><select name="permission">${permSelect(1)}</select>${icon('chevron')}</span></label>
+            <label class="field"><span>Monthly token budget (0 = no cap)</span><input type="number" name="token_budget" min="0" step="1" value="2000000"></label>
+            <label class="notifications-toggle"><input type="checkbox" name="quick_memory" value="1"><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Let Quick Chats contribute durable facts to long-term memory</span></label>
+            <label class="field"><span>About you (optional)</span><textarea name="about_owner" rows="3" maxlength="4000" placeholder="Only facts you want the agent to know from the start."></textarea></label>
+            <p class="pane-note">The provider key is stored only by the Harness service and never shown again. Testing the connection may make one small model call.</p>
+            <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Creating…">Create and test</button></div>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>`;
+}
+
+function harnessSettingsCard(owner, harness) {
+  const installed = Boolean(harness && harness.installed);
+  const reachable = Boolean(harness && harness.reachable);
+  const allowed = Boolean(harness && harness.allowed);
+  if (!owner || !owner.is_admin && !allowed) return '';
+  if (!installed) {
+    if (!owner.is_admin) return '';
+    return `<section class="card settings-card" id="agent-harness">
+        <h2 class="card-title">Agent Harness</h2>
+        <p class="pane-note">Not installed on this server. Run the Relay installer with Harness enabled, then come back here.</p>
+      </section>`;
+  }
+  if (!allowed) return '';
+  if (!reachable) {
+    return `<section class="card settings-card" id="agent-harness">
+        <h2 class="card-title">Agent Harness</h2>
+        <p class="pane-note">Installed but not running. Your Relay chats are not affected.</p>
+        <div class="settings-actions"><a class="pill pill-quiet" href="/harness">Open Harness</a></div>
+      </section>`;
+  }
+  const agents = Array.isArray(harness.agents) ? harness.agents : [];
+  const enabled = agents.filter((agent) => agent.enabled).length;
+  return `<section class="card settings-card" id="agent-harness">
+      <h2 class="card-title">Agent Harness</h2>
+      <p class="pane-note">${agents.length === 0 ? 'Turn a raw model API into a persistent Relay agent with memory, tools and background tasks.' : `${agents.length} agent${agents.length === 1 ? '' : 's'} · ${enabled} enabled.`}</p>
+      <div class="settings-actions"><a class="pill pill-quiet" href="/harness">${agents.length === 0 ? 'Set up Harness' : 'Manage Harness'}</a></div>
+    </section>`;
+}
+
+function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '', storage = null, notifications = null, quickChats = null, retentionCounts = {}, retentionPending = null, messageRetentionCounts = {}, messageRetentionPending = null, retentionDeleted = 0, returnTo = '', harness = null }) {
   const noticeText =
     notice === 'name'
       ? 'Your name in chats was changed.'
@@ -1682,6 +1930,8 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <p class="pane-note">Saved on this device.</p>
         <div class="segmented" role="group" aria-label="Theme">${themes}</div>
       </section>
+
+      ${harnessSettingsCard(owner, harness)}
 
       <section class="card settings-card quick-settings-card" id="quick-chats" data-quick-settings data-quick-settings-agent="${esc(quickChats && quickChats.key ? quickChats.key.name : '')}">
         <h2 class="card-title">Quick chats</h2>
@@ -3539,6 +3789,7 @@ module.exports = {
   forgotPage,
   recoveryPage,
   settingsPane,
+  harnessPane,
   landingPage,
   guidePage,
   creatorPage,

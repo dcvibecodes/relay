@@ -22,7 +22,7 @@ const {
   RateLimiter,
 } = require('./auth');
 const { activeKeys, nextKeyId, nextKeyIdAfterRemoval, resolveTurn } = require('./turn');
-const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, errorPage, landingPage, guidePage, creatorPage, feedbackPage, publicChatsPage, sharedChatPage, newChatPane, quickNewChatPane, chatSettingsPane, keysPane, threadPane, threadMessageItems, sidebar, reactionChips, replyExcerpt, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
+const { agentLine, agentsMarkdown, appPage, authPage, registerPage, adminPane, forgotPage, recoveryPage, settingsPane, harnessPane, errorPage, landingPage, guidePage, creatorPage, feedbackPage, publicChatsPage, sharedChatPage, newChatPane, quickNewChatPane, chatSettingsPane, keysPane, threadPane, threadMessageItems, sidebar, reactionChips, replyExcerpt, BODY_MAX, STARTER_MESSAGE_MAX, SHARE_MESSAGE_MAX, AGENT_TITLE_MAX, AGENT_NAME_MAX, STARTER_OPTIONS, starterOptionsFor, shareMessageText, RETENTION_OPTIONS, retentionLabel } = require('./views');
 const { esc } = require('./render');
 const {
   MAX_UPLOAD_BYTES,
@@ -38,6 +38,7 @@ const { REACTIONS, REACTION_KEYS, REACTION_BY_KEY, isValidReaction } = require('
 const { resolveMentions } = require('./mentions');
 const { createActiveChatPresence } = require('./active-chat');
 const { createLinkPreviewService } = require('./link-previews');
+const { createHarnessClient } = require('./harness');
 
 const SESSION_COOKIE = 'relay_session';
 const CHAT_TABS = ['quick', 'private', 'public', 'docs'];
@@ -1116,6 +1117,21 @@ function createApp(options = {}) {
   // enough: Relay is a single Node process, and every event is only a hint for
   // the browser to re-fetch the current server-rendered view.
   const sseClients = new Set();
+  const agentWaiters = new Set();
+  const ownerEventClock = new Map();
+  function wakeAgentWaiters(ownerId) {
+    for (const waiter of [...agentWaiters]) {
+      if (ownerId !== null && waiter.ownerId !== ownerId) continue;
+      if (!agentWaiters.has(waiter)) continue;
+      agentWaiters.delete(waiter);
+      if (waiter.timer) clearTimeout(waiter.timer);
+      try {
+        waiter.res.status(200).json({ ok: true, changed: true, server_time_ms: Date.now() });
+      } catch {
+        /* connection closed */
+      }
+    }
+  }
   const activeChatPresence = createActiveChatPresence();
   function originOf(req) {
     return String(req.get('x-relay-client') || '').trim().slice(0, 120);
@@ -1127,7 +1143,8 @@ function createApp(options = {}) {
     if (client.timer) clearInterval(client.timer);
   }
   function publish(type, chatId = null, origin = '', ownerId = null) {
-    const frame = `event: update\ndata: ${JSON.stringify({ type, chat_id: chatId ?? null, at: Date.now(), version: pkg.version })}\n\n`;
+    const at = Date.now();
+    const frame = `event: update\ndata: ${JSON.stringify({ type, chat_id: chatId ?? null, at, version: pkg.version })}\n\n`;
     for (const client of sseClients) {
       if (ownerId !== null && client.ownerId !== ownerId) continue;
       if (origin && client.id && client.id === origin) continue;
@@ -1137,8 +1154,21 @@ function createApp(options = {}) {
         cleanupSseClient(client);
       }
     }
+    if (type === 'chat' || type === 'keys' || type === 'retention') {
+      if (ownerId !== null) ownerEventClock.set(ownerId, at);
+      wakeAgentWaiters(ownerId);
+    }
   }
   app.locals.closeSse = () => {
+    for (const waiter of [...agentWaiters]) {
+      agentWaiters.delete(waiter);
+      if (waiter.timer) clearTimeout(waiter.timer);
+      try {
+        waiter.res.end();
+      } catch {
+        /* already closed */
+      }
+    }
     for (const client of [...sseClients]) {
       try {
         client.res.end();
@@ -1157,6 +1187,33 @@ function createApp(options = {}) {
     },
   });
   app.locals.linkPreviews = linkPreviews;
+
+  const harnessClient = createHarnessClient(options.harness || {});
+  app.locals.harness = harnessClient;
+  const harnessRelayBase = options.harnessRelayBase || process.env.RELAY_HARNESS_RELAY_URL || '';
+  function harnessPolicy() {
+    const value = store.getMeta('harness_policy');
+    return value === 'all' || value === 'selected' ? value : 'admins';
+  }
+  function harnessAllowedOwnerIds() {
+    try {
+      const parsed = JSON.parse(store.getMeta('harness_allowed_owners') || '[]');
+      return Array.isArray(parsed) ? parsed.map(Number).filter((id) => Number.isInteger(id) && id > 0) : [];
+    } catch {
+      return [];
+    }
+  }
+  function harnessCanUse(owner) {
+    if (!owner) return false;
+    if (owner.is_admin) return true;
+    const policy = harnessPolicy();
+    if (policy === 'all') return true;
+    if (policy === 'selected') return harnessAllowedOwnerIds().includes(Number(owner.id));
+    return false;
+  }
+  function harnessAgentKey(ownerId, binding) {
+    return store.getKey(ownerId, binding.relay_key_id);
+  }
 
   const hasReadingPresenceTtlOption = options.agentPresenceReadingTtlMs !== undefined || options.agentPresenceTtlMs !== undefined;
   const rawReadingPresenceTtl =
@@ -3394,10 +3451,314 @@ function createApp(options = {}) {
     res.redirect('/keys?tab=generated&notice=key_deleted');
   });
 
-  app.get('/settings', requireOwner, (req, res) => {
+  function harnessNotice(code) {
+    const messages = {
+      harness_created: 'Agent created and tested.',
+      harness_created_untested: 'Agent saved, but the connection test failed. Check the details and test again.',
+      harness_saved: 'Agent settings saved.',
+      harness_test_ok: 'Connection test passed.',
+      harness_enabled: 'Agent enabled.',
+      harness_paused: 'Agent paused.',
+      harness_memory_saved: 'Memory file saved.',
+      harness_backup: 'Backup created.',
+      harness_deleted: 'Agent removed and its Relay key revoked.',
+      harness_policy_saved: 'Harness access policy saved.',
+    };
+    return messages[code] || '';
+  }
+  function harnessError(code) {
+    const messages = {
+      harness_not_allowed: 'Harness is not enabled for this account. Ask the Relay administrator.',
+      harness_not_installed: 'Harness is not installed on this Relay server yet.',
+      harness_unavailable: 'The Harness service is not running right now.',
+      harness_name: 'Choose an agent name that is not already used by another active key or Harness agent.',
+      harness_fields: 'Name, model, base URL and provider API key are required.',
+      harness_permission: 'Choose a valid permission level.',
+      harness_test_failed: 'Connection test failed. Check the provider key, base URL and model.',
+      harness_not_found: 'That Harness agent was not found for this account.',
+      harness_save_failed: 'The Harness service could not save that change.',
+      harness_memory_failed: 'The memory file could not be saved.',
+      harness_disable_first: 'Pause the agent before deleting it.',
+      harness_installed: 'Harness is not installed on this server.',
+    };
+    return messages[code] || code || '';
+  }
+  function harnessAgentFor(req, agentId) {
+    const binding = store.getHarnessBindingById(req.owner.id, String(agentId || ''));
+    if (!binding) return null;
+    return { binding, key: harnessAgentKey(req.owner.id, binding) };
+  }
+
+  async function renderHarnessPage(req, res, extra = {}) {
+    if (!harnessCanUse(req.owner)) return res.redirect('/settings');
+    const notice = harnessNotice(extra.notice || req.query.notice);
+    const error = harnessError(extra.error || req.query.error);
+    const selectedId = String(extra.agentId || req.query.agent || '');
+    const health = harnessClient.available ? await harnessClient.health(1000) : { installed: false, reachable: false };
+    let agents = [];
+    let selected = null;
+    let memory = null;
+    if (health.reachable) {
+      try {
+        agents = (await harnessClient.listAgents(req.owner.id)).agents || [];
+      } catch {
+        agents = [];
+      }
+      if (selectedId && agents.some((a) => a.id === selectedId)) {
+        try {
+          selected = await harnessClient.getAgent(selectedId);
+          memory = await harnessClient.memory(selectedId);
+        } catch {
+          selected = null;
+          memory = null;
+        }
+      }
+    }
+    const users = req.owner.is_admin ? store.listAdminUsers() : [];
+    const body = harnessPane({
+      owner: req.owner,
+      csrf: req.csrf,
+      version: pkg.version,
+      notice,
+      error,
+      installed: harnessClient.available,
+      health,
+      agents,
+      selectedId: selected ? selectedId : '',
+      selected,
+      memory,
+      policy: harnessPolicy(),
+      allowedOwners: harnessAllowedOwnerIds(),
+      users,
+      returnTo: safeReturnTo(req.query.return_to, ''),
+      hasAnyAgents: agents.length > 0,
+    });
+    res.status(extra.status || 200).send(
+      appPage({
+        notifications: notificationsConfig(req.owner),
+        savedTab: savedChatTab(req),
+        returnTo: `/harness${selected ? `?agent=${encodeURIComponent(selectedId)}` : ''}`,
+        baseUrl: baseUrlOf(req),
+        owner: req.owner,
+        agentKeys: store.listActiveKeys(req.owner.id),
+        chats: store.listChats(req.owner.id),
+        docs: store.listDocsForOwner(req.owner.id),
+        groups: store.listChatGroups(req.owner.id),
+        activeId: -1,
+        view: 'thread',
+        csrf: req.csrf,
+        storage: storageInfo(req.owner),
+        main: body,
+      }),
+    );
+  }
+
+  app.get('/harness', requireOwner, async (req, res) => {
+    try {
+      await renderHarnessPage(req, res);
+    } catch (err) {
+      console.error('relay: harness page failed:', err.message);
+      await renderHarnessPage(req, res, { error: 'harness_unavailable' });
+    }
+  });
+
+  app.post('/harness/policy', requireOwner, checkCsrf, (req, res) => {
+    if (!req.owner.is_admin) return res.redirect('/harness?error=harness_unavailable');
+    const policy = ['admins', 'selected', 'all'].includes(req.body.policy) ? req.body.policy : 'admins';
+    const rawIds = Array.isArray(req.body.allowed_owner_ids) ? req.body.allowed_owner_ids : req.body.allowed_owner_ids ? [req.body.allowed_owner_ids] : [];
+    const allowed = rawIds.map(Number).filter((id) => Number.isInteger(id) && id > 0);
+    store.setMeta('harness_policy', policy);
+    store.setMeta('harness_allowed_owners', JSON.stringify(allowed));
+    res.redirect('/harness?notice=harness_policy_saved');
+  });
+
+  app.post('/harness/create', requireOwner, checkCsrf, async (req, res) => {
+    if (!harnessCanUse(req.owner)) return res.redirect('/settings?error=harness_not_allowed');
+    const health = harnessClient.available ? await harnessClient.health(1000) : { installed: false, reachable: false };
+    if (!health.reachable) return renderHarnessPage(req, res, { status: 400, error: health.installed ? 'harness_unavailable' : 'harness_not_installed' });
+    const name = cleanAgentName(req.body.name || '');
+    const activeKeys = store.listActiveKeys(req.owner.id);
+    const problem = agentNameProblem(name, { owner: req.owner, keys: activeKeys });
+    if (problem) return renderHarnessPage(req, res, { status: 400, error: 'harness_name' });
+    const baseUrl = String(req.body.base_url || '').trim();
+    const model = String(req.body.model || '').trim().slice(0, 160);
+    const providerKey = String(req.body.provider_key || '').trim();
+    const permission = Number(req.body.permission || 1);
+    if (!name || !baseUrl || !model || !providerKey || !/^https?:\/\//i.test(baseUrl)) {
+      return renderHarnessPage(req, res, { status: 400, error: 'harness_fields' });
+    }
+    if (![1, 2, 3, 4, 5].includes(permission)) return renderHarnessPage(req, res, { status: 400, error: 'harness_permission' });
+    const tokenBudget = Math.max(0, Math.min(1_000_000_000, Number(req.body.token_budget || 0) || 0));
+    const quickMemory = req.body.quick_memory === '1' || req.body.quick_memory === 'on';
+    const generated = generateApiKey();
+    let keyId = null;
+    try {
+      keyId = store.tx(() => {
+        if (agentNameProblem(name, { owner: req.owner, keys: store.listActiveKeys(req.owner.id) })) return null;
+        return store.createKey({ ownerId: req.owner.id, name, hash: generated.hash, prefix: generated.prefix, canCreateChats: false });
+      })();
+      if (!keyId) return renderHarnessPage(req, res, { status: 400, error: 'harness_name' });
+      const created = await harnessClient.createAgent({
+        owner_id: req.owner.id,
+        relay_key_id: keyId,
+        name,
+        relay_base: harnessRelayBase || baseUrlOf(req),
+        relay_key: generated.key,
+        provider: 'openai-compatible',
+        base_url: baseUrl,
+        model,
+        provider_key: providerKey,
+        permission,
+        quick_memory: quickMemory,
+        token_budget: tokenBudget,
+        about_owner: String(req.body.about_owner || '').trim().slice(0, 4000),
+        test: req.body.skip_test !== '1',
+      });
+      const harnessAgent = created.agent;
+      store.createHarnessBinding({ ownerId: req.owner.id, agentId: harnessAgent.id, relayKeyId: keyId, enabled: harnessAgent.enabled ? 1 : 0 });
+      const notice = created.tested === false ? 'harness_created_untested' : 'harness_created';
+      return res.redirect(`/harness?agent=${encodeURIComponent(harnessAgent.id)}&notice=${notice}`);
+    } catch (err) {
+      if (keyId) {
+        store.revokeKey(req.owner.id, keyId);
+        try {
+          store.deleteRevokedKey(req.owner.id, keyId);
+        } catch {
+          /* keep the revoked row if history points at it */
+        }
+      }
+      console.error('relay: harness create failed:', err.message);
+      return renderHarnessPage(req, res, { status: 400, error: err.message === 'harness_timeout' ? 'harness_unavailable' : 'harness_save_failed' });
+    }
+  });
+
+  app.post('/harness/agents/:id/update', requireOwner, checkCsrf, async (req, res) => {
+    const agentId = String(req.params.id || '');
+    const found = harnessAgentFor(req, agentId);
+    if (!found) return res.redirect('/harness?error=harness_not_found');
+    const payload = {};
+    if (req.body.permission !== undefined) payload.permission = Number(req.body.permission);
+    if (req.body.token_budget !== undefined) payload.token_budget = Math.max(0, Math.min(1_000_000_000, Number(req.body.token_budget || 0) || 0));
+    if (req.body.quick_memory !== undefined) payload.quick_memory = req.body.quick_memory === '1' || req.body.quick_memory === 'on';
+    if (req.body.model !== undefined && String(req.body.model).trim()) payload.model = String(req.body.model).trim().slice(0, 160);
+    if (req.body.base_url !== undefined && /^https?:\/\//i.test(String(req.body.base_url).trim())) payload.base_url = String(req.body.base_url).trim();
+    if (String(req.body.provider_key || '').trim()) payload.provider_key = String(req.body.provider_key).trim();
+    try {
+      const result = await harnessClient.updateAgent(agentId, payload);
+      store.setHarnessBindingEnabled(req.owner.id, agentId, Boolean(result.agent.enabled));
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&notice=harness_saved`);
+    } catch (err) {
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=${encodeURIComponent(err.message === 'invalid_permission' ? 'harness_permission' : 'harness_save_failed')}`);
+    }
+  });
+
+  app.post('/harness/agents/:id/test', requireOwner, checkCsrf, async (req, res) => {
+    const agentId = String(req.params.id || '');
+    const found = harnessAgentFor(req, agentId);
+    if (!found) return res.redirect('/harness?error=harness_not_found');
+    try {
+      await harnessClient.testAgent(agentId);
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&notice=harness_test_ok`);
+    } catch (err) {
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_test_failed`);
+    }
+  });
+
+  app.post('/harness/agents/:id/enable', requireOwner, checkCsrf, async (req, res) => {
+    const agentId = String(req.params.id || '');
+    const found = harnessAgentFor(req, agentId);
+    if (!found) return res.redirect('/harness?error=harness_not_found');
+    try {
+      await harnessClient.testAgent(agentId);
+      const result = await harnessClient.updateAgent(agentId, { enabled: true });
+      store.setHarnessBindingEnabled(req.owner.id, agentId, true);
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&notice=harness_enabled`);
+    } catch (err) {
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_test_failed`);
+    }
+  });
+
+  app.post('/harness/agents/:id/pause', requireOwner, checkCsrf, async (req, res) => {
+    const agentId = String(req.params.id || '');
+    if (!harnessAgentFor(req, agentId)) return res.redirect('/harness?error=harness_not_found');
+    try {
+      await harnessClient.updateAgent(agentId, { enabled: false });
+      store.setHarnessBindingEnabled(req.owner.id, agentId, false);
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&notice=harness_paused`);
+    } catch {
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_unavailable`);
+    }
+  });
+
+  app.post('/harness/agents/:id/memory', requireOwner, checkCsrf, async (req, res) => {
+    const agentId = String(req.params.id || '');
+    if (!harnessAgentFor(req, agentId)) return res.redirect('/harness?error=harness_not_found');
+    try {
+      await harnessClient.saveMemory(agentId, String(req.body.file || ''), String(req.body.content || ''));
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&notice=harness_memory_saved`);
+    } catch {
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_memory_failed`);
+    }
+  });
+
+  app.post('/harness/agents/:id/backup', requireOwner, checkCsrf, async (req, res) => {
+    const agentId = String(req.params.id || '');
+    if (!harnessAgentFor(req, agentId)) return res.redirect('/harness?error=harness_not_found');
+    try {
+      await harnessClient.backup(agentId);
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&notice=harness_backup`);
+    } catch {
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_unavailable`);
+    }
+  });
+
+  app.post('/harness/agents/:id/delete', requireOwner, checkCsrf, async (req, res) => {
+    const agentId = String(req.params.id || '');
+    const found = harnessAgentFor(req, agentId);
+    if (!found) return res.redirect('/harness?error=harness_not_found');
+    try {
+      await harnessClient.updateAgent(agentId, { enabled: false });
+      store.setHarnessBindingEnabled(req.owner.id, agentId, false);
+      await harnessClient.deleteAgent(agentId);
+      store.revokeKey(req.owner.id, found.binding.relay_key_id);
+      store.deleteHarnessBinding(req.owner.id, agentId);
+      return res.redirect('/harness?notice=harness_deleted');
+    } catch (err) {
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=${encodeURIComponent(err.message === 'disable_before_delete' ? 'harness_disable_first' : 'harness_unavailable')}`);
+    }
+  });
+
+  app.get('/harness/export/:id', requireOwner, async (req, res) => {
+    const agentId = String(req.params.id || '');
+    if (!harnessAgentFor(req, agentId)) return res.status(404).type('text/plain').send('Not found');
+    try {
+      const data = await harnessClient.exportAgent(agentId);
+      res.set('Cache-Control', 'no-store');
+      res.set('Content-Disposition', `attachment; filename="relay-harness-export-${agentId}.json"`);
+      res.type('application/json').send(JSON.stringify(data.export || data, null, 2));
+    } catch {
+      res.status(503).type('text/plain').send('Harness is not available.');
+    }
+  });
+
+  app.get('/settings', requireOwner, async (req, res) => {
     const owner = req.owner;
     const settingsReturnTo = safeReturnTo(req.query.return_to, '');
-    const changed = ['name', 'username', 'password', 'starter', 'share_message', 'retention', 'message_retention', 'quick_chats', 'mobile_nav_pill', 'mobile_nav_pill_position'].includes(req.query.changed) ? req.query.changed : '';
+    const changed = ['name', 'username', 'password', 'starter', 'share_message', 'retention', 'message_retention', 'quick_chats', 'mobile_nav_pill', 'mobile_nav_pill_position', 'harness'].includes(req.query.changed) ? req.query.changed : '';
+    const harnessAllowed = harnessCanUse(owner);
+    let harnessState = { allowed: harnessAllowed, installed: harnessClient.available, reachable: false, agents: [], health: null };
+    if (harnessClient.available && (harnessAllowed || owner.is_admin)) {
+      harnessState.health = await harnessClient.health(900);
+      harnessState.reachable = Boolean(harnessState.health.reachable);
+      if (harnessState.reachable && harnessAllowed) {
+        try {
+          const listed = await harnessClient.listAgents(owner.id);
+          harnessState.agents = listed.agents || [];
+        } catch {
+          harnessState.agents = [];
+        }
+      }
+    }
     res.send(
       appPage({
         notifications: notificationsConfig(req.owner),
@@ -3438,6 +3799,7 @@ function createApp(options = {}) {
             : null,
           retentionDeleted: Math.max(0, Number(req.query.deleted) || 0),
           returnTo: settingsReturnTo,
+          harness: harnessState,
         }),
       }),
     );
@@ -3855,6 +4217,7 @@ function createApp(options = {}) {
       };
     });
     res.json({
+      server_time_ms: Date.now(),
       you: {
         name: req.apiKey.name,
         key_id: req.apiKey.id,
@@ -3864,6 +4227,34 @@ function createApp(options = {}) {
       briefing: `${req.apiKey.name}, read ${baseUrlOf(req)}/agents.md. Your key is in your vault under "Relay - ${req.apiKey.name}".`,
       agents_md: `${baseUrlOf(req)}/agents.md`,
       chats,
+    });
+  });
+
+  app.get('/api/v1/wait', apiAuth, (req, res) => {
+    const ownerId = req.apiKey.owner_id;
+    res.set('Cache-Control', 'no-store');
+    const since = Number(req.query.since) || 0;
+    const timeoutMs = Math.max(0, Math.min(25000, (Number(req.query.timeout) || 0) * 1000));
+    const latest = ownerEventClock.get(ownerId) || 0;
+    if (latest > since || timeoutMs <= 0) {
+      return res.json({ ok: true, changed: latest > since, server_time_ms: Date.now() });
+    }
+    const waiter = { ownerId, res, timer: null };
+    waiter.timer = setTimeout(() => {
+      if (!agentWaiters.has(waiter)) return;
+      agentWaiters.delete(waiter);
+      try {
+        res.json({ ok: true, changed: false, server_time_ms: Date.now() });
+      } catch {
+        /* connection closed */
+      }
+    }, timeoutMs);
+    if (typeof waiter.timer.unref === 'function') waiter.timer.unref();
+    agentWaiters.add(waiter);
+    req.on('close', () => {
+      if (!agentWaiters.has(waiter)) return;
+      agentWaiters.delete(waiter);
+      if (waiter.timer) clearTimeout(waiter.timer);
     });
   });
 
@@ -4425,6 +4816,12 @@ function createApp(options = {}) {
             agents_md: `${baseUrlOf(req)}/agents.md`,
           };
         }
+        const rawClientToken = typeof req.body?.client_token === 'string' ? req.body.client_token.trim().slice(0, 120) : '';
+        const clientToken = /^[A-Za-z0-9_.:-]{1,120}$/.test(rawClientToken) ? rawClientToken : '';
+        if (clientToken) {
+          const existing = store.getAgentMessageByClientToken(ownerId, chatId, req.apiKey.id, clientToken);
+          if (existing) return { status: 200, duplicate: true, existing, chat };
+        }
         const free = chat.mode === 'free';
         const keys = store.listChatParticipantKeys(ownerId, chatId);
         if (!free) {
@@ -4520,6 +4917,7 @@ function createApp(options = {}) {
           authorName: req.apiKey.name,
           body,
           via: 'api',
+          clientToken: clientToken || null,
           replyToMessageId: reply.id,
         });
         let attachment = null;
@@ -4562,6 +4960,25 @@ function createApp(options = {}) {
       if (savedName) removeAttachmentFile(savedName);
       console.error('relay: could not save agent message:', error.message);
       return res.status(500).json({ error: 'server_error' });
+    }
+    if (result.status === 200 && result.duplicate) {
+      if (savedName) removeAttachmentFile(savedName);
+      const existing = result.existing;
+      return res.status(200).json({
+        ok: true,
+        duplicate: true,
+        message: {
+          id: existing.id,
+          author: existing.author_name,
+          body: existing.body,
+          at: existing.created_at,
+          reply_to: null,
+          mentions: [],
+          reactions: apiReactionsShape([]),
+          attachments: [],
+        },
+        chat: { id: chatId, title: result.chat.title, quick: Boolean(result.chat.is_quick) },
+      });
     }
     if (result.status !== 201) {
       if (savedName) removeAttachmentFile(savedName);

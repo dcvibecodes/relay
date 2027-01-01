@@ -11133,3 +11133,29 @@ button.move-status-chip:focus-visible {
 .feedback-status.is-error{color:var(--form-error)}
 .feedback-status.is-success{color:var(--form-success)}
 .feedback-form .feedback-honeypot{display:none!important}
+
+/* Agent Harness */
+.harness-main .settings-grid { padding-bottom: 24px; }
+.harness-form { display: flex; flex-direction: column; gap: 10px; }
+.harness-form .field { max-width: 560px; }
+.harness-form textarea { min-height: 132px; font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12.5px; line-height: 1.5; }
+.harness-agent-list { display: grid; gap: 8px; }
+.harness-agent-card { display: flex; flex-direction: column; gap: 4px; color: inherit; text-decoration: none; border: 1px solid var(--line); border-radius: 12px; background: var(--elev); padding: 12px 14px; }
+.harness-agent-card:hover, .harness-agent-card:focus-visible { background: var(--control-hover); text-decoration: none; outline: none; }
+.harness-agent-top, .harness-head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.harness-agent-top strong { font-size: 14px; color: var(--text); }
+.harness-badge { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 9px; border-radius: 999px; background: var(--control-hover); color: var(--text-2); font-size: 12px; font-weight: 600; }
+.harness-memory-file { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+.harness-memory-file summary { cursor: pointer; color: var(--text); font-size: 13px; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+.harness-memory-file[open] summary { margin-bottom: 6px; }
+.harness-subtitle { margin: 14px 0 4px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.harness-list { display: grid; gap: 6px; }
+.harness-row { border: 1px solid var(--line); border-radius: 10px; background: var(--elev); padding: 9px 11px; min-width: 0; }
+.harness-row-main { color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+.harness-row-meta { color: var(--text-3); font-size: 11.5px; margin-top: 3px; overflow-wrap: anywhere; }
+.harness-policy-users { display: grid; gap: 4px; }
+.harness-danger .is-danger { color: var(--red); }
+@media (max-width: 720px) {
+  .harness-head-row { align-items: flex-start; }
+  .harness-form .field { max-width: none; }
+}

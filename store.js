@@ -708,6 +708,44 @@ function createStore(db) {
         return { key: q.getKey.get(keyId, ownerId), changed: true, oldName: key.name, renamedAt };
       })(),
 
+    rotateKeySecret: ({ ownerId, keyId, hash, prefix }) =>
+      db.prepare('UPDATE api_keys SET key_hash = ?, key_prefix = ? WHERE id = ? AND owner_id = ? AND revoked_at IS NULL').run(hash, prefix, keyId, ownerId).changes > 0,
+    getAgentMessageByClientToken: (ownerId, chatId, keyId, clientToken) =>
+      db
+        .prepare("SELECT * FROM messages WHERE owner_id = ? AND chat_id = ? AND author_key_id = ? AND client_token = ? AND author_kind = 'agent' ORDER BY id LIMIT 1")
+        .get(ownerId, chatId, keyId, clientToken) || null,
+    listHarnessBindings: (ownerId) => db.prepare('SELECT * FROM harness_bindings WHERE owner_id = ? ORDER BY created_at ASC').all(ownerId),
+    getHarnessBindingById: (ownerId, agentId) =>
+      db.prepare('SELECT * FROM harness_bindings WHERE owner_id = ? AND harness_agent_id = ?').get(ownerId, agentId) || null,
+    getHarnessBindingByKey: (ownerId, keyId) =>
+      db.prepare('SELECT * FROM harness_bindings WHERE owner_id = ? AND relay_key_id = ?').get(ownerId, keyId) || null,
+    getHarnessBindingByAgent: (agentId) => db.prepare('SELECT * FROM harness_bindings WHERE harness_agent_id = ?').get(agentId) || null,
+    createHarnessBinding: ({ ownerId, agentId, relayKeyId, enabled = 1 }) => {
+      const now = nowIso();
+      db.prepare('INSERT INTO harness_bindings(owner_id, harness_agent_id, relay_key_id, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+        ownerId,
+        agentId,
+        relayKeyId,
+        enabled ? 1 : 0,
+        now,
+        now,
+      );
+      return db.prepare('SELECT * FROM harness_bindings WHERE harness_agent_id = ?').get(agentId);
+    },
+    setHarnessBindingEnabled: (ownerId, agentId, enabled) =>
+      db.prepare('UPDATE harness_bindings SET enabled = ?, updated_at = ? WHERE owner_id = ? AND harness_agent_id = ?').run(enabled ? 1 : 0, nowIso(), ownerId, agentId).changes > 0,
+    deleteHarnessBinding: (ownerId, agentId) =>
+      db.prepare('DELETE FROM harness_bindings WHERE owner_id = ? AND harness_agent_id = ?').run(ownerId, agentId).changes > 0,
+    listHarnessApprovals: (ownerId) => db.prepare('SELECT * FROM harness_approvals WHERE owner_id = ? ORDER BY id DESC LIMIT 50').all(ownerId),
+    createHarnessApproval: ({ ownerId, agentId, action, summary = '', payloadHash = '' }) => {
+      const info = db
+        .prepare("INSERT INTO harness_approvals(owner_id, harness_agent_id, action, summary, payload_hash, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)")
+        .run(ownerId, agentId, action, summary, payloadHash, nowIso());
+      return Number(info.lastInsertRowid);
+    },
+    decideHarnessApproval: (ownerId, id, status) =>
+      db.prepare("UPDATE harness_approvals SET status = ?, decided_at = ? WHERE id = ? AND owner_id = ? AND status = 'pending'").run(status, nowIso(), id, ownerId).changes > 0,
+
     listChats: (ownerId) => q.listChats.all(ownerId),
     getChatSummary: (ownerId, chatId) => q.getChatSummary.get(chatId, ownerId) || null,
     searchChats: (ownerId, query, limit = 50, scope = 'work') => {

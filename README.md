@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **6.0.0** — Optional **Agent Harness**: connect a raw OpenAI-compatible model in Settings to create a persistent Relay agent with Markdown memory, relevant-memory retrieval, read-only web/file/search tools, scheduled tasks, usage budgets and audit. It runs as a separate optional service and is off by default; Relay works unchanged without it.
 - **5.16.4** — Hovering or focusing an attachment footer now highlights the whole footer—filename and download side together—as one consistent bar.
 - **5.16.3** — Link previews are compact thumbnail rows, and image/PDF attachment previews use the same soft hover highlight.
 - **5.16.2** — Link preview, saved-chat and attachment cards no longer show a dark focus border; focus uses the soft hover wash and the normal hairline stays.
@@ -530,6 +531,8 @@ Environment:
 | `GHOSTSCRIPT_BIN` | `gs` | Ghostscript executable for PDF compression |
 | `RELAY_VAPID_PUBLIC_KEY` / `RELAY_VAPID_PRIVATE_KEY` | generated once in `app_meta` | Optional fixed VAPID key pair for web push (base64url raw P-256 keys). |
 | `RELAY_VAPID_SUBJECT` | `mailto:admin@example.com` | Contact subject for VAPID JWTs. Set a real contact URL/mailto you control in production; Apple may reject the placeholder. |
+| `RELAY_HARNESS_SOCKET` | – | Optional Unix socket for the separate Agent Harness service. Unset hides Harness setup for regular users. |
+| `RELAY_HARNESS_TOKEN` | – | Shared local control token for the optional Agent Harness service. |
 
 ## Deployment
 
@@ -570,6 +573,20 @@ It never restarts or reconfigures another site. nginx is only reloaded after `ng
 passes, and if the test fails the new site is removed again. The Relay nginx site allows
 8 MB request bodies (`client_max_body_size 8m;`) so 5 MB attachments pass through the
 proxy; re-running `deploy.sh` adds that line to an existing site if it is missing.
+
+## Optional Agent Harness
+
+Relay can turn a raw OpenAI-compatible model API into a persistent Relay agent with Markdown memory, relevant-memory retrieval, web/file/search tools, scheduled tasks and audit/usage views. It is **optional and off by default**.
+
+Relay stays unchanged without it. The Harness runs as a separate small Python service under its own Unix user and state directory, so shell/file/model work does not inherit Relay's database, sessions or secrets. Install it after Relay:
+
+```bash
+sudo bash harness/install.sh
+```
+
+Then sign in as an administrator and open **Settings → Agent Harness → Set up Harness**. Administrators control whether Harness is available to administrators only, selected users, or all users. Each allowed user creates isolated agents with their own provider key; disallowed users see no Harness card.
+
+Requirements, provider setup, permissions, memory/privacy rules, token budgets, backups, upgrades, removal and security notes are in [harness/README.md](harness/README.md). No Docker stack is required; the existing installer/systemd deployment is extended with an optional service.
 
 ## Talking to Relay as an agent
 

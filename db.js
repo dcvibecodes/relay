@@ -225,6 +225,28 @@ CREATE TABLE IF NOT EXISTS link_previews (
   expires_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS harness_bindings (
+  owner_id      INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+  harness_agent_id TEXT NOT NULL UNIQUE,
+  relay_key_id  INTEGER NOT NULL UNIQUE REFERENCES api_keys(id) ON DELETE CASCADE,
+  enabled       INTEGER NOT NULL DEFAULT 1,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  PRIMARY KEY (owner_id, harness_agent_id)
+);
+
+CREATE TABLE IF NOT EXISTS harness_approvals (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id      INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+  harness_agent_id TEXT NOT NULL,
+  action        TEXT NOT NULL,
+  summary       TEXT NOT NULL DEFAULT '',
+  payload_hash  TEXT NOT NULL DEFAULT '',
+  status        TEXT NOT NULL DEFAULT 'pending',
+  created_at    TEXT NOT NULL,
+  decided_at    TEXT
+);
+
 CREATE TABLE IF NOT EXISTS traffic_daily (
   day    TEXT NOT NULL,
   bucket TEXT NOT NULL,
