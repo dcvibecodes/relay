@@ -4914,6 +4914,7 @@ function createApp(options = {}) {
         id: message.id,
         author: message.author_kind === 'owner' ? owner?.display_name ?? message.author_name : message.author_name,
         author_kind: message.author_kind,
+        author_key_id: message.author_key_id ?? null,
         body: message.body,
         via: message.via,
         at: message.created_at,

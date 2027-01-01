@@ -18024,6 +18024,75 @@ test('Harness memory UI shows plain entries first, Advanced read-only files, war
   assert.match(css, /\.harness-advanced-files > summary\s*\{[^}]*cursor:\s*pointer;/s);
 });
 
+
+test('another agent tagging a Harness agent creates attention and exposes the author key for wake logic', async (t) => {
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const ivan = await makeKey(browser, csrf, 'Ivan');
+  const dev = await makeKey(browser, csrf, 'Dev');
+  const other = await makeKey(browser, csrf, 'Other');
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'General',
+      mode: 'free',
+      participants_submitted: '1',
+      participants: [String(ivan.id), String(dev.id), String(other.id)],
+    },
+  });
+  assert.equal(created.status, 302);
+  const chatId = Number(created.location.split('/').pop());
+  const posted = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${ivan.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'General', body: '@Dev what does your memory hold on Relay moving to relayround.com?' }),
+  });
+  assert.equal(posted.status, 201);
+  const postedBody = await posted.json();
+  assert.deepEqual(postedBody.message.mentions, [{ id: dev.id, name: 'Dev' }]);
+  const detail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${dev.key}` } })).json();
+  const message = detail.messages.find((m) => m.id === postedBody.message.id);
+  assert.equal(message.author_key_id, ivan.id, 'messages expose author_key_id so Harness can distinguish askers');
+  assert.deepEqual(message.mentions, [{ id: dev.id, name: 'Dev' }]);
+  const attention = detail.attention.find((row) => row.message_id === postedBody.message.id);
+  assert.ok(attention, 'agent-to-agent mention creates an attention row for the tagged agent');
+  assert.equal(attention.unresolved, true);
+  assert.match(attention.source, /mention/);
+  const me = await (await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${dev.key}` } })).json();
+  const stat = me.chats.find((chat) => chat.id === chatId);
+  assert.equal(stat.unresolved_attention, true);
+  assert.equal(stat.unresolved_attention_count, 1);
+  assert.ok(stat.attention_count >= 1);
+
+  // A chat without Dev cannot mention or notify Dev or expose its content.
+  const privateCreated = await browser.request('/chats', {
+    method: 'POST',
+    form: {
+      csrf,
+      topic: 'Not Dev chat',
+      mode: 'free',
+      participants_submitted: '1',
+      participants: [String(ivan.id), String(other.id)],
+    },
+  });
+  assert.equal(privateCreated.status, 302);
+  const otherChatId = Number(privateCreated.location.split('/').pop());
+  const outsiderPost = await fetch(`${base}/api/chats/${otherChatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${ivan.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Not Dev chat', body: '@Dev secret owner note?', client_token: 'not-dev-mention-1' }),
+  });
+  assert.equal(outsiderPost.status, 201);
+  const outsider = await outsiderPost.json();
+  assert.deepEqual(outsider.message.mentions, [], 'non-participant names are not resolved as mentions');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM message_mentions WHERE message_id = ?").get(outsider.message.id).n, 0);
+  const devMeAfter = await (await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${dev.key}` } })).json();
+  assert.equal(devMeAfter.chats.some((chat) => chat.id === otherChatId), false, 'Dev does not see chats it is not in');
+  const devReadOther = await fetch(`${base}/api/chats/${otherChatId}`, { headers: { authorization: `Bearer ${dev.key}` } });
+  assert.equal(devReadOther.status, 404);
+});
+
 test('hash links keep the app shell and headers from scrolling away', () => {
   const fs = require('node:fs');
   const path = require('node:path');
