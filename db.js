@@ -713,6 +713,41 @@ function migrateTrafficTable(db) {
   }
 }
 
+function migrateHarnessPolicy(db) {
+  const done = db.prepare("SELECT 1 AS found FROM app_meta WHERE key = 'harness_policy_removed_v1'").get();
+  if (done) return;
+  const policyRow = db.prepare("SELECT value FROM app_meta WHERE key = 'harness_policy'").get();
+  const allowedRow = db.prepare("SELECT value FROM app_meta WHERE key = 'harness_allowed_owners'").get();
+  const policy = policyRow ? String(policyRow.value || '') : '';
+  let allowed = [];
+  if (allowedRow) {
+    try {
+      const parsed = JSON.parse(allowedRow.value || '[]');
+      if (Array.isArray(parsed)) allowed = parsed.map(Number).filter((id) => Number.isInteger(id) && id > 0);
+    } catch {
+      allowed = [];
+    }
+  }
+  if (policy === 'all' || policy === 'selected') {
+    const owners = db.prepare('SELECT id, is_admin, plan, harness_access_override, managed_access_override FROM owner').all();
+    const grant = db.prepare(
+      "UPDATE owner SET harness_access_override = 'allow' WHERE id = ? AND COALESCE(harness_access_override, '') = '' AND COALESCE(managed_access_override, '') <> 'allow'",
+    );
+    for (const owner of owners) {
+      if (owner.is_admin) continue;
+      const plan = owner.plan === 'pro' || owner.plan === 'max' ? owner.plan : 'free';
+      if (plan !== 'free') continue;
+      if (String(owner.harness_access_override || '').trim() !== '') continue;
+      if (String(owner.managed_access_override || '') === 'allow') continue;
+      if (policy === 'all' || allowed.includes(Number(owner.id))) grant.run(owner.id);
+    }
+  }
+  db.prepare("DELETE FROM app_meta WHERE key IN ('harness_policy', 'harness_allowed_owners')").run();
+  db.prepare(
+    "INSERT INTO app_meta (key, value) VALUES ('harness_policy_removed_v1', '1') ON CONFLICT(key) DO UPDATE SET value = '1'",
+  ).run();
+}
+
 function openDatabase(file) {
   if (file !== ':memory:') {
     fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
@@ -732,6 +767,7 @@ function openDatabase(file) {
   migrateUnifiedStarterOrder(db);
   migratePlainLanguageStarters(db);
   migrateTrafficTable(db);
+  migrateHarnessPolicy(db);
   db.exec(INDEXES);
   db.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS messages_client_token ON messages(chat_id, client_token) WHERE client_token IS NOT NULL',

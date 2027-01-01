@@ -3654,8 +3654,6 @@ function adminPane({
   managedProvider = null,
   harnessInstalled = false,
   usageByOwner = null,
-  policy = 'admins',
-  allowedOwners = [],
 }) {
   const traffic = trafficSummary(trafficRows);
   const banner = notice
@@ -3668,15 +3666,13 @@ function adminPane({
   const maxCeiling = Number(managedProvider && managedProvider.max_monthly_tokens) || 0;
   const planLabelFor = (plan) => (plan === 'max' ? 'Relay Max' : plan === 'pro' ? 'Relay Pro' : 'Free');
   const defaultStorageLabel = (plan) => (plan === 'free' ? '25 MB (plan default)' : '1 GB (plan default)');
-  const effectiveAccess = (plan, harnessOverride, managedOverride, selectedByPolicy) => {
+  const effectiveAccess = (plan, harnessOverride, managedOverride) => {
     let harness;
     if (harnessOverride === 'block') harness = 'Blocked — administrator override';
     else if (harnessOverride === 'allow') harness = 'Enabled — administrator override';
     else if (managedOverride === 'allow') harness = 'Enabled — included-model trial';
     else if (plan === 'pro' || plan === 'max') harness = `Enabled — included with ${planLabelFor(plan)}`;
-    else if (policy === 'all') harness = 'Enabled — policy allows all users';
-    else if (policy === 'selected' && selectedByPolicy) harness = 'Enabled — selected by policy';
-    else harness = 'Blocked — not included by the current policy';
+    else harness = 'Blocked — not included on Free';
     let model;
     if (!modelReady) model = 'Disabled — included model is off globally';
     else if (harnessOverride === 'block') model = 'Blocked — Harness is blocked';
@@ -3698,8 +3694,7 @@ function adminPane({
         const tokenMeta = usageByOwner === null
           ? '<span>Harness tokens unavailable</span>'
           : `<span>Harness tokens this month: ${fmtTokens(totalTokens)}</span>${plan === 'max' || user.managed_access_override === 'allow' || managedTokens > 0 ? `<span>Included model tokens: ${fmtTokens(managedTokens)}${maxCeiling > 0 ? ` / ${fmtTokens(maxCeiling)}` : ' (no ceiling)'}</span>` : ''}`;
-        const selectedByPolicy = policy === 'all' || (policy === 'selected' && allowedOwners.includes(Number(user.id)));
-        const savedAccess = effectiveAccess(plan, user.harness_access_override || '', user.managed_access_override || '', selectedByPolicy);
+        const savedAccess = effectiveAccess(plan, user.harness_access_override || '', user.managed_access_override || '');
         const savedStorage = overrideMb ? `${overrideMb} MB (custom override)` : defaultStorageLabel(plan);
         const ceilingLabel = maxCeiling > 0 ? `${fmtTokens(maxCeiling)} tokens / user / month` : 'No ceiling';
         const summary = user.is_admin ? '' : `<div class="admin-access-summary" data-admin-access-summary aria-live="polite">
@@ -3710,11 +3705,11 @@ function adminPane({
           <span data-summary-model>Included model: ${esc(savedAccess.model)}</span>
           <span data-summary-ceiling>Fair-use ceiling: ${esc(ceilingLabel)}</span>
         </div>`;
-        const planForm = user.is_admin ? '' : `<form method="post" action="/admin/users/${user.id}/plan" class="admin-plan-form" data-admin-user-form data-policy="${esc(policy)}" data-policy-allowed="${selectedByPolicy ? '1' : '0'}" data-model-ready="${modelReady ? '1' : '0'}" data-ceiling="${esc(ceilingLabel)}">
+        const planForm = user.is_admin ? '' : `<form method="post" action="/admin/users/${user.id}/plan" class="admin-plan-form" data-admin-user-form data-model-ready="${modelReady ? '1' : '0'}" data-ceiling="${esc(ceilingLabel)}">
           <input type="hidden" name="csrf" value="${esc(csrf)}">
           <label class="field"><span>Account plan</span><span class="select-wrap"><select name="plan"><option value="free"${plan === 'free' ? ' selected' : ''}>Free</option><option value="pro"${plan === 'pro' ? ' selected' : ''}>Relay Pro — $5</option><option value="max"${plan === 'max' ? ' selected' : ''}>Relay Max — $10</option></select>${icon('chevron')}</span></label>
           <label class="field"><span>Storage override (MB)</span><input type="number" name="storage_mb" min="1" max="1048576" step="1" value="${esc(String(overrideMb))}" placeholder="${plan === 'free' ? '25' : '1024'}"><span class="field-hint">Blank uses the plan default: Free 25 MB, Pro/Max 1024 MB.</span></label>
-          <label class="field"><span>Harness override</span><span class="select-wrap"><select name="harness_access"><option value=""${!user.harness_access_override ? ' selected' : ''}>No override (plan + policy)</option><option value="allow"${user.harness_access_override === 'allow' ? ' selected' : ''}>Force on</option><option value="block"${user.harness_access_override === 'block' ? ' selected' : ''}>Force off</option></select>${icon('chevron')}</span></label>
+          <label class="field"><span>Harness override</span><span class="select-wrap"><select name="harness_access"><option value=""${!user.harness_access_override ? ' selected' : ''}>No override (plan default)</option><option value="allow"${user.harness_access_override === 'allow' ? ' selected' : ''}>Force on</option><option value="block"${user.harness_access_override === 'block' ? ' selected' : ''}>Force off</option></select>${icon('chevron')}</span></label>
           <label class="field"><span>Included model override</span><span class="select-wrap"><select name="managed_access"><option value=""${!user.managed_access_override ? ' selected' : ''}>No override (Max only)</option><option value="allow"${user.managed_access_override === 'allow' ? ' selected' : ''}>Force on (trial)</option><option value="block"${user.managed_access_override === 'block' ? ' selected' : ''}>Force off</option></select>${icon('chevron')}</span></label>
           <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save user</button>
         </form>`;
@@ -3803,26 +3798,13 @@ function adminPane({
         <button class="pill pill-quiet" type="submit" data-busy-label="Testing…">Test model</button>
       </form>
     </section>`;
-  const userChoices = users.filter((user) => !user.is_admin);
-  const policyCard = `<section class="card settings-card settings-wide" id="harness-policy">
-      <h2 class="card-title">Harness access policy</h2>
-      <form method="post" action="/admin/harness-policy" class="harness-form" data-harness-policy-form>
-        <input type="hidden" name="csrf" value="${esc(csrf)}">
-        <label class="field"><span>Access</span><span class="select-wrap"><select name="policy" data-harness-policy-select>
-          <option value="admins"${policy === 'admins' ? ' selected' : ''}>Administrators only</option>
-          <option value="selected"${policy === 'selected' ? ' selected' : ''}>Selected users</option>
-          <option value="all"${policy === 'all' ? ' selected' : ''}>All users</option>
-        </select>${icon('chevron')}</span></label>
-        ${userChoices.length ? `<div class="harness-policy-users" data-harness-policy-users${policy === 'selected' ? '' : ' hidden'}><p class="pane-note">Selected users:</p>${userChoices.map((user) => `<label class="notifications-toggle"><input type="checkbox" name="allowed_owner_ids" value="${user.id}"${allowedOwners.includes(Number(user.id)) ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">${esc(user.username || `User #${user.id}`)}</span></label>`).join('')}</div>` : '<p class="pane-note">No other user accounts yet.</p>'}
-        <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save policy</button></div>
-      </form>
-    </section>`;
+  const accessNote = `<p class="pane-note">Harness access is set per user under Users &amp; plans. Relay Pro and Relay Max include Harness; Free needs a per-user override.</p>`;
   const usersPanel = `<section id="admin-panel-users" role="tabpanel" aria-labelledby="admin-tab-users">
       <p class="pane-note">Message content is never shown here.</p>
       <ul class="key-list admin-user-list" aria-label="Registered users">${rows}</ul>
     </section>`;
   const accessPanel = `<section id="admin-panel-access" role="tabpanel" aria-labelledby="admin-tab-access">
-      ${policyCard}
+      ${accessNote}
       ${maxCard}
     </section>`;
   const trafficPanel = `<section id="admin-panel-traffic" role="tabpanel" aria-labelledby="admin-tab-traffic">

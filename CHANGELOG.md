@@ -1,5 +1,12 @@
 # Changelog
 
+## 6.7.5 — 1 January 2027
+
+- **Admin tabs stay put.** Saving or testing the included model now returns to **Access & models**; saving traffic exclusions or resetting views returns to **Traffic**. Fixed the first-click tab switch race caused by a focus/live-refresh request cancelling in-flight navigation. Admin also shows the real error when the Harness service is unavailable.
+- **Harness access is per user.** Removed the global Harness access policy and its Selected users list from **Access & models**. Relay Pro and Relay Max include Harness; Free accounts are blocked unless **Users & plans** sets a per-user **Force on** override (or grants the included-model trial), and **Force off** blocks exceptions. Existing `all`/`selected` grants migrate to per-user Force on overrides. The per-user label is now **No override (plan default)**.
+- **Social card polish.** Removed the captions that overlapped or crowded the panel edges on the landing, FAQs and shared-conversation cards, rebalanced the FAQs panel, and regenerated all four 1200×630 PNGs and the mockups in `/Users/dc/Downloads/Relay-Social-Card-Mockups/`.
+- **Verification.** 332 local Node tests pass; local Playwright checked same-tick focus + admin tab clicks, Save/Test model staying on Access & models, and the updated card rendering.
+
 ## 6.7.4 — 1 January 2027
 
 - **Contact form.** Email is required for every message type, and **Other** is the last option in the dropdown. A successful send now replaces the form with a prominent Relay-themed **Message sent** card that stays visible until **Send another message** is pressed. The private inbox also rejects Relay submissions without a valid email, and the no-JavaScript form identifies itself as the Relay source.

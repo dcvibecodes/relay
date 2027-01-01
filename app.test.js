@@ -6133,10 +6133,16 @@ test('marketing copy and social card present the shared-workspace positioning', 
   assert.match(svg, />agents to work\.<\/text>/);
   assert.match(svg, />Quick Chat with one assistant, or coordinate<\/text>/);
   assert.match(svg, />relayround\.com<\/text>/);
+  assert.doesNotMatch(svg, /One workspace for everyday questions and project work\./, 'landing card caption no longer sits against the panel bottom');
   for (const [name, headline] of [['og-faqs.svg', '>Relay FAQs</text>'], ['og-public-chats.svg', '>Read conversations</text>'], ['og-shared-chat.svg', '>A conversation</text>']]) {
     const socialSvg = fs.readFileSync(path.join(__dirname, 'public', name), 'utf8');
     assert.ok(socialSvg.includes(headline), `${name} has its headline`);
   }
+  const faqSvg = fs.readFileSync(path.join(__dirname, 'public', 'og-faqs.svg'), 'utf8');
+  assert.doesNotMatch(faqSvg, /Open the FAQs at relayround\.com\/how-to-use/);
+  assert.match(faqSvg, /<rect x="718" y="162" width="410" height="300"/, 'FAQ card has balanced height after removing the caption');
+  const sharedSvg = fs.readFileSync(path.join(__dirname, 'public', 'og-shared-chat.svg'), 'utf8');
+  assert.doesNotMatch(sharedSvg, /Shared read-only from Relay\./, 'shared card caption no longer overlaps the last bubble');
   const png = fs.readFileSync(path.join(__dirname, 'public', 'og-card.png'));
   assert.equal(png.subarray(1, 4).toString('ascii'), 'PNG');
   assert.equal(png.readUInt32BE(16), 1200);
@@ -7188,7 +7194,7 @@ test('traffic IP exclusions skip matching views and can clear existing history',
     method: 'POST',
     form: { csrf, exclusions: '123.123.*.*\n127.0.*.*', clear_history: '1' },
   });
-  assert.equal(saved.location, '/admin?notice=traffic_saved_cleared');
+  assert.equal(saved.location, '/admin?tab=traffic&notice=traffic_saved_cleared');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM traffic_daily').get().n, 0, 'existing history was cleared');
   const stored = JSON.parse(db.prepare("SELECT value FROM app_meta WHERE key = 'traffic_excluded_ips'").get().value);
   assert.deepEqual(stored.map((rule) => rule.text), ['123.123.*.*', '127.0.*.*']);
@@ -7212,7 +7218,7 @@ test('traffic IP exclusions skip matching views and can clear existing history',
     method: 'POST',
     form: { csrf, exclusions: '123.123.*.*, 2409:40e7:e1:49d::/64', clear_history: '1' },
   });
-  assert.equal(savedV6.location, '/admin?notice=traffic_saved_cleared');
+  assert.equal(savedV6.location, '/admin?tab=traffic&notice=traffic_saved_cleared');
   assert.deepEqual(
     JSON.parse(db.prepare("SELECT value FROM app_meta WHERE key = 'traffic_excluded_ips'").get().value).map((rule) => rule.text),
     ['123.123.*.*', '2409:40e7:e1:49d::/64'],
@@ -7226,7 +7232,7 @@ test('traffic IP exclusions skip matching views and can clear existing history',
     method: 'POST',
     form: { csrf, exclusions: '123.123.*.*\n127.0.*.*\n198.51.*.*' },
   });
-  assert.equal(saveNoClear.location, '/admin?notice=traffic_saved');
+  assert.equal(saveNoClear.location, '/admin?tab=traffic&notice=traffic_saved');
   assert.equal(db.prepare('SELECT SUM(count) AS n FROM traffic_daily').get().n, 1, 'unticked clear-history preserved traffic');
   assert.deepEqual(
     JSON.parse(db.prepare("SELECT value FROM app_meta WHERE key = 'traffic_excluded_ips'").get().value).map((rule) => rule.text),
@@ -7238,7 +7244,7 @@ test('traffic IP exclusions skip matching views and can clear existing history',
     method: 'POST',
     form: { csrf, exclusions: 'not-an-ip' },
   });
-  assert.equal(bad.location, '/admin?error=bad_traffic_exclusion');
+  assert.equal(bad.location, '/admin?tab=traffic&error=bad_traffic_exclusion');
   const badPage = await browser.request('/admin?tab=traffic&error=bad_traffic_exclusion');
   assert.match(badPage.text, /Those IP exclusions were not valid/);
   assert.deepEqual(
@@ -7250,7 +7256,7 @@ test('traffic IP exclusions skip matching views and can clear existing history',
 
   // Standalone admin Reset views clears traffic only and leaves exclusions untouched.
   const reset = await browser.request('/admin/traffic/reset', { method: 'POST', form: { csrf } });
-  assert.equal(reset.location, '/admin?notice=traffic_reset');
+  assert.equal(reset.location, '/admin?tab=traffic&notice=traffic_reset');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM traffic_daily').get().n, 0);
   assert.deepEqual(
     JSON.parse(db.prepare("SELECT value FROM app_meta WHERE key = 'traffic_excluded_ips'").get().value).map((rule) => rule.text),
@@ -12212,7 +12218,7 @@ test('live refresh never closes open modals and auto-save keeps the shorten moda
   assert.match(js, /if \(document\.body\.classList\.contains\('modal-open'\)\) return true;/);
   assert.match(js, /var modals = document\.querySelectorAll\('\.modal-backdrop:not\(\[hidden\]\)'\);/);
   assert.match(js, /function resumePendingLiveRefresh\(\)/);
-  assert.match(js, /function liveRefreshSafe\(\) \{\s*if \(!livePath\(\)\) return false;\s*if \(pendingReactionMessages\.size > 0\) return false;\s*if \(hasOpenModal\(\)\) return false;/);
+  assert.match(js, /function liveRefreshSafe\(\) \{\s*if \(!livePath\(\)\) return false;\s*if \(navigationInFlight > 0\) return false;\s*if \(pendingReactionMessages\.size > 0\) return false;\s*if \(hasOpenModal\(\)\) return false;/);
   assert.match(js, /if \(opts\.preserveScroll && hasOpenModal\(\)\) return;/);
   assert.match(js, /if \(chatSelection\.active \|\| document\.body\.classList\.contains\('chat-selection-mode'\)\) return false;/);
   assert.match(js, /if \(document\.body\.classList\.contains\('drawer-open'\)\) return false;/);
@@ -17055,7 +17061,7 @@ test('5.11.25 phone row popovers sit above the floating navigation pill', () => 
   assert.doesNotMatch(css, /body\.view-list \.sidebar > \.chat-panels,\s*\.nav-snapshot\.sidebar > \.chat-panels \{[^}]*z-index:\s*1;\s*\}/s, 'no phone chat-panels stacking context traps popovers under the pill');
 });
 
-test('login popover has a Sign in header and Harness Selected users list hides unless selected', () => {
+test('login popover has a Sign in header and the global Harness policy controls are gone', () => {
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
@@ -17063,9 +17069,12 @@ test('login popover has a Sign in header and Harness Selected users list hides u
   assert.match(css, /\.login-head\s*\{\s*display:\s*flex;\s*align-items:\s*center;\s*justify-content:\s*space-between;/s);
   assert.match(css, /\.login-title\s*\{[^}]*font-family:\s*var\(--serif\);[^}]*font-size:\s*21px;/s);
   assert.doesNotMatch(css, /\.login-close\s*\{[^}]*margin:\s*-6px/s, 'the old floating close offset is gone');
-  assert.match(views, /data-harness-policy-select[\s\S]*?data-harness-policy-users\$\{policy === 'selected' \? '' : ' hidden'\}/, 'Selected users starts hidden unless Selected users is the saved policy');
-  assert.match(css, /\.harness-policy-users\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
-  assert.match(js, /function setupHarnessPolicy\(\)[\s\S]*?users\.hidden = select\.value !== 'selected';/s);
+  assert.doesNotMatch(views, /data-harness-policy|Harness access policy|Selected users/, 'global Harness policy UI is removed');
+  assert.match(views, /Harness access is set per user under Users &amp; plans\. Relay Pro and Relay Max include Harness; Free needs a per-user override\./);
+  assert.match(views, /No override \(plan default\)/);
+  assert.doesNotMatch(css, /\.harness-policy-users/);
+  assert.doesNotMatch(js, /function setupHarnessPolicy|data-harness-policy/);
+  assert.doesNotMatch(js, /policy allows all users|selected by policy/);
 });
 
 test('Harness permission labels say agent files, not workspace', () => {
@@ -17156,6 +17165,18 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   assert.doesNotMatch(agentPage.text, new RegExp(providerKey), 'Relay never renders the provider key back');
   assert.doesNotMatch(JSON.stringify(store.listHarnessBindings(1)), new RegExp(providerKey), 'binding rows never hold the provider key');
 
+  res = await browser.request('/admin/relay-max', {
+    method: 'POST',
+    form: { csrf, base_url: 'https://api.example.com/v1', model: 'deepseek-v4.1-flash', api_key: 'managed-secret', enabled: '1', max_monthly_tokens: '1000' },
+  });
+  assert.equal(res.status, 302);
+  assert.equal(res.location, '/admin?tab=access&notice=max_saved');
+  res = await browser.request('/admin/relay-max/test', { method: 'POST', form: { csrf } });
+  assert.equal(res.status, 302);
+  assert.equal(res.location, '/admin?tab=access&notice=max_test_ok');
+  res = await browser.request('/admin/harness-policy', { method: 'POST', form: { csrf, policy: 'all' } });
+  assert.equal(res.status, 404, 'global Harness policy route is removed');
+
   const second = await registerUser(base, 'seconduser');
   res = await second.browser.request('/settings');
   assert.match(res.text, /Relay Pro — \$5\/month/, 'non-allowed free users see the Relay Pro upsell instead of Harness setup');
@@ -17165,13 +17186,15 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   assert.equal(res.status, 302);
   assert.equal(store.getOwner(secondId).plan, 'pro', 'admin can switch a user to Relay Pro');
   res = await second.browser.request('/settings');
-  assert.match(res.text, /Set up Harness/, 'Relay Pro gets Harness even while policy is Administrators only');
+  assert.match(res.text, /Set up Harness/, 'Relay Pro gets Harness by plan');
   const adminUsers = await browser.request('/admin?tab=users');
   assert.match(adminUsers.text, /Harness tokens this month: 1,234/);
   assert.match(adminUsers.text, /Harness tokens this month: 567/);
   assert.match(adminUsers.text, /Included model tokens: 500 \(no ceiling\)/);
-  res = await browser.request('/admin/harness-policy', { method: 'POST', form: { csrf, policy: 'all' } });
+  res = await browser.request(`/admin/users/${secondId}/plan`, { method: 'POST', form: { csrf, plan: 'free', storage_mb: '', harness_access: 'allow', managed_access: '' } });
   assert.equal(res.status, 302);
+  assert.equal(res.location, '/admin?tab=users&notice=plan_saved');
+  assert.equal(store.getOwner(secondId).harness_access_override, 'allow');
   res = await second.browser.request('/settings');
   assert.match(res.text, /id="agent-harness"/);
   assert.match(res.text, /Set up Harness/);
@@ -17206,6 +17229,109 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   assert.equal(detail.messages.filter((m) => m.body === 'Idempotent reply').length, 1);
   const wait = await fetch(`${base}/api/v1/wait?since=${Date.now()}&timeout=0`, { headers: { authorization: `Bearer ${key}` } });
   assert.equal((await wait.json()).ok, true);
+});
+
+test('removing the global Harness policy migrates legacy grants to per-user overrides', () => {
+  const { openDatabase } = require('./db');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-harness-policy-migrate-'));
+  try {
+    const insertOwner = (db, id, username, isAdmin, plan, harness, managed) =>
+      db
+        .prepare(
+          "INSERT INTO owner (id, username, display_name, password_hash, is_admin, plan, harness_access_override, managed_access_override, created_at) VALUES (?, ?, ?, 'scrypt$old', ?, ?, ?, ?, '2027-01-01T00:00:00.000Z')",
+        )
+        .run(id, username, username, isAdmin ? 1 : 0, plan, harness, managed);
+    const setLegacyPolicy = (db, policy, allowed) => {
+      db.prepare("DELETE FROM app_meta WHERE key = 'harness_policy_removed_v1'").run();
+      db.prepare("INSERT INTO app_meta (key, value) VALUES ('harness_policy', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(policy);
+      db.prepare("INSERT INTO app_meta (key, value) VALUES ('harness_allowed_owners', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(allowed));
+    };
+    const ownerOverrides = (db, id) => {
+      const row = db.prepare('SELECT harness_access_override, managed_access_override FROM owner WHERE id = ?').get(id);
+      return { harness: row.harness_access_override, managed: row.managed_access_override };
+    };
+
+    const allPath = path.join(dir, 'all.db');
+    let db = openDatabase(allPath);
+    insertOwner(db, 1, 'admin', 1, 'free', null, null);
+    insertOwner(db, 2, 'free-default', 0, 'free', null, null);
+    insertOwner(db, 3, 'free-blocked', 0, 'free', 'block', null);
+    insertOwner(db, 4, 'free-managed', 0, 'free', null, 'allow');
+    insertOwner(db, 5, 'pro-user', 0, 'pro', null, null);
+    insertOwner(db, 6, 'max-user', 0, 'max', null, null);
+    insertOwner(db, 7, 'free-allow', 0, 'free', 'allow', null);
+    insertOwner(db, 8, 'free-managed-block', 0, 'free', null, 'block');
+    setLegacyPolicy(db, 'all', []);
+    db.close();
+    db = openDatabase(allPath);
+    assert.deepEqual(ownerOverrides(db, 1), { harness: null, managed: null }, 'admin keeps plan/bypass access');
+    assert.deepEqual(ownerOverrides(db, 2), { harness: 'allow', managed: null }, 'free user granted by policy all gets Force on');
+    assert.deepEqual(ownerOverrides(db, 3), { harness: 'block', managed: null }, 'explicit Force off is preserved');
+    assert.deepEqual(ownerOverrides(db, 4), { harness: null, managed: 'allow' }, 'included-model trial already implies Harness');
+    assert.deepEqual(ownerOverrides(db, 5), { harness: null, managed: null }, 'Pro stays plan-included');
+    assert.deepEqual(ownerOverrides(db, 6), { harness: null, managed: null }, 'Max stays plan-included');
+    assert.deepEqual(ownerOverrides(db, 7), { harness: 'allow', managed: null });
+    assert.deepEqual(ownerOverrides(db, 8), { harness: 'allow', managed: 'block' }, 'policy grant of Harness is kept while model block remains');
+    assert.equal(db.prepare("SELECT value FROM app_meta WHERE key = 'harness_policy'").get(), undefined);
+    assert.equal(db.prepare("SELECT value FROM app_meta WHERE key = 'harness_allowed_owners'").get(), undefined);
+    assert.equal(db.prepare("SELECT value FROM app_meta WHERE key = 'harness_policy_removed_v1'").get().value, '1');
+    db.close();
+
+    const selectedPath = path.join(dir, 'selected.db');
+    db = openDatabase(selectedPath);
+    insertOwner(db, 1, 'admin', 1, 'free', null, null);
+    insertOwner(db, 2, 'selected-free', 0, 'free', null, null);
+    insertOwner(db, 3, 'unselected-free', 0, 'free', null, null);
+    insertOwner(db, 4, 'selected-pro', 0, 'pro', null, null);
+    insertOwner(db, 5, 'selected-managed', 0, 'free', null, 'allow');
+    insertOwner(db, 6, 'selected-blocked', 0, 'free', 'block', null);
+    setLegacyPolicy(db, 'selected', [2, 4, 5, 6]);
+    db.close();
+    db = openDatabase(selectedPath);
+    assert.deepEqual(ownerOverrides(db, 2), { harness: 'allow', managed: null }, 'selected free user gets Force on');
+    assert.deepEqual(ownerOverrides(db, 3), { harness: null, managed: null }, 'unselected free user stays blocked');
+    assert.deepEqual(ownerOverrides(db, 4), { harness: null, managed: null });
+    assert.deepEqual(ownerOverrides(db, 5), { harness: null, managed: 'allow' });
+    assert.deepEqual(ownerOverrides(db, 6), { harness: 'block', managed: null });
+    db.close();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('admin tab switches ignore live refresh races and admin saves return to their tab', async (t) => {
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  assert.match(js, /var navigationInFlight = 0;/);
+  assert.match(js, /async function loadWithStatus\(url, opts = \{\}\) \{[\s\S]*?navigationInFlight \+= 1;[\s\S]*?cancelScheduledLiveRefresh\(\);[\s\S]*?navigationInFlight = Math\.max\(0, navigationInFlight - 1\);[\s\S]*?if \(!navigationInFlight && liveState\.pending && !liveState\.loading\) scheduleLiveRefresh\(60\);/s);
+  assert.match(js, /function cancelScheduledLiveRefresh\(\) \{[\s\S]*?liveState\.timer[\s\S]*?resumeRefreshTimer[\s\S]*?\}/s);
+  for (const pattern of [
+    /function scheduleLiveRefresh\(delay\) \{[\s\S]*?if \(navigationInFlight > 0\) \{[\s\S]*?liveState\.pending = true;[\s\S]*?return;[\s\S]*?\}/s,
+    /async function runLiveRefresh\(force\) \{[\s\S]*?if \(navigationInFlight > 0\) \{[\s\S]*?liveState\.pending = true;[\s\S]*?return;[\s\S]*?\}/s,
+    /function requestResumeRefresh\(delay\) \{[\s\S]*?if \(navigationInFlight > 0\) \{[\s\S]*?liveState\.pending = true;[\s\S]*?return;[\s\S]*?\}/s,
+    /function runResumeRefresh\(\) \{[\s\S]*?if \(navigationInFlight > 0\) \{[\s\S]*?liveState\.pending = true;[\s\S]*?return;[\s\S]*?\}/s,
+  ]) {
+    assert.match(js, pattern);
+  }
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  let res = await browser.request('/admin/relay-max', { method: 'POST', form: { csrf, base_url: 'https://api.example.com/v1', model: 'm' } });
+  assert.equal(res.status, 302);
+  assert.equal(res.location, '/admin?tab=access&error=harness_unavailable');
+  const accessError = await browser.request(res.location);
+  assert.match(accessError.text, /class="admin-tab is-active" id="admin-tab-access"/);
+  assert.match(accessError.text, /The Harness service is not running right now\./);
+  res = await browser.request('/admin/relay-max/test', { method: 'POST', form: { csrf } });
+  assert.equal(res.status, 302);
+  assert.equal(res.location, '/admin?tab=access&error=max_test_failed');
+  const testError = await browser.request(res.location);
+  assert.match(testError.text, /class="admin-tab is-active" id="admin-tab-access"/);
+  assert.match(testError.text, /Relay Max model connection test failed\./);
+  res = await browser.request('/admin/traffic/exclusions', { method: 'POST', form: { csrf, exclusions: '' } });
+  assert.equal(res.status, 302);
+  assert.equal(res.location, '/admin?tab=traffic&notice=traffic_saved');
+  res = await browser.request('/admin/traffic/reset', { method: 'POST', form: { csrf } });
+  assert.equal(res.status, 302);
+  assert.equal(res.location, '/admin?tab=traffic&notice=traffic_reset');
 });
 
 test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are wired', async (t) => {
@@ -17249,10 +17375,19 @@ test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are
   assert.match(adminUsersPage.text, /data-admin-user-form/);
   const adminAccessPage = await browser.request('/admin?tab=access');
   assert.match(adminAccessPage.text, /Included DeepSeek V4\.1 Flash model/);
-  assert.match(adminAccessPage.text, /Harness access policy/);
+  assert.match(adminAccessPage.text, /Harness access is set per user under Users &amp; plans\. Relay Pro and Relay Max include Harness; Free needs a per-user override\./);
+  assert.doesNotMatch(adminAccessPage.text, /Harness access policy|data-harness-policy-select|Selected users/);
   assert.match(adminAccessPage.text, /Monthly token ceiling per user/);
+  res = await browser.request('/admin/relay-max', { method: 'POST', form: { csrf, base_url: 'https://api.example.com/v1', model: 'deepseek-v4.1-flash', max_monthly_tokens: '0' } });
+  assert.equal(res.status, 302);
+  assert.equal(res.location, '/admin?tab=access&error=harness_unavailable');
+  res = await browser.request('/admin/relay-max/test', { method: 'POST', form: { csrf } });
+  assert.equal(res.status, 302);
+  assert.equal(res.location, '/admin?tab=access&error=max_test_failed');
   assert.match(adminUsersPage.text, /Harness override/);
+  assert.match(adminUsersPage.text, /No override \(plan default\)/);
   assert.match(adminUsersPage.text, /Included model override/);
+  assert.doesNotMatch(adminUsersPage.text, /data-policy|plan \+ policy/);
   const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /function setupAdminAccessPreview\(\)/);
   assert.match(relayJs, /Effective access \(preview\)/);

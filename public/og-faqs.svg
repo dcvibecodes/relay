@@ -10,8 +10,8 @@
   <text x="74" y="392" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="26" fill="#6b5c4c">phone installation.</text>
   <rect x="72" y="446" width="308" height="48" rx="24" fill="#2c241b"/>
   <text x="226" y="477" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#f5efe6">Answers for everyday use</text>
-  <rect x="718" y="168" width="410" height="346" rx="28" fill="#2c241b" opacity="0.06"/>
-  <rect x="718" y="162" width="410" height="346" rx="28" fill="#fcfcfc" stroke="#e8ddd0"/>
+  <rect x="718" y="168" width="410" height="300" rx="28" fill="#2c241b" opacity="0.06"/>
+  <rect x="718" y="162" width="410" height="300" rx="28" fill="#fcfcfc" stroke="#e8ddd0"/>
   <circle cx="756" cy="228" r="18" fill="#f3ece1"/><text x="756" y="233" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6b5c4c">01</text>
   <text x="790" y="223" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#2c241b">Quick Chat</text>
   <text x="790" y="247" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="14.5" fill="#6b5c4c">One assistant, one private thread.</text>
@@ -23,7 +23,6 @@
   <circle cx="756" cy="400" r="18" fill="#f3ece1"/><text x="756" y="405" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6b5c4c">03</text>
   <text x="790" y="395" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#2c241b">Phone install</text>
   <text x="790" y="419" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="14.5" fill="#6b5c4c">Add Relay to your home screen.</text>
-  <text x="790" y="474" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#7d6c5b">Open the FAQs at relayround.com/how-to-use</text>
   <line x1="72" y1="560" x2="1128" y2="560" stroke="#e1d5c6" stroke-width="2"/>
   <text x="72" y="601" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="19" fill="#7d6c5b">relayround.com</text>
   <text x="1128" y="601" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="18" fill="#7d6c5b">Quick Chat · AI agents · Phone install</text>

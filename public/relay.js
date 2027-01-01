@@ -90,6 +90,7 @@
   var lastSidebarRawHtml = null;
   var LIVE_SCROLL_IDLE_MS = 180;
   var requestSeq = 0;
+  var navigationInFlight = 0;
   var HIGHLIGHT_MS = 3200;
   var unreadShownByChat = {};
   var unreadPendingByChat = {};
@@ -9084,21 +9085,6 @@
     });
   }
 
-  function setupHarnessPolicy() {
-    document.querySelectorAll('[data-harness-policy-form]').forEach(function (form) {
-      if (form._relayHarnessPolicyBound) return;
-      form._relayHarnessPolicyBound = true;
-      var select = form.querySelector('[data-harness-policy-select]');
-      var users = form.querySelector('[data-harness-policy-users]');
-      if (!select || !users) return;
-      function sync() {
-        users.hidden = select.value !== 'selected';
-      }
-      select.addEventListener('change', sync);
-      sync();
-    });
-  }
-
   function setupAdminAccessPreview() {
     document.querySelectorAll('[data-admin-user-form]').forEach(function (form) {
       if (form._relayAdminPreviewBound) return;
@@ -9128,7 +9114,6 @@
       }
       function render() {
         var v = values();
-        var freeTrial = form.getAttribute('data-policy') === 'all' || form.getAttribute('data-policy-allowed') === '1';
         var modelReady = form.getAttribute('data-model-ready') === '1';
         var storageText = v.storage && Number(v.storage) > 0
           ? Number(v.storage) + ' MB (custom override)'
@@ -9138,9 +9123,7 @@
         else if (v.harness === 'allow') harnessText = 'Enabled — administrator override';
         else if (v.managed === 'allow') harnessText = 'Enabled — included-model trial';
         else if (v.plan === 'pro' || v.plan === 'max') harnessText = 'Enabled — included with ' + planLabel(v.plan);
-        else if (form.getAttribute('data-policy') === 'all') harnessText = 'Enabled — policy allows all users';
-        else if (form.getAttribute('data-policy') === 'selected' && freeTrial) harnessText = 'Enabled — selected by policy';
-        else harnessText = 'Blocked — not included by the current policy';
+        else harnessText = 'Blocked — not included on Free';
         var modelText;
         if (!modelReady) modelText = 'Disabled — included model is off globally';
         else if (v.harness === 'block') modelText = 'Blocked — Harness is blocked';
@@ -9538,7 +9521,6 @@
     setupTextSize();
     setupTheme();
     setupCopy();
-    setupHarnessPolicy();
     setupHarnessProviderMode();
     setupAdminAccessPreview();
     setupQuickSettings();
@@ -11197,6 +11179,8 @@
   async function loadWithStatus(url, opts = {}) {
     finishNavAnimation();
     cancelChatSyncIndicator();
+    navigationInFlight += 1;
+    cancelScheduledLiveRefresh();
     liveState.loading = true;
     var animateScreen = opts.animateScreen !== false;
     var before = requestSeq;
@@ -11204,8 +11188,10 @@
     try {
       await loadPage(url, Object.assign({}, opts, { animateScreen: animateScreen }));
     } finally {
-      finishLoading(before + 1);
       hideNavigationSkeleton(skeleton);
+      navigationInFlight = Math.max(0, navigationInFlight - 1);
+      finishLoading(before + 1);
+      if (!navigationInFlight && liveState.pending && !liveState.loading) scheduleLiveRefresh(60);
     }
   }
 
@@ -12056,6 +12042,7 @@
 
   function liveRefreshSafe() {
     if (!livePath()) return false;
+    if (navigationInFlight > 0) return false;
     if (pendingReactionMessages.size > 0) return false;
     if (hasOpenModal()) return false;
     if (document.body.classList.contains('nav-animating')) return false;
@@ -12097,9 +12084,24 @@
     return true;
   }
 
+  function cancelScheduledLiveRefresh() {
+    if (liveState.timer) {
+      window.clearTimeout(liveState.timer);
+      liveState.timer = null;
+    }
+    if (resumeRefreshTimer) {
+      window.clearTimeout(resumeRefreshTimer);
+      resumeRefreshTimer = null;
+    }
+  }
+
   function scheduleLiveRefresh(delay) {
     if (!document.querySelector('.app') || !livePath()) return;
     cancelQuickPullGesture();
+    if (navigationInFlight > 0) {
+      liveState.pending = true;
+      return;
+    }
     if (!liveRefreshSafe()) {
       liveState.pending = true;
       return;
@@ -12963,6 +12965,10 @@
 
   async function runLiveRefresh(force) {
     if (!document.querySelector('.app') || !livePath()) return;
+    if (navigationInFlight > 0) {
+      liveState.pending = true;
+      return;
+    }
     cancelQuickPullGesture();
     if (isUpdatePending()) return;
     if (document.querySelector('[data-optimistic-message]')) {
@@ -13153,6 +13159,10 @@
 
   function requestResumeRefresh(delay) {
     if (!document.querySelector('.app') || document.hidden || !livePath()) return;
+    if (navigationInFlight > 0) {
+      liveState.pending = true;
+      return;
+    }
     if (resumeRefreshTimer) window.clearTimeout(resumeRefreshTimer);
     resumeRefreshTimer = window.setTimeout(function () {
       resumeRefreshTimer = null;
@@ -13162,6 +13172,10 @@
 
   function runResumeRefresh() {
     if (!document.querySelector('.app') || document.hidden || !livePath()) return;
+    if (navigationInFlight > 0) {
+      liveState.pending = true;
+      return;
+    }
     if (activeFormSubmission()) {
       liveState.pending = true;
       schedulePendingSendReconcile(0);

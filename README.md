@@ -25,6 +25,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **6.7.5** — Admin model saves keep the Access & models tab and tab switching no longer drops the first click; Harness access is simplified to plan defaults plus per-user overrides (global policy and Selected users removed); social-card caption overlaps fixed.
 - **6.7.4** — Redesigned social cards for landing, FAQs, Public Chats and shared conversations; contact form requires email for every type and shows a persistent success card; Invite someone, Quick Chat setup copy and `/agents.md` updated.
 - **6.7.3** — Quick Chat signup flow, always-open Quick Chat FAQs, clearer pricing and FAQ copy, tighter landing spacing, full-width mobile source buttons and no landing Back to top.
 - **6.7.2** — Every visible “How to use Relay” link is now **FAQs** (same `/how-to-use` URL).
@@ -603,7 +604,7 @@ Relay stays unchanged without it. The Harness runs as a separate small Python se
 sudo bash harness/install.sh
 ```
 
-Then sign in as an administrator and open **Settings → Agent Harness → Set up Harness**. Administrators control whether Harness is available to administrators only, selected users, or all users. Each allowed user creates isolated agents with their own provider key; disallowed users see no Harness card.
+Then sign in as an administrator and open **Settings → Agent Harness → Set up Harness**. Harness access is set per user under **Admin → Users & plans**: Relay Pro and Relay Max include Harness, while Free accounts are blocked unless an administrator sets **Harness override** to **Force on** (or grants the included-model trial). **Force off** blocks access regardless of plan. Each allowed user creates isolated agents with their own provider key; disallowed users see no Harness card.
 
 Requirements, provider setup, permissions, memory/privacy rules, token budgets, backups, upgrades, removal and security notes are in [harness/README.md](harness/README.md). No Docker stack is required; the existing installer/systemd deployment is extended with an optional service.
 

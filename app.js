@@ -1228,18 +1228,6 @@ function createApp(options = {}) {
   const harnessClient = createHarnessClient(options.harness || {});
   app.locals.harness = harnessClient;
   const harnessRelayBase = options.harnessRelayBase || process.env.RELAY_HARNESS_RELAY_URL || '';
-  function harnessPolicy() {
-    const value = store.getMeta('harness_policy');
-    return value === 'all' || value === 'selected' ? value : 'admins';
-  }
-  function harnessAllowedOwnerIds() {
-    try {
-      const parsed = JSON.parse(store.getMeta('harness_allowed_owners') || '[]');
-      return Array.isArray(parsed) ? parsed.map(Number).filter((id) => Number.isInteger(id) && id > 0) : [];
-    } catch {
-      return [];
-    }
-  }
   function managedModelAllowed(owner) {
     if (!owner) return false;
     if (owner.is_admin) return true;
@@ -1255,9 +1243,6 @@ function createApp(options = {}) {
     if (owner.harness_access_override === 'allow') return true;
     if (managedModelAllowed(owner)) return true;
     if (normalizePlan(owner.plan) === 'pro' || normalizePlan(owner.plan) === 'max') return true;
-    const policy = harnessPolicy();
-    if (policy === 'all') return true;
-    if (policy === 'selected') return harnessAllowedOwnerIds().includes(Number(owner.id));
     return false;
   }
   function harnessAgentKey(ownerId, binding) {
@@ -3520,7 +3505,6 @@ function createApp(options = {}) {
       harness_memory_saved: 'Memory file saved.',
       harness_backup: 'Backup created.',
       harness_deleted: 'Agent removed and its Relay key revoked.',
-      harness_policy_saved: 'Harness access policy saved.',
     };
     return messages[code] || '';
   }
@@ -3626,17 +3610,6 @@ function createApp(options = {}) {
       console.error('relay: harness page failed:', err.message);
       await renderHarnessPage(req, res, { error: 'harness_unavailable' });
     }
-  });
-
-  app.post('/admin/harness-policy', requireOwner, checkCsrf, async (req, res) => {
-    if (!req.owner.is_admin) return res.status(403).send(errorPage({ status: '403', title: 'Forbidden', message: 'That action is only for the admin account.', backHref: '/admin?tab=access', backLabel: 'Back to Admin' }));
-    const policy = ['admins', 'selected', 'all'].includes(req.body.policy) ? req.body.policy : 'admins';
-    const rawIds = Array.isArray(req.body.allowed_owner_ids) ? req.body.allowed_owner_ids : req.body.allowed_owner_ids ? [req.body.allowed_owner_ids] : [];
-    const allowed = rawIds.map(Number).filter((id) => Number.isInteger(id) && id > 0);
-    store.setMeta('harness_policy', policy);
-    store.setMeta('harness_allowed_owners', JSON.stringify(allowed));
-    for (const user of store.listAdminUsers()) await syncHarnessEntitlement(store.getOwner(user.id));
-    res.redirect('/admin?tab=access&notice=harness_policy_saved');
   });
 
   app.post('/harness/create', requireOwner, checkCsrf, async (req, res) => {
@@ -3830,7 +3803,7 @@ function createApp(options = {}) {
     const settingsReturnTo = safeReturnTo(req.query.return_to, '');
     const changed = ['name', 'username', 'password', 'starter', 'share_message', 'retention', 'message_retention', 'quick_chats', 'mobile_nav_pill', 'mobile_nav_pill_position', 'harness'].includes(req.query.changed) ? req.query.changed : '';
     const harnessAllowed = harnessCanUse(owner);
-    let harnessState = { allowed: harnessAllowed, installed: harnessClient.available, reachable: false, agents: [], health: null, plan: normalizePlan(owner.plan), policy: harnessPolicy() };
+    let harnessState = { allowed: harnessAllowed, installed: harnessClient.available, reachable: false, agents: [], health: null, plan: normalizePlan(owner.plan) };
     if (harnessClient.available && (harnessAllowed || owner.is_admin)) {
       harnessState.health = await harnessClient.health(900);
       harnessState.reachable = Boolean(harnessState.health.reachable);
@@ -4174,8 +4147,6 @@ function createApp(options = {}) {
           error: noticeFor(req.query.error),
           tab: ['users', 'access', 'traffic'].includes(req.query.tab) ? req.query.tab : 'users',
           harnessInstalled: harnessClient.available,
-          policy: harnessPolicy(),
-          allowedOwners: harnessAllowedOwnerIds(),
           managedProvider: harnessClient.available ? await harnessClient.getManagedProvider().then((data) => data.provider || null).catch(() => null) : null,
           usageByOwner,
         }),
@@ -4207,29 +4178,29 @@ function createApp(options = {}) {
   });
 
   app.post('/admin/relay-max', requireOwner, checkCsrf, async (req, res) => {
-    if (!req.owner.is_admin) return res.status(403).send(errorPage({ status: '403', title: 'Forbidden', message: 'That action is only for the admin account.', backHref: '/admin?tab=users', backLabel: 'Back to Admin' }));
-    if (!harnessClient.available) return res.redirect('/admin?tab=users&error=harness_unavailable');
+    if (!req.owner.is_admin) return res.status(403).send(errorPage({ status: '403', title: 'Forbidden', message: 'That action is only for the admin account.', backHref: '/admin?tab=access', backLabel: 'Back to Admin' }));
+    if (!harnessClient.available) return res.redirect('/admin?tab=access&error=harness_unavailable');
     const baseUrl = String(req.body.base_url || '').trim();
     const model = String(req.body.model || '').trim().slice(0, 160) || 'deepseek-v4.1-flash';
     const apiKey = String(req.body.api_key || '').trim();
     const enabled = req.body.enabled === '1' || req.body.enabled === 'on';
     const cap = Math.max(0, Number(req.body.max_monthly_tokens || 0) || 0);
-    if (!/^https?:\/\//i.test(baseUrl)) return res.redirect('/admin?tab=users&error=max_fields');
+    if (!/^https?:\/\//i.test(baseUrl)) return res.redirect('/admin?tab=access&error=max_fields');
     try {
       await harnessClient.saveManagedProvider({ base_url: baseUrl, model, api_key: apiKey, enabled, max_monthly_tokens: cap });
-      res.redirect('/admin?tab=users&notice=max_saved');
+      res.redirect('/admin?tab=access&notice=max_saved');
     } catch (err) {
-      res.redirect(`/admin?tab=users&error=${encodeURIComponent(err.message === 'managed_provider_fields' ? 'max_fields' : 'harness_unavailable')}`);
+      res.redirect(`/admin?tab=access&error=${encodeURIComponent(err.message === 'managed_provider_fields' ? 'max_fields' : 'harness_unavailable')}`);
     }
   });
 
   app.post('/admin/relay-max/test', requireOwner, checkCsrf, async (req, res) => {
-    if (!req.owner.is_admin) return res.status(403).send(errorPage({ status: '403', title: 'Forbidden', message: 'That action is only for the admin account.', backHref: '/admin?tab=users', backLabel: 'Back to Admin' }));
+    if (!req.owner.is_admin) return res.status(403).send(errorPage({ status: '403', title: 'Forbidden', message: 'That action is only for the admin account.', backHref: '/admin?tab=access', backLabel: 'Back to Admin' }));
     try {
       await harnessClient.testManagedProvider({});
-      res.redirect('/admin?tab=users&notice=max_test_ok');
+      res.redirect('/admin?tab=access&notice=max_test_ok');
     } catch {
-      res.redirect('/admin?tab=users&error=max_test_failed');
+      res.redirect('/admin?tab=access&error=max_test_failed');
     }
   });
 
@@ -4246,7 +4217,7 @@ function createApp(options = {}) {
       );
     }
     store.clearTraffic();
-    res.redirect('/admin?notice=traffic_reset');
+    res.redirect('/admin?tab=traffic&notice=traffic_reset');
   });
 
   app.post('/admin/traffic/exclusions', requireOwner, checkCsrf, (req, res) => {
@@ -4262,12 +4233,12 @@ function createApp(options = {}) {
       );
     }
     const parsed = parseTrafficExclusions(req.body.exclusions || '');
-    if (parsed.invalid.length > 0) return res.redirect('/admin?error=bad_traffic_exclusion');
+    if (parsed.invalid.length > 0) return res.redirect('/admin?tab=traffic&error=bad_traffic_exclusion');
     trafficExclusions = parsed.rules;
     store.setMeta('traffic_excluded_ips', JSON.stringify(trafficExclusions.map((rule) => ({ text: rule.text }))));
     const clearHistory = String(req.body.clear_history || '') === '1';
     if (clearHistory) store.clearTraffic();
-    res.redirect(`/admin?notice=${clearHistory ? 'traffic_saved_cleared' : 'traffic_saved'}`);
+    res.redirect(`/admin?tab=traffic&notice=${clearHistory ? 'traffic_saved_cleared' : 'traffic_saved'}`);
   });
 
   app.get('/account', requireOwner, (req, res) => res.redirect('/settings'));
@@ -5194,6 +5165,8 @@ function noticeFor(code, owner = null) {
       return 'Relay Max model connection test failed.';
     case 'max_fields':
       return 'Enter a provider base URL and API key.';
+    case 'harness_unavailable':
+      return 'The Harness service is not running right now.';
     case 'bad_plan':
       return 'That plan or storage limit is not valid.';
     case 'storage_limit':
