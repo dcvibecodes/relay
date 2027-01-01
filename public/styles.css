@@ -2300,12 +2300,12 @@ html.keyboard-open .app {
   .app > .main:has(> .pane-scroll) > .pane-head::before {
     content: "";
     position: absolute;
-    top: var(--safe-top);
+    top: 0;
     right: 0;
     bottom: 0;
     left: 0;
     z-index: 0;
-    background: color-mix(in srgb, var(--bg) 84%, transparent);
+    background: linear-gradient(to bottom, var(--bg) 0 var(--safe-top), color-mix(in srgb, var(--bg) 84%, transparent) var(--safe-top));
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
     pointer-events: none;
@@ -10062,17 +10062,18 @@ html[data-sidebar-hidden="1"] .app-skeleton.nav-skeleton {
     backdrop-filter: none;
   }
 
-  /* Glass starts below the safe-top band; the clock band itself is never painted here. */
+  /* Paint the safe-top band solid so scrolling list content never shows
+     above the title bar behind the clock. Below it, keep the glass. */
   body.view-list .sidebar > .sidebar-head::before,
   .nav-snapshot.sidebar > .sidebar-head::before {
     content: "";
     position: absolute;
-    top: var(--safe-top);
+    top: 0;
     right: 0;
     bottom: 0;
     left: 0;
     z-index: 0;
-    background: color-mix(in srgb, var(--bg) 84%, transparent);
+    background: linear-gradient(to bottom, var(--bg) 0 var(--safe-top), color-mix(in srgb, var(--bg) 84%, transparent) var(--safe-top));
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
     pointer-events: none;

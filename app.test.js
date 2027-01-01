@@ -14438,7 +14438,7 @@ test('5.3.0: transparent iPhone status bar, phone back chevron, settings rhythm 
   assert.match(css, /body\.view-list \.sidebar > \.chat-tabs,\s*\.nav-snapshot\.sidebar > \.chat-tabs \{[^}]*position:\s*absolute;[^}]*top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\)\);[^}]*z-index:\s*26;/s, 'tabs overlay the full-height scroller');
   assert.match(css, /body\.view-list \.sidebar > \.agent-strip-wrap,\s*\.nav-snapshot\.sidebar > \.agent-strip-wrap \{\s*grid-row:\s*2;\s*grid-column:\s*1;\s*z-index:\s*2;\s*padding-bottom:\s*var\(--safe-bottom\);\s*\}/s, 'agent strip footer sits in the second grid row below the scroller');
   assert.match(css, /body\.view-list \.chat-list,\s*\.nav-snapshot\.sidebar \.chat-list\s*\{\s*padding-top:\s*calc\(var\(--chat-head-stack\) \+ var\(--chat-select-stack\) \+ var\(--chat-tabs-stack\) \+ 6px\);\s*\}/s);
-  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head::before,[\s\S]*?top:\s*var\(--safe-top\);[\s\S]*?background:\s*color-mix\(in srgb, var\(--bg\) 84%, transparent\);[\s\S]*?backdrop-filter:\s*blur\(10px\);/s, 'sidebar glass starts below safe-top band');
+  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head::before,[\s\S]*?top:\s*0;[\s\S]*?background:\s*linear-gradient\(to bottom, var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) var\(--safe-top\)\);[\s\S]*?backdrop-filter:\s*blur\(10px\);/s, 'sidebar glass paints safe-top band solid');
 
   // Tightened settings rhythm, based on the main Settings card spacing.
   assert.match(css, /\.settings-grid\s*\{\s*display:\s*grid;\s*gap:\s*10px;/s);
@@ -14734,7 +14734,7 @@ test('5.3.7: transparent top veil and phone tap-to-top strip follow the active s
   assert.doesNotMatch(css, /\.top-veil \{[^}]*background:\s*(?:linear-gradient|color-mix)/s, 'veil never paints a colour');
   assert.doesNotMatch(css, /\.top-veil \{[^}]*saturate/s, 'veil blur is neutral and never shifts the page colour');
   assert.match(css, /body\.view-list \.sidebar > \.sidebar-head,\s*\.nav-snapshot\.sidebar > \.sidebar-head \{[^}]*z-index:\s*32;[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;[^}]*\}/s);
-  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head::before,\s*\.nav-snapshot\.sidebar > \.sidebar-head::before \{[^}]*top:\s*var\(--safe-top\);[^}]*background:\s*color-mix\(in srgb, var\(--bg\) 84%, transparent\);[^}]*backdrop-filter:\s*blur\(10px\);/s, 'sidebar glass starts below safe-top band');
+  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head::before,\s*\.nav-snapshot\.sidebar > \.sidebar-head::before \{[^}]*top:\s*0;[^}]*background:\s*linear-gradient\(to bottom, var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) var\(--safe-top\)\);[^}]*backdrop-filter:\s*blur\(10px\);/s, 'sidebar glass paints safe-top band solid');
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.sidebar-menu-head \{\s*height:\s*calc\(56px \+ var\(--safe-top\)\);\s*padding:\s*var\(--safe-top\) 8px 0 14px;\s*\}/s, 'sidebar menu close button stays below the safe strip');
   assert.doesNotMatch(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head\s*\{/, 'pill mode keeps the normal title bar stack');
   assert.match(css, /\.top-scroll-zone \{\s*display:\s*none;\s*\}/);
@@ -14793,7 +14793,7 @@ test('5.4.0: phone scrollers are full-height y=0 layers under overlaid chrome', 
   // Settings/other app panes: full-height pane-scroll + absolute glass header.
   assert.match(css, /\.pane-scroll \{\s*padding:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\) 16px 56px;\s*padding-bottom:\s*calc\(22px \+ max\(var\(--safe-bottom\), 34px\)\);\s*scroll-padding-top:\s*calc\(56px \+ var\(--safe-top\) \+ 12px\);\s*\}/s);
   assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head \{\s*position:\s*absolute;\s*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*32;[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;\s*\}/s);
-  assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head::before \{[^}]*top:\s*var\(--safe-top\);[^}]*background:\s*color-mix\(in srgb, var\(--bg\) 84%, transparent\);[^}]*backdrop-filter:\s*blur\(10px\);/s, 'pane head glass starts below safe band');
+  assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head::before \{[^}]*top:\s*0;[^}]*background:\s*linear-gradient\(to bottom, var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) var\(--safe-top\)\);[^}]*backdrop-filter:\s*blur\(10px\);/s, 'pane head glass starts below safe band');
 
   // Skeleton parity: phone backgrounds use --bg; settings head overlays body with reserved top padding.
   assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.app-skeleton,\s*\.skel-sidebar,\s*\.skel-main \{ background: var\(--bg\); \}[\s\S]*?\.skel-main-head \{\s*position:\s*absolute;\s*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*3;\s*background:\s*transparent;\s*border-bottom:\s*0;\s*\}/s);
@@ -14814,7 +14814,7 @@ test('5.4.1: header/tab glass starts below safe-top; universal translucent statu
 
   // Sidebar head itself paints nothing; glass layer starts at safe-top, children sit above it.
   assert.match(css, /body\.view-list \.sidebar > \.sidebar-head,\s*\.nav-snapshot\.sidebar > \.sidebar-head \{[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;[^}]*\}/s);
-  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head::before,\s*\.nav-snapshot\.sidebar > \.sidebar-head::before \{\s*content:\s*"";\s*position:\s*absolute;\s*top:\s*var\(--safe-top\);\s*right:\s*0;\s*bottom:\s*0;\s*left:\s*0;\s*z-index:\s*0;\s*background:\s*color-mix\(in srgb, var\(--bg\) 84%, transparent\);\s*-webkit-backdrop-filter:\s*blur\(10px\);\s*backdrop-filter:\s*blur\(10px\);\s*pointer-events:\s*none;\s*\}/s);
+  assert.match(css, /body\.view-list \.sidebar > \.sidebar-head::before,\s*\.nav-snapshot\.sidebar > \.sidebar-head::before \{\s*content:\s*"";\s*position:\s*absolute;\s*top:\s*0;\s*right:\s*0;\s*bottom:\s*0;\s*left:\s*0;\s*z-index:\s*0;\s*background:\s*linear-gradient\(to bottom, var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) var\(--safe-top\)\);\s*-webkit-backdrop-filter:\s*blur\(10px\);\s*backdrop-filter:\s*blur\(10px\);\s*pointer-events:\s*none;\s*\}/s);
   assert.match(css, /body\.view-list \.sidebar > \.sidebar-head > \.wordmark,\s*body\.view-list \.sidebar > \.sidebar-head > \.head-actions[\s\S]*?position:\s*relative;\s*z-index:\s*1;/s);
   assert.doesNotMatch(css, /\.sidebar-head[^{}]*\{[^}]*linear-gradient\(to bottom, transparent 0, transparent var\(--safe-top\)/s, 'sidebar head has no transparent-stop gradient');
 
@@ -14828,7 +14828,7 @@ test('5.4.1: header/tab glass starts below safe-top; universal translucent statu
 
   // Settings pane header follows the same unpainted-safe-band rule.
   assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head \{[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*none;[^}]*\}/s);
-  assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head::before \{[^}]*top:\s*var\(--safe-top\);[^}]*background:\s*color-mix\(in srgb, var\(--bg\) 84%, transparent\);[^}]*backdrop-filter:\s*blur\(10px\);/s);
+  assert.match(css, /\.app > \.main:has\(> \.pane-scroll\) > \.pane-head::before \{[^}]*top:\s*0;[^}]*background:\s*linear-gradient\(to bottom, var\(--bg\) 0 var\(--safe-top\), color-mix\(in srgb, var\(--bg\) 84%, transparent\) var\(--safe-top\)\);[^}]*backdrop-filter:\s*blur\(10px\);/s);
 
   // Universal meta + safe-top padding for landing/auth/guide/shared pages.
   assert.match(render, /interactive-widget=resizes-content, viewport-fit=cover">/);

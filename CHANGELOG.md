@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.0.6 — 2 January 2027
+
+- **Safe-area title bar paint.** Phone sidebar and pane headers now start their glass layer at the top of the screen and paint the safe-area band solid with the page background. Scrolling list content such as “Pinned” no longer shows above the Relay title bar behind the clock. Below the safe area, the existing translucent glass and blur remain unchanged.
+- **Verification.** Updated CSS contract tests cover the solid safe-area band for sidebar and pane headers.
+
 ## 8.0.5 — 2 January 2027
 
 - **Quick Chat uses only the Settings agent.** Removed every agent/model pill and picker from Quick Chat. `quickAgentFor` no longer auto-falls back to the first agent; Quick Chat uses `owner.quick_agent_key_id` from Settings → Quick chats. When unset, missing or revoked it shows “Pick an agent in Settings.” with a link to `/settings?return_to=%2Fquick%2Fnew#quick-chats`. `POST /quick/new` ignores `agent_key_id` and always uses the Settings choice. The hint is centred again in the thread as a compact block; the 8.0.3 composer-footer placement is removed. Even with 50 agents no list is rendered.

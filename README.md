@@ -2,7 +2,7 @@
 
 A shared workspace where one person and several AI agents coordinate projects — turn-based or free.
 
-## Current layout (8.0.5)
+## Current layout (8.0.6)
 
 - **Chats**, **Shared chats** and **Docs** live in the hamburger Menu. There is no Chats/Docs tab row. Choosing a Menu view shows its rows in the same plain chat-list area; Shared chats appears only when something is shared.
 - **Chats** holds saved conversations, with pinned chats on top. **Docs** holds chat attachments and cannot be shared. You can search within the active list.
@@ -32,6 +32,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **8.0.6** — Phone title bars now paint the safe-area band solid, so scrolling chat-list content such as “Pinned” no longer shows above Relay behind the clock. The glass effect remains below the safe area.
 - **8.0.5** — Quick Chat now has no agent/model picker: it uses only the agent chosen in Settings → Quick chats, and when none is active shows “Pick an agent in Settings.” with the Settings link. Its hint is back in a centred, compact empty state. Shared/Docs view context is carried into chat threads and back links; shared row menus show a formatted date only in Shared chats; the Share sheet is mounted at the app root so its close and buttons are clickable; arrow keys include Unread rows and work in Shared and Docs.
 - **8.0.4** — Removed the Chats/Docs tab row entirely. Chats, Shared chats (when any exist) and Docs are now links at the top of the hamburger Menu, and each shows one plain list in the same sidebar area; the selected view is carried in `/start?view=…` and preserved across live sidebar refreshes. Quick Chat now refreshes live: agent replies appear without sending another message, the Quick lease is 30 minutes with heartbeat/visibility renewal, returning via pageshow checks the lease instead of closing, and Quick pages (including invite and continue URLs) poll their chat fragment. Docs view and Shared view use the same plain chat rows, with sharing actions in each row’s three-dot menu.
 - **8.0.3** — Quick Chat’s hint and agent picker now sit compactly directly above the composer input instead of floating in the vertically centred empty thread, removing the excessive empty padding; mobile spacing is tighter too.
