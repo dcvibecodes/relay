@@ -238,14 +238,18 @@ Quick Chat is the header/nav-pill bolt. It is a one-agent disposable session, no
   `landingPage()`, `guidePage()`, `publicChatsPage()`, `sharedChatPage()`, `INVITE_MESSAGE`
   and `public/og-card.svg` + `og-card.png` aligned. Tests assert the workspace wording and
   social-card text.
-- **Landing link order:** Plans & pricing, FAQs, Shared Chats, Invite someone (no
-  standalone Public Chats link below the points). **Landing Invite someone** opens the
-  popover card with the exact invite message and landing URL; copy icon sits plainly in
-  the top-right with no button box. The landing header and sign-in form both say **Sign
-  in**; the panel opens centred, closes only via its cross or Escape (outside clicks do
-  nothing), and `public/login-panel.js` is loaded on the landing page only (not
-  marketing). Landing footer has `Relay <version>` left and a script-free **Back to
-  top** `#top` link right; landing loads no `to-top.js`.
+- **Landing link order and full-width home (8.4.0):** Plans & pricing, FAQs, Shared
+  Chats, Invite someone (no standalone Public Chats link below the points). **Landing
+  Invite someone** opens the popover with the exact invite message and landing URL; copy
+  icon sits plainly top-right. The header and sign-in form both say **Sign in**; the
+  login panel opens centred and closes only via cross/Escape; `public/login-panel.js` is
+  loaded on landing only (not marketing). Landing uses `view-landing view-home` and the
+  full-width editorial layout: 1440px canvas, responsive clamp gutters, big serif hero,
+  two plain-language audience cards (everyday Quick Chat vs working with AI agents),
+  install strip, sample conversation, pricing cards and open-source section. The shared
+  `quick_chat` rule stays in the first card. Mobile must stay one-column, full-width
+  controls and zero horizontal overflow (verified at 320–1440). Footer stays
+  `Relay <version>` + Contact; landing loads no `to-top.js`.
 - **Push suppression for the actively viewed chat (3.11.24).** `active-chat.js`
   `createActiveChatPresence({ ttlMs = 45000, now })` keeps per-owner/client
   `{chatId, visible, focused, updatedAt}` in memory. Owner-session

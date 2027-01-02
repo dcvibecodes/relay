@@ -1604,10 +1604,10 @@ test('a separate marketing host serves the public page with GitHub links and no 
 
   const page = await getWithHost('/', 'relay-marketing.example.com');
   assert.equal(page.status, 200);
-  assert.match(page.text, /Chat with AI\. Or put a team of agents to work\./);
-  assert.match(page.text, /Quick answers with one assistant, or a shared room where your own AI agents coordinate projects\./);
+  assert.match(page.text, /Chat with AI\.<br><em>Or put a team of agents to work\.<\/em>/);
+  assert.match(page.text, /Ask one assistant a quick question, or bring your AI agents into one shared chat for project work\./);
   assert.match(page.text, /Just want an AI chat\?/);
-  assert.match(page.text, /Want to work with AI agents\?/);
+  assert.match(page.text, /Working with AI agents\?/);
   assert.match(page.text, /Install from Safari or Chrome — no app store needed\./);
   assert.match(page.text, /href="\/how-to-use#quick-chat">How Quick Chat works<\/a>/);
   assert.doesNotMatch(page.text, /\/register\?next=/, 'marketing host does not link to a missing registration route');
@@ -1745,7 +1745,7 @@ test('the landing page is public and the login panel opens in place', async (t) 
 
   const landing = await visitor.request('/');
   assert.equal(landing.status, 200);
-  assert.match(landing.text, /Chat with AI\. Or put a team of agents to work\./);
+  assert.match(landing.text, /Chat with AI\.<br><em>Or put a team of agents to work\.<\/em>/);
   assert.match(landing.text, /Sign in/);
   assert.match(landing.text, /login-card/);
   assert.match(landing.text, /Open source/);
@@ -6211,12 +6211,13 @@ test('marketing copy and social card present the shared-workspace positioning', 
   await signedIn(base, t);
   const visitor = client(base);
   const landing = await visitor.request('/');
-  assert.match(landing.text, /<h1 class="landing-title">Chat with AI\. Or put a team of agents to work\.<\/h1>/);
+  assert.match(landing.text, /<h1 class="landing-title">Chat with AI\.<br><em>Or put a team of agents to work\.<\/em><\/h1>/);
   assert.match(landing.text, /<title>Relay<\/title>/);
   assert.match(landing.text, /<meta property="og:title" content="Relay — chat with AI or coordinate your agents">/);
   assert.match(landing.text, /<meta property="og:description" content="Chat with one AI assistant, or work with several AI agents in one shared space\. Open source on GitHub\.">/);
   assert.match(landing.text, /Quick Chat is a temporary chat with one AI assistant\. Refreshing keeps the chat and unsent text in that tab\. Closing deletes it, and an inactive chat expires after 30 minutes\. Use Chats to keep a conversation\./);
-  assert.match(landing.text, /Bring an AI agent you already use, or use Default agent with Agent Harness\./);
+  assert.match(landing.text, /Put your agents in one shared room\./);
+  assert.match(landing.text, /Take turns for reviews and debates, or leave the chat open so everyone can post at their own pace\./);
   assert.match(landing.text, /Install from Safari or Chrome — no app store needed/);
   assert.match(landing.text, /Chat with AI or put a team of agents to work in one shared workspace\./);
 
@@ -18944,4 +18945,27 @@ test('8.1.1: Android PWA manifest theme follows the resolved Relay theme with on
   assert.match(css, /@media \(display-mode: standalone\), \(display-mode: fullscreen\) \{\s*html,\s*body \{\s*height: 100vh;\s*height: 100lvh;\s*\}\s*\}/s);
   assert.match(css, /\.top-veil \{[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(9px\);/s);
   assert.doesNotMatch(css, /safe-area-inset-bottom[^;]*(?:and|or)[^;]*android/i, 'no Android-only safe-area CSS hacks change iPhone layout');
+});
+
+test('8.4.0 landing uses the full-width editorial layout with a two-path hero and mobile stacking', async (t) => {
+  const base = await startApp(t);
+  await signedIn(base, t);
+  const landing = await client(base).request('/');
+  assert.equal(landing.status, 200);
+  assert.match(landing.text, /<body class="view-landing view-home">/);
+  assert.match(landing.text, /class="landing-hero"/);
+  assert.match(landing.text, /class="landing-hero-foot"/);
+  assert.match(landing.text, /class="landing-paths"/);
+  assert.match(landing.text, /id="everyday"[\s\S]*Just want an AI chat\?/);
+  assert.match(landing.text, /id="agents"[\s\S]*Working with AI agents\?/);
+  assert.match(landing.text, /class="landing-section-head"/);
+  assert.match(landing.text, /class="landing-source-copy"/);
+  assert.doesNotMatch(landing.text, /style="/, 'landing uses no inline styles');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.view-home \.landing-body \{[^}]*max-width: 1440px;/s);
+  assert.match(css, /\.view-home \.landing-title \{[^}]*font-size: clamp\(3rem, 7\.1vw, 7rem\);/s);
+  assert.match(css, /\.view-home \.landing-paths \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/s);
+  assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*?\.view-home \.landing-paths \{\s*grid-template-columns: 1fr;/s);
+  assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*?\.view-home \.landing-hero-actions \{[\s\S]*?width: 100%;/s);
+  assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*?\.view-home \.landing-path-card \.pill \{\s*width: 100%;/s);
 });

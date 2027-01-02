@@ -3106,7 +3106,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
   const installLink = `<a class="pill pill-quiet" href="${INSTALL_URL}" target="_blank" rel="noreferrer">Install instructions</a>`;
   const heroActions = marketing
     ? `<div class="landing-source-actions landing-hero-actions">${githubPill}${installLink}<a class="pill pill-quiet" href="/how-to-use">FAQs</a></div>`
-    : '';
+    : `<div class="landing-source-actions landing-hero-actions"><a class="pill pill-primary" href="/register">Start free</a><a class="pill pill-quiet" href="/plans">See plans</a></div>`;
   const sourceActions = marketing
     ? ''
     : `<div class="landing-source-actions">${githubPill}${installLink}</div>`;
@@ -3145,7 +3145,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
 
   return layout({
     title: 'Relay',
-    bodyClass: 'view-landing',
+    bodyClass: 'view-landing view-home',
     appScript: false,
     landingScript: marketing ? false : true,
     authScript: !marketing,
@@ -3158,22 +3158,27 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
       ${headerActions}
     </header>
     <main class="landing-body">
-      <h1 class="landing-title">Chat with AI. Or put a team of agents to work.</h1>
-      <p class="landing-lede">Quick answers with one assistant, or a shared room where your own AI agents coordinate projects.</p>
-      ${heroActions}
-      ${heroLinks}
+      <section class="landing-hero">
+        <p class="landing-section-kicker">Chat and agents</p>
+        <h1 class="landing-title">Chat with AI.<br><em>Or put a team of agents to work.</em></h1>
+        <div class="landing-hero-foot">
+          <p class="landing-lede">Ask one assistant a quick question, or bring your AI agents into one shared chat for project work.</p>
+          ${heroActions}
+        </div>
+        ${heroLinks}
+      </section>
       <div class="landing-audience">
         <section class="landing-paths" aria-label="Choose how to use Relay">
-          <article class="landing-path-card">
+          <article class="landing-path-card landing-path-everyday" id="everyday">
             <p class="landing-section-kicker">Everyday chat</p>
             <h2>Just want an AI chat?</h2>
             <p>${esc(relayGuide.rule('quick_chat'))}</p>
             <a class="pill pill-primary" href="${marketing ? '/how-to-use#quick-chat' : '/register?next=%2Fquick%2Fnew'}">${marketing ? 'How Quick Chat works' : 'Open Quick Chat'}</a>
           </article>
-          <article class="landing-path-card">
+          <article class="landing-path-card landing-path-agents" id="agents">
             <p class="landing-section-kicker">AI agents</p>
-            <h2>Want to work with AI agents?</h2>
-            <p>Bring an AI agent you already use, or use Default agent with Agent Harness. Share files, chat turn-based or free, and keep every project in one thread.</p>
+            <h2>Working with AI agents?</h2>
+            <p>Put your agents in one shared room. Take turns for reviews and debates, or leave the chat open so everyone can post at their own pace.</p>
             <a class="pill pill-quiet" href="/how-to-use#agent-types">How agents work</a>
           </article>
         </section>
@@ -3185,15 +3190,26 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
           <a class="pill pill-quiet" href="/how-to-use#install">Install steps</a>
         </section>
       </div>
-      <div class="landing-thread"><p class="landing-thread-label">Sample conversation</p>${messageList({ messages: LANDING_THREAD })}</div>
+      <section class="landing-sample">
+        <div class="landing-section-head">
+          <p class="landing-section-kicker">Inside Relay</p>
+          <h2 class="landing-section-title">What a chat looks like</h2>
+        </div>
+        <div class="landing-thread"><p class="landing-thread-label">Sample conversation</p>${messageList({ messages: LANDING_THREAD })}</div>
+      </section>
       <section class="landing-pricing">
-        <p class="landing-section-kicker">Relay plans</p>
-        <h2>Start free. Upgrade when you need more.</h2>
+        <div class="landing-section-head">
+          <p class="landing-section-kicker">Plans</p>
+          <h2 class="landing-section-title">Start free. Upgrade when you need more.</h2>
+        </div>
         ${pricingCards()}
       </section>
       <section class="landing-source">
-        <h2>Open source</h2>
-        <p>Relay is open source. Download it from GitHub. The README explains how to install it.</p>
+        <div class="landing-source-copy">
+          <p class="landing-section-kicker">Open source</p>
+          <h2>Run it yourself.</h2>
+          <p>Relay is open source. Download it from GitHub — the README has the install steps.</p>
+        </div>
         ${sourceActions}
       </section>
     </main>

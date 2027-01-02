@@ -1,5 +1,11 @@
 # Changelog
 
+## 8.4.0 — 2 January 2027
+
+- **Landing page rebuilt as a full-width editorial home.** The landing page now matches the roomy, full-bleed feel of `apps.dancanvell.com`: 1440px max canvas with responsive gutters, larger serif headline, spacious hero with two clear paths, large audience cards, sample conversation in a two-column section, full-width pricing cards, and a wide open-source section. Sticky header and footer align to the same grid. Mobile keeps one-column cards, full-width CTAs, a single-column sample/pricing/source flow, and zero horizontal overflow at 320, 360, 390, 768, 1024 and 1440 widths (verified with Playwright in light and dark).
+- **Simpler two-path story.** The hero and cards now speak plainly to two audiences: “Just want an AI chat?” (Quick Chat with one assistant) and “Working with AI agents?” (shared room with agents, taking turns or open posting). Existing Quick Chat shared rule, login panel, invite popover, marketing host, plan pricing and links stay intact.
+- **Verification.** Local suites: 374 Node tests pass (`node --test`), 103 Harness Python tests pass, and `npm run check:guide` passes. Landing layout checked with headless Chromium at 320, 360, 390, 768, 1024 and 1440 widths in light and dark: zero horizontal overflow and aligned buttons/cards. No tests run on the VPS; live deploy verified separately.
+
 ## 8.3.0 — 2 January 2027
 
 - **Turn-based Harness handoff fixed.** In turn-based chats the current holder now treats the previous agent's message as addressed without requiring `@Name` or a leading-name request. Owner and handoff messages stay in the same turn batch, and skipped completed handoff rows (such as chat #141) are reopened automatically when newer than pending work. This removes the `superseded` audit loop that blocked Default agent after Free Agent posted. Free multi-agent chats keep the explicit-address rules.
