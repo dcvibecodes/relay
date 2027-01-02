@@ -10,7 +10,6 @@ var ASSET_PATHS = [
   '/fuzzy-search.js',
   '/relay.js',
   '/auth.js',
-  '/landing.js',
   '/to-top.js',
   '/login-panel.js',
   '/starter-noscript.css',

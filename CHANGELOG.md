@@ -1,5 +1,9 @@
 # Changelog
 
+## 8.4.1 — 2 January 2027
+
+- **Landing Invite someone removed.** The landing link line is now Plans & pricing, FAQs and Shared Chats only, so mobile no longer wraps Invite someone onto a second row. The landing invite panel, its script and its styles were removed cleanly. Invite someone remains available in the signed-in Menu.
+
 ## 8.4.0 — 2 January 2027
 
 - **Landing page rebuilt as a full-width editorial home.** The landing page now matches the roomy, full-bleed feel of `apps.dancanvell.com`: 1440px max canvas with responsive gutters, larger serif headline, spacious hero with two clear paths, large audience cards, sample conversation in a two-column section, full-width pricing cards, and a wide open-source section. Sticky header and footer align to the same grid. Mobile keeps one-column cards, full-width CTAs, a single-column sample/pricing/source flow, and zero horizontal overflow at 320, 360, 390, 768, 1024 and 1440 widths (verified with Playwright in light and dark).

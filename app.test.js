@@ -6219,7 +6219,7 @@ test('marketing copy and social card present the shared-workspace positioning', 
   assert.match(landing.text, /Put your agents in one shared room\./);
   assert.match(landing.text, /Take turns for reviews and debates, or leave the chat open so everyone can post at their own pace\./);
   assert.match(landing.text, /Install from Safari or Chrome — no app store needed/);
-  assert.match(landing.text, /Chat with AI or put a team of agents to work in one shared workspace\./);
+  assert.doesNotMatch(landing.text, /Invite someone/);
 
   const guide = await visitor.request('/how-to-use');
   assert.match(guide.text, /External agents and Harness agents/);
@@ -6261,7 +6261,7 @@ test('marketing copy and social card present the shared-workspace positioning', 
   assert.equal(png.readUInt32BE(20), 630);
 });
 
-test('the landing page is ordered for a first-time visitor, keeps the login panel closed, and offers a quiet invite', async (t) => {
+test('the landing page is ordered for a first-time visitor and keeps the login panel closed', async (t) => {
   const base = await startApp(t);
   await signedIn(base, t);
   const visitor = client(base);
@@ -6276,13 +6276,12 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   const threadAt = landing.text.indexOf('class="landing-thread"');
   const howToAt = landing.text.indexOf('href="/how-to-use">FAQs');
   const publicAt = landing.text.indexOf('href="/public-chats"');
-  const inviteAt = landing.text.indexOf('<details class="landing-invite">');
   const sourceAt = landing.text.indexOf('class="landing-source"');
   assert.ok(headAt > -1 && headAt < titleAt, 'the top bar comes before the hero');
   assert.ok(titleAt > 0 && titleAt < linksAt, 'what it is comes first, then the links');
-  assert.ok(linksAt < threadAt, 'How to use Relay, Public Chats and Invite someone sit above the sample chat');
-  assert.ok(howToAt > linksAt && howToAt < publicAt && publicAt < inviteAt, 'Shared Chats sits between How to use Relay and Invite someone');
-  assert.ok(inviteAt < threadAt && threadAt < sourceAt);
+  assert.ok(linksAt < threadAt, 'Plans, FAQs and Shared Chats sit above the sample chat');
+  assert.ok(howToAt > linksAt && howToAt < publicAt, 'Shared Chats sits after FAQs');
+  assert.ok(publicAt < threadAt && threadAt < sourceAt);
   assert.doesNotMatch(landing.text, /class="landing-close"/, 'Public Chats no longer sits alone below the points');
   const head = /<header class="landing-head"[^>]*>([\s\S]*?)<\/header>/.exec(landing.text)[1];
   assert.match(head, /class="landing-head-actions"/);
@@ -6292,18 +6291,14 @@ test('the landing page is ordered for a first-time visitor, keeps the login pane
   assert.doesNotMatch(head, /How to use Relay/);
   assert.match(
     landing.text,
-    /class="landing-links">\s*<a class="landing-text-link" href="\/plans">Plans &amp; pricing<\/a>\s*<a class="landing-text-link" href="\/how-to-use">FAQs<\/a>\s*<a class="landing-text-link" href="\/public-chats">Shared Chats<\/a>\s*<details class="landing-invite">\s*<summary class="landing-text-link">Invite someone<\/summary>\s*<div class="landing-invite-panel">\s*<p class="invite-message">Chat with AI or put a team of agents to work in one shared workspace\.<\/p>\s*<p class="invite-url">http:\/\/127\.0\.0\.1:\d+\/<\/p>\s*<button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="Chat with AI or put a team of agents to work in one shared workspace\.\s+http:\/\/127\.0\.0\.1:\d+\/" aria-label="Copy invite" title="Copy invite">/,
+    /class="landing-links">\s*<a class="landing-text-link" href="\/plans">Plans &amp; pricing<\/a>\s*<a class="landing-text-link" href="\/how-to-use">FAQs<\/a>\s*<a class="landing-text-link" href="\/public-chats">Shared Chats<\/a>\s*<\/div>/,
   );
-  assert.doesNotMatch(landing.text, /Click to copy/);
-  assert.match(landing.text, /<button type="button" class="landing-invite-copy"[^>]*><span class="invite-copy-icon"><svg[^>]*>.*?<\/svg><\/span><span class="invite-check-icon"><svg[^>]*>.*?m5 12\.5 4\.5 4\.5L19 7\.5.*?<\/svg><\/span><\/button>/s);
-  const landingScript = await visitor.request('/landing.js');
-  assert.match(landingScript.text, /classList\.add\('is-copied'\)/);
-  assert.match(landingScript.text, /setAttribute\('aria-label', 'Copied'\)/);
+  assert.doesNotMatch(landing.text, /landing-invite|Invite someone|Click to copy/);
   assert.equal((landing.text.match(/href="\/how-to-use"/g) || []).length, 1, 'How to use Relay appears once on the landing page');
   assert.doesNotMatch(landing.text, /data-invite-modal/);
   assert.equal((landing.text.match(/href="\/public-chats"/g) || []).length, 1, 'no public chats link competing in the header');
   assert.doesNotMatch(landing.text, new RegExp(`href="/shared/`));
-  assert.match(landing.text, /<script src="\/landing\.js\?v=\d/);
+  assert.doesNotMatch(landing.text, /landing\.js/);
 
   // A non-admin menu puts storage last, after How to use Relay.
   const other = await registerUser(base, 'menucheck');

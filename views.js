@@ -3111,8 +3111,6 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     ? ''
     : `<div class="landing-source-actions">${githubPill}${installLink}</div>`;
   const base = String(baseUrl || '').replace(/\/+$/, '');
-  const landingUrl = `${base || ''}/`;
-  const inviteMessage = inviteText(baseUrl);
   const headerActions = marketing
     ? ''
     : `<div class="landing-head-actions">
@@ -3125,14 +3123,6 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
         <a class="landing-text-link" href="/plans">Plans &amp; pricing</a>
         <a class="landing-text-link" href="/how-to-use">FAQs</a>
         <a class="landing-text-link" href="/public-chats">Shared Chats</a>
-        <details class="landing-invite">
-          <summary class="landing-text-link">Invite someone</summary>
-          <div class="landing-invite-panel">
-            <p class="invite-message">${esc(INVITE_MESSAGE)}</p>
-            <p class="invite-url">${esc(landingUrl)}</p>
-            <button type="button" class="landing-invite-copy" data-copy-invite data-invite-message="${esc(inviteMessage)}" aria-label="Copy invite" title="Copy invite"><span class="invite-copy-icon">${icon('copy')}</span><span class="invite-check-icon">${icon('check')}</span></button>
-          </div>
-        </details>
       </div>`;
   const social = {
     title: 'Relay — chat with AI or coordinate your agents',
@@ -3147,7 +3137,6 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     title: 'Relay',
     bodyClass: 'view-landing view-home',
     appScript: false,
-    landingScript: marketing ? false : true,
     authScript: !marketing,
     social,
     body: `<header class="landing-head" id="top">

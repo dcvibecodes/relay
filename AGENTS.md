@@ -238,10 +238,9 @@ Quick Chat is the header/nav-pill bolt. It is a one-agent disposable session, no
   `landingPage()`, `guidePage()`, `publicChatsPage()`, `sharedChatPage()`, `INVITE_MESSAGE`
   and `public/og-card.svg` + `og-card.png` aligned. Tests assert the workspace wording and
   social-card text.
-- **Landing link order and full-width home (8.4.0):** Plans & pricing, FAQs, Shared
-  Chats, Invite someone (no standalone Public Chats link below the points). **Landing
-  Invite someone** opens the popover with the exact invite message and landing URL; copy
-  icon sits plainly top-right. The header and sign-in form both say **Sign in**; the
+- **Landing link order and full-width home (8.4.1):** Plans & pricing, FAQs, Shared
+  Chats only. No Invite someone link on the landing page; Invite someone remains in the
+  signed-in Menu. The header and sign-in form both say **Sign in**; the
   login panel opens centred and closes only via cross/Escape; `public/login-panel.js` is
   loaded on landing only (not marketing). Landing uses `view-landing view-home` and the
   full-width editorial layout: 1440px canvas, responsive clamp gutters, big serif hero,
