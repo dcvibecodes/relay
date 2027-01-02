@@ -2228,12 +2228,14 @@ function createApp(options = {}) {
     res.redirect(next || '/start');
   });
 
-  // /login is the landing page; the sign-in panel opens only when the person
-  // clicks Log in on the page. Existing sessions go straight to the app.
+  // /login is the landing page; the Sign in panel stays closed until the person
+  // clicks Sign in, except after a password reset (?reset=1) where it opens with
+  // the confirmation note. Existing sessions go straight to the app.
   app.get('/login', (req, res) => {
     if (store.countOwners() === 0) return res.redirect('/setup');
     if (currentSession(req)) return res.redirect('/start');
-    res.send(landingPage({ reset: req.query.reset === '1', baseUrl: baseUrlOf(req) }));
+    const reset = req.query.reset === '1';
+    res.send(landingPage({ reset, open: reset, baseUrl: baseUrlOf(req) }));
   });
 
   app.post('/login', (req, res) => {

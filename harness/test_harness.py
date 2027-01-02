@@ -2775,7 +2775,10 @@ class RelayGuideTests(unittest.TestCase):
 
     def test_guide_structure_versions_rules_and_inventory_match_code(self):
         guide = h.RELAY_GUIDE
-        self.assertEqual(guide["relay_version"], "8.3.0")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "package.json"), encoding="utf-8") as fh:
+            package_version = json.load(fh)["version"]
+        self.assertEqual(guide["relay_version"], package_version)
         self.assertTrue(guide["guide_version"])
         ids = [section["id"] for section in guide["sections"]]
         self.assertEqual(len(ids), len(set(ids)), "section IDs are unique and stable")

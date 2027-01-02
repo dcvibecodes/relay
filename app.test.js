@@ -1819,9 +1819,11 @@ test('sign-in and account forms show busy feedback while submitting', async (t) 
   const register = await visitor.request('/register');
   assert.match(register.text, /data-busy-label="Creating account…">Create account<\/button>/);
   assert.match(register.text, /<script src="\/auth\.js\?v=\d/);
-  assert.match(register.text, /class="icon-btn auth-close" href="\/" aria-label="Close"/);
+  assert.match(register.text, /class="icon-btn auth-close" href="\/" aria-label="Close" title="Close"/);
   assert.match(register.text, /class="auth-brand-link" href="\/" aria-label="Relay home"/);
   assert.match(login.text, /class="login-backdrop" aria-hidden="true"/);
+  assert.match(login.text, /<form class="login-card" role="dialog" aria-modal="true" aria-label="Sign in" method="post" action="\/login">/);
+  assert.match(login.text, /<input type="checkbox" id="login-toggle" class="panel-toggle" tabindex="-1">/);
 
   const forgot = await visitor.request('/forgot');
   assert.match(forgot.text, /data-busy-label="Checking…">Continue<\/button>/);
@@ -2028,6 +2030,10 @@ test('the recovery code resets the credentials once and signs every session out'
   });
   assert.equal(reset.status, 302);
   assert.equal(reset.location, '/login?reset=1');
+  const resetPage = await client(base).request('/login?reset=1');
+  assert.equal(resetPage.status, 200);
+  assert.match(resetPage.text, /id="login-toggle" class="panel-toggle" checked tabindex="-1"/);
+  assert.match(resetPage.text, /Credentials updated\. Sign in with your new username and password\./);
 
   assert.equal((await secondDevice.request('/chats')).status, 302, 'the other session is signed out');
 
@@ -6289,7 +6295,7 @@ test('the landing page is ordered for a first-time visitor and keeps the login p
   const head = /<header class="landing-head"[^>]*>([\s\S]*?)<\/header>/.exec(landing.text)[1];
   assert.match(head, /class="landing-head-actions"/);
   assert.match(head, /class="pill pill-quiet" href="\/register">Create account<\/a>/);
-  assert.match(head, /class="pill pill-primary login-open" for="login-toggle">Sign in<\/label>/);
+  assert.match(head, /class="pill pill-primary login-open" for="login-toggle" role="button" tabindex="0">Sign in<\/label>/);
   assert.ok(head.indexOf('Create account') < head.indexOf('Sign in'), 'Create account then Sign in in the top bar');
   assert.doesNotMatch(head, /How to use Relay/);
   assert.match(
@@ -6870,7 +6876,7 @@ test('in-chat agent status sorts most recently available first like the sidebar 
   assert.ok(syncPresenceFn.indexOf("querySelectorAll('[data-status-agent]')") < syncPresenceFn.indexOf('syncPresenceOrder();'));
 });
 
-test('long public pages get scroll-to-top, landing footer has Back to top, and chats get jump-to-latest', async (t) => {
+test('long public pages get scroll-to-top, landing footer has Contact, and chats get jump-to-latest', async (t) => {
   const base = await startApp(t);
   const { browser, csrf } = await signedIn(base, t);
   const visitor = client(base);
@@ -18966,4 +18972,72 @@ test('8.4.0 landing uses the full-width editorial layout with a two-path hero an
   assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*?\.view-home \.landing-paths \{\s*grid-template-columns: 1fr;/s);
   assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*?\.view-home \.landing-hero-actions \{[\s\S]*?width: 100%;/s);
   assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*?\.view-home \.landing-path-card \.pill \{\s*width: 100%;/s);
+});
+
+test('8.4.3 audit: landing links stay on one row, sign-in focus and reset states work, and auth logo links go home', async (t) => {
+  const base = await startApp(t);
+  await signedIn(base, t);
+  const visitor = client(base);
+  const views = require('./views');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'login-panel.js'), 'utf8');
+  const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
+
+  // Landing links: single row on narrow phones.
+  assert.match(css, /\.landing-text-link \{[^}]*white-space:\s*nowrap;/s);
+  assert.match(css, /@media \(max-width: 420px\) \{[\s\S]*?\.view-home \.landing-links \{\s*flex-wrap:\s*nowrap;\s*gap:\s*8px 14px;\s*\}/s);
+
+  // Sign-in popover: dialog semantics, backdrop layer, scroll lock, focus handling.
+  const landing = await visitor.request('/');
+  assert.equal(landing.status, 200);
+  assert.match(landing.text, /<input type="checkbox" id="login-toggle" class="panel-toggle" tabindex="-1">/);
+  assert.match(landing.text, /<form class="login-card" role="dialog" aria-modal="true" aria-label="Sign in" method="post" action="\/login">/);
+  assert.match(landing.text, /<label class="pill pill-primary login-open" for="login-toggle" role="button" tabindex="0">Sign in<\/label>/);
+  assert.match(landing.text, /<script src="\/login-panel\.js\?v=/);
+  assert.doesNotMatch(landing.text, /landing\.js|Invite someone|landing-invite/, 'landing invite stays removed');
+  const removedScript = await visitor.request('/landing.js');
+  assert.equal(removedScript.status, 404, 'deleted landing.js is not served');
+  assert.doesNotMatch(sw, /'\/landing\.js'/, 'service worker precache drops landing.js');
+
+  assert.match(css, /html\.login-open-lock,\s*html\.login-open-lock body \{\s*overflow:\s*hidden;/s);
+  assert.match(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\) \{[\s\S]*?\.login-backdrop \{\s*background:\s*rgba\(0, 0, 0, 0\.55\);/s);
+  assert.match(css, /@media \(prefers-reduced-transparency: reduce\) \{[\s\S]*?\.login-backdrop \{[^}]*backdrop-filter:\s*none;/s);
+  assert.match(css, /\.auth-brand-link:focus-visible,\s*\.auth-close:focus-visible \{\s*outline:\s*2px solid var\(--text-3\);/s);
+  assert.match(css, /\.landing-brand:focus-visible \{\s*outline:\s*2px solid var\(--text-3\);/s);
+  assert.match(css, /\.login-open:focus-visible \{\s*outline:\s*2px solid var\(--text-3\);/s);
+
+  assert.match(js, /toggle\.addEventListener\('change'/);
+  assert.match(js, /toggle\.click\(\)/);
+  assert.match(js, /field\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(js, /opener\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(js, /event\.key !== 'Tab'/);
+  assert.match(js, /event\.key === 'Escape'/);
+  assert.match(js, /login-open-lock/);
+
+  const reset = await visitor.request('/login?reset=1');
+  assert.equal(reset.status, 200);
+  assert.match(reset.text, /id="login-toggle" class="panel-toggle" checked tabindex="-1"/);
+  assert.match(reset.text, /Credentials updated\. Sign in with your new username and password\./);
+  const closedLogin = await visitor.request('/login');
+  assert.doesNotMatch(closedLogin.text, /id="login-toggle" class="panel-toggle" checked tabindex="-1"/);
+
+  // Auth pages and public headers link the Relay logo home.
+  const authPages = [
+    (await visitor.request('/register')).text,
+    (await visitor.request('/forgot')).text,
+    views.recoveryPage({ code: 'TEST-CODE' }),
+    views.forgotPage({ step: 'reset', token: 'token' }),
+    views.authPage({ mode: 'login' }),
+    views.authPage({ mode: 'setup' }),
+  ];
+  for (const html of authPages) {
+    assert.match(html, /<h1 class="wordmark landing-brand"><a class="auth-brand-link" href="\/" aria-label="Relay home"><span class="mark" aria-hidden="true">/, 'auth logo links home');
+  }
+  assert.match((await visitor.request('/login')).text, /<a class="landing-brand" href="\/" aria-label="Relay home">/, 'Sign in landing logo links home');
+  assert.match((await visitor.request('/register')).text, /class="icon-btn auth-close" href="\/" aria-label="Close" title="Close"/);
+  for (const route of ['/plans', '/how-to-use', '/public-chats', '/feedback']) {
+    const page = await visitor.request(route);
+    assert.equal(page.status, 200, route);
+    assert.match(page.text, /<header class="landing-head">\s*<a class="landing-brand" href="\/"/, `${route} logo links home`);
+  }
 });

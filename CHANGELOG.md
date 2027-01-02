@@ -1,5 +1,9 @@
 # Changelog
 
+## 8.4.3 — 2 January 2027
+
+- **Audit fixes for landing and auth.** The landing link row (Plans & pricing, FAQs, Shared Chats) now stays on one line at 320px with tighter mobile spacing and non-wrapping links. The post-reset Sign in popover opens pre-checked with its “Credentials updated” note (it was hidden before), while gated `/login` still stays closed until Sign in is clicked and error pages still open pre-checked. The Sign in backdrop now locks background scroll, falls back to a stronger dim when backdrop-filter is unsupported or reduced transparency is requested, and keeps the existing blur(10px) saturate(1.05) look. Focus moves to the username field when the popover opens, stays inside it with a Tab trap, returns to the Sign in opener on cross/Escape, and the opener is keyboard-operable; the new logo and cross links get visible focus rings. Auth logo markup is shared through `authBrandHeading()`. Removed stale landing-invite references in README/AGENTS and fixed the Harness Guide test to read the package version instead of a hardcoded 8.3.0. Verification: 375 Node tests pass; 103 Harness Python tests pass (the pre-existing hardcoded 8.3.0 Guide-version failure on clean origin/main is fixed); `npm run check:guide` passes. Local Chromium checks at 320–1440 confirm the links stay on one row with zero horizontal overflow, the backdrop covers the sticky header and locks page scroll, Tab stays in the dialog, Escape/cross returns focus to Sign in, reset opens pre-checked with its note, and the Create account cross and focus rings stay clear at 320px in light and dark. Real iPhone Safari/PWA and Android Chrome visuals still need DC phone verification.
+
 ## 8.4.2 — 2 January 2027
 
 - **Sign-in blur and clear exits.** Opening the Sign in popover now blurs and dims the landing page behind it. The Create account page has a cross icon back to the landing page, and the Relay logo links home on the landing and auth pages.

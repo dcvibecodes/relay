@@ -91,8 +91,8 @@ Quick Chat is the header/nav-pill bolt. It is a one-agent disposable session, no
 - **Copy buttons swap the icon to a check mark when they say “Copied.”** Server markup
   includes both `<span class="copy-icon">` and `<span class="check-icon">` inside the
   button; `setupCopy()` toggles `.is-copied` for 1.6 s and updates the label. The button
-  stays a button; only the icon swaps (green check in the top-right of the landing invite
-  card uses the same idea with `.invite-copy-icon` / `.invite-check-icon`).
+  stays a button; only the icon swaps (the green check uses `.is-copied .copy-icon` /
+  `.is-copied .check-icon`).
 - **Single dismiss control on X dialogs.** Dialogs with a header close X must not also show a Cancel button: the New chat group chooser and Shorten chat modal use only the X (plus Esc and, for Shorten, its existing Escape handler), with `data-group-picker-cancel` / `data-shorten-cancel` removed. Destructive alertdialogs that have no header X (`data-end-chat-modal`, `data-share-delete-modal`, `data-retention-modal`, `data-message-retention-modal`, `data-unpin-retention-modal`) retain their Cancel/Keep pinned buttons, as do inline forms/panels without an X; the invite dialog uses its Close button.
 - **N opens a New chat group chooser.** `newChatGroupModal(groups)` in `views.js` renders `<div class="modal-backdrop" data-group-picker-modal hidden>` inside `appPage()` only when the owner has groups; options are `<a class="new-chat-group-option" role="menuitem" href="/new"|"/new?group=<id>" data-group-picker-option data-group-id="...">` containing only the icon and `.new-chat-group-name` (no chevron; rows select immediately, so a right-facing arrow would imply a submenu) in the shared alphabetical order with **No group** first (the modal uses `data-group-picker-*` attributes so it never collides with the form's `data-new-chat-group` group chip). In `public/relay.js`, `setupNewChatGroupChooser()` binds the header close X, wraps ArrowUp/ArrowDown/Home/End across the option anchors, closes on Escape or option click, and restores focus on close; `openNewChatGroupChooser()` is called by the `n` shortcut (blocked while a modal or text field is active), focuses the current `/new?group=` option or **No group**, and falls back to focusing/navigating to New chat when no groups exist. Global Escape calls `closeNewChatGroupChooser(true)` first. The shortcut sheet label is “New chat — choose a group”. `.new-chat-group-*` CSS uses a 360px card, `--control-hover` option rows, inset `--text-2` focus ring, 50dvh/340px scroll cap and 44px touch rows; the header X is the sole dismiss control (no Cancel button).
 - **New chat Chat setup collapses on every screen and remembers choices per browser.** `newChatPane()` renders the topic card, then `button.chat-setup-row[data-chat-setup-toggle][aria-expanded=false]` with `[data-chat-setup-value]`, then `.new-chat-options` and its note; the form carries `data-owner-id` from `startPage()` so browser storage is scoped per account. `setupChatOptions()` adds `form.setup-collapsible` and toggles `setup-open` plus `aria-expanded`, keeping the summary (“N agent(s) · Turn-based/Free”) live. Global CSS hides `.new-chat-options`/`.new-chat-options-note` only on `form.setup-collapsible:not(.setup-open)` and shows the row only on `form.setup-collapsible`, so desktop and phone both start collapsed while no-JS shows options and hides the row; mobile-only pill mode styles stay inside `@media (max-width: 720px)`. Selections (participants, mode, whoStarts) save to `localStorage` under `relay-new-chat-setup:<ownerId>` on change/submit, restore on load updating Select all/heading/topic summary, ignore missing/revoked key ids (falling back to default all agents if none remain), and catch storage errors. Live refresh never replaces the `.main` new-chat form (list refresh only swaps `.sidebar`, and unsent topics block refresh in `liveRefreshSafe`), so unsaved choices and `setup-open` stay in the DOM and `setupChatOptions()` re-runs safely; the obsolete `captureDraft`/`restoreDraft`/`_relayDraftRestored` snapshot path was removed in 3.11.16. `newChatPane()` always renders the topic-card empty state and Start chat footer (legacy `hasChats`/`openingNew` branches and the `focus-topic` handler were removed).
@@ -171,13 +171,15 @@ Quick Chat is the header/nav-pill bolt. It is a one-agent disposable session, no
   `window.alert`, `window.prompt`). Use in-app modals or inline two-step controls.
 - **Popover/modal screens close only via their own close/cancel control or Escape** —
   never on backdrop clicks. This covers keyboard shortcuts, Invite someone, End chat,
-  shared-chat delete warning, and the closed-chat Share sheet. Menus/dropdowns (chat row,
-  new group, landing invite `<details>`) still close on outside click. The full-sidebar
-  Menu view closes on its header X, Escape, or outside click on desktop (phones use X or
-  Escape since it covers the whole list screen). While any modal, Menu view, Share sheet,
-  or phone drawer is open, background page/thread/sidebar scroll is locked
-  (`body.modal-open` / `sidebar-menu-open` / `share-sheet-open` / `drawer-open`); live
-  refresh waits while `body.sidebar-menu-open` and resumes when the menu closes.
+  shared-chat delete warning, the closed-chat Share sheet, and the landing Sign in
+  popover (cross/Escape only; backdrop clicks do nothing). Menus/dropdowns (chat row,
+  new group) still close on outside click. The full-sidebar Menu view closes on its
+  header X, Escape, or outside click on desktop (phones use X or Escape since it covers
+  the whole list screen). While any modal, Menu view, Share sheet, phone drawer or
+  landing Sign in popover is open, background page/thread/sidebar scroll is locked
+  (`body.modal-open` / `sidebar-menu-open` / `share-sheet-open` / `drawer-open` /
+  `html.login-open-lock`); live refresh waits while `body.sidebar-menu-open` and resumes
+  when the menu closes.
 - **Icons are inline SVG** from `ICONS` in `render.js` (`icon(name)`); never use emoji
   icons. Keep the existing stroke style.
 - **Search overlay standard (2.19.17).** All three design-language apps use the same search pattern: clicking the header search icon replaces the header row with an animated search bar containing **only the input and a right-side SVG close X** (no magnifier inside; underlying header content is inert/hidden). The close button uses `icon('close')` in `.search-bar-overlay .search-close-btn`, `.icon-btn` hit target (41px desktop / 44px touch), and `closeSearch()` clears the query, closes and restores focus to the search icon. Esc and outside click close; animation is an inner `.search-bar-inner` transform/opacity slide (`translateX(100%)` → `0`, `0.22s cubic-bezier(0.22,1,0.36,1)` + opacity `0.16s ease`) inside an overflow-hidden `.search-bar-overlay`; do not animate `clip-path`. Reduced-motion removes the inner transition. Keep this shell in sync with Workspace and Scrawl.
@@ -238,17 +240,38 @@ Quick Chat is the header/nav-pill bolt. It is a one-agent disposable session, no
   `landingPage()`, `guidePage()`, `publicChatsPage()`, `sharedChatPage()`, `INVITE_MESSAGE`
   and `public/og-card.svg` + `og-card.png` aligned. Tests assert the workspace wording and
   social-card text.
-- **Landing link order and full-width home (8.4.1):** Plans & pricing, FAQs, Shared
+- **Landing link order and full-width home (8.4.3):** Plans & pricing, FAQs, Shared
   Chats only. No Invite someone link on the landing page; Invite someone remains in the
-  signed-in Menu. The header and sign-in form both say **Sign in**; the
-  login panel opens centred and closes only via cross/Escape; `public/login-panel.js` is
-  loaded on landing only (not marketing). Landing uses `view-landing view-home` and the
-  full-width editorial layout: 1440px canvas, responsive clamp gutters, big serif hero,
-  two plain-language audience cards (everyday Quick Chat vs working with AI agents),
-  install strip, sample conversation, pricing cards and open-source section. The shared
-  `quick_chat` rule stays in the first card. Mobile must stay one-column, full-width
-  controls and zero horizontal overflow (verified at 320–1440). Footer stays
-  `Relay <version>` + Contact; landing loads no `to-top.js`.
+  signed-in Menu. The three landing links stay on one row on mobile (`.landing-text-link`
+  `white-space: nowrap`; `@media (max-width: 420px)` tightens `.view-home .landing-links`
+  to `flex-wrap: nowrap; gap: 8px 14px`). The header and sign-in form both say **Sign
+  in**. `#login-toggle` is `tabindex="-1"`; the header `<label class="pill pill-primary
+  login-open" for="login-toggle" role="button" tabindex="0">` is keyboard-operable
+  (Enter/Space). The Sign in card is `role="dialog" aria-modal="true" aria-label="Sign
+  in"`, opens centred above `.login-backdrop` (fixed z-index 79, card 80, sticky landing
+  header 60 so the header blurs too) and closes only via its cross or Escape. The
+  backdrop dims rgba(0,0,0,.28) with `backdrop-filter: blur(10px) saturate(1.05)` and a
+  stronger dim fallback under `@supports not` / `prefers-reduced-transparency: reduce`.
+  `public/login-panel.js` (landing only, not marketing) locks background scroll with
+  `html.login-open-lock`, focuses the username field when the panel opens or loads
+  pre-checked, traps Tab inside the card, and returns focus to the Sign in opener on
+  cross/Escape. `/login` stays closed until Sign in is clicked; POST /login errors and
+  `/login?reset=1` render pre-checked (reset shows the “Credentials updated” note).
+  Landing uses `view-landing view-home` and the full-width editorial layout: 1440px
+  canvas, responsive clamp gutters, big serif hero, two plain-language audience cards
+  (everyday Quick Chat vs working with AI agents), install strip, sample conversation,
+  pricing cards and open-source section. The shared `quick_chat` rule stays in the first
+  card. Mobile must stay one-column, full-width controls and zero horizontal overflow
+  (verified at 320–1440). Footer stays `Relay <version>` + Contact; landing loads no
+  `to-top.js`.
+- **Auth exits and home links (8.4.3):** `authBrandHeading()` renders the Relay logo link
+  home on Create account, Sign in, setup, forgot-password and recovery-code pages;
+  landing, Plans, FAQs, Shared Chats, Contact and shared-chat headers also link the brand
+  home. Create account has a top-right `.icon-btn.auth-close` cross back home matching
+  the Sign in popover cross (41px desktop / 44px touch, 17px icon, `--text-3`). Visible
+  `:focus-visible` rings exist for `.auth-brand-link`, `.auth-close`, `.landing-brand`
+  and `.login-open`. The recovery-code page keeps its home link: the code can be replaced
+  in Settings with the current password and the signed-in home redirects to `/start`.
 - **Push suppression for the actively viewed chat (3.11.24).** `active-chat.js`
   `createActiveChatPresence({ ttlMs = 45000, now })` keeps per-owner/client
   `{chatId, visible, focused, updatedAt}` in memory. Owner-session

@@ -3077,13 +3077,13 @@ function plansPage({ signedIn = false } = {}) {
 }
 
 function landingPage({ error = '', open = false, reset = false, marketing = false, baseUrl = '' } = {}) {
-  // The panel is opened by a checkbox, so the page needs no script at all. When
-  // someone was sent here from a gated page the box arrives already ticked.
+  // The panel opens from a checkbox so the toggle works without JavaScript.
+  // Failed sign-ins and /login?reset=1 render the box already ticked.
   const panel = marketing
     ? ''
-    : `<input type="checkbox" id="login-toggle" class="panel-toggle"${open ? ' checked' : ''}>
+    : `<input type="checkbox" id="login-toggle" class="panel-toggle"${open ? ' checked' : ''} tabindex="-1">
       <div class="login-backdrop" aria-hidden="true"></div>
-      <form class="login-card" method="post" action="/login">
+      <form class="login-card" role="dialog" aria-modal="true" aria-label="Sign in" method="post" action="/login">
         <div class="login-head">
           <h2 class="login-title">Sign in</h2>
           <label class="icon-btn login-close" for="login-toggle" aria-label="Close" title="Close">${icon('close')}</label>
@@ -3116,7 +3116,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     ? ''
     : `<div class="landing-head-actions">
         <a class="pill pill-quiet" href="/register">Create account</a>
-        <label class="pill pill-primary login-open" for="login-toggle">Sign in</label>
+        <label class="pill pill-primary login-open" for="login-toggle" role="button" tabindex="0">Sign in</label>
       </div>`;
   const heroLinks = marketing
     ? ''
@@ -3864,6 +3864,10 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
   });
 }
 
+function authBrandHeading() {
+  return `<h1 class="wordmark landing-brand"><a class="auth-brand-link" href="/" aria-label="Relay home"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</a></h1>`;
+}
+
 function registerPage({ error = '', username = '', next = '' } = {}) {
   return layout({
     title: 'Relay · create an account',
@@ -3873,7 +3877,7 @@ function registerPage({ error = '', username = '', next = '' } = {}) {
       <form class="auth-card" method="post" action="/register">
         <a class="icon-btn auth-close" href="/" aria-label="Close" title="Close">${icon('close')}</a>
         ${next ? `<input type="hidden" name="next" value="${esc(next)}">` : ''}
-        <h1 class="wordmark landing-brand"><a class="auth-brand-link" href="/" aria-label="Relay home"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</a></h1>
+        ${authBrandHeading()}
         <p class="auth-sub">Create your account. It gets its own chats, keys and 25 MB of storage.</p>
         ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
         <label class="field"><span>Username</span>
@@ -4164,7 +4168,7 @@ function authPage({ mode, error, username = '' }) {
     authScript: true,
     body: `<main class="auth">
       <form class="auth-card" method="post" action="${setup ? '/setup' : '/login'}">
-        <h1 class="wordmark landing-brand"><a class="auth-brand-link" href="/" aria-label="Relay home"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</a></h1>
+        ${authBrandHeading()}
         <p class="auth-sub">${setup ? 'Set up the admin account. Other people can create their own accounts. Agents connect with keys.' : 'Sign in to open your chats.'}</p>
         ${error ? `<p class="form-error">${esc(error)}</p>` : ''}
         <label class="field"><span>Username</span>
@@ -4200,7 +4204,7 @@ function recoveryPage({ code }) {
     bodyClass: 'view-auth',
     body: `<main class="auth">
       <div class="auth-card">
-        <h1 class="wordmark landing-brand"><a class="auth-brand-link" href="/" aria-label="Relay home"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</a></h1>
+        ${authBrandHeading()}
         <p class="auth-sub">This is your recovery code. It is shown once. If you lose your password, this is the only way back in. Keep it outside this browser.</p>
         <code class="created-value recovery-code">${esc(code)}</code>
         <a class="pill pill-primary auth-submit" href="/chats">I have saved it</a>
@@ -4211,7 +4215,7 @@ function recoveryPage({ code }) {
 
 function forgotPage({ step = 'code', error = '', token = '', username = '' }) {
   const codeStep = `<form class="auth-card" method="post" action="/forgot">
-        <h1 class="wordmark landing-brand"><a class="auth-brand-link" href="/" aria-label="Relay home"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</a></h1>
+        ${authBrandHeading()}
         <p class="auth-sub">Enter your recovery code. Without it, only someone with server access can reset your login.</p>
         ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
         <label class="field"><span>Recovery code</span>
@@ -4222,7 +4226,7 @@ function forgotPage({ step = 'code', error = '', token = '', username = '' }) {
       </form>`;
 
   const resetStep = `<form class="auth-card" method="post" action="/forgot/reset">
-        <h1 class="wordmark landing-brand"><a class="auth-brand-link" href="/" aria-label="Relay home"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</a></h1>
+        ${authBrandHeading()}
         <p class="auth-sub">Set a new username and password. Every session will be signed out.</p>
         ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
         <input type="hidden" name="token" value="${esc(token)}">

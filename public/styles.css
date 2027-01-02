@@ -1984,6 +1984,12 @@ html.keyboard-open .app {
   height: 17px;
 }
 
+.auth-brand-link:focus-visible,
+.auth-close:focus-visible {
+  outline: 2px solid var(--text-3);
+  outline-offset: 2px;
+}
+
 .auth-sub {
   font-size: 13px;
   color: var(--text-3);
@@ -3181,6 +3187,12 @@ html.keyboard-open .app {
   gap: 10px;
 }
 
+.landing-brand:focus-visible {
+  outline: 2px solid var(--text-3);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
 .mark {
   display: inline-flex;
   flex: 0 0 auto;
@@ -3286,6 +3298,7 @@ html.keyboard-open .app {
   font-size: 14px;
   font-weight: 600;
   line-height: 1.4;
+  white-space: nowrap;
   cursor: pointer;
   transition: border-color 0.15s ease, color 0.15s ease;
 }
@@ -3405,6 +3418,17 @@ html.keyboard-open .app {
   cursor: pointer;
 }
 
+.login-open:focus-visible {
+  outline: 2px solid var(--text-3);
+  outline-offset: 2px;
+}
+
+html.login-open-lock,
+html.login-open-lock body {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
 .panel-toggle:not(:checked) ~ .login-card,
 .panel-toggle:not(:checked) ~ .login-backdrop {
   display: none;
@@ -3417,6 +3441,20 @@ html.keyboard-open .app {
   background: rgba(0, 0, 0, 0.28);
   backdrop-filter: blur(10px) saturate(1.05);
   -webkit-backdrop-filter: blur(10px) saturate(1.05);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .login-backdrop {
+    background: rgba(0, 0, 0, 0.55);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .login-backdrop {
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 .panel-toggle:checked ~ .landing-head .login-open,
@@ -11675,6 +11713,11 @@ button.move-status-chip:focus-visible {
 
   .view-home .landing-hero-actions .pill:last-child:nth-child(odd) {
     grid-column: 1 / -1;
+  }
+
+  .view-home .landing-links {
+    flex-wrap: nowrap;
+    gap: 8px 14px;
   }
 
   .view-home .landing-paths {
