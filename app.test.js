@@ -1819,6 +1819,9 @@ test('sign-in and account forms show busy feedback while submitting', async (t) 
   const register = await visitor.request('/register');
   assert.match(register.text, /data-busy-label="Creating account…">Create account<\/button>/);
   assert.match(register.text, /<script src="\/auth\.js\?v=\d/);
+  assert.match(register.text, /class="icon-btn auth-close" href="\/" aria-label="Close"/);
+  assert.match(register.text, /class="auth-brand-link" href="\/" aria-label="Relay home"/);
+  assert.match(login.text, /class="login-backdrop" aria-hidden="true"/);
 
   const forgot = await visitor.request('/forgot');
   assert.match(forgot.text, /data-busy-label="Checking…">Continue<\/button>/);

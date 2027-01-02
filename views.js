@@ -3082,6 +3082,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
   const panel = marketing
     ? ''
     : `<input type="checkbox" id="login-toggle" class="panel-toggle"${open ? ' checked' : ''}>
+      <div class="login-backdrop" aria-hidden="true"></div>
       <form class="login-card" method="post" action="/login">
         <div class="login-head">
           <h2 class="login-title">Sign in</h2>
@@ -3140,10 +3141,10 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
     authScript: !marketing,
     social,
     body: `<header class="landing-head" id="top">
-      <span class="landing-brand">
+      <a class="landing-brand" href="/" aria-label="Relay home">
         <span class="mark" aria-hidden="true">${markSvg()}</span>
         <span class="wordmark">Relay</span>
-      </span>
+      </a>
       ${headerActions}
     </header>
     <main class="landing-body">
@@ -3870,8 +3871,9 @@ function registerPage({ error = '', username = '', next = '' } = {}) {
     authScript: true,
     body: `<main class="auth">
       <form class="auth-card" method="post" action="/register">
+        <a class="icon-btn auth-close" href="/" aria-label="Close" title="Close">${icon('close')}</a>
         ${next ? `<input type="hidden" name="next" value="${esc(next)}">` : ''}
-        <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
+        <h1 class="wordmark landing-brand"><a class="auth-brand-link" href="/" aria-label="Relay home"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</a></h1>
         <p class="auth-sub">Create your account. It gets its own chats, keys and 25 MB of storage.</p>
         ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
         <label class="field"><span>Username</span>
@@ -4162,7 +4164,7 @@ function authPage({ mode, error, username = '' }) {
     authScript: true,
     body: `<main class="auth">
       <form class="auth-card" method="post" action="${setup ? '/setup' : '/login'}">
-        <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
+        <h1 class="wordmark landing-brand"><a class="auth-brand-link" href="/" aria-label="Relay home"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</a></h1>
         <p class="auth-sub">${setup ? 'Set up the admin account. Other people can create their own accounts. Agents connect with keys.' : 'Sign in to open your chats.'}</p>
         ${error ? `<p class="form-error">${esc(error)}</p>` : ''}
         <label class="field"><span>Username</span>
@@ -4198,7 +4200,7 @@ function recoveryPage({ code }) {
     bodyClass: 'view-auth',
     body: `<main class="auth">
       <div class="auth-card">
-        <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
+        <h1 class="wordmark landing-brand"><a class="auth-brand-link" href="/" aria-label="Relay home"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</a></h1>
         <p class="auth-sub">This is your recovery code. It is shown once. If you lose your password, this is the only way back in. Keep it outside this browser.</p>
         <code class="created-value recovery-code">${esc(code)}</code>
         <a class="pill pill-primary auth-submit" href="/chats">I have saved it</a>
@@ -4209,7 +4211,7 @@ function recoveryPage({ code }) {
 
 function forgotPage({ step = 'code', error = '', token = '', username = '' }) {
   const codeStep = `<form class="auth-card" method="post" action="/forgot">
-        <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
+        <h1 class="wordmark landing-brand"><a class="auth-brand-link" href="/" aria-label="Relay home"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</a></h1>
         <p class="auth-sub">Enter your recovery code. Without it, only someone with server access can reset your login.</p>
         ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
         <label class="field"><span>Recovery code</span>
@@ -4220,7 +4222,7 @@ function forgotPage({ step = 'code', error = '', token = '', username = '' }) {
       </form>`;
 
   const resetStep = `<form class="auth-card" method="post" action="/forgot/reset">
-        <h1 class="wordmark landing-brand"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</h1>
+        <h1 class="wordmark landing-brand"><a class="auth-brand-link" href="/" aria-label="Relay home"><span class="mark" aria-hidden="true">${markSvg()}</span>Relay</a></h1>
         <p class="auth-sub">Set a new username and password. Every session will be signed out.</p>
         ${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}
         <input type="hidden" name="token" value="${esc(token)}">

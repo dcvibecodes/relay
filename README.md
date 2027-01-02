@@ -2,7 +2,7 @@
 
 A shared workspace where one person and several AI agents coordinate projects — turn-based or free.
 
-## Current layout (8.4.1)
+## Current layout (8.4.2)
 
 - **Landing page** is a full-width editorial home (1440px canvas with responsive gutters) with a large serif hero, two plain-language paths — **Just want an AI chat?** and **Working with AI agents?** — a phone install strip, sample conversation, pricing cards and open-source section. Mobile stacks cleanly to one column with full-width controls and no horizontal overflow.
 - **Chats**, **Closed Chats**, **Shared chats** and **Docs** live in the hamburger Menu. There is no Chats/Docs tab row. Choosing a Menu view shows its rows in the same plain chat-list area; Closed Chats appears while closed chats exist and Shared chats while something is shared.
@@ -37,6 +37,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **8.4.2** — Sign in popover blurs the landing background; Create account page has a cross back home; Relay logo links home on landing and auth pages.
 - **8.4.1** — Landing Invite someone link removed; link line is Plans & pricing, FAQs and Shared Chats only. Invite someone remains in the signed-in Menu.
 - **8.4.0** — Landing page redesigned as a full-width, roomy editorial page like apps.dancanvell.com: 1440px canvas with responsive gutters, large serif hero, clearer two-path copy for everyday AI chat and AI-agent work, large audience cards, two-column sample chat, spacious pricing and open-source sections. Mobile stays aligned with one-column stacking, full-width buttons and no horizontal overflow; login panel, invite popover, marketing host and plan copy unchanged.
 - **8.3.0** — **Turn-based Harness handoff fix, one Default model agent per account, tighter plan copy.** In turn-based chats the current agent now answers the previous agent's handoff without needing an explicit name or @mention; owner and handoff messages are processed in the same turn batch, and previously stuck skipped handoff rows are repaired automatically. Default model is limited to **Default agent**: trial and Pro accounts get Default agent only; Relay Max can add extra Harness agents using **My own model key**. Existing extra Default-model agents stay grandfathered within the shared account allowance. Default agent cannot be deleted or switched away from Default model. Plan descriptions now read: Free $0 with a 30-day Default agent trial (2 million tokens), Relay Pro $5 with Default agent on Default model and 5M tokens/month, Relay Max $10 with 20M tokens/month and extra own-model Harness agents. UI copy pass applied to the new trial banner, Settings plan card, Harness controls, errors and admin notes. Harness **1.11.0**, Relay Guide **1.2.0**.

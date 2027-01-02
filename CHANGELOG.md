@@ -1,5 +1,9 @@
 # Changelog
 
+## 8.4.2 — 2 January 2027
+
+- **Sign-in blur and clear exits.** Opening the Sign in popover now blurs and dims the landing page behind it. The Create account page has a cross icon back to the landing page, and the Relay logo links home on the landing and auth pages.
+
 ## 8.4.1 — 2 January 2027
 
 - **Landing Invite someone removed.** The landing link line is now Plans & pricing, FAQs and Shared Chats only, so mobile no longer wraps Invite someone onto a second row. The landing invite panel, its script and its styles were removed cleanly. Invite someone remains available in the signed-in Menu.
