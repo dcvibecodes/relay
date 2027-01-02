@@ -2951,6 +2951,13 @@ function markSvg() {
   return MARK_SVG;
 }
 
+function bootMarkSvg() {
+  const d = /<path d="([^"]+)"/.exec(MARK_SVG)[1];
+  const parts = d.split(/(?=M)/).filter(Boolean);
+  const paths = parts.map((part, index) => `<path class="boot-bubble boot-bubble-${index + 1}" d="${part}"/>`).join('');
+  return `<svg viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true" focusable="false">${paths}</svg>`;
+}
+
 function formatAgo(ms) {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   if (seconds < 60) return 'less than a minute ago';
@@ -3800,7 +3807,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     bodyClass,
     appSkeleton: true,
     safeArea: true,
-    body: `${appSkeleton(skeletonKind)}<div class="app"${notificationAttrs} data-quick-open-on="${quickOpenOn ? '1' : '0'}" data-force-tab="${esc(forceTab || '')}" data-owner-timezone="${esc(owner && owner.timezone ? owner.timezone : '')}"><div class="top-veil" aria-hidden="true"></div><div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, quickRetentionDays, quickOpenOn, initialTab: resolvedInitialTab, listView: resolvedInitialTab, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null, baseUrl, banner: view === 'list' ? banner : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${mainWithBanner}<div class="modal-backdrop" data-share-delete-modal hidden>
+    body: `<div class="boot-screen" aria-hidden="true"><span class="boot-mark">${bootMarkSvg()}</span></div>${appSkeleton(skeletonKind)}<div class="app"${notificationAttrs} data-quick-open-on="${quickOpenOn ? '1' : '0'}" data-force-tab="${esc(forceTab || '')}" data-owner-timezone="${esc(owner && owner.timezone ? owner.timezone : '')}"><div class="top-veil" aria-hidden="true"></div><div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, quickRetentionDays, quickOpenOn, initialTab: resolvedInitialTab, listView: resolvedInitialTab, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null, baseUrl, banner: view === 'list' ? banner : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${mainWithBanner}<div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
         <p id="share-delete-desc">This chat has a public link and may have been shared. Delete it anyway?</p>

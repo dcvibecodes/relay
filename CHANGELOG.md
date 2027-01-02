@@ -1,5 +1,9 @@
 # Changelog
 
+## 8.4.6 — 2 January 2027
+
+- **Animated boot screen.** While Relay loads, the three chat bubbles of the Relay mark bounce in sequence like a typing indicator, then fade out as the app appears. Reduced-motion devices get the still mark. The phone-generated splash screen before Relay loads stays static, as all PWA splash screens do.
+
 ## 8.4.5 — 2 January 2027
 
 - **FAQs page answers first.** Removed the two top CTA cards (**Open Quick Chat**, **Compare your options**) from `/how-to-use`; the page now opens with an in-page **On this page** topic index and the actual FAQ answers (Quick Chat, External and Harness agents, Renaming, permissions and plans) before the phone-install and external-agent setup steps. Updated intro copy to frame the page as answers to common questions, removed the dead `.guide-path-*` CSS, and kept every section anchor (`#quick-chat`, `#agent-types`, `#chats-agents`, `#install`, `#agents`) working. Verification: 376 Node tests pass, 103 Harness Python tests pass, `npm run check:guide` passes. Local Chromium at 1440px and 390px confirms the FAQ page opens on Quick Chat answers with the in-page index, no top CTA cards and zero horizontal overflow; links to #quick-chat, #agent-types, #chats-agents, #install and #agents remain.

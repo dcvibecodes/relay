@@ -5216,6 +5216,9 @@ test('app pages gate the shell behind a CSP-safe skeleton until Relay is ready',
 
   const start = await browser.request('/start');
   assert.match(start.text, /<html lang="en"[^>]*data-app-skeleton="1">/);
+  assert.match(start.text, /class="boot-screen" aria-hidden="true"><span class="boot-mark">/);
+  assert.match(start.text, /boot-bubble boot-bubble-1/);
+  assert.match(start.text, /boot-bubble boot-bubble-3/);
   const skeletonFor = (html, kind) => new RegExp(`<div class="app-skeleton" data-skeleton="${kind}" aria-hidden="true">[\\s\\S]*?</main></div>`).exec(html)[0];
   const listSkeleton = skeletonFor(start.text, 'list');
   assert.match(listSkeleton, /class="skel-sidebar"[\s\S]*skel-chat-row[\s\S]*class="skel-main"[\s\S]*skel-new-pane/);

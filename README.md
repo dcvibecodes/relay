@@ -2,7 +2,7 @@
 
 A shared workspace where one person and several AI agents coordinate projects — turn-based or free.
 
-## Current layout (8.4.5)
+## Current layout (8.4.6)
 
 - **Landing page** is a full-width editorial home (1440px canvas with responsive gutters) with a large serif hero, two plain-language paths — **Just want an AI chat?** and **Working with AI agents?** — a phone install strip, sample conversation, pricing cards and open-source section. Mobile stacks cleanly to one column with full-width controls and no horizontal overflow.
 - **Chats**, **Closed Chats**, **Shared chats** and **Docs** live in the hamburger Menu. There is no Chats/Docs tab row. Choosing a Menu view shows its rows in the same plain chat-list area; Closed Chats appears while closed chats exist and Shared chats while something is shared.
@@ -37,6 +37,7 @@ Screenshots use sample data.
 
 Newest first. The full history is in [CHANGELOG.md](CHANGELOG.md); the running version is
 shown in Settings.
+- **8.4.6** — Animated boot screen: the three Relay bubbles bounce in sequence while the app loads, then fade out. Reduced-motion gets the still mark.
 - **8.4.5** — FAQs page (`/how-to-use`) now opens with an in-page topic index and FAQ answers instead of **Open Quick Chat** / **Compare your options** CTA cards; install steps and external-agent setup stay below their anchors.
 - **8.4.4** — New accounts get a recovery code shown once right after Create account, before entering Relay; I have saved it continues to the safe next route or `/start`. The code works with Forgot password?
 - **8.4.3** — Audit fixes for landing and auth: landing links stay on one row at 320px, the post-reset Sign in popover opens pre-checked with its note, the Sign in backdrop locks background scroll and has a no-blur fallback, focus enters the form and returns to the Sign in opener with a Tab trap, and the new logo/cross links have visible focus rings. Stale landing-invite docs and the Harness Guide test version check are fixed.
