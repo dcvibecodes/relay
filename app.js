@@ -37,7 +37,7 @@ const { parseTrafficExclusions, isExcludedIp } = require('./traffic-filter');
 const { REACTIONS, REACTION_KEYS, REACTION_BY_KEY, isValidReaction } = require('./reactions');
 const { resolveMentions } = require('./mentions');
 const { createActiveChatPresence } = require('./active-chat');
-const { createLiveThinking } = require('./live-thinking');
+const { createLiveThinking, retainedShape } = require('./live-thinking');
 const { createLinkPreviewService } = require('./link-previews');
 const { createHarnessClient } = require('./harness');
 const relayGuide = require('./relay-guide');
@@ -1149,6 +1149,7 @@ function createApp(options = {}) {
     const files = store.listChatAttachmentNames(ownerId, chatId).concat(store.listStagedAttachmentNames(ownerId, chatId));
     store.tx(() => { store.deleteChat(ownerId, chatId); })();
     removeAttachmentFiles(files);
+    clearRetainedThinkingChat(ownerId, chatId);
     clearAgentPresenceForChat(ownerId, chatId);
     publish('chat', chatId, '', ownerId);
   }
@@ -1199,6 +1200,11 @@ function createApp(options = {}) {
     const files = store.listOldMessageAttachmentNames(ownerId, chatId, cutoff);
     const deleted = store.tx(() => store.deleteMessagesOlderThan(ownerId, chatId, cutoff))();
     if (deleted > 0) {
+      const retained = liveThinking.retainedEntry(ownerId, chatId);
+      if (retained) {
+        const message = store.getMessageForOwner(ownerId, chatId, retained.messageId);
+        if (!message || message.deleted_at) clearRetainedThinkingMessage(ownerId, chatId, retained.messageId);
+      }
       removeAttachmentFiles(files);
       publish('chat', chatId, origin, ownerId);
     }
@@ -1385,6 +1391,41 @@ function createApp(options = {}) {
   function clearLiveThinkingChat(ownerId, chatId, keepKeyIds = null) {
     const removed = liveThinking.clearChat(ownerId, chatId, keepKeyIds);
     removed.forEach(publishThinkingClear);
+    return removed;
+  }
+  function publishRetainedThinking(entry) {
+    if (!entry) return;
+    publishThinking(entry.ownerId, { phase: 'retained', entry: retainedShape(entry) });
+  }
+  function publishRetainedThinkingClear(entry) {
+    if (!entry) return;
+    publishThinking(entry.ownerId, {
+      chat_id: entry.chatId,
+      message_id: entry.messageId,
+      phase: 'retained-clear',
+    });
+  }
+  function retainThinkingForReply(ownerId, keyId, chatId, messageId) {
+    const result = liveThinking.promoteOnReply({ ownerId, chatId, keyId, messageId });
+    if (result.live) publishThinkingClear(result.live);
+    if (result.replaced) publishRetainedThinkingClear(result.replaced);
+    (result.evicted || []).forEach(publishRetainedThinkingClear);
+    if (result.retained) publishRetainedThinking(result.retained);
+    return result;
+  }
+  function clearRetainedThinkingKey(ownerId, keyId) {
+    const removed = liveThinking.clearRetainedKey(ownerId, keyId);
+    removed.forEach(publishRetainedThinkingClear);
+    return removed;
+  }
+  function clearRetainedThinkingChat(ownerId, chatId, keepKeyIds = null) {
+    const removed = liveThinking.clearRetainedChat(ownerId, chatId, keepKeyIds);
+    if (removed) publishRetainedThinkingClear(removed);
+    return removed;
+  }
+  function clearRetainedThinkingMessage(ownerId, chatId, messageId) {
+    const removed = liveThinking.clearRetainedMessage(ownerId, chatId, messageId);
+    if (removed) publishRetainedThinkingClear(removed);
     return removed;
   }
   app.locals.syncAllHarnessEntitlements = syncAllHarnessEntitlements;
@@ -1657,6 +1698,7 @@ function createApp(options = {}) {
     const id = Number(keyId);
     const entry = agentPresence.get(id);
     clearLiveThinkingKey(ownerId, id);
+    clearRetainedThinkingKey(ownerId, id);
     if (!entry || entry.ownerId !== ownerId) return false;
     agentPresence.delete(id);
     publishPresenceChange(entry);
@@ -2089,7 +2131,10 @@ function createApp(options = {}) {
     if (typeof client.timer.unref === 'function') client.timer.unref();
     sseClients.add(client);
     const thinkingSnapshot = liveThinking.forOwner(req.owner.id);
-    if (thinkingSnapshot.length) writeThinkingFrame(client, { phase: 'snapshot', entries: thinkingSnapshot });
+    const retainedSnapshot = liveThinking.retainedForOwner(req.owner.id);
+    if (thinkingSnapshot.length || retainedSnapshot.length) {
+      writeThinkingFrame(client, { phase: 'snapshot', entries: thinkingSnapshot, retained: retainedSnapshot });
+    }
     const cleanup = () => cleanupSseClient(client);
     res.on('close', cleanup);
     res.on('error', cleanup);
@@ -2925,6 +2970,7 @@ function createApp(options = {}) {
       version: pkg.version,
       unreadAfterId,
       thinking: liveThinking.forChat(req.owner.id, freshChat.id),
+      retainedThinking: liveThinking.retainedForChat(req.owner.id, freshChat.id),
       mainHtml: threadPaneFor(req, freshChat, {
         notice: pageNotice(req.query, req.owner),
         aroundMessageId: jump ? jump.id : null,
@@ -3533,6 +3579,7 @@ function createApp(options = {}) {
       })();
     }
     if (!changed) return res.redirect(quickAwareChatPath(req.owner.id, chatId, `?error=message_not_found`));
+    clearRetainedThinkingMessage(req.owner.id, chatId, messageId);
     removeAttachmentFiles(files);
     publish('chat', chatId, originOf(req), req.owner.id);
     res.redirect(quickAwareChatPath(req.owner.id, chatId));
@@ -3631,6 +3678,7 @@ function createApp(options = {}) {
       return res.redirect(`/chats/${chatId}#bottom`);
     }
     if (result.status === 201) {
+      retainThinkingForReply(req.owner.id, result.keyId, chatId, result.messageId);
       clearWorkingPresence(req.owner.id, result.keyId, chatId);
       publish('chat', chatId, originOf(req), req.owner.id);
       notifyOwner(req.owner.id, {
@@ -3805,6 +3853,7 @@ function createApp(options = {}) {
       store.setTurn(req.owner.id, chatId, mode === 'turn' ? turnId : null);
     })();
     clearAgentPresenceForChat(req.owner.id, chatId, newKeys.map((key) => key.id));
+    clearRetainedThinkingChat(req.owner.id, chatId, newKeys.map((key) => key.id));
     publish('chat', chatId, originOf(req), req.owner.id);
     res.redirect(`/chats/${chatId}/settings?notice=saved`);
   });
@@ -4163,7 +4212,10 @@ function createApp(options = {}) {
     if (!key.revoked_at) return res.redirect('/keys?tab=generated&error=key_active');
     if (store.openChatsHeldBy(req.owner.id, keyId).length > 0) return res.redirect('/keys?tab=generated&error=key_holds_turn');
     const deleted = store.deleteRevokedKey(req.owner.id, keyId);
-    if (deleted) publish('keys', null, originOf(req), req.owner.id);
+    if (deleted) {
+      clearRetainedThinkingKey(req.owner.id, keyId);
+      publish('keys', null, originOf(req), req.owner.id);
+    }
     res.redirect('/keys?tab=generated&notice=key_deleted');
   });
 
@@ -4524,6 +4576,7 @@ function createApp(options = {}) {
       store.setHarnessBindingEnabled(req.owner.id, agentId, false);
       await harnessClient.deleteAgent(agentId);
       store.revokeKey(req.owner.id, found.binding.relay_key_id);
+      clearAgentPresenceForKey(req.owner.id, found.binding.relay_key_id);
       store.deleteHarnessBinding(req.owner.id, agentId);
       return res.redirect('/harness?notice=harness_deleted');
     } catch (err) {
@@ -6152,6 +6205,7 @@ function createApp(options = {}) {
       if (savedName) removeAttachmentFile(savedName);
       return res.status(result.status).json(result);
     }
+    retainThinkingForReply(ownerId, req.apiKey.id, chatId, result.message.id);
     clearWorkingPresence(ownerId, req.apiKey.id, chatId);
     publish('chat', chatId, '', ownerId);
     if (!result.quick) {

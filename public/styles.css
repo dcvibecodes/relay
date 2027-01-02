@@ -10920,7 +10920,7 @@ body:not(.view-list):has([data-update-ready]:not([hidden])) .sidebar-sync-pill {
 }
 
 
-/* ---------- live Harness thinking (8.5.0) ---------- */
+/* ---------- live Harness thinking (8.5.0, retained 8.6.0) ---------- */
 .live-thinking {
   flex: none;
   align-self: stretch;
@@ -10934,6 +10934,9 @@ body:not(.view-list):has([data-update-ready]:not([hidden])) .sidebar-sync-pill {
 .live-thinking.is-thinking-folding {
   overflow: hidden;
   pointer-events: none;
+}
+.live-thinking.is-retained-thinking {
+  margin-top: -8px;
 }
 .thinking-toggle {
   position: relative;
@@ -11027,6 +11030,9 @@ body:not(.view-list):has([data-update-ready]:not([hidden])) .sidebar-sync-pill {
   .live-thinking {
     margin-bottom: 10px;
     padding: 0 4px;
+  }
+  .live-thinking.is-retained-thinking {
+    margin-top: -6px;
   }
   .thinking-toggle {
     min-height: 32px;

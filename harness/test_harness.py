@@ -3301,3 +3301,59 @@ class HarnessLiveThinkingTests(unittest.TestCase):
             with mock.patch.object(h.socket, "getaddrinfo", return_value=[(h.socket.AF_INET, h.socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]), mock.patch.object(h.urllib.request, "urlopen", return_value=self.Stream(lines)):
                 h.provider_chat(agent, [{"role": "user", "content": "hi"}], on_content=lambda: None, on_reasoning=silent.push)
         self.assertEqual(relay2.calls, [], "non-reasoning model produces no thinking events or clear placeholder")
+
+    def test_fallback_reply_discards_partial_reasoning_before_posting(self):
+        agent = {**make_agent("Fallback Thinking Tester"), "permission": 1}
+        detail = chat_detail(133, [{"id": 60, "author_kind": "owner", "body": "Question", "deleted": False}], title="Quick")
+        detail["chat"]["quick"] = True
+        posts = []
+
+        def post_handler(body):
+            posts.append(body)
+            return 201, {"message": {"id": 701}}
+
+        relay = RouteRelay([
+            (("GET", "/api/chats/133"), (200, detail)),
+            (("POST", "/api/chats/133/messages"), post_handler),
+        ])
+        instances = []
+
+        class FakeLive:
+            def __init__(self, relay_arg, chat_id, *args, **kwargs):
+                self.pending = ""
+                self.calls = []
+                instances.append(self)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def push(self, delta):
+                self.pending += str(delta)
+
+            def reset_attempt(self):
+                self.calls.append(("reset", self.pending))
+                self.pending = ""
+
+            def flush(self):
+                chunk = self.pending
+                if not chunk:
+                    return False
+                self.pending = ""
+                self.calls.append(("flush", chunk))
+                return True
+
+        def fake_run(agent_arg, relay_arg, chat, messages, **kwargs):
+            kwargs["live_thinking"].push("partial doomed thought")
+            raise RuntimeError("provider_http_503")
+
+        stat = {"id": 133, "status": "open", "quick": True, "mode": "free", "your_turn": True}
+        with mock.patch.object(h, "LiveThinking", FakeLive), mock.patch.object(h, "run_tools_and_reply", side_effect=fake_run), mock.patch.object(h, "extract_after_reply", return_value=None):
+            result = h.process_chat(agent, relay, stat)
+        self.assertTrue(result)
+        self.assertEqual(len(instances), 1)
+        self.assertEqual(instances[0].calls, [("reset", "partial doomed thought")], "fallback discards pending reasoning and never flushes it after the reset")
+        self.assertEqual(len(posts), 1)
+        self.assertIn("couldn't finish that reply", posts[0]["body"])

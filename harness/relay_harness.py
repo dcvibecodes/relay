@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.12.0"
+VERSION = "1.13.0"
 PROTOCOL = 1
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = ROOT / "templates"
@@ -5264,6 +5264,10 @@ def process_chat(agent, relay, stat):
                             result="provider_or_tool_error",
                             error=str(error)[:300],
                         )
+                        try:
+                            live_thinking.reset_attempt()
+                        except Exception:
+                            pass
                     try:
                         live_thinking.flush()
                     except Exception:

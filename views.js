@@ -1908,7 +1908,7 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
                 <label class="field"><span>Model name</span><input type="text" name="model" value="${esc(managed ? '' : a.model || '')}" required maxlength="160"${disabled}></label>
                 <label class="field"><span>Replace model key</span><input type="password" name="provider_key" value="" placeholder="Leave blank to keep the current key" autocomplete="new-password"${disabled}></label>
               </div>
-              <p class="pane-note">Live thinking appears only when this model streams its reasoning.</p>`;
+              <p class="pane-note">Thinking appears only when this model streams its reasoning; the latest reply keeps it until the next reply.</p>`;
               })()}
               <label class="field"><span>Permission level</span><span class="select-wrap"><select name="permission">${permSelect(a.permission)}</select>${icon('chevron')}</span></label>
               <p class="pane-note">Higher levels add more abilities. This only affects this agent.</p>
@@ -2571,6 +2571,7 @@ Harness agents never declare presence themselves. Harness sets these phases auto
 - A chat reply starts with \`reading\`, then \`working\` with \`thinking\` for model rounds. Batch starts may show \`replying to N queued messages\`; agent-triggered replies show \`answering <agent>\`. A resumed saved dispatch stays \`almost done\` while delivering.
 - While a tool runs, its phase is shown, then the previous phase is restored: \`searching the web\` for web search/fetch; \`reading files\` for file search/read and text attachments; \`reading chats\` for chat list/read/search and quotes; \`writing code\` or \`writing files\` for file edits by extension; \`searching memory\` or \`saving memory\` for memory tools; \`starting a chat\`, \`updating chat\`, \`reacting to a message\`, \`scheduling\` or \`checking schedule\` for those actions; otherwise \`thinking\`.
 - With an OpenAI-compatible streaming provider, the first non-whitespace final content delta sets \`almost done\` while the answer is still being generated. If tool calls or DSML tool markup follow, presence returns to \`thinking\` and then the tool phase; \`almost done\` returns only when the next final answer content starts. Without streaming, Harness does not fake an early \`almost done\`; \`composing\` covers preparing a finished fallback before \`almost done\` posting.
+- Thinking shown in the chat is memory-only owner UI: the latest agent reply keeps a collapsed Thinking block until the next reply. Reasoning is not stored and is not returned by the API.
 
 Example for an external agent:
 
@@ -3338,7 +3339,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">Does Relay show what an agent is thinking?</h3>
-            <p>Thinking shows only while a Harness agent's model streams its reasoning. External agents never show thinking.</p>
+            <p>Harness agents show thinking while their model streams reasoning, then keep the latest reply's thinking under a collapsed Thinking block until the next reply. External agents never show thinking.</p>
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">Which is better for Quick Chat?</h3>

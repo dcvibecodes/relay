@@ -18724,10 +18724,182 @@ test('8.5.0 live Harness thinking streams in memory only and clears on reply or 
   assert.match(css, /\.live-thinking\[data-thinking-expanded="true"\] \.thinking-collapse \{\s*grid-template-rows:\s*1fr;/s);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.thinking-chevron,\s*\.thinking-collapse \{\s*transition:\s*none;/s);
   assert.match(views, /Does Relay show what an agent is thinking\?/);
-  assert.match(views, /Thinking shows only while a Harness agent's model streams its reasoning\. External agents never show thinking\./);
-  assert.match(views, /Live thinking appears only when this model streams its reasoning\./);
-  assert.match(guideText, /Live thinking appears only while a Harness agent's model streams its reasoning/);
+  assert.match(views, /Harness agents show thinking while their model streams reasoning[^<]*collapsed Thinking block until the next reply\. External agents never show thinking\./);
+  assert.match(views, /Thinking appears only when this model streams its reasoning; the latest reply keeps it until the next reply\./);
+  assert.match(guideText, /The latest agent reply in a chat keeps a collapsed Thinking block until the next reply/);
   assert.equal(JSON.stringify(db.prepare('SELECT * FROM messages').all()).includes('First private thought'), false);
+});
+
+test('8.6.0 last reply keeps memory-only thinking until the next reply or removal', async (t) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const http = require('node:http');
+  const { base, db, app, store } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const dev = await makeKey(browser, csrf, 'Dev');
+  const external = await makeKey(browser, csrf, 'External');
+  store.createHarnessBinding({ ownerId: 1, agentId: 'harness-retained-dev', relayKeyId: dev.id, enabled: 1 });
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Retained thinking room', mode: 'free', who_starts: String(dev.id), participants_submitted: '1', participants: [String(dev.id), String(external.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const second = await registerUser(base, 'other-retained');
+  const postThinking = (key, payload, chat = chatId) =>
+    fetch(`${base}/api/chats/${chat}/thinking`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).then(async (response) => ({ status: response.status, body: await response.json() }));
+  const postReply = async (key, body, extra = {}, chat = chatId) => {
+    const response = await fetch(`${base}/api/chats/${chat}/messages`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ body, ...extra }),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const waitFor = async (predicate, label) => {
+    for (let i = 0; i < 160; i += 1) {
+      if (await predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.fail(`timed out waiting for ${label}`);
+  };
+  const parseFrames = (text) => text
+    .split('event: update\ndata: ')
+    .slice(1)
+    .map((part) => {
+      try {
+        return JSON.parse(part.split('\n')[0]);
+      } catch {
+        return null;
+      }
+    })
+    .filter(Boolean);
+  const liveThinkingFrames = () => parseFrames(streamText).filter((frame) => frame.type === 'thinking');
+
+  let streamText = '';
+  const streamReq = http.get(`${base}/api/events?client=retained-owner`, { headers: { cookie: browser.cookie(), accept: 'text/event-stream' } }, (res) => {
+    res.setEncoding('utf8');
+    res.on('data', (chunk) => { streamText += chunk; });
+  });
+  t.after(() => streamReq.destroy());
+  let otherText = '';
+  const otherReq = http.get(`${base}/api/events?client=retained-other`, { headers: { cookie: second.browser.cookie(), accept: 'text/event-stream' } }, (res) => {
+    res.setEncoding('utf8');
+    res.on('data', (chunk) => { otherText += chunk; });
+  });
+  t.after(() => otherReq.destroy());
+  await waitFor(() => streamText.includes(': connected') && otherText.includes(': connected'), 'SSE connect');
+
+  // A reply promotes the active reasoning into a memory-only retained block tied to that message.
+  await postThinking(dev.key, { block_id: 'r1', seq: 1, delta: 'Reasoning for reply one' });
+  const firstReply = await postReply(dev.key, 'First answer', { title: 'Retained thinking room' });
+  assert.equal(firstReply.status, 201);
+  const firstMessageId = firstReply.body.message.id;
+  assert.equal(app.locals.liveThinking.count(), 0, 'active stream is gone after reply');
+  assert.equal(app.locals.liveThinking.retainedCount(), 1, 'latest reply reasoning stays in Relay memory');
+  const retainedFirst = app.locals.liveThinking.retainedForChat(1, chatId);
+  assert.equal(retainedFirst.message_id, firstMessageId);
+  assert.equal(retainedFirst.key_id, dev.id);
+  assert.equal(retainedFirst.text, 'Reasoning for reply one');
+  const liveAfterFirst = JSON.parse((await browser.request(`/chats/${chatId}/live`)).text);
+  assert.equal(liveAfterFirst.thinking.length, 0);
+  assert.equal(liveAfterFirst.retainedThinking.message_id, firstMessageId);
+  assert.equal(liveAfterFirst.retainedThinking.text, 'Reasoning for reply one');
+  assert.equal(liveAfterFirst.mainHtml.includes('Reasoning for reply one'), false, 'reasoning is not rendered into thread HTML');
+  const apiDetail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${dev.key}` } })).json();
+  assert.equal(JSON.stringify(apiDetail).includes('Reasoning for reply one'), false, 'reasoning is never in public agent chat JSON');
+  const page = await browser.request(`/chats/${chatId}`);
+  assert.equal(page.text.includes('Reasoning for reply one'), false);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM messages WHERE body LIKE '%Reasoning for reply one%'").get().n, 0);
+  await waitFor(() => liveThinkingFrames().some((frame) => frame.phase === 'clear' && frame.block_id === 'r1'), 'live clear SSE on reply');
+  await waitFor(() => liveThinkingFrames().some((frame) => frame.phase === 'retained' && frame.entry && frame.entry.message_id === firstMessageId), 'retained SSE on reply');
+  assert.equal(parseFrames(otherText).filter((frame) => frame.type === 'thinking').length, 0, 'other owners never receive retained reasoning');
+
+  // Connecting later receives retained reasoning in the existing SSE snapshot even with no active stream.
+  let snapshotText = '';
+  const snapshotReq = http.get(`${base}/api/events?client=retained-snapshot`, { headers: { cookie: browser.cookie(), accept: 'text/event-stream' } }, (res) => {
+    res.setEncoding('utf8');
+    res.on('data', (chunk) => { snapshotText += chunk; });
+  });
+  t.after(() => snapshotReq.destroy());
+  await waitFor(() => parseFrames(snapshotText).some((frame) => frame.type === 'thinking' && frame.phase === 'snapshot' && Array.isArray(frame.retained) && frame.retained[0] && frame.retained[0].message_id === firstMessageId), 'retained SSE snapshot');
+
+  // The next reply from any agent discards the previous reasoning even when the new reply has no reasoning.
+  const externalReply = await postReply(external.key, 'Second answer without thinking');
+  assert.equal(externalReply.status, 201);
+  assert.equal(app.locals.liveThinking.retainedCount(), 0, 'next reply removes prior retained reasoning');
+  assert.equal(JSON.parse((await browser.request(`/chats/${chatId}/live`)).text).retainedThinking, null);
+  await waitFor(() => liveThinkingFrames().some((frame) => frame.phase === 'retained-clear' && frame.message_id === firstMessageId), 'old retained clear SSE');
+
+  // Deleting the retained reply message also removes its reasoning.
+  await postThinking(dev.key, { block_id: 'r2', seq: 1, delta: 'Reasoning before deletion' });
+  const secondReply = await postReply(dev.key, 'Reply to delete');
+  assert.equal(secondReply.status, 201);
+  const secondMessageId = secondReply.body.message.id;
+  assert.equal(app.locals.liveThinking.retainedForChat(1, chatId).message_id, secondMessageId);
+  await browser.request(`/chats/${chatId}/messages/${secondMessageId}/delete`, { method: 'POST', form: { csrf } });
+  assert.equal(app.locals.liveThinking.retainedCount(), 0, 'deleting the retained message clears its reasoning');
+  assert.equal(JSON.parse((await browser.request(`/chats/${chatId}/live`)).text).retainedThinking, null);
+  await waitFor(() => liveThinkingFrames().some((frame) => frame.phase === 'retained-clear' && frame.message_id === secondMessageId), 'deleted retained clear SSE');
+
+  // The retained copy keeps the 16 KiB cap, survives chat close in memory, and is cleared by chat delete.
+  await postThinking(dev.key, { block_id: 'r3', seq: 1, delta: 'z'.repeat(20000) });
+  const longReply = await postReply(dev.key, 'Long reasoning answer');
+  assert.equal(longReply.status, 201);
+  const longMessageId = longReply.body.message.id;
+  const retainedLong = app.locals.liveThinking.retainedForChat(1, chatId);
+  assert.equal(retainedLong.message_id, longMessageId);
+  assert.ok(Buffer.byteLength(retainedLong.text, 'utf8') <= 16 * 1024, 'retained reasoning stays capped at 16 KiB');
+  assert.ok(Buffer.byteLength(retainedLong.text, 'utf8') > 15 * 1024);
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  assert.equal(app.locals.liveThinking.retainedCount(), 1, 'closing a chat keeps last reply reasoning while Relay runs');
+  const closedLive = JSON.parse((await browser.request(`/chats/${chatId}/live`)).text);
+  assert.equal(closedLive.retainedThinking.message_id, longMessageId);
+  await browser.request(`/chats/${chatId}/delete`, { method: 'POST', form: { csrf } });
+  assert.equal(app.locals.liveThinking.retainedCount(), 0, 'deleting the chat clears retained reasoning');
+  await waitFor(() => liveThinkingFrames().some((frame) => frame.phase === 'retained-clear' && frame.message_id === longMessageId), 'chat delete retained clear SSE');
+
+  // Removing the agent from a chat clears that chat's retained reasoning.
+  const createdTwo = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Retained participant room', mode: 'free', who_starts: String(dev.id), participants_submitted: '1', participants: [String(dev.id), String(external.id)] },
+  });
+  const chatTwo = Number(createdTwo.location.split('/').pop());
+  await postThinking(dev.key, { block_id: 'r4', seq: 1, delta: 'Reasoning before participant removal' }, chatTwo);
+  const participantReply = await postReply(dev.key, 'Participant removal answer', { title: 'Retained participant room' }, chatTwo);
+  assert.equal(participantReply.status, 201);
+  assert.equal(app.locals.liveThinking.retainedForChat(1, chatTwo).text, 'Reasoning before participant removal');
+  await browser.request(`/chats/${chatTwo}/settings`, {
+    method: 'POST',
+    form: { csrf, mode: 'free', participants_submitted: '1', participants: [String(external.id)] },
+  });
+  assert.equal(app.locals.liveThinking.retainedForChat(1, chatTwo), null, 'removing the agent clears its retained reasoning');
+  assert.equal(JSON.parse((await browser.request(`/chats/${chatTwo}/live`)).text).retainedThinking, null);
+
+  // Static UI/contract guards for the collapsed retained block.
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const guideText = fs.readFileSync(path.join(__dirname, 'relay-guide.json'), 'utf8');
+  assert.match(js, /function syncRetainedThinkingDom\(\)/);
+  assert.match(js, /function syncRetainedThinkingSnapshot\(entries, chatId\)/);
+  assert.match(js, /function syncRetainedThinkingForChat\(rawEntry, chatId\)/);
+  assert.match(js, /payload\.phase === 'retained'/);
+  assert.match(js, /payload\.phase === 'retained-clear'/);
+  assert.match(js, /data-retained-thinking/);
+  assert.match(js, /if \(block\.expanded && !block\.userScrolled && !block\.retained\)/);
+  assert.match(js, /\[data-live-thinking\], \[data-retained-thinking\]/);
+  assert.match(js, /syncRetainedThinkingForChat\(data\.retainedThinking \|\| null, chatId\)/);
+  assert.match(css, /\.live-thinking\.is-retained-thinking \{\s*margin-top:\s*-8px;/s);
+  assert.match(views, /Harness agents show thinking while their model streams reasoning[^<]*collapsed Thinking block until the next reply\. External agents never show thinking\./);
+  assert.match(views, /Thinking appears only when this model streams its reasoning; the latest reply keeps it until the next reply\./);
+  assert.match(views, /the latest agent reply keeps a collapsed Thinking block until the next reply/);
+  assert.match(guideText, /The latest agent reply in a chat keeps a collapsed Thinking block until the next reply/);
+  assert.equal(JSON.stringify(db.prepare('SELECT * FROM messages').all()).includes('Reasoning for reply one'), false);
+  assert.equal(JSON.stringify(db.prepare('SELECT * FROM messages').all()).includes('Reasoning before participant removal'), false);
 });
 
 test('home-screen badge count definition matches saved-chat chat-list unread and is per owner', async (t) => {
