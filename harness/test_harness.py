@@ -2886,6 +2886,21 @@ class PlanAllowanceTests(unittest.TestCase):
             ("https://provider-secret.invalid/v1", model, "shared-secret", enabled, cap, h.now_iso()),
         )
 
+    def test_pre_ladder_admin_cap_is_reset_once_for_plan_allowances(self):
+        import sqlite3
+        conn = sqlite3.connect(":memory:")
+        conn.executescript(
+            "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);"
+            "CREATE TABLE managed_provider(id INTEGER PRIMARY KEY, max_monthly_tokens INTEGER NOT NULL DEFAULT 0);"
+            "INSERT INTO managed_provider(id,max_monthly_tokens) VALUES(1,2000000);"
+        )
+        self.assertTrue(h.migrate_plan_ladder_cap(conn))
+        self.assertEqual(conn.execute("SELECT max_monthly_tokens FROM managed_provider WHERE id=1").fetchone()[0], 0)
+        conn.execute("UPDATE managed_provider SET max_monthly_tokens=1234 WHERE id=1")
+        self.assertFalse(h.migrate_plan_ladder_cap(conn), "migration is one-time")
+        self.assertEqual(conn.execute("SELECT max_monthly_tokens FROM managed_provider WHERE id=1").fetchone()[0], 1234, "a later admin emergency cap is preserved")
+        conn.close()
+
     def test_trial_expiry_pauses_default_agent_and_upgrade_restores_without_deleting(self):
         owner = int(h.uuid.uuid4().int % 900000000) + 1000
         agent = self._managed_agent(owner)

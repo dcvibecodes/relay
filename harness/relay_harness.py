@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.10.0"
+VERSION = "1.10.1"
 PROTOCOL = 1
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = ROOT / "templates"
@@ -1050,6 +1050,24 @@ def search_file_sections(agent, query, limit=5, allow_private=True, ensure=True)
     return out
 
 
+def migrate_plan_ladder_cap(conn):
+    """One-time reset of the old pre-plan-ladder per-user cap.
+
+    Before the 8.2.0 plan ladder, managed_provider.max_monthly_tokens was the
+    old global per-user Default model ceiling. Under the ladder it is an optional
+    emergency cap where 0 means "use plan allowances". Carrying the old value over
+    would silently cap Pro at 2M instead of 5M and Max at 2M instead of 20M, so
+    reset it once; admins can set a new explicit emergency cap afterwards.
+    """
+    done = conn.execute("SELECT 1 FROM meta WHERE key='plan_ladder_v2_cap_reset'").fetchone()
+    if done:
+        return False
+    conn.execute("UPDATE managed_provider SET max_monthly_tokens=0")
+    conn.execute("INSERT INTO meta(key,value) VALUES('plan_ladder_v2_cap_reset','1') ON CONFLICT(key) DO UPDATE SET value='1'")
+    conn.commit()
+    return True
+
+
 class State:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -1291,6 +1309,7 @@ class State:
                 if col not in ent_cols:
                     self.db.execute(f"ALTER TABLE owner_entitlements ADD COLUMN {col} {definition}")
             self.db.commit()
+            migrate_plan_ladder_cap(self.db)
 
     def run(self, sql, params=(), commit=True, fetch=None):
         with self.lock:

@@ -68,6 +68,7 @@ test('guide plans, tools and public rules share the Relay source of truth', () =
   assert.match(plansPage, /5 million Default model tokens a month/);
   assert.match(plansPage, /20 million Default model tokens a month/);
   assert.doesNotMatch(plansPage, /DeepSeek|BYOK|included model/i);
+  assert.match(guideModule.renderedSection('plans-limits').content, /emergency monthly ceiling per user/);
   // Tool inventory is generated from the same declared levels and contains every tool by level.
   assert.deepEqual(Object.keys(facts.tool_levels).sort(), Object.keys(facts.tool_levels).sort());
   const matrix = guideModule.toolMatrix();
