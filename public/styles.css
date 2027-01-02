@@ -995,6 +995,48 @@ html.keyboard-open .app {
   color: var(--text-2);
 }
 
+.account-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 10px 16px 0;
+}
+
+.account-banner p {
+  margin: 0;
+  flex: 1 1 220px;
+}
+
+.account-banner-date {
+  white-space: nowrap;
+}
+
+.account-banner-dismiss {
+  margin: 0;
+  flex: none;
+}
+
+.account-banner-dismiss .pill {
+  margin: 0;
+}
+
+.plan-status-name {
+  margin: 0;
+  font-size: 15px;
+}
+
+@media (max-width: 720px) {
+  .account-banner {
+    margin: 8px 12px 0;
+    align-items: flex-start;
+  }
+  .account-banner-date {
+    white-space: normal;
+  }
+}
+
 /* ---------- composer ---------- */
 
 .composer {

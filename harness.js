@@ -103,6 +103,8 @@ function createHarnessClient(options = {}) {
     testManagedProvider: (payload) => request('POST', '/managed-provider/test', payload, 200000),
     setEntitlement: (payload) => request('POST', '/entitlements', payload),
     usageByOwner: () => request('GET', '/usage/by-owner'),
+    ownerUsage: (ownerId, { since = '', until = '' } = {}) =>
+      request('GET', `/usage/owner?owner_id=${encodeURIComponent(ownerId)}&since=${encodeURIComponent(since)}&until=${encodeURIComponent(until)}`),
   };
 }
 

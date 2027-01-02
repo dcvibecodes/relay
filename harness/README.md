@@ -30,36 +30,36 @@ This creates:
 
 It adds `RELAY_HARNESS_SOCKET` and `RELAY_HARNESS_TOKEN` to `/etc/relay/relay.env` and restarts Relay when that file changes.
 
-The service consumes roughly 20–35 MiB idle and is capped at 160 MiB by systemd. Model tokens are billed separately by your provider.
+The service consumes roughly 20–35 MiB idle and is capped at 160 MiB by systemd. Model tokens are billed separately by the configured model provider.
 
 ## Enable and configure
 
 1. Sign in to Relay as an administrator.
-2. Open **Settings → Agent Harness → Set up Harness**.
-3. Choose an agent name, model URL, model name, model key and permission level.
-4. Relay creates a Relay key for the agent and sends it only to the Harness. You never copy or paste that key. The model key is stored only by the Harness and is masked afterwards.
-5. **Create and test** makes one small connection-test model call. If it fails, the agent is saved but disabled so you can correct it.
+2. Open **Admin → Access & models → Default model** and configure an OpenAI-compatible model URL, model name and key. This is the operator model behind the user-facing **Default model**. Users never see the provider or model name; do not promise a Default model or trial until this is configured and enabled.
+3. Optionally set an emergency monthly token ceiling per user (0 uses the plan allowances: 2M trial, 5M Relay Pro, 20M Relay Max) and choose whether new signups can start 30-day trials.
+4. In the app, trial/Pro/Max users get **Default agent** automatically; Relay creates its Relay key and sends it only to Harness. On Relay Max, users can also choose **My own model key** and supply their own compatible endpoint, model name and key. Keys are stored only by Harness and masked afterwards.
+5. User-created agents with My own model key run a small connection test; if it fails the agent is saved disabled so the user can correct it. Default agent uses the operator-configured Default model without a per-signup test call.
 
-Example base URLs:
+Use any OpenAI-compatible endpoint that supports chat completions and tool calls. Model behaviour varies; tool calling, context handling and reliability are not guaranteed for every model. Start at Level 1 and test before raising permissions. Relay's public copy never names the operator's chosen provider.
 
-- DeepSeek direct: `https://api.deepseek.com`
-- OpenCode Go: `https://opencode.ai/inference/go/openai`
+## Default model, Default agent, trials and allowances
 
-Model behaviour varies. Tool calling, context handling and reliability are not guaranteed for every model. Start at Level 1 and test before raising permissions.
+An administrator configures one **Default model** in **Admin → Access & models → Default model** with a model URL, model name and key. The key is stored only by Harness and is never returned by the control API. User-facing UI, errors, Relay Guide and live snapshots call this only **Default model**; the real provider and model name are admin-only. Managed agents store the resolved provider URL/model/key only in Harness and never send them to Relay or expose them in agent snapshots or plain errors.
 
-## Relay Max managed model
+Plan rules:
 
-An administrator can configure one included OpenAI-compatible model in **Admin → Access & models → Included model: DeepSeek V4.1 Flash** (default model `deepseek-v4.1-flash`). Its model key is stored only by Harness and is never returned by the control API. Relay Max users and approved included-model trials may select this included model; agents using their own model key are unaffected. Included-model token use is tracked separately and is blocked at the admin monthly limit (`0` means no limit). Dropping below Relay Max or turning off Harness access pauses managed agents automatically; the administrator updates the owner's plan and access in Relay, which sends the change to Harness.
+- **Free trial:** new Free signups get 30 days of Agent Harness with **Default agent** ready and Default model, with **2 million** Default model tokens for the trial period (when Default model is configured). Existing Free accounts get one 30-day launch trial unless an admin override says otherwise. Trial dates are stored on the account; one trial per account.
+- **Free after trial:** Agent Harness and Default agent pause; chats, memory, files and the agent remain. External Relay-key agents keep working. No second trial is created by toggling plans or overrides.
+- **Relay Pro:** Agent Harness with Default agent and Default model, **5 million** Default model tokens a month under fair use.
+- **Relay Max:** **20 million** Default model tokens a month under fair use, plus **My own model key** configuration; Default model remains available. Existing Pro accounts with own-model agents at launch are grandfathered.
+- **No daily cap.** Paid monthly allowances reset at the start of each UTC month. Trial allowance lasts the trial.
+- **Counting:** Default model usage is summed across the whole account and all its agents, counting input tokens plus output tokens. Own-model agents use their own per-agent budget and do not consume the Default model allowance.
+- **Exhaustion:** Default model calls stop before reaching the provider with a plain message and reset date; nothing is deleted. The allowance resets on the next period without polling (the window is computed from stored dates).
+- **Upgrade:** upgrading to Pro or Max pushes the entitlement to Harness and restarts previously enabled Default agents where they left off.
 
-## Access
+Admin overrides remain under **Admin → Users & plans**: Harness access and Default model access can each be plan default, Always on or Always off for support. A Free account with Default model access forced on uses the 2M monthly override allowance. An admin can stop new signup trials in **Admin → Access & models → New account trials** without affecting existing trials or paid plans.
 
-Relay controls access per user under **Admin → Users & plans**:
-
-- **Relay Pro** and **Relay Max** include Harness.
-- **Free** accounts are blocked by default; **Harness access → Always on** grants Harness to one user, and **Included model access → Always on (trial)** grants the model trial and Harness.
-- **Always off** blocks Harness regardless of plan.
-
-Users who are not allowed see no Harness card. Allowed users see the setup card and configure their own agents with their own model key. Each user's agents, memory, agent files and credentials are isolated.
+Users who are not allowed see no Harness card. Allowed users see Default agent when provisioned and can add agents; on Relay Max they choose between Default model and My own model key. Each user's agents, memory, agent files and credentials are isolated.
 
 ## Permission levels
 
@@ -78,11 +78,11 @@ When the owner turns on **Start new chats** for the agent's key in **Generated K
 
 ## Built-in Relay Guide
 
-Every Harness reply carries a compact always-on **Relay Guide** core and a live capability snapshot (Relay and Guide versions, permission level, the tools actually enabled for this trigger, chat type/mode/shared/turn state, Quick Chat memory setting, plan/managed limits and which actions are allowed now). The core is intentionally small (about 2,156 chars, ~539 tokens at 4 chars/token) and the snapshot is about 681 chars (~170 tokens); ordinary replies therefore add about 744 tokens of Guide context and do not carry the full guide. Relay-rule questions automatically retrieve one relevant section (usually ~1–1.5k chars); the full guide is about 13.6k chars of sections and is never dumped wholesale. `search_relay_guide` (available at permission level 1 and in agent-triggered replies) can search any topic or read a section by stable id.
+Every Harness reply carries a compact always-on **Relay Guide** core and a live capability snapshot (Relay and Guide versions, permission level, the tools actually enabled for this trigger, chat type/mode/shared/turn state, Quick Chat memory setting, plan and Default model allowance status, and which actions are allowed now). The snapshot never includes the real Default model provider, model name or URL. The core is intentionally small (2,300 chars or fewer) and the snapshot stays under 900 chars; ordinary replies do not carry the full guide. Relay-rule questions automatically retrieve one relevant section (usually ~1–1.5k chars); the full guide is about 13.6k chars of sections and is never dumped wholesale. `search_relay_guide` (available at permission level 1 and in agent-triggered replies) can search any topic or read a section by stable id.
 
 Retrieval scans the 12 structured sections in memory (no second FTS index, no background service or model call), and only runs for Relay-rule questions; ordinary replies add no retrieved section.
 
-`relay-guide.json` at the repository root is the source of truth for guide sections, the canonical public rules used by the FAQ/landing/`agents.md`, and plan/tool facts. Harness turns the tool inventory into the level matrix from its own tool definitions; tests fail if `relay-guide.json` and the code inventory diverge. Guide version `1.0.1` describes Relay `8.1.2`. When the live Relay/Guide version or tool inventory disagrees with bundled guide facts, the live snapshot wins for current capability and Harness logs a privacy-safe `guide_mismatch` audit row (versions/tool names only, no owner data). Agents answer Relay questions from the Guide, never from personal memory, and if the Guide has no match the miss is audited and the agent says the Guide does not cover it yet.
+`relay-guide.json` at the repository root is the source of truth for guide sections, the canonical public rules used by the FAQ/landing/`agents.md`, and plan/tool facts. Harness turns the tool inventory into the level matrix from its own tool definitions; tests fail if `relay-guide.json` and the code inventory diverge. Guide version `1.1.0` describes Relay `8.2.0`. When the live Relay/Guide version or tool inventory disagrees with bundled guide facts, the live snapshot wins for current capability and Harness logs a privacy-safe `guide_mismatch` audit row (versions/tool names only, no owner data). Agents answer Relay questions from the Guide, never from personal memory, and if the Guide has no match the miss is audited and the agent says the Guide does not cover it yet.
 
 Use `npm run check:guide` for releases; it fails when behavior-sensitive files change without `relay-guide.json` and a guide test change. Behavior-neutral refactors may use an explicit `[no-guide-change: reason]` marker or `RELAY_NO_GUIDE_CHANGE=1`. The checklist lives in `docs/guide-release-checklist.md`.
 
@@ -123,7 +123,7 @@ The Markdown files are the main copy. SQLite FTS5 indexes active entries for sea
 
 - Context is assembled within explicit limits: core rules/profile, up to 8 FTS-relevant memories, a short chat summary and recent messages selected newest-first so the latest messages survive, with omission/truncation markers. The whole memory file is not injected.
 - Agents using their own model key have a monthly token limit (default 2,000,000; `0` removes the limit). Once reached, chat/tool/extraction calls stop with `token_budget_reached` until the limit is raised or the month changes.
-- Included-model agents use the administrator's per-user monthly token limit across all managed agents. Relay shows that limit read-only for managed agents; the stored per-agent limit is capped by it and cannot raise it.
+- Default model agents use the account-wide plan allowance (and an optional admin emergency ceiling) across all Default model agents. Relay shows that allowance read-only for Default model agents; own-model agents keep their editable per-agent budget.
 - Settings shows total and per-day prompt/completion tokens. Memory extraction is a separate smaller call and is recorded as `memory_extract`.
 - Web search/fetch results are truncated before entering model context.
 - VPS cost and provider token cost are separate.

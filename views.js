@@ -10,6 +10,7 @@ const INSTALL_URL = `${REPO_URL}#run-it-locally`;
 const { esc, formatMoment, formatMessageTime, renderBody, icon, reactionIcon, layout } = require('./render');
 const { REACTIONS } = require('./reactions');
 const relayGuide = require('./relay-guide');
+const planRules = require('./plans');
 const { groups: SHORTCUT_GROUPS } = require('./public/shortcuts');
 const {
   ATTACHMENT_ACCEPT,
@@ -312,7 +313,21 @@ function sortGroupsAlphabetically(groups = []) {
   });
 }
 
-function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, quickRetentionDays = 7, quickOpenOn = false, initialTab = '', storage = null, ownerId = null, agentKeys = [], mobileNavPill = null, baseUrl = '', listView = 'chats' }) {
+function accountBannerHtml({ banner = null, csrf = '', returnTo = '' } = {}) {
+  if (!banner) return '';
+  const day = banner.date ? `<time datetime="${esc(banner.date)}" data-local-time="moment">${esc(formatMoment(banner.date))}</time>` : '';
+  return `<div class="account-banner banner" role="status" data-account-banner="${esc(banner.state || '')}">
+      <p><span data-account-banner-text>${esc(banner.body || '')}</span>${day ? ` <span class="account-banner-date">${esc(banner.dateLabel || '')} ${day}.</span>` : ''}</p>
+      <form method="post" action="/account/banner/dismiss" class="account-banner-dismiss">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" name="state" value="${esc(banner.state || '')}">
+        <input type="hidden" name="return_to" value="${esc(returnTo || '/start')}">
+        <button class="pill pill-quiet" type="submit">Dismiss</button>
+      </form>
+    </div>`;
+}
+
+function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew = true, returnTo = '', retentionDays = null, quickRetentionDays = 7, quickOpenOn = false, initialTab = '', storage = null, ownerId = null, agentKeys = [], mobileNavPill = null, baseUrl = '', listView = 'chats', banner = null }) {
   const sortedGroups = sortGroupsAlphabetically(groups);
   const chatRowSide = (chat) => `<span class="chat-side"><span class="chat-id">#${chat.id}</span>${chat.pinned ? `<span class="chat-pin" title="Pinned" aria-label="Pinned">${icon('pin')}</span>` : ''}${chat.status !== 'open' ? `<span class="chat-closed" title="Closed" aria-label="Closed">${icon('lock')}</span>` : ''}</span>`;
   const navPillEnabled = Boolean(mobileNavPill && mobileNavPill.enabled);
@@ -605,6 +620,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
         </div>
       </div>
     </header>
+    ${accountBannerHtml({ banner, csrf, returnTo })}
     ${sidebarMenu({ csrf, storage, sharedCount: sharedChats.length, closedCount: closedChats.length, view })}
     <div class="chat-select-bar" data-chat-select-bar hidden>
       <span class="chat-select-count" data-chat-select-count>0 selected</span>
@@ -1426,7 +1442,19 @@ function quickNewChatPane({ agent = null, quick = null, keys = [], csrf = '', cl
   const name = agent ? agent.name : '';
   const settingsHref = '/settings?return_to=%2Fquick%2Fnew#quick-chats';
   const hint = '<p class="quick-hint" data-quick-hint>Refreshing keeps this chat. Closing deletes it; use Chats to keep a conversation.</p>';
-  const prompt = agent ? '' : `<p class="quick-settings-prompt" data-quick-settings-prompt>Pick an agent in <a href="${settingsHref}">Settings</a>.</p>`;
+  let prompt = '';
+  if (!agent) {
+    if (quick && quick.defaultUnavailable) {
+      const reasonText = quick.defaultUnavailableReason === 'trial_ended'
+        ? 'Your trial has ended. Default agent needs Relay Pro or Relay Max.'
+        : quick.defaultUnavailableReason === 'allowance_exhausted'
+          ? 'Default model allowance is used up for now. It resets at the start of the next month.'
+          : 'Default model is not available right now.';
+      prompt = `<p class="quick-settings-prompt" data-quick-settings-prompt>${reasonText} <a href="/plans">See plans</a> or pick another assistant in <a href="${settingsHref}">Settings</a>.</p>`;
+    } else {
+      prompt = `<p class="quick-settings-prompt" data-quick-settings-prompt>Pick an agent in <a href="${settingsHref}">Settings</a>.</p>`;
+    }
+  }
   const center = `<div class="quick-start" data-quick-start>${hint}${prompt}</div>`;
   const statusLine = agent
     ? `<div class="move-line"><div class="move-status-row"><div class="move-status">${freeStatusLine({ keys: [agent], quick: true })}</div></div></div>`
@@ -1613,7 +1641,7 @@ function chatSettingsPane({ chat, keys = [], participantIds = [], csrf = '', not
   </main>`;
 }
 function harnessStatusLabel(status) {
-  const labels = { connected: 'Connected', error: 'Error', not_configured: 'Not tested', connecting: 'Connecting', paused: 'Paused' };
+  const labels = { connected: 'Connected', error: 'Error', not_configured: 'Not tested', connecting: 'Connecting', paused: 'Paused', paused_plan: 'Paused', paused_allowance: 'Limit reached' };
   return labels[status] || status || 'Not configured';
 }
 
@@ -1641,10 +1669,19 @@ function humanHarnessError(value) {
   }
   if (/timed out|timeout/i.test(raw)) return 'Relay did not respond in time. The next try is automatic.';
   if (/urlopen error|connection refused|connection reset|name or service not known|network/i.test(raw)) return 'Could not reach Relay. The next try is automatic.';
+  if (raw === 'trial_ended') return 'The free trial has ended. Upgrade to Relay Pro or Relay Max to use Default agent.';
+  if (raw.startsWith('default_model_allowance_reached')) {
+    const resets = raw.includes(':') ? raw.split(':')[1].trim() : '';
+    return resets ? `Default model limit reached. It resets on ${resets.slice(0, 10)}.` : 'Default model limit reached.';
+  }
+  if (raw === 'default_model_not_allowed') return 'Default model is not available on this plan.';
+  if (raw === 'default_model_unavailable') return 'Default model is not available right now.';
+  if (raw === 'own_model_not_allowed') return 'My own model key needs Relay Max on this account.';
+  if (raw === 'harness_not_allowed') return 'Agent Harness is not available on this account.';
   return raw;
 }
 
-function harnessPane({ owner, csrf, version = '', notice = '', error = '', installed = false, health = null, agents = [], selectedId = '', selected = null, memory = null, managedReady = false, managedCeiling = 0, returnTo = '' }) {
+function harnessPane({ owner, csrf, version = '', notice = '', error = '', installed = false, health = null, agents = [], selectedId = '', selected = null, memory = null, managedReady = false, managedCeiling = 0, returnTo = '', entitlement = null, allowanceUsage = null, providerReady = false }) {
   const banner = notice
     ? `<p class="banner" role="status">${esc(notice)}</p>`
     : error
@@ -1682,20 +1719,24 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
     [4, '4 — Level 3 + edit agent files (no deploy)'],
   ];
   const permSelect = (current) => permissionOptions.map(([value, label]) => `<option value="${value}"${Number(current) === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
-  const isMax = Boolean(managedReady);
+  const canOwnModel = entitlement ? Boolean(entitlement.ownModelAllowed) : Boolean(managedReady);
+  const canDefaultModel = entitlement ? Boolean(entitlement.defaultModelAllowed) : Boolean(managedReady);
   const managedLimit = Math.max(0, Number(managedCeiling) || 0);
   const managedLimitText = managedLimit > 0
-    ? `${managedLimit.toLocaleString('en-US')} tokens a month for your account. Set by the administrator.`
-    : 'No monthly limit set by the administrator.';
+    ? `${planRules.formatTokenCount(managedLimit)} tokens a month for your account.`
+    : 'No monthly limit set.';
+  const accountAllowanceText = entitlement
+    ? entitlementUsageLine(entitlement, allowanceUsage)
+    : `Default model allowance: ${managedLimitText}`;
   const modeSelect = (current) => `<label class="field" data-harness-mode-field><span>AI model</span><span class="select-wrap"><select name="provider_mode" data-harness-provider-mode>
-    <option value="byok"${current !== 'managed' ? ' selected' : ''}>My own model key</option>
-    <option value="managed"${current === 'managed' ? ' selected' : ''}>Relay Max — DeepSeek V4.1 Flash (included)</option>
+    <option value="managed"${current === 'managed' ? ' selected' : ''}>Default model</option>
+    <option value="byok"${current === 'byok' ? ' selected' : ''}>My own model key</option>
   </select>${icon('chevron')}</span></label>`;
   const budgetField = (mode, value) => {
     const managed = mode === 'managed';
     return `<div data-harness-budget-field>
-      <label class="field" data-harness-byok-budget${managed ? ' hidden' : ''}><span>Monthly token limit (your own model key; 0 = no limit)</span><input type="number" name="token_budget" min="0" step="1" value="${esc(String(value == null ? 2000000 : value))}"${managed ? ' disabled' : ''}></label>
-      <p class="pane-note" data-harness-managed-budget${managed ? '' : ' hidden'}>Included model limit: ${managedLimitText}</p>
+      <label class="field" data-harness-byok-budget${managed ? ' hidden' : ''}><span>Monthly token limit (my own model key; 0 = no limit)</span><input type="number" name="token_budget" min="0" step="1" value="${esc(String(value == null ? 2000000 : value))}"${managed ? ' disabled' : ''}></label>
+      <p class="pane-note" data-harness-managed-budget${managed ? '' : ' hidden'}>${accountAllowanceText}</p>
     </div>`;
   };
   if (selected) {
@@ -1802,14 +1843,14 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
               if (parsed && parsed.kind === 'create_chat') actionNote = ` · create ${esc(parsed.label || parsed.chat_kind || 'chat')}`;
             } catch {}
             const resultNote = task.result_chat_id ? ` · chat #${esc(String(task.result_chat_id))}` : '';
-            return `<div class="harness-row"><div class="harness-row-main">${esc(task.title)}${actionNote}</div><div class="harness-row-meta">${esc(task.status)} · due ${esc(task.due_at)}${task.timezone ? ` · ${esc(task.timezone)}` : ''}${resultNote}${task.last_error ? ` · ${esc(task.last_error)}` : ''}</div></div>`;
+            return `<div class="harness-row"><div class="harness-row-main">${esc(task.title)}${actionNote}</div><div class="harness-row-meta">${esc(task.status)} · due ${esc(task.due_at)}${task.timezone ? ` · ${esc(task.timezone)}` : ''}${resultNote}${task.last_error ? ` · ${esc(humanHarnessError(task.last_error))}` : ''}</div></div>`;
           })
           .join('')
       : '<p class="pane-note">No scheduled tasks.</p>';
     const auditHtml = (selected.audit || []).length
       ? selected.audit
           .map(
-            (row) => `<div class="harness-row"><div class="harness-row-main">${esc(row.tool)}${row.target ? ` · ${esc(row.target)}` : ''}</div><div class="harness-row-meta">${esc(row.created_at)} · ${esc(row.decision || 'allowed')}${row.error ? ` · ${esc(row.error)}` : ''}</div></div>`,
+            (row) => `<div class="harness-row"><div class="harness-row-main">${esc(row.tool)}${row.target ? ` · ${esc(row.target)}` : ''}</div><div class="harness-row-meta">${esc(row.created_at)} · ${esc(row.decision || 'allowed')}${row.error ? ` · ${esc(humanHarnessError(row.error))}` : ''}</div></div>`,
           )
           .join('')
       : '<p class="pane-note">No actions yet.</p>';
@@ -1848,11 +1889,11 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
             <h2 class="card-title">Model and permissions</h2>
             <form method="post" action="/harness/agents/${esc(selectedId)}/update" class="harness-form">
               <input type="hidden" name="csrf" value="${esc(csrf)}">
-              ${isMax ? modeSelect(a.provider_mode) : ''}
-              <div class="harness-byok-fields" data-harness-byok-fields>
-                <label class="field"><span>Model URL</span><input type="url" name="base_url" value="${esc(a.base_url || '')}" required></label>
-                <label class="field"><span>Model name</span><input type="text" name="model" value="${esc(a.model || '')}" required maxlength="160"></label>
-                <label class="field"><span>Replace model key</span><input type="password" name="provider_key" value="" placeholder="Leave blank to keep the current key" autocomplete="new-password"></label>
+              ${canOwnModel ? modeSelect(a.provider_mode === 'byok' ? 'byok' : 'managed') : `<div class="field" data-harness-mode-field><span>AI model</span><strong>Default model</strong></div>`}
+              <div class="harness-byok-fields" data-harness-byok-fields${a.provider_mode === 'managed' ? ' hidden' : ''}>
+                <label class="field"><span>Model URL</span><input type="url" name="base_url" value="${esc(a.base_url || '')}" required${a.provider_mode === 'managed' ? ' disabled' : ''}></label>
+                <label class="field"><span>Model name</span><input type="text" name="model" value="${esc(a.provider_mode === 'managed' ? '' : a.model || '')}" required maxlength="160"${a.provider_mode === 'managed' ? ' disabled' : ''}></label>
+                <label class="field"><span>Replace model key</span><input type="password" name="provider_key" value="" placeholder="Leave blank to keep the current key" autocomplete="new-password"${a.provider_mode === 'managed' ? ' disabled' : ''}></label>
               </div>
               <label class="field"><span>Permission level</span><span class="select-wrap"><select name="permission">${permSelect(a.permission)}</select>${icon('chevron')}</span></label>
               <p class="pane-note">Higher levels add more abilities. This only affects this agent.</p>
@@ -1901,12 +1942,12 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
         .map(
           (a) => `<a class="card settings-card harness-agent-card" href="/harness?agent=${esc(a.id)}">
             <span class="harness-agent-top"><strong>${esc(a.name)}</strong><span class="harness-badge">${esc(harnessStatusLabel(a.status))}</span></span>
-            <span class="pane-note">${esc(a.model || '')} · ${a.enabled ? 'Enabled' : 'Paused'} · Permission ${esc(String(a.permission || 1))}</span>
+            <span class="pane-note">${esc(a.provider_mode === 'managed' ? 'Default model' : a.model || 'My own model key')} · ${a.enabled ? 'Enabled' : 'Paused'} · Permission ${esc(String(a.permission || 1))}</span>
             ${a.last_error ? `<span class="form-error">${esc(humanHarnessError(a.last_error))}</span>` : ''}
           </a>`,
         )
         .join('')
-    : '<p class="pane-note">No agents yet.</p>';
+    : '<p class="pane-note">Default agent is not ready yet.</p>';
   return `<main class="main harness-main">
     ${threadHead({ title: 'Agent Harness', csrf, back: 'always', backHref: '/settings' })}
     <div class="pane-scroll">
@@ -1917,36 +1958,89 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
           <p class="pane-note">Relay wakes Harness agents when you message them. Pick one in Settings for Quick Chat, or add one to a normal chat.</p>
           <div class="harness-agent-list">${cards}</div>
         </section>
-        <section class="card settings-card settings-wide" id="harness-create">
+        ${canDefaultModel || canOwnModel ? `<section class="card settings-card settings-wide" id="harness-create">
           <h2 class="card-title">Set up an agent</h2>
-          <p class="pane-note">Connect an OpenAI-compatible AI model. Tools need a model that supports tool calls. Relay creates the agent's Relay key for you, so there is nothing to copy.</p>
+          <p class="pane-note">${canDefaultModel ? 'Use Default model, or connect my own model key on Relay Max.' : 'Connect my own model key.'} Tools need a model that supports tool calls. Relay creates the agent's Relay key for you.</p>
           <form method="post" action="/harness/create" class="harness-form">
             <input type="hidden" name="csrf" value="${esc(csrf)}">
             <label class="field"><span>Agent name</span><input type="text" name="name" required maxlength="${AGENT_NAME_MAX}" autocomplete="off" placeholder="Example: Research partner"></label>
-            ${isMax ? modeSelect('byok') : ''}
-            <div class="harness-byok-fields" data-harness-byok-fields>
-              <label class="field"><span>Model URL</span><input type="url" name="base_url" required placeholder="https://api.example.com/v1" autocomplete="off"></label>
-              <label class="field"><span>Model name</span><input type="text" name="model" required maxlength="160" placeholder="Example: deepseek-chat" autocomplete="off"></label>
-              <label class="field"><span>Model key</span><input type="password" name="provider_key" required autocomplete="new-password"></label>
+            ${canOwnModel ? modeSelect('managed') : `<div class="field" data-harness-mode-field><span>AI model</span><strong>Default model</strong></div>`}
+            <div class="harness-byok-fields" data-harness-byok-fields hidden>
+              <label class="field"><span>Model URL</span><input type="url" name="base_url" required placeholder="https://api.example.com/v1" autocomplete="off" disabled></label>
+              <label class="field"><span>Model name</span><input type="text" name="model" required maxlength="160" placeholder="My model name" autocomplete="off" disabled></label>
+              <label class="field"><span>Model key</span><input type="password" name="provider_key" required autocomplete="new-password" disabled></label>
+              <p class="pane-note">Harness stores the model key and never shows it again.</p>
             </div>
             <label class="field"><span>Permission level</span><span class="select-wrap"><select name="permission">${permSelect(1)}</select>${icon('chevron')}</span></label>
             <p class="pane-note">Higher levels add more abilities. This only affects this agent.</p>
-            ${budgetField('byok', 2000000)}
+            ${budgetField('managed', 0)}
             <label class="notifications-toggle"><input type="checkbox" name="quick_memory" value="1"><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Let Quick Chats save useful facts to the agent's memory</span></label>
             <label class="field"><span>About you (optional)</span><textarea name="about_owner" rows="3" maxlength="4000" placeholder="Only facts you want the agent to know from the start."></textarea></label>
-            <p class="pane-note">Harness stores the model key and never shows it again.</p>
-            <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Creating…">Create and test</button></div>
+            <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Creating…">Create agent</button></div>
           </form>
-        </section>
+        </section>` : '<section class="card settings-card settings-wide" id="harness-create"><h2 class="card-title">Set up an agent</h2><p class="pane-note">Default model is not available on this server.</p></section>'}
       </div>
     </div>
   </main>`;
 }
 
-function harnessSettingsCard(owner, harness) {
+function entitlementUsageLine(entitlement, allowanceUsage) {
+  if (!entitlement || !entitlement.allowance || entitlement.allowance.kind === 'none') return '';
+  if (!entitlement.providerReady) return 'Default model is not available on this server.';
+  const limit = planRules.formatTokenCount(entitlement.allowance.limit);
+  const used = allowanceUsage && allowanceUsage.used != null ? planRules.formatTokenCount(allowanceUsage.used) : null;
+  const kind = entitlement.allowance.kind;
+  const period = kind === 'trial' ? 'for this trial' : 'this month';
+  const usage = used == null ? `${limit} Default model tokens (input + output) ${period}.` : `${used} of ${limit} Default model tokens used (input + output) ${period}.`;
+  let reset = '';
+  if (entitlement.allowance.resetsAt) {
+    const iso = entitlement.allowance.resetsAt;
+    reset = ` ${kind === 'trial' ? 'Ends' : 'Resets'} <time datetime="${esc(iso)}" data-local-time="moment">${esc(formatMoment(iso))}</time>.`;
+  }
+  const exhausted = allowanceUsage && allowanceUsage.exhausted ? ' Limit reached; replies are paused.' : '';
+  return `Default model allowance: ${usage}${reset}${exhausted}`;
+}
+
+function planStatusCard({ entitlement = null, allowanceUsage = null, csrf = '' } = {}) {
+  if (!entitlement) return '';
+  const trial = entitlement.trial || {};
+  let title = entitlement.planLabel || 'Free';
+  let status = '';
+  if (entitlement.isAdmin) {
+    status = 'Full access.';
+  } else if (entitlement.plan === 'free' && trial.hasTrial && trial.active) {
+    title = 'Free trial';
+    const end = `<time datetime="${esc(trial.endsAt)}" data-local-time="moment">${esc(formatMoment(trial.endsAt))}</time>`;
+    status = entitlement.providerReady
+      ? `Trial ends ${end}. Agent Harness, Default agent and Default model are included.`
+      : `Trial ends ${end}. Default model is not available on this server.`;
+  } else if (entitlement.plan === 'free' && trial.hasTrial && trial.expired) {
+    const end = `<time datetime="${esc(trial.endsAt)}" data-local-time="moment">${esc(formatMoment(trial.endsAt))}</time>`;
+    status = `Trial ended ${end}. Agent Harness and Default agent are paused.`;
+  } else if (entitlement.plan === 'free') {
+    status = entitlement.providerReady
+      ? 'Agent Harness and Default agent need Relay Pro or Relay Max.'
+      : 'Bring your own external agents with Relay keys.';
+  } else {
+    status = entitlement.plan === 'max'
+      ? 'Agent Harness, Default agent, Default model and My own model key are included.'
+      : 'Agent Harness, Default agent and Default model are included.';
+  }
+  const usage = entitlement.isAdmin ? '' : entitlementUsageLine(entitlement, allowanceUsage);
+  const plansLink = entitlement.plan === 'free' && !entitlement.isAdmin ? '<div class="settings-actions"><a class="pill pill-quiet" href="/plans">Plans &amp; pricing</a></div>' : '';
+  return `<section class="card settings-card settings-wide plan-status-card" id="plan-status" data-plan-status="${esc(entitlement.plan)}">
+      <h2 class="card-title">Plan</h2>
+      <p class="plan-status-name"><strong>${esc(title)}</strong></p>
+      <p class="pane-note">${status}</p>
+      ${usage ? `<p class="pane-note" data-plan-allowance>${usage}</p>` : ''}
+      ${plansLink}
+    </section>`;
+}
+
+function harnessSettingsCard(owner, harness, entitlement = null) {
   const installed = Boolean(harness && harness.installed);
   const reachable = Boolean(harness && harness.reachable);
-  const allowed = Boolean(harness && harness.allowed);
+  const allowed = Boolean(entitlement ? entitlement.harnessAllowed : harness && harness.allowed);
   if (!owner) return '';
   if (!installed) {
     if (!owner.is_admin) return '';
@@ -1956,10 +2050,16 @@ function harnessSettingsCard(owner, harness) {
       </section>`;
   }
   if (!allowed) {
+    const trial = entitlement && entitlement.trial;
+    const ended = trial && trial.hasTrial && trial.expired;
+    const heading = entitlement && entitlement.plan === 'free' ? 'Relay Pro — $5/month' : 'Agent Harness';
+    const body = ended
+      ? `Your trial ended ${trial.endsAt ? `<time datetime="${esc(trial.endsAt)}" data-local-time="moment">${esc(formatMoment(trial.endsAt))}</time>` : ''}. Agent Harness and Default agent are paused.`
+      : 'Agent Harness, Default agent and Default model are included in Relay Pro and Relay Max.';
     return `<section class="card settings-card harness-upsell-card" id="agent-harness">
-        <h2 class="card-title">Relay Pro — $5/month</h2>
-        <p class="pane-note">Agent Harness and 1 GB storage, plus the included DeepSeek model on Relay Max.</p>
-        <div class="settings-actions"><a class="pill pill-primary" href="/plans">See plans</a><a class="pill pill-quiet" href="/feedback?inquiry=trial">Request free trial</a></div>
+        <h2 class="card-title">${heading}</h2>
+        <p class="pane-note">${body}</p>
+        <div class="settings-actions"><a class="pill pill-primary" href="/plans">See plans</a></div>
       </section>`;
   }
   if (!reachable) {
@@ -1971,14 +2071,18 @@ function harnessSettingsCard(owner, harness) {
   }
   const agents = Array.isArray(harness.agents) ? harness.agents : [];
   const enabled = agents.filter((agent) => agent.enabled).length;
+  const providerReady = entitlement ? entitlement.providerReady : true;
+  let note = 'Set up an AI agent for chats and Quick Chat.';
+  if (!providerReady) note = 'Default model is not available on this server.';
+  else if (agents.length > 0) note = `${agents.length} agent${agents.length === 1 ? '' : 's'} · ${enabled} enabled.`;
   return `<section class="card settings-card" id="agent-harness">
       <h2 class="card-title">Agent Harness</h2>
-      <p class="pane-note">${agents.length === 0 ? 'Set up an AI agent for chats and Quick Chat.' : `${agents.length} agent${agents.length === 1 ? '' : 's'} · ${enabled} enabled.`}</p>
-      <div class="settings-actions"><a class="pill pill-quiet" href="/harness">${agents.length === 0 ? 'Set up Harness' : 'Manage Harness'}</a></div>
+      <p class="pane-note">${note}</p>
+      <div class="settings-actions"><a class="pill pill-quiet" href="/harness">${agents.length === 0 ? 'Open Harness' : 'Manage Harness'}</a></div>
     </section>`;
 }
 
-function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '', storage = null, notifications = null, quickChats = null, retentionCounts = {}, retentionPending = null, messageRetentionCounts = {}, messageRetentionPending = null, retentionDeleted = 0, returnTo = '', harness = null }) {
+function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode = '', version = '', storage = null, notifications = null, quickChats = null, retentionCounts = {}, retentionPending = null, messageRetentionCounts = {}, messageRetentionPending = null, retentionDeleted = 0, returnTo = '', harness = null, entitlement = null, allowanceUsage = null }) {
   const noticeText =
     notice === 'name'
       ? 'Your name in chats was changed.'
@@ -2019,6 +2123,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
     <div class="pane-scroll">
       ${banner}
       <div class="settings-grid">
+      ${planStatusCard({ entitlement, allowanceUsage, csrf })}
       <section class="card settings-card settings-wide notifications-card" data-notifications data-account-enabled="${notifications && notifications.accountEnabled ? '1' : '0'}" data-device-state="${notifications && notifications.accountEnabled ? 'checking' : 'off'}" data-vapid-public-key="${esc(notifications && notifications.vapidPublicKey ? notifications.vapidPublicKey : '')}" data-sw-url="/sw.js?v=${esc(version)}" data-csrf="${esc(csrf)}"${notifications && notifications.accountEnabled ? ' aria-busy="true"' : ''}>
         <h2 class="card-title">Notifications</h2>
         <div class="notifications-status" data-notifications-status>
@@ -2040,7 +2145,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
         <div class="segmented" role="group" aria-label="Theme">${themes}</div>
       </section>
 
-      ${harnessSettingsCard(owner, harness)}
+      ${harnessSettingsCard(owner, harness, entitlement)}
 
       <section class="card settings-card quick-settings-card" id="quick-chats" data-quick-settings data-quick-settings-agent="${esc(quickChats && quickChats.key ? quickChats.key.name : '')}">
         <h2 class="card-title">Quick chats</h2>
@@ -2050,18 +2155,20 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
           ${
             quickChats && quickChats.configuredMissing
               ? `<p class="form-error" data-quick-agent-warning role="alert">${esc(quickChats.configuredName)} ${quickChats.configuredRevoked ? 'was turned off' : 'no longer exists'}. Choose an active Quick Chat assistant below before starting a new quick chat.</p>`
-              : ''
+              : quickChats && quickChats.defaultUnavailable
+                ? `<p class="form-error" data-quick-agent-warning role="status">Default agent is paused. Choose another assistant or <a href="/plans">see plans</a>.</p>`
+                : ''
           }
           <label class="field"><span>Quick Chat assistant</span>
             <span class="select-wrap">
               <select name="quick_agent_key_id" data-quick-agent-select aria-describedby="quick-agent-hint">
                 <option value=""${!quickChats || !quickChats.key ? ' selected' : ''}>${quickChats && quickChats.configuredMissing ? 'Choose an active agent' : 'Choose an agent'}</option>
-                ${(quickChats && quickChats.keys ? quickChats.keys : []).map((key) => `<option value="${key.id}"${quickChats && quickChats.key && Number(quickChats.key.id) === Number(key.id) ? ' selected' : ''}>${esc(key.name)}${key.isHarness ? ' (Harness)' : ' (external)'}</option>`).join('')}
+                ${(quickChats && quickChats.keys ? quickChats.keys : []).map((key) => `<option value="${key.id}"${quickChats && quickChats.key && Number(quickChats.key.id) === Number(key.id) ? ' selected' : ''}>${esc(key.name)}${key.isDefaultHarness ? ' (Default agent)' : key.isHarness ? ' (Harness)' : ' (external)'}</option>`).join('')}
               </select>
               ${icon('chevron')}
             </span>
           </label>
-          <p class="pane-note" id="quick-agent-hint">Relay wakes Harness agents when you message them. External agents reply when they next check Relay.</p>
+          <p class="pane-note" id="quick-agent-hint">Relay wakes Harness agents when you message them. External agents reply when they check Relay.</p>
           ${(quickChats && quickChats.keys ? quickChats.keys : []).length === 0 ? '<p class="pane-note">No assistants yet. <a href="/keys">Create a key for an external agent</a>, or <a href="/harness">set up Harness</a>.</p>' : ''}
           <p class="pane-note" data-quick-preview>${quickChats && quickChats.key ? `New quick chats start with ${esc(quickChats.key.name)}.` : 'Choose an active agent to start creating quick chats.'}</p>
           <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save</button>
@@ -2935,14 +3042,14 @@ function pricingCards() {
     const plan = plans[key];
     if (!plan) return '';
     const price = Number(plan.price_usd) === 0 ? '$0' : `$${plan.price_usd}<span class="pane-note"> / month</span>`;
-    const inquiry = key === 'free' ? 'trial' : key;
-    const label = key === 'free' ? 'Request free trial' : `Inquire about ${esc(plan.label)}`;
+    const inquiry = key;
+    const label = key === 'free' ? 'Start free' : `Inquire about ${esc(plan.label)}`;
     const pill = key === 'free' ? 'pill pill-quiet' : 'pill pill-primary';
     return `<section class="pricing-card${featured ? ' is-featured' : ''}">
       <h3>${esc(plan.label)}</h3>
       <p class="pricing-price">${price}</p>
       <ul>${(plan.features || []).map((item) => `<li>${esc(item)}</li>`).join('')}</ul>
-      <a class="${pill}" href="/feedback?inquiry=${esc(inquiry)}">${label}</a>
+      <a class="${pill}" href="${key === 'free' ? '/register' : `/feedback?inquiry=${esc(inquiry)}`}">${label}</a>
     </section>`;
   };
   return `<div class="pricing-grid">${card('free')}${card('pro', true)}${card('max')}</div>`;
@@ -2955,7 +3062,7 @@ function plansPage({ signedIn = false } = {}) {
     bodyClass: 'view-landing view-guide view-plans',
     appScript: false,
     body: `<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">FAQs</a>${action}</div></header>
-    <main class="guide-body"><header class="guide-intro"><h1 class="guide-title">Plans &amp; pricing</h1><p class="guide-lede">Paid plans and free trials are activated after an inquiry. No online checkout.</p></header>
+    <main class="guide-body"><header class="guide-intro"><h1 class="guide-title">Plans &amp; pricing</h1><p class="guide-lede">Paid plans are activated after an inquiry. No online checkout.</p></header>
     ${pricingCards()}
     </main><footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
   });
@@ -3058,7 +3165,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
           <article class="landing-path-card">
             <p class="landing-section-kicker">AI agents</p>
             <h2>Want to work with AI agents?</h2>
-            <p>Bring an AI agent you already use, or set one up in Agent Harness. Share files, chat turn-based or free, and keep every project in one thread.</p>
+            <p>Bring an AI agent you already use, or use Default agent with Agent Harness. Share files, chat turn-based or free, and keep every project in one thread.</p>
             <a class="pill pill-quiet" href="/how-to-use#agent-types">How agents work</a>
           </article>
         </section>
@@ -3137,7 +3244,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
         <article class="guide-path-card">
           <p class="guide-kicker">Everyday chat</p>
           <h2>Quick Chat</h2>
-          <p>One private chat with one assistant. Use an external agent, or Agent Harness on a paid plan or trial.</p>
+          <p>One private chat with one assistant. Use Default agent during a trial or paid plan, or bring an external agent.</p>
           <a class="pill pill-primary" href="/quick/new">Open Quick Chat</a>
         </article>
         <article class="guide-path-card">
@@ -3181,7 +3288,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
         <div class="guide-faq">
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">What is Quick Chat?</h3>
-            <p>One private chat with one AI assistant. You need to add an assistant first.</p>
+            <p>One private chat with one AI assistant. New accounts on a trial or paid plan get Default agent automatically; otherwise connect an external agent.</p>
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">How do I start?</h3>
@@ -3204,7 +3311,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">What is a Harness agent?</h3>
-            <p>An assistant you set up in <a class="guide-link" href="/harness">Agent Harness</a>. Add a key from your AI model, or use the included model on a paid plan. Relay creates the assistant's Relay key for you, so there is nothing to copy.</p>
+            <p>An assistant in <a class="guide-link" href="/harness">Agent Harness</a>. Default agent is ready for new trial accounts and included in Relay Pro and Relay Max. Relay Max also lets you configure My own model key. Relay creates the Relay key for you.</p>
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">Can I use either one for Quick Chat?</h3>
@@ -3212,7 +3319,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">Which is better for Quick Chat?</h3>
-            <p>A Harness agent. Relay wakes it when you message, so it can reply straight away. It has to be switched on, the AI model available and your monthly limit not used up. External agents only reply when they next check Relay.</p>
+            <p>A Harness agent. Relay wakes it when you message, so it can reply straight away. It has to be switched on, the model available and the allowance not used up. External agents only reply when they next check Relay.</p>
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">Can other people use my Harness agent?</h3>
@@ -3352,7 +3459,7 @@ function feedbackPage({ signedIn=false, inquiry='' }={}) {
   return layout({title:'Relay · Contact',bodyClass:'view-landing view-guide view-feedback',appScript:false,feedbackScript:true,body:`<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">FAQs</a><a class="pill pill-primary" href="${returnHref}">Open Relay</a></div></header>
   <main class="guide-body"><header class="guide-intro"><h1 class="guide-title">Contact</h1></header>
   <form id="feedback-form" class="feedback-form" method="post" action="/api/contact">
-  <span class="select-wrap feedback-select"><select name="type" aria-label="Message type"><option value="bug">Bug</option><option value="feature">Feature request</option><option value="other" data-inquiry="Relay Pro inquiry"${inquiry === 'pro' ? ' selected' : ''}>Relay Pro inquiry — $5/month</option><option value="other" data-inquiry="Relay Max inquiry"${inquiry === 'max' ? ' selected' : ''}>Relay Max inquiry — $10/month</option><option value="other" data-inquiry="Free trial inquiry"${inquiry === 'trial' ? ' selected' : ''}>Free trial inquiry</option><option value="other"${inquiry !== 'pro' && inquiry !== 'max' && inquiry !== 'trial' ? ' selected' : ''}>Other</option></select>${icon('chevron')}</span>
+  <span class="select-wrap feedback-select"><select name="type" aria-label="Message type"><option value="bug">Bug</option><option value="feature">Feature request</option><option value="other" data-inquiry="Relay Pro inquiry"${inquiry === 'pro' ? ' selected' : ''}>Relay Pro inquiry — $5/month</option><option value="other" data-inquiry="Relay Max inquiry"${inquiry === 'max' ? ' selected' : ''}>Relay Max inquiry — $10/month</option><option value="other"${inquiry !== 'pro' && inquiry !== 'max' ? ' selected' : ''}>Other</option></select>${icon('chevron')}</span>
   <textarea name="message" required maxlength="5000" rows="5" aria-label="Message" placeholder="Write your message"></textarea>
   <input name="email" type="email" maxlength="200" autocomplete="email" aria-label="Email" placeholder="Email (required)" required>
   <input type="hidden" name="source" value="relay">
@@ -3653,7 +3760,7 @@ function appSkeleton(kind = 'list') {
   return `<div class="app-skeleton" data-skeleton="${kind}" aria-hidden="true">${sidebar}<main class="skel-main">${head}${content}</main></div>`;
 }
 
-function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, sidebarView = '', chatStatus = '', returnTo = '', baseUrl = '', storage = null, agentKeys = [], paneCache = [], skeleton = '', notifications = null, forceTab = '', savedTab = '' }) {
+function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, view, sidebarView = '', chatStatus = '', returnTo = '', baseUrl = '', storage = null, agentKeys = [], paneCache = [], skeleton = '', notifications = null, forceTab = '', savedTab = '', banner = null }) {
   const bodyClass = view ? `view-${view}` : activeId ? 'view-thread' : 'view-list';
   const skeletonKind = skeleton || (view === 'new' ? 'new' : activeId && activeId > 0 ? 'thread' : view === 'thread' ? 'settings' : 'list');
   const skeletonTemplates = ['list', 'new', 'thread', 'settings']
@@ -3661,6 +3768,8 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     .join('');
   const invite = inviteText(baseUrl);
   const landingUrl = invite.slice(invite.indexOf('\n') + 1);
+  const mainBanner = view !== 'list' && !(activeId && activeId > 0) ? accountBannerHtml({ banner, csrf, returnTo }) : '';
+  const mainWithBanner = mainBanner && /^\s*<main\b[^>]*>/.test(main) ? main.replace(/^(\s*<main\b[^>]*>)/, `$1${mainBanner}`) : main;
   const notificationAttrs = notifications
     ? ` data-notifications-account-enabled="${notifications.accountEnabled ? '1' : '0'}" data-vapid-public-key="${esc(notifications.vapidPublicKey || '')}" data-sw-url="${esc(notifications.swUrl || '/sw.js')}" data-csrf="${esc(csrf)}"`
     : '';
@@ -3681,7 +3790,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     bodyClass,
     appSkeleton: true,
     safeArea: true,
-    body: `${appSkeleton(skeletonKind)}<div class="app"${notificationAttrs} data-quick-open-on="${quickOpenOn ? '1' : '0'}" data-force-tab="${esc(forceTab || '')}" data-owner-timezone="${esc(owner && owner.timezone ? owner.timezone : '')}"><div class="top-veil" aria-hidden="true"></div><div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, quickRetentionDays, quickOpenOn, initialTab: resolvedInitialTab, listView: resolvedInitialTab, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null, baseUrl })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${main}<div class="modal-backdrop" data-share-delete-modal hidden>
+    body: `${appSkeleton(skeletonKind)}<div class="app"${notificationAttrs} data-quick-open-on="${quickOpenOn ? '1' : '0'}" data-force-tab="${esc(forceTab || '')}" data-owner-timezone="${esc(owner && owner.timezone ? owner.timezone : '')}"><div class="top-veil" aria-hidden="true"></div><div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, quickRetentionDays, quickOpenOn, initialTab: resolvedInitialTab, listView: resolvedInitialTab, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null, baseUrl, banner: view === 'list' ? banner : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${mainWithBanner}<div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
         <p id="share-delete-desc">This chat has a public link and may have been shared. Delete it anyway?</p>
@@ -3826,6 +3935,7 @@ function adminPane({
   managedProvider = null,
   harnessInstalled = false,
   usageByOwner = null,
+  newTrialsEnabled = true,
 }) {
   const traffic = trafficSummary(trafficRows);
   const banner = notice
@@ -3838,21 +3948,39 @@ function adminPane({
   const maxCeiling = Number(managedProvider && managedProvider.max_monthly_tokens) || 0;
   const planLabelFor = (plan) => (plan === 'max' ? 'Relay Max' : plan === 'pro' ? 'Relay Pro' : 'Free');
   const defaultStorageLabel = (plan) => (plan === 'free' ? '25 MB (plan default)' : '1 GB (plan default)');
-  const effectiveAccess = (plan, harnessOverride, managedOverride) => {
-    let harness;
-    if (harnessOverride === 'block') harness = 'Off — set by admin';
-    else if (harnessOverride === 'allow') harness = 'On — set by admin';
-    else if (managedOverride === 'allow') harness = 'On — trial';
-    else if (plan === 'pro' || plan === 'max') harness = `On — included with ${planLabelFor(plan)}`;
-    else harness = 'Off — not in Free';
+  const accessFor = (user) => {
+    const ent = planRules.computeEntitlement(user, { provider: managedProvider });
+    const trial = ent.trial || {};
+    const harness = !ent.harnessAllowed
+      ? ent.harnessSource === 'blocked'
+        ? 'Off — set by admin'
+        : trial.expired && ent.plan === 'free'
+          ? 'Off — trial ended'
+          : 'Off — not in plan'
+      : ent.harnessSource === 'override'
+        ? 'On — set by admin'
+        : ent.harnessSource === 'trial'
+          ? 'On — trial'
+          : ent.harnessSource === 'admin'
+            ? 'On — admin'
+            : `On — included with ${planLabelFor(ent.plan)}`;
     let model;
-    if (!modelReady) model = 'Off — included model is off';
-    else if (harnessOverride === 'block') model = 'Off — Harness is off';
-    else if (managedOverride === 'block') model = 'Off — set by admin';
-    else if (managedOverride === 'allow') model = 'On — trial';
-    else if (plan === 'max') model = 'On — included with Relay Max';
-    else model = 'Off — Relay Max only';
-    return { harness, model };
+    if (ent.defaultModelAllowed) {
+      model = ent.allowance.kind === 'trial'
+        ? `On — trial (${fmtTokens(ent.allowance.limit)} tokens)`
+        : `${planLabelFor(ent.plan)} (${fmtTokens(ent.allowance.limit)} tokens/month)`;
+      if (ent.defaultSource === 'override' && ent.plan === 'free') model = `On — set by admin (${fmtTokens(ent.allowance.limit)} tokens/month)`;
+    } else if (!modelReady) model = 'Off — Default model is off';
+    else if (ent.harnessSource === 'blocked') model = 'Off — Harness is off';
+    else if (ent.defaultSource === 'blocked' || user.managed_access_override === 'block') model = 'Off — set by admin';
+    else if (trial.expired && ent.plan === 'free') model = 'Off — trial ended';
+    else model = 'Off — not in plan';
+    return {
+      harness,
+      model,
+      own: ent.ownModelAllowed ? (ent.plan === 'max' ? 'On — Relay Max' : user.own_model_grandfathered ? 'On — grandfathered' : 'On — set by admin') : 'Off',
+      ent,
+    };
   };
   const rows = users
     .map(
@@ -3863,26 +3991,30 @@ function adminPane({
         const usage = usageByOwner && usageByOwner[user.id] ? usageByOwner[user.id] : null;
         const totalTokens = Number(usage && usage.total_tokens) || 0;
         const managedTokens = Number(usage && usage.managed_tokens) || 0;
+        const savedAccess = accessFor(user);
         const tokenMeta = usageByOwner === null
           ? '<span>Harness tokens unavailable</span>'
-          : `<span>Harness tokens this month: ${fmtTokens(totalTokens)}</span>${plan === 'max' || user.managed_access_override === 'allow' || managedTokens > 0 ? `<span>Included model tokens: ${fmtTokens(managedTokens)}${maxCeiling > 0 ? ` / ${fmtTokens(maxCeiling)}` : ' (no limit)'}</span>` : ''}`;
-        const savedAccess = effectiveAccess(plan, user.harness_access_override || '', user.managed_access_override || '');
+          : `<span>Harness tokens this month: ${fmtTokens(totalTokens)}</span><span>Default model tokens this month: ${fmtTokens(managedTokens)}${savedAccess.ent.allowance.limit > 0 ? ` / ${fmtTokens(savedAccess.ent.allowance.limit)}` : ''}</span>`;
         const savedStorage = overrideMb ? `${overrideMb} MB (custom)` : defaultStorageLabel(plan);
-        const ceilingLabel = maxCeiling > 0 ? `${fmtTokens(maxCeiling)} tokens per user each month` : 'No limit';
+        const ceilingLabel = maxCeiling > 0 ? `Admin cap ${fmtTokens(maxCeiling)} tokens per user each month` : 'Plan allowance';
+        const trialMeta = user.trial_started_at && user.trial_ends_at
+          ? `<span>${savedAccess.ent.trial.expired ? 'Trial ended' : savedAccess.ent.trial.active ? 'Trial ends' : 'Trial'} <time datetime="${esc(user.trial_ends_at)}" data-local-time="moment">${esc(formatMoment(user.trial_ends_at))}</time></span>`
+          : '<span>No trial</span>';
         const summary = user.is_admin ? '' : `<div class="admin-access-summary" data-admin-access-summary aria-live="polite">
           <p class="admin-access-summary-title" data-admin-summary-title>Current access</p>
           <p class="admin-unsaved" data-admin-unsaved hidden>Unsaved changes.</p>
           <span data-summary-storage>Storage: ${esc(savedStorage)}</span>
           <span data-summary-harness>Harness: ${esc(savedAccess.harness)}</span>
-          <span data-summary-model>Included model: ${esc(savedAccess.model)}</span>
-          <span data-summary-ceiling>Fair-use limit: ${esc(ceilingLabel)}</span>
+          <span data-summary-model>Default model: ${esc(savedAccess.model)}</span>
+          <span data-summary-own>My own model key: ${esc(savedAccess.own)}</span>
+          <span data-summary-ceiling>Allowance: ${esc(ceilingLabel)}</span>
         </div>`;
-        const planForm = user.is_admin ? '' : `<form method="post" action="/admin/users/${user.id}/plan" class="admin-plan-form" data-admin-user-form data-model-ready="${modelReady ? '1' : '0'}" data-ceiling="${esc(ceilingLabel)}">
+        const planForm = user.is_admin ? '' : `<form method="post" action="/admin/users/${user.id}/plan" class="admin-plan-form" data-admin-user-form data-model-ready="${modelReady ? '1' : '0'}" data-ceiling="${esc(ceilingLabel)}" data-trial-active="${savedAccess.ent.trial.active ? '1' : '0'}" data-trial-ended="${savedAccess.ent.trial.expired ? '1' : '0'}" data-own-grandfathered="${Number(user.own_model_grandfathered) === 1 ? '1' : '0'}" data-trial-tokens="${planRules.TRIAL_TOKENS}" data-pro-tokens="${planRules.PLAN_CONFIG.pro.monthlyDefaultTokens}" data-max-tokens="${planRules.PLAN_CONFIG.max.monthlyDefaultTokens}">
           <input type="hidden" name="csrf" value="${esc(csrf)}">
           <label class="field"><span>Account plan</span><span class="select-wrap"><select name="plan"><option value="free"${plan === 'free' ? ' selected' : ''}>Free</option><option value="pro"${plan === 'pro' ? ' selected' : ''}>Relay Pro — $5</option><option value="max"${plan === 'max' ? ' selected' : ''}>Relay Max — $10</option></select>${icon('chevron')}</span></label>
           <label class="field"><span>Custom storage limit (MB)</span><input type="number" name="storage_mb" min="1" max="1048576" step="1" value="${esc(String(overrideMb))}" placeholder="${plan === 'free' ? '25' : '1024'}"><span class="field-hint">Blank uses the plan default: Free 25 MB, Pro/Max 1024 MB.</span></label>
           <label class="field"><span>Harness access</span><span class="select-wrap"><select name="harness_access"><option value=""${!user.harness_access_override ? ' selected' : ''}>Use plan default</option><option value="allow"${user.harness_access_override === 'allow' ? ' selected' : ''}>Always on</option><option value="block"${user.harness_access_override === 'block' ? ' selected' : ''}>Always off</option></select>${icon('chevron')}</span></label>
-          <label class="field"><span>Included model access</span><span class="select-wrap"><select name="managed_access"><option value=""${!user.managed_access_override ? ' selected' : ''}>Default (Max only)</option><option value="allow"${user.managed_access_override === 'allow' ? ' selected' : ''}>Always on (trial)</option><option value="block"${user.managed_access_override === 'block' ? ' selected' : ''}>Always off</option></select>${icon('chevron')}</span></label>
+          <label class="field"><span>Default model access</span><span class="select-wrap"><select name="managed_access"><option value=""${!user.managed_access_override ? ' selected' : ''}>Use plan default</option><option value="allow"${user.managed_access_override === 'allow' ? ' selected' : ''}>Always on</option><option value="block"${user.managed_access_override === 'block' ? ' selected' : ''}>Always off</option></select>${icon('chevron')}</span></label>
           <button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save user</button>
         </form>`;
         return `<li class="card admin-user-row">
@@ -3895,6 +4027,7 @@ function adminPane({
           <span>${user.chat_count} ${user.chat_count === 1 ? 'chat' : 'chats'}</span>
           <span>${user.message_count} ${user.message_count === 1 ? 'message' : 'messages'}</span>
           <span>${esc(formatBytes(user.used_bytes))} disk usage</span>
+          ${trialMeta}
           ${tokenMeta}
         </div>
         ${summary}
@@ -3954,15 +4087,15 @@ function adminPane({
       </section>`;
   const managed = managedProvider || {};
   const maxCard = `<section class="card settings-card settings-wide" id="admin-relay-max">
-      <h2 class="card-title">Included model: DeepSeek V4.1 Flash</h2>
-      <p class="pane-note">Used by Relay Max users and approved trials. The key is stored only by Harness.${harnessInstalled ? '' : ' Harness is not installed on this server.'}</p>
+      <h2 class="card-title">Default model</h2>
+      <p class="pane-note">${managed.model ? `Configured model: ${esc(managed.model)}.` : 'No model configured yet.'} Used for Default agent and Default model allowance on trials, Relay Pro and Relay Max. The key is stored only by Harness.${harnessInstalled ? '' : ' Harness is not installed on this server.'}</p>
       <form method="post" action="/admin/relay-max" class="harness-form">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <label class="field"><span>Model URL</span><input type="url" name="base_url" value="${esc(managed.base_url || '')}" placeholder="https://api.example.com/v1" required></label>
-        <label class="field"><span>Model name</span><input type="text" name="model" value="${esc(managed.model || 'deepseek-v4.1-flash')}" required maxlength="160"></label>
+        <label class="field"><span>Model name</span><input type="text" name="model" value="${esc(managed.model || '')}" required maxlength="160"></label>
         <label class="field"><span>Model key</span><input type="password" name="api_key" value="" placeholder="${managed.has_key ? 'Saved — leave blank to keep the current key' : 'Enter model key'}" autocomplete="new-password"></label>
-        <label class="field"><span>Monthly token limit per user (0 = no limit)</span><input type="number" name="max_monthly_tokens" min="0" step="1" value="${esc(String(managed.max_monthly_tokens == null ? 0 : managed.max_monthly_tokens))}"><span class="field-hint">Applies to each user across all their Harness agents using the included model.</span></label>
-        <label class="notifications-toggle"><input type="checkbox" name="enabled" value="1"${managed.enabled ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Enable the included model</span></label>
+        <label class="field"><span>Emergency monthly token ceiling per user (0 = use plan allowances)</span><input type="number" name="max_monthly_tokens" min="0" step="1" value="${esc(String(managed.max_monthly_tokens == null ? 0 : managed.max_monthly_tokens))}"><span class="field-hint">Caps each user across all Default model agents. Plan allowances are 2M for a trial, 5M for Relay Pro and 20M for Relay Max.</span></label>
+        <label class="notifications-toggle"><input type="checkbox" name="enabled" value="1"${managed.enabled ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Enable Default model</span></label>
         <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save model</button></div>
       </form>
       <form method="post" action="/admin/relay-max/test" class="settings-actions">
@@ -3970,7 +4103,16 @@ function adminPane({
         <button class="pill pill-quiet" type="submit" data-busy-label="Testing…">Test model</button>
       </form>
     </section>`;
-  const accessNote = `<p class="pane-note">Harness access is set per user under Users &amp; plans. Relay Pro and Relay Max include Harness. Free needs an admin exception.</p>`;
+  const trialCard = `<section class="card settings-card settings-wide" id="admin-trials">
+      <h2 class="card-title">New account trials</h2>
+      <p class="pane-note">${newTrialsEnabled ? 'New signups get a 30-day trial of Agent Harness, Default agent and Default model.' : 'New signup trials are off. Existing trials and paid plans are unchanged.'}</p>
+      <form method="post" action="/admin/trials" class="settings-actions">
+        <input type="hidden" name="csrf" value="${esc(csrf)}">
+        <input type="hidden" name="new_trials_enabled" value="${newTrialsEnabled ? '0' : '1'}">
+        <button class="pill ${newTrialsEnabled ? 'pill-quiet' : 'pill-primary'}" type="submit" data-busy-label="Saving…">${newTrialsEnabled ? 'Stop new trials' : 'Allow new trials'}</button>
+      </form>
+    </section>`;
+  const accessNote = `<p class="pane-note">Access is set per user under Users &amp; plans. Existing trials and paid plans are never downgraded by the new-trial switch.</p>`;
   const usersPanel = `<section id="admin-panel-users" role="tabpanel" aria-labelledby="admin-tab-users">
       <p class="pane-note">Message content is never shown here.</p>
       <ul class="key-list admin-user-list" aria-label="Registered users">${rows}</ul>
@@ -3978,6 +4120,7 @@ function adminPane({
   const accessPanel = `<section id="admin-panel-access" role="tabpanel" aria-labelledby="admin-tab-access">
       ${accessNote}
       ${maxCard}
+      ${trialCard}
     </section>`;
   const trafficPanel = `<section id="admin-panel-traffic" role="tabpanel" aria-labelledby="admin-tab-traffic">
       ${trafficCard}

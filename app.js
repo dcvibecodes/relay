@@ -42,6 +42,7 @@ const { createHarnessClient } = require('./harness');
 const relayGuide = require('./relay-guide');
 const { isIosManifestRequest, manifestFor } = require('./manifest');
 const { THEME_COOKIE } = require('./theme-colors');
+const planRules = require('./plans');
 
 const SESSION_COOKIE = 'relay_session';
 const CHAT_TABS = ['chats', 'docs'];
@@ -743,6 +744,17 @@ function createApp(options = {}) {
 
   function threadPaneFor(req, chat, { notice = '', clientToken = null, before = null, limit = PAGE_MESSAGE_LIMIT, showLatestLink = false, aroundMessageId = null, searchQuery = '', quickToken = '', backHref = '' } = {}) {
     const keys = store.listChatParticipantKeys(req.owner.id, chat.id);
+    const defaultBinding = store.getDefaultHarnessBinding(req.owner.id);
+    if (!notice && defaultBinding && keys.some((key) => Number(key.id) === Number(defaultBinding.relay_key_id))) {
+      const blocked = defaultModelBlockedReason(req.entitlement, req.allowanceUsage || null);
+      if (blocked === 'trial_ended') notice = 'Your free trial has ended. Default agent is paused; upgrade to Relay Pro or Relay Max to use it.';
+      else if (blocked === 'allowance_exhausted') {
+        const reset = req.entitlement && req.entitlement.allowance && req.entitlement.allowance.resetsAt ? req.entitlement.allowance.resetsAt.slice(0, 10) : '';
+        notice = `Default model limit reached. It resets${reset ? ` on ${reset}` : ' at the start of next month'}.`;
+      } else if (blocked === 'default_model_unavailable' || blocked === 'default_model_not_allowed' || blocked === 'harness_not_allowed') {
+        notice = 'Default agent is not available right now.';
+      }
+    }
     const share = store.getShare(req.owner.id, chat.id);
     const baseUrl = baseUrlOf(req);
     const targetId = aroundMessageId ? Number(aroundMessageId) : null;
@@ -993,12 +1005,36 @@ function createApp(options = {}) {
     const raw = Number(owner && owner.quick_retention_days);
     return QUICK_RETENTION_DAYS.includes(raw) ? raw : 7;
   }
-  function quickAgentFor(owner, activeKeys = store.listActiveKeys(owner.id)) {
+  function quickAgentFor(owner, activeKeys = store.listActiveKeys(owner.id), options = {}) {
+    const entitlement = options.entitlement || null;
+    const defaultBinding = options.defaultBinding || store.getDefaultHarnessBinding(owner.id);
+    const defaultKeyId = defaultBinding ? Number(defaultBinding.relay_key_id) : null;
+    const usage = options.usage || null;
+    const unavailableReason = (keyId) => {
+      if (defaultKeyId == null || Number(keyId) !== defaultKeyId) return '';
+      return defaultModelBlockedReason(entitlement, usage);
+    };
+    const defaultKeyActive = defaultKeyId != null ? activeKeys.find((key) => Number(key.id) === defaultKeyId) || null : null;
     const raw = owner && owner.quick_agent_key_id;
     if (raw !== null && raw !== undefined && String(raw).trim() !== '') {
       const id = Number(raw);
       const active = activeKeys.find((key) => Number(key.id) === id) || null;
-      if (active) return { key: active, needsPick: false, configuredMissing: false, configuredName: '', keys: activeKeys };
+      if (active) {
+        const blocked = unavailableReason(active.id);
+        if (blocked) {
+          return {
+            key: null,
+            needsPick: false,
+            defaultUnavailable: true,
+            defaultUnavailableReason: blocked,
+            configuredMissing: false,
+            configuredName: active.name || 'Default agent',
+            isDefaultAgent: true,
+            keys: activeKeys,
+          };
+        }
+        return { key: active, needsPick: false, isDefaultAgent: defaultKeyId === Number(active.id), keys: activeKeys };
+      }
       const existing = store.getKey(owner.id, id);
       return {
         key: null,
@@ -1008,6 +1044,24 @@ function createApp(options = {}) {
         configuredRevoked: Boolean(existing && existing.revoked_at),
         keys: activeKeys,
       };
+    }
+    if (defaultKeyActive) {
+      const blocked = unavailableReason(defaultKeyActive.id);
+      if (!blocked) {
+        return { key: defaultKeyActive, needsPick: false, isDefaultAgent: true, keys: activeKeys };
+      }
+      if (entitlement && (blocked === 'allowance_exhausted' || blocked === 'trial_ended')) {
+        return {
+          key: null,
+          needsPick: false,
+          defaultUnavailable: true,
+          defaultUnavailableReason: blocked,
+          configuredMissing: false,
+          configuredName: defaultKeyActive.name || 'Default agent',
+          isDefaultAgent: true,
+          keys: activeKeys,
+        };
+      }
     }
     return { key: null, needsPick: true, configuredMissing: false, configuredName: '', keys: activeKeys };
   }
@@ -1294,6 +1348,7 @@ function createApp(options = {}) {
       wakeAgentWaiters(ownerId);
     }
   }
+  app.locals.syncAllHarnessEntitlements = syncAllHarnessEntitlements;
   app.locals.closeSse = () => {
     for (const waiter of [...agentWaiters]) {
       agentWaiters.delete(waiter);
@@ -1326,33 +1381,158 @@ function createApp(options = {}) {
   const harnessClient = createHarnessClient(options.harness || {});
   app.locals.harness = harnessClient;
   const harnessRelayBase = options.harnessRelayBase || process.env.RELAY_HARNESS_RELAY_URL || '';
+  let providerCache = { at: 0, provider: null };
+  function invalidateProviderCache() {
+    providerCache = { at: 0, provider: null };
+  }
+  async function managedProviderState({ fresh = false } = {}) {
+    if (!harnessClient.available) return null;
+    if (!fresh && providerCache.at && Date.now() - providerCache.at < 5000) return providerCache.provider;
+    try {
+      const data = await harnessClient.getManagedProvider();
+      providerCache = { at: Date.now(), provider: (data && data.provider) || null };
+    } catch {
+      providerCache = { at: Date.now(), provider: null };
+    }
+    return providerCache.provider;
+  }
+  function entitlementFrom(owner, provider, extra = {}) {
+    return planRules.computeEntitlement(owner, {
+      provider,
+      dismissedBannerStates: store.listBannerDismissals(owner.id).map((row) => row.state),
+      ...extra,
+    });
+  }
   function managedModelAllowed(owner) {
-    if (!owner) return false;
-    if (owner.is_admin) return true;
-    if (owner.harness_access_override === 'block') return false;
-    if (owner.managed_access_override === 'block') return false;
-    if (owner.managed_access_override === 'allow') return true;
-    return normalizePlan(owner.plan) === 'max';
+    return Boolean(reqEntitlementFallback(owner) && reqEntitlementFallback(owner).defaultModelAllowed);
+  }
+  function reqEntitlementFallback(owner) {
+    if (!owner) return null;
+    const provider = providerCache.provider || null;
+    return entitlementFrom(owner, provider);
   }
   function harnessCanUse(owner) {
-    if (!owner) return false;
-    if (owner.is_admin) return true;
-    if (owner.harness_access_override === 'block') return false;
-    if (owner.harness_access_override === 'allow') return true;
-    if (managedModelAllowed(owner)) return true;
-    if (normalizePlan(owner.plan) === 'pro' || normalizePlan(owner.plan) === 'max') return true;
-    return false;
+    const ent = reqEntitlementFallback(owner);
+    return Boolean(ent && ent.harnessAllowed);
   }
   function harnessAgentKey(ownerId, binding) {
     return store.getKey(ownerId, binding.relay_key_id);
   }
-  async function syncHarnessEntitlement(owner) {
+  const entitlementSyncDigests = new Map();
+  async function syncHarnessEntitlement(owner, entitlement = null) {
     if (!owner || !harnessClient.available) return;
     try {
       const fresh = store.getOwner(owner.id) || owner;
-      await harnessClient.setEntitlement({ owner_id: fresh.id, plan: normalizePlan(fresh.plan), harness_allowed: harnessCanUse(fresh), managed_allowed: managedModelAllowed(fresh) });
+      const provider = await managedProviderState();
+      const ent = entitlement || entitlementFrom(fresh, provider);
+      const payload = planRules.harnessPayload(fresh, ent);
+      const digest = JSON.stringify(payload);
+      if (entitlementSyncDigests.get(fresh.id) === digest) return;
+      await harnessClient.setEntitlement(payload);
+      entitlementSyncDigests.set(fresh.id, digest);
     } catch {
-      /* Harness may not be running; the next create/update will retry. */
+      /* Harness may not be running; the next request or entitlement change retries. */
+    }
+  }
+  const defaultAgentProvisioning = new Map();
+  async function ensureDefaultAgent(owner, entitlement = null, relayBase = '') {
+    if (!owner || owner.is_admin || !harnessClient.available) return null;
+    if (store.getDefaultHarnessBinding(owner.id)) return store.getDefaultHarnessBinding(owner.id);
+    const provider = await managedProviderState();
+    const ent = entitlement || entitlementFrom(owner, provider);
+    if (!ent.harnessAllowed || !ent.defaultModelAllowed || !ent.providerReady) return null;
+    if (defaultAgentProvisioning.has(owner.id)) return defaultAgentProvisioning.get(owner.id);
+    const pending = (async () => {
+      const fresh = store.getOwner(owner.id) || owner;
+      const generated = generateApiKey();
+      let keyId = null;
+      try {
+        keyId = store.createKey({
+          ownerId: fresh.id,
+          name: 'Default agent',
+          hash: generated.hash,
+          prefix: generated.prefix,
+          canCreateChats: false,
+        });
+        const created = await harnessClient.createAgent({
+          owner_id: fresh.id,
+          relay_key_id: keyId,
+          name: 'Default agent',
+          relay_base: harnessRelayBase || relayBase || '',
+          relay_key: generated.key,
+          provider: 'openai-compatible',
+          provider_mode: 'managed',
+          permission: 1,
+          quick_memory: false,
+          token_budget: 0,
+          ...planRules.harnessPayload(fresh, ent),
+          test: false,
+        });
+        const harnessAgent = created.agent || {};
+        store.createHarnessBinding({
+          ownerId: fresh.id,
+          agentId: harnessAgent.id,
+          relayKeyId: keyId,
+          enabled: harnessAgent.enabled ? 1 : 0,
+          isDefault: true,
+        });
+        return store.getDefaultHarnessBinding(fresh.id);
+      } catch (error) {
+        if (keyId) {
+          try {
+            store.revokeKey(fresh.id, keyId);
+            store.deleteRevokedKey(fresh.id, keyId);
+          } catch {
+            /* keep the revoked key if history points at it */
+          }
+        }
+        return null;
+      }
+    })();
+    defaultAgentProvisioning.set(owner.id, pending);
+    try {
+      return await pending;
+    } finally {
+      defaultAgentProvisioning.delete(owner.id);
+    }
+  }
+  async function ownerAllowanceUsage(ownerId, entitlement) {
+    if (!entitlement || !entitlement.allowance || entitlement.allowance.kind === 'none' || !entitlement.allowance.startedAt) return null;
+    if (!harnessClient.available) return null;
+    try {
+      const data = await harnessClient.ownerUsage(ownerId, {
+        since: entitlement.allowance.startedAt,
+        until: entitlement.allowance.resetsAt || '',
+      });
+      const used = Math.max(0, Number(data.total_tokens) || 0);
+      const prompt = Math.max(0, Number(data.prompt_tokens) || 0);
+      const completion = Math.max(0, Number(data.completion_tokens) || 0);
+      const limit = Math.max(0, Number(entitlement.allowance.limit) || 0);
+      return { used, prompt, completion, limit, exhausted: limit > 0 && used >= limit };
+    } catch {
+      return null;
+    }
+  }
+  function defaultModelBlockedReason(entitlement, usage) {
+    if (!entitlement) return 'harness_not_allowed';
+    if (!entitlement.harnessAllowed) return entitlement.trial && entitlement.trial.expired ? 'trial_ended' : 'harness_not_allowed';
+    if (!entitlement.defaultModelAllowed) {
+      if (entitlement.trial && entitlement.trial.expired && entitlement.plan === 'free') return 'trial_ended';
+      if (!entitlement.providerReady) return 'default_model_unavailable';
+      return 'default_model_not_allowed';
+    }
+    if (usage && usage.exhausted) return 'allowance_exhausted';
+    return '';
+  }
+
+  async function syncAllHarnessEntitlements() {
+    if (!harnessClient.available) return;
+    const provider = await managedProviderState({ fresh: true });
+    for (const ownerId of store.listOwnerIds()) {
+      const ownerRow = store.getOwner(ownerId);
+      if (!ownerRow) continue;
+      const ent = entitlementFrom(ownerRow, provider);
+      await syncHarnessEntitlement(ownerRow, ent);
     }
   }
 
@@ -1775,7 +1955,7 @@ function createApp(options = {}) {
     startSession(res, ownerId);
   }
 
-  function requireOwner(req, res, next) {
+  async function requireOwner(req, res, next) {
     if (store.countOwners() === 0) return res.redirect('/setup');
     const session = currentSession(req);
     if (!session) return res.redirect('/login');
@@ -1787,7 +1967,51 @@ function createApp(options = {}) {
     req.session = session;
     req.csrf = session.csrf;
     req.owner = owner;
+    try {
+      const provider = await managedProviderState();
+      req.providerState = provider;
+      req.entitlement = entitlementFrom(owner, provider);
+      req.accountBanner = accountBannerFor(owner, req.entitlement);
+      await syncHarnessEntitlement(owner, req.entitlement);
+      await ensureDefaultAgent(owner, req.entitlement, baseUrlOf(req));
+      if (store.getDefaultHarnessBinding(owner.id) && /^\/(?:chats|quick)(?:\/|$)/.test(req.path)) {
+        req.allowanceUsage = await ownerAllowanceUsage(owner.id, req.entitlement);
+      }
+    } catch {
+      req.entitlement = entitlementFrom(owner, providerCache.provider || null);
+      req.accountBanner = accountBannerFor(owner, req.entitlement);
+    }
     next();
+  }
+
+  function accountBannerFor(owner, entitlement) {
+    if (!entitlement || !entitlement.banner) return null;
+    const state = entitlement.banner.state;
+    if (state === 'trial_active') {
+      return {
+        state,
+        tone: 'info',
+        body: 'Your free 30-day trial includes Agent Harness, Default agent and Default model.',
+        dateLabel: 'Ends',
+        date: entitlement.banner.trialEndsAt,
+      };
+    }
+    if (state === 'trial_ending') {
+      return {
+        state,
+        tone: 'warning',
+        body: 'Your trial ends soon. Default agent pauses unless you upgrade or bring your own agent.',
+        dateLabel: 'Ends',
+        date: entitlement.banner.trialEndsAt,
+      };
+    }
+    return {
+      state: 'trial_ended',
+      tone: 'notice',
+      body: 'Your trial has ended. Agent Harness and Default agent are unavailable on Free. Bring your own agent or upgrade.',
+      dateLabel: 'Ended',
+      date: entitlement.banner.trialEndsAt,
+    };
   }
 
   function checkCsrf(req, res, next) {
@@ -1946,7 +2170,7 @@ function createApp(options = {}) {
     res.send(registerPage({ next: safeNextPath(req.query.next) }));
   });
 
-  app.post('/register', (req, res) => {
+  app.post('/register', async (req, res) => {
     if (store.countOwners() === 0) return res.redirect('/setup');
     const next = safeNextPath(req.body.next);
     const username = String(req.body.username || '').trim();
@@ -1978,6 +2202,24 @@ function createApp(options = {}) {
         return res.status(409).send(registerPage({ error: 'That username is already taken.', username }));
       }
       throw error;
+    }
+    try {
+      const provider = await managedProviderState();
+      const trialsEnabled = store.getMeta('new_trials_enabled') !== '0';
+      if (trialsEnabled && planRules.defaultModelReady(provider)) {
+        const window = planRules.trialWindow(new Date());
+        store.startTrial(ownerId, {
+          startedAt: window.start.toISOString(),
+          endsAt: window.end.toISOString(),
+          source: 'signup',
+        });
+      }
+      const owner = store.getOwner(ownerId);
+      const entitlement = entitlementFrom(owner, provider);
+      await syncHarnessEntitlement(owner, entitlement);
+      await ensureDefaultAgent(owner, entitlement, baseUrlOf(req));
+    } catch {
+      /* Signup still succeeds; the next signed-in request retries provisioning. */
     }
     startSession(res, ownerId);
     res.redirect(next || '/start');
@@ -2200,6 +2442,7 @@ function createApp(options = {}) {
     }
     res.send(
       appPage({
+        banner: req.accountBanner,
         notifications: notificationsConfig(req.owner),
         savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
@@ -2230,15 +2473,17 @@ function createApp(options = {}) {
   // the sidebar and the new-chat pane together either way.
   app.get('/start', requireOwner, startPage('list'));
   app.get('/new', requireOwner, startPage('new'));
-  const quickNewPage = (req, res) => {
+  const quickNewPage = async (req, res) => {
     const owner = req.owner;
     const keys = store.listActiveKeys(owner.id);
-    const quick = quickAgentFor(owner, keys);
+    const usage = await ownerAllowanceUsage(owner.id, req.entitlement);
+    const quick = quickAgentFor(owner, keys, { entitlement: req.entitlement, usage });
     const storage = storageInfo(owner);
     let notice = pageNotice(req.query, req.owner);
     if (!notice && storage.full) notice = storageLimitMessageFor(req.owner);
     res.send(
       appPage({
+        banner: req.accountBanner,
         notifications: notificationsConfig(owner),
         savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
@@ -2284,9 +2529,16 @@ function createApp(options = {}) {
     }
     const errorTarget = (code) => `/quick/new?error=${encodeURIComponent(code)}`;
     const keys = store.listActiveKeys(owner.id);
-    const quick = quickAgentFor(owner, keys);
+    const usage = await ownerAllowanceUsage(owner.id, req.entitlement);
+    const quick = quickAgentFor(owner, keys, { entitlement: req.entitlement, usage });
     const selectedAgent = quick.key;
-    if (!selectedAgent) return res.redirect(errorTarget('quick_agent_required'));
+    if (!selectedAgent) {
+      if (quick.defaultUnavailable) {
+        const code = quick.defaultUnavailableReason === 'allowance_exhausted' ? 'default_model_allowance' : quick.defaultUnavailableReason === 'trial_ended' ? 'trial_ended' : 'default_model_unavailable';
+        return res.redirect(errorTarget(code));
+      }
+      return res.redirect(errorTarget('quick_agent_required'));
+    }
     const body = cleanBody(req.body && (req.body.body !== undefined ? req.body.body : req.body.topic));
     if (!body) return res.redirect(errorTarget('empty_body'));
     const stagedToken = String((req.body && req.body.attachment_token) || '').trim();
@@ -2389,6 +2641,7 @@ function createApp(options = {}) {
     res.set('Cache-Control', 'no-store');
     res.send(
       appPage({
+        banner: req.accountBanner,
         notifications: { accountEnabled: false, vapidPublicKey: '' },
         savedTab: 'chats',
         returnTo: '/chats',
@@ -2863,6 +3116,7 @@ function createApp(options = {}) {
     const threadBackHref = threadView === 'chats' ? '' : threadReturnTo || '/start?view=closed';
     res.send(
       appPage({
+        banner: req.accountBanner,
         notifications: notificationsConfig(req.owner),
         savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
@@ -3375,6 +3629,7 @@ function createApp(options = {}) {
           : noticeFor(req.query.error);
     res.send(
       appPage({
+        banner: req.accountBanner,
         notifications: notificationsConfig(req.owner),
         savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
@@ -3636,6 +3891,7 @@ function createApp(options = {}) {
     const keyError = keyErrors[req.query.error] || '';
     res.send(
       appPage({
+        banner: req.accountBanner,
         notifications: notificationsConfig(req.owner),
         savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
@@ -3672,6 +3928,7 @@ function createApp(options = {}) {
     if (nameProblem) {
       return res.send(
         appPage({
+          banner: req.accountBanner,
           notifications: notificationsConfig(req.owner),
         savedTab: savedChatTab(req),
           returnTo: req.originalUrl,
@@ -3704,6 +3961,7 @@ function createApp(options = {}) {
     if (!id) {
       return res.send(
         appPage({
+          banner: req.accountBanner,
           notifications: notificationsConfig(req.owner),
         savedTab: savedChatTab(req),
           returnTo: req.originalUrl,
@@ -3732,6 +3990,7 @@ function createApp(options = {}) {
     publish('keys', null, originOf(req), req.owner.id);
     res.send(
       appPage({
+        banner: req.accountBanner,
         notifications: notificationsConfig(req.owner),
         savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
@@ -3849,8 +4108,13 @@ function createApp(options = {}) {
       harness_reindex_failed: 'The search index could not be rebuilt. Existing sections were kept.',
       harness_disable_first: 'Pause the agent before deleting it.',
       harness_installed: 'Harness is not installed on this server.',
-      harness_max_required: 'Relay Max is needed to use the included DeepSeek V4.1 Flash model.',
-      harness_max_unavailable: 'The included model is not set up or is turned off by the administrator.',
+      harness_max_required: 'Relay Max is needed for this model choice.',
+      harness_max_unavailable: 'Default model is not available right now.',
+      harness_trial_ended: 'Your trial has ended. Upgrade to Relay Pro or Relay Max to use Agent Harness and Default agent.',
+      harness_own_model_required: 'My own model key needs Relay Max.',
+      harness_default_required: 'Default model is not available on this plan.',
+      harness_default_not_allowed: 'Default model is not available on this account.',
+      harness_default_unavailable: 'Default model is not set up or is turned off by the administrator.',
     };
     return messages[code] || code || '';
   }
@@ -3860,8 +4124,15 @@ function createApp(options = {}) {
     return { binding, key: harnessAgentKey(req.owner.id, binding) };
   }
 
+  function sanitizeHarnessAgent(agent) {
+    if (!agent || typeof agent !== 'object') return agent;
+    if (agent.provider_mode === 'managed') return { ...agent, model: 'Default model', base_url: '', provider: 'openai-compatible' };
+    return agent;
+  }
+
   async function renderHarnessPage(req, res, extra = {}) {
-    if (!harnessCanUse(req.owner)) return res.redirect('/settings');
+    const entitlement = req.entitlement || entitlementFrom(req.owner, await managedProviderState());
+    if (!entitlement.harnessAllowed) return res.redirect('/settings');
     const notice = harnessNotice(extra.notice || req.query.notice);
     const error = harnessError(extra.error || req.query.error);
     const selectedId = String(extra.agentId || req.query.agent || '');
@@ -3869,19 +4140,7 @@ function createApp(options = {}) {
     let agents = [];
     let selected = null;
     let memory = null;
-    let managedReady = false;
-    let managedCeiling = 0;
-    if (health.reachable) {
-      try {
-        const mp = await harnessClient.getManagedProvider();
-        const provider = mp.provider || null;
-        managedCeiling = Number(provider && provider.max_monthly_tokens) || 0;
-        managedReady = Boolean(managedModelAllowed(req.owner) && provider && provider.configured && provider.enabled);
-      } catch {
-        managedReady = false;
-        managedCeiling = 0;
-      }
-    }
+    const allowanceUsage = await ownerAllowanceUsage(req.owner.id, entitlement);
     if (health.reachable) {
       try {
         agents = (await harnessClient.listAgents(req.owner.id)).agents || [];
@@ -3898,6 +4157,8 @@ function createApp(options = {}) {
         }
       }
     }
+    agents = agents.map(sanitizeHarnessAgent);
+    if (selected && selected.agent) selected = { ...selected, agent: sanitizeHarnessAgent(selected.agent) };
     const body = harnessPane({
       owner: req.owner,
       csrf: req.csrf,
@@ -3910,13 +4171,17 @@ function createApp(options = {}) {
       selectedId: selected ? selectedId : '',
       selected,
       memory,
-      managedReady,
-      managedCeiling,
+      entitlement,
+      allowanceUsage,
+      providerReady: Boolean(entitlement.providerReady),
+      managedReady: Boolean(entitlement.defaultModelAllowed),
+      managedCeiling: entitlement.allowance.limit || 0,
       returnTo: safeReturnTo(req.query.return_to, ''),
       hasAnyAgents: agents.length > 0,
     });
     res.status(extra.status || 200).send(
       appPage({
+        banner: req.accountBanner,
         notifications: notificationsConfig(req.owner),
         savedTab: savedChatTab(req),
         returnTo: `/harness${selected ? `?agent=${encodeURIComponent(selectedId)}` : ''}`,
@@ -3945,20 +4210,28 @@ function createApp(options = {}) {
   });
 
   app.post('/harness/create', requireOwner, checkCsrf, async (req, res) => {
-    if (!harnessCanUse(req.owner)) return res.redirect('/settings?error=harness_not_allowed');
+    if (!req.entitlement.harnessAllowed) return res.redirect('/settings?error=harness_not_allowed');
     const health = harnessClient.available ? await harnessClient.health(1000) : { installed: false, reachable: false };
     if (!health.reachable) return renderHarnessPage(req, res, { status: 400, error: health.installed ? 'harness_unavailable' : 'harness_not_installed' });
     const name = cleanAgentName(req.body.name || '');
     const activeKeys = store.listActiveKeys(req.owner.id);
     const problem = agentNameProblem(name, { owner: req.owner, keys: activeKeys });
     if (problem) return renderHarnessPage(req, res, { status: 400, error: 'harness_name' });
-    const providerMode = req.body.provider_mode === 'managed' ? 'managed' : 'byok';
     const baseUrl = String(req.body.base_url || '').trim();
     const model = String(req.body.model || '').trim().slice(0, 160);
     const providerKey = String(req.body.provider_key || '').trim();
+    const providerMode = req.body.provider_mode === 'managed'
+      ? 'managed'
+      : req.body.provider_mode === 'byok'
+        ? 'byok'
+        : (baseUrl || model || providerKey ? 'byok' : 'managed');
     const permission = Number(req.body.permission || 1);
-    if (providerMode === 'managed' && !managedModelAllowed(req.owner)) {
-      return renderHarnessPage(req, res, { status: 403, error: 'harness_max_required' });
+    if (providerMode === 'managed' && !req.entitlement.defaultModelAllowed) {
+      const code = req.entitlement.trial && req.entitlement.trial.expired ? 'harness_trial_ended' : req.entitlement.providerReady ? 'harness_default_required' : 'harness_default_unavailable';
+      return renderHarnessPage(req, res, { status: 403, error: code });
+    }
+    if (providerMode === 'byok' && !req.entitlement.ownModelAllowed) {
+      return renderHarnessPage(req, res, { status: 403, error: 'harness_own_model_required' });
     }
     if (providerMode === 'byok' && (!name || !baseUrl || !model || !providerKey || !/^https?:\/\//i.test(baseUrl))) {
       return renderHarnessPage(req, res, { status: 400, error: 'harness_fields' });
@@ -3982,9 +4255,7 @@ function createApp(options = {}) {
         relay_key: generated.key,
         provider: 'openai-compatible',
         provider_mode: providerMode,
-        plan: normalizePlan(req.owner.plan),
-        harness_allowed: harnessCanUse(req.owner),
-        managed_allowed: managedModelAllowed(req.owner),
+        ...planRules.harnessPayload(req.owner, req.entitlement),
         base_url: baseUrl,
         model,
         provider_key: providerKey,
@@ -3992,11 +4263,11 @@ function createApp(options = {}) {
         quick_memory: quickMemory,
         token_budget: tokenBudget,
         about_owner: String(req.body.about_owner || '').trim().slice(0, 4000),
-        test: req.body.skip_test !== '1',
+        test: req.body.skip_test !== '1' && providerMode !== 'managed',
       });
       const harnessAgent = created.agent;
       store.createHarnessBinding({ ownerId: req.owner.id, agentId: harnessAgent.id, relayKeyId: keyId, enabled: harnessAgent.enabled ? 1 : 0 });
-      const notice = created.tested === false ? 'harness_created_untested' : 'harness_created';
+      const notice = created.tested === false && providerMode !== 'managed' && req.body.skip_test !== '1' ? 'harness_created_untested' : 'harness_created';
       return res.redirect(`/harness?agent=${encodeURIComponent(harnessAgent.id)}&notice=${notice}`);
     } catch (err) {
       if (keyId) {
@@ -4008,7 +4279,7 @@ function createApp(options = {}) {
         }
       }
       console.error('relay: harness create failed:', err.message);
-      const mapped = err.message === 'relay_max_plan_required' ? 'harness_max_required' : err.message === 'relay_max_model_unavailable' ? 'harness_max_unavailable' : err.message === 'harness_timeout' ? 'harness_unavailable' : 'harness_save_failed';
+      const mapped = err.message === 'relay_max_plan_required' ? 'harness_default_required' : err.message === 'relay_max_model_unavailable' ? 'harness_default_unavailable' : err.message === 'relay_own_model_required' ? 'harness_own_model_required' : err.message === 'harness_timeout' ? 'harness_unavailable' : 'harness_save_failed';
       return renderHarnessPage(req, res, { status: 400, error: mapped });
     }
   });
@@ -4023,9 +4294,15 @@ function createApp(options = {}) {
     if (req.body.token_budget !== undefined) payload.token_budget = Math.max(0, Math.min(1_000_000_000, Number(req.body.token_budget || 0) || 0));
     if (req.body.quick_memory !== undefined) payload.quick_memory = req.body.quick_memory === '1' || req.body.quick_memory === 'on';
     if (providerMode === 'managed') {
-      if (!managedModelAllowed(req.owner)) return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_max_required`);
+      if (!req.entitlement.defaultModelAllowed) {
+        const code = req.entitlement.trial && req.entitlement.trial.expired ? 'harness_trial_ended' : 'harness_default_not_allowed';
+        return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=${code}`);
+      }
       payload.provider_mode = 'managed';
     } else {
+      if (providerMode === 'byok' && !req.entitlement.ownModelAllowed) {
+        return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_own_model_required`);
+      }
       if (providerMode === 'byok') payload.provider_mode = 'byok';
       if (req.body.model !== undefined && String(req.body.model).trim()) payload.model = String(req.body.model).trim().slice(0, 160);
       if (req.body.base_url !== undefined && /^https?:\/\//i.test(String(req.body.base_url).trim())) payload.base_url = String(req.body.base_url).trim();
@@ -4036,7 +4313,7 @@ function createApp(options = {}) {
       store.setHarnessBindingEnabled(req.owner.id, agentId, Boolean(result.agent.enabled));
       return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&notice=harness_saved`);
     } catch (err) {
-      const code = err.message === 'invalid_permission' ? 'harness_permission' : err.message === 'relay_max_plan_required' ? 'harness_max_required' : err.message === 'relay_max_model_unavailable' ? 'harness_max_unavailable' : err.message === 'byok_fields_required' ? 'harness_fields' : 'harness_save_failed';
+      const code = err.message === 'invalid_permission' ? 'harness_permission' : err.message === 'relay_max_plan_required' ? 'harness_default_required' : err.message === 'relay_max_model_unavailable' ? 'harness_default_unavailable' : err.message === 'relay_own_model_required' ? 'harness_own_model_required' : err.message === 'byok_fields_required' ? 'harness_fields' : 'harness_save_failed';
       return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=${encodeURIComponent(code)}`);
     }
   });
@@ -4057,7 +4334,12 @@ function createApp(options = {}) {
     const agentId = String(req.params.id || '');
     const found = harnessAgentFor(req, agentId);
     if (!found) return res.redirect('/harness?error=harness_not_found');
+    if (!req.entitlement.harnessAllowed) return res.redirect('/settings?error=harness_not_allowed');
     try {
+      const current = await harnessClient.getAgent(agentId).catch(() => null);
+      const mode = current && current.agent ? current.agent.provider_mode : 'managed';
+      if (mode === 'managed' && !req.entitlement.defaultModelAllowed) return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_default_not_allowed`);
+      if (mode === 'byok' && !req.entitlement.ownModelAllowed) return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_own_model_required`);
       await harnessClient.testAgent(agentId);
       const result = await harnessClient.updateAgent(agentId, { enabled: true });
       store.setHarnessBindingEnabled(req.owner.id, agentId, true);
@@ -4158,11 +4440,18 @@ function createApp(options = {}) {
     }
   });
 
+  app.post('/account/banner/dismiss', requireOwner, checkCsrf, (req, res) => {
+    const state = String((req.body && req.body.state) || '');
+    const allowed = new Set(['trial_active', 'trial_ending', 'trial_ended']);
+    if (allowed.has(state)) store.dismissBanner(req.owner.id, state);
+    res.redirect(safeReturnTo(req.body && req.body.return_to, '/start') || '/start');
+  });
+
   app.get('/settings', requireOwner, async (req, res) => {
     const owner = req.owner;
     const settingsReturnTo = safeReturnTo(req.query.return_to, '');
     const changed = ['name', 'username', 'password', 'starter', 'share_message', 'retention', 'message_retention', 'quick_chats', 'mobile_nav_pill', 'mobile_nav_pill_position', 'harness'].includes(req.query.changed) ? req.query.changed : '';
-    const harnessAllowed = harnessCanUse(owner);
+    const harnessAllowed = Boolean(req.entitlement.harnessAllowed);
     let harnessState = { allowed: harnessAllowed, installed: harnessClient.available, reachable: false, agents: [], health: null, plan: normalizePlan(owner.plan) };
     if (harnessClient.available && (harnessAllowed || owner.is_admin)) {
       harnessState.health = await harnessClient.health(900);
@@ -4177,9 +4466,18 @@ function createApp(options = {}) {
       }
     }
     const harnessKeyIds = new Set(store.listHarnessBindings(owner.id).map((binding) => Number(binding.relay_key_id)));
-    const quickAgentKeys = store.listActiveKeys(owner.id).map((key) => ({ ...key, isHarness: harnessKeyIds.has(Number(key.id)) }));
+    const defaultBinding = store.getDefaultHarnessBinding(owner.id);
+    const defaultKeyId = defaultBinding ? Number(defaultBinding.relay_key_id) : null;
+    const quickAgentKeys = store.listActiveKeys(owner.id).map((key) => ({
+      ...key,
+      isHarness: harnessKeyIds.has(Number(key.id)),
+      isDefaultHarness: defaultKeyId != null && Number(key.id) === defaultKeyId,
+    }));
+    const allowanceUsage = await ownerAllowanceUsage(owner.id, req.entitlement);
+    const accountEntitlement = { ...req.entitlement, allowance: { ...req.entitlement.allowance, used: allowanceUsage ? allowanceUsage.used : null, exhausted: Boolean(allowanceUsage && allowanceUsage.exhausted) } };
     res.send(
       appPage({
+        banner: req.accountBanner,
         notifications: notificationsConfig(req.owner),
         savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
@@ -4202,10 +4500,12 @@ function createApp(options = {}) {
           storage: storageInfo(req.owner),
           notifications: notificationsConfig(owner),
           quickChats: {
-            ...quickAgentFor(owner, quickAgentKeys),
+            ...quickAgentFor(owner, quickAgentKeys, { entitlement: req.entitlement, usage: allowanceUsage }),
             retentionDays: quickRetentionDaysFor(owner),
             openOn: Boolean(owner.quick_open_on),
           },
+          entitlement: accountEntitlement,
+          allowanceUsage,
           retentionCounts: Object.fromEntries(RETENTION_DAYS.map((days) => [days, store.retentionCandidates(owner.id, retentionCutoff(days)).length])),
           retentionPending: RETENTION_DAYS.includes(Number(req.query.retention))
             ? { days: Number(req.query.retention), count: store.retentionCandidates(owner.id, retentionCutoff(Number(req.query.retention))).length }
@@ -4219,6 +4519,8 @@ function createApp(options = {}) {
           retentionDeleted: Math.max(0, Number(req.query.deleted) || 0),
           returnTo: settingsReturnTo,
           harness: harnessState,
+          entitlement: accountEntitlement,
+          allowanceUsage,
         }),
       }),
     );
@@ -4411,6 +4713,7 @@ function createApp(options = {}) {
     store.setRecoveryHash(owner.id, recovery.hash);
     res.send(
       appPage({
+        banner: req.accountBanner,
         notifications: notificationsConfig(req.owner),
         savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
@@ -4432,10 +4735,11 @@ function createApp(options = {}) {
           storage: storageInfo(owner),
           notifications: notificationsConfig(owner),
           quickChats: {
-            ...quickAgentFor(owner, store.listActiveKeys(owner.id)),
+            ...quickAgentFor(owner, store.listActiveKeys(owner.id), { entitlement: req.entitlement }),
             retentionDays: quickRetentionDaysFor(owner),
             openOn: Boolean(owner.quick_open_on),
           },
+          entitlement: req.entitlement,
           returnTo: safeReturnTo(req.query.return_to, ''),
         }),
       }),
@@ -4540,6 +4844,7 @@ function createApp(options = {}) {
     }
     res.send(
       appPage({
+        banner: req.accountBanner,
         notifications: notificationsConfig(req.owner),
         savedTab: savedChatTab(req),
         returnTo: req.originalUrl,
@@ -4567,6 +4872,7 @@ function createApp(options = {}) {
           harnessInstalled: harnessClient.available,
           managedProvider: harnessClient.available ? await harnessClient.getManagedProvider().then((data) => data.provider || null).catch(() => null) : null,
           usageByOwner,
+          newTrialsEnabled: store.getMeta('new_trials_enabled') !== '0',
         }),
       }),
     );
@@ -4591,7 +4897,11 @@ function createApp(options = {}) {
       harnessOverride: override(req.body.harness_access),
       managedOverride: override(req.body.managed_access),
     });
-    await syncHarnessEntitlement(store.getOwner(target.id));
+    const freshTarget = store.getOwner(target.id);
+    const provider = await managedProviderState({ fresh: true });
+    const freshEntitlement = entitlementFrom(freshTarget, provider);
+    await syncHarnessEntitlement(freshTarget, freshEntitlement);
+    if (freshEntitlement.harnessAllowed) await ensureDefaultAgent(freshTarget, freshEntitlement, baseUrlOf(req));
     res.redirect('/admin?tab=users&notice=plan_saved');
   });
 
@@ -4599,13 +4909,15 @@ function createApp(options = {}) {
     if (!req.owner.is_admin) return res.status(403).send(errorPage({ status: '403', title: 'Forbidden', message: 'That action is only for the admin account.', backHref: '/admin?tab=access', backLabel: 'Back to Admin' }));
     if (!harnessClient.available) return res.redirect('/admin?tab=access&error=harness_unavailable');
     const baseUrl = String(req.body.base_url || '').trim();
-    const model = String(req.body.model || '').trim().slice(0, 160) || 'deepseek-v4.1-flash';
+    const model = String(req.body.model || '').trim().slice(0, 160);
     const apiKey = String(req.body.api_key || '').trim();
     const enabled = req.body.enabled === '1' || req.body.enabled === 'on';
     const cap = Math.max(0, Number(req.body.max_monthly_tokens || 0) || 0);
-    if (!/^https?:\/\//i.test(baseUrl)) return res.redirect('/admin?tab=access&error=max_fields');
+    if (!/^https?:\/\//i.test(baseUrl) || !model) return res.redirect('/admin?tab=access&error=max_fields');
     try {
       await harnessClient.saveManagedProvider({ base_url: baseUrl, model, api_key: apiKey, enabled, max_monthly_tokens: cap });
+      invalidateProviderCache();
+      providerCache = { at: Date.now(), provider: (await harnessClient.getManagedProvider().catch(() => ({}))).provider || null };
       res.redirect('/admin?tab=access&notice=max_saved');
     } catch (err) {
       res.redirect(`/admin?tab=access&error=${encodeURIComponent(err.message === 'managed_provider_fields' ? 'max_fields' : 'harness_unavailable')}`);
@@ -4620,6 +4932,13 @@ function createApp(options = {}) {
     } catch {
       res.redirect('/admin?tab=access&error=max_test_failed');
     }
+  });
+
+  app.post('/admin/trials', requireOwner, checkCsrf, async (req, res) => {
+    if (!req.owner.is_admin) return res.status(403).send(errorPage({ status: '403', title: 'Forbidden', message: 'That action is only for the admin account.', backHref: '/admin?tab=access', backLabel: 'Back to Admin' }));
+    const enabled = req.body && (req.body.new_trials_enabled === '1' || req.body.new_trials_enabled === 'on' || req.body.new_trials_enabled === 'true');
+    store.setMeta('new_trials_enabled', enabled ? '1' : '0');
+    res.redirect('/admin?tab=access&notice=trial_setting_saved');
   });
 
   app.post('/admin/traffic/reset', requireOwner, checkCsrf, (req, res) => {
@@ -4874,7 +5193,7 @@ function createApp(options = {}) {
     res.json({ groups });
   });
 
-  app.post('/api/chats', apiAuth, (req, res) => {
+  app.post('/api/chats', apiAuth, async (req, res) => {
     const ownerId = req.apiKey.owner_id;
     const base = baseUrlOf(req);
     if (!req.apiKey.can_create_chats) {
@@ -4937,13 +5256,16 @@ function createApp(options = {}) {
     const honorQuick = explicitKind === 'quick' || (quickFlag && Boolean(harnessBinding));
     if (honorQuick) {
       const ownerRow = store.getOwner(ownerId);
-      if (!harnessCanUse(ownerRow)) {
+      const provider = await managedProviderState();
+      const apiEntitlement = entitlementFrom(ownerRow, provider);
+      if (!apiEntitlement.harnessAllowed) {
         return res.status(403).json({
-          error: 'harness_not_allowed',
-          message: 'Agent Harness is not enabled for this account, so a Quick Chat cannot be created.',
+          error: apiEntitlement.trial && apiEntitlement.trial.expired ? 'trial_ended' : 'harness_not_allowed',
+          message: apiEntitlement.trial && apiEntitlement.trial.expired ? 'The free trial has ended. Upgrade to Relay Pro or Relay Max to use Agent Harness.' : 'Agent Harness is not enabled for this account, so a Quick Chat cannot be created.',
           agents_md: `${base}/agents.md`,
         });
       }
+
       if (!harnessBinding.enabled) {
         return res.status(409).json({
           error: 'harness_agent_paused',
@@ -5783,11 +6105,13 @@ function noticeFor(code, owner = null) {
     case 'plan_saved':
       return 'Plan and storage limit saved.';
     case 'max_saved':
-      return 'Included model saved.';
+      return 'Default model saved.';
     case 'max_test_ok':
-      return 'Included model connection test passed.';
+      return 'Default model connection test passed.';
     case 'max_test_failed':
-      return 'Included model connection test failed.';
+      return 'Default model connection test failed.';
+    case 'trial_setting_saved':
+      return 'New trial setting saved.';
     case 'max_fields':
       return 'Enter a model URL and model key.';
     case 'harness_unavailable':
@@ -5858,6 +6182,16 @@ function noticeFor(code, owner = null) {
       return 'That assistant is not active. Choose another Quick Chat assistant in Settings.';
     case 'quick_locked':
       return 'This quick chat always uses one agent in free mode. You can change chat and message deletion in Chat settings.';
+    case 'trial_ended':
+      return 'Your free trial has ended. Upgrade to Relay Pro or Relay Max to use Default agent.';
+    case 'default_model_allowance':
+      return 'Default model allowance is used up for now. It resets at the start of the next month.';
+    case 'default_model_unavailable':
+      return 'Default model is not available right now.';
+    case 'default_model_not_allowed':
+      return 'Default model is not available on this plan.';
+    case 'harness_not_allowed':
+      return 'Agent Harness is not available on this account.';
     case 'notifications':
       return 'Notifications could not be saved for this device.';
     case 'bad_position':

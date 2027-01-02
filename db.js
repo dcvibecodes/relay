@@ -29,6 +29,11 @@ CREATE TABLE IF NOT EXISTS owner (
   storage_limit_bytes INTEGER,
   harness_access_override TEXT,
   managed_access_override TEXT,
+  trial_started_at TEXT,
+  trial_ends_at TEXT,
+  trial_source  TEXT,
+  plan_started_at TEXT,
+  own_model_grandfathered INTEGER NOT NULL DEFAULT 0,
   timezone      TEXT,
   created_at    TEXT NOT NULL
 );
@@ -253,9 +258,17 @@ CREATE TABLE IF NOT EXISTS harness_bindings (
   harness_agent_id TEXT NOT NULL UNIQUE,
   relay_key_id  INTEGER NOT NULL UNIQUE REFERENCES api_keys(id) ON DELETE CASCADE,
   enabled       INTEGER NOT NULL DEFAULT 1,
+  is_default    INTEGER NOT NULL DEFAULT 0,
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL,
   PRIMARY KEY (owner_id, harness_agent_id)
+);
+
+CREATE TABLE IF NOT EXISTS owner_banner_dismissals (
+  owner_id      INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+  state         TEXT NOT NULL,
+  dismissed_at  TEXT NOT NULL,
+  PRIMARY KEY (owner_id, state)
 );
 
 CREATE TABLE IF NOT EXISTS harness_approvals (
@@ -381,6 +394,11 @@ function migrateColumns(db) {
     ['storage_limit_bytes', 'INTEGER'],
     ['harness_access_override', 'TEXT'],
     ['managed_access_override', 'TEXT'],
+    ['trial_started_at', 'TEXT'],
+    ['trial_ends_at', 'TEXT'],
+    ['trial_source', 'TEXT'],
+    ['plan_started_at', 'TEXT'],
+    ['own_model_grandfathered', 'INTEGER NOT NULL DEFAULT 0'],
     ['timezone', 'TEXT'],
   ]) {
     if (!ownerColumns.has(column)) db.exec(`ALTER TABLE owner ADD COLUMN ${column} ${definition}`);
@@ -425,6 +443,11 @@ function migrateColumns(db) {
   }
   if (!retentionOwnerColumns.has('message_retention_days')) {
     db.exec('ALTER TABLE owner ADD COLUMN message_retention_days INTEGER');
+  }
+
+  const harnessBindingColumns = new Set(db.prepare('PRAGMA table_info(harness_bindings)').all().map((row) => row.name));
+  if (!harnessBindingColumns.has('is_default')) {
+    db.exec('ALTER TABLE harness_bindings ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0');
   }
 
   const pushColumns = new Set(db.prepare('PRAGMA table_info(push_subscriptions)').all().map((row) => row.name));
@@ -800,6 +823,45 @@ function migrateQuickChats(db) {
   })();
 }
 
+function migratePlanLadder(db) {
+  const done = db.prepare("SELECT 1 AS found FROM app_meta WHERE key = 'plan_ladder_v2'").get();
+  if (done) return;
+  const guide = require('./relay-guide.json');
+  const trialDays = Number(guide.facts && guide.facts.trial_days) || 30;
+  const now = new Date();
+  const nowIsoText = now.toISOString();
+  const trialEnd = new Date(now.getTime() + trialDays * 86400000).toISOString();
+  const killSwitch = db.prepare("SELECT value FROM app_meta WHERE key = 'new_trials_enabled'").get();
+  const trialsEnabled = !killSwitch || String(killSwitch.value) !== '0';
+  db.transaction(() => {
+    if (trialsEnabled) {
+      db.prepare(
+        "UPDATE owner SET trial_started_at = ?, trial_ends_at = ?, trial_source = 'launch' " +
+          "WHERE is_admin = 0 AND plan = 'free' AND trial_started_at IS NULL " +
+          "AND COALESCE(harness_access_override, '') = '' AND COALESCE(managed_access_override, '') = ''",
+      ).run(nowIsoText, trialEnd);
+    }
+    // Existing Pro accounts already had own-model Harness setup. New Pro accounts
+    // do not; keep the old capability only for accounts that existed at launch.
+    db.prepare(
+      "UPDATE owner SET own_model_grandfathered = 1 WHERE is_admin = 0 AND plan = 'pro'",
+    ).run();
+    db.prepare(
+      "UPDATE owner SET own_model_grandfathered = 1 WHERE is_admin = 0 AND plan = 'free' " +
+        "AND (harness_access_override = 'allow' OR managed_access_override = 'allow')",
+    ).run();
+    db.prepare(
+      "UPDATE owner SET plan_started_at = ? WHERE is_admin = 0 AND plan IN ('pro', 'max') AND plan_started_at IS NULL",
+    ).run(nowIsoText);
+    db.prepare(
+      "INSERT INTO app_meta (key, value) VALUES ('new_trials_enabled', '1') ON CONFLICT(key) DO NOTHING",
+    ).run();
+    db.prepare(
+      "INSERT INTO app_meta (key, value) VALUES ('plan_ladder_v2', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    ).run(nowIsoText);
+  })();
+}
+
 function openDatabase(file) {
   if (file !== ':memory:') {
     fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
@@ -821,6 +883,7 @@ function openDatabase(file) {
   migrateTrafficTable(db);
   migrateHarnessPolicy(db);
   migrateQuickChats(db);
+  migratePlanLadder(db);
   const quickColumns = new Set(db.prepare('PRAGMA table_info(quick_sessions)').all().map((row) => row.name));
   if (!quickColumns.has('continue_nonce')) db.exec('ALTER TABLE quick_sessions ADD COLUMN continue_nonce TEXT');
   if (!quickColumns.has('continue_expires_at')) db.exec('ALTER TABLE quick_sessions ADD COLUMN continue_expires_at TEXT');
@@ -833,6 +896,9 @@ function openDatabase(file) {
   );
   db.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS chats_client_token ON chats(owner_id, client_token) WHERE client_token IS NOT NULL',
+  );
+  db.exec(
+    'CREATE UNIQUE INDEX IF NOT EXISTS harness_bindings_one_default ON harness_bindings(owner_id) WHERE is_default = 1',
   );
   return db;
 }

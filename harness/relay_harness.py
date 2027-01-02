@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.9.0"
+VERSION = "1.10.0"
 PROTOCOL = 1
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = ROOT / "templates"
@@ -185,9 +185,13 @@ def guide_plan_table(guide=None):
         if not plan:
             continue
         price = "$0" if int(plan.get("price_usd") or 0) == 0 else f"${int(plan.get('price_usd') or 0)}/month"
-        harness = "Agent Harness included" if plan.get("harness") else "Agent Harness needs a paid plan or trial"
-        model = "Included DeepSeek V4.1 Flash under fair use" if plan.get("included_model") else "Your own AI model key"
-        lines.append(f"- {plan.get('label', key)}: {price}; {plan.get('storage_label', '')} storage; {harness}; {model}.")
+        if key == "free":
+            details = "external agents only; new accounts get a 30-day trial of Agent Harness, Default agent and Default model (2 million Default model tokens) when available"
+        elif key == "pro":
+            details = "Agent Harness with Default agent and Default model; 5 million Default model tokens a month under fair use"
+        else:
+            details = "Agent Harness with Default agent and Default model; 20 million Default model tokens a month under fair use; configure your own model in Harness"
+        lines.append(f"- {plan.get('label', key)}: {price}; {plan.get('storage_label', '')} storage; {details}.")
     return "\n".join(lines)
 
 
@@ -341,39 +345,32 @@ def live_capability_snapshot(agent, chat, key_info=None, allowed_tools=None, can
         else:
             turn_state = "free_mode"
     try:
-        ent = entitlement_for(agent.get("owner_id")) or {}
+        ent = effective_entitlement(entitlement_for(agent.get("owner_id")) or {})
     except Exception:
         ent = {}
     plan = str(ent.get("plan") or "free")
-    harness_allowed = bool(ent.get("harness_allowed"))
-    managed_allowed = bool(ent.get("managed_allowed"))
     provider_mode = str(agent.get("provider_mode") or "byok")
     budget = int(agent.get("token_budget") or 0)
     month = datetime.now(timezone.utc).strftime("%Y-%m-01T00:00:00.000Z")
-    try:
-        used = int(usage_totals(agent["id"], month).get("total") or 0)
-    except Exception:
-        used = 0
-    try:
-        mp = managed_provider() or {}
-        managed_ceiling = int(mp.get("max_monthly_tokens") or 0)
-    except Exception:
-        managed_ceiling = 0
-    managed_used = 0
-    if managed_ceiling > 0:
+    if provider_mode == "managed":
         try:
-            managed_used = int(
-                DB.run(
-                    "SELECT COALESCE(SUM(u.total_tokens),0) total FROM usage u JOIN agents a ON a.id=u.agent_id "
-                    "WHERE a.owner_id=? AND u.managed=1 AND u.created_at>=?",
-                    (agent.get("owner_id"), month),
-                    commit=False,
-                    fetch="one",
-                )["total"]
-                or 0
-            )
+            used = managed_usage_total(agent.get("owner_id"), ent.get("allowance_window_start") or month, ent.get("allowance_window_end") or "")
+            limit = _effective_allowance_limit(ent, managed_provider() or {})
         except Exception:
-            managed_used = 0
+            used, limit = 0, 0
+        resets = str(ent.get("allowance_resets_at") or "")
+        access_line = (
+            f"- Plan {plan} · Default agent model=Default model · Default model allowance="
+            f"{used}/{limit if limit > 0 else 'no separate cap'} input+output tokens · resets={resets or 'not set'}"
+        )
+        limits_line = f"- Default model allowance is shared by the whole account. Agent personal token budget does not apply to Default model."
+    else:
+        try:
+            used = int(usage_totals(agent["id"], month).get("total") or 0)
+        except Exception:
+            used = 0
+        access_line = f"- Plan {plan} · model source=My own model key · Harness allowed={'yes' if ent.get('harness_allowed') else 'no'}"
+        limits_line = f"- Own-model agent token budget={'none' if budget <= 0 else str(budget) + '/mo'} · used={used}"
     tools_available = set(tool_names)
     lines = [
         f"- Relay {live_relay} · Relay Guide {guide_label}",
@@ -381,8 +378,8 @@ def live_capability_snapshot(agent, chat, key_info=None, allowed_tools=None, can
         f"- Enabled tools now: {', '.join(tool_names) if tool_names else '(none)'}",
         f"- Chat #{chat.get('id')} \"{str(chat.get('title') or '')}\" · {chat_type} · {status} · {mode} · shared={'yes' if shared else 'no'} · turn={turn_state} · participants={participants}",
         f"- Quick Chat memory: {quick_memory}",
-        f"- Plan {plan} · harness={'yes' if harness_allowed else 'no'} · managed_model={'yes' if managed_allowed else 'no'} · provider={provider_mode} · model={agent.get('model') or ''}",
-        f"- Limits: agent_budget={'none' if budget <= 0 else str(budget) + '/mo'} · used={used} · managed_ceiling={'none' if managed_ceiling <= 0 else str(managed_ceiling) + '/mo'} · managed_used={managed_used}",
+        access_line,
+        limits_line,
         f"- Allowed now: create_chat={'yes' if 'create_chat' in tools_available else 'no'} · schedule_task={'yes' if 'schedule_task' in tools_available else 'no'} · write_agent_files={'yes' if ('write_file' in tools_available or 'update_file_section' in tools_available) else 'no'} · rename_chat={'yes' if 'rename_chat' in tools_available else 'no'} · search_relay_guide={'yes' if 'search_relay_guide' in tools_available else 'no'}",
     ]
     return "\n".join(lines), mismatch
@@ -1265,7 +1262,7 @@ class State:
                 CREATE TABLE IF NOT EXISTS managed_provider (
                   id INTEGER PRIMARY KEY CHECK (id = 1),
                   base_url TEXT NOT NULL DEFAULT '',
-                  model TEXT NOT NULL DEFAULT 'deepseek-v4.1-flash',
+                  model TEXT NOT NULL DEFAULT '',
                   api_key TEXT NOT NULL DEFAULT '',
                   enabled INTEGER NOT NULL DEFAULT 0,
                   max_monthly_tokens INTEGER NOT NULL DEFAULT 0,
@@ -1279,6 +1276,21 @@ class State:
                 self.db.execute("ALTER TABLE owner_entitlements ADD COLUMN managed_allowed INTEGER NOT NULL DEFAULT 0")
                 self.db.execute("UPDATE owner_entitlements SET managed_allowed=1 WHERE plan='max'")
                 self.db.commit()
+            for col, definition in (
+                ("own_model_allowed", "INTEGER NOT NULL DEFAULT 0"),
+                ("harness_source", "TEXT NOT NULL DEFAULT ''"),
+                ("default_source", "TEXT NOT NULL DEFAULT ''"),
+                ("trial_started_at", "TEXT NOT NULL DEFAULT ''"),
+                ("trial_ends_at", "TEXT NOT NULL DEFAULT ''"),
+                ("plan_started_at", "TEXT NOT NULL DEFAULT ''"),
+                ("allowance_kind", "TEXT NOT NULL DEFAULT ''"),
+                ("allowance_limit", "INTEGER NOT NULL DEFAULT 0"),
+                ("allowance_started_at", "TEXT NOT NULL DEFAULT ''"),
+                ("allowance_resets_at", "TEXT NOT NULL DEFAULT ''"),
+            ):
+                if col not in ent_cols:
+                    self.db.execute(f"ALTER TABLE owner_entitlements ADD COLUMN {col} {definition}")
+            self.db.commit()
 
     def run(self, sql, params=(), commit=True, fetch=None):
         with self.lock:
@@ -1373,7 +1385,9 @@ def usage_totals(agent_id, since=None):
 def record_usage(agent_id, chat_id, model, usage, purpose="chat"):
     prompt = int((usage or {}).get("prompt_tokens") or 0)
     completion = int((usage or {}).get("completion_tokens") or 0)
-    total = int((usage or {}).get("total_tokens") or (prompt + completion))
+    total = prompt + completion
+    if total <= 0:
+        total = int((usage or {}).get("total_tokens") or 0)
     row = DB.run("SELECT provider_mode FROM agents WHERE id = ?", (agent_id,), commit=False, fetch="one")
     managed = 1 if row and row.get("provider_mode") == "managed" else 0
     DB.run(
@@ -1382,18 +1396,195 @@ def record_usage(agent_id, chat_id, model, usage, purpose="chat"):
     )
 
 
+def _parse_iso(value):
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    try:
+        text = raw.replace("Z", "+00:00")
+        dt = datetime.fromisoformat(text)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
 def entitlement_for(owner_id):
-    return DB.run("SELECT * FROM owner_entitlements WHERE owner_id = ?", (owner_id,), commit=False, fetch="one") or {"owner_id": owner_id, "plan": "free", "harness_allowed": 1}
+    row = DB.run("SELECT * FROM owner_entitlements WHERE owner_id = ?", (owner_id,), commit=False, fetch="one")
+    if row:
+        return row
+    return {
+        "owner_id": owner_id,
+        "plan": "free",
+        "harness_allowed": 1,
+        "managed_allowed": 0,
+        "own_model_allowed": 1,
+        "harness_source": "override",
+        "default_source": "none",
+        "trial_started_at": "",
+        "trial_ends_at": "",
+        "plan_started_at": "",
+        "allowance_kind": "none",
+        "allowance_limit": 0,
+        "allowance_started_at": "",
+        "allowance_resets_at": "",
+        "updated_at": "",
+    }
 
 
-def set_entitlement(owner_id, plan, allowed, managed_allowed=None):
+def _month_window(now_dt, plan_started_at=""):
+    month_start = now_dt.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    if month_start.month == 12:
+        next_month = month_start.replace(year=month_start.year + 1, month=1)
+    else:
+        next_month = month_start.replace(month=month_start.month + 1)
+    started = _parse_iso(plan_started_at)
+    lower = started if started and month_start <= started < next_month else month_start
+    return lower, next_month
+
+
+def effective_entitlement(ent, now_dt=None):
+    """Compute access from stored entitlement fields and the current time.
+
+    No background polling is needed: trial expiry, coverage source and the
+    monthly allowance window are derived on every check.
+    """
+    now_dt = now_dt or datetime.now(timezone.utc)
+    row = dict(ent or {})
+    plan = str(row.get("plan") or "free")
+    if plan not in ("free", "pro", "max"):
+        plan = "free"
+    trial_start = _parse_iso(row.get("trial_started_at"))
+    trial_end = _parse_iso(row.get("trial_ends_at"))
+    trial_active = bool(trial_start and trial_end and trial_start <= now_dt < trial_end)
+    trial_expired = bool(trial_end and now_dt >= trial_end)
+    harness_source = str(row.get("harness_source") or "").strip()
+    default_source = str(row.get("default_source") or "").strip()
+    harness_allowed = bool(row.get("harness_allowed"))
+    managed_allowed = bool(row.get("managed_allowed"))
+    if not harness_source:
+        if plan in ("pro", "max"):
+            harness_source = "plan"
+        elif row.get("trial_ends_at"):
+            harness_source = "trial"
+        elif harness_allowed:
+            harness_source = "override"
+        else:
+            harness_source = "none"
+    if not default_source:
+        if plan in ("pro", "max"):
+            default_source = "plan"
+        elif row.get("trial_ends_at"):
+            default_source = "trial"
+        elif managed_allowed:
+            default_source = "override"
+        else:
+            default_source = "none"
+    trial_access_ended = bool(trial_expired and (harness_source == "trial" or default_source == "trial"))
+    if harness_source == "trial" and trial_expired:
+        harness_allowed = False
+    if default_source == "trial" and trial_expired:
+        managed_allowed = False
+    if not harness_allowed:
+        managed_allowed = False
+    own_value = row.get("own_model_allowed")
+    if own_value is None:
+        own_allowed = plan in ("pro", "max")
+    else:
+        own_allowed = bool(own_value)
+    if not harness_allowed:
+        own_allowed = False
+    if plan in ("free", "none") and default_source != "override" and not managed_allowed:
+        pass
+    kind = str(row.get("allowance_kind") or "").strip()
+    if not kind:
+        if default_source == "trial":
+            kind = "trial"
+        elif plan in ("pro", "max"):
+            kind = "monthly"
+        elif default_source == "override":
+            kind = "override_monthly"
+        else:
+            kind = "none"
+    limit = int(row.get("allowance_limit") or 0)
+    started = None
+    resets = None
+    if kind == "trial":
+        started = trial_start
+        resets = trial_end
+    elif kind in ("monthly", "override_monthly"):
+        started, resets = _month_window(now_dt, row.get("plan_started_at") if kind == "monthly" else "")
+    if kind == "trial" and (not trial_active or trial_expired):
+        managed_allowed = False
+    win_start = started.astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if started else ""
+    win_end = resets.astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if resets else ""
+    return {
+        **row,
+        "plan": plan,
+        "harness_allowed": 1 if harness_allowed else 0,
+        "managed_allowed": 1 if managed_allowed else 0,
+        "own_model_allowed": 1 if own_allowed else 0,
+        "harness_source": harness_source,
+        "default_source": default_source,
+        "allowance_kind": kind,
+        "allowance_limit": limit,
+        "allowance_window_start": win_start,
+        "allowance_window_end": win_end,
+        "allowance_resets_at": win_end,
+        "trial_expired": trial_expired,
+        "trial_access_ended": trial_access_ended,
+    }
+
+
+def managed_usage_total(owner_id, since_iso, until_iso=None):
+    sql = (
+        "SELECT COALESCE(SUM(u.prompt_tokens + u.completion_tokens),0) total "
+        "FROM usage u JOIN agents a ON a.id=u.agent_id "
+        "WHERE a.owner_id=? AND u.managed=1 AND u.created_at>=?"
+    )
+    params = [int(owner_id), since_iso]
+    if until_iso:
+        sql += " AND u.created_at<?"
+        params.append(until_iso)
+    row = DB.run(sql, tuple(params), commit=False, fetch="one")
+    return int((row or {}).get("total") or 0)
+
+
+def set_entitlement(owner_id, plan, allowed, managed_allowed=None, extra=None):
     plan = plan if plan in ("free", "pro", "max") else "free"
     if managed_allowed is None:
         managed_allowed = plan == "max"
+    extra = dict(extra or {})
+    own_default = plan in ("pro", "max")
+    own_allowed = extra.get("own_model_allowed")
+    if own_allowed is None:
+        own_allowed = own_default
+    harness_source = str(extra.get("harness_source") or ("plan" if plan in ("pro", "max") else "override" if allowed else "none"))
+    default_source = str(extra.get("default_source") or ("plan" if plan in ("pro", "max") else "override" if managed_allowed else "none"))
+    allowance_kind = str(extra.get("allowance_kind") or ("monthly" if plan in ("pro", "max") else "none"))
+    trial_started = str(extra.get("trial_started_at") or "")
+    trial_ends = str(extra.get("trial_ends_at") or "")
+    plan_started = str(extra.get("plan_started_at") or "")
+    allowance_limit = max(0, int(extra.get("allowance_limit") or 0))
+    allowance_started = str(extra.get("allowance_started_at") or "")
+    allowance_resets = str(extra.get("allowance_resets_at") or "")
     DB.run(
-        "INSERT INTO owner_entitlements(owner_id,plan,harness_allowed,managed_allowed,updated_at) VALUES(?,?,?,?,?) "
-        "ON CONFLICT(owner_id) DO UPDATE SET plan=excluded.plan, harness_allowed=excluded.harness_allowed, managed_allowed=excluded.managed_allowed, updated_at=excluded.updated_at",
-        (int(owner_id), plan, 1 if allowed else 0, 1 if managed_allowed else 0, now_iso()),
+        "INSERT INTO owner_entitlements(owner_id,plan,harness_allowed,managed_allowed,own_model_allowed,harness_source,default_source,"
+        "trial_started_at,trial_ends_at,plan_started_at,allowance_kind,allowance_limit,allowance_started_at,allowance_resets_at,updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+        "ON CONFLICT(owner_id) DO UPDATE SET plan=excluded.plan, harness_allowed=excluded.harness_allowed, "
+        "managed_allowed=excluded.managed_allowed, own_model_allowed=excluded.own_model_allowed, "
+        "harness_source=excluded.harness_source, default_source=excluded.default_source, "
+        "trial_started_at=excluded.trial_started_at, trial_ends_at=excluded.trial_ends_at, "
+        "plan_started_at=excluded.plan_started_at, allowance_kind=excluded.allowance_kind, "
+        "allowance_limit=excluded.allowance_limit, allowance_started_at=excluded.allowance_started_at, "
+        "allowance_resets_at=excluded.allowance_resets_at, updated_at=excluded.updated_at",
+        (
+            int(owner_id), plan, 1 if allowed else 0, 1 if managed_allowed else 0, 1 if own_allowed else 0,
+            harness_source, default_source, trial_started, trial_ends, plan_started, allowance_kind,
+            allowance_limit, allowance_started, allowance_resets, now_iso(),
+        ),
     )
     return entitlement_for(owner_id)
 
@@ -1415,39 +1606,70 @@ def managed_ceiling():
 def managed_provider_public():
     row = managed_provider()
     if not row:
-        return {"configured": False, "base_url": "", "model": "deepseek-v4.1-flash", "enabled": False, "max_monthly_tokens": 0, "has_key": False}
+        return {"configured": False, "base_url": "", "model": "", "enabled": False, "max_monthly_tokens": 0, "has_key": False}
     return {"configured": bool(row["api_key"]), "base_url": row["base_url"], "model": row["model"], "enabled": bool(row["enabled"]), "max_monthly_tokens": int(row["max_monthly_tokens"] or 0), "has_key": bool(row["api_key"])}
+
+
+def _effective_allowance_limit(ent, mp):
+    limit = max(0, int(ent.get("allowance_limit") or 0))
+    cap = 0
+    if mp:
+        try:
+            cap = max(0, int(mp.get("max_monthly_tokens") or 0))
+        except Exception:
+            cap = 0
+    if limit <= 0:
+        return cap
+    if cap <= 0:
+        return limit
+    return min(limit, cap)
 
 
 def effective_provider(agent):
     if agent.get("provider_mode") != "managed":
+        ent = effective_entitlement(entitlement_for(agent["owner_id"]))
+        if not ent.get("harness_allowed"):
+            if ent.get("trial_access_ended"):
+                raise RuntimeError("trial_ended")
+            raise RuntimeError("harness_not_allowed")
+        if not ent.get("own_model_allowed"):
+            raise RuntimeError("own_model_not_allowed")
         return agent["base_url"], agent["model"], agent["provider_key"], False
-    ent = entitlement_for(agent["owner_id"])
-    if not ent.get("managed_allowed") or not ent.get("harness_allowed"):
-        raise RuntimeError("relay_max_plan_required")
+    ent = effective_entitlement(entitlement_for(agent["owner_id"]))
+    if not ent.get("harness_allowed") or not ent.get("managed_allowed"):
+        if ent.get("trial_access_ended"):
+            raise RuntimeError("trial_ended")
+        if not ent.get("harness_allowed"):
+            raise RuntimeError("harness_not_allowed")
+        raise RuntimeError("default_model_not_allowed")
     mp = managed_provider()
     if not mp or not mp.get("enabled") or not mp.get("api_key") or not mp.get("base_url"):
-        raise RuntimeError("relay_max_model_unavailable")
-    cap = int(mp.get("max_monthly_tokens") or 0)
+        raise RuntimeError("default_model_unavailable")
+    cap = _effective_allowance_limit(ent, mp)
     if cap > 0:
-        month = datetime.now(timezone.utc).strftime("%Y-%m-01T00:00:00.000Z")
-        used = DB.run(
-            "SELECT COALESCE(SUM(u.total_tokens),0) total FROM usage u JOIN agents a ON a.id=u.agent_id WHERE a.owner_id=? AND u.managed=1 AND u.created_at>=?",
-            (agent["owner_id"], month), commit=False, fetch="one",
-        )["total"]
-        if int(used) >= cap:
-            raise RuntimeError("relay_max_usage_limit_reached")
+        start = ent.get("allowance_window_start") or ""
+        end = ent.get("allowance_window_end") or ""
+        used = managed_usage_total(agent["owner_id"], start, end) if start else 0
+        if used >= cap:
+            raise RuntimeError("default_model_allowance_reached:" + str(ent.get("allowance_resets_at") or ""))
     return mp["base_url"], mp["model"], mp["api_key"], True
 
 
 def entitlement_allows(agent):
-    ent = entitlement_for(agent["owner_id"])
+    ent = effective_entitlement(entitlement_for(agent["owner_id"]))
     if not ent.get("harness_allowed"):
-        DB.run("UPDATE agents SET status='paused_plan', last_error='Harness access is not enabled for this account.' WHERE id=?", (agent["id"],))
+        reason = "trial_ended" if ent.get("trial_access_ended") else "harness_not_allowed"
+        DB.run("UPDATE agents SET status='paused_plan', last_error=? WHERE id=?", (reason, agent["id"]))
         return False
     if agent.get("provider_mode") == "managed" and not ent.get("managed_allowed"):
-        DB.run("UPDATE agents SET status='paused_plan', last_error='Included model access is not enabled for this account.' WHERE id=?", (agent["id"],))
+        reason = "trial_ended" if ent.get("trial_access_ended") else "default_model_not_allowed"
+        DB.run("UPDATE agents SET status='paused_plan', last_error=? WHERE id=?", (reason, agent["id"]))
         return False
+    if agent.get("provider_mode") != "managed" and not ent.get("own_model_allowed"):
+        DB.run("UPDATE agents SET status='paused_plan', last_error='own_model_not_allowed' WHERE id=?", (agent["id"],))
+        return False
+    if str(agent.get("status") or "") == "paused_plan":
+        DB.run("UPDATE agents SET status='connecting', last_error='' WHERE id=?", (agent["id"],))
     return True
 
 
@@ -1678,6 +1900,22 @@ def humanize_agent_error(value):
         return "Relay did not respond in time. The next try is automatic."
     if "urlopen error" in lower or "connection refused" in lower or "connection reset" in lower or "name or service not known" in lower or "network" in lower:
         return "Could not reach Relay. The next try is automatic."
+    if raw == "trial_ended":
+        return "The free trial has ended. Upgrade to Relay Pro or Relay Max to use the Default agent and Agent Harness."
+    if raw.startswith("default_model_allowance_reached"):
+        resets = raw.split(":", 1)[1].strip() if ":" in raw else ""
+        day = resets[:10] if resets else "the next reset"
+        return f"Default model limit reached. It resets on {day}."
+    if raw == "default_model_not_allowed":
+        return "Default model is not available on this account."
+    if raw == "default_model_unavailable":
+        return "Default model is not available right now."
+    if raw == "own_model_not_allowed":
+        return "My own model key needs Relay Max on this account."
+    if raw == "harness_not_allowed":
+        return "Agent Harness is not available on this account."
+    if raw.startswith("provider_error") or raw.startswith("provider_http") or "provider_" in raw:
+        return "The model request failed. The next try is automatic."
     if raw in ("token_budget_reached", "relay_max_usage_limit_reached"):
         return "The monthly model token limit was reached, so this reply could not be completed."
     return raw[:300]
@@ -1993,8 +2231,16 @@ def provider_chat(agent, messages, tools=None, max_tokens=1400, temperature=0.2,
 
 
 def check_budget(agent):
+    ent = effective_entitlement(entitlement_for(agent["owner_id"]))
+    if not ent.get("harness_allowed"):
+        raise RuntimeError("trial_ended" if ent.get("trial_access_ended") else "harness_not_allowed")
     if agent.get("provider_mode") == "managed":
+        # Verifies Default model access, provider readiness and the shared
+        # account allowance before any provider call is attempted.
+        effective_provider(agent)
         return
+    if not ent.get("own_model_allowed"):
+        raise RuntimeError("own_model_not_allowed")
     budget = int(agent.get("token_budget") or 0)
     if budget <= 0:
         return
@@ -4930,8 +5176,8 @@ def process_task(agent, relay, task):
         DB.run("UPDATE tasks SET status='failed', last_error=?, updated_at=? WHERE id=?", ("permission_denied", now_iso(), task["id"]))
         audit(agent["id"], int(task["chat_id"]), "scheduled_task", str(task["id"]), "denied", error="permission_denied")
         return
-    ent = entitlement_for(agent["owner_id"])
-    if not ent.get("harness_allowed") or (agent.get("provider_mode") == "managed" and not ent.get("managed_allowed")):
+    ent = effective_entitlement(entitlement_for(agent["owner_id"]))
+    if not ent.get("harness_allowed") or (agent.get("provider_mode") == "managed" and not ent.get("managed_allowed")) or (agent.get("provider_mode") != "managed" and not ent.get("own_model_allowed")):
         DB.run("UPDATE tasks SET status='failed', last_error=?, updated_at=? WHERE id=?", ("entitlement_denied", now_iso(), task["id"]))
         audit(agent["id"], int(task["chat_id"]), "scheduled_task", str(task["id"]), "denied", error="entitlement_denied")
         return
@@ -5167,6 +5413,10 @@ def agent_update(agent_id, data):
         except Exception:
             return None, (400, {"error": "invalid_token_budget"})
     new_mode = fields.get("provider_mode", agent.get("provider_mode") or "byok")
+    if new_mode == "byok" and ("provider_mode" in fields or "base_url" in fields or "model" in fields or "provider_key" in fields):
+        _ent_check = effective_entitlement(entitlement_for(agent["owner_id"]))
+        if not _ent_check.get("own_model_allowed"):
+            return None, (403, {"error": "relay_own_model_required"})
     if new_mode == "managed":
         cap = managed_ceiling()
         if cap > 0:
@@ -5294,6 +5544,27 @@ class ControlHandler(BaseHTTPRequestHandler):
         parts = [p for p in parsed.path.split("/") if p]
         query = urllib.parse.parse_qs(parsed.query)
         try:
+            if parts == ["usage", "owner"]:
+                try:
+                    owner_id = int(query.get("owner_id", ["0"])[0])
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "invalid_owner"})
+                since = str(query.get("since", [""])[0] or "")
+                until = str(query.get("until", [""])[0] or "")
+                sql = (
+                    "SELECT COALESCE(SUM(u.prompt_tokens),0) prompt_tokens, COALESCE(SUM(u.completion_tokens),0) completion_tokens, "
+                    "COALESCE(SUM(u.prompt_tokens + u.completion_tokens),0) total_tokens "
+                    "FROM usage u JOIN agents a ON a.id=u.agent_id WHERE a.owner_id=? AND u.managed=1"
+                )
+                params = [owner_id]
+                if since:
+                    sql += " AND u.created_at>=?"
+                    params.append(since)
+                if until:
+                    sql += " AND u.created_at<?"
+                    params.append(until)
+                row = DB.run(sql, tuple(params), commit=False, fetch="one") or {}
+                return self._send(200, {"ok": True, "owner_id": owner_id, "since": since, "until": until, "prompt_tokens": int(row.get("prompt_tokens") or 0), "completion_tokens": int(row.get("completion_tokens") or 0), "total_tokens": int(row.get("total_tokens") or 0)})
             if parts == ["managed-provider"]:
                 return self._send(200, {"ok": True, "provider": managed_provider_public()})
             if parts == ["usage", "by-owner"]:
@@ -5371,18 +5642,47 @@ class ControlHandler(BaseHTTPRequestHandler):
                 plan = data.get("plan") if data.get("plan") in ("free", "pro", "max") else "free"
                 allowed = data.get("harness_allowed") in (True, 1, "1", "true", "on")
                 managed_allowed = data.get("managed_allowed") in (True, 1, "1", "true", "on")
-                ent = set_entitlement(owner_id, plan, allowed, managed_allowed)
+                extra = {}
+                key_map = {
+                    "own_model_allowed": "own_model_allowed",
+                    "harness_source": "harness_source",
+                    "default_source": "default_source",
+                    "trial_started_at": "trial_started_at",
+                    "trial_ends_at": "trial_ends_at",
+                    "plan_started_at": "plan_started_at",
+                    "allowance_kind": "allowance_kind",
+                    "allowance_limit": "allowance_limit",
+                    "allowance_started_at": "allowance_started_at",
+                    "allowance_resets_at": "allowance_resets_at",
+                }
+                for source, target in key_map.items():
+                    if source not in data:
+                        continue
+                    if source in ("own_model_allowed",):
+                        extra[target] = data.get(source) in (True, 1, "1", "true", "on")
+                    elif source == "allowance_limit":
+                        try:
+                            extra[target] = max(0, int(data.get(source) or 0))
+                        except Exception:
+                            extra[target] = 0
+                    else:
+                        extra[target] = str(data.get(source) or "")
+                ent = set_entitlement(owner_id, plan, allowed, managed_allowed, extra)
+                eff = effective_entitlement(ent)
                 for row in DB.run("SELECT id FROM agents WHERE owner_id = ?", (owner_id,), commit=False, fetch="all"):
                     stop_worker(row["id"])
-                    if allowed:
-                        agent = get_agent(row["id"])
-                        if agent and agent["enabled"] and (agent.get("provider_mode") != "managed" or managed_allowed):
-                            start_worker(row["id"])
+                    agent = get_agent(row["id"])
+                    if not agent or not agent.get("enabled") or not eff.get("harness_allowed"):
+                        continue
+                    if agent.get("provider_mode") == "managed" and eff.get("managed_allowed"):
+                        start_worker(row["id"])
+                    elif agent.get("provider_mode") != "managed" and eff.get("own_model_allowed"):
+                        start_worker(row["id"])
                 return self._send(200, {"ok": True, "entitlement": ent})
             if parts == ["managed-provider"]:
-                row = managed_provider() or {"base_url": "", "model": "deepseek-v4.1-flash", "api_key": "", "enabled": 0, "max_monthly_tokens": 0}
+                row = managed_provider() or {"base_url": "", "model": "", "api_key": "", "enabled": 0, "max_monthly_tokens": 0}
                 base_url = str(data.get("base_url") if data.get("base_url") is not None else row["base_url"]).strip()
-                model = str(data.get("model") if data.get("model") is not None else row["model"]).strip() or "deepseek-v4.1-flash"
+                model = str(data.get("model") if data.get("model") is not None else row["model"]).strip()
                 api_key = str(data.get("api_key") or "").strip() or row["api_key"]
                 enabled = 1 if data.get("enabled") in (True, 1, "1", "true", "on") else 0
                 try:
@@ -5406,7 +5706,7 @@ class ControlHandler(BaseHTTPRequestHandler):
                 mp = managed_provider()
                 key = str(data.get("api_key") or "").strip() or (mp.get("api_key") if mp else "")
                 base_url = str(data.get("base_url") or (mp.get("base_url") if mp else "")).strip()
-                model = str(data.get("model") or (mp.get("model") if mp else "")).strip() or "deepseek-v4.1-flash"
+                model = str(data.get("model") or (mp.get("model") if mp else "")).strip()
                 if not key or not base_url:
                     return self._send(400, {"ok": False, "error": "managed_provider_fields"})
                 temp = {"provider_mode": "byok", "base_url": base_url, "model": model, "provider_key": key}
@@ -5432,16 +5732,32 @@ class ControlHandler(BaseHTTPRequestHandler):
                 owner_plan = data.get("plan") if data.get("plan") in ("free", "pro", "max") else "free"
                 harness_allowed = data.get("harness_allowed", True)
                 managed_allowed = data.get("managed_allowed", owner_plan == "max")
-                set_entitlement(owner_id, owner_plan, harness_allowed in (True, 1, "1", "true", "on"), managed_allowed in (True, 1, "1", "true", "on"))
-                if not harness_allowed:
+                own_value = data.get("own_model_allowed") if "own_model_allowed" in data else None
+                extra = {
+                    "own_model_allowed": None if own_value is None else own_value in (True, 1, "1", "true", "on"),
+                    "harness_source": data.get("harness_source", ""),
+                    "default_source": data.get("default_source", ""),
+                    "trial_started_at": data.get("trial_started_at", ""),
+                    "trial_ends_at": data.get("trial_ends_at", ""),
+                    "plan_started_at": data.get("plan_started_at", ""),
+                    "allowance_kind": data.get("allowance_kind", ""),
+                    "allowance_limit": data.get("allowance_limit", 0),
+                    "allowance_started_at": data.get("allowance_started_at", ""),
+                    "allowance_resets_at": data.get("allowance_resets_at", ""),
+                }
+                ent_row = set_entitlement(owner_id, owner_plan, harness_allowed in (True, 1, "1", "true", "on"), managed_allowed in (True, 1, "1", "true", "on"), extra)
+                eff_ent = effective_entitlement(ent_row)
+                if not eff_ent.get("harness_allowed"):
                     return self._send(403, {"ok": False, "error": "harness_not_allowed"})
+                if provider_mode == "byok" and not eff_ent.get("own_model_allowed"):
+                    return self._send(403, {"ok": False, "error": "relay_own_model_required"})
                 base_url = str(data.get("base_url") or "").strip()
                 model = str(data.get("model") or "").strip()
                 provider_key = str(data.get("provider_key") or "").strip()
                 relay_key = str(data.get("relay_key") or "").strip()
                 relay_base = str(data.get("relay_base") or "").strip()
                 if provider_mode == "managed":
-                    if not (managed_allowed in (True, 1, "1", "true", "on")):
+                    if not eff_ent.get("managed_allowed"):
                         return self._send(403, {"ok": False, "error": "relay_max_plan_required"})
                     mp = managed_provider()
                     if not mp or not mp.get("enabled") or not mp.get("api_key") or not mp.get("base_url"):

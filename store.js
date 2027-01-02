@@ -610,7 +610,8 @@ function createStore(db) {
         (SELECT COALESCE(SUM(COALESCE(stored_size, size)), 0) FROM staged_attachments WHERE owner_id = ?)
         AS bytes`),
     listAdminUsers: db.prepare(`
-      SELECT o.id, o.username, o.is_admin, o.plan, o.storage_limit_bytes, o.harness_access_override, o.managed_access_override, o.created_at,
+      SELECT o.id, o.username, o.is_admin, o.plan, o.storage_limit_bytes, o.harness_access_override, o.managed_access_override,
+             o.trial_started_at, o.trial_ends_at, o.plan_started_at, o.own_model_grandfathered, o.created_at,
              (SELECT COUNT(*) FROM chats c WHERE c.owner_id = o.id) AS chat_count,
              (SELECT COUNT(*) FROM messages m WHERE m.owner_id = o.id) AS message_count,
              ((SELECT COALESCE(SUM(LENGTH(CAST(m.body AS BLOB))), 0) FROM messages m WHERE m.owner_id = o.id) +
@@ -788,18 +789,35 @@ function createStore(db) {
     getHarnessBindingByKey: (ownerId, keyId) =>
       db.prepare('SELECT * FROM harness_bindings WHERE owner_id = ? AND relay_key_id = ?').get(ownerId, keyId) || null,
     getHarnessBindingByAgent: (agentId) => db.prepare('SELECT * FROM harness_bindings WHERE harness_agent_id = ?').get(agentId) || null,
-    createHarnessBinding: ({ ownerId, agentId, relayKeyId, enabled = 1 }) => {
+    createHarnessBinding: ({ ownerId, agentId, relayKeyId, enabled = 1, isDefault = false }) => {
       const now = nowIso();
-      db.prepare('INSERT INTO harness_bindings(owner_id, harness_agent_id, relay_key_id, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+      db.prepare('INSERT INTO harness_bindings(owner_id, harness_agent_id, relay_key_id, enabled, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
         ownerId,
         agentId,
         relayKeyId,
         enabled ? 1 : 0,
+        isDefault ? 1 : 0,
         now,
         now,
       );
       return db.prepare('SELECT * FROM harness_bindings WHERE harness_agent_id = ?').get(agentId);
     },
+    getDefaultHarnessBinding: (ownerId) =>
+      db.prepare('SELECT * FROM harness_bindings WHERE owner_id = ? AND is_default = 1').get(ownerId) || null,
+    listBannerDismissals: (ownerId) =>
+      db.prepare('SELECT state, dismissed_at FROM owner_banner_dismissals WHERE owner_id = ?').all(ownerId),
+    dismissBanner: (ownerId, state) =>
+      db
+        .prepare('INSERT INTO owner_banner_dismissals(owner_id, state, dismissed_at) VALUES (?, ?, ?) ON CONFLICT(owner_id, state) DO NOTHING')
+        .run(ownerId, String(state || ''), nowIso()).changes > 0,
+    startTrial: (ownerId, { startedAt, endsAt, source = 'signup' }) =>
+      db
+        .prepare(
+          'UPDATE owner SET trial_started_at = ?, trial_ends_at = ?, trial_source = ? ' +
+            'WHERE id = ? AND trial_started_at IS NULL AND trial_ends_at IS NULL',
+        )
+        .run(startedAt, endsAt, source, ownerId).changes > 0,
+    listOwnerIds: () => db.prepare('SELECT id FROM owner ORDER BY id ASC').all().map((row) => row.id),
     setHarnessBindingEnabled: (ownerId, agentId, enabled) =>
       db.prepare('UPDATE harness_bindings SET enabled = ?, updated_at = ? WHERE owner_id = ? AND harness_agent_id = ?').run(enabled ? 1 : 0, nowIso(), ownerId, agentId).changes > 0,
     deleteHarnessBinding: (ownerId, agentId) =>
@@ -1188,8 +1206,24 @@ function createStore(db) {
     deleteOwnerPushSubscriptions: (ownerId) => q.deleteOwnerPushSubscriptions.run(ownerId),
     setOwnerPlanStorage: (ownerId, plan, storageLimitBytes) =>
       db.prepare('UPDATE owner SET plan = ?, storage_limit_bytes = ? WHERE id = ?').run(plan, storageLimitBytes ?? null, ownerId).changes > 0,
-    setOwnerAdminControls: (ownerId, { plan, storageLimitBytes = null, harnessOverride = null, managedOverride = null }) =>
-      db.prepare('UPDATE owner SET plan = ?, storage_limit_bytes = ?, harness_access_override = ?, managed_access_override = ? WHERE id = ?').run(plan, storageLimitBytes ?? null, harnessOverride ?? null, managedOverride ?? null, ownerId).changes > 0,
+    setOwnerAdminControls: (ownerId, { plan, storageLimitBytes = null, harnessOverride = null, managedOverride = null, planStartedAt = undefined }) => {
+      const current = db.prepare('SELECT plan, plan_started_at FROM owner WHERE id = ?').get(ownerId);
+      const nextPlanStarted = planStartedAt !== undefined
+        ? planStartedAt
+        : current && current.plan !== plan && plan !== 'free'
+          ? nowIso()
+          : current
+            ? current.plan_started_at
+            : null;
+      return (
+        db
+          .prepare(
+            'UPDATE owner SET plan = ?, storage_limit_bytes = ?, harness_access_override = ?, managed_access_override = ?, plan_started_at = ? WHERE id = ?',
+          )
+          .run(plan, storageLimitBytes ?? null, harnessOverride ?? null, managedOverride ?? null, nextPlanStarted ?? null, ownerId)
+          .changes > 0
+      );
+    },
     setOwnerNotificationsEnabled: (ownerId, enabled) =>
       q.setOwnerNotificationsEnabled.run(enabled ? 1 : 0, ownerId).changes > 0,
     setOwnerMobileNavPill: (ownerId, enabled) =>

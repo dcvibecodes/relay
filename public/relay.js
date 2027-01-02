@@ -9383,38 +9383,60 @@
         storage: box.querySelector('[data-summary-storage]'),
         harness: box.querySelector('[data-summary-harness]'),
         model: box.querySelector('[data-summary-model]'),
+        own: box.querySelector('[data-summary-own]'),
         ceiling: box.querySelector('[data-summary-ceiling]'),
       };
       function values() {
         return { plan: plan.value, storage: storage.value.trim(), harness: harness.value, managed: managed.value };
       }
       var initial = values();
+      function num(name, fallback) {
+        var value = Number(form.getAttribute(name));
+        return Number.isFinite(value) && value > 0 ? value : fallback;
+      }
       function planLabel(value) {
         return value === 'max' ? 'Relay Max' : value === 'pro' ? 'Relay Pro' : 'Free';
+      }
+      function planTokens(value) {
+        if (value === 'max') return num('data-max-tokens', 20000000);
+        if (value === 'pro') return num('data-pro-tokens', 5000000);
+        return num('data-trial-tokens', 2000000);
+      }
+      function tokens(value) {
+        return Number(value || 0).toLocaleString('en-US');
       }
       function render() {
         var v = values();
         var modelReady = form.getAttribute('data-model-ready') === '1';
+        var trialActive = form.getAttribute('data-trial-active') === '1';
+        var trialEnded = form.getAttribute('data-trial-ended') === '1';
+        var grandfathered = form.getAttribute('data-own-grandfathered') === '1';
         var storageText = v.storage && Number(v.storage) > 0
           ? Number(v.storage) + ' MB (custom)'
           : (v.plan === 'free' ? '25 MB (plan default)' : '1 GB (plan default)');
         var harnessText;
         if (v.harness === 'block') harnessText = 'Off — set by admin';
         else if (v.harness === 'allow') harnessText = 'On — set by admin';
-        else if (v.managed === 'allow') harnessText = 'On — trial';
+        else if (v.managed === 'allow') harnessText = 'On — set by admin';
         else if (v.plan === 'pro' || v.plan === 'max') harnessText = 'On — included with ' + planLabel(v.plan);
-        else harnessText = 'Off — not in Free';
+        else if (trialActive) harnessText = 'On — trial';
+        else if (trialEnded) harnessText = 'Off — trial ended';
+        else harnessText = 'Off — not in plan';
         var modelText;
-        if (!modelReady) modelText = 'Off — included model is off';
+        if (!modelReady) modelText = 'Off — Default model is off';
         else if (v.harness === 'block') modelText = 'Off — Harness is off';
         else if (v.managed === 'block') modelText = 'Off — set by admin';
-        else if (v.managed === 'allow') modelText = 'On — trial';
-        else if (v.plan === 'max') modelText = 'On — included with Relay Max';
-        else modelText = 'Off — Relay Max only';
+        else if (v.managed === 'allow') modelText = 'On — set by admin (' + tokens(planTokens(v.plan === 'free' ? 'free' : v.plan)) + ' tokens/month)';
+        else if (v.plan === 'pro' || v.plan === 'max') modelText = 'On — ' + planLabel(v.plan) + ' (' + tokens(planTokens(v.plan)) + ' tokens/month)';
+        else if (trialActive) modelText = 'On — trial (' + tokens(planTokens('free')) + ' tokens)';
+        else if (trialEnded) modelText = 'Off — trial ended';
+        else modelText = 'Off — not in plan';
+        var ownText = v.plan === 'max' ? 'On — Relay Max' : grandfathered ? 'On — grandfathered' : 'Off';
         labels.storage.textContent = 'Storage: ' + storageText;
         labels.harness.textContent = 'Harness: ' + harnessText;
-        labels.model.textContent = 'Included model: ' + modelText;
-        labels.ceiling.textContent = 'Fair-use limit: ' + form.getAttribute('data-ceiling');
+        labels.model.textContent = 'Default model: ' + modelText;
+        if (labels.own) labels.own.textContent = 'My own model key: ' + ownText;
+        labels.ceiling.textContent = 'Allowance: ' + form.getAttribute('data-ceiling');
         var dirty = v.plan !== initial.plan || v.storage !== initial.storage || v.harness !== initial.harness || v.managed !== initial.managed;
         title.textContent = dirty ? 'Current access (preview)' : 'Current access';
         unsaved.hidden = !dirty;

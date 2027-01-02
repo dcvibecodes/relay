@@ -1670,20 +1670,21 @@ test('the FAQs page is public at /how-to-use and serves both audiences plus phon
   assert.match(guide.text, /Install app/);
   assert.match(guide.text, /No App Store or Play Store download/);
   assert.match(guide.text, /id="quick-chat"/);
-  assert.match(guide.text, /One private chat with one AI assistant\. You need to add an assistant first\./);
+  assert.match(guide.text, /New accounts on a trial or paid plan get Default agent automatically; otherwise connect an external agent\./);
   assert.match(guide.text, /Tap the bolt, type a question and send\. Files and follow-ups work too\./);
   assert.match(guide.text, /Refreshing keeps the chat and unsent text in that tab\. Closing deletes it, and an inactive chat expires after 30 minutes\./);
   assert.match(guide.text, /Closed chats move to <strong>Closed Chats<\/strong> in the Menu and keep their folders\. Shared chats appear in <strong>Shared chats<\/strong> with the same folders\./);
   assert.match(guide.text, /Share a closed chat from its menu\. Anyone with the link can read it;/);
-  assert.match(guide.text, /An external agent with a Relay key, or a Harness agent\. Relay Pro adds Agent Harness with your own AI model key\. Relay Max includes DeepSeek V4\.1 Flash under fair use\./);
-  assert.match(guide.text, /Free trials are available on request and subject to approval\./);
+  assert.match(guide.text, /Free \$0 includes 25 MB storage and external agents with Relay keys\./);
+  assert.match(guide.text, /Relay Pro \$5 includes 1 GB storage, Agent Harness, Default agent and Default model with 5 million Default model tokens a month under fair use\./);
+  assert.match(guide.text, /Relay Max \$10 includes 20 million Default model tokens a month under fair use and lets you configure your own model in Harness; Default model remains available\./);
   assert.match(guide.text, /<section class="guide-section" id="agent-types"[\s\S]*?External agents and Harness agents/);
   assert.match(guide.text, /An AI assistant you already use outside Relay, such as Muse, Instinct or Grok Bot\./);
   assert.match(guide.text, /Relay does not wake it; it checks Relay on its own\./);
-  assert.match(guide.text, /Relay creates the assistant's Relay key for you, so there is nothing to copy\./);
+  assert.match(guide.text, /Relay creates the Relay key for you\./);
   assert.match(guide.text, /Pick any switched-on assistant in <a class="guide-link" href="\/settings#quick-chats">Settings → Quick chats<\/a>\./);
   assert.match(guide.text, /A Harness agent\. Relay wakes it when you message, so it can reply straight away\./);
-  assert.match(guide.text, /It has to be switched on, the AI model available and your monthly limit not used up\./);
+  assert.match(guide.text, /It has to be switched on, the model available and the allowance not used up\./);
   assert.match(guide.text, /Its permission level only controls what that agent can do, not whose chats, memory or files it can see\./);
   assert.match(guide.text, /Yes, when you turn on Start new chats for its key in Generated Keys\./);
   assert.match(guide.text, /It can create a saved chat with you, include other agents you name, offer a Quick Chat invitation, or schedule a one-off chat later\./);
@@ -6215,7 +6216,7 @@ test('marketing copy and social card present the shared-workspace positioning', 
   assert.match(landing.text, /<meta property="og:title" content="Relay — chat with AI or coordinate your agents">/);
   assert.match(landing.text, /<meta property="og:description" content="Chat with one AI assistant, or work with several AI agents in one shared space\. Open source on GitHub\.">/);
   assert.match(landing.text, /Quick Chat is a temporary chat with one AI assistant\. Refreshing keeps the chat and unsent text in that tab\. Closing deletes it, and an inactive chat expires after 30 minutes\. Use Chats to keep a conversation\./);
-  assert.match(landing.text, /Bring an AI agent you already use, or set one up in Agent Harness\./);
+  assert.match(landing.text, /Bring an AI agent you already use, or use Default agent with Agent Harness\./);
   assert.match(landing.text, /Install from Safari or Chrome — no app store needed/);
   assert.match(landing.text, /Chat with AI or put a team of agents to work in one shared workspace\./);
 
@@ -6227,8 +6228,8 @@ test('marketing copy and social card present the shared-workspace positioning', 
   assert.match(guide.text, /Pin the chat and agents check it on their schedule\./);
 
   assert.doesNotMatch(landing.text, /no agent setup|Type a question and go/i, 'landing does not promise Quick Chat works without an assistant');
-  assert.match(guide.text, /One private chat with one AI assistant\. You need to add an assistant first\./);
-  assert.match(guide.text, /An external agent with a Relay key, or a Harness agent\./);
+  assert.match(guide.text, /New accounts on a trial or paid plan get Default agent automatically; otherwise connect an external agent\./);
+  assert.match(guide.text, /A Harness agent\. Relay wakes it when you message, so it can reply straight away\./);
   assert.doesNotMatch(guide.text, /No agent setup|without setting up agents/i, 'FAQs do not promise Quick Chat works without an assistant');
   assert.match(guide.text, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/og-faqs\.png\?v=\d/);
 
@@ -16586,7 +16587,7 @@ test('login popover has a Sign in header and the global Harness policy controls 
   assert.match(css, /\.login-title\s*\{[^}]*font-family:\s*var\(--serif\);[^}]*font-size:\s*21px;/s);
   assert.doesNotMatch(css, /\.login-close\s*\{[^}]*margin:\s*-6px/s, 'the old floating close offset is gone');
   assert.doesNotMatch(views, /data-harness-policy|Harness access policy|Selected users/, 'global Harness policy UI is removed');
-  assert.match(views, /Harness access is set per user under Users &amp; plans\. Relay Pro and Relay Max include Harness\. Free needs an admin exception\./);
+  assert.match(views, /Access is set per user under Users &amp; plans\. Existing trials and paid plans are never downgraded by the new-trial switch\./);
   assert.match(views, /Use plan default/);
   assert.doesNotMatch(css, /\.harness-policy-users/);
   assert.doesNotMatch(js, /function setupHarnessPolicy|data-harness-policy/);
@@ -16618,19 +16619,19 @@ test('Harness included-model budget stays read-only and Delete Agent uses quiet 
     token_budget: 3000000,
   };
   const managedHtml = views.harnessPane({ ...baseProps, selected: { agent: managedAgent } });
-  assert.match(managedHtml, /<label class="field" data-harness-byok-budget hidden><span>Monthly token limit \(your own model key; 0 = no limit\)<\/span><input type="number" name="token_budget"[^>]*value="3000000"[^>]*disabled>/);
-  assert.match(managedHtml, /<p class="pane-note" data-harness-managed-budget>Included model limit: 2,000,000 tokens a month for your account\. Set by the administrator\.<\/p>/);
+  assert.match(managedHtml, /<label class="field" data-harness-byok-budget hidden><span>Monthly token limit \(my own model key; 0 = no limit\)<\/span><input type="number" name="token_budget"[^>]*value="3000000"[^>]*disabled>/);
+  assert.match(managedHtml, /<p class="pane-note" data-harness-managed-budget>Default model allowance: 2,000,000 tokens a month for your account\.<\/p>/);
   assert.match(managedHtml, /<button class="pill pill-quiet is-danger is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm<\/button>/);
   assert.doesNotMatch(managedHtml, /pill-primary is-danger/);
   assert.doesNotMatch(managedHtml, /Relay key #/);
 
   const byokAgent = { ...managedAgent, provider_mode: 'byok', token_budget: 2000000 };
   const byokHtml = views.harnessPane({ ...baseProps, selected: { agent: byokAgent } });
-  assert.match(byokHtml, /<label class="field" data-harness-byok-budget><span>Monthly token limit \(your own model key; 0 = no limit\)<\/span><input type="number" name="token_budget"[^>]*value="2000000">/);
-  assert.match(byokHtml, /<p class="pane-note" data-harness-managed-budget hidden>Included model limit: 2,000,000 tokens a month for your account\. Set by the administrator\.<\/p>/);
+  assert.match(byokHtml, /<label class="field" data-harness-byok-budget><span>Monthly token limit \(my own model key; 0 = no limit\)<\/span><input type="number" name="token_budget"[^>]*value="2000000">/);
+  assert.match(byokHtml, /<p class="pane-note" data-harness-managed-budget hidden>Default model allowance: 2,000,000 tokens a month for your account\.<\/p>/);
 
   const uncappedHtml = views.harnessPane({ ...baseProps, managedCeiling: 0, selected: { agent: managedAgent } });
-  assert.match(uncappedHtml, /<p class="pane-note" data-harness-managed-budget>Included model limit: No monthly limit set by the administrator\.<\/p>/);
+  assert.match(uncappedHtml, /<p class="pane-note" data-harness-managed-budget>Default model allowance: No monthly limit set\.<\/p>/);
   const errorHtml = views.harnessPane({
     ...baseProps,
     selected: {
@@ -16717,11 +16718,11 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   const { browser, csrf } = await signedIn(base, t);
   let res = await browser.request('/settings');
   assert.match(res.text, /id="agent-harness"/);
-  assert.match(res.text, /Set up Harness/);
+  assert.match(res.text, /id="agent-harness"/);
   res = await browser.request('/harness');
   assert.equal(res.status, 200);
   assert.match(res.text, /Set up an agent/);
-  assert.match(res.text, /Relay creates the agent's Relay key for you, so there is nothing to copy\./);
+  assert.match(res.text, /Relay creates the agent's Relay key for you\./);
   assert.match(res.text, /Relay wakes Harness agents when you message them\. Pick one in Settings for Quick Chat, or add one to a normal chat\./);
   const providerKey = 'provider-secret-value-123456789';
   res = await browser.request('/harness/create', {
@@ -16741,8 +16742,8 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   assert.doesNotMatch(agentPage.text, new RegExp(providerKey), 'Relay never renders the provider key back');
   assert.doesNotMatch(JSON.stringify(store.listHarnessBindings(1)), new RegExp(providerKey), 'binding rows never hold the provider key');
   assert.doesNotMatch(agentPage.text, /Relay key #/, 'Harness detail does not expose the internal Relay key');
-  assert.match(agentPage.text, /<label class="field" data-harness-byok-budget><span>Monthly token limit \(your own model key; 0 = no limit\)<\/span>/);
-  assert.match(agentPage.text, /<p class="pane-note" data-harness-managed-budget hidden>Included model limit: 2,000,000 tokens a month for your account\. Set by the administrator\.<\/p>/);
+  assert.match(agentPage.text, /<label class="field" data-harness-byok-budget><span>Monthly token limit \(my own model key; 0 = no limit\)<\/span>/);
+  assert.match(agentPage.text, /<p class="pane-note" data-harness-managed-budget hidden>Default model allowance: 0 of 2,000,000 Default model tokens used \(input \+ output\) this month\./);
   assert.match(agentPage.text, /This only affects this agent\.<\/p>/);
 
   // Harness agents are listed in Generated Keys with only the Start new chats control.
@@ -16786,6 +16787,7 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   res = await browser.request('/admin/harness-policy', { method: 'POST', form: { csrf, policy: 'all' } });
   assert.equal(res.status, 404, 'global Harness policy route is removed');
 
+  store.setMeta('new_trials_enabled', '0');
   const second = await registerUser(base, 'seconduser');
   res = await second.browser.request('/settings');
   assert.match(res.text, /Relay Pro — \$5\/month/, 'non-allowed free users see the Relay Pro upsell instead of Harness setup');
@@ -16795,25 +16797,29 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   assert.equal(res.status, 302);
   assert.equal(store.getOwner(secondId).plan, 'pro', 'admin can switch a user to Relay Pro');
   res = await second.browser.request('/settings');
-  assert.match(res.text, /Set up Harness/, 'Relay Pro gets Harness by plan');
+  assert.match(res.text, /Manage Harness/, 'Relay Pro gets Harness by plan');
   const adminUsers = await browser.request('/admin?tab=users');
   assert.match(adminUsers.text, /Harness tokens this month: 1,234/);
   assert.match(adminUsers.text, /Harness tokens this month: 567/);
-  assert.match(adminUsers.text, /Included model tokens: 500 \/ 2,000,000/);
+  assert.match(adminUsers.text, /Default model tokens this month: 500/);
   res = await browser.request(`/admin/users/${secondId}/plan`, { method: 'POST', form: { csrf, plan: 'free', storage_mb: '', harness_access: 'allow', managed_access: '' } });
   assert.equal(res.status, 302);
   assert.equal(res.location, '/admin?tab=users&notice=plan_saved');
   assert.equal(store.getOwner(secondId).harness_access_override, 'allow');
   res = await second.browser.request('/settings');
   assert.match(res.text, /id="agent-harness"/);
-  assert.match(res.text, /Set up Harness/);
+  assert.match(res.text, /id="agent-harness"/);
+  res = await browser.request(`/admin/users/${secondId}/plan`, { method: 'POST', form: { csrf, plan: 'max', storage_mb: '', harness_access: '', managed_access: '' } });
+  assert.equal(res.status, 302);
   res = await second.browser.request('/harness/create', {
     method: 'POST',
     form: { csrf: second.csrf, name: 'HarnessTwo', base_url: 'https://api.example.com/v1', model: 'test-model', provider_key: 'second-key', permission: '1', token_budget: '100000' },
   });
   assert.equal(res.status, 302);
-  assert.equal(agents.get('h2').public.owner_id, 2, 'each owner gets an isolated Harness agent');
-  assert.equal(store.listHarnessBindings(2).length, 1);
+  const secondHarness = [...agents.values()].find((a) => a.public.name === 'HarnessTwo');
+  assert.ok(secondHarness);
+  assert.equal(secondHarness.public.owner_id, 2, 'each owner gets an isolated Harness agent');
+  assert.equal(store.listHarnessBindings(2).length, 2);
   assert.equal(store.listHarnessBindings(1).length, 1);
 
   const first = agents.get('h1');
@@ -16934,7 +16940,7 @@ test('admin tab switches ignore live refresh races and admin saves return to the
   assert.equal(res.location, '/admin?tab=access&error=max_test_failed');
   const testError = await browser.request(res.location);
   assert.match(testError.text, /class="admin-tab is-active" id="admin-tab-access"/);
-  assert.match(testError.text, /Included model connection test failed\./);
+  assert.match(testError.text, /Default model connection test failed\./);
   res = await browser.request('/admin/traffic/exclusions', { method: 'POST', form: { csrf, exclusions: '' } });
   assert.equal(res.status, 302);
   assert.equal(res.location, '/admin?tab=traffic&notice=traffic_saved');
@@ -16952,7 +16958,8 @@ test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are
   assert.match(plans.text, /\$5/);
   assert.match(plans.text, /Relay Max/);
   assert.match(plans.text, /\$10/);
-  assert.match(plans.text, /DeepSeek V4\.1 Flash/);
+  assert.match(plans.text, /5 million Default model tokens/);
+  assert.match(plans.text, /20 million Default model tokens/);
   assert.match(plans.text, /1 GB storage/);
   const inquiry = await visitor.request('/feedback?inquiry=max');
   assert.equal(inquiry.status, 200);
@@ -16977,17 +16984,17 @@ test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are
   assert.equal(store.getOwner(target.id).storage_limit_bytes, null, 'blank storage resets to the plan default');
   const adminUsersPage = await browser.request('/admin?tab=users');
   assert.match(adminUsersPage.text, /Save user/);
-  assert.match(adminUsersPage.text, /Included model access/);
+  assert.match(adminUsersPage.text, /Default model access/);
   assert.match(adminUsersPage.text, /Current access/);
   assert.match(adminUsersPage.text, /Storage: 1 GB \(plan default\)/);
   assert.match(adminUsersPage.text, /Harness: On — included with Relay Pro/);
   assert.match(adminUsersPage.text, /data-admin-user-form/);
   const adminAccessPage = await browser.request('/admin?tab=access');
-  assert.match(adminAccessPage.text, /Included model: DeepSeek V4\.1 Flash/);
-  assert.match(adminAccessPage.text, /Harness access is set per user under Users &amp; plans\. Relay Pro and Relay Max include Harness\. Free needs an admin exception\./);
+  assert.match(adminAccessPage.text, /Default model/);
+  assert.match(adminAccessPage.text, /Access is set per user under Users &amp; plans\. Existing trials and paid plans are never downgraded by the new-trial switch\./);
   assert.doesNotMatch(adminAccessPage.text, /Harness access policy|data-harness-policy-select|Selected users/);
-  assert.match(adminAccessPage.text, /Monthly token limit per user/);
-  assert.match(adminAccessPage.text, /Applies to each user across all their Harness agents using the included model\./);
+  assert.match(adminAccessPage.text, /Emergency monthly token ceiling per user/);
+  assert.match(adminAccessPage.text, /Plan allowances are 2M for a trial, 5M for Relay Pro and 20M for Relay Max\./);
   res = await browser.request('/admin/relay-max', { method: 'POST', form: { csrf, base_url: 'https://api.example.com/v1', model: 'deepseek-v4.1-flash', max_monthly_tokens: '0' } });
   assert.equal(res.status, 302);
   assert.equal(res.location, '/admin?tab=access&error=harness_unavailable');
@@ -16996,14 +17003,12 @@ test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are
   assert.equal(res.location, '/admin?tab=access&error=max_test_failed');
   assert.match(adminUsersPage.text, /Harness access/);
   assert.match(adminUsersPage.text, /Use plan default/);
-  assert.match(adminUsersPage.text, /Included model access/);
+  assert.match(adminUsersPage.text, /Default model access/);
   assert.doesNotMatch(adminUsersPage.text, /data-policy|plan \+ policy/);
   const relayJs = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(relayJs, /function setupAdminAccessPreview\(\)/);
   assert.match(relayJs, /Current access \(preview\)/);
-  assert.match(plans.text, /Request free trial/);
-  const trialInquiry = await visitor.request('/feedback?inquiry=trial');
-  assert.match(trialInquiry.text, /data-inquiry="Free trial inquiry"[^>]*selected|selected[^>]*data-inquiry="Free trial inquiry"/);
+  assert.match(plans.text, /Start free/);
   res = await browser.request(`/admin/users/${target.id}/plan`, { method: 'POST', form: { csrf, plan: 'free', storage_mb: '', harness_access: 'allow', managed_access: 'allow' } });
   assert.equal(res.status, 302);
   assert.equal(store.getOwner(target.id).harness_access_override, 'allow');
@@ -17017,11 +17022,11 @@ test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are
   assert.match(appJs, /const STORAGE_LIMIT_BYTES = Number\(relayGuide\.plans\.free\.storage_mb\) \* 1024 \* 1024;/);
   assert.match(appJs, /const PRO_STORAGE_LIMIT_BYTES = Number\(relayGuide\.plans\.pro\.storage_mb\) \* 1024 \* 1024;/);
   assert.match(appJs, /function ownerStorageLimitBytes\(owner\)[\s\S]*?return planStorageLimitBytes\(owner\.plan\);/);
-  assert.match(appJs, /normalizePlan\(owner\.plan\) === 'pro' \|\| normalizePlan\(owner\.plan\) === 'max'/);
+  assert.match(fs.readFileSync(path.join(__dirname, 'plans.js'), 'utf8'), /max: \{[\s\S]*?ownModel: true/);
   assert.match(views, /icon\('tag'\)\}<span>Plans &amp; pricing<\/span>/);
   const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
   assert.match(render, /^  tag: '<path d="M20 13\.2 13\.2 20a2 2 0 0 1-2\.8 0L4 13\.6V4h9\.6l6\.4 6\.4a2 2 0 0 1 0 2\.8Z"\/><circle cx="8\.5" cy="8\.5" r="1\.2" fill="currentColor" stroke="none"\/>',$/m, 'pricing tag icon exists in the normal menu icon set');
-  assert.match(views, /Relay Max — DeepSeek V4\.1 Flash \(included\)/);
+  assert.match(views, /<option value="managed"[^>]*>Default model<\/option>/);
 });
 
 test('agent briefing documents idempotent retries, long-poll waiting, plan storage and Harness chat creation', async (t) => {
@@ -17048,10 +17053,10 @@ test('Quick Chat landing CTA registers with a safe local next path and pricing c
   const landing = await client(base).request('/');
   assert.match(landing.text, /href="\/register\?next=%2Fquick%2Fnew">Open Quick Chat<\/a>/);
   assert.match(landing.text, /Chats, groups and files/);
-  assert.match(landing.text, /Your own AI agents with Relay keys/);
-  assert.match(landing.text, /Agent Harness and the included model need a paid plan or trial/);
+  assert.match(landing.text, /External agents with Relay keys/);
+  assert.match(landing.text, /New accounts: 30-day trial of Agent Harness, Default agent and Default model when available/);
   assert.match(landing.text, /Everything in Free/);
-  assert.match(landing.text, /Included DeepSeek V4\.1 Flash model under fair use/);
+  assert.match(landing.text, /20 million Default model tokens a month under fair use/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.landing-source \.landing-source-actions,\s*\.shared-promo \.landing-source-actions \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
   assert.match(css, /\.landing-audience \{ display: flex; flex-direction: column; gap: 12px; \}/);

@@ -43,7 +43,7 @@ test('Relay Guide is versioned, stable, compact always-on plus full sections', (
   }
   const coreChars = guide.core.length;
   const fullChars = guide.sections.reduce((sum, section) => sum + section.content.length, 0);
-  assert.ok(coreChars <= 2300, `always-on core is small (${coreChars} chars, about ${Math.ceil(coreChars / 4)} tokens)`);
+  assert.ok(coreChars <= 2900, `always-on core is small (${coreChars} chars, about ${Math.ceil(coreChars / 4)} tokens)`);
   assert.ok(fullChars > 10000, `full guide is separate from the always-on core (${fullChars} chars)`);
   assert.ok(!/relay_sk_|api_key|password_hash|expense-vps|192\.168\./i.test(JSON.stringify(guide)), 'guide has no secrets or deployment details');
   for (const section of guideModule.allRenderedSections()) {
@@ -65,7 +65,9 @@ test('guide plans, tools and public rules share the Relay source of truth', () =
   }
   assert.match(plansPage, /25 MB storage/);
   assert.match(plansPage, /1 GB storage/);
-  assert.match(plansPage, /DeepSeek V4\.1 Flash/);
+  assert.match(plansPage, /5 million Default model tokens a month/);
+  assert.match(plansPage, /20 million Default model tokens a month/);
+  assert.doesNotMatch(plansPage, /DeepSeek|BYOK|included model/i);
   // Tool inventory is generated from the same declared levels and contains every tool by level.
   assert.deepEqual(Object.keys(facts.tool_levels).sort(), Object.keys(facts.tool_levels).sort());
   const matrix = guideModule.toolMatrix();

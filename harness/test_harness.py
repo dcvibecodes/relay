@@ -138,7 +138,7 @@ class RelayMaxTests(unittest.TestCase):
         h.set_entitlement(agent["owner_id"], "pro", True)
         with self.assertRaises(RuntimeError) as err:
             h.effective_provider(agent)
-        self.assertIn("relay_max_plan_required", str(err.exception))
+        self.assertIn("default_model_not_allowed", str(err.exception))
         h.set_entitlement(agent["owner_id"], "max", True)
         base_url, model, key, managed = h.effective_provider(agent)
         self.assertEqual(model, "deepseek-v4.1-flash")
@@ -147,7 +147,7 @@ class RelayMaxTests(unittest.TestCase):
         h.DB.run("INSERT INTO usage(agent_id,chat_id,model,prompt_tokens,completion_tokens,total_tokens,purpose,managed,created_at) VALUES(?,?,?,?,?,?,?,?,?)", (agent["id"], None, model, 600, 500, 1100, "chat", 1, h.now_iso()))
         with self.assertRaises(RuntimeError) as err2:
             h.effective_provider(agent)
-        self.assertIn("relay_max_usage_limit_reached", str(err2.exception))
+        self.assertIn("default_model_allowance_reached", str(err2.exception))
         h.set_entitlement(agent["owner_id"], "max", False)
         self.assertFalse(h.entitlement_allows(agent))
 
@@ -2665,7 +2665,7 @@ class RelayGuideTests(unittest.TestCase):
 
     def test_guide_structure_versions_rules_and_inventory_match_code(self):
         guide = h.RELAY_GUIDE
-        self.assertEqual(guide["relay_version"], "8.1.2")
+        self.assertEqual(guide["relay_version"], "8.2.0")
         self.assertTrue(guide["guide_version"])
         ids = [section["id"] for section in guide["sections"]]
         self.assertEqual(len(ids), len(set(ids)), "section IDs are unique and stable")
@@ -2699,7 +2699,7 @@ class RelayGuideTests(unittest.TestCase):
         self.assertIn("Level 4:", permissions)
         plans = h.rendered_guide_section("plans-limits")["content"]
         self.assertIn(h.guide_rule("plans"), plans)
-        for text in ("25 MB", "1 GB", "$5", "$10", "DeepSeek V4.1 Flash"):
+        for text in ("25 MB", "1 GB", "$5", "$10", "2 million Default model tokens", "5 million Default model tokens", "20 million Default model tokens"):
             self.assertIn(text, plans)
         # No secrets or deployment details in the public guide.
         blob = json.dumps(guide)
@@ -2761,7 +2761,7 @@ class RelayGuideTests(unittest.TestCase):
             ("What tools does permission level 2 have?", ["Level 2:", "read_file", "rename_chat"]),
             ("How do scheduled tasks work?", ["level 3", "max 50 pending", "target_chat_id"]),
             ("How do shared chats work?", ["readable by anyone with its link", "Stop sharing or delete"]),
-            ("What are the plan limits?", ["25 MB", "1 GB", "DeepSeek V4.1 Flash"]),
+            ("What are the plan limits?", ["25 MB", "1 GB", "2 million Default model tokens", "5 million Default model tokens", "20 million Default model tokens"]),
             ("What happens when a chat is deleted before the agent replies?", ["404", "discard", "queue"]),
         ]
         for question, needles in questions:
@@ -2803,8 +2803,10 @@ class RelayGuideTests(unittest.TestCase):
         self.assertNotIn("rename_chat", blob.split("Enabled tools now:", 1)[1].split("\n", 1)[0])
         self.assertIn("Quick Chat · open · free · shared=no", blob)
         self.assertIn("Quick Chat memory: off", blob)
-        self.assertIn("Plan pro · harness=yes · managed_model=no · provider=byok", blob)
-        self.assertIn("managed_ceiling=500000/mo", blob)
+        self.assertIn("Plan pro · model source=My own model key · Harness allowed=yes", blob)
+        self.assertIn("Own-model agent token budget=2000000/mo", blob)
+        self.assertNotIn("deepseek", blob.lower())
+        self.assertNotIn("fake-model", blob)
         self.assertIn("create_chat=no", blob)
         self.assertIn("schedule_task=no", blob)
         self.assertIn("write_agent_files=no", blob)
@@ -2869,6 +2871,125 @@ class RelayGuideTests(unittest.TestCase):
         self.assertLessEqual(rule_chars - normal_chars, 1700, "only one relevant section is added")
         self.assertGreater(len(json.dumps(h.RELAY_GUIDE)), normal_chars * 4, "the full guide is much larger than what an ordinary reply carries")
         self.assertGreater(sum(len(s["content"]) for s in h.RELAY_GUIDE["sections"]), 10000)
+
+
+class PlanAllowanceTests(unittest.TestCase):
+    def _managed_agent(self, owner_id, name="Default agent"):
+        agent = make_agent(name)
+        h.DB.run("UPDATE agents SET owner_id=?, provider_mode='managed', base_url='', model='deepseek-secret-model', provider_key='' WHERE id=?", (owner_id, agent["id"]))
+        return h.get_agent(agent["id"])
+
+    def _provider(self, enabled=1, cap=0, model="deepseek-secret-model"):
+        h.DB.run(
+            "INSERT INTO managed_provider(id,base_url,model,api_key,enabled,max_monthly_tokens,updated_at) VALUES(1,?,?,?,?,?,?) "
+            "ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url,model=excluded.model,api_key=excluded.api_key,enabled=excluded.enabled,max_monthly_tokens=excluded.max_monthly_tokens,updated_at=excluded.updated_at",
+            ("https://provider-secret.invalid/v1", model, "shared-secret", enabled, cap, h.now_iso()),
+        )
+
+    def test_trial_expiry_pauses_default_agent_and_upgrade_restores_without_deleting(self):
+        owner = int(h.uuid.uuid4().int % 900000000) + 1000
+        agent = self._managed_agent(owner)
+        self._provider()
+        now_ms = h.datetime.now(h.timezone.utc).timestamp() * 1000
+        start = h.datetime.fromtimestamp((now_ms - 31 * 86400000) / 1000, h.timezone.utc).isoformat().replace("+00:00", "Z")
+        end = h.datetime.fromtimestamp((now_ms - 86400000) / 1000, h.timezone.utc).isoformat().replace("+00:00", "Z")
+        h.set_entitlement(owner, "free", True, True, {
+            "own_model_allowed": False,
+            "harness_source": "trial",
+            "default_source": "trial",
+            "trial_started_at": start,
+            "trial_ends_at": end,
+            "allowance_kind": "trial",
+            "allowance_limit": 2000000,
+        })
+        with self.assertRaises(RuntimeError) as err:
+            h.effective_provider(agent)
+        self.assertIn("trial_ended", str(err.exception))
+        self.assertEqual(h.humanize_agent_error(str(err.exception)), "The free trial has ended. Upgrade to Relay Pro or Relay Max to use the Default agent and Agent Harness.")
+        self.assertFalse(h.entitlement_allows(agent))
+        paused = h.get_agent(agent["id"])
+        self.assertEqual(paused["status"], "paused_plan")
+        self.assertEqual(paused["last_error"], "trial_ended")
+        ws = h.ensure_workspace(agent)
+        (ws / "MEMORY.md").write_text("# Durable memory\n\n- Keep this memory.\n", encoding="utf-8")
+        # Upgrade restores the same agent and workspace without resetting state.
+        h.set_entitlement(owner, "pro", True, True, {
+            "own_model_allowed": False,
+            "harness_source": "plan",
+            "default_source": "plan",
+            "allowance_kind": "monthly",
+            "allowance_limit": 5000000,
+            "plan_started_at": h.now_iso(),
+        })
+        self.assertTrue(h.entitlement_allows(h.get_agent(agent["id"])))
+        self.assertEqual(h.get_agent(agent["id"])["status"], "connecting")
+        self.assertTrue(h.effective_provider(agent)[3])
+        self.assertIn("Keep this memory.", (ws / "MEMORY.md").read_text(encoding="utf-8"))
+
+    def test_account_wide_allowance_counts_input_plus_output_across_agents(self):
+        owner = int(h.uuid.uuid4().int % 900000000) + 1000
+        first = self._managed_agent(owner, "Default agent")
+        second = self._managed_agent(owner, "Second agent")
+        self._provider(cap=0)
+        month_start = h.datetime.now(h.timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        h.set_entitlement(owner, "max", True, True, {
+            "own_model_allowed": True,
+            "harness_source": "plan",
+            "default_source": "plan",
+            "allowance_kind": "monthly",
+            "allowance_limit": 1000,
+            "plan_started_at": month_start.isoformat().replace("+00:00", "Z"),
+        })
+        now = h.now_iso()
+        h.DB.run("INSERT INTO usage(agent_id,chat_id,model,prompt_tokens,completion_tokens,total_tokens,purpose,managed,created_at) VALUES(?,?,?,?,?,?,?,?,?)", (first["id"], None, "hidden", 400, 200, 9999, "chat", 1, now))
+        h.DB.run("INSERT INTO usage(agent_id,chat_id,model,prompt_tokens,completion_tokens,total_tokens,purpose,managed,created_at) VALUES(?,?,?,?,?,?,?,?,?)", (second["id"], None, "hidden", 300, 100, 5000, "chat", 1, now))
+        # Own-model usage never counts toward the Default model allowance.
+        h.DB.run("INSERT INTO usage(agent_id,chat_id,model,prompt_tokens,completion_tokens,total_tokens,purpose,managed,created_at) VALUES(?,?,?,?,?,?,?,?,?)", (second["id"], None, "own", 5000, 5000, 10000, "chat", 0, now))
+        ent = h.effective_entitlement(h.entitlement_for(owner))
+        used = h.managed_usage_total(owner, ent["allowance_window_start"], ent["allowance_window_end"])
+        self.assertEqual(used, 1000, "sums prompt+completion across all agents and ignores own-model usage/provider totals")
+        with self.assertRaises(RuntimeError) as err:
+            h.effective_provider(first)
+        text = str(err.exception)
+        self.assertTrue(text.startswith("default_model_allowance_reached:"), text)
+        self.assertIn("resets on", h.humanize_agent_error(text))
+        self.assertIn("2027" if False else "-", h.humanize_agent_error(text))
+        # Usage from an earlier period is outside the current monthly window.
+        earlier = "2000-01-01T00:00:00.000Z"
+        h.DB.run("UPDATE usage SET created_at=? WHERE agent_id IN (?,?) AND managed=1", (earlier, first["id"], second["id"]))
+        self.assertTrue(h.effective_provider(first)[3])
+
+    def test_managed_snapshot_and_errors_never_expose_provider_or_model(self):
+        owner = int(h.uuid.uuid4().int % 900000000) + 1000
+        agent = self._managed_agent(owner)
+        self._provider()
+        h.set_entitlement(owner, "max", True, True, {
+            "own_model_allowed": True,
+            "harness_source": "plan",
+            "default_source": "plan",
+            "allowance_kind": "monthly",
+            "allowance_limit": 20000000,
+            "plan_started_at": h.now_iso(),
+        })
+        from types import SimpleNamespace
+        saved = h.RELAY_GUIDE
+        chat = {"id": 88, "title": "Private title", "status": "open", "mode": "free", "participants": [{"name": "Owner"}, {"name": "Default agent"}], "your_turn": True}
+        parts, _stats = h.build_relay_guide_context(agent, chat, [{"id": 1, "author_kind": "owner", "body": "Hello", "deleted": False}], key_info={"relay_version": "8.2.0", "guide_version": "1.1.0"})
+        blob = "\n".join(parts)
+        self.assertEqual(h.RELAY_GUIDE, saved)
+        self.assertIn("Default model", blob)
+        self.assertNotIn("deepseek-secret-model", blob)
+        self.assertNotIn("provider-secret.invalid", blob)
+        self.assertNotIn("shared-secret", blob)
+        self.assertNotIn("provider=managed", blob)
+        self.assertIn("Default model limit reached. It resets on", h.humanize_agent_error("default_model_allowance_reached:2027-02-01T00:00:00.000Z"))
+        self.assertNotIn("deepseek", h.humanize_agent_error("provider_http_400: bad model deepseek-secret-model").lower())
+        self.assertNotIn("provider-secret", h.humanize_agent_error("provider_error: https://provider-secret.invalid/v1 failed").lower())
+        self._provider(enabled=0)
+        with self.assertRaises(RuntimeError) as err:
+            h.effective_provider(agent)
+        self.assertEqual(str(err.exception), "default_model_unavailable")
+        self.assertEqual(h.humanize_agent_error(str(err.exception)), "Default model is not available right now.")
 
 
 if __name__ == "__main__":

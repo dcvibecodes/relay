@@ -17,9 +17,15 @@ function planTable() {
     const plan = plans[key];
     if (!plan) continue;
     const price = Number(plan.price_usd) === 0 ? '$0' : `$${plan.price_usd}/month`;
-    const harness = plan.harness ? 'Agent Harness included' : 'Agent Harness needs a paid plan or trial';
-    const model = plan.included_model ? 'Included DeepSeek V4.1 Flash under fair use' : 'Your own AI model key';
-    lines.push(`- ${plan.label}: ${price}; ${plan.storage_label} storage; ${harness}; ${model}.`);
+    let details;
+    if (key === 'free') {
+      details = 'external agents only; new accounts get a 30-day trial of Agent Harness, Default agent and Default model (2 million Default model tokens) when available';
+    } else if (key === 'pro') {
+      details = 'Agent Harness with Default agent and Default model; 5 million Default model tokens a month under fair use';
+    } else {
+      details = 'Agent Harness with Default agent and Default model; 20 million Default model tokens a month under fair use; configure your own model in Harness';
+    }
+    lines.push(`- ${plan.label}: ${price}; ${plan.storage_label} storage; ${details}.`);
   }
   return lines.join('\n');
 }
