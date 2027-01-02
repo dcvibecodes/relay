@@ -1,5 +1,9 @@
 # Changelog
 
+## 8.1.2 — 2 January 2027
+
+- **Temporary manifest-request diagnostics for the Android bottom-strip investigation.** Added one compact server-journal line on `/manifest.webmanifest` requests recording only request metadata (query, User-Agent, `relay_theme` cookie state/value, Client Hints/Sec-Fetch headers, referer, iOS detection, and returned theme/background colours); the full Cookie header and credentials are never logged. Version bumped so Android Chrome requests the fresh manifest URL. No visual or layout changes on Android, web or iPhone; this diagnostic line is temporary and will be removed with the fix.
+
 ## 8.1.1 — 2 January 2027
 
 - **Android installed PWA system bars now follow the resolved Relay theme.** The bottom gesture-bar strip was showing the old single manifest `theme_color` (`#f5efe6`) even in dark mode because `<meta name="theme-color">` does not paint Chrome's installed-PWA navigation bar. `/manifest.webmanifest` is now generated per request from one shared colour source (`theme-colors.js`) and reads the resolved `relay_theme` cookie written by `theme.js`: light returns `#f5efe6`, dark returns `#000000`, for both `theme_color` and `background_color` (covering Chrome 153+ manifest nav-bar colouring and the Chrome 155–157 edge-to-edge `background_color` path). Explicit in-app Light/Dark wins over Android system scheme; Auto updates the cookie and meta when the system scheme changes. `theme.js` runs before the manifest link is parsed, so first-load/first-install manifests use the resolved theme cookie; `relay.js` delegates its theme toggle to the single `window.relaySyncThemeColor` helper instead of keeping a second colour implementation.

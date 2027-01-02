@@ -18663,6 +18663,70 @@ test('API reports Relay and Guide versions and shared chat state for live snapsh
   assert.equal(v1Shared.chats.find((chat) => chat.id === chatId).shared, true);
 });
 
+test('8.1.2: temporary manifest diagnostics log only safe request metadata and never cookies or secrets', async (t) => {
+  const { THEME_COLORS } = require('./theme-colors');
+  const { base } = await startAppWith(t);
+  const logs = [];
+  const originalLog = console.log;
+  console.log = (...args) => {
+    logs.push(args.map((arg) => String(arg)).join(' '));
+  };
+  try {
+    const androidUa = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36';
+    const response = await fetch(`${base}/manifest.webmanifest?v=8.1.2`, {
+      headers: {
+        cookie: 'relay_session=top-secret-session; relay_theme=dark; something_else=private-value',
+        'user-agent': androidUa,
+        'sec-ch-ua-platform': '"Android"',
+        'sec-ch-prefers-color-scheme': 'dark',
+        'sec-ch-ua-mobile': '?1',
+        'sec-fetch-dest': 'manifest',
+        'sec-fetch-mode': 'cors',
+        'sec-fetch-site': 'same-origin',
+        referer: 'https://relay.test/start',
+      },
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).theme_color, THEME_COLORS.dark.chrome);
+  } finally {
+    console.log = originalLog;
+  }
+  const line = logs.find((entry) => entry.startsWith('relay: manifest request '));
+  assert.ok(line, 'manifest request writes one diagnostic line');
+  const payload = JSON.parse(line.slice('relay: manifest request '.length));
+  assert.equal(payload.query, '/manifest.webmanifest?v=8.1.2');
+  assert.match(payload.user_agent, /Chrome\/159/);
+  assert.equal(payload.cookie_present, true);
+  assert.equal(payload.relay_theme_cookie, 'dark');
+  assert.equal(payload.sec_ch_ua_platform, '"Android"');
+  assert.equal(payload.sec_ch_prefers_color_scheme, 'dark');
+  assert.equal(payload.sec_ch_ua_mobile, '?1');
+  assert.equal(payload.sec_fetch_dest, 'manifest');
+  assert.equal(payload.sec_fetch_mode, 'cors');
+  assert.equal(payload.sec_fetch_site, 'same-origin');
+  assert.equal(payload.referer, 'https://relay.test/start');
+  assert.equal(payload.ios, false);
+  assert.equal(payload.theme, 'dark');
+  assert.equal(payload.theme_color, THEME_COLORS.dark.chrome);
+  assert.equal(payload.background_color, THEME_COLORS.dark.chrome);
+  for (const secret of ['top-secret-session', 'private-value', 'relay_session']) {
+    assert.ok(!line.includes(secret), `diagnostic line never includes ${secret}`);
+  }
+  // Invalid cookies are reduced to "other", never echoed.
+  const otherLogs = [];
+  console.log = (...args) => otherLogs.push(args.map((arg) => String(arg)).join(' '));
+  try {
+    await fetch(`${base}/manifest.webmanifest`, { headers: { cookie: 'relay_theme=bad-value; relay_session=other-secret' } });
+  } finally {
+    console.log = originalLog;
+  }
+  const otherLine = otherLogs.find((entry) => entry.startsWith('relay: manifest request '));
+  assert.ok(otherLine);
+  assert.equal(JSON.parse(otherLine.slice('relay: manifest request '.length)).relay_theme_cookie, 'other');
+  assert.ok(!otherLine.includes('bad-value'));
+  assert.ok(!otherLine.includes('other-secret'));
+});
+
 test('8.1.1: Android PWA manifest theme follows the resolved Relay theme with one colour source', async (t) => {
   const fs = require('node:fs');
   const path = require('node:path');

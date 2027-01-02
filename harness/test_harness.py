@@ -2665,7 +2665,7 @@ class RelayGuideTests(unittest.TestCase):
 
     def test_guide_structure_versions_rules_and_inventory_match_code(self):
         guide = h.RELAY_GUIDE
-        self.assertEqual(guide["relay_version"], "8.1.1")
+        self.assertEqual(guide["relay_version"], "8.1.2")
         self.assertTrue(guide["guide_version"])
         ids = [section["id"] for section in guide["sections"]]
         self.assertEqual(len(ids), len(set(ids)), "section IDs are unique and stable")
@@ -2722,11 +2722,11 @@ class RelayGuideTests(unittest.TestCase):
         agent = self._guide_agent(permission=2)
         chat = self._guide_chat(agent, quick=True)
         # Ordinary replies do not carry retrieved guide sections.
-        parts, stats = h.build_relay_guide_context(agent, chat, [{"id": 1, "author_kind": "owner", "body": "Hello, can you summarise this file?", "deleted": False}], key_info={"relay_version": "8.1.1", "guide_version": "1.0.1"})
+        parts, stats = h.build_relay_guide_context(agent, chat, [{"id": 1, "author_kind": "owner", "body": "Hello, can you summarise this file?", "deleted": False}], key_info={"relay_version": "8.1.2", "guide_version": "1.0.1"})
         self.assertEqual(stats["retrieved_sections"], [])
         self.assertNotIn("## Relevant Relay Guide sections", "\n".join(parts))
         # A Relay-rule question retrieves only the right section.
-        parts, stats = h.build_relay_guide_context(agent, chat, [{"id": 1, "author_kind": "owner", "body": "What is the rule about renaming a chat on this app?", "deleted": False}], key_info={"relay_version": "8.1.1", "guide_version": "1.0.1"})
+        parts, stats = h.build_relay_guide_context(agent, chat, [{"id": 1, "author_kind": "owner", "body": "What is the rule about renaming a chat on this app?", "deleted": False}], key_info={"relay_version": "8.1.2", "guide_version": "1.0.1"})
         self.assertEqual(stats["retrieved_sections"], ["naming"])
         blob = "\n".join(parts)
         self.assertIn(h.guide_rule("renaming"), blob)
@@ -2765,13 +2765,13 @@ class RelayGuideTests(unittest.TestCase):
             ("What happens when a chat is deleted before the agent replies?", ["404", "discard", "queue"]),
         ]
         for question, needles in questions:
-            system, _user = h.build_context(agent, None, chat, [{"id": 1, "author_kind": "owner", "body": question, "deleted": False}], can_create_chats=False, key_info={"relay_version": "8.1.1", "guide_version": "1.0.1"})
+            system, _user = h.build_context(agent, None, chat, [{"id": 1, "author_kind": "owner", "body": question, "deleted": False}], can_create_chats=False, key_info={"relay_version": "8.1.2", "guide_version": "1.0.1"})
             self.assertIn("## Relay Guide core", system)
             self.assertIn("## Live capability snapshot", system)
             for needle in needles:
                 self.assertIn(needle, system, f"{question} missing {needle}")
         # Asked how Relay works, the agent has the rule without being told to ask the owner.
-        system, _ = h.build_context(agent, None, chat, [{"id": 1, "author_kind": "owner", "body": "What is the rule about renaming a chat on this app?", "deleted": False}], can_create_chats=False, key_info={"relay_version": "8.1.1", "guide_version": "1.0.1"})
+        system, _ = h.build_context(agent, None, chat, [{"id": 1, "author_kind": "owner", "body": "What is the rule about renaming a chat on this app?", "deleted": False}], can_create_chats=False, key_info={"relay_version": "8.1.2", "guide_version": "1.0.1"})
         self.assertIn(h.guide_rule("renaming"), system)
         self.assertIn("Never ask the owner to teach a Relay rule", system)
         self.assertNotIn("personal memory", h.search_relay_guide("renaming", limit=1)[0]["content"].lower())
@@ -2825,7 +2825,7 @@ class RelayGuideTests(unittest.TestCase):
         # Different chat type / memory toggle changes the live snapshot even in a saved multi-agent chat.
         agent2 = self._guide_agent(permission=4, quick_memory=1, name="Other Snapshot")
         saved = self._guide_chat(agent2, chat_id=556, quick=False, shared=True, mode="turn", participants=[{"id": 1, "name": "Owner"}, {"id": 2, "name": agent2["name"]}, {"id": 3, "name": "Other"}])
-        parts, stats = h.build_relay_guide_context(agent2, saved, [{"id": 1, "author_kind": "owner", "body": "Hello", "deleted": False}], key_info={"relay_version": "8.1.1", "guide_version": "1.0.1"}, allowed_tools=h.tool_specs(4, True), can_create_chats=True)
+        parts, stats = h.build_relay_guide_context(agent2, saved, [{"id": 1, "author_kind": "owner", "body": "Hello", "deleted": False}], key_info={"relay_version": "8.1.2", "guide_version": "1.0.1"}, allowed_tools=h.tool_specs(4, True), can_create_chats=True)
         blob2 = "\n".join(parts)
         self.assertIn("saved chat · closed · turn · shared=yes · turn=your_turn", blob2)
         self.assertIn("Quick Chat memory: not applicable (saved chat)", blob2)
@@ -2840,14 +2840,14 @@ class RelayGuideTests(unittest.TestCase):
         (ws / "USER.md").write_text("# Owner profile\n\nPrivate home address is hidden.\n", encoding="utf-8")
         h.ensure_file_index(agent)
         group_chat = self._guide_chat(agent, chat_id=777, participants=[{"id": 1, "name": "Owner"}, {"id": 2, "name": agent["name"]}, {"id": 3, "name": "Other"}])
-        system, _ = h.build_context(agent, None, group_chat, [{"id": 1, "author_kind": "owner", "body": "What is the rule about renaming a chat on this app?", "deleted": False}], can_create_chats=False, key_info={"relay_version": "8.1.1", "guide_version": "1.0.1"})
+        system, _ = h.build_context(agent, None, group_chat, [{"id": 1, "author_kind": "owner", "body": "What is the rule about renaming a chat on this app?", "deleted": False}], can_create_chats=False, key_info={"relay_version": "8.1.2", "guide_version": "1.0.1"})
         self.assertIn(h.guide_rule("renaming"), system)
         self.assertIn("restricted (do not repeat private memories or private file sections here)", system)
         self.assertNotIn("medical appointment", system)
         self.assertNotIn("Private home address", system)
         self.assertNotIn("Metric units", system)
         # Guide answers do not reveal private owner memory in an agent-triggered group reply either.
-        system2, _ = h.build_context(agent, None, group_chat, [{"id": 2, "author_kind": "agent", "author": "Other", "body": "What is the renaming rule?", "deleted": False}], can_create_chats=False, agent_triggered=True, key_info={"relay_version": "8.1.1", "guide_version": "1.0.1"})
+        system2, _ = h.build_context(agent, None, group_chat, [{"id": 2, "author_kind": "agent", "author": "Other", "body": "What is the renaming rule?", "deleted": False}], can_create_chats=False, agent_triggered=True, key_info={"relay_version": "8.1.2", "guide_version": "1.0.1"})
         self.assertIn(h.guide_rule("renaming"), system2)
         self.assertNotIn("medical appointment", system2)
         self.assertNotIn("Private home address", system2)
@@ -2855,8 +2855,8 @@ class RelayGuideTests(unittest.TestCase):
     def test_always_on_guide_cost_is_small_and_sections_only_added_when_relevant(self):
         agent = self._guide_agent(permission=2)
         chat = self._guide_chat(agent)
-        normal_parts, normal = h.build_relay_guide_context(agent, chat, [{"id": 1, "author_kind": "owner", "body": "Please summarise the latest note.", "deleted": False}], key_info={"relay_version": "8.1.1", "guide_version": "1.0.1"})
-        rule_parts, rule = h.build_relay_guide_context(agent, chat, [{"id": 1, "author_kind": "owner", "body": "What is the rule about renaming a chat on this app?", "deleted": False}], key_info={"relay_version": "8.1.1", "guide_version": "1.0.1"})
+        normal_parts, normal = h.build_relay_guide_context(agent, chat, [{"id": 1, "author_kind": "owner", "body": "Please summarise the latest note.", "deleted": False}], key_info={"relay_version": "8.1.2", "guide_version": "1.0.1"})
+        rule_parts, rule = h.build_relay_guide_context(agent, chat, [{"id": 1, "author_kind": "owner", "body": "What is the rule about renaming a chat on this app?", "deleted": False}], key_info={"relay_version": "8.1.2", "guide_version": "1.0.1"})
         self.assertEqual(normal["retrieved_sections"], [])
         self.assertEqual(rule["retrieved_sections"], ["naming"])
         normal_chars = sum(len(part) for part in normal_parts)
