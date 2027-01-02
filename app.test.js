@@ -5167,7 +5167,7 @@ test('app pages gate the shell behind a CSP-safe skeleton until Relay is ready',
   const chatId = Number(created.location.split('/').pop());
 
   const start = await browser.request('/start');
-  assert.match(start.text, /<html lang="en" data-app-skeleton="1">/);
+  assert.match(start.text, /<html lang="en"[^>]*data-app-skeleton="1">/);
   const skeletonFor = (html, kind) => new RegExp(`<div class="app-skeleton" data-skeleton="${kind}" aria-hidden="true">[\\s\\S]*?</main></div>`).exec(html)[0];
   const listSkeleton = skeletonFor(start.text, 'list');
   assert.match(listSkeleton, /class="skel-sidebar"[\s\S]*skel-chat-row[\s\S]*class="skel-main"[\s\S]*skel-new-pane/);
@@ -5281,20 +5281,26 @@ test('5.0.8: phone keyboard padding/status row + Invest More-style status bar co
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const theme = fs.readFileSync(path.join(__dirname, 'public', 'theme.js'), 'utf8');
   const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
-  const manifest = fs.readFileSync(path.join(__dirname, 'public', 'manifest.webmanifest'), 'utf8');
+  const { THEME_COLORS } = require('./theme-colors');
+  const { manifestFor } = require('./manifest');
   assert.match(css, /:root \{[\s\S]*?--safe-bottom: env\(safe-area-inset-bottom, 0px\);[\s\S]*?\}/s);
   assert.match(css, /\.glass-composer-main \.composer\s*\{[^}]*padding:\s*0 24px calc\(8px \+ var\(--safe-bottom\)\);/s);
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer\s*\{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ var\(--safe-bottom\)\);\s*padding-left:\s*12px;\s*\}/s);
   assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*0;\s*\}/s, 'only the truly open keyboard removes the home-indicator safe padding');
   assert.doesNotMatch(css, /chat-composer-open[^{}]*\{[^}]*padding-bottom/s, 'composer focus/open class never changes composer padding before the keyboard arrives');
   assert.doesNotMatch(css, /html\.(?:chat-composer-open|keyboard-open) \.glass-composer-main \.composer \.move-line[\s\S]{0,120}display:\s*none;/, 'status row remains visible with keyboard open');
-  assert.match(render, /<meta name="theme-color" content="#f5efe6">/);
+  assert.match(render, /<meta name="theme-color" content="\$\{esc\(THEME_COLORS\.light\.chrome\)\}">/);
   assert.match(render, /<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/);
-  assert.match(theme, /function syncThemeColor\(\) \{[\s\S]*?var dark = explicit\s*\? explicit === 'dark'\s*: Boolean\(window\.matchMedia && window\.matchMedia\('\(prefers-color-scheme: dark\)'\)\.matches\);[\s\S]*?meta\.setAttribute\('content', dark \? '#000000' : '#f5efe6'\);/s);
+  assert.match(theme, /function syncThemeColor\(\) \{[\s\S]*?var theme = resolvedTheme\(darkSystem\);[\s\S]*?data-theme-dark-color[\s\S]*?meta\.setAttribute\('content', color\);/s);
+  assert.match(theme, /document\.cookie =\s*cookieName \+ '=' \+ theme \+ '; Path=\/; Max-Age=31536000; SameSite=Lax' \+ secure;/);
+  assert.match(theme, /window\.relaySyncThemeColor = syncThemeColor;/);
   assert.match(theme, /syncThemeColor\(\);\s*try \{\s*var darkQuery = window\.matchMedia\('\(prefers-color-scheme: dark\)'\);/s);
-  assert.match(js, /function syncThemeColor\(\) \{[\s\S]*?meta\.setAttribute\('content', dark \? '#000000' : '#f5efe6'\);/s);
-  assert.match(js, /if \(choice === 'auto'\) delete document\.documentElement\.dataset\.theme;\s*else document\.documentElement\.dataset\.theme = choice;\s*syncThemeColor\(\);/s);
-  assert.match(manifest, /"theme_color": "#f5efe6"/);
+  assert.doesNotMatch(js, /function syncThemeColor\(\)/);
+  assert.match(js, /if \(choice === 'auto'\) delete document\.documentElement\.dataset\.theme;\s*else document\.documentElement\.dataset\.theme = choice;\s*if \(typeof window\.relaySyncThemeColor === 'function'\) window\.relaySyncThemeColor\(\);/s);
+  assert.deepEqual(manifestFor('light'), { ...manifestFor('light'), theme_color: THEME_COLORS.light.chrome, background_color: THEME_COLORS.light.chrome });
+  assert.equal(manifestFor('light').theme_color, '#f5efe6');
+  assert.equal(manifestFor('dark').theme_color, '#000000');
+  assert.equal(manifestFor('dark').background_color, '#000000');
   // Contrast audit: muted text colours meet readable contrast on bg/surface/elevated.
   assert.match(css, /--text-3: #756454;/);
   assert.match(css, /--text-3: #858585;/);
@@ -5317,7 +5323,7 @@ test('5.0.7: New chat footer row alignment/width and scroll-behind status-bar ve
   assert.match(css, /form\.setup-collapsible \.chat-setup-row \{[^}]*max-width:\s*880px;/s);
   assert.match(css, /\.top-veil \{[^}]*height:\s*calc\(var\(--safe-top\) \+ 10px\);[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(9px\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 calc\(100% - 10px\), transparent 100%\);/s, 'scroll content blurs behind the safe strip with a slight fade and no tint');
   assert.match(render, /apple-mobile-web-app-status-bar-style" content="black-translucent"/);
-  assert.match(render, /<meta name="theme-color" content="#f5efe6">/);
+  assert.match(render, /<meta name="theme-color" content="\$\{esc\(THEME_COLORS\.light\.chrome\)\}">/);
   assert.doesNotMatch(render, /theme-color" content="#faf6ee" media=/);
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer \{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ var\(--safe-bottom\)\);\s*padding-left:\s*12px;\s*\}/s);
 });
@@ -14905,9 +14911,9 @@ test('5.3.7: transparent top veil and phone tap-to-top strip follow the active s
   assert.doesNotMatch(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head\s*\{/, 'pill mode keeps the normal title bar stack');
   assert.match(css, /\.top-scroll-zone \{\s*display:\s*none;\s*\}/);
   assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.top-veil \{[\s\S]*?\}\s*\.top-scroll-zone \{\s*position:\s*fixed;\s*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*47;\s*display:\s*block;\s*height:\s*var\(--safe-top\);[^}]*background:\s*transparent;[^}]*touch-action:\s*manipulation;[^}]*pointer-events:\s*auto;/s);
-  assert.match(render, /<meta name="theme-color" content="#f5efe6">/);
+  assert.match(render, /<meta name="theme-color" content="\$\{esc\(THEME_COLORS\.light\.chrome\)\}">/);
   assert.match(render, /apple-mobile-web-app-status-bar-style" content="black-translucent"/);
-  assert.match(theme, /meta\.setAttribute\('content', dark \? '#000000' : '#f5efe6'\);/);
+  assert.match(theme, /meta\.setAttribute\('content', color\);/);
 
   // One invisible strip per app page, before the sidebar so fixed layering is stable.
   assert.ok(views.includes('<div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({'), 'app pages render the top tap strip');
@@ -15296,7 +15302,7 @@ test('versioned asset URLs and service-worker cache invalidation stay wired to t
   assert.match(sw, /key !== ASSET_CACHE/);
   assert.match(sw, /caches\.delete\(key\)/);
   assert.match(sw, /if \(cached\) return cached;/);
-  assert.match(sw, /url\.pathname === '\/sw\.js'\) return;/);
+  assert.match(sw, /url\.pathname === '\/sw\.js' \|\| url\.pathname === '\/manifest\.webmanifest'\) return;/);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
   assert.match(js, /navigator\.serviceWorker\.register\(url, \{ scope: '\/', updateViaCache: 'none' \}\)/);
   assert.match(js, /register\('\/sw\.js\?v=' \+ encodeURIComponent\(version\), \{ scope: '\/', updateViaCache: 'none' \}\)/);
@@ -18655,4 +18661,216 @@ test('API reports Relay and Guide versions and shared chat state for live snapsh
   assert.equal(sharedDetail.chat.shared, true);
   const v1Shared = await (await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
   assert.equal(v1Shared.chats.find((chat) => chat.id === chatId).shared, true);
+});
+
+test('8.1.1: Android PWA manifest theme follows the resolved Relay theme with one colour source', async (t) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+  const { THEME_COLORS, THEME_COOKIE } = require('./theme-colors');
+  const { manifestFor } = require('./manifest');
+  const viewVersion = require('./package.json').version;
+  const themeSource = fs.readFileSync(path.join(__dirname, 'public', 'theme.js'), 'utf8');
+  const relaySource = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const swSource = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const renderSource = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
+
+  // Shared colour source, CSS and generated manifest agree.
+  assert.equal(THEME_COLORS.light.chrome, '#f5efe6');
+  assert.equal(THEME_COLORS.dark.chrome, '#000000');
+  assert.match(css, /:root \{[\s\S]*?--bg: #f5efe6;/);
+  assert.match(css, /:root\[data-theme="dark"\] \{[\s\S]*?--bg: #000000;/);
+  assert.match(css, /@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme="light"\]\) \{[\s\S]*?--bg: #000000;/);
+  assert.equal(manifestFor('light').theme_color, THEME_COLORS.light.chrome);
+  assert.equal(manifestFor('light').background_color, THEME_COLORS.light.chrome);
+  assert.equal(manifestFor('dark').theme_color, THEME_COLORS.dark.chrome);
+  assert.equal(manifestFor('dark').background_color, THEME_COLORS.dark.chrome);
+  assert.equal(manifestFor('bogus').theme_color, THEME_COLORS.light.chrome);
+  assert.equal(fs.existsSync(path.join(__dirname, 'public', 'manifest.webmanifest')), false, 'superseded static light-only manifest is removed');
+  for (const [name, source] of [['theme.js', themeSource], ['relay.js', relaySource], ['render.js', renderSource]]) {
+    assert.doesNotMatch(source, /#f5efe6|#000000/i, `${name} uses the shared colour source instead of duplicated hex colours`);
+  }
+  assert.match(renderSource, /data-theme-light-color="\$\{esc\(THEME_COLORS\.light\.chrome\)\}"/);
+  assert.match(renderSource, /data-theme-dark-color="\$\{esc\(THEME_COLORS\.dark\.chrome\)\}"/);
+  assert.match(renderSource, /data-theme-cookie="\$\{esc\(THEME_COOKIE\)\}"/);
+
+  // Dynamic manifest route: cookie chooses the resolved theme; query version/path stays stable.
+  const base = await startApp(t);
+  const { browser } = await signedIn(base, t);
+  for (const [label, cookie, theme] of [
+    ['no cookie defaults light', '', 'light'],
+    ['explicit light cookie', `${THEME_COOKIE}=light`, 'light'],
+    ['explicit dark cookie', `${THEME_COOKIE}=dark`, 'dark'],
+    ['invalid cookie falls back light', `${THEME_COOKIE}=sepia`, 'light'],
+  ]) {
+    const response = await fetch(`${base}/manifest.webmanifest?v=${viewVersion}`, {
+      headers: cookie ? { cookie } : {},
+    });
+    assert.equal(response.status, 200, label);
+    assert.match(response.headers.get('content-type') || '', /^application\/manifest\+json/);
+    assert.match(response.headers.get('cache-control') || '', /no-store/i);
+    assert.match(response.headers.get('vary') || '', /Cookie/i);
+    const body = await response.json();
+    assert.equal(body.theme_color, THEME_COLORS[theme].chrome, label);
+    assert.equal(body.background_color, THEME_COLORS[theme].chrome, label);
+    assert.equal(body.display, 'standalone');
+    assert.equal(body.start_url, '/');
+    assert.equal(body.icons.length, 3);
+  }
+  // Installed PWAs from 8.1.0 may still request the old asset query; same path still returns current theme.
+  const oldVersionManifest = await fetch(`${base}/manifest.webmanifest?v=8.1.0`, { headers: { cookie: `${THEME_COOKIE}=dark` } });
+  assert.equal(oldVersionManifest.status, 200);
+  assert.equal((await oldVersionManifest.json()).theme_color, THEME_COLORS.dark.chrome);
+  // iPhone/iPad keep the exact old manifest colours regardless of the Android theme cookie.
+  for (const ua of ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1', 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1']) {
+    const iosManifest = await fetch(`${base}/manifest.webmanifest?v=${viewVersion}`, { headers: { cookie: `${THEME_COOKIE}=dark`, 'user-agent': ua } });
+    const iosBody = await iosManifest.json();
+    assert.equal(iosBody.theme_color, '#f5efe6', 'iOS manifest theme colour stays as before');
+    assert.equal(iosBody.background_color, '#1B1815', 'iOS manifest splash/background stays as before');
+  }
+  const androidManifest = await fetch(`${base}/manifest.webmanifest?v=${viewVersion}`, { headers: { cookie: `${THEME_COOKIE}=dark`, 'user-agent': 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/155.0.0.0 Mobile Safari/537.36' } });
+  assert.equal((await androidManifest.json()).theme_color, THEME_COLORS.dark.chrome, 'Android Chrome gets the resolved dark manifest');
+
+  // Rendered pages carry the first-paint colours and stable manifest URL.
+  const page = await browser.request('/start');
+  assert.match(page.text, new RegExp(`<html lang="en"[^>]*data-theme-cookie="${THEME_COOKIE}"[^>]*data-theme-light-color="#f5efe6"[^>]*data-theme-dark-color="#000000"`));
+  assert.match(page.text, new RegExp(`<link rel="manifest" href="/manifest\\.webmanifest\\?v=${viewVersion.replace(/\./g, '\\.')}">`));
+  assert.match(page.text, /<meta name="theme-color" content="#f5efe6">/);
+  assert.ok(page.text.indexOf('<script src="/theme.js?') < page.text.indexOf('<link rel="manifest"'), 'first-load theme.js runs before the manifest link is parsed so the resolved theme cookie is set first');
+
+  // Service worker never pre-caches or intercepts the dynamic manifest.
+  const assetsBlock = /var ASSET_PATHS = \[([\s\S]*?)\];/.exec(swSource)[1];
+  assert.doesNotMatch(assetsBlock, /manifest\.webmanifest/);
+  assert.match(swSource, /url\.pathname === '\/sw\.js' \|\| url\.pathname === '\/manifest\.webmanifest'\) return;/);
+  assert.doesNotMatch(swSource, /\\\.\(\?:css\|js\|svg\|png\|ico\|webp\|woff2\?\|webmanifest\)/);
+
+  // Run public/theme.js in a small browser mock for auto/explicit/link/system-change resolution.
+  function runTheme({ stored = null, darkSystem = false, fromLink = null, protocol = 'https:' } = {}) {
+    let systemDark = darkSystem;
+    let changeListener = null;
+    const meta = { content: '', setAttribute(name, value) { if (name === 'content') this.content = value; } };
+    const attrs = {
+      'data-theme-light-color': THEME_COLORS.light.chrome,
+      'data-theme-dark-color': THEME_COLORS.dark.chrome,
+      'data-theme-cookie': THEME_COOKIE,
+    };
+    let cookieValue = '';
+    const root = {
+      dataset: {},
+      style: { setProperty() {} },
+      classList: { add() {}, remove() {} },
+      getAttribute(name) { return attrs[name] || null; },
+      hasAttribute() { return false; },
+    };
+    const document = {
+      documentElement: root,
+      cookie: '',
+      addEventListener() {},
+      querySelector(selector) { return selector === 'meta[name="theme-color"]' ? meta : null; },
+    };
+    Object.defineProperty(document, 'cookie', {
+      get() { return cookieValue; },
+      set(value) { cookieValue = String(value); },
+    });
+    const navigator = { userAgentData: { platform: 'Linux' }, platform: 'Linux', userAgent: 'Android Chrome', standalone: false };
+    const localStorage = {
+      getItem(key) {
+        if (key === 'relay-theme') return stored;
+        return null;
+      },
+    };
+    function matchMedia(query) {
+      if (String(query).includes('prefers-color-scheme: dark')) {
+        const queryObj = {
+          get matches() { return Boolean(systemDark); },
+          addEventListener(type, listener) { if (type === 'change') changeListener = listener; },
+        };
+        return queryObj;
+      }
+      return { matches: false };
+    }
+    const location = { search: fromLink ? `?theme=${fromLink}` : '', protocol };
+    const window = {
+      navigator,
+      document,
+      location,
+      localStorage,
+      matchMedia,
+      addEventListener() {},
+      setTimeout() {},
+      visualViewport: { height: 800 },
+      innerHeight: 800,
+      URLSearchParams,
+    };
+    window.window = window;
+    vm.runInNewContext(themeSource, {
+      window,
+      document,
+      navigator,
+      location,
+      localStorage,
+      matchMedia,
+      URLSearchParams,
+      Boolean,
+      Number,
+      Math,
+      String,
+      RegExp,
+      Date,
+    });
+    return {
+      meta,
+      root,
+      get cookie() { return cookieValue; },
+      setSystemDark(value) { systemDark = Boolean(value); },
+      changeSystem(value) { systemDark = Boolean(value); if (changeListener) changeListener(); },
+      sync() { return window.relaySyncThemeColor(); },
+    };
+  }
+
+  const autoLight = runTheme({ darkSystem: false });
+  assert.equal(autoLight.meta.content, THEME_COLORS.light.chrome, 'auto resolves system light');
+  assert.equal(autoLight.cookie, `${THEME_COOKIE}=light; Path=/; Max-Age=31536000; SameSite=Lax; Secure`);
+  const autoDark = runTheme({ darkSystem: true });
+  assert.equal(autoDark.meta.content, THEME_COLORS.dark.chrome, 'auto resolves system dark');
+  assert.equal(autoDark.cookie, `${THEME_COOKIE}=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure`);
+  const explicitLight = runTheme({ stored: 'light', darkSystem: true });
+  assert.equal(explicitLight.meta.content, THEME_COLORS.light.chrome, 'explicit in-app light wins over Android system dark');
+  assert.equal(explicitLight.cookie, `${THEME_COOKIE}=light; Path=/; Max-Age=31536000; SameSite=Lax; Secure`);
+  assert.equal(explicitLight.root.dataset.theme, 'light');
+  const explicitDark = runTheme({ stored: 'dark', darkSystem: false });
+  assert.equal(explicitDark.meta.content, THEME_COLORS.dark.chrome, 'explicit in-app dark wins over Android system light');
+  assert.equal(explicitDark.cookie, `${THEME_COOKIE}=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure`);
+  const linkOverride = runTheme({ stored: 'dark', darkSystem: false, fromLink: 'light', protocol: 'http:' });
+  assert.equal(linkOverride.meta.content, THEME_COLORS.light.chrome);
+  assert.equal(linkOverride.cookie, `${THEME_COOKIE}=light; Path=/; Max-Age=31536000; SameSite=Lax`, 'HTTP omits Secure so local tests still set the cookie');
+  autoLight.setSystemDark(true);
+  autoLight.changeSystem(true);
+  assert.equal(autoLight.meta.content, THEME_COLORS.dark.chrome, 'auto follows a system theme change while open');
+  assert.equal(autoLight.cookie, `${THEME_COOKIE}=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure`);
+  explicitLight.changeSystem(false);
+  explicitLight.changeSystem(true);
+  assert.equal(explicitLight.meta.content, THEME_COLORS.light.chrome, 'explicit light ignores system dark changes');
+  assert.equal(explicitLight.cookie, `${THEME_COOKIE}=light; Path=/; Max-Age=31536000; SameSite=Lax; Secure`);
+  explicitLight.root.dataset.theme = 'dark';
+  assert.equal(explicitLight.sync(), 'dark');
+  assert.equal(explicitLight.meta.content, THEME_COLORS.dark.chrome, 'in-app toggle updates the page meta immediately');
+  assert.equal(explicitLight.cookie, `${THEME_COOKIE}=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure`, 'in-app toggle updates the manifest cookie immediately');
+
+  // In-app toggle updates local storage state then asks the single theme.js helper to repaint meta/cookie.
+  assert.match(relaySource, /if \(typeof window\.relaySyncThemeColor === 'function'\) window\.relaySyncThemeColor\(\);/);
+  assert.match(themeSource, /window\.relaySyncThemeColor = syncThemeColor;/);
+  assert.doesNotMatch(relaySource, /relay_theme|data-theme-cookie/);
+
+  // iPhone contracts remain untouched.
+  assert.match(renderSource, /<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content, viewport-fit=cover">/);
+  assert.match(renderSource, /<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/);
+  assert.match(css, /:root \{[\s\S]*?--safe-top: env\(safe-area-inset-top, 0px\);\s*--safe-bottom: env\(safe-area-inset-bottom, 0px\);/);
+  assert.match(css, /\.glass-composer-main \.composer\s*\{[^}]*padding:\s*0 24px calc\(8px \+ var\(--safe-bottom\)\);/s);
+  assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer\s*\{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ var\(--safe-bottom\)\);\s*padding-left:\s*12px;\s*\}/s);
+  assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*0;\s*\}/s);
+  assert.match(css, /@media \(display-mode: standalone\), \(display-mode: fullscreen\) \{\s*html,\s*body \{\s*height: 100vh;\s*height: 100lvh;\s*\}\s*\}/s);
+  assert.match(css, /\.top-veil \{[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(9px\);/s);
+  assert.doesNotMatch(css, /safe-area-inset-bottom[^;]*(?:and|or)[^;]*android/i, 'no Android-only safe-area CSS hacks change iPhone layout');
 });

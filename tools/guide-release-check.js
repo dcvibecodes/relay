@@ -14,6 +14,9 @@ const BEHAVIOR_PATHS = [
   'mentions.js',
   'public/relay.js',
   'public/sw.js',
+  'public/theme.js',
+  'manifest.js',
+  'theme-colors.js',
   'harness/relay_harness.py',
   'harness/templates/AGENTS.md',
 ];

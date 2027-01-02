@@ -20,7 +20,6 @@ var ASSET_PATHS = [
   '/icon-dark-32.png',
   '/icon-dark-180.png',
   '/icon-dark-192.png',
-  '/manifest.webmanifest',
 ];
 
 self.addEventListener('install', function (event) {
@@ -73,9 +72,9 @@ self.addEventListener('fetch', function (event) {
   if (request.method !== 'GET') return;
   var url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.indexOf('/api/') === 0 || url.pathname === '/sw.js') return;
+  if (url.pathname.indexOf('/api/') === 0 || url.pathname === '/sw.js' || url.pathname === '/manifest.webmanifest') return;
   if (request.mode === 'navigate' || request.destination === 'document') return;
-  var isStaticAsset = /\.(?:css|js|svg|png|ico|webp|woff2?|webmanifest)$/i.test(url.pathname);
+  var isStaticAsset = /\.(?:css|js|svg|png|ico|webp|woff2?)$/i.test(url.pathname);
   if (!isStaticAsset) return;
   event.respondWith(
     caches.match(request).then(function (cached) {

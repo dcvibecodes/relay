@@ -40,6 +40,8 @@ const { createActiveChatPresence } = require('./active-chat');
 const { createLinkPreviewService } = require('./link-previews');
 const { createHarnessClient } = require('./harness');
 const relayGuide = require('./relay-guide');
+const { isIosManifestRequest, manifestFor } = require('./manifest');
+const { THEME_COOKIE } = require('./theme-colors');
 
 const SESSION_COOKIE = 'relay_session';
 const CHAT_TABS = ['chats', 'docs'];
@@ -1576,6 +1578,16 @@ function createApp(options = {}) {
   );
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
   app.use(express.json({ limit: '64kb' }));
+  app.get('/manifest.webmanifest', (req, res) => {
+    const cookies = parseCookies(req);
+    const theme = cookies[THEME_COOKIE] === 'dark' ? 'dark' : 'light';
+    const ios = isIosManifestRequest(req.get('user-agent'));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Vary', 'Cookie');
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    res.setHeader('X-Relay-Version', pkg.version);
+    res.send(JSON.stringify(manifestFor(theme, { ios }), null, 2) + '\n');
+  });
   app.use(express.static(path.join(__dirname, 'public'), {
     maxAge: '1h',
     setHeaders(res) {

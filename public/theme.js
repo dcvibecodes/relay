@@ -100,20 +100,36 @@
   } catch (error) {
     /* private mode: default text size */
   }
+  var root = document.documentElement;
   var stored = null;
   try {
     stored = window.localStorage.getItem('relay-theme');
   } catch (error) {
     stored = null;
   }
-  function syncThemeColor() {
-    var explicit = document.documentElement.dataset.theme;
-    var dark = explicit
-      ? explicit === 'dark'
-      : Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#000000' : '#f5efe6');
+  function resolvedTheme(darkSystem) {
+    var explicit = root.dataset.theme;
+    if (explicit === 'light' || explicit === 'dark') return explicit;
+    return darkSystem ? 'dark' : 'light';
   }
+  function syncThemeColor() {
+    var darkSystem = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var theme = resolvedTheme(darkSystem);
+    var dark = theme === 'dark';
+    var color = root.getAttribute(dark ? 'data-theme-dark-color' : 'data-theme-light-color');
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && color) meta.setAttribute('content', color);
+    try {
+      var cookieName = root.getAttribute('data-theme-cookie') || 'relay_theme';
+      var secure = window.location && window.location.protocol === 'https:' ? '; Secure' : '';
+      document.cookie =
+        cookieName + '=' + theme + '; Path=/; Max-Age=31536000; SameSite=Lax' + secure;
+    } catch (error) {
+      /* cookie unavailable: the meta colour still follows the theme */
+    }
+    return theme;
+  }
+  window.relaySyncThemeColor = syncThemeColor;
   // ?theme=dark|light opens a link in a given theme without changing the stored choice.
   var fromLink = null;
   try {
@@ -122,13 +138,13 @@
     fromLink = null;
   }
   if (fromLink === 'light' || fromLink === 'dark') {
-    document.documentElement.dataset.theme = fromLink;
+    root.dataset.theme = fromLink;
     syncThemeColor();
     return;
   }
   if (stored === 'system') stored = 'auto';
   if (stored === 'light' || stored === 'dark') {
-    document.documentElement.dataset.theme = stored;
+    root.dataset.theme = stored;
   }
   syncThemeColor();
   try {

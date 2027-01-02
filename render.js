@@ -1,6 +1,7 @@
 'use strict';
 
 const { version: ASSET_VERSION } = require('./package.json');
+const { THEME_COLORS, THEME_COOKIE } = require('./theme-colors');
 
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -414,14 +415,13 @@ function layout({ title, body, bodyClass = '', appScript = true, landingScript =
 <meta name="twitter:image:alt" content="${esc(social.imageAlt)}">`
     : '';
   return `<!doctype html>
-<html lang="en"${appSkeleton ? ' data-app-skeleton="1"' : ''}>
+<html lang="en" data-theme-cookie="${esc(THEME_COOKIE)}" data-theme-light-color="${esc(THEME_COLORS.light.chrome)}" data-theme-dark-color="${esc(THEME_COLORS.dark.chrome)}"${appSkeleton ? ' data-app-skeleton="1"' : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title>${socialTags}
-<link rel="manifest" href="/manifest.webmanifest?v=${v}">
-<meta name="theme-color" content="#f5efe6">
+<meta name="theme-color" content="${esc(THEME_COLORS.light.chrome)}">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Relay">
@@ -430,9 +430,10 @@ function layout({ title, body, bodyClass = '', appScript = true, landingScript =
 <link rel="icon" href="/icon-dark-32.png?v=${v}" sizes="32x32" type="image/png">
 <link rel="icon" href="/icon-dark-16.png?v=${v}" sizes="16x16" type="image/png">
 <link rel="apple-touch-icon" href="/icon-dark-180.png?v=${v}" sizes="180x180">
+<script src="/theme.js?v=${v}"></script>
+<link rel="manifest" href="/manifest.webmanifest?v=${v}">
 <link rel="stylesheet" href="/styles.css?v=${v}">
 <noscript><link rel="stylesheet" href="/starter-noscript.css?v=${v}"></noscript>
-<script src="/theme.js?v=${v}"></script>
 <script src="/time.js?v=${v}" defer></script>
 </head>
 <body class="${esc(bodyClass)}">

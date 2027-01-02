@@ -113,7 +113,7 @@ test('release check fails when behavior changes without guide and guide test upd
   assert.equal(result.ok, true, 'explicit no-guide-change marker allows a behavior-neutral refactor');
   result = evaluateReleaseChanges(['app.js', 'docs/no-guide-change.md']);
   assert.equal(result.ok, true, 'visible marker file allows a behavior-neutral refactor');
-  for (const file of ['harness/relay_harness.py', 'app.js', 'public/relay.js', 'public/sw.js', 'views.js']) {
+  for (const file of ['harness/relay_harness.py', 'app.js', 'public/relay.js', 'public/sw.js', 'public/theme.js', 'manifest.js', 'theme-colors.js', 'views.js']) {
     assert.ok(BEHAVIOR_PATHS.includes(file), `${file} is guarded by the release check`);
   }
   const checklist = fs.readFileSync(path.join(__dirname, 'docs', 'guide-release-checklist.md'), 'utf8');
