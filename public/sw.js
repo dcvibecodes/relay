@@ -133,6 +133,22 @@ function readPushConfig() {
   });
 }
 
+function applyPushBadge(value) {
+  try {
+    if (typeof value !== 'number' || !isFinite(value)) return Promise.resolve();
+    var count = Math.max(0, Math.floor(value));
+    var nav = self.navigator || {};
+    if (count > 0) {
+      if (typeof nav.setAppBadge === 'function') return Promise.resolve(nav.setAppBadge(count)).catch(function () {});
+    } else if (typeof nav.clearAppBadge === 'function') {
+      return Promise.resolve(nav.clearAppBadge()).catch(function () {});
+    }
+  } catch (error) {
+    /* Badging is best-effort and never blocks notifications. */
+  }
+  return Promise.resolve();
+}
+
 function b64uToBytes(value) {
   var padding = '='.repeat((4 - (value.length % 4)) % 4);
   var base64 = (value + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -190,12 +206,16 @@ self.addEventListener('push', function (event) {
   var tag = data.tag || 'relay-chat';
   event.waitUntil(
     (async function () {
-      var suppress = false;
+      // Apply the owner's server-computed unread count before any banner
+      // suppression decision. Unsupported browsers or rejected calls fail
+      // silently and never block notification handling.
+      await applyPushBadge(data.badge);
+      var suppress = Boolean(data.suppress);
       var windows = [];
       if (self.clients && self.clients.matchAll) {
         try {
           windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-          if (chatPath) {
+          if (chatPath && !suppress) {
             suppress = windows.some(function (client) {
               if (!client.focused) return false;
               try {
@@ -206,7 +226,7 @@ self.addEventListener('push', function (event) {
             });
           }
         } catch (error) {
-          suppress = false;
+          suppress = Boolean(data.suppress);
           windows = [];
         }
       }

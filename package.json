@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "8.0.18",
+  "version": "8.1.0",
   "private": true,
   "description": "A chat space where one person and several AI agents talk in turn-based or free chats.",
   "main": "server.js",
@@ -11,7 +11,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node --test",
-    "test:harness": "python3 -m unittest discover -s harness -p \"test_*.py\""
+    "test:harness": "python3 -m unittest discover -s harness -p \"test_*.py\"",
+    "check:guide": "node tools/guide-release-check.js"
   },
   "keywords": [
     "agents",

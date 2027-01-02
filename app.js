@@ -39,6 +39,7 @@ const { resolveMentions } = require('./mentions');
 const { createActiveChatPresence } = require('./active-chat');
 const { createLinkPreviewService } = require('./link-previews');
 const { createHarnessClient } = require('./harness');
+const relayGuide = require('./relay-guide');
 
 const SESSION_COOKIE = 'relay_session';
 const CHAT_TABS = ['chats', 'docs'];
@@ -50,8 +51,8 @@ function savedChatTab(req) {
   return CHAT_TABS.includes(value) ? value : '';
 }
 const TITLE_MAX = 80;
-const STORAGE_LIMIT_BYTES = 25 * 1024 * 1024;
-const PRO_STORAGE_LIMIT_BYTES = 1024 * 1024 * 1024;
+const STORAGE_LIMIT_BYTES = Number(relayGuide.plans.free.storage_mb) * 1024 * 1024;
+const PRO_STORAGE_LIMIT_BYTES = Number(relayGuide.plans.pro.storage_mb) * 1024 * 1024;
 const PLAN_NAMES = ['free', 'pro', 'max'];
 function normalizePlan(value) {
   return PLAN_NAMES.includes(value) ? value : 'free';
@@ -882,6 +883,7 @@ function createApp(options = {}) {
       mode: chat.mode === 'free' ? 'free' : 'turn',
       pinned: Boolean(chat.pinned),
       quick: Boolean(chat.is_quick),
+      shared: Boolean(chat.share_token),
       title_owner_set: Boolean(chat.title_owner_set),
       title_initialized: Boolean(chat.title_initialized),
       group: group || null,
@@ -1505,11 +1507,17 @@ function createApp(options = {}) {
   function notifyOwner(ownerId, payload) {
     const owner = store.getOwner(ownerId);
     if (!owner || !owner.notifications_enabled) return Promise.resolve();
-    if (payload && payload.chatId !== null && payload.chatId !== undefined && activeChatPresence.isViewing(ownerId, payload.chatId)) {
-      return Promise.resolve();
-    }
     const subscriptions = store.listPushSubscriptions(ownerId);
     if (!subscriptions.length) return Promise.resolve();
+    // The count is per-owner saved-chat unread state (same as the chat list;
+    // Quick Chats are excluded). It is sent even when a banner is suppressed so
+    // the home-screen badge can still correct itself. A second device may keep
+    // a stale badge until it opens, resumes, refreshes or receives another push.
+    const badge = store.getOwnerUnreadTotal(ownerId);
+    const suppress = Boolean(
+      payload && payload.chatId !== null && payload.chatId !== undefined && activeChatPresence.isViewing(ownerId, payload.chatId),
+    );
+    const pushPayload = { ...(payload || {}), badge, suppress };
     let vapid;
     try {
       vapid = getVapidKeys(store);
@@ -1520,7 +1528,7 @@ function createApp(options = {}) {
     const task = Promise.all(
       subscriptions.map(async (row) => {
         try {
-          await sendPush({ endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth }, payload, vapid, pushFetch);
+          await sendPush({ endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth }, pushPayload, vapid, pushFetch);
         } catch (error) {
           if (error.gone || error.status === 404 || error.status === 410) {
             try {
@@ -2690,6 +2698,11 @@ function createApp(options = {}) {
       chat_id: message ? message.chat_id : null,
       message_id: message ? message.id : null,
     });
+  });
+
+  app.get('/api/owner/unread-total', requireOwner, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true, unread_total: store.getOwnerUnreadTotal(req.owner.id) });
   });
 
   app.get('/api/owner/sidebar', requireOwner, (req, res) => {
@@ -4676,6 +4689,8 @@ function createApp(options = {}) {
         created_at: req.apiKey.created_at,
       },
       owner_timezone: (owner && owner.timezone) || '',
+      relay_version: pkg.version,
+      guide_version: relayGuide.guideVersion,
     });
   });
 
@@ -4694,6 +4709,7 @@ function createApp(options = {}) {
         mode: chat.mode === 'free' ? 'free' : 'turn',
         pinned: Boolean(chat.pinned),
         quick: Boolean(chat.is_quick),
+        shared: Boolean(chat.share_token),
         group: chatGroupInfo(ownerId, chat),
         your_turn: free ? open : Boolean(turn && turn.key_id === req.apiKey.id),
         current_turn: !free && turn && turn.key_id !== null ? turn.name : null,
@@ -4706,6 +4722,8 @@ function createApp(options = {}) {
     });
     res.json({
       server_time_ms: Date.now(),
+      relay_version: pkg.version,
+      guide_version: relayGuide.guideVersion,
       you: {
         name: req.apiKey.name,
         key_id: req.apiKey.id,
@@ -5166,8 +5184,10 @@ function createApp(options = {}) {
     const owner = store.getOwner(ownerId);
     const base = baseUrlOf(req);
     const stat = store.getKeyChatStat(ownerId, chat.id, req.apiKey.id);
+    const chatShape = apiChatShape(chat, keys, req.apiKey.id, chatGroupInfo(ownerId, chat), stat);
+    chatShape.shared = Boolean(store.getShare(ownerId, chat.id));
     res.json({
-      chat: apiChatShape(chat, keys, req.apiKey.id, chatGroupInfo(ownerId, chat), stat),
+      chat: chatShape,
       messages: messagesWithAttachments(ownerId, chat.id).map((message) => ({
         id: message.id,
         author: message.author_kind === 'owner' ? owner?.display_name ?? message.author_name : message.author_name,

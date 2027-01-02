@@ -565,11 +565,15 @@ class HarnessReplyAndOrchestratorFixTests(unittest.TestCase):
         self.assertEqual((count, delay), (1, 30))
         self.assertTrue(h.chat_backoff_active(agent["id"], 99))
         row = h.DB.run("SELECT last_error,error_count,next_attempt_at FROM chat_state WHERE agent_id=? AND chat_id=99", (agent["id"],), commit=False, fetch="one")
-        self.assertEqual(row["last_error"], "relay_post_failed_400: title_required")
+        self.assertEqual(row["last_error"], "Relay needs a valid chat title before this reply can be posted.")
         self.assertEqual(row["error_count"], 1)
         self.assertTrue(row["next_attempt_at"])
         agent_row = h.get_agent(agent["id"])
         self.assertIn("chat #99", agent_row["last_error"])
+        self.assertIn("next try", agent_row["last_error"])
+        self.assertNotIn("relay_post_failed", agent_row["last_error"])
+        audit_row = h.DB.run("SELECT error FROM audit WHERE agent_id=? AND tool='chat_error' ORDER BY id DESC LIMIT 1", (agent["id"],), commit=False, fetch="one")
+        self.assertEqual(audit_row["error"], "relay_post_failed_400: title_required")
         relay = FakeRelay([])
         result = h.process_chat(agent, relay, {"id": 99, "status": "open", "quick": True, "mode": "free", "your_turn": True})
         self.assertEqual(result, "backoff")
@@ -2389,6 +2393,483 @@ class HarnessTitleRuleTests(unittest.TestCase):
         result, ok = h.execute_tool(agent, FakeRelay([]), {"id": 98}, ctx, "rename_chat", {"chat_id": 98, "title": "Agent asked"})
         self.assertFalse(ok)
         self.assertIn("triggered only by another agent", result)
+
+
+class ScriptedRelay:
+    """Handler-driven fake relay for deleted-chat and retry tests."""
+
+    def __init__(self, handler):
+        self.handler = handler
+        self.calls = []
+
+    def request(self, method, path, body=None, timeout=30):
+        self.calls.append({"method": method, "path": path, "body": copy.deepcopy(body)})
+        result = self.handler(method, path, body)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def presence(self, chat_id, state, activity=""):
+        return None
+
+    def ack(self, chat_id, message_id):
+        return None
+
+
+def seed_pending_chat_work(agent_id, chat_id, message_id=2154, *, queued_error="relay_detail_failed_404", next_at="2027-01-01T20:57:40.418Z", with_dispatch=True, agent_error=False):
+    stamp = h.now_iso()
+    h.DB.run(
+        "INSERT INTO message_queue(agent_id,chat_id,message_id,status,attempts,last_error,next_attempt_at,last_error_at,created_at,updated_at) VALUES(?,?,?,'pending',1,?,?,?,?,?)",
+        (agent_id, int(chat_id), int(message_id), queued_error, next_at, next_at, stamp, stamp),
+    )
+    h.DB.run(
+        "INSERT INTO chat_state(agent_id,chat_id,last_error,error_count,next_attempt_at,last_error_at,enqueued_owner_id,updated_at) VALUES(?,?,?,1,?,?,?,?) "
+        "ON CONFLICT(agent_id,chat_id) DO UPDATE SET last_error=excluded.last_error,error_count=1,next_attempt_at=excluded.next_attempt_at,last_error_at=excluded.last_error_at,updated_at=excluded.updated_at",
+        (agent_id, int(chat_id), f"message #{int(message_id)}: {queued_error}", next_at, next_at, int(message_id), stamp),
+    )
+    if with_dispatch:
+        h.save_dispatch(agent_id, chat_id, "token-" + str(chat_id), "Unsent reply", int(message_id), trigger_kind="owner")
+    if agent_error:
+        h.refresh_agent_chat_error(agent_id)
+
+
+class HarnessDeletedChatCleanupTests(unittest.TestCase):
+    def stat(self, chat_id):
+        return {"id": chat_id, "status": "open", "quick": True, "mode": "free", "your_turn": True}
+
+    def assert_cleaned(self, agent_id, chat_id, result=None):
+        if result is not None:
+            self.assertEqual(result, "discarded")
+        pending = h.DB.run("SELECT COUNT(*) n FROM message_queue WHERE agent_id=? AND chat_id=? AND status='pending'", (agent_id, chat_id), commit=False, fetch="one")["n"]
+        self.assertEqual(pending, 0, "no pending queue row remains")
+        discarded = h.DB.run("SELECT COUNT(*) n FROM message_queue WHERE agent_id=? AND chat_id=? AND status='discarded'", (agent_id, chat_id), commit=False, fetch="one")["n"]
+        self.assertGreaterEqual(discarded, 1, "queue row is retained as discarded, not pending")
+        self.assertIsNone(h.get_dispatch(agent_id, chat_id), "saved dispatch was discarded")
+        state = h.DB.run("SELECT last_error,error_count,next_attempt_at,last_error_at FROM chat_state WHERE agent_id=? AND chat_id=?", (agent_id, chat_id), commit=False, fetch="one")
+        self.assertEqual((state["last_error"], state["error_count"], state["next_attempt_at"], state["last_error_at"]), ("", 0, None, None))
+        rows = h.DB.run("SELECT result,error FROM audit WHERE agent_id=? AND chat_id=? AND tool='chat_discarded' ORDER BY id DESC LIMIT 1", (agent_id, chat_id), commit=False, fetch="all")
+        self.assertEqual(len(rows), 1, "one terminal cleanup audit row")
+        self.assertIn(f"Chat #{chat_id}", rows[0]["result"])
+        self.assertIn("discarded", rows[0]["result"])
+        self.assertIn("404", rows[0]["error"])
+        self.assertIn("chat_not_found", rows[0]["error"])
+
+    def test_deleted_chat_detail_404_discards_queue_dispatch_and_clears_card(self):
+        agent = make_agent("Deleted Detail Tester")
+        chat_id = 9101
+        seed_pending_chat_work(agent["id"], chat_id, 2154, agent_error=True)
+        stale_card = h.get_agent(agent["id"])["last_error"]
+        self.assertIn("relay_detail_failed_404", stale_card, "reproduce the stale raw 404 card before cleanup")
+        relay = ScriptedRelay(lambda method, path, body: (404, {"error": "chat_not_found", "message": "That chat does not exist."}) if path == f"/api/chats/{chat_id}" else (500, {}))
+        with mock.patch.object(h, "run_tools_and_reply", side_effect=AssertionError("deleted chat must not call the model")):
+            result = h.process_chat(agent, relay, self.stat(chat_id))
+        self.assert_cleaned(agent["id"], chat_id, result)
+        self.assertEqual(h.get_agent(agent["id"])["last_error"], "")
+
+    def test_deleted_chat_post_404_is_terminal_and_cleans_everything(self):
+        agent = make_agent("Deleted Post Tester")
+        chat_id = 9102
+        seed_pending_chat_work(agent["id"], chat_id, 2154, agent_error=True)
+        detail = chat_detail(chat_id, [{"id": 2150, "author_kind": "owner", "body": "Hi", "deleted": False}], title="Quick")
+        detail["chat"]["quick"] = True
+        def handler(method, path, body):
+            if method == "GET" and path == f"/api/chats/{chat_id}":
+                return 200, detail
+            if method == "POST" and path == f"/api/chats/{chat_id}/messages":
+                return 404, {"error": "chat_not_found", "message": "That chat does not exist."}
+            return 500, {}
+        relay = ScriptedRelay(handler)
+        with mock.patch.object(h, "run_tools_and_reply", side_effect=AssertionError("saved dispatch must be retried/discarded before any model call")):
+            result = h.process_chat(agent, relay, self.stat(chat_id))
+        self.assert_cleaned(agent["id"], chat_id, result)
+        self.assertTrue(any(c["method"] == "POST" and c["path"] == f"/api/chats/{chat_id}/messages" for c in relay.calls))
+        self.assertEqual(h.get_agent(agent["id"])["last_error"], "")
+
+    def test_reconciliation_clears_pre_fix_orphans_without_touching_existing_chats(self):
+        agent = make_agent("Orphan Reconcile Tester")
+        missing_id, existing_id = 9201, 9202
+        seed_pending_chat_work(agent["id"], missing_id, 2154, agent_error=False)
+        seed_pending_chat_work(agent["id"], existing_id, 3001, queued_error="Relay could not save the reply right now (HTTP 500). The next try is automatic.", with_dispatch=True)
+        # Make existing chat's error latest so the card starts on it.
+        later = "2099-01-01T00:00:00.000Z"
+        h.DB.run("UPDATE chat_state SET updated_at=? WHERE agent_id=? AND chat_id=?", (later, agent["id"], existing_id))
+        h.refresh_agent_chat_error(agent["id"])
+        self.assertIn(f"chat #{existing_id}", h.get_agent(agent["id"])["last_error"])
+        detail = chat_detail(existing_id, [], title="Existing")
+        def handler(method, path, body):
+            if path == f"/api/chats/{missing_id}":
+                return 404, {"error": "chat_not_found"}
+            if path == f"/api/chats/{existing_id}":
+                return 200, detail
+            return 500, {}
+        relay = ScriptedRelay(handler)
+        cleaned = h.reconcile_orphaned_chats(agent, relay)
+        self.assertEqual(cleaned, [missing_id])
+        self.assert_cleaned(agent["id"], missing_id)
+        # Existing chat queued work, dispatch and error stay untouched.
+        pending = h.DB.run("SELECT status,last_error,next_attempt_at FROM message_queue WHERE agent_id=? AND chat_id=? AND message_id=3001", (agent["id"], existing_id), commit=False, fetch="one")
+        self.assertEqual(pending["status"], "pending")
+        self.assertTrue(pending["next_attempt_at"])
+        self.assertIsNotNone(h.get_dispatch(agent["id"], existing_id))
+        state = h.DB.run("SELECT last_error FROM chat_state WHERE agent_id=? AND chat_id=?", (agent["id"], existing_id), commit=False, fetch="one")
+        self.assertIn("could not save the reply", state["last_error"])
+        # Clearing the missing chat left the existing real failure on the card.
+        self.assertIn(f"chat #{existing_id}", h.get_agent(agent["id"])["last_error"])
+        self.assertNotIn("relay_", h.get_agent(agent["id"])["last_error"])
+        # Bounded limit: only the requested number of candidates is checked.
+        self.assertLessEqual(len([c for c in relay.calls if c["method"] == "GET"]), 2)
+
+    def test_reconciliation_transient_503_network_and_403_never_discard_work(self):
+        for index, failure in enumerate([(503, {"error": "unavailable"}), ConnectionError("connection refused"), (403, {"error": "forbidden"})]):
+            with self.subTest(failure=index):
+                agent = make_agent(f"Transient Reconcile {index}")
+                chat_id = 9300 + index
+                seed_pending_chat_work(agent["id"], chat_id)
+                relay = ScriptedRelay(lambda method, path, body, f=failure: f if path == f"/api/chats/{chat_id}" else (500, {}))
+                cleaned = h.reconcile_orphaned_chats(agent, relay)
+                self.assertEqual(cleaned, [])
+                row = h.DB.run("SELECT status FROM message_queue WHERE agent_id=? AND chat_id=? AND message_id=2154", (agent["id"], chat_id), commit=False, fetch="one")
+                self.assertEqual(row["status"], "pending", "transient/list failure leaves queued work intact")
+                self.assertIsNotNone(h.get_dispatch(agent["id"], chat_id))
+
+    def test_transient_failures_back_off_and_stay_visible_then_success_clears(self):
+        cases = [
+            ("detail_429", "detail", (429, {"error": "rate_limited"})),
+            ("detail_500", "detail", (500, {"error": "server_error"})),
+            ("detail_timeout", "detail", TimeoutError("timed out")),
+            ("detail_network", "detail", OSError("connection refused")),
+            ("post_429", "post", (429, {"error": "rate_limited"})),
+            ("post_500", "post", (500, {"error": "server_error"})),
+            ("post_403", "post", (403, {"error": "forbidden"})),
+        ]
+        for idx, (label, stage, failure) in enumerate(cases):
+            with self.subTest(case=label):
+                agent = make_agent(f"Retry Visible {label}")
+                chat_id = 9400 + idx
+                seed_pending_chat_work(agent["id"], chat_id, 4000 + idx, queued_error="", next_at=None, with_dispatch=True)
+                detail = chat_detail(chat_id, [{"id": 3999 + idx, "author_kind": "owner", "body": "Hello", "deleted": False}], title="Quick")
+                detail["chat"]["quick"] = True
+                state = {"detail_calls": 0, "posts": 0}
+                def handler(method, path, body, failure=failure, stage=stage, chat_id=chat_id, detail=detail, state=state):
+                    if method == "GET" and path == f"/api/chats/{chat_id}":
+                        state["detail_calls"] += 1
+                        if stage == "detail" and state["detail_calls"] >= 2:
+                            return failure
+                        return 200, detail
+                    if method == "POST" and path == f"/api/chats/{chat_id}/messages":
+                        state["posts"] += 1
+                        return failure
+                    return 500, {}
+                relay = ScriptedRelay(handler)
+                result = h.process_chat(agent, relay, self.stat(chat_id))
+                self.assertEqual(result, "backoff")
+                queue = h.DB.run("SELECT status,attempts,last_error,next_attempt_at FROM message_queue WHERE agent_id=? AND chat_id=? AND message_id=?", (agent["id"], chat_id, 4000 + idx), commit=False, fetch="one")
+                self.assertEqual(queue["status"], "pending")
+                self.assertGreaterEqual(queue["attempts"], 1)
+                self.assertTrue(queue["next_attempt_at"], "retry time is stored")
+                self.assertFalse(queue["last_error"].startswith("relay_"), queue["last_error"])
+                state_row = h.DB.run("SELECT last_error,error_count,next_attempt_at FROM chat_state WHERE agent_id=? AND chat_id=?", (agent["id"], chat_id), commit=False, fetch="one")
+                self.assertTrue(state_row["last_error"])
+                self.assertTrue(state_row["next_attempt_at"])
+                card = h.get_agent(agent["id"])["last_error"]
+                self.assertIn(f"chat #{chat_id}", card)
+                self.assertIn("next try", card)
+                self.assertNotIn("relay_detail_failed", card)
+                self.assertNotIn("relay_post_failed", card)
+                audit_row = h.DB.run("SELECT error FROM audit WHERE agent_id=? AND chat_id=? AND tool='message_error' ORDER BY id DESC LIMIT 1", (agent["id"], chat_id), commit=False, fetch="one")
+                self.assertTrue(audit_row["error"], "raw failure detail stays available in audit")
+                if label == "detail_500":
+                    # Simulate backoff expiry and a later successful delivery in the same chat.
+                    h.DB.run("UPDATE message_queue SET attempts=0,last_error='',next_attempt_at=NULL,last_error_at=NULL WHERE agent_id=? AND chat_id=?", (agent["id"], chat_id))
+                    h.DB.run("UPDATE chat_state SET error_count=0,last_error='',next_attempt_at=NULL,last_error_at=NULL WHERE agent_id=? AND chat_id=?", (agent["id"], chat_id))
+                    def ok_handler(method, path, body):
+                        if method == "GET" and path == f"/api/chats/{chat_id}":
+                            return 200, detail
+                        if method == "POST" and path == f"/api/chats/{chat_id}/messages":
+                            return 201, {"message": {"id": 7777}}
+                        return 500, {}
+                    ok_relay = ScriptedRelay(ok_handler)
+                    with mock.patch.object(h, "reset_agent_chain", return_value=None), mock.patch.object(h, "sync_chat_queue_state") as sync_mock:
+                        result2 = h.process_chat(agent, ok_relay, self.stat(chat_id))
+                    self.assertEqual(result2, True)
+                    self.assertIsNone(h.get_dispatch(agent["id"], chat_id))
+                    done = h.DB.run("SELECT status,reply_message_id FROM message_queue WHERE agent_id=? AND chat_id=? AND message_id=?", (agent["id"], chat_id, 4000 + idx), commit=False, fetch="one")
+                    self.assertEqual((done["status"], done["reply_message_id"]), ("completed", 7777))
+                    # process_chat normally calls sync_chat_queue_state after finish; mock above skips it.
+                    h.sync_chat_queue_state(agent["id"], chat_id)
+                    self.assertEqual(h.get_agent(agent["id"])["last_error"], "")
+                    state_after = h.DB.run("SELECT last_error,error_count,next_attempt_at FROM chat_state WHERE agent_id=? AND chat_id=?", (agent["id"], chat_id), commit=False, fetch="one")
+                    self.assertEqual((state_after["last_error"], state_after["error_count"], state_after["next_attempt_at"]), ("", 0, None))
+
+    def test_two_chat_failures_collapse_to_one_row_each_and_latest_only_on_card(self):
+        agent = make_agent("Two Failure Tester")
+        older_id, newer_id = 9501, 9502
+        h.record_chat_failure(agent, older_id, "relay_detail_failed_500")
+        h.DB.run("UPDATE chat_state SET updated_at='2027-01-01T10:00:00.000Z' WHERE agent_id=? AND chat_id=?", (agent["id"], older_id))
+        # Two failed messages in one chat collapse into one chat_state row.
+        for msg_id in (11, 12):
+            h.DB.run("INSERT INTO message_queue(agent_id,chat_id,message_id,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)", (agent["id"], older_id, msg_id, h.now_iso(), h.now_iso()))
+        h.record_queue_failure(agent, older_id, "relay_post_failed_429: rate_limited", 12)
+        h.DB.run("UPDATE chat_state SET updated_at='2027-01-01T10:00:00.000Z' WHERE agent_id=? AND chat_id=?", (agent["id"], older_id))
+        h.record_chat_failure(agent, newer_id, "relay_post_failed_503: server_error")
+        h.DB.run("UPDATE chat_state SET updated_at='2027-01-01T12:00:00.000Z' WHERE agent_id=? AND chat_id=?", (agent["id"], newer_id))
+        h.refresh_agent_chat_error(agent["id"])
+        card = h.get_agent(agent["id"])["last_error"]
+        self.assertIn(f"chat #{newer_id}", card)
+        self.assertNotIn(f"chat #{older_id}", card, "card shows the latest chat error only")
+        errors = h.DB.run("SELECT chat_id,last_error FROM chat_state WHERE agent_id=? AND last_error!='' ORDER BY updated_at DESC, chat_id DESC LIMIT 20", (agent["id"],), commit=False, fetch="all")
+        ids = [int(r["chat_id"]) for r in errors]
+        self.assertEqual(ids, [newer_id, older_id], "Chat problems lists both failing chats")
+        self.assertEqual(len([r for r in errors if int(r["chat_id"]) == older_id]), 1, "multiple failed messages collapse to one chat row")
+        # Clearing the latest deleted chat reveals the remaining real failure, not blank.
+        h.discard_chat_work(agent["id"], newer_id, "orphan_reconcile_chat_not_found_404", {"error": "chat_not_found"}, 404)
+        card = h.get_agent(agent["id"])["last_error"]
+        self.assertIn(f"chat #{older_id}", card)
+        self.assertNotIn("relay_", card)
+        # Clearing the last real failure leaves the card blank.
+        h.clear_chat_failure(agent["id"], older_id)
+        self.assertEqual(h.get_agent(agent["id"])["last_error"], "")
+
+    def test_human_error_wording_and_participant_removal_are_terminal(self):
+        self.assertIn("deleted or is no longer available", "Chat #123 was deleted or is no longer available")
+        self.assertIn("rate limiting", h.humanize_agent_error("relay_detail_failed_429"))
+        self.assertIn("could not load", h.humanize_agent_error("relay_detail_failed_500"))
+        self.assertIn("did not respond in time", h.humanize_agent_error("timed out"))
+        self.assertIn("Could not reach Relay", h.humanize_agent_error("connection refused"))
+        # Relay returns the same 404 chat_not_found for participant removal and deletion;
+        # both are terminal for this key because it can no longer read or post there.
+        self.assertTrue(h.is_chat_gone_response(404, {"error": "chat_not_found"}))
+        self.assertFalse(h.is_chat_gone_response(404, {"error": "message_not_found"}))
+        self.assertFalse(h.is_chat_gone_response(403, {"error": "title_owner_set"}))
+        self.assertFalse(h.is_chat_gone_response(409, {"error": "chat_closed"}))
+
+
+
+class RelayGuideTests(unittest.TestCase):
+    def _guide_agent(self, permission=2, quick_memory=0, name=None):
+        agent = make_agent(name or f"Guide Tester {h.uuid.uuid4().hex[:4]}")
+        h.DB.run("UPDATE agents SET permission=?, quick_memory=? WHERE id=?", (permission, quick_memory, agent["id"]))
+        return h.get_agent(agent["id"])
+
+    def _guide_chat(self, agent, chat_id=123, quick=False, shared=False, mode="free", participants=None):
+        return {
+            "id": chat_id,
+            "title": "Guide question",
+            "quick": quick,
+            "shared": shared,
+            "status": "closed" if shared else "open",
+            "mode": mode,
+            "your_turn": True,
+            "participants": participants or [{"id": 1, "name": "Owner"}, {"id": 2, "name": agent["name"]}],
+        }
+
+    def test_guide_structure_versions_rules_and_inventory_match_code(self):
+        guide = h.RELAY_GUIDE
+        self.assertEqual(guide["relay_version"], "8.1.0")
+        self.assertTrue(guide["guide_version"])
+        ids = [section["id"] for section in guide["sections"]]
+        self.assertEqual(len(ids), len(set(ids)), "section IDs are unique and stable")
+        for required in ("navigation", "chat-modes", "naming", "chat-lifecycle-sharing", "messages-reactions-attachments", "permissions-tools", "memory-files", "scheduling", "plans-limits", "presence", "errors-recovery", "limits-and-privacy"):
+            self.assertIn(required, ids)
+        for rule_name in ("renaming", "quick_chat", "permissions", "plans"):
+            self.assertTrue(h.guide_rule(rule_name))
+        # Every tool in the code inventory is in the guide facts, at the same level and in the rendered matrix.
+        self.assertEqual(h.guide_inventory_mismatches(), [])
+        matrix = h.guide_tool_matrix()
+        for tool_name, level in h.TOOL_PERMISSION_LEVELS.items():
+            self.assertIn(tool_name, matrix)
+            self.assertIn(f"Level {level}:", matrix)
+        # Execute permissions follow the same single map as the tool definitions.
+        for permission in (1, 2, 3, 4):
+            names = {spec["function"]["name"] for spec in h.tool_specs(permission, True)}
+            expected = {name for name, level in h.TOOL_PERMISSION_LEVELS.items() if level <= permission}
+            self.assertEqual(names, expected)
+        # A changed/renamed tool fails the inventory check instead of drifting silently.
+        altered = dict(h.TOOL_PERMISSION_LEVELS)
+        altered["new_test_tool"] = 2
+        altered["rename_chat"] = 4
+        problems = h.guide_inventory_mismatches(altered)
+        self.assertTrue(any("new_test_tool:missing_in_guide" in p for p in problems))
+        self.assertTrue(any("rename_chat" in p for p in problems))
+        # The full guide renders rules, plan facts and the generated tool matrix.
+        naming = h.rendered_guide_section("naming")["content"]
+        self.assertIn(h.guide_rule("renaming"), naming)
+        permissions = h.rendered_guide_section("permissions-tools")["content"]
+        self.assertIn(h.guide_rule("permissions"), permissions)
+        self.assertIn("Level 4:", permissions)
+        plans = h.rendered_guide_section("plans-limits")["content"]
+        self.assertIn(h.guide_rule("plans"), plans)
+        for text in ("25 MB", "1 GB", "$5", "$10", "DeepSeek V4.1 Flash"):
+            self.assertIn(text, plans)
+        # No secrets or deployment details in the public guide.
+        blob = json.dumps(guide)
+        for forbidden in ("relay_sk_", "api_key", "password_hash", "192.168.", "ssh ", "expense-vps"):
+            self.assertNotIn(forbidden, blob)
+
+    def test_retrieval_finds_right_sections_without_dumping_unrelated_ones(self):
+        expected = {
+            "What is the rule about renaming a chat on this app?": "naming",
+            "How do scheduled tasks work?": "scheduling",
+            "What tools does permission level 2 have?": "permissions-tools",
+            "What are the plan limits?": "plans-limits",
+            "How does Quick Chat deletion work?": "navigation",
+        }
+        for query, section_id in expected.items():
+            rows = h.search_relay_guide(query, limit=3, min_score=1.0)
+            self.assertTrue(rows, query)
+            self.assertEqual(rows[0]["id"], section_id, f"{query} -> {rows[0]['id']}")
+            self.assertLessEqual(len(rows), 3)
+        agent = self._guide_agent(permission=2)
+        chat = self._guide_chat(agent, quick=True)
+        # Ordinary replies do not carry retrieved guide sections.
+        parts, stats = h.build_relay_guide_context(agent, chat, [{"id": 1, "author_kind": "owner", "body": "Hello, can you summarise this file?", "deleted": False}], key_info={"relay_version": "8.1.0", "guide_version": "1.0.0"})
+        self.assertEqual(stats["retrieved_sections"], [])
+        self.assertNotIn("## Relevant Relay Guide sections", "\n".join(parts))
+        # A Relay-rule question retrieves only the right section.
+        parts, stats = h.build_relay_guide_context(agent, chat, [{"id": 1, "author_kind": "owner", "body": "What is the rule about renaming a chat on this app?", "deleted": False}], key_info={"relay_version": "8.1.0", "guide_version": "1.0.0"})
+        self.assertEqual(stats["retrieved_sections"], ["naming"])
+        blob = "\n".join(parts)
+        self.assertIn(h.guide_rule("renaming"), blob)
+        self.assertNotIn("## Relevant Relay Guide sections", "\n".join(parts[:2]))
+        # Explicit guide-search tool works at level 1 and in agent-triggered replies.
+        level1 = self._guide_agent(permission=1)
+        ctx = {"chat_id": 123, "source_message_id": None, "allow_private_memory": True, "can_create_chats": False, "agent_triggered": True}
+        result, ok = h.execute_tool(level1, None, {"id": 123}, ctx, "search_relay_guide", {"query": "How do scheduled tasks work?"})
+        self.assertTrue(ok)
+        self.assertIn("[guide:scheduling]", result)
+        self.assertIn("level 3", result)
+        result, ok = h.execute_tool(level1, None, {"id": 123}, ctx, "search_relay_guide", {"section_id": "naming"})
+        self.assertTrue(ok)
+        self.assertIn("[guide:naming]", result)
+        self.assertIn(h.guide_rule("renaming"), result)
+        miss, ok = h.execute_tool(level1, None, {"id": 123}, ctx, "search_relay_guide", {"query": "quantum flux capacitor banana"})
+        self.assertTrue(ok)
+        self.assertIn("does not cover this yet", miss)
+        audit_row = h.DB.run("SELECT result FROM audit WHERE agent_id=? AND tool='search_relay_guide' ORDER BY id DESC LIMIT 1", (level1["id"],), commit=False, fetch="one")
+        self.assertEqual(audit_row["result"], "no_match")
+        # search_relay_guide is in the always-available level-1 and agent-triggered specs.
+        self.assertIn("search_relay_guide", {spec["function"]["name"] for spec in h.tool_specs(1, False)})
+        self.assertIn("search_relay_guide", {spec["function"]["name"] for spec in h.tool_specs(4, True, agent_triggered=True)})
+
+    def test_fresh_agent_gets_renaming_and_all_required_acceptance_answers(self):
+        agent = self._guide_agent(permission=2, quick_memory=0, name="Fresh Dev")
+        chat = self._guide_chat(agent, quick=True)
+        questions = [
+            ("What is the rule about renaming a chat on this app?", ["needs a proper title", "any participating agent can rename", "never spontaneously", "A title you set yourself is locked"]),
+            ("How does Quick Chat deletion work?", ["Close deletes", "30 min", "Quick Chats have no title or rename controls"]),
+            ("How does turn-based mode work?", ["turn-based", "rotates in order", "only the holder"]),
+            ("What tools does permission level 2 have?", ["Level 2:", "read_file", "rename_chat"]),
+            ("How do scheduled tasks work?", ["level 3", "max 50 pending", "target_chat_id"]),
+            ("How do shared chats work?", ["readable by anyone with its link", "Stop sharing or delete"]),
+            ("What are the plan limits?", ["25 MB", "1 GB", "DeepSeek V4.1 Flash"]),
+            ("What happens when a chat is deleted before the agent replies?", ["404", "discard", "queue"]),
+        ]
+        for question, needles in questions:
+            system, _user = h.build_context(agent, None, chat, [{"id": 1, "author_kind": "owner", "body": question, "deleted": False}], can_create_chats=False, key_info={"relay_version": "8.1.0", "guide_version": "1.0.0"})
+            self.assertIn("## Relay Guide core", system)
+            self.assertIn("## Live capability snapshot", system)
+            for needle in needles:
+                self.assertIn(needle, system, f"{question} missing {needle}")
+        # Asked how Relay works, the agent has the rule without being told to ask the owner.
+        system, _ = h.build_context(agent, None, chat, [{"id": 1, "author_kind": "owner", "body": "What is the rule about renaming a chat on this app?", "deleted": False}], can_create_chats=False, key_info={"relay_version": "8.1.0", "guide_version": "1.0.0"})
+        self.assertIn(h.guide_rule("renaming"), system)
+        self.assertIn("Never ask the owner to teach a Relay rule", system)
+        self.assertNotIn("personal memory", h.search_relay_guide("renaming", limit=1)[0]["content"].lower())
+
+    def test_live_snapshot_fields_and_live_values_override_stale_guide_with_mismatch_audit(self):
+        agent = self._guide_agent(permission=1, quick_memory=0, name="Snapshot Dev")
+        h.set_entitlement(agent["owner_id"], "pro", True, False)
+        h.DB.run(
+            "INSERT INTO managed_provider(id,base_url,model,api_key,enabled,max_monthly_tokens,updated_at) VALUES(1,?,?,?,?,?,?) "
+            "ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url,model=excluded.model,api_key=excluded.api_key,enabled=excluded.enabled,max_monthly_tokens=excluded.max_monthly_tokens,updated_at=excluded.updated_at",
+            ("https://api.example.com/v1", "deepseek-v4.1-flash", "secret-key", 1, 500000, h.now_iso()),
+        )
+        chat = self._guide_chat(agent, chat_id=555, quick=True, shared=False, mode="free")
+        key_info = {"relay_version": "9.9.9", "guide_version": "7.7.7", "can_create_chats": False, "id": agent["relay_key_id"], "name": agent["name"]}
+        stale = copy.deepcopy(h.RELAY_GUIDE)
+        stale["relay_version"] = "0.0.1"
+        stale["guide_version"] = "0.0.1"
+        stale["facts"]["tool_levels"] = {"remember": 4, "fake_tool": 1}
+        stale["core"] = "STALE: permission level is always 4; Quick Chats only; Quick Chat memory is on; saved chats only."
+        h.reset_guide_mismatch_log()
+        with mock.patch.object(h, "RELAY_GUIDE", stale):
+            parts, stats = h.build_relay_guide_context(agent, chat, [{"id": 1, "author_kind": "owner", "body": "Hello", "deleted": False}], key_info=key_info)
+        blob = "\n".join(parts)
+        # Live values win, not stale static text.
+        self.assertIn("Relay 9.9.9", blob)
+        self.assertIn("Relay Guide 7.7.7 (bundled guide 0.0.1; mismatch logged)", blob)
+        self.assertIn("permission=1", blob)
+        self.assertIn("Enabled tools now: remember, search_memory, quote_message, search_relay_guide", blob)
+        self.assertNotIn("rename_chat", blob.split("Enabled tools now:", 1)[1].split("\n", 1)[0])
+        self.assertIn("Quick Chat · open · free · shared=no", blob)
+        self.assertIn("Quick Chat memory: off", blob)
+        self.assertIn("Plan pro · harness=yes · managed_model=no · provider=byok", blob)
+        self.assertIn("managed_ceiling=500000/mo", blob)
+        self.assertIn("create_chat=no", blob)
+        self.assertIn("schedule_task=no", blob)
+        self.assertIn("write_agent_files=no", blob)
+        self.assertIn("rename_chat=no", blob)
+        self.assertIn("current capability wins if it differs from Guide text", blob)
+        # Mismatch is logged as a product bug signal with versions/tool names only.
+        rows = h.DB.run("SELECT result FROM audit WHERE agent_id=? AND tool='guide_mismatch'", (agent["id"],), commit=False, fetch="all")
+        self.assertEqual(len(rows), 1)
+        self.assertIn("relay_version:live=9.9.9,guide=0.0.1", rows[0]["result"])
+        self.assertIn("guide_version:live=7.7.7,bundled=0.0.1", rows[0]["result"])
+        self.assertIn("tool_levels:", rows[0]["result"])
+        self.assertNotIn("secret-key", rows[0]["result"])
+        # A second call does not spam the same mismatch audit row.
+        with mock.patch.object(h, "RELAY_GUIDE", stale):
+            h.build_relay_guide_context(agent, chat, [{"id": 1, "author_kind": "owner", "body": "Hello", "deleted": False}], key_info=key_info)
+        rows = h.DB.run("SELECT COUNT(*) n FROM audit WHERE agent_id=? AND tool='guide_mismatch'", (agent["id"],), commit=False, fetch="one")
+        self.assertEqual(rows["n"], 1)
+        # Different chat type / memory toggle changes the live snapshot even in a saved multi-agent chat.
+        agent2 = self._guide_agent(permission=4, quick_memory=1, name="Other Snapshot")
+        saved = self._guide_chat(agent2, chat_id=556, quick=False, shared=True, mode="turn", participants=[{"id": 1, "name": "Owner"}, {"id": 2, "name": agent2["name"]}, {"id": 3, "name": "Other"}])
+        parts, stats = h.build_relay_guide_context(agent2, saved, [{"id": 1, "author_kind": "owner", "body": "Hello", "deleted": False}], key_info={"relay_version": "8.1.0", "guide_version": "1.0.0"}, allowed_tools=h.tool_specs(4, True), can_create_chats=True)
+        blob2 = "\n".join(parts)
+        self.assertIn("saved chat · closed · turn · shared=yes · turn=your_turn", blob2)
+        self.assertIn("Quick Chat memory: not applicable (saved chat)", blob2)
+        self.assertIn("write_agent_files=yes", blob2)
+        self.assertIn("create_chat=yes", blob2)
+
+    def test_group_chat_guide_answer_has_no_private_memory_or_private_chat_content(self):
+        agent = self._guide_agent(permission=2, name="Private Guide Agent")
+        h.add_memory(agent, "Owner private medical appointment is Friday.", sensitivity="private", source_kind="owner_edit")
+        h.add_memory(agent, "Owner prefers Metric units.", sensitivity="shareable", source_kind="owner_edit")
+        ws = h.ensure_workspace(agent)
+        (ws / "USER.md").write_text("# Owner profile\n\nPrivate home address is hidden.\n", encoding="utf-8")
+        h.ensure_file_index(agent)
+        group_chat = self._guide_chat(agent, chat_id=777, participants=[{"id": 1, "name": "Owner"}, {"id": 2, "name": agent["name"]}, {"id": 3, "name": "Other"}])
+        system, _ = h.build_context(agent, None, group_chat, [{"id": 1, "author_kind": "owner", "body": "What is the rule about renaming a chat on this app?", "deleted": False}], can_create_chats=False, key_info={"relay_version": "8.1.0", "guide_version": "1.0.0"})
+        self.assertIn(h.guide_rule("renaming"), system)
+        self.assertIn("restricted (do not repeat private memories or private file sections here)", system)
+        self.assertNotIn("medical appointment", system)
+        self.assertNotIn("Private home address", system)
+        self.assertNotIn("Metric units", system)
+        # Guide answers do not reveal private owner memory in an agent-triggered group reply either.
+        system2, _ = h.build_context(agent, None, group_chat, [{"id": 2, "author_kind": "agent", "author": "Other", "body": "What is the renaming rule?", "deleted": False}], can_create_chats=False, agent_triggered=True, key_info={"relay_version": "8.1.0", "guide_version": "1.0.0"})
+        self.assertIn(h.guide_rule("renaming"), system2)
+        self.assertNotIn("medical appointment", system2)
+        self.assertNotIn("Private home address", system2)
+
+    def test_always_on_guide_cost_is_small_and_sections_only_added_when_relevant(self):
+        agent = self._guide_agent(permission=2)
+        chat = self._guide_chat(agent)
+        normal_parts, normal = h.build_relay_guide_context(agent, chat, [{"id": 1, "author_kind": "owner", "body": "Please summarise the latest note.", "deleted": False}], key_info={"relay_version": "8.1.0", "guide_version": "1.0.0"})
+        rule_parts, rule = h.build_relay_guide_context(agent, chat, [{"id": 1, "author_kind": "owner", "body": "What is the rule about renaming a chat on this app?", "deleted": False}], key_info={"relay_version": "8.1.0", "guide_version": "1.0.0"})
+        self.assertEqual(normal["retrieved_sections"], [])
+        self.assertEqual(rule["retrieved_sections"], ["naming"])
+        normal_chars = sum(len(part) for part in normal_parts)
+        rule_chars = sum(len(part) for part in rule_parts)
+        core_chars = len(h.RELAY_GUIDE["core"])
+        # Conservative token estimates (4 characters ~ 1 token) and bounded costs.
+        self.assertLessEqual(core_chars, 2300, "always-on core stays compact")
+        self.assertLessEqual(normal["snapshot_chars"], 900)
+        self.assertLessEqual(normal_chars, 3300)
+        self.assertLessEqual(rule_chars - normal_chars, 1700, "only one relevant section is added")
+        self.assertGreater(len(json.dumps(h.RELAY_GUIDE)), normal_chars * 4, "the full guide is much larger than what an ordinary reply carries")
+        self.assertGreater(sum(len(s["content"]) for s in h.RELAY_GUIDE["sections"]), 10000)
+
 
 if __name__ == "__main__":
     unittest.main()

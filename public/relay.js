@@ -105,6 +105,89 @@
   var unreadOpeningSeenByChat = {};
   var unreadDividerNode = null;
   var unreadDividerChatId = '';
+  var appBadgeBound = false;
+
+  // Home-screen app icon badge: one helper for set/clear, feature-detected and
+  // best-effort so unsupported browsers never show errors or prompt for permission.
+  // The server's unread total counts saved-chat unread agent replies (Quick Chat
+  // excluded). Another device may stay stale until this device opens, resumes,
+  // refreshes, or receives another push.
+  function setAppBadgeCount(count) {
+    try {
+      var value = Math.max(0, Math.floor(Number(count) || 0));
+      var nav = window.navigator || {};
+      var setBadge = typeof nav.setAppBadge === 'function' ? nav.setAppBadge.bind(nav) : null;
+      var clearBadge = typeof nav.clearAppBadge === 'function' ? nav.clearAppBadge.bind(nav) : null;
+      if (!setBadge && !clearBadge) return;
+      if (value > 0) {
+        if (setBadge) {
+          var setResult = setBadge(value);
+          if (setResult && typeof setResult.catch === 'function') setResult.catch(function () {});
+        }
+      } else if (clearBadge) {
+        var clearResult = clearBadge();
+        if (clearResult && typeof clearResult.catch === 'function') clearResult.catch(function () {});
+      } else if (setBadge) {
+        var zeroResult = setBadge(0);
+        if (zeroResult && typeof zeroResult.catch === 'function') zeroResult.catch(function () {});
+      }
+    } catch (error) {
+      /* Badging is best-effort. */
+    }
+  }
+
+  function applyUnreadBadgeFromDom() {
+    var sidebar = document.querySelector('.sidebar[data-unread-total]');
+    if (!sidebar) return;
+    var total = Number(sidebar.getAttribute('data-unread-total'));
+    if (!isFinite(total)) return;
+    setAppBadgeCount(total);
+  }
+
+  function refreshOwnerUnreadBadge() {
+    if (!document.querySelector('.app')) return;
+    fetch('/api/owner/unread-total', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    })
+      .then(function (response) {
+        return response.ok ? response.json() : null;
+      })
+      .then(function (data) {
+        if (!data || typeof data.unread_total !== 'number' || !isFinite(data.unread_total)) return;
+        var sidebar = document.querySelector('.sidebar');
+        if (sidebar) sidebar.setAttribute('data-unread-total', String(Math.max(0, Math.floor(data.unread_total))));
+        setAppBadgeCount(data.unread_total);
+      })
+      .catch(function () {
+        /* offline or unsupported: keep the last known badge */
+      });
+  }
+
+  function setupAppBadge() {
+    if (appBadgeBound) return;
+    appBadgeBound = true;
+    applyUnreadBadgeFromDom();
+    document.addEventListener('submit', function (event) {
+      var form = event.target && event.target.closest ? event.target.closest('form[action="/logout"]') : null;
+      if (form) setAppBadgeCount(0);
+    }, true);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      applyUnreadBadgeFromDom();
+      refreshOwnerUnreadBadge();
+    });
+    window.addEventListener('pageshow', function (event) {
+      if (!event.persisted && Date.now() - pageLoadedAt < 1500) return;
+      applyUnreadBadgeFromDom();
+      refreshOwnerUnreadBadge();
+    });
+    window.addEventListener('online', function () {
+      applyUnreadBadgeFromDom();
+      refreshOwnerUnreadBadge();
+    });
+  }
   var pendingPushOpen = null;
   var incomingReveal = {
     active: false,
@@ -11145,6 +11228,7 @@
       if (auto) auto.focus({ preventScroll: true });
     }
     updateHistory(finalUrl, opts.history);
+    applyUnreadBadgeFromDom();
   }
 
   function cachedChatUrl(url) {
@@ -11207,6 +11291,7 @@
     }
     document.title = 'Relay';
     updateSidebarSelection(chatId, url.pathname + url.search);
+    applyUnreadBadgeFromDom();
     initMainDom();
     finishMainScroll(newMain, url.href, { scrollBottom: true });
     updateHistory(url, opts.history || 'push');
@@ -12194,6 +12279,7 @@
         swapOpts.transferFocus = { selector: '.composer-row .composer-input', value: nextValue };
       }
       swapPage(doc, finalUrl, swapOpts);
+      applyUnreadBadgeFromDom();
       if (isNewChatForm && !failed) {
         var createdThread = document.querySelector('.app > .main .thread');
         var createdOwn = createdThread ? createdThread.querySelectorAll(':scope > .msg.is-mine[data-message-id]') : [];
@@ -12731,6 +12817,7 @@
     swapSidebarIntoApp(oldApp, newSidebar);
     lastSidebarRawHtml = raw;
     initSidebarDom();
+    applyUnreadBadgeFromDom();
     if (filterValue.trim() !== '') {
       var newFilter = document.getElementById('chat-filter');
       if (newFilter) {
@@ -13183,6 +13270,7 @@
     }
     if (!sidebarNeeds && !threadNeeds) {
       if (sideRaw) lastSidebarRawHtml = sideRaw;
+      applyUnreadBadgeFromDom();
       return true;
     }
     if ((threadNeeds && isThreadScrollActive()) || (sidebarNeeds && isSidebarScrollActive())) {
@@ -13268,6 +13356,7 @@
     } else if (sideRaw && lastSidebarRawHtml !== sideRaw) {
       lastSidebarRawHtml = sideRaw;
     }
+    applyUnreadBadgeFromDom();
     if (threadNeeds) {
       if (preserveThread && plan) {
         applyThreadPlan(oldMain, newMain, plan, { preserveScroll: true, deferIncomingReveal: revealOwnsScroll, deferReadingLock: lockSuppressMotion });
@@ -14892,6 +14981,7 @@
     setupTimezoneSync();
     setupIncomingReveal();
     setupActiveChatPresence();
+    setupAppBadge();
     window.setInterval(syncPresence, 15000);
     document.addEventListener('click', function (event) {
       var overlay = document.querySelector('[data-sidebar-search]');

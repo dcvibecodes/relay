@@ -164,6 +164,14 @@ function createStore(db) {
     listChats: db.prepare(`${chatSelect}
       WHERE c.owner_id = ? AND c.is_quick = 0
       ORDER BY c.pinned DESC, c.updated_at DESC, c.id DESC`),
+    getOwnerUnreadTotal: db.prepare(`
+      SELECT COALESCE(SUM((
+        SELECT COUNT(*) FROM messages AS unread
+        WHERE unread.chat_id = c.id AND unread.owner_id = c.owner_id
+          AND unread.author_kind = 'agent' AND unread.id > c.owner_last_read_message_id
+      )), 0) AS total
+      FROM chats c
+      WHERE c.owner_id = ? AND c.is_quick = 0`),
     getChatSummary: db.prepare(`${chatSelect}
       WHERE c.id = ? AND c.owner_id = ?`),
     searchChats: db.prepare(`
@@ -826,6 +834,10 @@ function createStore(db) {
     },
     listAllQuickChatIds: () => q.listAllQuickChatIds.all().map((row) => row.chat_id),
     listChats: (ownerId) => q.listChats.all(ownerId),
+    getOwnerUnreadTotal: (ownerId) => {
+      const row = q.getOwnerUnreadTotal.get(ownerId);
+      return Number(row && row.total) || 0;
+    },
     getChatSummary: (ownerId, chatId) => q.getChatSummary.get(chatId, ownerId) || null,
     searchChats: (ownerId, query, limit = 50, scope = 'work') => {
       const raw = String(query || '').trim();

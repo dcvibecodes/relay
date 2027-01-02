@@ -31,10 +31,13 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 PROTOCOL = 1
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = ROOT / "templates"
+RELAY_GUIDE_PATH = ROOT / "relay-guide.json"
+if not RELAY_GUIDE_PATH.exists() and (ROOT.parent / "relay-guide.json").exists():
+    RELAY_GUIDE_PATH = ROOT.parent / "relay-guide.json"
 STATE_DB = Path(os.environ.get("HARNESS_DB", "/var/lib/relay-harness/state.db"))
 WORKSPACES = Path(os.environ.get("HARNESS_WORKSPACES", "/var/lib/relay-harness/agents"))
 SOCKET_PATH = os.environ.get("HARNESS_SOCKET", "/run/relay-harness/control.sock")
@@ -59,7 +62,7 @@ MEMORY_CONTEXT_BUDGET_CHARS = 2000
 CHAT_SUMMARY_BUDGET_CHARS = 1200
 RECENT_MESSAGES_BUDGET_CHARS = 18000
 MAX_AGENT_TRIGGERED_CHAIN = 2
-AGENT_TRIGGERED_ALLOWED_TOOLS = frozenset(("quote_message", "search_memory", "search_files", "read_file"))
+AGENT_TRIGGERED_ALLOWED_TOOLS = frozenset(("quote_message", "search_memory", "search_files", "read_file", "search_relay_guide"))
 INDEX_HEADINGS_BUDGET_CHARS = 1400
 FILE_SECTION_MAX_CHARS = 1800
 MAX_INDEX_FILE_CHARS = 200_000
@@ -88,6 +91,391 @@ INDEX_SYNONYMS = (
     ("always", "never", "must", "required", "mandatory"),
     ("quick", "fast", "short"),
 )
+
+TOOL_PERMISSION_LEVELS = {
+    "remember": 1,
+    "search_memory": 1,
+    "quote_message": 1,
+    "search_relay_guide": 1,
+    "read_file": 2,
+    "search_files": 2,
+    "web_fetch": 2,
+    "web_search": 2,
+    "list_chats": 2,
+    "read_attachment": 2,
+    "read_chat": 2,
+    "search_relay": 2,
+    "react_message": 2,
+    "rename_chat": 2,
+    "create_chat": 2,
+    "schedule_task": 3,
+    "list_tasks": 3,
+    "write_file": 4,
+    "update_file_section": 4,
+}
+
+GUIDE_SYNONYMS = (
+    ("rename", "renaming", "renamed", "title", "naming", "name"),
+    ("quick", "temporary", "disposable", "ephemeral", "bolt"),
+    ("permission", "permissions", "level", "levels", "tools", "tool", "capability", "capabilities"),
+    ("plan", "plans", "pricing", "price", "cost", "subscription", "trial", "pro", "max", "quota", "limit", "limits"),
+    ("schedule", "scheduled", "scheduling", "task", "tasks", "reminder", "reminders", "timer"),
+    ("delete", "deleted", "deletion", "remove", "removed", "gone", "disappear", "expire", "expires"),
+    ("presence", "status", "activity", "working", "reading", "idle"),
+    ("memory", "remember", "recall", "file", "files", "index", "private", "shareable"),
+    ("share", "shared", "sharing", "public", "link"),
+    ("error", "errors", "failed", "failure", "retry", "retries", "backoff", "404", "429", "500", "timeout"),
+    ("turn", "turns", "turn-based", "free", "mode", "modes", "participant", "participants", "group", "groups"),
+)
+
+
+def load_relay_guide(path=None):
+    guide_path = Path(path) if path else RELAY_GUIDE_PATH
+    with open(guide_path, "r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    if not isinstance(data, dict):
+        raise ValueError("relay_guide_invalid")
+    return data
+
+
+RELAY_GUIDE = load_relay_guide()
+_GUIDE_MISMATCH_LOCK = threading.Lock()
+_GUIDE_MISMATCH_LOGGED = set()
+
+
+def reset_guide_mismatch_log():
+    with _GUIDE_MISMATCH_LOCK:
+        _GUIDE_MISMATCH_LOGGED.clear()
+
+
+def guide_rule(name, guide=None):
+    data = guide if isinstance(guide, dict) else RELAY_GUIDE
+    return str(((data.get("public_rules") or {}).get(name)) or "")
+
+
+def guide_section(section_id, guide=None):
+    data = guide if isinstance(guide, dict) else RELAY_GUIDE
+    for item in data.get("sections") or []:
+        if str(item.get("id") or "") == str(section_id or ""):
+            return item
+    return None
+
+
+def guide_inventory_mismatches(code_levels=None, guide=None):
+    data = guide if isinstance(guide, dict) else RELAY_GUIDE
+    guide_levels = {str(k): int(v) for k, v in ((data.get("facts") or {}).get("tool_levels") or {}).items()}
+    actual_levels = {str(k): int(v) for k, v in (code_levels if code_levels is not None else TOOL_PERMISSION_LEVELS).items()}
+    problems = []
+    for name in sorted(set(guide_levels) | set(actual_levels)):
+        if name not in guide_levels:
+            problems.append(f"{name}:missing_in_guide")
+        elif name not in actual_levels:
+            problems.append(f"{name}:missing_in_code")
+        elif guide_levels[name] != actual_levels[name]:
+            problems.append(f"{name}:guide={guide_levels[name]},code={actual_levels[name]}")
+    return problems
+
+
+def guide_plan_table(guide=None):
+    data = guide if isinstance(guide, dict) else RELAY_GUIDE
+    plans = (data.get("facts") or {}).get("plans") or {}
+    lines = []
+    for key in ("free", "pro", "max"):
+        plan = plans.get(key) or {}
+        if not plan:
+            continue
+        price = "$0" if int(plan.get("price_usd") or 0) == 0 else f"${int(plan.get('price_usd') or 0)}/month"
+        harness = "Agent Harness included" if plan.get("harness") else "Agent Harness needs a paid plan or trial"
+        model = "Included DeepSeek V4.1 Flash under fair use" if plan.get("included_model") else "Your own AI model key"
+        lines.append(f"- {plan.get('label', key)}: {price}; {plan.get('storage_label', '')} storage; {harness}; {model}.")
+    return "\n".join(lines)
+
+
+def guide_tool_matrix(code_levels=None):
+    levels = code_levels if code_levels is not None else TOOL_PERMISSION_LEVELS
+    lines = []
+    for level in (1, 2, 3, 4):
+        names = sorted(name for name, needed in levels.items() if int(needed) == level)
+        lines.append(f"- Level {level}: {', '.join(names) if names else '(none)'}")
+    return "\n".join(lines)
+
+
+def render_guide_content(text, guide=None):
+    data = guide if isinstance(guide, dict) else RELAY_GUIDE
+    rendered = str(text or "")
+    rendered = re.sub(r"\{\{RULE:([a-z_]+)\}\}", lambda m: guide_rule(m.group(1), data), rendered)
+    rendered = rendered.replace("{{PLAN_TABLE}}", guide_plan_table(data))
+    rendered = rendered.replace("{{TOOL_MATRIX}}", guide_tool_matrix())
+    return rendered
+
+
+def rendered_guide_section(section_id, guide=None):
+    item = guide_section(section_id, guide)
+    if not item:
+        return None
+    return {"id": item.get("id"), "title": item.get("title"), "content": render_guide_content(item.get("content"), guide)}
+
+
+def _guide_search_tokens(query):
+    return _query_terms(query, limit=12)
+
+
+def _guide_expanded_tokens(tokens):
+    expanded = list(tokens)
+    lookup = {}
+    for group in tuple(INDEX_SYNONYMS) + tuple(GUIDE_SYNONYMS):
+        for word in group:
+            lookup.setdefault(word, set()).update(group)
+    for token in tokens:
+        for syn in sorted(lookup.get(token, ())):
+            if syn not in expanded:
+                expanded.append(syn)
+            if len(expanded) >= 28:
+                return expanded
+    return expanded
+
+
+def search_relay_guide(query, limit=2, min_score=2.0, guide=None):
+    data = guide if isinstance(guide, dict) else RELAY_GUIDE
+    tokens = _guide_search_tokens(query)
+    if not tokens:
+        return []
+    expanded = _guide_expanded_tokens(tokens)
+    phrase = re.sub(r"\s+", " ", str(query or "").strip().lower())
+    scored = []
+    for item in data.get("sections") or []:
+        title = str(item.get("title") or "")
+        content = render_guide_content(item.get("content"), data)
+        keywords = " ".join(str(k) for k in (item.get("keywords") or []))
+        title_low = title.lower()
+        kw_low = keywords.lower()
+        text_low = (title + "\n" + content + "\n" + keywords).lower()
+        title_words = set(re.findall(r"[a-z0-9_'-]{2,}", title_low))
+        kw_words = set(re.findall(r"[a-z0-9_'-]{2,}", kw_low))
+        base_tokens = set(tokens)
+        score = 0.0
+        for token in expanded:
+            weight = 1.0 if token in base_tokens else 0.35
+            if token in kw_words or (len(token) >= 4 and token in kw_low):
+                score += 3.0 * weight
+            if token in title_words:
+                score += 2.0 * weight
+            if len(token) >= 3 and re.search(r"(?<![a-z0-9])" + re.escape(token) + r"(?![a-z0-9])", text_low):
+                score += 0.6 * weight
+        if len(phrase) >= 8 and phrase in text_low:
+            score += 4.0
+        if score >= min_score:
+            scored.append((score, item))
+    scored.sort(key=lambda pair: (-pair[0], str(pair[1].get("id") or "")))
+    out = []
+    for score, item in scored[: max(1, min(6, int(limit)))]:
+        out.append(
+            {
+                "id": str(item.get("id") or ""),
+                "title": str(item.get("title") or ""),
+                "content": render_guide_content(item.get("content"), data),
+                "score": round(score, 2),
+            }
+        )
+    return out
+
+
+def guide_mismatch_reasons(key_info=None, guide=None, code_levels=None):
+    data = guide if isinstance(guide, dict) else RELAY_GUIDE
+    reasons = []
+    info = key_info or {}
+    live_relay = str(info.get("relay_version") or "").strip()
+    guide_relay = str(data.get("relay_version") or "").strip()
+    if live_relay and live_relay != guide_relay:
+        reasons.append(f"relay_version:live={live_relay},guide={guide_relay}")
+    live_guide = str(info.get("guide_version") or "").strip()
+    bundled_guide = str(data.get("guide_version") or "").strip()
+    if live_guide and live_guide != bundled_guide:
+        reasons.append(f"guide_version:live={live_guide},bundled={bundled_guide}")
+    inventory_problems = guide_inventory_mismatches(code_levels, data)
+    if inventory_problems:
+        reasons.append("tool_levels:" + ",".join(inventory_problems[:8]))
+    return reasons
+
+
+def log_guide_mismatch(agent, chat_id, reasons):
+    if not reasons:
+        return
+    signature = "|".join(sorted(reasons))
+    key = (str(agent.get("id") or ""), signature)
+    with _GUIDE_MISMATCH_LOCK:
+        if key in _GUIDE_MISMATCH_LOGGED:
+            return
+        _GUIDE_MISMATCH_LOGGED.add(key)
+    # Product bug signal only: versions/tool names, never private owner data.
+    audit(agent["id"], int(chat_id) if chat_id is not None else None, "guide_mismatch", "live_snapshot_wins", "warning", result=signature[:900])
+
+
+def live_capability_snapshot(agent, chat, key_info=None, allowed_tools=None, can_create_chats=False, agent_triggered=False):
+    info = key_info if isinstance(key_info, dict) else {}
+    permission = int(agent.get("permission") or 1)
+    if allowed_tools is None:
+        allowed_tools = tool_specs(permission, can_create_chats, agent_triggered=agent_triggered)
+    tool_names = [str((spec.get("function") or {}).get("name") or "") for spec in allowed_tools if isinstance(spec, dict)]
+    tool_names = [name for name in tool_names if name]
+    guide = RELAY_GUIDE
+    live_relay = str(info.get("relay_version") or "").strip() or "unknown"
+    live_guide = str(info.get("guide_version") or "").strip() or str(guide.get("guide_version") or "unknown")
+    bundled_guide = str(guide.get("guide_version") or "unknown")
+    mismatch = guide_mismatch_reasons(info, guide)
+    guide_label = live_guide if not mismatch else f"{live_guide} (bundled guide {bundled_guide}; mismatch logged)"
+    quick = bool(chat.get("quick"))
+    shared = bool(chat.get("shared"))
+    mode = str(chat.get("mode") or "free")
+    status = str(chat.get("status") or "open")
+    participants = ", ".join(str(p.get("name") or "") for p in (chat.get("participants") or []) if isinstance(p, dict) and p.get("name")) or "(none)"
+    if quick:
+        chat_type = "Quick Chat"
+        quick_memory = "on" if agent.get("quick_memory") else "off"
+        turn_state = "free_mode"
+    else:
+        chat_type = "saved chat"
+        quick_memory = "not applicable (saved chat)"
+        if mode == "turn":
+            turn_state = "your_turn" if chat.get("your_turn") else "not_your_turn"
+        else:
+            turn_state = "free_mode"
+    try:
+        ent = entitlement_for(agent.get("owner_id")) or {}
+    except Exception:
+        ent = {}
+    plan = str(ent.get("plan") or "free")
+    harness_allowed = bool(ent.get("harness_allowed"))
+    managed_allowed = bool(ent.get("managed_allowed"))
+    provider_mode = str(agent.get("provider_mode") or "byok")
+    budget = int(agent.get("token_budget") or 0)
+    month = datetime.now(timezone.utc).strftime("%Y-%m-01T00:00:00.000Z")
+    try:
+        used = int(usage_totals(agent["id"], month).get("total") or 0)
+    except Exception:
+        used = 0
+    try:
+        mp = managed_provider() or {}
+        managed_ceiling = int(mp.get("max_monthly_tokens") or 0)
+    except Exception:
+        managed_ceiling = 0
+    managed_used = 0
+    if managed_ceiling > 0:
+        try:
+            managed_used = int(
+                DB.run(
+                    "SELECT COALESCE(SUM(u.total_tokens),0) total FROM usage u JOIN agents a ON a.id=u.agent_id "
+                    "WHERE a.owner_id=? AND u.managed=1 AND u.created_at>=?",
+                    (agent.get("owner_id"), month),
+                    commit=False,
+                    fetch="one",
+                )["total"]
+                or 0
+            )
+        except Exception:
+            managed_used = 0
+    tools_available = set(tool_names)
+    lines = [
+        f"- Relay {live_relay} · Relay Guide {guide_label}",
+        f"- Agent {agent.get('name') or 'Agent'} · permission={permission} · trigger={'agent-triggered' if agent_triggered else 'owner'}",
+        f"- Enabled tools now: {', '.join(tool_names) if tool_names else '(none)'}",
+        f"- Chat #{chat.get('id')} \"{str(chat.get('title') or '')}\" · {chat_type} · {status} · {mode} · shared={'yes' if shared else 'no'} · turn={turn_state} · participants={participants}",
+        f"- Quick Chat memory: {quick_memory}",
+        f"- Plan {plan} · harness={'yes' if harness_allowed else 'no'} · managed_model={'yes' if managed_allowed else 'no'} · provider={provider_mode} · model={agent.get('model') or ''}",
+        f"- Limits: agent_budget={'none' if budget <= 0 else str(budget) + '/mo'} · used={used} · managed_ceiling={'none' if managed_ceiling <= 0 else str(managed_ceiling) + '/mo'} · managed_used={managed_used}",
+        f"- Allowed now: create_chat={'yes' if 'create_chat' in tools_available else 'no'} · schedule_task={'yes' if 'schedule_task' in tools_available else 'no'} · write_agent_files={'yes' if ('write_file' in tools_available or 'update_file_section' in tools_available) else 'no'} · rename_chat={'yes' if 'rename_chat' in tools_available else 'no'} · search_relay_guide={'yes' if 'search_relay_guide' in tools_available else 'no'}",
+    ]
+    return "\n".join(lines), mismatch
+
+
+def looks_like_relay_rule_query(query):
+    text = str(query or "")
+    return bool(
+        re.search(
+            r"(?:\brelay\b|\brules?\b|\bpermission(?:s|\s+level)?\b|\bquick\s*chat\b|\brenam(?:e|ing|ed)\b|"
+            r"\bschedul(?:e|ed|ing)\b|\bplans?\b|\bpricing\b|\bsubscription\b|\btokens?\b|\bpresence\b|"
+            r"\bshared?\s+chats?\b|\bsharing\b|\bturn-based\b|\bfree\s+mode\b|\bchat\s+(?:is\s+|was\s+|gets\s+)?(?:deleted|removed)\b|"
+            r"\bdeleted\s+chat\b|\berrors?\b|\bretr(?:y|ies|ying)\b|\bmemory\b|\bfile\s+index\b|"
+            r"\bsearch_files\b|\bhow\s+does\b.*\bwork\b)",
+            text,
+            re.I,
+        )
+    )
+
+
+def build_relay_guide_context(agent, chat, messages, key_info=None, allowed_tools=None, can_create_chats=False, agent_triggered=False):
+    guide = RELAY_GUIDE
+    snapshot, mismatch = live_capability_snapshot(agent, chat, key_info=key_info, allowed_tools=allowed_tools, can_create_chats=can_create_chats, agent_triggered=agent_triggered)
+    log_guide_mismatch(agent, chat.get("id") if isinstance(chat, dict) else None, mismatch)
+    parts = [
+        f"## Relay Guide core (always on; guide {guide.get('guide_version') or 'unknown'}; Relay {str((key_info or {}).get('relay_version') or guide.get('relay_version') or 'unknown')})\n" + str(guide.get("core") or ""),
+        "## Live capability snapshot (current capability wins if it differs from Guide text)\n" + snapshot,
+    ]
+    query_parts = []
+    for msg in reversed(messages or []):
+        if isinstance(msg, dict) and msg.get("author_kind") == "owner" and not msg.get("deleted"):
+            text = str(msg.get("body") or "").strip()
+            if text:
+                query_parts.append(text[:1200])
+                break
+    if not query_parts:
+        for msg in reversed(messages or []):
+            if isinstance(msg, dict) and not msg.get("deleted") and str(msg.get("body") or "").strip():
+                query_parts.append(str(msg.get("body"))[:1200])
+                break
+    if isinstance(chat, dict) and str(chat.get("title") or "").strip():
+        query_parts.append(str(chat.get("title"))[:300])
+    query = " ".join(query_parts).strip()
+    rule_query = bool(query) and looks_like_relay_rule_query(query)
+    retrieved = search_relay_guide(query, limit=1, min_score=3.5) if rule_query else []
+    if not retrieved and rule_query:
+        audit(agent.get("id") or "", chat.get("id") if isinstance(chat, dict) else None, "relay_guide_miss", "auto", "warning", result="no_guide_section_matched")
+    if retrieved:
+        blocks = []
+        spent = 0
+        for item in retrieved:
+            block = f"### [guide:{item['id']}] {item['title']}\n{item['content']}"
+            remaining = 3000 - spent
+            if remaining < 180:
+                break
+            if len(block) > remaining:
+                block = block[: max(0, remaining - 70)].rstrip() + " …[truncated; use search_relay_guide section_id=...]"
+            blocks.append(block)
+            spent += len(block) + 2
+        parts.append(f"## Relevant Relay Guide sections ({spent} chars; auto-selected by topic)\n" + "\n\n".join(blocks))
+    stats = {
+        "core_chars": len(str(guide.get("core") or "")),
+        "snapshot_chars": len(snapshot),
+        "retrieved_sections": [item["id"] for item in retrieved],
+        "retrieved_chars": sum(len(item["content"]) for item in retrieved),
+        "guide_version": guide.get("guide_version"),
+        "mismatch": mismatch,
+    }
+    return parts, stats
+
+
+def execute_guide_tool(args):
+    args = args or {}
+    raw_section = args.get("section_id")
+    if raw_section is not None and str(raw_section).strip() != "":
+        wanted = str(raw_section).strip()
+        item = guide_section(wanted)
+        if not item:
+            # Also allow a section title/query so a model can recover from a guessed id.
+            rows = search_relay_guide(wanted, limit=1, min_score=1.8)
+            if not rows:
+                raise ValueError("guide_section_not_found")
+            return f"[guide:{rows[0]['id']}] {rows[0]['title']}\n{rows[0]['content']}"[:TOOL_RESULT_LIMIT], True
+        rendered = rendered_guide_section(item["id"])
+        return f"[guide:{item['id']}] {rendered['title']}\n{rendered['content']}"[:TOOL_RESULT_LIMIT], True
+    query = str(args.get("query") or "").strip()
+    if not query:
+        raise ValueError("empty_query")
+    rows = search_relay_guide(query, limit=2, min_score=1.8)
+    if not rows:
+        return "No matching Relay Guide section. The Relay Guide does not cover this yet; say so plainly and do not guess or ask the owner to teach a Relay rule.", True
+    blocks = [f"[guide:{row['id']}] {row['title']}\n{row['content']}" for row in rows]
+    return "\n\n".join(blocks)[:TOOL_RESULT_LIMIT], True
 
 
 def log(*args):
@@ -932,7 +1320,7 @@ def public_agent(row):
         "token_budget": row["token_budget"],
         "enabled": bool(row["enabled"]),
         "status": row["status"],
-        "last_error": row["last_error"],
+        "last_error": humanize_agent_error(row["last_error"]),
         "has_provider_key": bool(row["provider_key"]),
         "has_relay_key": bool(row["relay_key"]),
         "created_at": row["created_at"],
@@ -1218,6 +1606,88 @@ def render_memory(rows, max_chars=None):
         lines.append(line)
         spent += len(line) + 1
     return "\n".join(lines)
+
+
+class ChatGoneError(RuntimeError):
+    """Relay's definitive 404 chat_not_found contract for this chat."""
+
+    def __init__(self, stage, raw_error="", detail=None):
+        self.stage = str(stage or "chat")
+        self.raw_error = str(raw_error or "chat_not_found")
+        self.detail = detail if isinstance(detail, dict) else {}
+        super().__init__(self.raw_error)
+
+
+def is_chat_gone_response(status, data):
+    """Only Relay's documented 404 chat_not_found is definitive chat-gone.
+
+    The same response is returned when the chat was deleted or when this key was
+    removed from the participant list. Both make this queued work terminal:
+    the key can no longer read or post in that chat. Other 4xx responses stay
+    retryable and are never treated as deletion.
+    """
+    try:
+        code = int(status or 0)
+    except Exception:
+        code = 0
+    error = str((data or {}).get("error") or "") if isinstance(data, dict) else ""
+    return code == 404 and error == "chat_not_found"
+
+
+def _http_status_from_text(text, prefix):
+    match = re.search(re.escape(prefix) + r"(\d{3})", str(text or ""))
+    return int(match.group(1)) if match else None
+
+
+def humanize_agent_error(value):
+    """Plain-language chat failure message for cards and Chat problems.
+
+    Raw transport/Relay detail belongs in audit rows, not on the owner-facing
+    agent card. Unknown errors keep their original message.
+    """
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith("relay_detail_failed_"):
+        status = _http_status_from_text(raw, "relay_detail_failed_")
+        if status == 429:
+            return "Relay is rate limiting requests right now. The next try is automatic."
+        if status and status >= 500:
+            return f"Relay could not load the chat right now (HTTP {status}). The next try is automatic."
+        return f"Relay could not load the chat (HTTP {status or 'error'}). The next try is automatic."
+    if raw.startswith("relay_post_failed_"):
+        status = _http_status_from_text(raw, "relay_post_failed_")
+        detail = raw.split(":", 1)[1].strip() if ":" in raw else ""
+        if status == 429:
+            return "Relay is rate limiting replies right now. The next try is automatic."
+        if status and status >= 500:
+            return f"Relay could not save the reply right now (HTTP {status}). The next try is automatic."
+        if detail == "chat_closed":
+            return "The chat was closed before the reply could be posted."
+        if detail in ("title_required", "invalid_title"):
+            return "Relay needs a valid chat title before this reply can be posted."
+        if detail == "not_your_turn":
+            return "It was not this agent's turn in the turn-based chat. The next try is automatic."
+        if detail == "storage_limit":
+            return "The account storage is full, so the reply could not be saved."
+        if status:
+            return f"Relay refused the reply (HTTP {status}). The next try is automatic."
+        return "Relay refused the reply. The next try is automatic."
+    lower = raw.lower()
+    if "timed out" in lower or "timeout" in lower or "timedout" in lower:
+        return "Relay did not respond in time. The next try is automatic."
+    if "urlopen error" in lower or "connection refused" in lower or "connection reset" in lower or "name or service not known" in lower or "network" in lower:
+        return "Could not reach Relay. The next try is automatic."
+    if raw in ("token_budget_reached", "relay_max_usage_limit_reached"):
+        return "The monthly model token limit was reached, so this reply could not be completed."
+    return raw[:300]
+
+
+def format_error_retry_time(iso_value):
+    dt = utc_from_iso(iso_value)
+    if not dt:
+        return str(iso_value or "")
+    return dt.strftime("%Y-%m-%d %H:%M UTC")
 
 
 class RelayClient:
@@ -1780,9 +2250,10 @@ def tool_specs(permission, can_create_chats=False, agent_triggered=False):
     def add(name, desc, props, required=None):
         specs.append({"type": "function", "function": {"name": name, "description": desc, "parameters": {"type": "object", "properties": props, "required": required or []}}})
 
-    add("remember", "Store one durable owner fact, preference, decision, correction or commitment. Never store secrets or temporary details.", {"content": {"type": "string"}, "kind": {"type": "string"}, "sensitivity": {"type": "string", "enum": ["private", "shareable"]}, "supersedes_id": {"type": "integer"}}, ["content"])
+    add("remember", "Store one durable owner fact, preference, decision, correction or commitment. Never store secrets, temporary details or Relay product rules (use the Relay Guide for product rules).", {"content": {"type": "string"}, "kind": {"type": "string"}, "sensitivity": {"type": "string", "enum": ["private", "shareable"]}, "supersedes_id": {"type": "integer"}}, ["content"])
     add("search_memory", "Search durable memory for entries relevant to a query.", {"query": {"type": "string"}}, ["query"])
     add("quote_message", "Quote-reply to one specific earlier message in the current chat only when the pointer is needed to follow your reply, for example answering an older question after later messages. Normal replies do not quote; do not quote the latest message by habit. Sets the quote target for your next text reply.", {"message_id": {"type": "integer"}}, ["message_id"])
+    add("search_relay_guide", "Search the built-in Relay Guide for product rules: chats, Quick Chat, titles and renaming, sharing, permissions and tools, plans and limits, scheduling, memory, presence, errors and privacy. Use it when a rule is not already in context; never guess or ask the owner to teach Relay.", {"query": {"type": "string"}, "section_id": {"type": "string"}})
     if permission >= 2:
         add("read_file", "Read a Markdown/text file inside the agent workspace, or read one indexed section by section_id.", {"path": {"type": "string"}, "section_id": {"type": "integer"}})
         add("search_files", "Search this agent's own indexed files (AGENTS.md, IDENTITY.md, USER.md, TOOLS.md, MEMORY.md and topic notes). Returns section_id, file path, heading and a short excerpt.", {"query": {"type": "string"}, "limit": {"type": "integer"}}, ["query"])
@@ -2055,7 +2526,7 @@ def resolve_schedule_time(raw_due, raw_tz, owner_tz):
 
 def execute_tool(agent, relay, chat, ctx, name, args):
     permission = int(agent.get("permission") or 1)
-    needed = {"remember": 1, "search_memory": 1, "quote_message": 1, "read_file": 2, "search_files": 2, "web_fetch": 2, "web_search": 2, "list_chats": 2, "read_chat": 2, "read_attachment": 2, "search_relay": 2, "react_message": 2, "rename_chat": 2, "create_chat": 2, "schedule_task": 3, "list_tasks": 3, "write_file": 4, "update_file_section": 4}.get(name)
+    needed = TOOL_PERMISSION_LEVELS.get(name)
     if name == "react_message":
         target = f"chat={args.get('chat_id')}; message={args.get('message_id')}; reaction={args.get('reaction')}; action={'remove' if args.get('remove') else 'add'}"[:200]
     else:
@@ -2084,6 +2555,10 @@ def execute_tool(agent, relay, chat, ctx, name, args):
         return "Start new chats is off for this agent. Ask the owner to turn it on in Generated Keys.", False
     ws = ensure_workspace(agent)
     try:
+        if name == "search_relay_guide":
+            result, guide_ok = execute_guide_tool(args)
+            audit(agent["id"], ctx["chat_id"], name, target[:120], "allowed", result=("matched" if not result.startswith("No matching Relay Guide section") else "no_match"))
+            return result[:TOOL_RESULT_LIMIT], guide_ok
         if name == "remember":
             if (ctx.get("chat") or {}).get("quick") and not agent.get("quick_memory"):
                 raise ValueError("quick_memory_disabled")
@@ -2576,7 +3051,7 @@ def execute_tool(agent, relay, chat, ctx, name, args):
             ctx["failed_lookups"] = int(ctx.get("failed_lookups") or 0) + 1
             if ctx["failed_lookups"] >= 2:
                 ctx["stop_tools"] = True
-        audit_target = "(redacted)" if name in ("search_files", "search_memory") and stale_secret(target) else target
+        audit_target = "(redacted)" if name in ("search_files", "search_memory", "search_relay_guide") and stale_secret(target) else target
         audit(agent["id"], ctx["chat_id"], name, audit_target, "allowed", error=str(error)[:500])
         return "Tool error: " + str(error)[:300], False
 
@@ -2969,9 +3444,18 @@ def format_message_line(msg, self_key_id=None, body_limit=1600):
     return line
 
 
-def build_context(agent, relay, chat, messages, can_create_chats=False, agent_triggered=False, self_key_id=None):
+def build_context(agent, relay, chat, messages, can_create_chats=False, agent_triggered=False, self_key_id=None, key_info=None, allowed_tools=None):
     ws = ensure_workspace(agent)
     sync_memory_file(agent)
+    guide_parts, _guide_stats = build_relay_guide_context(
+        agent,
+        chat,
+        messages,
+        key_info=key_info,
+        allowed_tools=allowed_tools,
+        can_create_chats=can_create_chats,
+        agent_triggered=agent_triggered,
+    )
     allow_private = chat_private_for_memory(chat) and not agent_triggered
     latest_owner = next((m for m in reversed(messages) if m.get("author_kind") == "owner" and not m.get("deleted")), None)
     latest_message = next((m for m in reversed(messages) if not m.get("deleted")), None)
@@ -2999,7 +3483,7 @@ def build_context(agent, relay, chat, messages, can_create_chats=False, agent_tr
     lines = list(reversed(chosen))
     if omitted:
         lines.insert(0, f"({omitted} older message{'s' if omitted != 1 else ''} omitted; showing the latest {len(chosen)} within the context budget)")
-    parts = list(file_parts)
+    parts = list(guide_parts) + list(file_parts)
     parts.append(f"## Chat\nChat #{chat['id']} \"{chat.get('title','')}\" mode={chat.get('mode')} quick={bool(chat.get('quick'))} participants={', '.join(p.get('name','') for p in chat.get('participants') or [])}\nPrivacy for memory: {'private' if allow_private else 'restricted (do not repeat private memories or private file sections here)'}")
     if summary:
         parts.append("## Earlier chat summary\n" + summary[:CHAT_SUMMARY_BUDGET_CHARS])
@@ -3036,7 +3520,7 @@ def relay_key_info(relay):
     try:
         status, data = relay.request("GET", "/api/me", timeout=10)
     except Exception:
-        return {"can_create_chats": False, "id": None, "name": "", "owner_timezone": ""}
+        return {"can_create_chats": False, "id": None, "name": "", "owner_timezone": "", "relay_version": "", "guide_version": ""}
     key = (data or {}).get("key") if status == 200 else None
     key = key if isinstance(key, dict) else {}
     owner_timezone = (data or {}).get("owner_timezone") if isinstance(data, dict) else ""
@@ -3047,6 +3531,8 @@ def relay_key_info(relay):
         "id": key.get("id"),
         "name": key.get("name") or "",
         "owner_timezone": str(owner_timezone or ""),
+        "relay_version": str((data or {}).get("relay_version") or "").strip(),
+        "guide_version": str((data or {}).get("guide_version") or "").strip(),
     }
 
 
@@ -3058,10 +3544,10 @@ def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, pu
     check_budget(agent)
     key_info = relay_key_info(relay)
     can_create_chats = bool(key_info.get("can_create_chats")) and not agent_triggered
-    system, user = build_context(agent, relay, chat, messages, can_create_chats=can_create_chats, agent_triggered=agent_triggered, self_key_id=key_info.get("id"))
+    allowed_tools = tool_specs(int(agent.get("permission") or 1), can_create_chats, agent_triggered=agent_triggered)
+    system, user = build_context(agent, relay, chat, messages, can_create_chats=can_create_chats, agent_triggered=agent_triggered, self_key_id=key_info.get("id"), key_info=key_info, allowed_tools=allowed_tools)
     if extra_instruction:
         user = extra_instruction + "\n\n" + user
-    allowed_tools = tool_specs(int(agent.get("permission") or 1), can_create_chats, agent_triggered=agent_triggered)
     model_messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     ctx = {
         "chat_id": chat["id"],
@@ -3215,6 +3701,8 @@ def tool_activity(name, args=None):
         return "checking schedule"
     if name == "quote_message":
         return "reading chats"
+    if name == "search_relay_guide":
+        return "reading guide"
     if name == "post_message":
         return "posting a message"
     if name in ("cancel_task",):
@@ -3326,6 +3814,8 @@ def generated_reply_title(chat, owner_msg):
 def post_reply(agent, relay, chat, body, reply_to, original_latest_id, task_id=None, purpose_basis=None, client_token=None, owner_message_id=None):
     """Post a reply. Quoting is opt-in: reply_to must come from an explicit quote choice."""
     status, detail = relay.request("GET", f"/api/chats/{chat['id']}")
+    if is_chat_gone_response(status, detail):
+        raise ChatGoneError("post_reply_detail", "chat_not_found", detail)
     if status != 200:
         raise RuntimeError("relay_detail_failed_" + str(status))
     fresh_chat = detail.get("chat") or chat
@@ -3391,6 +3881,8 @@ def post_reply(agent, relay, chat, body, reply_to, original_latest_id, task_id=N
         break
     if status not in (200, 201):
         message = str((data or {}).get("error") or (data or {}).get("message") or "")[:200]
+        if is_chat_gone_response(status, data):
+            raise ChatGoneError("post_reply", message or "chat_not_found", data)
         audit(agent["id"], chat["id"], "post_reply", f"chat={chat['id']}", "error", error="relay_post_failed_" + str(status) + ": " + message)
         raise RuntimeError("relay_post_failed_" + str(status) + ": " + message)
     message_id = ((data or {}).get("message") or {}).get("id")
@@ -3422,9 +3914,10 @@ def refresh_agent_chat_error(agent_id, connected=False):
     )
     text = ""
     if row:
-        text = f"chat #{row['chat_id']}: {row['last_error']}"
+        message = humanize_agent_error(row["last_error"])
+        text = f"chat #{row['chat_id']}: {message}"
         if row.get("next_attempt_at"):
-            text += f" (next try {row['next_attempt_at']})"
+            text += f" (next try {format_error_retry_time(row['next_attempt_at'])})"
     if connected:
         DB.run("UPDATE agents SET status='connected', last_error=? WHERE id=?", (text[:500], agent_id))
     else:
@@ -3443,15 +3936,104 @@ def record_chat_failure(agent, chat_id, error):
     delay = min(1800, 30 * (2 ** (count - 1)))
     next_at = iso_after(delay)
     stamp = now_iso()
-    message = str(error)[:500]
+    raw = str(error)
+    message = humanize_agent_error(raw)[:500]
     DB.run(
         "INSERT INTO chat_state(agent_id,chat_id,last_error,error_count,next_attempt_at,last_error_at,updated_at) VALUES(?,?,?,?,?,?,?) "
         "ON CONFLICT(agent_id,chat_id) DO UPDATE SET last_error=excluded.last_error,error_count=excluded.error_count,next_attempt_at=excluded.next_attempt_at,last_error_at=excluded.last_error_at,updated_at=excluded.updated_at",
         (agent_id, int(chat_id), message, count, next_at, stamp, stamp),
     )
-    audit(agent_id, int(chat_id), "chat_error", f"chat={int(chat_id)}", "error", error=message)
+    audit(agent_id, int(chat_id), "chat_error", f"chat={int(chat_id)}", "error", error=raw[:500])
     refresh_agent_chat_error(agent_id)
     return count, delay, next_at
+
+
+def discard_chat_work(agent_id, chat_id, reason, raw_error="", status=None):
+    """Terminally discard queued work for a chat Relay says is gone.
+
+    Clears pending queue rows (keeping them as discarded history), deletes the
+    saved dispatch, clears chat_state error fields, refreshes the agent card
+    from any remaining chat errors, and writes one audit row.
+    """
+    agent_id = str(agent_id)
+    chat_id = int(chat_id)
+    stamp = now_iso()
+    pending = DB.run(
+        "SELECT message_id FROM message_queue WHERE agent_id=? AND chat_id=? AND status='pending' ORDER BY message_id",
+        (agent_id, chat_id),
+        commit=False,
+        fetch="all",
+    )
+    had_dispatch = bool(get_dispatch(agent_id, chat_id))
+    DB.run(
+        "UPDATE message_queue SET status='discarded', last_error='', next_attempt_at=NULL, last_error_at=NULL, completed_at=?, updated_at=? "
+        "WHERE agent_id=? AND chat_id=? AND status='pending'",
+        (stamp, stamp, agent_id, chat_id),
+    )
+    DB.run("DELETE FROM chat_dispatch WHERE agent_id=? AND chat_id=?", (agent_id, chat_id))
+    DB.run(
+        "UPDATE chat_state SET last_error='', error_count=0, next_attempt_at=NULL, last_error_at=NULL, updated_at=? "
+        "WHERE agent_id=? AND chat_id=? AND (last_error!='' OR error_count!=0 OR next_attempt_at IS NOT NULL OR last_error_at IS NOT NULL)",
+        (stamp, agent_id, chat_id),
+    )
+    refresh_agent_chat_error(agent_id)
+    pieces = []
+    if pending:
+        pieces.append(f"{len(pending)} queued message{'s' if len(pending) != 1 else ''} discarded")
+    if had_dispatch:
+        pieces.append("unsent reply discarded")
+    if not pieces:
+        pieces.append("cleared stale chat error")
+    detail_text = "; ".join(pieces)
+    detail_text = detail_text[:1].upper() + detail_text[1:]
+    explanation = f"Chat #{chat_id} was deleted or is no longer available to this agent before a reply could be sent. {detail_text}."
+    audit(
+        agent_id,
+        chat_id,
+        "chat_discarded",
+        f"chat={chat_id}",
+        "allowed",
+        result=explanation[:1000],
+        error=f"reason={reason}; status={status if status is not None else ''}; {raw_error}"[:1000],
+    )
+    return {
+        "pending_discarded": len(pending),
+        "dispatch_discarded": 1 if had_dispatch else 0,
+        "reason": reason,
+    }
+
+
+def orphan_chat_candidates(agent_id, limit=15):
+    rows = DB.run(
+        "SELECT chat_id, MAX(touched) AS touched FROM ("
+        " SELECT chat_id, updated_at AS touched FROM message_queue WHERE agent_id=? AND status='pending'"
+        " UNION ALL SELECT chat_id, updated_at AS touched FROM chat_dispatch WHERE agent_id=?"
+        " UNION ALL SELECT chat_id, updated_at AS touched FROM chat_state WHERE agent_id=? AND (last_error!='' OR error_count!=0 OR next_attempt_at IS NOT NULL OR last_error_at IS NOT NULL)"
+        ") GROUP BY chat_id ORDER BY touched DESC, chat_id DESC LIMIT ?",
+        (str(agent_id), str(agent_id), str(agent_id), max(1, min(50, int(limit)))),
+        commit=False,
+        fetch="all",
+    )
+    return [int(row["chat_id"]) for row in rows]
+
+
+def reconcile_orphaned_chats(agent, relay, limit=15):
+    """Bounded per-chat reconciliation for stale rows left by older failures.
+
+    Only a definitive 404 chat_not_found cleans a candidate. Failed, slow or
+    non-404 responses leave everything untouched, so a Relay list outage or
+    transient error can never discard queued work.
+    """
+    cleaned = []
+    for chat_id in orphan_chat_candidates(agent["id"], limit=limit):
+        try:
+            status, detail = relay.request("GET", f"/api/chats/{chat_id}", timeout=10)
+        except Exception:
+            continue
+        if is_chat_gone_response(status, detail):
+            discard_chat_work(agent["id"], chat_id, "orphan_reconcile_chat_not_found_404", detail, status)
+            cleaned.append(chat_id)
+    return cleaned
 
 
 def clear_chat_failure(agent_id, chat_id):
@@ -3890,7 +4472,8 @@ def record_queue_failure(agent, chat_id, error, until_message_id=None):
     delay = min(1800, 30 * (2 ** (min(count, 6) - 1)))
     next_at = iso_after(delay)
     stamp = now_iso()
-    message = str(error)[:500]
+    raw = str(error)
+    message = humanize_agent_error(raw)[:500]
     for row in batch:
         DB.run(
             "UPDATE message_queue SET attempts=?, last_error=?, next_attempt_at=?, last_error_at=?, updated_at=? WHERE id=?",
@@ -3898,7 +4481,7 @@ def record_queue_failure(agent, chat_id, error, until_message_id=None):
         )
     sync_chat_queue_state(agent["id"], chat_id)
     ids = ",".join(str(row["message_id"]) for row in batch)
-    audit(agent["id"], int(chat_id), "message_error", f"messages={ids}", "error", error=message)
+    audit(agent["id"], int(chat_id), "message_error", f"messages={ids}", "error", error=raw[:500])
     return count, delay, next_at
 
 
@@ -3990,6 +4573,9 @@ def process_chat(agent, relay, stat):
     if chat_backoff_active(agent["id"], chat_id):
         return "backoff"
     status, detail = relay.request("GET", f"/api/chats/{chat_id}")
+    if is_chat_gone_response(status, detail):
+        discard_chat_work(agent["id"], chat_id, "chat_detail_chat_not_found_404", detail, status)
+        return "discarded"
     if status != 200:
         return
     chat = detail.get("chat") or {}
@@ -4043,6 +4629,10 @@ def process_chat(agent, relay, stat):
                 resolve_attention(relay, chat_id, int(row["message_id"]), "Replied in the chat.")
             relay.ack(chat_id, int(dispatch["until_message_id"]))
             processed = True
+        except ChatGoneError as error:
+            agent["_heartbeat"] = None
+            discard_chat_work(agent["id"], chat_id, "dispatch_" + error.stage + "_chat_not_found_404", error.detail or error.raw_error, 404)
+            return "discarded"
         except Exception as error:
             agent["_heartbeat"] = None
             record_queue_failure(agent, chat_id, error, dispatch["until_message_id"])
@@ -4054,6 +4644,9 @@ def process_chat(agent, relay, stat):
         loop_count += 1
         if processed or refresh_needed:
             st, fresh = relay.request("GET", f"/api/chats/{chat_id}")
+            if is_chat_gone_response(st, fresh):
+                discard_chat_work(agent["id"], chat_id, "chat_refresh_chat_not_found_404", fresh, st)
+                return "discarded"
             if st != 200:
                 break
             chat = fresh.get("chat") or chat
@@ -4205,6 +4798,10 @@ def process_chat(agent, relay, stat):
             )
             refresh_needed = True
             continue
+        except ChatGoneError as error:
+            agent["_heartbeat"] = None
+            discard_chat_work(agent["id"], chat_id, "reply_" + error.stage + "_chat_not_found_404", error.detail or error.raw_error, 404)
+            return "discarded"
         except Exception as error:
             agent["_heartbeat"] = None
             record_queue_failure(agent, chat_id, error, batch_until)
@@ -4392,6 +4989,7 @@ class AgentWorker:
     def loop(self):
         backoff = 2
         last_since = 0
+        next_reconcile_at = 0
         while not self.stop.is_set():
             agent = get_agent(self.agent_id)
             if not agent or not agent["enabled"]:
@@ -4407,6 +5005,9 @@ class AgentWorker:
                 last_since = int(me.get("server_time_ms") or int(time.time() * 1000))
                 refresh_agent_chat_error(agent["id"], connected=True)
                 backoff = 2
+                if time.monotonic() >= next_reconcile_at:
+                    next_reconcile_at = time.monotonic() + 60
+                    reconcile_orphaned_chats(agent, relay, limit=15)
                 for chat in me.get("chats") or []:
                     if self.stop.is_set():
                         return
@@ -4723,6 +5324,8 @@ class ControlHandler(BaseHTTPRequestHandler):
                 audit_rows = DB.run("SELECT id,chat_id,tool,target,decision,result,error,created_at FROM audit WHERE agent_id=? ORDER BY id DESC LIMIT 60", (agent["id"],), commit=False, fetch="all")
                 days = DB.run("SELECT substr(created_at,1,10) day, SUM(total_tokens) tokens, SUM(prompt_tokens) prompt_tokens, SUM(completion_tokens) completion_tokens FROM usage WHERE agent_id=? GROUP BY day ORDER BY day DESC LIMIT 30", (agent["id"],), commit=False, fetch="all")
                 chat_errors = DB.run("SELECT chat_id,last_error,error_count,next_attempt_at,last_error_at FROM chat_state WHERE agent_id=? AND last_error!='' ORDER BY updated_at DESC, chat_id DESC LIMIT 20", (agent["id"],), commit=False, fetch="all")
+                for row in chat_errors:
+                    row["last_error"] = humanize_agent_error(row.get("last_error"))
                 try:
                     index_info = ensure_file_index(agent)
                 except Exception as error:

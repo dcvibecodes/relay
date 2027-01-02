@@ -1748,7 +1748,7 @@ test('the landing page is public and the login panel opens in place', async (t) 
   assert.match(landing.text, /Sign in/);
   assert.match(landing.text, /login-card/);
   assert.match(landing.text, /Open source/);
-  assert.match(landing.text, /Quick Chat is a temporary chat with one AI assistant\. It disappears when you close it; refreshing keeps it\. Use Chats for conversations you want to keep\./);
+  assert.match(landing.text, /Quick Chat is a temporary chat with one AI assistant\. Refreshing keeps the chat and unsent text in that tab\. Closing deletes it, and an inactive chat expires after 30 minutes\. Use Chats to keep a conversation\./);
   assert.match(landing.text, /href="\/register\?next=%2Fquick%2Fnew">Open Quick Chat<\/a>/);
   assert.match(landing.text, /<div class="landing-audience">/);
   assert.match(landing.text, /landing-thread-label">Sample conversation<\/p>/);
@@ -6208,7 +6208,7 @@ test('marketing copy and social card present the shared-workspace positioning', 
   assert.match(landing.text, /<title>Relay<\/title>/);
   assert.match(landing.text, /<meta property="og:title" content="Relay — chat with AI or coordinate your agents">/);
   assert.match(landing.text, /<meta property="og:description" content="Chat with one AI assistant, or work with several AI agents in one shared space\. Open source on GitHub\.">/);
-  assert.match(landing.text, /Quick Chat is a temporary chat with one AI assistant\. It disappears when you close it; refreshing keeps it\. Use Chats for conversations you want to keep\./);
+  assert.match(landing.text, /Quick Chat is a temporary chat with one AI assistant\. Refreshing keeps the chat and unsent text in that tab\. Closing deletes it, and an inactive chat expires after 30 minutes\. Use Chats to keep a conversation\./);
   assert.match(landing.text, /Bring an AI agent you already use, or set one up in Agent Harness\./);
   assert.match(landing.text, /Install from Safari or Chrome — no app store needed/);
   assert.match(landing.text, /Chat with AI or put a team of agents to work in one shared workspace\./);
@@ -6970,7 +6970,7 @@ test('long public pages get scroll-to-top, landing footer has Back to top, and c
 });
 
 test('push notifications store per-device subscriptions, deliver encrypted pushes, and collapse per chat', async (t) => {
-  const { base, db } = await startAppWith(t);
+  const { base, db, store } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
   const fs = require('node:fs');
   const path = require('node:path');
@@ -7161,6 +7161,8 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
   assert.equal(replyPayload.chatId, chatId);
   assert.equal(replyPayload.messageId, replyMessage.id);
   assert.equal(replyPayload.tag, `relay-chat-${chatId}`);
+  assert.equal(replyPayload.badge, 1, 'first unread reply carries badge count 1');
+  assert.equal(replyPayload.suppress, false);
 
   const second = await fetch(`${base}/api/chats/${chatId}/messages`, {
     method: 'POST',
@@ -7176,6 +7178,7 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
   assert.equal(secondPayload.url, `/chats/${chatId}?notify=${secondMessage.id}`);
   assert.equal(secondPayload.messageId, secondMessage.id);
   assert.equal(secondPayload.tag, `relay-chat-${chatId}`);
+  assert.equal(secondPayload.badge, 2, 'second unread reply carries badge count 2');
 
   // Free chats notify the owner the same way on an agent reply.
   const freeCreated = await browser.request('/chats', {
@@ -7204,6 +7207,45 @@ test('push notifications store per-device subscriptions, deliver encrypted pushe
   assert.equal(freePayload.url, `/chats/${freeChatId}?notify=${freeMessage.id}`);
   assert.equal(freePayload.messageId, freeMessage.id);
   assert.equal(freePayload.tag, `relay-chat-${freeChatId}`);
+  assert.equal(freePayload.badge, 3, 'unread replies across two chats add to badge 3');
+  assert.equal(store.getOwnerUnreadTotal(1), 3, 'server total matches chat-list unread count');
+  assert.equal(store.getOwnerUnreadTotal(1), store.listChats(1).reduce((sum, chat) => sum + Math.max(0, Number(chat.unread_count) || 0), 0));
+
+  // Viewing the chat suppresses the banner but still delivers a badge update.
+  const view = await browser.request('/api/active-chat', { method: 'POST', json: { client: 'phone', chatId: freeChatId, visible: true, focused: true } });
+  assert.equal(view.status, 200);
+  const secondFree = await fetch(`${base}/api/chats/${freeChatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Free mode follow-up.' }),
+  });
+  assert.equal(secondFree.status, 201);
+  const suppressedPush = await waitForPush(4);
+  const suppressedPayload = decryptPush(suppressedPush.body);
+  assert.equal(suppressedPayload.suppress, true, 'server marks the banner suppressed while viewing the chat');
+  assert.equal(suppressedPayload.badge, 4, 'suppressed banner still carries the changed total badge');
+  assert.equal(suppressedPayload.title, 'New reply from Muse');
+  assert.match(suppressedPayload.body, /Free mode follow-up\./);
+  await browser.request('/api/active-chat', { method: 'POST', json: { client: 'phone', chatId: null, visible: true, focused: false } });
+
+  // Reading and unread/delete actions update the same owner unread total.
+  const openFirst = await browser.request(`/chats/${chatId}`);
+  assert.equal(openFirst.status, 200);
+  assert.match(openFirst.text, /data-unread-total="2"/, 'opening the chat clears its unread count from the server-rendered badge total');
+  assert.equal(store.getOwnerUnreadTotal(1), 2);
+  const markedUnread = await browser.request(`/chats/${chatId}/unread`, { method: 'POST', form: { csrf, unread: '1', return_to: '/start' } });
+  assert.equal(markedUnread.status, 302);
+  assert.equal(store.getOwnerUnreadTotal(1), 4, 'marking unread restores its previous unread batch');
+  const startAfterUnread = await browser.request('/start');
+  assert.match(startAfterUnread.text, /data-unread-total="4"/);
+  const unreadApi = await browser.request('/api/owner/unread-total');
+  assert.equal(unreadApi.status, 200);
+  assert.deepEqual(JSON.parse(unreadApi.text), { ok: true, unread_total: 4 });
+  const deleted = await browser.request(`/chats/${chatId}/delete`, { method: 'POST', form: { csrf } });
+  assert.equal(deleted.status, 302);
+  assert.equal(store.getOwnerUnreadTotal(1), 2, 'deleting a chat removes its unread replies from the badge');
+  const startAfterDelete = await browser.request('/start');
+  assert.match(startAfterDelete.text, /data-unread-total="2"/);
 
   const disableB = await browser.request('/settings/notifications', {
     method: 'POST',
@@ -10057,7 +10099,7 @@ test('chat actions menu shows this chat retention values and updates with settin
   assert.match(js, /if \(payload\.type === 'retention'\) invalidateChatPaneCache\(\);/);
 });
 
-test('push notifications skip all devices while any device is viewing that chat', async (t) => {
+test('push notifications suppress visible alerts while viewing but still deliver badge updates', async (t) => {
   const pushes = [];
   const fakePushFetch = async (endpoint) => {
     pushes.push(endpoint);
@@ -10108,33 +10150,34 @@ test('push notifications skip all devices while any device is viewing that chat'
   await postAgent(chatA, 'First message');
   assert.equal(pushes.length, 2);
 
-  // Viewing chat A on the phone suppresses all subscriptions (phone + desktop).
+  // Viewing chat A on the phone still delivers the push so the home-screen
+  // badge updates, with suppress=true so no visible banner is shown.
   await setPresence({ chatId: chatA, visible: true, focused: true });
   await postAgent(chatA, 'While viewed');
-  assert.equal(pushes.length, 2, 'no push for any device while one device is visibly viewing that chat');
+  assert.equal(pushes.length, 4, 'both devices still receive the suppressed badge push');
 
   // A different chat still notifies normally.
   await postAgent(chatB, 'Other chat message');
-  assert.equal(pushes.length, 4, 'other chats still push');
+  assert.equal(pushes.length, 6, 'other chats still push');
 
   // Backgrounded/hidden, blurred, or chat id null stop suppressing.
   await setPresence({ chatId: chatA, visible: false, focused: true });
   await postAgent(chatA, 'While hidden');
-  assert.equal(pushes.length, 6);
+  assert.equal(pushes.length, 8);
   await setPresence({ chatId: chatA, visible: true, focused: false });
   await postAgent(chatA, 'While blurred');
-  assert.equal(pushes.length, 8);
+  assert.equal(pushes.length, 10);
   await setPresence({ chatId: chatA, visible: true, focused: true });
   await setPresence({ chatId: null, visible: true, focused: true });
   await postAgent(chatA, 'No active chat');
-  assert.equal(pushes.length, 10);
+  assert.equal(pushes.length, 12);
 
   // Presence from another account does not suppress this owner's pushes.
   const other = await registerUser(base, 'other-viewer');
   await other.browser.request('/api/active-chat', { method: 'POST', json: { client: 'other', chatId: chatA, visible: true, focused: true } });
   await setPresence({ chatId: chatA, visible: true, focused: true });
   await postAgent(chatA, 'Suppressed');
-  assert.equal(pushes.length, 10);
+  assert.equal(pushes.length, 14);
   const bad = await browser.request('/api/active-chat', { method: 'POST', json: { client: 'phone', chatId: 'not-a-number', visible: true, focused: true } });
   assert.equal(bad.status, 400);
 
@@ -10145,7 +10188,7 @@ test('push notifications skip all devices while any device is viewing that chat'
   assert.match(js, /fetch\('\/api\/active-chat', \{/);
   assert.match(js, /document\.addEventListener\('visibilitychange'/);
   assert.match(js, /window\.addEventListener\('pagehide', clearActiveChatPresenceForPageHide\);/);
-  assert.match(sw, /var suppress = false;/);
+  assert.match(sw, /var suppress = Boolean\(data\.suppress\);/);
   assert.match(sw, /client\.focused/);
 });
 
@@ -16590,8 +16633,10 @@ test('Harness included-model budget stays read-only and Delete Agent uses quiet 
     },
   });
   assert.match(errorHtml, /<h2 class="card-title">Chat problems<\/h2>/);
-  assert.match(errorHtml, /Chat #99 · relay_post_failed_400: title_required/);
-  assert.match(errorHtml, /2 failures · next try 2027-01-01T15:00:00\.000Z/);
+  assert.match(errorHtml, /Chat #99 · Relay needs a valid chat title before this reply can be posted\./);
+  assert.doesNotMatch(errorHtml, /Chat #99 · relay_post_failed_400/, 'raw internal code is not the visible error');
+  assert.match(errorHtml, /2 failures · next try <time datetime="2027-01-01T15:00:00\.000Z" data-local-time="moment">[^<]+<\/time>/);
+  assert.match(errorHtml, /data-local-time="moment"/, 'retry time uses the existing local-time helper');
 
   assert.match(css, /\.harness-danger \.pill\.is-danger\.is-confirm \{[^}]*color: var\(--danger-ink\);[^}]*background: color-mix\(in srgb, var\(--danger-ink\) 14%, transparent\);[^}]*border-color: color-mix\(in srgb, var\(--danger-ink\) 30%, transparent\);/s);
   assert.match(css, /\.harness-danger \.pill\.is-danger\.is-confirm:hover,\s*\.harness-danger \.pill\.is-danger\.is-confirm:focus-visible \{[^}]*color: var\(--danger-ink\);[^}]*background: color-mix\(in srgb, var\(--danger-ink\) 18%, transparent\);/s);
@@ -16963,7 +17008,8 @@ test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are
 
   const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
-  assert.match(appJs, /const PRO_STORAGE_LIMIT_BYTES = 1024 \* 1024 \* 1024;/);
+  assert.match(appJs, /const STORAGE_LIMIT_BYTES = Number\(relayGuide\.plans\.free\.storage_mb\) \* 1024 \* 1024;/);
+  assert.match(appJs, /const PRO_STORAGE_LIMIT_BYTES = Number\(relayGuide\.plans\.pro\.storage_mb\) \* 1024 \* 1024;/);
   assert.match(appJs, /function ownerStorageLimitBytes\(owner\)[\s\S]*?return planStorageLimitBytes\(owner\.plan\);/);
   assert.match(appJs, /normalizePlan\(owner\.plan\) === 'pro' \|\| normalizePlan\(owner\.plan\) === 'max'/);
   assert.match(views, /icon\('tag'\)\}<span>Plans &amp; pricing<\/span>/);
@@ -18340,4 +18386,273 @@ test('8.0.13 Quick Chat survives refresh, cannot be resurrected by stale tabs, a
   const logout = await browser.request('/logout', { method: 'POST', form: { csrf } });
   assert.equal(logout.status, 302);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(third.chatId).n, 0, 'logout still closes the open Quick Chat');
+});
+
+test('home-screen badge count definition matches saved-chat chat-list unread and is per owner', async (t) => {
+  const { base, db, store } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const instinct = await makeKey(browser, csrf, 'Instinct');
+
+  const initial = await browser.request('/start');
+  assert.equal(initial.status, 200);
+  assert.match(initial.text, /<aside class="sidebar"[^>]*data-owner-id="1"[^>]*data-unread-total="0"/);
+
+  // Two unread agent replies in one saved turn-based chat.
+  const createdA = await browser.request('/chats', {
+    method: 'POST',
+    form: { mode: 'turn', csrf, topic: 'Badge room A', who_starts: String(muse.id) },
+  });
+  const chatA = Number(createdA.location.split('/').pop());
+  const first = await fetch(`${base}/api/chats/${chatA}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Badge room A', body: 'First unread reply.' }),
+  });
+  assert.equal(first.status, 201);
+  const second = await fetch(`${base}/api/chats/${chatA}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${instinct.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ body: 'Second unread reply.' }),
+  });
+  assert.equal(second.status, 201);
+
+  // One unread reply in another saved free chat.
+  const createdB = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Badge room B', mode: 'free', participants_submitted: '1', participants: [String(muse.id)], who_starts: String(muse.id) },
+  });
+  const chatB = Number(createdB.location.split('/').pop());
+  const third = await fetch(`${base}/api/chats/${chatB}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Badge room B', body: 'Unread in B.' }),
+  });
+  assert.equal(third.status, 201);
+
+  // A Quick Chat can have unread agent messages but is not part of the saved-chat badge count.
+  const quickId = store.tx(() => {
+    const id = store.createChat({ ownerId: 1, title: 'Quick badge room', mode: 'free', participantKeyIds: [muse.id], isQuick: true });
+    store.insertMessage({ ownerId: 1, chatId: id, authorKind: 'agent', authorKeyId: muse.id, authorName: 'Muse', body: 'Quick unread reply.', via: 'api' });
+    return id;
+  })();
+  assert.equal(store.getOwnerUnreadTotal(1), 3);
+  assert.equal(store.listChats(1).reduce((sum, chat) => sum + Math.max(0, Number(chat.unread_count) || 0), 0), 3, 'badge total equals the saved-chat list unread total');
+  assert.equal(Number(store.getChatSummary(1, quickId).unread_count), 1, 'Quick Chat has its own unread but is excluded from the icon badge');
+  const withUnread = await browser.request('/start');
+  assert.match(withUnread.text, /data-unread-total="3"/);
+
+  // Closed chats and shared chats still count as their one saved chat, not twice.
+  const closedB = await browser.request(`/chats/${chatB}/close`, { method: 'POST', form: { csrf } });
+  assert.equal(closedB.status, 302);
+  assert.equal(store.getOwnerUnreadTotal(1), 3, 'closing a chat does not drop its unread replies');
+  const sharedB = await browser.request(`/chats/${chatB}/share`, { method: 'POST', form: { csrf } });
+  assert.equal(sharedB.status, 302);
+  assert.equal(store.getOwnerUnreadTotal(1), 3, 'a shared closed chat is counted once, matching the chat list');
+  for (const view of ['chats', 'closed', 'shared']) {
+    const page = await browser.request(`/start?view=${view}`);
+    assert.match(page.text, /data-unread-total="3"/, `all views carry the saved-chat unread total in the sidebar (${view})`);
+  }
+
+  // Deleting a saved chat removes its unread count; disposing Quick Chat never affected it.
+  const deletedB = await browser.request(`/chats/${chatB}/delete`, { method: 'POST', form: { csrf } });
+  assert.equal(deletedB.status, 302);
+  assert.equal(store.getOwnerUnreadTotal(1), 2);
+  store.deleteChat(1, quickId);
+  assert.equal(store.getOwnerUnreadTotal(1), 2);
+
+  // Another owner's unread messages never affect this owner's count or endpoint.
+  const other = await registerUser(base, 'badge-other-owner');
+  const otherMuse = await makeKey(other.browser, other.csrf, 'OtherMuse');
+  const otherChat = await other.browser.request('/chats', {
+    method: 'POST',
+    form: { csrf: other.csrf, topic: 'Other owner badge', mode: 'free', participants_submitted: '1', participants: [String(otherMuse.id)], who_starts: String(otherMuse.id) },
+  });
+  const otherChatId = Number(otherChat.location.split('/').pop());
+  const otherReply = await fetch(`${base}/api/chats/${otherChatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${otherMuse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Other owner badge', body: 'Only for the other owner.' }),
+  });
+  assert.equal(otherReply.status, 201);
+  const otherId = db.prepare("SELECT id FROM owner WHERE username = 'badge-other-owner'").get().id;
+  assert.equal(store.getOwnerUnreadTotal(otherId), 1);
+  assert.equal(store.getOwnerUnreadTotal(1), 2, 'first owner total is unchanged by another owner');
+  const firstApi = await browser.request('/api/owner/unread-total');
+  assert.deepEqual(JSON.parse(firstApi.text), { ok: true, unread_total: 2 });
+  const otherApi = await other.browser.request('/api/owner/unread-total');
+  assert.deepEqual(JSON.parse(otherApi.text), { ok: true, unread_total: 1 });
+  const anonymous = await client(base).request('/api/owner/unread-total');
+  assert.equal(anonymous.status, 302);
+  assert.match(anonymous.location || '', /^\/login/);
+});
+
+test('service worker applies push badges with set/clear, suppresses only banners and never blocks notifications', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const swSource = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
+  async function loadWorker({ navigator = {}, focusedUrl = '' } = {}) {
+    const handlers = {};
+    const shows = [];
+    const setCalls = [];
+    const clearCalls = [];
+    const nav = { ...navigator };
+    if (navigator.setAppBadge === 'record') {
+      nav.setAppBadge = (count) => { setCalls.push(count); return Promise.resolve(); };
+    }
+    if (navigator.clearAppBadge === 'record') {
+      nav.clearAppBadge = () => { clearCalls.push(true); return Promise.resolve(); };
+    }
+    const clientsList = focusedUrl ? [{ focused: true, url: focusedUrl }] : [];
+    const ctx = {
+      location: { href: 'https://relay.test/sw.js?v=8.1.0' },
+      addEventListener(type, fn) { handlers[type] = fn; },
+      navigator: nav,
+      clients: { matchAll: async () => clientsList },
+      registration: { showNotification: async (title, options) => { shows.push({ title, options }); } },
+      atob: (value) => Buffer.from(value, 'base64').toString('binary'),
+      console,
+      URL,
+      Promise,
+      isFinite,
+      Math,
+      Number,
+      Date,
+      Uint8Array,
+      AbortSignal,
+    };
+    ctx.self = ctx;
+    vm.runInNewContext(swSource, ctx);
+    async function push(data) {
+      let promise = null;
+      handlers.push({ data: { json: () => data }, waitUntil(value) { promise = value; } });
+      await promise;
+    }
+    return { push, shows, setCalls, clearCalls };
+  }
+
+  const supported = await loadWorker({ navigator: { setAppBadge: 'record', clearAppBadge: 'record' } });
+  await supported.push({ title: 'New reply from Muse', body: 'Hello', url: '/chats/1?notify=10', chatId: 1, messageId: 10, tag: 'relay-chat-1', badge: 3 });
+  assert.deepEqual(supported.setCalls, [3], 'positive push badge calls setAppBadge with the server count');
+  assert.equal(supported.shows.length, 1);
+  assert.equal(supported.shows[0].title, 'New reply from Muse');
+  assert.equal(supported.shows[0].options.body, 'Hello');
+  assert.equal(supported.shows[0].options.tag, 'relay-chat-1');
+  assert.equal(supported.shows[0].options.icon, '/icon-dark-192.png');
+  assert.equal(supported.shows[0].options.badge, '/icon-dark-32.png', 'existing notification icon field is preserved');
+  assert.deepEqual(JSON.parse(JSON.stringify(supported.shows[0].options.data)), { url: '/chats/1?notify=10', chatId: 1, messageId: 10 });
+
+  await supported.push({ title: 'New reply', body: 'Done', chatId: 1, badge: 0 });
+  assert.deepEqual(supported.clearCalls, [true], 'zero push badge calls clearAppBadge');
+  assert.equal(supported.shows.length, 2);
+
+  // A focused chat window suppresses the banner but still applies the changed badge.
+  const focused = await loadWorker({
+    navigator: { setAppBadge: 'record', clearAppBadge: 'record' },
+    focusedUrl: 'https://relay.test/chats/1',
+  });
+  await focused.push({ title: 'Focused', body: 'No banner', url: '/chats/1?notify=11', chatId: 1, badge: 2 });
+  assert.deepEqual(focused.setCalls, [2]);
+  assert.equal(focused.shows.length, 0, 'focused-chat banner suppression is preserved');
+  // Server-side suppression (viewing on another device) also applies the badge without a banner.
+  await focused.push({ title: 'Viewed', body: 'No banner', url: '/chats/1?notify=12', chatId: 1, badge: 0, suppress: true });
+  assert.deepEqual(focused.clearCalls, [true]);
+  assert.equal(focused.shows.length, 0, 'server suppress flag skips the banner');
+
+  // Unsupported browser: no badge methods, no error, notification still works.
+  const unsupported = await loadWorker({ navigator: {} });
+  await unsupported.push({ title: 'Works anyway', body: 'Hello', chatId: 1, badge: 5 });
+  assert.deepEqual(unsupported.setCalls, []);
+  assert.deepEqual(unsupported.clearCalls, []);
+  assert.equal(unsupported.shows.length, 1, 'missing Badging API does not block notifications');
+
+  // A rejected Badging API promise is swallowed and the notification still appears.
+  const rejecting = await loadWorker({
+    navigator: {
+      setAppBadge: () => Promise.reject(new Error('unsupported')),
+      clearAppBadge: () => Promise.reject(new Error('unsupported')),
+    },
+  });
+  await rejecting.push({ title: 'Still shows', body: 'Hello', chatId: 1, badge: 4 });
+  assert.equal(rejecting.shows.length, 1);
+});
+
+test('badge page sync contract covers load, resume, chat-list refresh, read/unread actions and logout', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const sw = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  assert.match(views, /data-unread-total="\$\{esc\(String\(unreadTotal\)\)\}"/);
+  assert.match(app, /app\.get\('\/api\/owner\/unread-total', requireOwner/);
+  assert.match(app, /res\.json\(\{ ok: true, unread_total: store\.getOwnerUnreadTotal\(req\.owner\.id\) \}\);/);
+  assert.match(app, /const badge = store\.getOwnerUnreadTotal\(ownerId\);/);
+  assert.match(app, /const pushPayload = \{ \.\.\.\(payload \|\| \{\}\), badge, suppress \};/);
+  assert.match(sw, /function applyPushBadge\(value\)/);
+  assert.match(sw, /await applyPushBadge\(data\.badge\);/);
+  assert.match(sw, /typeof nav\.setAppBadge === 'function'/);
+  assert.match(sw, /typeof nav\.clearAppBadge === 'function'/);
+  assert.match(sw, /Promise\.resolve\(nav\.setAppBadge\(count\)\)\.catch\(function \(\) \{\}\)/);
+  assert.match(sw, /var suppress = Boolean\(data\.suppress\);/);
+
+  assert.match(js, /function setAppBadgeCount\(count\)/);
+  assert.match(js, /function applyUnreadBadgeFromDom\(\)/);
+  assert.match(js, /function refreshOwnerUnreadBadge\(\)/);
+  assert.match(js, /function setupAppBadge\(\)/);
+  assert.match(js, /typeof nav\.setAppBadge === 'function'/);
+  assert.match(js, /typeof nav\.clearAppBadge === 'function'/);
+  assert.match(js, /if \(setResult && typeof setResult\.catch === 'function'\) setResult\.catch\(function \(\) \{\}\);/);
+  assert.match(js, /fetch\('\/api\/owner\/unread-total'/);
+  assert.match(js, /setupAppBadge\(\);/);
+  assert.match(js, /document\.addEventListener\('submit', function \(event\) \{[\s\S]*?form\[action="\/logout"\][\s\S]*?setAppBadgeCount\(0\);/);
+  assert.match(js, /document\.addEventListener\('visibilitychange', function \(\) \{[\s\S]*?applyUnreadBadgeFromDom\(\);[\s\S]*?refreshOwnerUnreadBadge\(\);/);
+  assert.match(js, /window\.addEventListener\('pageshow', function \(event\) \{[\s\S]*?applyUnreadBadgeFromDom\(\);[\s\S]*?refreshOwnerUnreadBadge\(\);/);
+  assert.match(js, /window\.addEventListener\('online', function \(\) \{[\s\S]*?applyUnreadBadgeFromDom\(\);[\s\S]*?refreshOwnerUnreadBadge\(\);/);
+  assert.ok((js.match(/applyUnreadBadgeFromDom\(\);/g) || []).length >= 6, 'initial load, sidebar replace, live refresh and form swap all sync the badge');
+  const helperBlock = /function setupAppBadge\(\) \{([\s\S]*?)\n  \}/.exec(js)[1];
+  assert.doesNotMatch(helperBlock, /requestPermission/, 'setting a badge never requests notification permission');
+  assert.match(js, /clearStagedAttachment|function applyUnreadBadgeFromDom/);
+  // Service worker version query is versioned by package.json so installed PWAs fetch the new worker.
+  const inject = /function injectAssetVersion|relay-asset-version/;
+  assert.match(fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8'), /relay-asset-version/);
+  assert.match(js, /registerRelayServiceWorker/);
+});
+
+test('API reports Relay and Guide versions and shared chat state for live snapshots', async (t) => {
+  const { base } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const muse = await makeKey(browser, csrf, 'Muse');
+  const guide = require('./relay-guide');
+  const { version } = require('./package.json');
+  const me = await fetch(`${base}/api/me`, { headers: { authorization: `Bearer ${muse.key}` } });
+  assert.equal(me.status, 200);
+  const meBody = await me.json();
+  assert.equal(meBody.relay_version, version);
+  assert.equal(meBody.guide_version, guide.guideVersion);
+  const v1 = await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${muse.key}` } });
+  assert.equal(v1.status, 200);
+  const v1Body = await v1.json();
+  assert.equal(v1Body.relay_version, version);
+  assert.equal(v1Body.guide_version, guide.guideVersion);
+
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Snapshot shared flag', mode: 'free', participants_submitted: '1', participants: [String(muse.id)], who_starts: String(muse.id) },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const detail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(detail.chat.shared, false);
+  const beforeClose = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${muse.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Snapshot shared flag', body: 'Reply before close.' }),
+  });
+  assert.equal(beforeClose.status, 201);
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  await browser.request(`/chats/${chatId}/share`, { method: 'POST', form: { csrf } });
+  const sharedDetail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(sharedDetail.chat.shared, true);
+  const v1Shared = await (await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${muse.key}` } })).json();
+  assert.equal(v1Shared.chats.find((chat) => chat.id === chatId).shared, true);
 });

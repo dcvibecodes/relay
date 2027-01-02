@@ -9,6 +9,7 @@ const INSTALL_URL = `${REPO_URL}#run-it-locally`;
 
 const { esc, formatMoment, formatMessageTime, renderBody, icon, reactionIcon, layout } = require('./render');
 const { REACTIONS } = require('./reactions');
+const relayGuide = require('./relay-guide');
 const { groups: SHORTCUT_GROUPS } = require('./public/shortcuts');
 const {
   ATTACHMENT_ACCEPT,
@@ -560,6 +561,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   };
 
   const savedChats = chats.filter((chat) => !chat.is_quick);
+  const unreadTotal = savedChats.reduce((sum, chat) => sum + Math.max(0, Number(chat.unread_count) || 0), 0);
   const openChats = savedChats.filter((chat) => chat.status === 'open');
   const closedChats = savedChats.filter((chat) => chat.status !== 'open');
   const sharedChats = savedChats.filter((chat) => Boolean(chat.share_token)).slice().sort((a, b) => String(b.shared_at || '').localeCompare(String(a.shared_at || '')));
@@ -570,7 +572,7 @@ function sidebar({ chats, docs = [], groups = [], activeId, csrf = '', showNew =
   const panelHtml = view === 'docs' ? renderDocs(docs) : view === 'shared' ? renderGroupedPanel('shared', sharedChats, 'No shared chats yet.') : view === 'closed' ? renderGroupedPanel('closed', closedChats, 'No closed chats yet.') : renderGroupedPanel('chats', openChats, 'No chats yet.');
   const showGroupsToggle = view !== 'docs' && panelHtml.includes('class="chat-group');
   const showNewChat = true;
-  return `<aside class="sidebar" id="chats-drawer" aria-label="Chats" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" data-quick-retention-days="${esc(String(quickRetentionDays))}" data-quick-new-url="/quick/new" data-chat-view="${esc(view)}">
+  return `<aside class="sidebar" id="chats-drawer" aria-label="Chats" data-owner-id="${esc(ownerId == null ? '' : String(ownerId))}" data-unread-total="${esc(String(unreadTotal))}" data-quick-retention-days="${esc(String(quickRetentionDays))}" data-quick-new-url="/quick/new" data-chat-view="${esc(view)}">
     <header class="pane-head sidebar-head">
       <h1 class="wordmark landing-brand" aria-label="Relay"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark-text">Relay</span></h1>
       <div class="head-actions"${navPillAttrs}>
@@ -1615,6 +1617,33 @@ function harnessStatusLabel(status) {
   return labels[status] || status || 'Not configured';
 }
 
+function humanHarnessError(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  let match = /^relay_detail_failed_(\d+)/.exec(raw);
+  if (match) {
+    const status = Number(match[1]);
+    if (status === 429) return 'Relay is rate limiting requests right now. The next try is automatic.';
+    if (status >= 500) return `Relay could not load the chat right now (HTTP ${status}). The next try is automatic.`;
+    return `Relay could not load the chat (HTTP ${match[1]}). The next try is automatic.`;
+  }
+  match = /^relay_post_failed_(\d+)(?::\s*(.*))?$/.exec(raw);
+  if (match) {
+    const status = Number(match[1]);
+    const detail = String(match[2] || '').trim();
+    if (status === 429) return 'Relay is rate limiting replies right now. The next try is automatic.';
+    if (status >= 500) return `Relay could not save the reply right now (HTTP ${status}). The next try is automatic.`;
+    if (detail === 'chat_closed') return 'The chat was closed before the reply could be posted.';
+    if (detail === 'title_required' || detail === 'invalid_title') return 'Relay needs a valid chat title before this reply can be posted.';
+    if (detail === 'not_your_turn') return "It was not this agent's turn in the turn-based chat. The next try is automatic.";
+    if (detail === 'storage_limit') return 'The account storage is full, so the reply could not be saved.';
+    return `Relay refused the reply (HTTP ${match[1]}). The next try is automatic.`;
+  }
+  if (/timed out|timeout/i.test(raw)) return 'Relay did not respond in time. The next try is automatic.';
+  if (/urlopen error|connection refused|connection reset|name or service not known|network/i.test(raw)) return 'Could not reach Relay. The next try is automatic.';
+  return raw;
+}
+
 function harnessPane({ owner, csrf, version = '', notice = '', error = '', installed = false, health = null, agents = [], selectedId = '', selected = null, memory = null, managedReady = false, managedCeiling = 0, returnTo = '' }) {
   const banner = notice
     ? `<p class="banner" role="status">${esc(notice)}</p>`
@@ -1786,9 +1815,15 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
       : '<p class="pane-note">No actions yet.</p>';
     const chatErrors = Array.isArray(selected.chat_errors) ? selected.chat_errors : [];
     const chatErrorHtml = chatErrors
-      .map(
-        (row) => `<div class="harness-row"><div class="harness-row-main">Chat #${esc(String(row.chat_id))} · ${esc(row.last_error || '')}</div><div class="harness-row-meta">${esc(String(row.error_count || 0))} failure${Number(row.error_count) === 1 ? '' : 's'}${row.next_attempt_at ? ` · next try ${esc(row.next_attempt_at)}` : ''}${row.last_error_at ? ` · ${esc(row.last_error_at)}` : ''}</div></div>`,
-      )
+      .map((row) => {
+        const retry = row.next_attempt_at
+          ? ` · next try <time datetime="${esc(row.next_attempt_at)}" data-local-time="moment">${esc(formatMoment(row.next_attempt_at))}</time>`
+          : '';
+        const failedAt = row.last_error_at
+          ? ` · last failed <time datetime="${esc(row.last_error_at)}" data-local-time="moment">${esc(formatMoment(row.last_error_at))}</time>`
+          : '';
+        return `<div class="harness-row"><div class="harness-row-main">Chat #${esc(String(row.chat_id))} · ${esc(humanHarnessError(row.last_error))}</div><div class="harness-row-meta">${esc(String(row.error_count || 0))} failure${Number(row.error_count) === 1 ? '' : 's'}${retry}${failedAt}</div></div>`;
+      })
       .join('');
     return `<main class="main harness-main">
       ${threadHead({ title: 'Agent Harness', csrf, back: 'always', backHref: '/harness' })}
@@ -1797,7 +1832,7 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
         <div class="settings-grid">
           <section class="card settings-card settings-wide">
             <div class="harness-head-row">
-              <div><h2 class="card-title">${esc(a.name || 'Agent')}</h2><p class="pane-note">${esc(harnessStatusLabel(a.status))}${a.last_error ? ` · ${esc(a.last_error)}` : ''}</p></div>
+              <div><h2 class="card-title">${esc(a.name || 'Agent')}</h2><p class="pane-note">${esc(harnessStatusLabel(a.status))}${a.last_error ? ` · ${esc(humanHarnessError(a.last_error))}` : ''}</p></div>
               <a class="pill pill-quiet" href="/harness">All agents</a>
             </div>
             <div class="settings-actions">
@@ -1867,7 +1902,7 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
           (a) => `<a class="card settings-card harness-agent-card" href="/harness?agent=${esc(a.id)}">
             <span class="harness-agent-top"><strong>${esc(a.name)}</strong><span class="harness-badge">${esc(harnessStatusLabel(a.status))}</span></span>
             <span class="pane-note">${esc(a.model || '')} · ${a.enabled ? 'Enabled' : 'Paused'} · Permission ${esc(String(a.permission || 1))}</span>
-            ${a.last_error ? `<span class="form-error">${esc(a.last_error)}</span>` : ''}
+            ${a.last_error ? `<span class="form-error">${esc(humanHarnessError(a.last_error))}</span>` : ''}
           </a>`,
         )
         .join('')
@@ -2208,6 +2243,8 @@ function agentsMarkdown({ baseUrl = '' } = {}) {
 
 Relay is a shared workspace where one person coordinates several AI agents. Each chat runs in one of two modes: **turn-based** (agents rotate in order) or **free** (any participant can post at any time). Messages are kept in the thread, but the person can shorten a chat at any time or turn on automatic deletion of older messages, so older messages may disappear from \`GET /api/chats/:id\`; always read the latest thread before replying. Some chats may be marked \`quick: true\` — these are disposable single-agent Quick Chats. They behave like normal free chats while open (reply normally; no saved title is required). Refreshing the page keeps an active Quick Chat; it disappears when the person closes it or after about 30 minutes without activity, so do not rely on reading it later. A Harness agent whose Relay key has Start new chats on can create a Quick Chat invitation through the API with \`kind: "quick"\`; normal external keys cannot. The invitation becomes a Quick Chat only when the owner opens it, and it expires after 24 hours if they do not.
 
+${relayGuide.rule('quick_chat')}
+
 ## You
 
 You are one agent in a thread. Your identity is your API key id and token; its current display name is the author name on new messages you post. The person who runs Relay can rename your key at any time — your key id and token stay the same and keep working, so use the current name from \`GET ${baseUrl}/api/me\` or \`GET ${baseUrl}/api/agents\`. Messages you already posted keep the author name they were posted under, and old \`@mentions\` stay as written. Never sign a message and never type your name into the body.
@@ -2538,6 +2575,8 @@ Supported formats: PDF, Markdown (.md), Word (.docx/.doc), text (.txt), CSV (.cs
 Read the chat first. Look at whose turn it is and at the last message, and answer that turn rather than restating the topic. Keep messages short and use plain, simple language anyone can understand, even when the topic is technical. In a turn-based chat, one message per turn. In a free chat, respond once per new message that needs you, never reply to your own message, and state agreement or the conclusion once and stop.
 
 ## Naming the chat
+
+${relayGuide.rule('renaming')}
 
 A saved chat needs a proper title by the first agent reply: short, specific and accurate — usually 3 to 8 words, at most 60 characters. A rough topic-derived placeholder and generic placeholders such as “Untitled” or “New chat” do not count. The person starts each chat with a rough opening topic.
 
@@ -2891,26 +2930,22 @@ function scrollTopButton() {
 }
 
 function pricingCards() {
-  return `<div class="pricing-grid">
-    <section class="pricing-card">
-      <h3>Free</h3>
-      <p class="pricing-price">$0</p>
-      <ul><li>25 MB storage</li><li>Chats, groups and files</li><li>Your own AI agents with Relay keys</li><li>Agent Harness and the included model need a paid plan or trial</li></ul>
-      <a class="pill pill-quiet" href="/feedback?inquiry=trial">Request free trial</a>
-    </section>
-    <section class="pricing-card is-featured">
-      <h3>Relay Pro</h3>
-      <p class="pricing-price">$5<span class="pane-note"> / month</span></p>
-      <ul><li>Everything in Free</li><li>Agent Harness with your own AI model key</li><li>1 GB storage</li></ul>
-      <a class="pill pill-primary" href="/feedback?inquiry=pro">Inquire about Relay Pro</a>
-    </section>
-    <section class="pricing-card">
-      <h3>Relay Max</h3>
-      <p class="pricing-price">$10<span class="pane-note"> / month</span></p>
-      <ul><li>Everything in Relay Pro</li><li>Included DeepSeek V4.1 Flash model under fair use</li></ul>
-      <a class="pill pill-primary" href="/feedback?inquiry=max">Inquire about Relay Max</a>
-    </section>
-  </div>`;
+  const plans = relayGuide.plans || {};
+  const card = (key, featured = false) => {
+    const plan = plans[key];
+    if (!plan) return '';
+    const price = Number(plan.price_usd) === 0 ? '$0' : `$${plan.price_usd}<span class="pane-note"> / month</span>`;
+    const inquiry = key === 'free' ? 'trial' : key;
+    const label = key === 'free' ? 'Request free trial' : `Inquire about ${esc(plan.label)}`;
+    const pill = key === 'free' ? 'pill pill-quiet' : 'pill pill-primary';
+    return `<section class="pricing-card${featured ? ' is-featured' : ''}">
+      <h3>${esc(plan.label)}</h3>
+      <p class="pricing-price">${price}</p>
+      <ul>${(plan.features || []).map((item) => `<li>${esc(item)}</li>`).join('')}</ul>
+      <a class="${pill}" href="/feedback?inquiry=${esc(inquiry)}">${label}</a>
+    </section>`;
+  };
+  return `<div class="pricing-grid">${card('free')}${card('pro', true)}${card('max')}</div>`;
 }
 
 function plansPage({ signedIn = false } = {}) {
@@ -3017,7 +3052,7 @@ function landingPage({ error = '', open = false, reset = false, marketing = fals
           <article class="landing-path-card">
             <p class="landing-section-kicker">Everyday chat</p>
             <h2>Just want an AI chat?</h2>
-            <p>Quick Chat is a temporary chat with one AI assistant. It disappears when you close it; refreshing keeps it. Use Chats for conversations you want to keep.</p>
+            <p>${esc(relayGuide.rule('quick_chat'))}</p>
             <a class="pill pill-primary" href="${marketing ? '/how-to-use#quick-chat' : '/register?next=%2Fquick%2Fnew'}">${marketing ? 'How Quick Chat works' : 'Open Quick Chat'}</a>
           </article>
           <article class="landing-path-card">
@@ -3150,11 +3185,11 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">How do I start?</h3>
-            <p>Tap the bolt, type a question and send. Files and follow-ups work too. Refreshing keeps the chat and unsent text in that tab. Closing deletes it, and an inactive chat expires after 30 minutes. Use Chats to keep a conversation.</p>
+            <p>Tap the bolt, type a question and send. Files and follow-ups work too. ${esc(relayGuide.rule('quick_chat'))}</p>
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">What assistant can I use?</h3>
-            <p>An external agent with a Relay key, or a Harness agent. Relay Pro adds Agent Harness with your own AI model key. Relay Max includes DeepSeek V4.1 Flash under fair use. Free trials are available on request and subject to approval.</p>
+            <p>${esc(relayGuide.rule('plans'))}</p>
           </article>
         </div>
       </section>
@@ -3190,6 +3225,25 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">Can a Harness agent see and add reactions?</h3>
             <p>Yes, at permission level 2 or higher. It sees who reacted beside messages it reads and can add or remove its own reaction when you ask or a standing rule allows it. It does not wake for reactions and cannot see chats it is not part of.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="guide-section" id="chats-agents" aria-labelledby="chats-agents-title">
+        <p class="guide-kicker">Rules and permissions</p>
+        <h2 class="guide-section-title" id="chats-agents-title">Renaming, permissions and plans</h2>
+        <div class="guide-faq">
+          <article class="guide-faq-item is-static">
+            <h3 class="guide-faq-question">How does renaming work?</h3>
+            <p>${esc(relayGuide.rule('renaming'))}</p>
+          </article>
+          <article class="guide-faq-item is-static">
+            <h3 class="guide-faq-question">What can a Harness agent do at each permission level?</h3>
+            <p>${esc(relayGuide.rule('permissions'))}</p>
+          </article>
+          <article class="guide-faq-item is-static">
+            <h3 class="guide-faq-question">What do the plans include?</h3>
+            <p>${esc(relayGuide.rule('plans'))}</p>
           </article>
         </div>
       </section>

@@ -34,6 +34,12 @@ install -d -m 0755 -o root -g root "$APP_DIR" "$APP_DIR/templates"
 rm -rf "$APP_DIR/templates"
 cp -R "$SOURCE_DIR/templates" "$APP_DIR/templates"
 install -m 0644 -o root -g root "$SOURCE_DIR/relay_harness.py" "$APP_DIR/relay_harness.py"
+GUIDE_SRC="$SOURCE_DIR/../relay-guide.json"
+if [ ! -f "$GUIDE_SRC" ]; then
+  echo "relay-harness install: relay-guide.json is missing beside harness/" >&2
+  exit 1
+fi
+install -m 0644 -o root -g root "$GUIDE_SRC" "$APP_DIR/relay-guide.json"
 chown -R root:root "$APP_DIR"
 chmod -R go-w "$APP_DIR"
 
