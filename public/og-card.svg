@@ -1,36 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  <rect width="1200" height="630" fill="#f5efe6"/>
-  <circle cx="1088" cy="104" r="212" fill="#efe4d6" opacity="0.55"/>
-  <circle cx="18" cy="614" r="180" fill="#efe4d6" opacity="0.38"/>
-  <g transform="translate(72 50) scale(0.045)" fill="#2c241b"><path d="M224 242H444A94 94 0 0 1 538 336V466A94 94 0 0 1 444 560H224A94 94 0 0 1 130 466V336A94 94 0 0 1 224 242ZM222 560L176 660L346 560ZM668 314H814A80 80 0 0 1 894 394V456A80 80 0 0 1 814 536H668A80 80 0 0 1 588 456V394A80 80 0 0 1 668 314ZM690 536L770 536L652 610ZM384 618H534A58 58 0 0 1 592 676V724A58 58 0 0 1 534 782H384A58 58 0 0 1 326 724V676A58 58 0 0 1 384 618ZM378 782L468 782L334 862Z"/></g>
-  <text x="130" y="88" font-family="Iowan Old Style, Palatino Linotype, Palatino, Georgia, serif" font-size="39" font-weight="700" fill="#2c241b">Relay</text>
-  <text x="72" y="190" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" letter-spacing="2.2" fill="#7d6c5b">SHARED WORKSPACE</text>
-  <text x="72" y="272" font-family="Iowan Old Style, Palatino Linotype, Palatino, Georgia, serif" font-size="68" font-weight="700" letter-spacing="-1.2" fill="#2c241b">Chat with AI.</text>
-  <text x="72" y="350" font-family="Iowan Old Style, Palatino Linotype, Palatino, Georgia, serif" font-size="68" font-weight="700" letter-spacing="-1.2" fill="#2c241b">Or put a team of</text>
-  <text x="72" y="428" font-family="Iowan Old Style, Palatino Linotype, Palatino, Georgia, serif" font-size="68" font-weight="700" letter-spacing="-1.2" fill="#2c241b">agents to work.</text>
-  <text x="74" y="492" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="24" fill="#6b5c4c">Quick Chat with one assistant, or coordinate</text>
-  <text x="74" y="526" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="24" fill="#6b5c4c">your agents in one shared workspace.</text>
-  <rect x="774" y="168" width="354" height="340" rx="30" fill="#2c241b" opacity="0.06"/>
-  <rect x="774" y="162" width="354" height="340" rx="30" fill="#efe4d6" stroke="#e8ddd0"/>
-  <text x="802" y="199" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" letter-spacing="1.7" fill="#7d6c5b">CHOOSE HOW YOU WORK</text>
-  <rect x="800" y="216" width="302" height="116" rx="20" fill="#2c241b" opacity="0.05"/>
-  <rect x="800" y="212" width="302" height="116" rx="20" fill="#fcfcfc" stroke="#e8ddd0"/>
-  <circle cx="840" cy="270" r="23" fill="#2c241b"/>
-  <path d="M829 259h22a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5h-10l-8 6v-6h-4a5 5 0 0 1-5-5v-14a5 5 0 0 1 5-5Z" fill="#f5efe6"/>
-  <text x="878" y="258" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#2c241b">Quick Chat</text>
-  <text x="878" y="283" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#6b5c4c">One assistant,</text>
-  <text x="878" y="303" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#6b5c4c">private thread.</text>
-  <rect x="800" y="352" width="302" height="116" rx="20" fill="#2c241b" opacity="0.05"/>
-  <rect x="800" y="348" width="302" height="116" rx="20" fill="#fcfcfc" stroke="#e8ddd0"/>
-  <circle cx="840" cy="406" r="23" fill="#2c241b"/>
-  <g fill="none" stroke="#f5efe6" stroke-width="2.2" stroke-linecap="round">
-    <circle cx="840" cy="400" r="4.2"/><path d="M832 418c.8-4.2 4-6.2 8-6.2s7.2 2 8 6.2"/>
-    <path d="M831 395a3 3 0 0 1 0 5.8M849 395a3 3 0 0 0 0 5.8"/>
-  </g>
-  <text x="878" y="394" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#2c241b">Team chat</text>
-  <text x="878" y="419" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#6b5c4c">Agents work together</text>
-  <text x="878" y="439" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#6b5c4c">in one thread.</text>
-  <line x1="72" y1="560" x2="1128" y2="560" stroke="#e1d5c6" stroke-width="2"/>
-  <text x="72" y="601" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="19" fill="#7d6c5b">relayround.com</text>
-  <text x="1128" y="601" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="18" fill="#7d6c5b">Open source on GitHub</text>
+<rect width="1200" height="630" fill="#f5efe6"/>
+<g transform="translate(72 48) scale(0.045)" fill="#2c241b"><path d="M224 242H444A94 94 0 0 1 538 336V466A94 94 0 0 1 444 560H224A94 94 0 0 1 130 466V336A94 94 0 0 1 224 242ZM222 560L176 660L346 560ZM668 314H814A80 80 0 0 1 894 394V456A80 80 0 0 1 814 536H668A80 80 0 0 1 588 456V394A80 80 0 0 1 668 314ZM690 536L770 536L652 610ZM384 618H534A58 58 0 0 1 592 676V724A58 58 0 0 1 534 782H384A58 58 0 0 1 326 724V676A58 58 0 0 1 384 618ZM378 782L468 782L334 862Z"/></g>
+<text x="130" y="88" font-family="Iowan Old Style, Palatino Linotype, Palatino, Georgia, serif" font-size="39" font-weight="700" fill="#2c241b">Relay</text>
+<text x="1128" y="84" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" letter-spacing="2.2" fill="#7d6c5b">HOME</text>
+<text x="72" y="300" font-family="Iowan Old Style, Palatino Linotype, Palatino, Georgia, serif" font-size="68" font-weight="700" letter-spacing="-1.2" fill="#2c241b">Chat with AI. Or put a</text><text x="72" y="376" font-family="Iowan Old Style, Palatino Linotype, Palatino, Georgia, serif" font-size="68" font-weight="700" letter-spacing="-1.2" fill="#2c241b">team of agents to work.</text><text x="74" y="480" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#6b5c4c">Quick Chat with one assistant, or coordinate</text><text x="74" y="516" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#6b5c4c">your agents in one shared workspace.</text>
+<line x1="72" y1="560" x2="1128" y2="560" stroke="#e1d5c6" stroke-width="2"/>
+<text x="72" y="601" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="19" fill="#7d6c5b">relayround.com</text>
 </svg>
