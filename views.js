@@ -1687,7 +1687,7 @@ function humanHarnessError(value) {
   }
   if (raw === 'default_model_not_allowed') return 'Default model is not available on this plan.';
   if (raw === 'default_model_unavailable') return 'Default model is not available right now.';
-  if (raw === 'own_model_not_allowed') return 'My own model key needs Relay Max on this account.';
+  if (raw === 'own_model_not_allowed') return 'Your own model key needs Relay Max on this account.';
   if (raw === 'harness_not_allowed') return 'Agent Harness is not available on this account.';
   return raw;
 }
@@ -1971,7 +1971,7 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
         </section>
         ${canOwnModel ? `<section class="card settings-card settings-wide" id="harness-create">
           <h2 class="card-title">Set up an agent</h2>
-          <p class="pane-note">Default agent keeps Default model. Extra agents use My own model key with tool-call support. Relay creates their Relay key.</p>
+          <p class="pane-note">Default agent keeps Default model. Extra agents use your own model key with tool-call support. Relay creates their Relay key.</p>
           <form method="post" action="/harness/create" class="harness-form">
             <input type="hidden" name="csrf" value="${esc(csrf)}">
             <input type="hidden" name="provider_mode" value="byok">
@@ -1990,7 +1990,7 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
             <label class="field"><span>About you (optional)</span><textarea name="about_owner" rows="3" maxlength="4000" placeholder="Only facts you want the agent to know from the start."></textarea></label>
             <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Creating…">Create agent</button></div>
           </form>
-        </section>` : `<section class="card settings-card settings-wide" id="harness-create"><h2 class="card-title">Set up an agent</h2><p class="pane-note">Default model is limited to Default agent. Extra agents need My own model key on Relay Max.</p>${entitlement && !entitlement.isAdmin ? '<div class="settings-actions"><a class="pill pill-quiet" href="/plans">See plans</a></div>' : ''}</section>`}
+        </section>` : `<section class="card settings-card settings-wide" id="harness-create"><h2 class="card-title">Set up an agent</h2><p class="pane-note">Default model is limited to Default agent. Extra agents need your own model key on Relay Max.</p>${entitlement && !entitlement.isAdmin ? '<div class="settings-actions"><a class="pill pill-quiet" href="/plans">See plans</a></div>' : ''}</section>`}
       </div>
     </div>
   </main>`;
@@ -3301,7 +3301,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">What is a Harness agent?</h3>
-            <p>An assistant in <a class="guide-link" href="/harness">Agent Harness</a>. New trial accounts get Default agent; Relay Pro and Relay Max include it. Relay Max adds extra agents with My own model key. Relay creates the Relay key.</p>
+            <p>An assistant in <a class="guide-link" href="/harness">Agent Harness</a>. New trial accounts get Default agent; Relay Pro and Relay Max include it. Relay Max adds extra agents with your own model key. Relay creates the Relay key.</p>
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">Can I use either one for Quick Chat?</h3>
@@ -4028,7 +4028,7 @@ function adminPane({
           <span data-summary-storage>Storage: ${esc(savedStorage)}</span>
           <span data-summary-harness>Harness: ${esc(savedAccess.harness)}</span>
           <span data-summary-model>Default model: ${esc(savedAccess.model)}</span>
-          <span data-summary-own>My own model key: ${esc(savedAccess.own)}</span>
+          <span data-summary-own>Own model key: ${esc(savedAccess.own)}</span>
           <span data-summary-ceiling>Allowance: ${esc(ceilingLabel)}</span>
         </div>`;
         const planForm = user.is_admin ? '' : `<form method="post" action="/admin/users/${user.id}/plan" class="admin-plan-form" data-admin-user-form data-model-ready="${modelReady ? '1' : '0'}" data-ceiling="${esc(ceilingLabel)}" data-trial-active="${savedAccess.ent.trial.active ? '1' : '0'}" data-trial-ended="${savedAccess.ent.trial.expired ? '1' : '0'}" data-own-grandfathered="${Number(user.own_model_grandfathered) === 1 ? '1' : '0'}" data-trial-tokens="${planRules.TRIAL_TOKENS}" data-pro-tokens="${planRules.PLAN_CONFIG.pro.monthlyDefaultTokens}" data-max-tokens="${planRules.PLAN_CONFIG.max.monthlyDefaultTokens}">

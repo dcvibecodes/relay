@@ -448,12 +448,12 @@ test('8.2.0 new signup gets trial, Default agent and Quick Chat with no provider
   assert.equal(fake.state.agentCalls.filter((call) => Number(call.owner_id) === ownerRow.id && call.name === 'Default agent').length, 1, 'upgrade does not create a duplicate Default agent');
   assert.equal(fake.state.agents.size, 1, 'admin does not get a Default agent');
 
-  // Max unlocks My own model key while Default model stays available.
+  // Max unlocks the own-model option while Default model stays available.
   await admin.browser.request(`/admin/users/${target.id}/plan`, { method: 'POST', form: { csrf: admin.csrf, plan: 'max', storage_mb: '' } });
   const maxSettings = await user.browser.request('/harness');
   assert.match(maxSettings.text, /<strong>My own model key<\/strong>/);
   assert.match(maxSettings.text, /name="provider_mode" value="byok"/);
-  assert.match(maxSettings.text, /Default agent keeps Default model\. Extra agents use My own model key with tool-call support\./);
+  assert.match(maxSettings.text, /Default agent keeps Default model\. Extra agents use your own model key with tool-call support\./);
   assert.equal(fake.state.entitlements.get(ownerRow.id).allowance_limit, 20000000);
   assert.equal(fake.state.entitlements.get(ownerRow.id).own_model_allowed, true);
   assert.equal(fake.state.entitlements.get(ownerRow.id).managed_allowed, true);
@@ -555,7 +555,7 @@ test('8.2.0 without a configured Default model signup does not promise or provis
   assert.doesNotMatch(plans.text, /when available/i);
 });
 
-test('8.3.0 Default model is limited to Default agent; Max extra agents use My own model key', async (t) => {
+test('8.3.0 Default model is limited to Default agent; Max extra agents use your own model key', async (t) => {
   const fake = await startFakeHarness(t);
   const { base, db, store } = await startApp(t, { harness: { socketPath: fake.socketPath, token: fake.token } });
   const admin = await setupAdmin(base);
@@ -568,26 +568,26 @@ test('8.3.0 Default model is limited to Default agent; Max extra agents use My o
 
   // Trial account: Default agent only, no create form and server-side rejection.
   const trialHarness = await user.browser.request('/harness');
-  assert.match(trialHarness.text, /Default model is limited to Default agent\. Extra agents need My own model key on Relay Max\./);
+  assert.match(trialHarness.text, /Default model is limited to Default agent\. Extra agents need your own model key on Relay Max\./);
   assert.doesNotMatch(trialHarness.text, /action="\/harness\/create"/);
   assert.equal(fake.state.agentCalls.filter((call) => Number(call.owner_id) === owner.id).length, 1);
   let res = await user.browser.request('/harness/create', { method: 'POST', form: { csrf, name: 'Second Default', provider_mode: 'managed' } });
   assert.equal(res.status, 403);
-  assert.match(res.text, /Default model is limited to Default agent\. My own model key needs Relay Max\./);
+  assert.match(res.text, /Default model is limited to Default agent\. Extra agents use your own model key on Relay Max\./);
   res = await user.browser.request('/harness/create', {
     method: 'POST',
     form: { csrf, name: 'Own Too Soon', provider_mode: 'byok', base_url: 'https://own.example/v1', model: 'own-model', provider_key: 'own-secret' },
   });
   assert.equal(res.status, 403);
-  assert.match(res.text, /My own model key needs Relay Max\./);
+  assert.match(res.text, /Your own model key needs Relay Max\./);
   assert.equal(fake.state.agentCalls.filter((call) => Number(call.owner_id) === owner.id).length, 1, 'no additional Default model agent was created');
 
-  // Max: the create form is fixed to My own model key and succeeds.
+  // Max: the create form is fixed to the My own model key label and succeeds.
   const target = store.listAdminUsers().find((u) => u.username === 'agentlimit');
   res = await admin.browser.request(`/admin/users/${target.id}/plan`, { method: 'POST', form: { csrf: admin.csrf, plan: 'max', storage_mb: '' } });
   assert.equal(res.status, 302);
   const maxHarness = await user.browser.request('/harness');
-  assert.match(maxHarness.text, /Default agent keeps Default model\. Extra agents use My own model key with tool-call support\./);
+  assert.match(maxHarness.text, /Default agent keeps Default model\. Extra agents use your own model key with tool-call support\./);
   assert.match(maxHarness.text, /name="provider_mode" value="byok"/);
   assert.match(maxHarness.text, /<strong>My own model key<\/strong>/);
   assert.doesNotMatch(maxHarness.text, /<select name="provider_mode"/);
@@ -606,7 +606,7 @@ test('8.3.0 Default model is limited to Default agent; Max extra agents use My o
   assert.match(res.text, /Default model is limited to Default agent\./);
   assert.equal(fake.state.agentCalls.filter((call) => Number(call.owner_id) === owner.id).length, 2);
 
-  // Default agent cannot be switched to My own model key or deleted.
+  // Default agent cannot be switched to the own-model option or deleted.
   const defaultId = defaultBinding.harness_agent_id;
   const defaultPage = await user.browser.request(`/harness?agent=${encodeURIComponent(defaultId)}`);
   assert.equal(defaultPage.status, 200);

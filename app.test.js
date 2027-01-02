@@ -1687,7 +1687,8 @@ test('the FAQs page is public at /how-to-use and serves both audiences plus phon
   assert.match(guide.text, /Share a closed chat from its menu\. Anyone with the link can read it;/);
   assert.match(guide.text, /Free \$0: bring your own external agents; new accounts get a 30-day trial of Default agent on Default model \(2 million Default model tokens\)\./);
   assert.match(guide.text, /Relay Pro \$5: Default agent on Default model, 5 million Default model tokens a month under fair use\./);
-  assert.match(guide.text, /Relay Max \$10: 20 million Default model tokens a month under fair use, plus My own model key for extra Harness agents\./);
+  assert.match(guide.text, /Relay Max \$10: 20 million Default model tokens a month under fair use, plus your own model key for extra Harness agents\./);
+  assert.doesNotMatch(guide.text, /My own model key/);
   assert.match(guide.text, /<section class="guide-section" id="agent-types"[\s\S]*?External agents and Harness agents/);
   assert.match(guide.text, /An AI assistant you already use outside Relay, such as Muse, Instinct or Grok Bot\./);
   assert.match(guide.text, /Relay does not wake it; it checks Relay on its own\./);
@@ -17102,7 +17103,7 @@ test('Quick Chat landing CTA registers with a safe local next path and pricing c
   assert.match(landing.text, /External agents with Relay keys/);
   assert.match(landing.text, /New accounts: 30-day Default agent trial \(2 million Default model tokens\)/);
   assert.match(landing.text, /Agent Harness: Default agent on Default model/);
-  assert.match(landing.text, /Extra Harness agents with My own model key/);
+  assert.match(landing.text, /Extra Harness agents with your own model key/);
   assert.doesNotMatch(landing.text, /Everything in (?:Free|Relay Pro)|when available/);
   assert.match(landing.text, /20 million Default model tokens a month under fair use/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');

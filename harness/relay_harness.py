@@ -364,7 +364,7 @@ def live_capability_snapshot(agent, chat, key_info=None, allowed_tools=None, can
             used = int(usage_totals(agent["id"], month).get("total") or 0)
         except Exception:
             used = 0
-        access_line = f"- Plan {plan} · model source=My own model key · Harness allowed={'yes' if ent.get('harness_allowed') else 'no'}"
+        access_line = f"- Plan {plan} · model source=your own model key · Harness allowed={'yes' if ent.get('harness_allowed') else 'no'}"
         limits_line = f"- Own-model agent token budget={'none' if budget <= 0 else str(budget) + '/mo'} · used={used}"
     tools_available = set(tool_names)
     lines = [
@@ -1925,7 +1925,7 @@ def humanize_agent_error(value):
     if raw == "default_model_unavailable":
         return "Default model is not available right now."
     if raw == "own_model_not_allowed":
-        return "My own model key needs Relay Max on this account."
+        return "Your own model key needs Relay Max on this account."
     if raw == "harness_not_allowed":
         return "Agent Harness is not available on this account."
     if raw.startswith("provider_error") or raw.startswith("provider_http") or "provider_" in raw:

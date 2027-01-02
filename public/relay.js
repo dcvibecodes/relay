@@ -9435,7 +9435,7 @@
         labels.storage.textContent = 'Storage: ' + storageText;
         labels.harness.textContent = 'Harness: ' + harnessText;
         labels.model.textContent = 'Default model: ' + modelText;
-        if (labels.own) labels.own.textContent = 'My own model key: ' + ownText;
+        if (labels.own) labels.own.textContent = 'Own model key: ' + ownText;
         labels.ceiling.textContent = 'Allowance: ' + form.getAttribute('data-ceiling');
         var dirty = v.plan !== initial.plan || v.storage !== initial.storage || v.harness !== initial.harness || v.managed !== initial.managed;
         title.textContent = dirty ? 'Current access (preview)' : 'Current access';

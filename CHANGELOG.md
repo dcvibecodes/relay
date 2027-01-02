@@ -1,5 +1,9 @@
 # Changelog
 
+## 8.4.7 — 2 January 2027
+
+- **Own-model wording cleanup.** Plan, FAQ, help, Settings notes and error copy now address the reader as **your own model key** instead of **My own model key** (for example “Relay Max $10: 20 million Default model tokens a month under fair use, plus your own model key for extra Harness agents”). **My own model key** stays only as the literal Settings **AI model** option label; the admin access summary says **Own model key**. Updated Relay Guide core, public plan rule, Max plan features and `plans-limits` section (Guide **1.2.1**, Relay **8.4.7**), Harness snapshot/error knowledge, Harness README, Settings/FAQ/error copy, README, AGENTS and tests. Verification: 376 Node tests pass, 103 Harness Python tests pass, `npm run check:guide` passes. Rendered landing, plans page and FAQ contain **your own model key** and no prose **My own model key**; Settings keeps **My own model key** only as the literal AI model option label. Relay Guide is 1.2.1 (Relay 8.4.7) and Harness snapshot/error wording is updated.
+
 ## 8.4.6 — 2 January 2027
 
 - **Animated boot screen.** While Relay loads, the three chat bubbles of the Relay mark bounce in sequence like a typing indicator, then fade out as the app appears. Reduced-motion devices get the still mark. The phone-generated splash screen before Relay loads stays static, as all PWA splash screens do.

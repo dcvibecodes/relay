@@ -2916,7 +2916,7 @@ class RelayGuideTests(unittest.TestCase):
         self.assertNotIn("rename_chat", blob.split("Enabled tools now:", 1)[1].split("\n", 1)[0])
         self.assertIn("Quick Chat · open · free · shared=no", blob)
         self.assertIn("Quick Chat memory: off", blob)
-        self.assertIn("Plan pro · model source=My own model key · Harness allowed=yes", blob)
+        self.assertIn("Plan pro · model source=your own model key · Harness allowed=yes", blob)
         self.assertIn("Own-model agent token budget=2000000/mo", blob)
         self.assertNotIn("deepseek", blob.lower())
         self.assertNotIn("fake-model", blob)
