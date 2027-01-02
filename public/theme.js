@@ -5,6 +5,10 @@
       (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '',
     );
     document.documentElement.dataset.platform = /Mac|iPhone|iPad|iPod/i.test(platform) ? 'mac' : 'other';
+    var agent = String(navigator.userAgent || '');
+    if (/iPhone|iPad|iPod/i.test(agent) || (/Macintosh/i.test(agent) && /Mobile/i.test(agent))) {
+      document.documentElement.dataset.ios = 'true';
+    }
   } catch (error) {
     document.documentElement.dataset.platform = 'other';
   }
@@ -112,13 +116,43 @@
     if (explicit === 'light' || explicit === 'dark') return explicit;
     return darkSystem ? 'dark' : 'light';
   }
+  function syncThemeColorMeta(dark, color) {
+    var metas = typeof document.querySelectorAll === 'function' ? document.querySelectorAll('meta[name="theme-color"]') : [];
+    if (metas && metas.length) {
+      for (var index = 0; index < metas.length; index++) {
+        var item = metas[index];
+        if (metas.length === 1) {
+          item.setAttribute('content', color);
+          continue;
+        }
+        var itemDark = item.getAttribute('data-theme-color') === 'dark';
+        if (itemDark === dark) {
+          item.setAttribute('content', color);
+          item.removeAttribute('media');
+        } else {
+          item.setAttribute('media', 'not all');
+        }
+      }
+      return;
+    }
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && color) meta.setAttribute('content', color);
+  }
+  function syncManifestThemeLink(theme) {
+    var link = document.querySelector ? document.querySelector('link[rel="manifest"]') : null;
+    if (!link) return;
+    var versionNode = document.querySelector('meta[name="relay-asset-version"]');
+    var version = versionNode ? versionNode.getAttribute('content') || '' : '';
+    var href = '/manifest.webmanifest?theme=' + encodeURIComponent(theme) + (version ? '&v=' + encodeURIComponent(version) : '');
+    if (link.getAttribute('href') !== href) link.setAttribute('href', href);
+  }
   function syncThemeColor() {
     var darkSystem = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     var theme = resolvedTheme(darkSystem);
     var dark = theme === 'dark';
     var color = root.getAttribute(dark ? 'data-theme-dark-color' : 'data-theme-light-color');
-    var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta && color) meta.setAttribute('content', color);
+    syncThemeColorMeta(dark, color);
+    syncManifestThemeLink(theme);
     try {
       var cookieName = root.getAttribute('data-theme-cookie') || 'relay_theme';
       var secure = window.location && window.location.protocol === 'https:' ? '; Secure' : '';

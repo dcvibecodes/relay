@@ -5217,9 +5217,22 @@ test('app pages gate the shell behind a CSP-safe skeleton until Relay is ready',
 
   const start = await browser.request('/start');
   assert.match(start.text, /<html lang="en"[^>]*data-app-skeleton="1">/);
-  assert.match(start.text, /class="boot-screen" aria-hidden="true"><span class="boot-mark">/);
-  assert.match(start.text, /boot-bubble boot-bubble-1/);
-  assert.match(start.text, /boot-bubble boot-bubble-3/);
+  assert.match(start.text, /class="boot-screen" aria-hidden="true" inert><span class="boot-mark">/);
+  const bootScreen = /<div class="boot-screen"[^>]*>([\s\S]*?)<\/div>/.exec(start.text)[1];
+  assert.doesNotMatch(bootScreen, /tabindex|<a |<button|<input/, 'boot screen has no focusable controls');
+  const bootMark = /<span class="boot-mark">([\s\S]*?)<\/span>/.exec(start.text)[1];
+  assert.equal((bootMark.match(/<path /g) || []).length, 3, 'boot mark has exactly three bubble paths');
+  for (const index of [1, 2, 3]) {
+    assert.match(bootMark, new RegExp(`class="boot-bubble boot-bubble-${index}"`));
+  }
+  assert.doesNotMatch(bootMark, /boot-bubble-[4-9]/, 'tail subpaths are never split into their own animated shapes');
+  for (const match of bootMark.matchAll(/ d="([^"]+)"/g)) {
+    assert.equal((match[1].match(/[Mm]/g) || []).length, 2, 'each boot bubble keeps its rounded body and tail together');
+  }
+  const views = require('./views');
+  assert.throws(() => views.bootMarkSvg('M0 0H10V10Z'), /3 bubbles \(6 subpaths\)/, 'malformed mark fails loudly');
+  const skeletonTemplates = [...start.text.matchAll(/<template data-relay-skeleton="[^"]+">([\s\S]*?)<\/template>/g)].map((match) => match[1]).join('');
+  assert.doesNotMatch(skeletonTemplates, /boot-/, 'in-app navigation skeletons never contain the boot screen or mark');
   const skeletonFor = (html, kind) => new RegExp(`<div class="app-skeleton" data-skeleton="${kind}" aria-hidden="true">[\\s\\S]*?</main></div>`).exec(html)[0];
   const listSkeleton = skeletonFor(start.text, 'list');
   assert.match(listSkeleton, /class="skel-sidebar"[\s\S]*skel-chat-row[\s\S]*class="skel-main"[\s\S]*skel-new-pane/);
@@ -5245,6 +5258,7 @@ test('app pages gate the shell behind a CSP-safe skeleton until Relay is ready',
   assert.match(theme, /window\.__relayReady = false/);
   assert.match(theme, /window\.__relayScriptLoaded = false/);
   assert.match(theme, /window\.__relayScriptFailed = true/);
+  assert.match(theme, /document\.documentElement\.dataset\.ios = 'true'/, 'theme.js flags iOS before paint for the standalone splash handoff');
   assert.match(theme, /if \(!window\.__relayReady && \(window\.__relayScriptFailed \|\| !window\.__relayScriptLoaded\)\) revealFallback\(\);/);
   assert.match(theme, /window\.setTimeout\(function \(\) \{\s*if \(!window\.__relayReady && window\.__relayScriptFailed\) revealFallback\(\);\s*\}, 7000\);/);
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
@@ -5260,6 +5274,15 @@ test('app pages gate the shell behind a CSP-safe skeleton until Relay is ready',
   assert.match(css, /html\.relay-loading \.app\s*\{[^}]*visibility:\s*hidden;[^}]*pointer-events:\s*none;/s);
   assert.match(css, /html\.relay-loading \.app-skeleton,\s*\.app-skeleton\.nav-skeleton\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;/s);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.skel\s*\{\s*animation:\s*none;/s);
+  assert.match(css, /\.boot-screen \{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*background:\s*var\(--bg\);[^}]*pointer-events:\s*none;[^}]*transition:\s*opacity 0\.22s ease, visibility 0s linear 0\.22s;/s);
+  assert.match(css, /html\.relay-loading \.boot-screen \{\s*opacity:\s*1;\s*visibility:\s*visible;\s*\}/);
+  assert.match(css, /html\[data-ios="true"\]\[data-standalone="true"\] \.boot-screen \{\s*background:\s*#1b1815;\s*color:\s*#f5efe6;\s*\}/, 'iOS standalone boot matches the legacy launch splash colours');
+  assert.match(css, /html\.relay-loading \.boot-bubble \{\s*animation:\s*boot-bubble-bounce 1\.15s ease-in-out infinite;\s*\}/);
+  assert.match(css, /html\.relay-loading \.boot-bubble-2 \{ animation-delay: 0\.14s; \}\s*html\.relay-loading \.boot-bubble-3 \{ animation-delay: 0\.28s; \}/);
+  assert.match(css, /@keyframes boot-bubble-bounce \{\s*0%, 55%, 100% \{\s*transform:\s*translateY\(0\);\s*\}\s*25% \{\s*transform:\s*translateY\(-46px\);\s*\}\s*\}/);
+  assert.doesNotMatch(css, /@keyframes boot-bubble-bounce \{[^}]*opacity/s, 'boot bubbles stay fully opaque so tail joins have no seam');
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*html\.relay-loading \.boot-bubble \{ animation:\s*none; \}[^}]*\.boot-screen \{ transition:\s*none; \}/s);
+  assert.doesNotMatch(css, /(?:^|\n)\.boot-bubble \{[^}]*animation:/s, 'bubbles only animate while relay-loading is active');
 });
 
 test('live refresh preserves DOM during scrolling and skips no-op updates', () => {
@@ -5341,9 +5364,11 @@ test('5.0.8: phone keyboard padding/status row + Invest More-style status bar co
   assert.match(css, /html\.keyboard-open \.glass-composer-main \.composer\s*\{\s*padding-bottom:\s*0;\s*\}/s, 'only the truly open keyboard removes the home-indicator safe padding');
   assert.doesNotMatch(css, /chat-composer-open[^{}]*\{[^}]*padding-bottom/s, 'composer focus/open class never changes composer padding before the keyboard arrives');
   assert.doesNotMatch(css, /html\.(?:chat-composer-open|keyboard-open) \.glass-composer-main \.composer \.move-line[\s\S]{0,120}display:\s*none;/, 'status row remains visible with keyboard open');
-  assert.match(render, /<meta name="theme-color" content="\$\{esc\(THEME_COLORS\.light\.chrome\)\}">/);
+  assert.match(render, /<meta name="theme-color" content="\$\{esc\(THEME_COLORS\.light\.chrome\)\}" media="\(prefers-color-scheme: light\)" data-theme-color="light">/);
+  assert.match(render, /<meta name="theme-color" content="\$\{esc\(THEME_COLORS\.dark\.chrome\)\}" media="\(prefers-color-scheme: dark\)" data-theme-color="dark">/);
   assert.match(render, /<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/);
-  assert.match(theme, /function syncThemeColor\(\) \{[\s\S]*?var theme = resolvedTheme\(darkSystem\);[\s\S]*?data-theme-dark-color[\s\S]*?meta\.setAttribute\('content', color\);/s);
+  assert.match(theme, /function syncThemeColor\(\) \{[\s\S]*?var theme = resolvedTheme\(darkSystem\);[\s\S]*?data-theme-dark-color[\s\S]*?syncThemeColorMeta\(dark, color\);[\s\S]*?syncManifestThemeLink\(theme\);/s);
+  assert.match(theme, /item\.setAttribute\('content', color\);[\s\S]*?item\.removeAttribute\('media'\);/s);
   assert.match(theme, /document\.cookie =\s*cookieName \+ '=' \+ theme \+ '; Path=\/; Max-Age=31536000; SameSite=Lax' \+ secure;/);
   assert.match(theme, /window\.relaySyncThemeColor = syncThemeColor;/);
   assert.match(theme, /syncThemeColor\(\);\s*try \{\s*var darkQuery = window\.matchMedia\('\(prefers-color-scheme: dark\)'\);/s);
@@ -5375,7 +5400,8 @@ test('5.0.7: New chat footer row alignment/width and scroll-behind status-bar ve
   assert.match(css, /form\.setup-collapsible \.chat-setup-row \{[^}]*max-width:\s*880px;/s);
   assert.match(css, /\.top-veil \{[^}]*height:\s*calc\(var\(--safe-top\) \+ 10px\);[^}]*background:\s*transparent;[^}]*backdrop-filter:\s*blur\(9px\);[^}]*mask-image:\s*linear-gradient\(to bottom, #000 0%, #000 calc\(100% - 10px\), transparent 100%\);/s, 'scroll content blurs behind the safe strip with a slight fade and no tint');
   assert.match(render, /apple-mobile-web-app-status-bar-style" content="black-translucent"/);
-  assert.match(render, /<meta name="theme-color" content="\$\{esc\(THEME_COLORS\.light\.chrome\)\}">/);
+  assert.match(render, /<meta name="theme-color" content="\$\{esc\(THEME_COLORS\.light\.chrome\)\}" media="\(prefers-color-scheme: light\)" data-theme-color="light">/);
+  assert.match(render, /<meta name="theme-color" content="\$\{esc\(THEME_COLORS\.dark\.chrome\)\}" media="\(prefers-color-scheme: dark\)" data-theme-color="dark">/);
   assert.doesNotMatch(render, /theme-color" content="#faf6ee" media=/);
   assert.match(css, /@media \(max-width: 720px\) \{\s*\.glass-composer-main \.composer \{\s*padding-right:\s*12px;\s*padding-bottom:\s*calc\(4px \+ var\(--safe-bottom\)\);\s*padding-left:\s*12px;\s*\}/s);
 });
@@ -14637,7 +14663,8 @@ test('5.3.0: transparent iPhone status bar, phone back chevron, settings rhythm 
   assert.match(thread.text, /<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/);
   assert.match(landing.text, /<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/, 'landing/auth pages also carry the translucent status-bar meta for PWA install snapshot');
   assert.match(landing.text, /<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content, viewport-fit=cover">/);
-  assert.match(thread.text, /<meta name="theme-color" content="#f5efe6">/);
+  assert.match(thread.text, /<meta name="theme-color" content="#f5efe6" media="\(prefers-color-scheme: light\)" data-theme-color="light">/);
+  assert.match(thread.text, /<meta name="theme-color" content="#000000" media="\(prefers-color-scheme: dark\)" data-theme-color="dark">/);
 
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
@@ -14959,9 +14986,10 @@ test('5.3.7: transparent top veil and phone tap-to-top strip follow the active s
   assert.doesNotMatch(css, /body\.mobile-nav-pill-active:not\(\.sidebar-search-open\) \.sidebar-head,\s*\.nav-snapshot\.sidebar\.nav-snapshot-pill \.sidebar-head\s*\{/, 'pill mode keeps the normal title bar stack');
   assert.match(css, /\.top-scroll-zone \{\s*display:\s*none;\s*\}/);
   assert.match(css, /@media \(max-width: 720px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.top-veil \{[\s\S]*?\}\s*\.top-scroll-zone \{\s*position:\s*fixed;\s*top:\s*0;\s*right:\s*0;\s*left:\s*0;\s*z-index:\s*47;\s*display:\s*block;\s*height:\s*var\(--safe-top\);[^}]*background:\s*transparent;[^}]*touch-action:\s*manipulation;[^}]*pointer-events:\s*auto;/s);
-  assert.match(render, /<meta name="theme-color" content="\$\{esc\(THEME_COLORS\.light\.chrome\)\}">/);
+  assert.match(render, /<meta name="theme-color" content="\$\{esc\(THEME_COLORS\.light\.chrome\)\}" media="\(prefers-color-scheme: light\)" data-theme-color="light">/);
+  assert.match(render, /<meta name="theme-color" content="\$\{esc\(THEME_COLORS\.dark\.chrome\)\}" media="\(prefers-color-scheme: dark\)" data-theme-color="dark">/);
   assert.match(render, /apple-mobile-web-app-status-bar-style" content="black-translucent"/);
-  assert.match(theme, /meta\.setAttribute\('content', color\);/);
+  assert.match(theme, /item\.setAttribute\('content', color\);/);
 
   // One invisible strip per app page, before the sidebar so fixed layering is stable.
   assert.ok(views.includes('<div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({'), 'app pages render the top tap strip');
@@ -18721,7 +18749,7 @@ test('API reports Relay and Guide versions and shared chat state for live snapsh
   assert.equal(v1Shared.chats.find((chat) => chat.id === chatId).shared, true);
 });
 
-test('8.1.2: temporary manifest diagnostics log only safe request metadata and never cookies or secrets', async (t) => {
+test('8.4.8: manifest requests no longer write temporary 8.1.2 diagnostics', async (t) => {
   const { THEME_COLORS } = require('./theme-colors');
   const { base } = await startAppWith(t);
   const logs = [];
@@ -18730,14 +18758,12 @@ test('8.1.2: temporary manifest diagnostics log only safe request metadata and n
     logs.push(args.map((arg) => String(arg)).join(' '));
   };
   try {
-    const androidUa = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36';
-    const response = await fetch(`${base}/manifest.webmanifest?v=8.1.2`, {
+    const response = await fetch(`${base}/manifest.webmanifest?theme=dark&v=8.4.8`, {
       headers: {
-        cookie: 'relay_session=top-secret-session; relay_theme=dark; something_else=private-value',
-        'user-agent': androidUa,
+        cookie: 'relay_session=top-secret-session; relay_theme=light; something_else=private-value',
+        'user-agent': 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36',
         'sec-ch-ua-platform': '"Android"',
-        'sec-ch-prefers-color-scheme': 'dark',
-        'sec-ch-ua-mobile': '?1',
+        'sec-ch-prefers-color-scheme': 'light',
         'sec-fetch-dest': 'manifest',
         'sec-fetch-mode': 'cors',
         'sec-fetch-site': 'same-origin',
@@ -18745,52 +18771,19 @@ test('8.1.2: temporary manifest diagnostics log only safe request metadata and n
       },
     });
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).theme_color, THEME_COLORS.dark.chrome);
+    assert.equal((await response.json()).theme_color, THEME_COLORS.dark.chrome, 'the themed manifest URL wins without depending on cookies');
   } finally {
     console.log = originalLog;
   }
-  const line = logs.find((entry) => entry.startsWith('relay: manifest request '));
-  assert.ok(line, 'manifest request writes one diagnostic line');
-  const payload = JSON.parse(line.slice('relay: manifest request '.length));
-  assert.equal(payload.query, '/manifest.webmanifest?v=8.1.2');
-  assert.match(payload.user_agent, /Chrome\/159/);
-  assert.equal(payload.cookie_present, true);
-  assert.equal(payload.relay_theme_cookie, 'dark');
-  assert.equal(payload.sec_ch_ua_platform, '"Android"');
-  assert.equal(payload.sec_ch_prefers_color_scheme, 'dark');
-  assert.equal(payload.sec_ch_ua_mobile, '?1');
-  assert.equal(payload.sec_fetch_dest, 'manifest');
-  assert.equal(payload.sec_fetch_mode, 'cors');
-  assert.equal(payload.sec_fetch_site, 'same-origin');
-  assert.equal(payload.referer, 'https://relay.test/start');
-  assert.equal(payload.ios, false);
-  assert.equal(payload.theme, 'dark');
-  assert.equal(payload.theme_color, THEME_COLORS.dark.chrome);
-  assert.equal(payload.background_color, THEME_COLORS.dark.chrome);
-  for (const secret of ['top-secret-session', 'private-value', 'relay_session']) {
-    assert.ok(!line.includes(secret), `diagnostic line never includes ${secret}`);
-  }
-  // Invalid cookies are reduced to "other", never echoed.
-  const otherLogs = [];
-  console.log = (...args) => otherLogs.push(args.map((arg) => String(arg)).join(' '));
-  try {
-    await fetch(`${base}/manifest.webmanifest`, { headers: { cookie: 'relay_theme=bad-value; relay_session=other-secret' } });
-  } finally {
-    console.log = originalLog;
-  }
-  const otherLine = otherLogs.find((entry) => entry.startsWith('relay: manifest request '));
-  assert.ok(otherLine);
-  assert.equal(JSON.parse(otherLine.slice('relay: manifest request '.length)).relay_theme_cookie, 'other');
-  assert.ok(!otherLine.includes('bad-value'));
-  assert.ok(!otherLine.includes('other-secret'));
+  assert.equal(logs.filter((entry) => entry.includes('manifest request')).length, 0, 'manifest requests do not log request diagnostics');
 });
 
-test('8.1.1: Android PWA manifest theme follows the resolved Relay theme with one colour source', async (t) => {
+test('8.1.1 / 8.4.8: Android PWA manifest theme follows the resolved Relay theme without requiring cookies', async (t) => {
   const fs = require('node:fs');
   const path = require('node:path');
   const vm = require('node:vm');
   const { THEME_COLORS, THEME_COOKIE } = require('./theme-colors');
-  const { manifestFor } = require('./manifest');
+  const { manifestFor, resolveManifestTheme } = require('./manifest');
   const viewVersion = require('./package.json').version;
   const themeSource = fs.readFileSync(path.join(__dirname, 'public', 'theme.js'), 'utf8');
   const relaySource = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
@@ -18809,6 +18802,12 @@ test('8.1.1: Android PWA manifest theme follows the resolved Relay theme with on
   assert.equal(manifestFor('dark').theme_color, THEME_COLORS.dark.chrome);
   assert.equal(manifestFor('dark').background_color, THEME_COLORS.dark.chrome);
   assert.equal(manifestFor('bogus').theme_color, THEME_COLORS.light.chrome);
+  assert.equal(manifestFor('dark', { ios: true }).theme_color, '#f5efe6');
+  assert.equal(manifestFor('dark', { ios: true }).background_color, '#1B1815');
+  assert.equal(resolveManifestTheme({ queryTheme: 'dark', cookieTheme: 'light', colorSchemeHint: 'light' }), 'dark', 'themed manifest URL wins over cookie and client hint');
+  assert.equal(resolveManifestTheme({ cookieTheme: 'light', colorSchemeHint: 'dark' }), 'light', 'a resolved in-app theme cookie wins over the system colour-scheme hint');
+  assert.equal(resolveManifestTheme({ colorSchemeHint: '"dark"' }), 'dark', 'quoted colour-scheme hint is accepted without a cookie');
+  assert.equal(resolveManifestTheme({ queryTheme: 'sepia' }), 'light');
   assert.equal(fs.existsSync(path.join(__dirname, 'public', 'manifest.webmanifest')), false, 'superseded static light-only manifest is removed');
   for (const [name, source] of [['theme.js', themeSource], ['relay.js', relaySource], ['render.js', renderSource]]) {
     assert.doesNotMatch(source, /#f5efe6|#000000/i, `${name} uses the shared colour source instead of duplicated hex colours`);
@@ -18816,50 +18815,77 @@ test('8.1.1: Android PWA manifest theme follows the resolved Relay theme with on
   assert.match(renderSource, /data-theme-light-color="\$\{esc\(THEME_COLORS\.light\.chrome\)\}"/);
   assert.match(renderSource, /data-theme-dark-color="\$\{esc\(THEME_COLORS\.dark\.chrome\)\}"/);
   assert.match(renderSource, /data-theme-cookie="\$\{esc\(THEME_COOKIE\)\}"/);
+  assert.match(renderSource, /<meta name="theme-color" content="\$\{esc\(THEME_COLORS\.light\.chrome\)\}" media="\(prefers-color-scheme: light\)" data-theme-color="light">/);
+  assert.match(renderSource, /<meta name="theme-color" content="\$\{esc\(THEME_COLORS\.dark\.chrome\)\}" media="\(prefers-color-scheme: dark\)" data-theme-color="dark">/);
+  assert.match(renderSource, /<link rel="manifest" href="\/manifest\.webmanifest\?v=\$\{v\}" data-manifest-link>\s*<script src="\/theme\.js\?v=\$\{v\}"><\/script>/, 'theme.js can rewrite the manifest link as soon as it is parsed');
 
-  // Dynamic manifest route: cookie chooses the resolved theme; query version/path stays stable.
+  // Dynamic manifest route: query theme first (Android fetches without cookies),
+  // cookie and system colour-scheme hint are non-required fallbacks.
   const base = await startApp(t);
   const { browser } = await signedIn(base, t);
-  for (const [label, cookie, theme] of [
-    ['no cookie defaults light', '', 'light'],
-    ['explicit light cookie', `${THEME_COOKIE}=light`, 'light'],
-    ['explicit dark cookie', `${THEME_COOKIE}=dark`, 'dark'],
-    ['invalid cookie falls back light', `${THEME_COOKIE}=sepia`, 'light'],
+  const androidUa = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/159.0.0.0 Mobile Safari/537.36';
+  const manifestRequest = (options = {}) => {
+    const url = new URL(`${base}/manifest.webmanifest`);
+    if (options.v !== false) url.searchParams.set('v', options.v || viewVersion);
+    if (options.theme) url.searchParams.set('theme', options.theme);
+    const headers = {};
+    if (options.cookie) headers.cookie = options.cookie;
+    headers['user-agent'] = options.ua || androidUa;
+    if (options.hint) headers['sec-ch-prefers-color-scheme'] = options.hint;
+    return fetch(url, { headers });
+  };
+  for (const [label, options, theme] of [
+    ['no cookie and no theme defaults light', {}, 'light'],
+    ['no cookie + dark themed URL', { theme: 'dark' }, 'dark'],
+    ['no cookie + light themed URL', { theme: 'light' }, 'light'],
+    ['dark cookie + light themed URL', { theme: 'light', cookie: `${THEME_COOKIE}=dark` }, 'light'],
+    ['light cookie + dark themed URL', { theme: 'dark', cookie: `${THEME_COOKIE}=light` }, 'dark'],
+    ['explicit light cookie fallback', { cookie: `${THEME_COOKIE}=light` }, 'light'],
+    ['explicit dark cookie fallback', { cookie: `${THEME_COOKIE}=dark` }, 'dark'],
+    ['invalid cookie falls back light', { cookie: `${THEME_COOKIE}=sepia` }, 'light'],
+    ['invalid themed URL falls back light', { theme: 'sepia' }, 'light'],
+    ['no cookie + dark system hint', { hint: 'dark' }, 'dark'],
+    ['light cookie + dark system hint', { cookie: `${THEME_COOKIE}=light`, hint: 'dark' }, 'light'],
   ]) {
-    const response = await fetch(`${base}/manifest.webmanifest?v=${viewVersion}`, {
-      headers: cookie ? { cookie } : {},
-    });
+    const response = await manifestRequest(options);
     assert.equal(response.status, 200, label);
-    assert.match(response.headers.get('content-type') || '', /^application\/manifest\+json/);
-    assert.match(response.headers.get('cache-control') || '', /no-store/i);
-    assert.match(response.headers.get('vary') || '', /Cookie/i);
+    assert.match(response.headers.get('content-type') || '', /^application\/manifest\+json/, label);
+    assert.match(response.headers.get('cache-control') || '', /no-store/i, label);
+    const vary = response.headers.get('vary') || '';
+    assert.match(vary, /Cookie/i, label);
+    assert.match(vary, /Sec-CH-Prefers-Color-Scheme/i, label);
     const body = await response.json();
     assert.equal(body.theme_color, THEME_COLORS[theme].chrome, label);
     assert.equal(body.background_color, THEME_COLORS[theme].chrome, label);
-    assert.equal(body.display, 'standalone');
-    assert.equal(body.start_url, '/');
-    assert.equal(body.icons.length, 3);
+    assert.equal(body.display, 'standalone', label);
+    assert.equal(body.start_url, '/', label);
+    assert.equal(body.icons.length, 3, label);
   }
-  // Installed PWAs from 8.1.0 may still request the old asset query; same path still returns current theme.
-  const oldVersionManifest = await fetch(`${base}/manifest.webmanifest?v=8.1.0`, { headers: { cookie: `${THEME_COOKIE}=dark` } });
+  // Installed PWAs from older versions may still request the old asset query or no query.
+  const oldVersionManifest = await manifestRequest({ v: '8.1.0', theme: 'dark' });
   assert.equal(oldVersionManifest.status, 200);
   assert.equal((await oldVersionManifest.json()).theme_color, THEME_COLORS.dark.chrome);
-  // iPhone/iPad keep the exact old manifest colours regardless of the Android theme cookie.
+  const oldVersionDarkCookie = await manifestRequest({ v: '8.1.0', cookie: `${THEME_COOKIE}=dark` });
+  assert.equal((await oldVersionDarkCookie.json()).theme_color, THEME_COLORS.dark.chrome);
+  // iPhone/iPad keep the exact old manifest colours regardless of theme URL, cookie or hint.
   for (const ua of ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1', 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1']) {
-    const iosManifest = await fetch(`${base}/manifest.webmanifest?v=${viewVersion}`, { headers: { cookie: `${THEME_COOKIE}=dark`, 'user-agent': ua } });
+    const iosManifest = await manifestRequest({ theme: 'dark', cookie: `${THEME_COOKIE}=dark`, hint: 'dark', ua });
     const iosBody = await iosManifest.json();
     assert.equal(iosBody.theme_color, '#f5efe6', 'iOS manifest theme colour stays as before');
     assert.equal(iosBody.background_color, '#1B1815', 'iOS manifest splash/background stays as before');
   }
-  const androidManifest = await fetch(`${base}/manifest.webmanifest?v=${viewVersion}`, { headers: { cookie: `${THEME_COOKIE}=dark`, 'user-agent': 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/155.0.0.0 Mobile Safari/537.36' } });
-  assert.equal((await androidManifest.json()).theme_color, THEME_COLORS.dark.chrome, 'Android Chrome gets the resolved dark manifest');
 
-  // Rendered pages carry the first-paint colours and stable manifest URL.
+  // Rendered pages declare both system schemes before paint, carry the stable
+  // manifest URL for no-JS, and theme.js rewrites the URL with the resolved theme.
   const page = await browser.request('/start');
   assert.match(page.text, new RegExp(`<html lang="en"[^>]*data-theme-cookie="${THEME_COOKIE}"[^>]*data-theme-light-color="#f5efe6"[^>]*data-theme-dark-color="#000000"`));
-  assert.match(page.text, new RegExp(`<link rel="manifest" href="/manifest\\.webmanifest\\?v=${viewVersion.replace(/\./g, '\\.')}">`));
-  assert.match(page.text, /<meta name="theme-color" content="#f5efe6">/);
-  assert.ok(page.text.indexOf('<script src="/theme.js?') < page.text.indexOf('<link rel="manifest"'), 'first-load theme.js runs before the manifest link is parsed so the resolved theme cookie is set first');
+  assert.match(page.text, new RegExp(`<link rel="manifest" href="/manifest\\.webmanifest\\?v=${viewVersion.replace(/\./g, '\\.')}" data-manifest-link>`));
+  assert.match(page.text, /<meta name="theme-color" content="#f5efe6" media="\(prefers-color-scheme: light\)" data-theme-color="light">/);
+  assert.match(page.text, /<meta name="theme-color" content="#000000" media="\(prefers-color-scheme: dark\)" data-theme-color="dark">/);
+  assert.ok(page.text.indexOf('<link rel="manifest"') < page.text.indexOf('<script src="/theme.js?'), 'theme.js runs after the manifest link is parsed so it can set the theme-specific URL before first paint');
+  assert.match(themeSource, /function syncManifestThemeLink\(theme\)/);
+  assert.match(themeSource, /'\/manifest\.webmanifest\?theme=' \+ encodeURIComponent\(theme\)/);
+  assert.match(themeSource, /syncThemeColorMeta\(dark, color\);[\s\S]*?syncManifestThemeLink\(theme\);/);
 
   // Service worker never pre-caches or intercepts the dynamic manifest.
   const assetsBlock = /var ASSET_PATHS = \[([\s\S]*?)\];/.exec(swSource)[1];
@@ -18871,7 +18897,37 @@ test('8.1.1: Android PWA manifest theme follows the resolved Relay theme with on
   function runTheme({ stored = null, darkSystem = false, fromLink = null, protocol = 'https:' } = {}) {
     let systemDark = darkSystem;
     let changeListener = null;
-    const meta = { content: '', setAttribute(name, value) { if (name === 'content') this.content = value; } };
+    function makeMeta(theme) {
+      return {
+        attrs: {
+          content: theme === 'light' ? THEME_COLORS.light.chrome : THEME_COLORS.dark.chrome,
+          media: `(prefers-color-scheme: ${theme})`,
+          'data-theme-color': theme,
+        },
+        getAttribute(name) {
+          return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
+        },
+        setAttribute(name, value) {
+          this.attrs[name] = String(value);
+        },
+        removeAttribute(name) {
+          delete this.attrs[name];
+        },
+      };
+    }
+    const lightMeta = makeMeta('light');
+    const darkMeta = makeMeta('dark');
+    const metas = [lightMeta, darkMeta];
+    const link = {
+      attrs: { href: `/manifest.webmanifest?v=${viewVersion}` },
+      getAttribute(name) {
+        return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
+      },
+      setAttribute(name, value) {
+        this.attrs[name] = String(value);
+      },
+    };
+    const versionMeta = { getAttribute(name) { return name === 'content' ? viewVersion : null; } };
     const attrs = {
       'data-theme-light-color': THEME_COLORS.light.chrome,
       'data-theme-dark-color': THEME_COLORS.dark.chrome,
@@ -18889,7 +18945,15 @@ test('8.1.1: Android PWA manifest theme follows the resolved Relay theme with on
       documentElement: root,
       cookie: '',
       addEventListener() {},
-      querySelector(selector) { return selector === 'meta[name="theme-color"]' ? meta : null; },
+      querySelector(selector) {
+        if (selector === 'meta[name="theme-color"]') return metas[0];
+        if (selector === 'link[rel="manifest"]') return link;
+        if (selector === 'meta[name="relay-asset-version"]') return versionMeta;
+        return null;
+      },
+      querySelectorAll(selector) {
+        return selector === 'meta[name="theme-color"]' ? metas : [];
+      },
     };
     Object.defineProperty(document, 'cookie', {
       get() { return cookieValue; },
@@ -18942,7 +19006,9 @@ test('8.1.1: Android PWA manifest theme follows the resolved Relay theme with on
       Date,
     });
     return {
-      meta,
+      lightMeta,
+      darkMeta,
+      link,
       root,
       get cookie() { return cookieValue; },
       setSystemDark(value) { systemDark = Boolean(value); },
@@ -18950,37 +19016,53 @@ test('8.1.1: Android PWA manifest theme follows the resolved Relay theme with on
       sync() { return window.relaySyncThemeColor(); },
     };
   }
+  const activeMeta = (state) => (state.lightMeta.getAttribute('media') === null ? 'light' : state.darkMeta.getAttribute('media') === null ? 'dark' : 'none');
 
   const autoLight = runTheme({ darkSystem: false });
-  assert.equal(autoLight.meta.content, THEME_COLORS.light.chrome, 'auto resolves system light');
+  assert.equal(activeMeta(autoLight), 'light', 'auto light activates the light declaration');
+  assert.equal(autoLight.lightMeta.getAttribute('content'), THEME_COLORS.light.chrome);
+  assert.equal(autoLight.darkMeta.getAttribute('media'), 'not all');
+  assert.equal(autoLight.link.getAttribute('href'), `/manifest.webmanifest?theme=light&v=${viewVersion}`);
   assert.equal(autoLight.cookie, `${THEME_COOKIE}=light; Path=/; Max-Age=31536000; SameSite=Lax; Secure`);
   const autoDark = runTheme({ darkSystem: true });
-  assert.equal(autoDark.meta.content, THEME_COLORS.dark.chrome, 'auto resolves system dark');
+  assert.equal(activeMeta(autoDark), 'dark', 'auto dark activates the dark declaration');
+  assert.equal(autoDark.darkMeta.getAttribute('content'), THEME_COLORS.dark.chrome);
+  assert.equal(autoDark.lightMeta.getAttribute('media'), 'not all');
+  assert.equal(autoDark.link.getAttribute('href'), `/manifest.webmanifest?theme=dark&v=${viewVersion}`);
   assert.equal(autoDark.cookie, `${THEME_COOKIE}=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure`);
   const explicitLight = runTheme({ stored: 'light', darkSystem: true });
-  assert.equal(explicitLight.meta.content, THEME_COLORS.light.chrome, 'explicit in-app light wins over Android system dark');
+  assert.equal(activeMeta(explicitLight), 'light', 'explicit in-app light wins over Android system dark');
+  assert.equal(explicitLight.lightMeta.getAttribute('content'), THEME_COLORS.light.chrome);
+  assert.equal(explicitLight.link.getAttribute('href'), `/manifest.webmanifest?theme=light&v=${viewVersion}`);
   assert.equal(explicitLight.cookie, `${THEME_COOKIE}=light; Path=/; Max-Age=31536000; SameSite=Lax; Secure`);
   assert.equal(explicitLight.root.dataset.theme, 'light');
   const explicitDark = runTheme({ stored: 'dark', darkSystem: false });
-  assert.equal(explicitDark.meta.content, THEME_COLORS.dark.chrome, 'explicit in-app dark wins over Android system light');
+  assert.equal(activeMeta(explicitDark), 'dark', 'explicit in-app dark wins over Android system light');
+  assert.equal(explicitDark.darkMeta.getAttribute('content'), THEME_COLORS.dark.chrome);
+  assert.equal(explicitDark.link.getAttribute('href'), `/manifest.webmanifest?theme=dark&v=${viewVersion}`);
   assert.equal(explicitDark.cookie, `${THEME_COOKIE}=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure`);
   const linkOverride = runTheme({ stored: 'dark', darkSystem: false, fromLink: 'light', protocol: 'http:' });
-  assert.equal(linkOverride.meta.content, THEME_COLORS.light.chrome);
+  assert.equal(activeMeta(linkOverride), 'light');
+  assert.equal(linkOverride.link.getAttribute('href'), `/manifest.webmanifest?theme=light&v=${viewVersion}`, '?theme= link updates the manifest URL');
   assert.equal(linkOverride.cookie, `${THEME_COOKIE}=light; Path=/; Max-Age=31536000; SameSite=Lax`, 'HTTP omits Secure so local tests still set the cookie');
   autoLight.setSystemDark(true);
   autoLight.changeSystem(true);
-  assert.equal(autoLight.meta.content, THEME_COLORS.dark.chrome, 'auto follows a system theme change while open');
+  assert.equal(activeMeta(autoLight), 'dark', 'auto follows a system theme change while open');
+  assert.equal(autoLight.darkMeta.getAttribute('content'), THEME_COLORS.dark.chrome);
+  assert.equal(autoLight.link.getAttribute('href'), `/manifest.webmanifest?theme=dark&v=${viewVersion}`);
   assert.equal(autoLight.cookie, `${THEME_COOKIE}=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure`);
   explicitLight.changeSystem(false);
   explicitLight.changeSystem(true);
-  assert.equal(explicitLight.meta.content, THEME_COLORS.light.chrome, 'explicit light ignores system dark changes');
+  assert.equal(activeMeta(explicitLight), 'light', 'explicit light ignores system dark changes');
+  assert.equal(explicitLight.link.getAttribute('href'), `/manifest.webmanifest?theme=light&v=${viewVersion}`);
   assert.equal(explicitLight.cookie, `${THEME_COOKIE}=light; Path=/; Max-Age=31536000; SameSite=Lax; Secure`);
   explicitLight.root.dataset.theme = 'dark';
   assert.equal(explicitLight.sync(), 'dark');
-  assert.equal(explicitLight.meta.content, THEME_COLORS.dark.chrome, 'in-app toggle updates the page meta immediately');
-  assert.equal(explicitLight.cookie, `${THEME_COOKIE}=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure`, 'in-app toggle updates the manifest cookie immediately');
+  assert.equal(activeMeta(explicitLight), 'dark', 'in-app toggle updates the theme-color declarations immediately');
+  assert.equal(explicitLight.link.getAttribute('href'), `/manifest.webmanifest?theme=dark&v=${viewVersion}`, 'in-app toggle updates the manifest link immediately');
+  assert.equal(explicitLight.cookie, `${THEME_COOKIE}=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure`, 'in-app toggle updates the fallback cookie immediately');
 
-  // In-app toggle updates local storage state then asks the single theme.js helper to repaint meta/cookie.
+  // In-app toggle updates local storage state then asks the single theme.js helper to repaint meta/cookie/manifest.
   assert.match(relaySource, /if \(typeof window\.relaySyncThemeColor === 'function'\) window\.relaySyncThemeColor\(\);/);
   assert.match(themeSource, /window\.relaySyncThemeColor = syncThemeColor;/);
   assert.doesNotMatch(relaySource, /relay_theme|data-theme-cookie/);

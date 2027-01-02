@@ -9,7 +9,10 @@ const IOS_MANIFEST_BACKGROUND = '#1B1815';
 // Icons/metadata stay shared; only the chrome colours vary with the resolved
 // Relay theme. Both manifest colours matter on Android: theme_color paints the
 // installed navigation bar on Chrome 153+, while Chrome 155+ transparent-bar
-// edge-to-edge can show background_color behind the gesture bar.
+// edge-to-edge can show background_color behind the gesture bar. Android
+// Chrome fetches the manifest without cookies, so the page links a
+// theme-specific manifest URL (?theme=light|dark); a cookie (when a client
+// sends it) or a colour-scheme client hint remain non-required fallbacks.
 const MANIFEST_BASE = Object.freeze({
   id: '/',
   name: 'Relay',
@@ -25,6 +28,23 @@ const MANIFEST_BASE = Object.freeze({
     Object.freeze({ src: '/icon-dark-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }),
   ]),
 });
+
+function themeChoice(value) {
+  const cleaned = String(value || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .toLowerCase();
+  return cleaned === 'light' || cleaned === 'dark' ? cleaned : null;
+}
+
+function resolveManifestTheme(signals = {}) {
+  return (
+    themeChoice(signals.queryTheme) ||
+    themeChoice(signals.cookieTheme) ||
+    themeChoice(signals.colorSchemeHint) ||
+    'light'
+  );
+}
 
 function isIosManifestRequest(userAgent) {
   const ua = String(userAgent || '');
@@ -47,4 +67,11 @@ function manifestFor(theme, options = {}) {
   };
 }
 
-module.exports = { MANIFEST_BASE, IOS_MANIFEST_BACKGROUND, isIosManifestRequest, manifestFor };
+module.exports = {
+  MANIFEST_BASE,
+  IOS_MANIFEST_BACKGROUND,
+  themeChoice,
+  resolveManifestTheme,
+  isIosManifestRequest,
+  manifestFor,
+};

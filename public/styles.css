@@ -9161,17 +9161,24 @@ html.relay-loading .app {
   z-index: 1001;
   display: grid;
   place-items: center;
-  background: var(--surface);
+  background: var(--bg);
   color: var(--text);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.22s ease, visibility 0.22s ease;
+  transition: opacity 0.22s ease, visibility 0s linear 0.22s;
 }
 
 html.relay-loading .boot-screen {
   opacity: 1;
   visibility: visible;
+}
+
+/* Installed iPhone/iPad PWAs use the legacy #1B1815 launch background with
+   the cream mark; match it before fading into the resolved app theme. */
+html[data-ios="true"][data-standalone="true"] .boot-screen {
+  background: #1b1815;
+  color: #f5efe6;
 }
 
 .boot-mark {
@@ -9190,19 +9197,26 @@ html.relay-loading .boot-screen {
 .boot-bubble {
   transform-box: fill-box;
   transform-origin: center;
+}
+
+/* Animate only while the boot screen is actually loading; once the app is
+   revealed the hidden mark must not keep burning animation frames. */
+html.relay-loading .boot-bubble {
   animation: boot-bubble-bounce 1.15s ease-in-out infinite;
 }
 
-.boot-bubble-2 { animation-delay: 0.14s; }
-.boot-bubble-3 { animation-delay: 0.28s; }
+html.relay-loading .boot-bubble-2 { animation-delay: 0.14s; }
+html.relay-loading .boot-bubble-3 { animation-delay: 0.28s; }
 
+/* Keep each bubble fully opaque: fading a bubble makes the anti-aliased join
+   between its rounded body and tail visible as a seam. */
 @keyframes boot-bubble-bounce {
-  0%, 55%, 100% { transform: translateY(0); opacity: 0.72; }
-  25% { transform: translateY(-46px); opacity: 1; }
+  0%, 55%, 100% { transform: translateY(0); }
+  25% { transform: translateY(-46px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .boot-bubble { animation: none; opacity: 1; }
+  html.relay-loading .boot-bubble { animation: none; }
   .boot-screen { transition: none; }
 }
 

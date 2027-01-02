@@ -421,7 +421,8 @@ function layout({ title, body, bodyClass = '', appScript = true, authScript = fa
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title>${socialTags}
-<meta name="theme-color" content="${esc(THEME_COLORS.light.chrome)}">
+<meta name="theme-color" content="${esc(THEME_COLORS.light.chrome)}" media="(prefers-color-scheme: light)" data-theme-color="light">
+<meta name="theme-color" content="${esc(THEME_COLORS.dark.chrome)}" media="(prefers-color-scheme: dark)" data-theme-color="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Relay">
@@ -430,8 +431,8 @@ function layout({ title, body, bodyClass = '', appScript = true, authScript = fa
 <link rel="icon" href="/icon-dark-32.png?v=${v}" sizes="32x32" type="image/png">
 <link rel="icon" href="/icon-dark-16.png?v=${v}" sizes="16x16" type="image/png">
 <link rel="apple-touch-icon" href="/icon-dark-180.png?v=${v}" sizes="180x180">
+<link rel="manifest" href="/manifest.webmanifest?v=${v}" data-manifest-link>
 <script src="/theme.js?v=${v}"></script>
-<link rel="manifest" href="/manifest.webmanifest?v=${v}">
 <link rel="stylesheet" href="/styles.css?v=${v}">
 <noscript><link rel="stylesheet" href="/starter-noscript.css?v=${v}"></noscript>
 <script src="/time.js?v=${v}" defer></script>

@@ -2940,21 +2940,46 @@ const LANDING_THREAD = [
  * The approved mark, inline. The path is read from public/relay-mark.svg at load,
  * so the header, the sidebar and the favicon are the same artwork by construction.
  */
-const MARK_SVG = (() => {
+const MARK_PATH_DATA = (() => {
   const raw = fs.readFileSync(path.join(__dirname, 'public', 'relay-mark.svg'), 'utf8');
   const d = /<path[^>]*\sd="([^"]+)"/.exec(raw);
   if (!d) throw new Error('relay-mark.svg has no path');
-  return `<svg viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true" focusable="false"><path d="${d[1]}"/></svg>`;
+  return d[1];
 })();
+
+const MARK_SVG = `<svg viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true" focusable="false"><path d="${MARK_PATH_DATA}"/></svg>`;
 
 function markSvg() {
   return MARK_SVG;
 }
 
-function bootMarkSvg() {
-  const d = /<path d="([^"]+)"/.exec(MARK_SVG)[1];
-  const parts = d.split(/(?=M)/).filter(Boolean);
-  const paths = parts.map((part, index) => `<path class="boot-bubble boot-bubble-${index + 1}" d="${part}"/>`).join('');
+// The approved mark is stored as one path with six subpaths: three rounded
+// bubble bodies each followed by its tail triangle. The boot animation needs
+// three independently moving bubbles, so keep each body and its tail in the
+// same path element (never split them into six shapes) and fail loudly if the
+// mark no longer has that exact structure.
+function splitMarkBubbles(pathData = MARK_PATH_DATA) {
+  const raw = String(pathData || '').trim();
+  const subpaths = raw.match(/[Mm][^Mm]*/g) || [];
+  if (subpaths.length !== 6) {
+    throw new Error(`relay-mark.svg must contain 3 bubbles (6 subpaths), found ${subpaths.length}`);
+  }
+  const bubbles = [];
+  for (let index = 0; index < subpaths.length; index += 2) {
+    const body = subpaths[index].trim();
+    const tail = subpaths[index + 1].trim();
+    if (!/[Aa]/.test(body) || !/[Ll]/.test(tail) || !/[Zz]/.test(tail)) {
+      throw new Error(`relay-mark.svg bubble ${index / 2 + 1} must pair a rounded body with a closed tail`);
+    }
+    bubbles.push(body + tail);
+  }
+  return bubbles;
+}
+
+function bootMarkSvg(pathData = MARK_PATH_DATA) {
+  const paths = splitMarkBubbles(pathData)
+    .map((data, index) => `<path class="boot-bubble boot-bubble-${index + 1}" d="${data}"/>`)
+    .join('');
   return `<svg viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true" focusable="false">${paths}</svg>`;
 }
 
@@ -3807,7 +3832,7 @@ function appPage({ owner, chats, docs = [], groups = [], activeId, main, csrf, v
     bodyClass,
     appSkeleton: true,
     safeArea: true,
-    body: `<div class="boot-screen" aria-hidden="true"><span class="boot-mark">${bootMarkSvg()}</span></div>${appSkeleton(skeletonKind)}<div class="app"${notificationAttrs} data-quick-open-on="${quickOpenOn ? '1' : '0'}" data-force-tab="${esc(forceTab || '')}" data-owner-timezone="${esc(owner && owner.timezone ? owner.timezone : '')}"><div class="top-veil" aria-hidden="true"></div><div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, quickRetentionDays, quickOpenOn, initialTab: resolvedInitialTab, listView: resolvedInitialTab, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null, baseUrl, banner: view === 'list' ? banner : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${mainWithBanner}<div class="modal-backdrop" data-share-delete-modal hidden>
+    body: `<div class="boot-screen" aria-hidden="true" inert><span class="boot-mark">${bootMarkSvg()}</span></div>${appSkeleton(skeletonKind)}<div class="app"${notificationAttrs} data-quick-open-on="${quickOpenOn ? '1' : '0'}" data-force-tab="${esc(forceTab || '')}" data-owner-timezone="${esc(owner && owner.timezone ? owner.timezone : '')}"><div class="top-veil" aria-hidden="true"></div><div class="top-scroll-zone" data-top-scroll aria-hidden="true"></div>${sidebar({ chats, docs, groups, agentKeys, ownerId: owner ? owner.id : null, activeId, csrf, chatStatus, returnTo, storage, retentionDays: owner ? owner.chat_retention_days || null : null, quickRetentionDays, quickOpenOn, initialTab: resolvedInitialTab, listView: resolvedInitialTab, mobileNavPill: owner ? { enabled: Boolean(owner.mobile_nav_pill), x: owner.mobile_nav_pill_x, y: owner.mobile_nav_pill_y } : null, baseUrl, banner: view === 'list' ? banner : null })}<div class="drawer-backdrop" data-action="close-drawer" hidden></div><button class="sidebar-reveal" type="button" data-action="toggle-sidebar" aria-label="Show sidebar" title="Show sidebar" aria-controls="chats-drawer" aria-expanded="false">${icon('back')}</button>${mainWithBanner}<div class="modal-backdrop" data-share-delete-modal hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="share-delete-title" aria-describedby="share-delete-desc">
         <h2 id="share-delete-title">This chat is shared</h2>
         <p id="share-delete-desc">This chat has a public link and may have been shared. Delete it anyway?</p>
@@ -4279,6 +4304,8 @@ module.exports = {
   STARTER_OPTIONS,
   replyExcerpt,
   renderStarterMessage,
+  bootMarkSvg,
+  splitMarkBubbles,
   starterTemplates,
   starterOptionsFor,
   reactionChips,

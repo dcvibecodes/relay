@@ -40,7 +40,7 @@ const { createActiveChatPresence } = require('./active-chat');
 const { createLinkPreviewService } = require('./link-previews');
 const { createHarnessClient } = require('./harness');
 const relayGuide = require('./relay-guide');
-const { isIosManifestRequest, manifestFor } = require('./manifest');
+const { isIosManifestRequest, manifestFor, resolveManifestTheme } = require('./manifest');
 const { THEME_COOKIE } = require('./theme-colors');
 const planRules = require('./plans');
 
@@ -1762,37 +1762,17 @@ function createApp(options = {}) {
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
   app.use(express.json({ limit: '64kb' }));
   app.get('/manifest.webmanifest', (req, res) => {
-    const cookies = parseCookies(req);
-    const rawCookieTheme = cookies[THEME_COOKIE];
-    const theme = rawCookieTheme === 'dark' ? 'dark' : 'light';
     const ios = isIosManifestRequest(req.get('user-agent'));
+    const theme = ios
+      ? 'light'
+      : resolveManifestTheme({
+          queryTheme: req.query.theme,
+          colorSchemeHint: req.get('sec-ch-prefers-color-scheme'),
+          cookieTheme: parseCookies(req)[THEME_COOKIE],
+        });
     const manifest = manifestFor(theme, { ios });
-    // Temporary 8.1.2 diagnostic: record only manifest-request metadata needed
-    // to verify which theme Android Chrome asks for and receives. Never log the
-    // full Cookie header or any other credential.
-    console.log(
-      'relay: manifest request ' +
-        JSON.stringify({
-          at: new Date().toISOString(),
-          query: String(req.originalUrl || '').slice(0, 300),
-          user_agent: String(req.get('user-agent') || '').slice(0, 500),
-          cookie_present: Boolean(req.headers.cookie),
-          relay_theme_cookie: rawCookieTheme ? (rawCookieTheme === 'light' || rawCookieTheme === 'dark' ? rawCookieTheme : 'other') : 'missing',
-          sec_ch_ua_platform: String(req.get('sec-ch-ua-platform') || '').slice(0, 80),
-          sec_ch_prefers_color_scheme: String(req.get('sec-ch-prefers-color-scheme') || '').slice(0, 20),
-          sec_ch_ua_mobile: String(req.get('sec-ch-ua-mobile') || '').slice(0, 10),
-          sec_fetch_dest: String(req.get('sec-fetch-dest') || '').slice(0, 30),
-          sec_fetch_mode: String(req.get('sec-fetch-mode') || '').slice(0, 30),
-          sec_fetch_site: String(req.get('sec-fetch-site') || '').slice(0, 30),
-          referer: String(req.get('referer') || '').slice(0, 300),
-          ios,
-          theme,
-          theme_color: manifest.theme_color,
-          background_color: manifest.background_color,
-        }),
-    );
     res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Vary', 'Cookie');
+    res.setHeader('Vary', 'Cookie, Sec-CH-Prefers-Color-Scheme');
     res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
     res.setHeader('X-Relay-Version', pkg.version);
     res.send(JSON.stringify(manifest, null, 2) + '\n');
