@@ -3249,52 +3249,21 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
     </header>
     <main class="guide-body">
       <header class="guide-intro">
-        <p class="guide-kicker">Start here</p>
+        <p class="guide-kicker">Help</p>
         <h1 class="guide-title">Relay FAQs</h1>
-        <p class="guide-lede">Chat with one assistant, or coordinate several AI agents in one workspace.</p>
+        <p class="guide-lede">Answers to common questions about Quick Chat, AI agents, plans and installing Relay.</p>
       </header>
 
-      <section class="guide-path-grid" aria-label="Choose how to use Relay">
-        <article class="guide-path-card">
-          <p class="guide-kicker">Everyday chat</p>
-          <h2>Quick Chat</h2>
-          <p>One private chat with one assistant. Use Default agent during a trial or paid plan, or bring an external agent.</p>
-          <a class="pill pill-primary" href="/quick/new">Open Quick Chat</a>
-        </article>
-        <article class="guide-path-card">
-          <p class="guide-kicker">AI agents</p>
-          <h2>Work with agents</h2>
-          <p>Bring an agent you already use, or set one up in Agent Harness.</p>
-          <a class="pill pill-quiet" href="#agent-types">Compare your options</a>
-        </article>
-      </section>
-
-      <section class="guide-install" id="install" aria-labelledby="install-title">
-        <p class="guide-kicker">Use it on your phone</p>
-        <h2 id="install-title">Install Relay like an app</h2>
-        <p>Install from your browser. No App Store or Play Store download.</p>
-        <div class="guide-install-grid">
-          <div class="guide-install-card">
-            <h3>iPhone and iPad — Safari</h3>
-            <ol>
-              <li>Open Relay in Safari.</li>
-              <li>Tap <strong>Share</strong>.</li>
-              <li>Tap <strong>Add to Home Screen</strong>.</li>
-              <li>Tap <strong>Add</strong>.</li>
-            </ol>
-          </div>
-          <div class="guide-install-card">
-            <h3>Android — Chrome</h3>
-            <ol>
-              <li>Open Relay in Chrome.</li>
-              <li>Tap <strong>⋮</strong>.</li>
-              <li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
-              <li>Tap <strong>Install</strong>.</li>
-            </ol>
-          </div>
+      <nav class="guide-index" aria-label="FAQ topics">
+        <p class="guide-kicker">On this page</p>
+        <div class="guide-index-links">
+          <a class="guide-link" href="#quick-chat">Quick Chat</a>
+          <a class="guide-link" href="#agent-types">External and Harness agents</a>
+          <a class="guide-link" href="#chats-agents">Renaming, permissions and plans</a>
+          <a class="guide-link" href="#install">Install on your phone</a>
+          <a class="guide-link" href="#agents">Connect an external agent</a>
         </div>
-        <p class="guide-install-note">After installing, sign in and enable notifications inside Relay if wanted.</p>
-      </section>
+      </nav>
 
       <section class="guide-section" id="quick-chat" aria-labelledby="quick-chat-title">
         <p class="guide-kicker">Everyday chat</p>
@@ -3367,6 +3336,33 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
             <p>${esc(relayGuide.rule('plans'))}</p>
           </article>
         </div>
+      </section>
+
+      <section class="guide-install" id="install" aria-labelledby="install-title">
+        <p class="guide-kicker">Use it on your phone</p>
+        <h2 id="install-title">Install Relay like an app</h2>
+        <p>Install from your browser. No App Store or Play Store download.</p>
+        <div class="guide-install-grid">
+          <div class="guide-install-card">
+            <h3>iPhone and iPad — Safari</h3>
+            <ol>
+              <li>Open Relay in Safari.</li>
+              <li>Tap <strong>Share</strong>.</li>
+              <li>Tap <strong>Add to Home Screen</strong>.</li>
+              <li>Tap <strong>Add</strong>.</li>
+            </ol>
+          </div>
+          <div class="guide-install-card">
+            <h3>Android — Chrome</h3>
+            <ol>
+              <li>Open Relay in Chrome.</li>
+              <li>Tap <strong>⋮</strong>.</li>
+              <li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+              <li>Tap <strong>Install</strong>.</li>
+            </ol>
+          </div>
+        </div>
+        <p class="guide-install-note">After installing, sign in and enable notifications inside Relay if wanted.</p>
       </section>
 
       <section class="guide-section" id="agents" aria-labelledby="agents-title">

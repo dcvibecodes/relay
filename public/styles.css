@@ -11260,11 +11260,10 @@ button.move-status-chip:focus-visible {
 .admin-unsaved[hidden] { display: none; }
 
 /* FAQs and phone install */
-.guide-path-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.guide-path-card { display: flex; flex-direction: column; gap: 8px; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--elev); }
-.guide-path-card h2 { margin: 0; font-family: var(--serif); font-size: 24px; color: var(--text); }
-.guide-path-card p:not(.guide-kicker) { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.5; }
-.guide-path-card .pill { margin-top: auto; align-self: flex-start; }
+.guide-index { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--elev); }
+.guide-index .guide-kicker { flex: none; }
+.guide-index-links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.guide-index .guide-link { font-size: 13.5px; font-weight: 500; }
 .guide-install { padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--elev); }
 .guide-install h2 { margin: 6px 0 0; font-family: var(--serif); font-size: 28px; color: var(--text); }
 .guide-install > p:not(.guide-kicker):not(.guide-install-note) { margin: 8px 0 0; color: var(--text-2); font-size: 15px; }
@@ -11282,9 +11281,8 @@ button.move-status-chip:focus-visible {
 .guide-faq-item .guide-list { margin: 0 0 12px; padding-left: 18px; }
 .guide-step-body > .guide-faq-item { margin-top: 8px; background: var(--surface); }
 @media (max-width: 720px) {
-  .guide-path-grid, .guide-install-grid { grid-template-columns: 1fr; }
+  .guide-install-grid { grid-template-columns: 1fr; }
   .guide-install { padding: 16px; }
-  .guide-path-card .pill { align-self: stretch; justify-content: center; }
 }
 
 /* Landing: two audiences and phone install */

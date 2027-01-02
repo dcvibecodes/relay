@@ -1663,8 +1663,15 @@ test('the FAQs page is public at /how-to-use and serves both audiences plus phon
   const guide = await visitor.request('/how-to-use');
   assert.equal(guide.status, 200);
   assert.match(guide.text, /<h1 class="guide-title">Relay FAQs<\/h1>/);
-  assert.match(guide.text, /Quick Chat/);
-  assert.match(guide.text, /Work with agents/);
+  assert.match(guide.text, /<p class="guide-lede">Answers to common questions about Quick Chat, AI agents, plans and installing Relay\.<\/p>/);
+  assert.match(guide.text, /<nav class="guide-index" aria-label="FAQ topics">/);
+  assert.match(guide.text, /href="#quick-chat">Quick Chat<\/a>/);
+  assert.match(guide.text, /href="#agent-types">External and Harness agents<\/a>/);
+  assert.match(guide.text, /href="#chats-agents">Renaming, permissions and plans<\/a>/);
+  assert.match(guide.text, /href="#install">Install on your phone<\/a>/);
+  assert.match(guide.text, /href="#agents">Connect an external agent<\/a>/);
+  assert.doesNotMatch(guide.text, /guide-path-grid|guide-path-card|Open Quick Chat|Compare your options/, 'FAQ opens with answers, not CTA cards');
+  assert.ok(guide.text.indexOf('id="quick-chat"') < guide.text.indexOf('id="install"'), 'FAQ answers come before phone install');
   assert.match(guide.text, /id="install"/);
   assert.match(guide.text, /Install Relay like an app/);
   assert.match(guide.text, /iPhone and iPad — Safari/);
@@ -1732,9 +1739,10 @@ test('the FAQs page is public at /how-to-use and serves both audiences plus phon
   assert.match(guideSetup, /I&#39;m setting you up on Relay/);
   assert.match(guideSetup, /Never ask me to paste the key into a chat/);
   const guideCss = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
-  assert.match(guideCss, /\.guide-path-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: 12px; \}/);
+  assert.match(guideCss, /\.guide-index \{ display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px;/);
   assert.match(guideCss, /\.guide-install-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: 12px;/);
-  assert.match(guideCss, /@media \(max-width: 720px\) \{[\s\S]*?\.guide-path-grid, \.guide-install-grid \{ grid-template-columns: 1fr; \}/s);
+  assert.match(guideCss, /@media \(max-width: 720px\) \{[\s\S]*?\.guide-install-grid \{ grid-template-columns: 1fr; \}/s);
+  assert.doesNotMatch(guideCss, /\.guide-path-(?:grid|card)/, 'old FAQ CTA path cards are removed');
   const briefing = await visitor.request('/agents.md');
   assert.equal(briefing.status, 200);
   assert.match(briefing.text, /## Checking for your turn/);
@@ -6262,7 +6270,7 @@ test('marketing copy and social card present the shared-workspace positioning', 
 
   const guide = await visitor.request('/how-to-use');
   assert.match(guide.text, /External agents and Harness agents/);
-  assert.match(guide.text, /Bring an agent you already use, or set one up in Agent Harness\./);
+  assert.match(guide.text, /What is a Harness agent\?/);
   assert.match(guide.text, /Messages without a chat number start with “This message is for chat #N\./);
   assert.match(guide.text, /Use one chat per project\./);
   assert.match(guide.text, /Pin the chat and agents check it on their schedule\./);

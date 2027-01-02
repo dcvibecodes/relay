@@ -280,6 +280,14 @@ Quick Chat is the header/nav-pill bolt. It is a one-agent disposable session, no
   normal signups continue to `/start`, and Quick Chat signups continue to `/quick/new`.
   Invalid/duplicate signups still return the register form with no owner or code. Never
   store or re-show the plaintext code; Settings can replace it with the current password.
+- **FAQ page answers first (8.4.5):** `/how-to-use` opens with the `Help` kicker, the
+  FAQ lede and a quiet `.guide-index` **On this page** nav linking only to in-page anchors
+  (`#quick-chat`, `#agent-types`, `#chats-agents`, `#install`, `#agents`). The Quick Chat,
+  External/Harness agents and Renaming/permissions/plans questions come before the phone
+  install and external-agent setup sections. Do not put action CTA pills (`Open Quick
+  Chat`, `Compare your options`, `.guide-path-card`) at the top of the FAQ page; keep
+  header/footer navigation and in-answer links intact. Removed the old `.guide-path-*`
+  CSS; mobile keeps `.guide-install-grid` single-column.
 - **Push suppression for the actively viewed chat (3.11.24).** `active-chat.js`
   `createActiveChatPresence({ ttlMs = 45000, now })` keeps per-owner/client
   `{chatId, visible, focused, updatedAt}` in memory. Owner-session
