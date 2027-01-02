@@ -187,8 +187,12 @@ async function register(base, username, next = '') {
     method: 'POST',
     form: { username, password: 'Correct-Horse-9', password_confirm: 'Correct-Horse-9', ...(next ? { next } : {}) },
   });
-  assert.equal(created.status, 302);
-  return { browser, location: created.location };
+  assert.equal(created.status, 200);
+  const recovery = /class="created-value recovery-code">([^<]+)</.exec(created.text);
+  assert.ok(recovery, 'signup shows a recovery code');
+  const location = next || '/start';
+  assert.ok(created.text.includes(`<a class="pill pill-primary auth-submit" href="${location}">I have saved it</a>`), 'recovery page continues to the safe next route');
+  return { browser, location, recoveryCode: recovery[1].trim() };
 }
 
 test('8.2.0 plan model: trial, Pro, Max, expiry, overrides, allowances and monthly reset', () => {

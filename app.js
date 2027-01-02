@@ -2224,8 +2224,10 @@ function createApp(options = {}) {
     } catch {
       /* Signup still succeeds; the next signed-in request retries provisioning. */
     }
+    const recovery = generateRecoveryCode();
+    store.setRecoveryHash(ownerId, recovery.hash);
     startSession(res, ownerId);
-    res.redirect(next || '/start');
+    res.send(recoveryPage({ code: recovery.code, next: next || '/start' }));
   });
 
   // /login is the landing page; the Sign in panel stays closed until the person

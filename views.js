@@ -4198,7 +4198,7 @@ function authPage({ mode, error, username = '' }) {
 }
 
 
-function recoveryPage({ code }) {
+function recoveryPage({ code, next = '/chats' }) {
   return layout({
     title: 'Relay \u00b7 recovery code',
     bodyClass: 'view-auth',
@@ -4207,7 +4207,7 @@ function recoveryPage({ code }) {
         ${authBrandHeading()}
         <p class="auth-sub">This is your recovery code. It is shown once. If you lose your password, this is the only way back in. Keep it outside this browser.</p>
         <code class="created-value recovery-code">${esc(code)}</code>
-        <a class="pill pill-primary auth-submit" href="/chats">I have saved it</a>
+        <a class="pill pill-primary auth-submit" href="${esc(next)}">I have saved it</a>
       </div>
     </main>`,
   });

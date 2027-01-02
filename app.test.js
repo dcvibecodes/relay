@@ -107,11 +107,14 @@ async function registerUser(base, username, password = 'Correct-Horse-9') {
     method: 'POST',
     form: { username, password, password_confirm: password },
   });
-  assert.equal(created.status, 302);
-  assert.equal(created.location, '/start');
+  assert.equal(created.status, 200, 'registration shows the recovery code once');
+  assert.match(created.text, /This is your recovery code\. It is shown once\./);
+  const recovery = /class="created-value recovery-code">([^<]+)</.exec(created.text);
+  assert.ok(recovery, 'registration shows a recovery code');
+  assert.match(created.text, /<a class="pill pill-primary auth-submit" href="\/start">I have saved it<\/a>/);
   const start = await browser.request('/start');
   assert.equal(start.status, 200);
-  return { browser, csrf: csrfOf(start.text), password };
+  return { browser, csrf: csrfOf(start.text), password, recoveryCode: recovery[1].trim() };
 }
 
 async function makeKey(browser, csrf, name) {
@@ -2066,6 +2069,33 @@ test('the recovery code resets the credentials once and signs every session out'
   });
   const settings = await signedInAgain.request('/settings');
   assert.match(settings.text, /No code is set yet/);
+});
+
+test('a new signup gets a one-time recovery code before continuing', async (t) => {
+  const { base, db } = await startAppWith(t);
+  await signedIn(base, t);
+  const user = client(base);
+  const created = await user.request('/register', {
+    method: 'POST',
+    form: { username: 'recoveryuser', password: 'Correct-Horse-9', password_confirm: 'Correct-Horse-9', next: '/quick/new' },
+  });
+  assert.equal(created.status, 200);
+  assert.match(created.text, /This is your recovery code\. It is shown once\. If you lose your password, this is the only way back in\. Keep it outside this browser\./);
+  const code = /class="created-value recovery-code">([^<]+)</.exec(created.text)[1].trim();
+  assert.ok(code.length >= 12);
+  assert.match(created.text, /<a class="pill pill-primary auth-submit" href="\/quick\/new">I have saved it<\/a>/);
+  const owner = db.prepare("SELECT * FROM owner WHERE username = 'recoveryuser'").get();
+  assert.ok(owner.recovery_hash, 'signup stores the recovery hash');
+  assert.notEqual(owner.recovery_hash, code, 'plaintext recovery code is not stored');
+  const quick = await user.request('/quick/new');
+  assert.equal(quick.status, 200);
+  assert.doesNotMatch(quick.text, new RegExp(code), 'the code is not shown again after leaving the page');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.recovery-code \{[^}]*font-size: clamp\(13px, 4vw, 15px\);[^}]*white-space: nowrap;/s, 'narrow recovery code stays on one line');
+  const forgot = await client(base).request('/forgot', { method: 'POST', form: { code } });
+  assert.equal(forgot.status, 302);
+  const token = new URL(forgot.location, base).searchParams.get('token');
+  assert.ok(token, 'the signup recovery code starts a password reset');
 });
 
 test('a new recovery code replaces the old one and needs the current password', async (t) => {
@@ -17076,8 +17106,10 @@ test('Quick Chat landing CTA registers with a safe local next path and pricing c
     method: 'POST',
     form: { username: 'quickuser', password: 'Correct-Horse-9', password_confirm: 'Correct-Horse-9', next: '/quick/new' },
   });
-  assert.equal(created.status, 302);
-  assert.equal(created.location, '/quick/new');
+  assert.equal(created.status, 200);
+  assert.match(created.text, /This is your recovery code\. It is shown once\./);
+  assert.match(created.text, /class="created-value recovery-code">[^<]+</);
+  assert.match(created.text, /<a class="pill pill-primary auth-submit" href="\/quick\/new">I have saved it<\/a>/);
   const quick = await buyer.request('/quick/new');
   assert.match(quick.text, /Pick an agent in <a href="\/settings\?return_to=%2Fquick%2Fnew#quick-chats">Settings<\/a>\./);
 
@@ -17088,8 +17120,10 @@ test('Quick Chat landing CTA registers with a safe local next path and pricing c
     method: 'POST',
     form: { username: 'safeuser', password: 'Correct-Horse-9', password_confirm: 'Correct-Horse-9', next: '//evil.example/' },
   });
-  assert.equal(unsafeCreated.status, 302);
-  assert.equal(unsafeCreated.location, '/start');
+  assert.equal(unsafeCreated.status, 200);
+  assert.match(unsafeCreated.text, /class="created-value recovery-code">[^<]+</);
+  assert.match(unsafeCreated.text, /<a class="pill pill-primary auth-submit" href="\/start">I have saved it<\/a>/);
+  assert.doesNotMatch(unsafeCreated.text, /evil\.example/);
 });
 
 test('API-key chat search finds titles and messages in Quick and closed chats the key is in', async (t) => {

@@ -2145,9 +2145,11 @@ html.keyboard-open .app {
 }
 
 .recovery-code {
-  font-size: 15px;
+  font-size: clamp(13px, 4vw, 15px);
   letter-spacing: 0.08em;
   text-align: center;
+  white-space: nowrap;
+  overflow-x: auto;
 }
 
 .inline-form {

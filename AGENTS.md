@@ -272,6 +272,14 @@ Quick Chat is the header/nav-pill bolt. It is a one-agent disposable session, no
   `:focus-visible` rings exist for `.auth-brand-link`, `.auth-close`, `.landing-brand`
   and `.login-open`. The recovery-code page keeps its home link: the code can be replaced
   in Settings with the current password and the signed-in home redirects to `/start`.
+- **Recovery code at signup (8.4.4):** `POST /register` generates a recovery code after
+  creating the owner, stores only its hash (`store.setRecoveryHash`), starts the session
+  and renders `recoveryPage({ code, next: safeNextPath(...) || '/start' })` instead of
+  redirecting straight into the app. `recoveryPage({ code, next = '/chats' })` renders
+  **I have saved it** at the escaped `next` href; `/setup` keeps its `/chats` default,
+  normal signups continue to `/start`, and Quick Chat signups continue to `/quick/new`.
+  Invalid/duplicate signups still return the register form with no owner or code. Never
+  store or re-show the plaintext code; Settings can replace it with the current password.
 - **Push suppression for the actively viewed chat (3.11.24).** `active-chat.js`
   `createActiveChatPresence({ ttlMs = 45000, now })` keeps per-owner/client
   `{chatId, visible, focused, updatedAt}` in memory. Owner-session
