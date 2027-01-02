@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.11.0"
+VERSION = "1.12.0"
 PROTOCOL = 1
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = ROOT / "templates"
@@ -1976,6 +1976,18 @@ class RelayClient:
         except Exception:
             pass
 
+    def thinking(self, chat_id, block_id, seq, delta="", clear=False):
+        payload = {"block_id": str(block_id), "seq": int(seq)}
+        if clear:
+            payload["clear"] = True
+        else:
+            payload["delta"] = str(delta)
+        try:
+            _status, data = self.request("POST", f"/api/chats/{int(chat_id)}/thinking", payload, timeout=8)
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
     def ack(self, chat_id, message_id):
         if not message_id:
             return
@@ -2022,6 +2034,157 @@ class PresenceHeartbeat:
             self.relay.presence(self.chat_id, "idle", "")
         except Exception:
             pass
+
+
+THINKING_MAX_BYTES = 16 * 1024
+THINKING_FLUSH_SECONDS = 0.25
+
+
+class LiveThinking:
+    """Forward live model reasoning to Relay without touching persistent state."""
+
+    def __init__(self, relay, chat_id, flush_seconds=None, clock=None):
+        self.relay = relay
+        self.chat_id = int(chat_id) if chat_id is not None else 0
+        self.flush_seconds = THINKING_FLUSH_SECONDS if flush_seconds is None else max(0.01, float(flush_seconds))
+        self.clock = clock or time.monotonic
+        self.block_id = uuid.uuid4().hex
+        self.seq = 0
+        self.used_bytes = 0
+        self.pending = ""
+        self.started = False
+        self.capped = False
+        self.closed = False
+        self.last_sent = 0.0
+        self.lock = threading.Lock()
+        self.wake = threading.Event()
+        self.stop_event = threading.Event()
+        self.sender = None
+
+    def _accept_locked(self, piece):
+        if not piece or self.capped:
+            return ""
+        out = []
+        used = 0
+        for ch in piece:
+            size = len(ch.encode("utf-8"))
+            if self.used_bytes + used + size > THINKING_MAX_BYTES:
+                self.capped = True
+                break
+            out.append(ch)
+            used += size
+        if used:
+            self.used_bytes += used
+        return "".join(out)
+
+    def _ensure_sender_locked(self):
+        if self.sender is None:
+            self.sender = threading.Thread(target=self._sender_loop, name="live-thinking", daemon=True)
+            self.sender.start()
+
+    def push(self, delta):
+        if not delta or self.closed:
+            return
+        piece = str(delta)
+        with self.lock:
+            if self.closed or self.capped:
+                return
+            if not self.started:
+                combined = self.pending + piece
+                if not combined.strip():
+                    self.pending = combined[-256:]
+                    return
+                piece = combined.lstrip()
+                self.pending = ""
+                self.started = True
+            accepted = self._accept_locked(piece)
+            if not accepted:
+                return
+            self.pending += accepted
+            self._ensure_sender_locked()
+            self.wake.set()
+
+    def _sender_loop(self):
+        while not self.stop_event.is_set():
+            with self.lock:
+                has_pending = bool(self.pending)
+                wait_for = 0.0
+                if has_pending and self.last_sent:
+                    wait_for = max(0.0, self.flush_seconds - (self.clock() - self.last_sent))
+            if not has_pending:
+                self.wake.wait(self.flush_seconds)
+                self.wake.clear()
+                continue
+            if wait_for > 0:
+                self.stop_event.wait(wait_for)
+                continue
+            self.flush()
+
+    def flush(self):
+        with self.lock:
+            chunk = self.pending
+            if not chunk:
+                return False
+            self.pending = ""
+            self.seq += 1
+            seq = self.seq
+            block_id = self.block_id
+            self.last_sent = self.clock()
+        sender = getattr(self.relay, "thinking", None)
+        if sender:
+            try:
+                result = sender(self.chat_id, block_id, seq, chunk)
+                if isinstance(result, dict) and result.get("capped"):
+                    with self.lock:
+                        self.capped = True
+            except Exception:
+                pass
+        return True
+
+    def reset_attempt(self):
+        with self.lock:
+            old_block = self.block_id if self.started else ""
+            self.pending = ""
+            self.block_id = uuid.uuid4().hex
+            self.seq = 0
+            self.used_bytes = 0
+            self.started = False
+            self.capped = False
+            self.last_sent = 0.0
+        if old_block:
+            self._clear_block(old_block)
+
+    def _clear_block(self, block_id):
+        sender = getattr(self.relay, "thinking", None)
+        if sender:
+            try:
+                sender(self.chat_id, block_id, self.seq + 1, "", clear=True)
+            except Exception:
+                pass
+
+    def close(self, clear=True):
+        with self.lock:
+            if self.closed:
+                return
+            self.closed = True
+            block_id = self.block_id if self.started else ""
+            self.stop_event.set()
+            self.wake.set()
+            sender = self.sender
+        if sender and sender is not threading.current_thread():
+            sender.join(timeout=1.0)
+        if clear and block_id:
+            self._clear_block(block_id)
+        with self.lock:
+            self.pending = ""
+            self.used_bytes = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close(clear=True)
+        return False
 
 
 ALLOW_PRIVATE_PROVIDER = os.environ.get("HARNESS_ALLOW_PRIVATE_PROVIDER", "") == "1"
@@ -2109,7 +2272,7 @@ def _stream_text(value):
     return ""
 
 
-def _read_provider_stream(resp, on_content, on_tool_calls):
+def _read_provider_stream(resp, on_content, on_tool_calls, on_reasoning=None):
     content_parts = []
     tool_map = {}
     usage = {}
@@ -2136,6 +2299,9 @@ def _read_provider_stream(resp, on_content, on_tool_calls):
         if choice.get("finish_reason"):
             finish_reason = str(choice.get("finish_reason") or "")
         delta = choice.get("delta") or {}
+        reasoning = _stream_text(delta.get("reasoning_content")) or _stream_text(delta.get("reasoning"))
+        if reasoning and on_reasoning:
+            on_reasoning(reasoning)
         text = _stream_text(delta.get("content"))
         if text:
             if not content_started and text.strip():
@@ -2181,7 +2347,7 @@ def _read_provider_stream(resp, on_content, on_tool_calls):
     return message, usage or {}
 
 
-def _provider_call_once(url, provider_key, body, stream_mode, on_content=None, on_tool_calls=None):
+def _provider_call_once(url, provider_key, body, stream_mode, on_content=None, on_tool_calls=None, on_reasoning=None):
     payload = dict(body)
     payload["stream"] = bool(stream_mode)
     if stream_mode:
@@ -2199,7 +2365,7 @@ def _provider_call_once(url, provider_key, body, stream_mode, on_content=None, o
             except Exception:
                 ctype = ""
             if stream_mode and "application/json" not in ctype:
-                return _read_provider_stream(resp, on_content, on_tool_calls)
+                return _read_provider_stream(resp, on_content, on_tool_calls, on_reasoning)
             raw = resp.read(4_000_000).decode("utf-8", "replace")
             return _completion_parts(json.loads(raw))
     except urllib.error.HTTPError as error:
@@ -2215,20 +2381,25 @@ def _provider_call_once(url, provider_key, body, stream_mode, on_content=None, o
         raise RuntimeError("provider_error: " + str(error)[:300])
 
 
-def provider_chat(agent, messages, tools=None, max_tokens=1400, temperature=0.2, on_content=None, on_tool_calls=None):
+def provider_chat(agent, messages, tools=None, max_tokens=1400, temperature=0.2, on_content=None, on_tool_calls=None, on_reasoning=None, on_reasoning_reset=None):
     base_url, model_id, provider_key, _managed = effective_provider(agent)
     url = chat_url(base_url)
     body = {"model": model_id, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
     if tools:
         body["tools"] = tools
         body["tool_choice"] = "auto"
-    streaming = on_content is not None
+    streaming = on_content is not None or on_reasoning is not None
     last_error = None
     for attempt in range(2):
+        if attempt > 0 and on_reasoning_reset:
+            try:
+                on_reasoning_reset()
+            except Exception:
+                pass
         try:
             if streaming:
                 try:
-                    return _provider_call_once(url, provider_key, body, True, on_content, on_tool_calls)
+                    return _provider_call_once(url, provider_key, body, True, on_content, on_tool_calls, on_reasoning)
                 except _StreamUnsupported:
                     streaming = False
             return _provider_call_once(url, provider_key, body, False)
@@ -3800,7 +3971,7 @@ def relay_can_create_chats(relay):
     return bool(relay_key_info(relay).get("can_create_chats"))
 
 
-def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, purpose="chat", purpose_chat_id=None, newer_check=None, agent_triggered=False):
+def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, purpose="chat", purpose_chat_id=None, newer_check=None, agent_triggered=False, live_thinking=None):
     check_budget(agent)
     key_info = relay_key_info(relay)
     can_create_chats = bool(key_info.get("can_create_chats")) and not agent_triggered
@@ -3847,6 +4018,9 @@ def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, pu
         if hb:
             provider_kwargs["on_content"] = on_content_start
             provider_kwargs["on_tool_calls"] = on_tool_calls_start
+        if live_thinking is not None:
+            provider_kwargs["on_reasoning"] = live_thinking.push
+            provider_kwargs["on_reasoning_reset"] = live_thinking.reset_attempt
         message, usage = provider_chat(agent, model_messages, **provider_kwargs)
         record_usage(agent["id"], purpose_chat_id if purpose_chat_id is not None else chat["id"], agent["model"], usage, purpose)
         calls = message.get("tool_calls") or []
@@ -3906,6 +4080,9 @@ def run_tools_and_reply(agent, relay, chat, messages, extra_instruction=None, pu
             if repair_hb:
                 repair_kwargs["on_content"] = lambda: repair_hb.set_activity("almost done")
                 repair_kwargs["on_tool_calls"] = lambda: repair_hb.set_activity("thinking")
+            if live_thinking is not None:
+                repair_kwargs["on_reasoning"] = live_thinking.push
+                repair_kwargs["on_reasoning_reset"] = live_thinking.reset_attempt
             repair_message, repair_usage = provider_chat(agent, repair_messages, **repair_kwargs)
             record_usage(agent["id"], purpose_chat_id if purpose_chat_id is not None else chat["id"], agent["model"], repair_usage, purpose)
             repair_finish_reason = str(repair_message.get("_finish_reason") or "")
@@ -5054,45 +5231,51 @@ def process_chat(agent, relay, stat):
         reply_text = ""
         fallback_used = False
         try:
-            with PresenceHeartbeat(relay, chat_id, initial_activity) as hb:
-                agent["_heartbeat"] = hb
-                try:
-                    reply_text, quote_target = run_tools_and_reply(
-                        agent,
-                        relay,
-                        chat,
-                        context_messages,
-                        extra_instruction=batch_reply_instruction(batch_messages),
-                        purpose="chat",
-                        purpose_chat_id=chat_id,
-                        newer_check=lambda: newer_owner_check(batch_until),
-                        agent_triggered=(trigger_kind == "agent"),
-                    )
-                    if newer_owner_check(batch_until):
-                        raise SupersededReply()
-                except SupersededReply:
-                    raise
-                except Exception as error:
-                    fallback_used = True
-                    quote_target = None
-                    reply_text = "I couldn't finish that reply just now. Please try again in a little while."
-                    audit(
-                        agent["id"],
-                        chat_id,
-                        "reply_fallback",
-                        f"messages={','.join(str(i) for i in batch_ids)}",
-                        "allowed",
-                        result="provider_or_tool_error",
-                        error=str(error)[:300],
-                    )
-                if hb.activity != "almost done":
-                    hb.set_activity("composing")
-                token = unique_token(agent, chat_id, "batch:" + ",".join(str(i) for i in batch_ids))
-                save_dispatch(agent["id"], chat_id, token, reply_text, batch_until, quote_target, trigger_kind=trigger_kind)
-                dispatch = get_dispatch(agent["id"], chat_id)
-                if hb.activity != "almost done":
-                    hb.set_activity("almost done")
-                posted_id = deliver_dispatch(agent, relay, chat, chat_id, dispatch)
+            with LiveThinking(relay, chat_id) as live_thinking:
+                with PresenceHeartbeat(relay, chat_id, initial_activity) as hb:
+                    agent["_heartbeat"] = hb
+                    try:
+                        reply_text, quote_target = run_tools_and_reply(
+                            agent,
+                            relay,
+                            chat,
+                            context_messages,
+                            extra_instruction=batch_reply_instruction(batch_messages),
+                            purpose="chat",
+                            purpose_chat_id=chat_id,
+                            newer_check=lambda: newer_owner_check(batch_until),
+                            agent_triggered=(trigger_kind == "agent"),
+                            live_thinking=live_thinking,
+                        )
+                        if newer_owner_check(batch_until):
+                            raise SupersededReply()
+                    except SupersededReply:
+                        raise
+                    except Exception as error:
+                        fallback_used = True
+                        quote_target = None
+                        reply_text = "I couldn't finish that reply just now. Please try again in a little while."
+                        audit(
+                            agent["id"],
+                            chat_id,
+                            "reply_fallback",
+                            f"messages={','.join(str(i) for i in batch_ids)}",
+                            "allowed",
+                            result="provider_or_tool_error",
+                            error=str(error)[:300],
+                        )
+                    try:
+                        live_thinking.flush()
+                    except Exception:
+                        pass
+                    if hb.activity != "almost done":
+                        hb.set_activity("composing")
+                    token = unique_token(agent, chat_id, "batch:" + ",".join(str(i) for i in batch_ids))
+                    save_dispatch(agent["id"], chat_id, token, reply_text, batch_until, quote_target, trigger_kind=trigger_kind)
+                    dispatch = get_dispatch(agent["id"], chat_id)
+                    if hb.activity != "almost done":
+                        hb.set_activity("almost done")
+                    posted_id = deliver_dispatch(agent, relay, chat, chat_id, dispatch)
             agent["_heartbeat"] = None
         except SupersededReply:
             agent["_heartbeat"] = None
@@ -5258,20 +5441,26 @@ def process_task(agent, relay, task):
         return
     with PresenceHeartbeat(relay, chat_id, "thinking") as hb:
         agent["_heartbeat"] = hb
-        reply, quote_target = run_tools_and_reply(
-            agent,
-            relay,
-            chat,
-            messages,
-            extra_instruction=f"Scheduled task due now: {task['title']}\nInstruction: {task['prompt']}",
-            purpose="task",
-            purpose_chat_id=chat_id,
-        )
-        if hb.activity != "almost done":
-            hb.set_activity("composing")
-        if hb.activity != "almost done":
-            hb.set_activity("almost done")
-        post_reply(agent, relay, chat, reply, quote_target, int(max([int(m.get("id") or 0) for m in messages] or [0])), purpose_basis=f"task:{task['id']}:{task['due_at']}")
+        with LiveThinking(relay, chat_id) as live_thinking:
+            reply, quote_target = run_tools_and_reply(
+                agent,
+                relay,
+                chat,
+                messages,
+                extra_instruction=f"Scheduled task due now: {task['title']}\nInstruction: {task['prompt']}",
+                purpose="task",
+                purpose_chat_id=chat_id,
+                live_thinking=live_thinking,
+            )
+            try:
+                live_thinking.flush()
+            except Exception:
+                pass
+            if hb.activity != "almost done":
+                hb.set_activity("composing")
+            if hb.activity != "almost done":
+                hb.set_activity("almost done")
+            post_reply(agent, relay, chat, reply, quote_target, int(max([int(m.get("id") or 0) for m in messages] or [0])), purpose_basis=f"task:{task['id']}:{task['due_at']}")
     agent["_heartbeat"] = None
     clear_chat_failure(agent["id"], chat_id)
     every = int(task.get("every_seconds") or 0)

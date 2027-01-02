@@ -7,6 +7,7 @@ import os
 import socket
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 from unittest import mock
@@ -3122,3 +3123,181 @@ class PlanAllowanceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HarnessLiveThinkingTests(unittest.TestCase):
+    class Stream:
+        def __init__(self, lines, content_type="text/event-stream"):
+            self.lines = lines
+            self.headers = {"Content-Type": content_type}
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def __iter__(self): return iter(self.lines)
+
+    class ThinkingRelay:
+        def __init__(self):
+            self.calls = []
+        def thinking(self, chat_id, block_id, seq, delta="", clear=False):
+            self.calls.append({"chat_id": chat_id, "block_id": block_id, "seq": seq, "delta": delta, "clear": clear})
+            return {}
+
+    def stream_agent(self):
+        agent = make_agent("Thinking Stream")
+        h.DB.run("UPDATE agents SET base_url=?, provider_key=?, model=? WHERE id=?", ("https://api.example.com/v1", "secret", "deepseek-v4.1-flash", agent["id"]))
+        return h.get_agent(agent["id"])
+
+    def test_reasoning_content_deltas_are_captured_without_joining_content(self):
+        agent = self.stream_agent()
+        lines = [
+            b'data: {"choices":[{"delta":{"role":"assistant"}}]}\n',
+            b'data: {"choices":[{"delta":{"reasoning_content":"Let me "}}]}\n',
+            b'data: {"choices":[{"delta":{"reasoning_content":"think."}}]}\n',
+            b'data: {"choices":[{"delta":{"reasoning":{"encrypted_content":"opaque"}}}]}\n',
+            b'data: {"choices":[{"delta":{"content":"Final"}}]}\n',
+            b'data: {"choices":[{"delta":{"content":" answer"}}]}\n',
+            b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n',
+            b'data: [DONE]\n',
+        ]
+        events = []
+        with mock.patch.object(h.socket, "getaddrinfo", return_value=[(h.socket.AF_INET, h.socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]), mock.patch.object(h.urllib.request, "urlopen", return_value=self.Stream(lines)):
+            message, _usage = h.provider_chat(
+                agent,
+                [{"role": "user", "content": "hi"}],
+                on_content=lambda: events.append(("content", "almost done")),
+                on_tool_calls=lambda: events.append(("tool", "thinking")),
+                on_reasoning=lambda text: events.append(("reasoning", text)),
+            )
+        self.assertEqual(message["content"], "Final answer")
+        self.assertNotIn("reasoning_content", message)
+        self.assertNotIn("reasoning", message)
+        self.assertEqual([e for e in events if e[0] == "reasoning"], [("reasoning", "Let me "), ("reasoning", "think.")])
+        self.assertEqual(events[-1], ("content", "almost done"), "content still starts almost done as before")
+
+    def test_live_thinking_trims_caps_flushes_and_clears(self):
+        relay = self.ThinkingRelay()
+        live = h.LiveThinking(relay, 12, flush_seconds=10)
+        live.push("  \n\t ")
+        self.assertFalse(live.started)
+        self.assertEqual(relay.calls, [])
+        live.push("  First thought")
+        live.push(" continues")
+        self.assertTrue(live.flush())
+        self.assertEqual(len(relay.calls), 1)
+        self.assertEqual(relay.calls[0]["chat_id"], 12)
+        self.assertEqual(relay.calls[0]["delta"], "First thought continues")
+        self.assertEqual(relay.calls[0]["seq"], 1)
+        block_id = relay.calls[0]["block_id"]
+        self.assertTrue(block_id)
+        live.push("x" * 20000)
+        self.assertTrue(live.flush())
+        self.assertTrue(live.capped)
+        self.assertEqual(relay.calls[-1]["block_id"], block_id)
+        self.assertEqual(relay.calls[-1]["seq"], 2)
+        total = b"".join(c["delta"].encode("utf-8") for c in relay.calls if not c["clear"])
+        self.assertLessEqual(len(total), h.THINKING_MAX_BYTES)
+        self.assertGreater(len(total), 15000)
+        live.push("ignored after cap")
+        self.assertFalse(live.flush())
+        live.close(clear=True)
+        self.assertEqual(relay.calls[-1]["clear"], True)
+        self.assertEqual(relay.calls[-1]["block_id"], block_id)
+        self.assertEqual(live.pending, "")
+        self.assertEqual(live.used_bytes, 0)
+
+    def test_live_thinking_sender_throttles_updates(self):
+        relay = self.ThinkingRelay()
+        live = h.LiveThinking(relay, 13, flush_seconds=0.06)
+        live.push("a")
+        deadline = time.time() + 1.0
+        while not relay.calls and time.time() < deadline:
+            time.sleep(0.005)
+        self.assertEqual(len(relay.calls), 1)
+        first_at = time.monotonic()
+        live.push("b")
+        live.push("c")
+        time.sleep(0.025)
+        self.assertEqual(len(relay.calls), 1, "updates within the throttle window stay pending")
+        while len(relay.calls) < 2 and time.monotonic() - first_at < 1.0:
+            time.sleep(0.005)
+        self.assertGreaterEqual(len(relay.calls), 2)
+        self.assertGreaterEqual(time.monotonic() - first_at, 0.04)
+        self.assertEqual("".join(c["delta"] for c in relay.calls if not c["clear"]), "abc")
+        live.close(clear=True)
+        self.assertEqual(relay.calls[-1]["clear"], True)
+
+    def test_live_thinking_resets_on_provider_retry(self):
+        relay = self.ThinkingRelay()
+        live = h.LiveThinking(relay, 14, flush_seconds=10)
+        live.push("partial")
+        live.flush()
+        old_block = relay.calls[-1]["block_id"]
+        live.reset_attempt()
+        self.assertTrue(any(c["clear"] and c["block_id"] == old_block for c in relay.calls))
+        live.push("fresh")
+        live.flush()
+        fresh = [c for c in relay.calls if not c["clear"]][-1]
+        self.assertNotEqual(fresh["block_id"], old_block)
+        self.assertEqual(fresh["delta"], "fresh")
+        self.assertEqual(fresh["seq"], 1)
+        live.close(clear=True)
+
+    def test_tool_rounds_use_one_thinking_block_and_reasoning_is_not_saved(self):
+        class FakeRelay:
+            def __init__(self, responses):
+                self.responses = list(responses)
+                self.calls = []
+            def thinking(self, chat_id, block_id, seq, delta="", clear=False):
+                self.calls.append({"chat_id": chat_id, "block_id": block_id, "seq": seq, "delta": delta, "clear": clear})
+                return {}
+            def request(self, method, path, body=None, timeout=30):
+                if self.responses:
+                    return self.responses.pop(0)
+                return 200, {}
+        agent = {**make_agent("Thinking Tool Loop"), "permission": 2}
+        agent["_heartbeat"] = type("HB", (), {"activity": "thinking", "set_activity": lambda self, value: setattr(self, "activity", value)})()
+        relay = FakeRelay([(200, {"key": {"id": 5, "name": agent["name"], "can_create_chats": False}})])
+        chat = {"id": 98, "title": "Thinking", "mode": "free", "quick": True, "participants": [{"name": "Owner"}, {"name": agent["name"]}]}
+        messages = [{"id": 1, "author_kind": "owner", "author": "Owner", "body": "Check something", "deleted": False}]
+        calls = {"n": 0}
+        def fake_provider(agent_arg, model_messages, **kwargs):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                kwargs["on_reasoning"]("Round one ")
+                kwargs["on_tool_calls"]()
+                return {"content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "search_memory", "arguments": "{\"query\":\"anything\"}"}}]}, {"total_tokens": 2}
+            kwargs["on_reasoning"]("round two")
+            kwargs["on_content"]()
+            return {"content": "Final answer"}, {"total_tokens": 2}
+        with mock.patch.object(h, "provider_chat", side_effect=fake_provider):
+            with h.LiveThinking(relay, 98, flush_seconds=10) as live:
+                reply, _quote = h.run_tools_and_reply(agent, relay, chat, messages, live_thinking=live)
+                live.flush()
+        self.assertEqual(reply, "Final answer")
+        deltas = [c for c in relay.calls if not c["clear"]]
+        self.assertEqual(len({c["block_id"] for c in deltas}), 1, "tool rounds resume the same Thinking block")
+        self.assertEqual("".join(c["delta"] for c in deltas), "Round one round two")
+        self.assertTrue(relay.calls[-1]["clear"], "live block is cleared when the reply attempt ends")
+        audit_text = json.dumps(h.DB.run("SELECT * FROM audit WHERE agent_id=?", (agent["id"],), commit=False, fetch="all"))
+        self.assertNotIn("Round one", audit_text)
+        self.assertNotIn("round two", audit_text)
+
+    def test_live_thinking_failure_clears_and_non_reasoning_stays_silent(self):
+        relay = self.ThinkingRelay()
+        with self.assertRaises(RuntimeError):
+            with h.LiveThinking(relay, 21, flush_seconds=10) as live:
+                live.push("doomed thought")
+                live.flush()
+                raise RuntimeError("provider failed")
+        self.assertTrue(relay.calls[-1]["clear"])
+        self.assertEqual(relay.calls[-1]["delta"], "")
+        self.assertTrue(live.closed)
+        self.assertEqual(live.pending, "")
+        self.assertEqual(live.used_bytes, 0)
+
+        relay2 = self.ThinkingRelay()
+        agent = self.stream_agent()
+        lines = [b'data: {"choices":[{"delta":{"content":"No reasoning here"}}]}\n', b'data: [DONE]\n']
+        with h.LiveThinking(relay2, 22, flush_seconds=10) as silent:
+            with mock.patch.object(h.socket, "getaddrinfo", return_value=[(h.socket.AF_INET, h.socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]), mock.patch.object(h.urllib.request, "urlopen", return_value=self.Stream(lines)):
+                h.provider_chat(agent, [{"role": "user", "content": "hi"}], on_content=lambda: None, on_reasoning=silent.push)
+        self.assertEqual(relay2.calls, [], "non-reasoning model produces no thinking events or clear placeholder")

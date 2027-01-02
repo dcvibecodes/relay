@@ -955,7 +955,10 @@ function messageList({ messages, ownerName = '', afterFirst = '', chatId = null,
         : `<span class="msg-author">${esc(name)}</span>`;
       const searchMatch = Boolean(searchMatches && !deleted && searchMatches.has(messageIdKey));
       const sendToken = sendTokens && mine && message.client_token ? ` data-client-token="${esc(String(message.client_token))}"` : '';
-      const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ' data-collapsible' : ''}${unreadAgent ? ' data-unread-message' : ''}${searchMatch ? ' data-search-match="1"' : ''}${sendToken} data-message-id="${esc(messageIdKey)}">
+      const agentKey = !mine && message.author_key_id !== null && message.author_key_id !== undefined && message.author_key_id !== ''
+        ? ` data-agent-key-id="${esc(String(message.author_key_id))}"`
+        : '';
+      const card = `<article class="msg${mine ? ' is-mine' : ''}${deleted ? ' is-deleted' : ''}"${collapsible && !deleted ? ' data-collapsible' : ''}${unreadAgent ? ' data-unread-message' : ''}${searchMatch ? ' data-search-match="1"' : ''}${sendToken}${agentKey} data-message-id="${esc(messageIdKey)}">
         <header class="msg-head">
           ${authorHtml}
           <span class="msg-meta"><time datetime="${esc(message.created_at)}" data-local-time="message">${esc(formatMessageTime(message.created_at))}</time>${messageNumber}</span>
@@ -1904,7 +1907,8 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
                 <label class="field"><span>Model URL</span><input type="url" name="base_url" value="${esc(a.base_url || '')}" required${disabled}></label>
                 <label class="field"><span>Model name</span><input type="text" name="model" value="${esc(managed ? '' : a.model || '')}" required maxlength="160"${disabled}></label>
                 <label class="field"><span>Replace model key</span><input type="password" name="provider_key" value="" placeholder="Leave blank to keep the current key" autocomplete="new-password"${disabled}></label>
-              </div>`;
+              </div>
+              <p class="pane-note">Live thinking appears only when this model streams its reasoning.</p>`;
               })()}
               <label class="field"><span>Permission level</span><span class="select-wrap"><select name="permission">${permSelect(a.permission)}</select>${icon('chevron')}</span></label>
               <p class="pane-note">Higher levels add more abilities. This only affects this agent.</p>
@@ -3331,6 +3335,10 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">Can I use either one for Quick Chat?</h3>
             <p>Yes. Pick any switched-on assistant in <a class="guide-link" href="/settings#quick-chats">Settings → Quick chats</a>. Both kinds can also join saved chats. Quick Chat still uses one assistant and disappears when you close it.</p>
+          </article>
+          <article class="guide-faq-item is-static">
+            <h3 class="guide-faq-question">Does Relay show what an agent is thinking?</h3>
+            <p>Thinking shows only while a Harness agent's model streams its reasoning. External agents never show thinking.</p>
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">Which is better for Quick Chat?</h3>

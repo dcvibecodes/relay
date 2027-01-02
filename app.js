@@ -37,6 +37,7 @@ const { parseTrafficExclusions, isExcludedIp } = require('./traffic-filter');
 const { REACTIONS, REACTION_KEYS, REACTION_BY_KEY, isValidReaction } = require('./reactions');
 const { resolveMentions } = require('./mentions');
 const { createActiveChatPresence } = require('./active-chat');
+const { createLiveThinking } = require('./live-thinking');
 const { createLinkPreviewService } = require('./link-previews');
 const { createHarnessClient } = require('./harness');
 const relayGuide = require('./relay-guide');
@@ -1324,6 +1325,8 @@ function createApp(options = {}) {
     }
   }
   const activeChatPresence = createActiveChatPresence();
+  const liveThinking = createLiveThinking();
+  app.locals.liveThinking = liveThinking;
   function originOf(req) {
     return String(req.get('x-relay-client') || '').trim().slice(0, 120);
   }
@@ -1349,6 +1352,40 @@ function createApp(options = {}) {
       if (ownerId !== null) ownerEventClock.set(ownerId, at);
       wakeAgentWaiters(ownerId);
     }
+  }
+  function writeThinkingFrame(client, payload) {
+    const frame = `event: update\ndata: ${JSON.stringify({ type: 'thinking', ...payload, at: Date.now(), version: pkg.version })}\n\n`;
+    try {
+      client.res.write(frame);
+    } catch {
+      cleanupSseClient(client);
+    }
+  }
+  function publishThinking(ownerId, payload) {
+    for (const client of [...sseClients]) {
+      if (client.ownerId !== Number(ownerId)) continue;
+      writeThinkingFrame(client, payload);
+    }
+  }
+  function publishThinkingClear(entry) {
+    if (!entry) return;
+    publishThinking(entry.ownerId, {
+      chat_id: entry.chatId,
+      key_id: entry.keyId,
+      agent_name: entry.agentName,
+      block_id: entry.blockId,
+      phase: 'clear',
+    });
+  }
+  function clearLiveThinkingKey(ownerId, keyId, chatId = null) {
+    const removed = liveThinking.clearKey(ownerId, keyId, chatId);
+    removed.forEach(publishThinkingClear);
+    return removed;
+  }
+  function clearLiveThinkingChat(ownerId, chatId, keepKeyIds = null) {
+    const removed = liveThinking.clearChat(ownerId, chatId, keepKeyIds);
+    removed.forEach(publishThinkingClear);
+    return removed;
   }
   app.locals.syncAllHarnessEntitlements = syncAllHarnessEntitlements;
   app.locals.closeSse = () => {
@@ -1596,6 +1633,7 @@ function createApp(options = {}) {
     for (const [keyId, entry] of [...agentPresence.entries()]) {
       if (entry.expiresAt <= now) {
         agentPresence.delete(keyId);
+        clearLiveThinkingKey(entry.ownerId, keyId, entry.chatId);
         publishPresenceChange(entry);
       }
     }
@@ -1611,12 +1649,14 @@ function createApp(options = {}) {
       agentPresence.delete(keyId);
       removed = true;
     }
+    clearLiveThinkingChat(ownerId, id, keepKeyIds);
     if (removed) publish('presence', id, '', ownerId);
   }
 
   function clearAgentPresenceForKey(ownerId, keyId) {
     const id = Number(keyId);
     const entry = agentPresence.get(id);
+    clearLiveThinkingKey(ownerId, id);
     if (!entry || entry.ownerId !== ownerId) return false;
     agentPresence.delete(id);
     publishPresenceChange(entry);
@@ -1625,6 +1665,7 @@ function createApp(options = {}) {
 
   function clearWorkingPresence(ownerId, keyId, chatId) {
     const id = Number(keyId);
+    clearLiveThinkingKey(ownerId, id, chatId);
     const entry = agentPresence.get(id);
     if (!entry || entry.ownerId !== ownerId || entry.chatId !== Number(chatId) || entry.state !== 'working') return false;
     agentPresence.delete(id);
@@ -2047,6 +2088,8 @@ function createApp(options = {}) {
     }, 15000);
     if (typeof client.timer.unref === 'function') client.timer.unref();
     sseClients.add(client);
+    const thinkingSnapshot = liveThinking.forOwner(req.owner.id);
+    if (thinkingSnapshot.length) writeThinkingFrame(client, { phase: 'snapshot', entries: thinkingSnapshot });
     const cleanup = () => cleanupSseClient(client);
     res.on('close', cleanup);
     res.on('error', cleanup);
@@ -2881,6 +2924,7 @@ function createApp(options = {}) {
       ok: true,
       version: pkg.version,
       unreadAfterId,
+      thinking: liveThinking.forChat(req.owner.id, freshChat.id),
       mainHtml: threadPaneFor(req, freshChat, {
         notice: pageNotice(req.query, req.owner),
         aroundMessageId: jump ? jump.id : null,
@@ -3029,6 +3073,7 @@ function createApp(options = {}) {
     }
     const now = Date.now();
     if (state === 'idle') {
+      clearLiveThinkingKey(ownerId, keyId);
       const existing = agentPresence.get(keyId);
       let changed = false;
       if (existing && existing.ownerId === ownerId) {
@@ -3065,6 +3110,10 @@ function createApp(options = {}) {
         agents_md: `${base}/agents.md`,
       });
     }
+    const previousPresence = activeAgentPresence(keyId, now);
+    if (state !== 'working' || (previousPresence && previousPresence.chatId !== chatId)) {
+      clearLiveThinkingKey(ownerId, keyId);
+    }
     const activity = cleanPresenceActivity(body.activity, state);
     const existing = activeAgentPresence(keyId, now);
     const same = Boolean(existing && existing.chatId === chatId && existing.state === state && (existing.activity || '') === activity);
@@ -3087,6 +3136,55 @@ function createApp(options = {}) {
     if (changed) publish('presence', chatId, '', ownerId);
     res.set('Cache-Control', 'no-store');
     res.json({ ok: true, presence: presenceShape(entry), changed, refreshed: true });
+  });
+
+  app.post('/api/chats/:id/thinking', apiPresenceAuth, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const ownerId = req.apiKey.owner_id;
+    const keyId = req.apiKey.id;
+    const chatId = Number(req.params.id);
+    if (!Number.isInteger(chatId) || chatId <= 0) return res.status(400).json({ ok: false, error: 'invalid_chat_id' });
+    const chat = store.getChatForParticipant(ownerId, chatId, keyId);
+    if (!chat) return res.status(404).json({ ok: false, error: 'chat_not_found' });
+    if (chat.status !== 'open') return res.status(409).json({ ok: false, error: 'chat_closed' });
+    if (!store.getHarnessBindingByKey(ownerId, keyId)) return res.status(403).json({ ok: false, error: 'harness_agent_required' });
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const blockId = String(body.block_id || '').trim().slice(0, 120);
+    if (!blockId) return res.status(400).json({ ok: false, error: 'invalid_block' });
+    if (body.clear === true) {
+      const entry = liveThinking.clear(ownerId, chatId, keyId, blockId);
+      if (entry) publishThinkingClear(entry);
+      return res.json({ ok: true, cleared: Boolean(entry) });
+    }
+    const delta = typeof body.delta === 'string' ? body.delta : '';
+    if (!delta) return res.status(400).json({ ok: false, error: 'invalid_delta' });
+    const rawSeq = Number(body.seq);
+    const seq = Number.isFinite(rawSeq) && rawSeq > 0 ? Math.floor(rawSeq) : 0;
+    const result = liveThinking.append({
+      ownerId,
+      chatId,
+      keyId,
+      agentName: req.apiKey.name,
+      blockId,
+      seq,
+      delta,
+    });
+    if (result.replaced) publishThinkingClear(result.replaced);
+    if (result.ignored) return res.json({ ok: true, ignored: true });
+    if (result.duplicate) return res.json({ ok: true, duplicate: true });
+    if (result.added) {
+      publishThinking(ownerId, {
+        chat_id: chatId,
+        key_id: keyId,
+        agent_name: req.apiKey.name,
+        block_id: result.entry.blockId,
+        seq: result.entry.seq,
+        phase: 'delta',
+        delta: result.added,
+        capped: Boolean(result.capped),
+      });
+    }
+    return res.json({ ok: true, capped: Boolean(result.capped) });
   });
 
   app.get('/chats/:id', requireOwner, (req, res) => {

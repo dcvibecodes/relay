@@ -11273,7 +11273,7 @@ test('long messages collapse with See more / See less inside chats, while shared
   assert.equal(reply.status, 201);
 
   const thread = await browser.request(`/chats/${chatId}`);
-  assert.match(thread.text, /<article class="msg" data-collapsible(?: data-unread-message)? data-message-id="\d+">/);
+  assert.match(thread.text, /<article class="msg" data-collapsible(?: data-unread-message)? data-agent-key-id="\d+" data-message-id="\d+">/);
   assert.match(thread.text, /<button type="button" class="msg-toggle" data-msg-toggle aria-expanded="false" hidden>See more<\/button>/);
   assert.match(thread.text, /Paragraph 30: this is a long message/);
 
@@ -18545,6 +18545,189 @@ test('8.4.9 Quick Chat keeps its composer focused and glides the first message',
   const continued = await browser.request(second.location);
   assert.equal(continued.status, 200);
   assert.match(continued.text, /data-client-token="quick-second-glide-token"/);
+});
+
+test('8.5.0 live Harness thinking streams in memory only and clears on reply or failure', async (t) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const http = require('node:http');
+  const { base, db, app, store } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const dev = await makeKey(browser, csrf, 'Dev');
+  const external = await makeKey(browser, csrf, 'External');
+  store.createHarnessBinding({ ownerId: 1, agentId: 'harness-thinking-dev', relayKeyId: dev.id, enabled: 1 });
+  const created = await browser.request('/chats', {
+    method: 'POST',
+    form: { csrf, topic: 'Live thinking room', mode: 'free', who_starts: String(dev.id), participants_submitted: '1', participants: [String(dev.id), String(external.id)] },
+  });
+  const chatId = Number(created.location.split('/').pop());
+  const second = await registerUser(base, 'other-thinker');
+  const other = await makeKey(second.browser, second.csrf, 'Other');
+  const postThinking = (key, payload, chat = chatId) =>
+    fetch(`${base}/api/chats/${chat}/thinking`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).then(async (response) => ({ status: response.status, body: await response.json(), cache: response.headers.get('cache-control') }));
+
+  let streamText = '';
+  const streamReq = http.get(`${base}/api/events?client=think-tab`, { headers: { cookie: browser.cookie(), accept: 'text/event-stream' } }, (res) => {
+    res.setEncoding('utf8');
+    res.on('data', (chunk) => { streamText += chunk; });
+  });
+  t.after(() => streamReq.destroy());
+  let otherText = '';
+  const otherReq = http.get(`${base}/api/events?client=other-tab`, { headers: { cookie: second.browser.cookie(), accept: 'text/event-stream' } }, (res) => {
+    res.setEncoding('utf8');
+    res.on('data', (chunk) => { otherText += chunk; });
+  });
+  t.after(() => otherReq.destroy());
+  const waitFor = async (predicate, label) => {
+    for (let i = 0; i < 160; i += 1) {
+      if (await predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.fail(`timed out waiting for ${label}`);
+  };
+  const parseFrames = (text) => text
+    .split('event: update\ndata: ')
+    .slice(1)
+    .map((part) => {
+      try {
+        return JSON.parse(part.split('\n')[0]);
+      } catch {
+        return null;
+      }
+    })
+    .filter(Boolean);
+  await waitFor(() => streamText.includes(': connected') && otherText.includes(': connected'), 'SSE connect');
+
+  // Only a Harness-bound participant key may stream thinking.
+  assert.equal((await postThinking(external.key, { block_id: 'b-ext', seq: 1, delta: 'external thought' })).status, 403);
+  assert.equal((await postThinking(other.key, { block_id: 'b-other', seq: 1, delta: 'other chat thought' })).status, 404);
+  assert.equal((await postThinking(dev.key, { block_id: 'b1', seq: 0, delta: '' })).status, 400);
+  assert.equal(app.locals.liveThinking.count(), 0, 'rejected thinking requests leave no buffer');
+
+  // Stream reasoning deltas to the owner SSE only and keep a snapshot for reloads.
+  const first = await postThinking(dev.key, { block_id: 'b1', seq: 1, delta: 'First private thought' });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.ok, true);
+  assert.equal(first.cache, 'no-store');
+  const secondDelta = await postThinking(dev.key, { block_id: 'b1', seq: 2, delta: ' and more' });
+  assert.equal(secondDelta.body.capped, false);
+  await waitFor(() => parseFrames(streamText).filter((f) => f.type === 'thinking' && f.phase === 'delta').length === 2, 'owner thinking SSE');
+  const thinkingFrames = () => parseFrames(streamText).filter((f) => f.type === 'thinking');
+  assert.deepEqual(thinkingFrames().map((f) => f.delta), ['First private thought', ' and more']);
+  assert.equal(thinkingFrames()[0].chat_id, chatId);
+  assert.equal(thinkingFrames()[0].key_id, dev.id);
+  assert.equal(thinkingFrames()[0].agent_name, 'Dev');
+  assert.equal(thinkingFrames()[0].block_id, 'b1');
+  assert.equal(parseFrames(otherText).filter((f) => f.type === 'thinking').length, 0, 'other owners never receive thinking');
+  assert.equal(parseFrames(streamText).some((f) => f.type === 'keys'), false, 'thinking auth stays silent');
+  const live = JSON.parse((await browser.request(`/chats/${chatId}/live`)).text);
+  assert.equal(live.thinking.length, 1);
+  assert.equal(live.thinking[0].text, 'First private thought and more');
+  assert.equal(live.thinking[0].agent_name, 'Dev');
+  assert.equal(live.thinking[0].block_id, 'b1');
+  const apiDetail = await (await fetch(`${base}/api/chats/${chatId}`, { headers: { authorization: `Bearer ${dev.key}` } })).json();
+  assert.equal(JSON.stringify(apiDetail).includes('First private thought'), false, 'reasoning is never in public agent chat JSON');
+  assert.equal(JSON.stringify(live.mainHtml).includes('First private thought'), false, 'reasoning is not server-rendered into thread HTML');
+  const page = await browser.request(`/chats/${chatId}`);
+  assert.equal(page.text.includes('First private thought'), false);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM messages WHERE body LIKE '%First private thought%'").get().n, 0, 'reasoning never reaches SQLite');
+
+  // New SSE connections get an immediate snapshot for reload/background return.
+  let snapshotText = '';
+  const snapReq = http.get(`${base}/api/events?client=snapshot-tab`, { headers: { cookie: browser.cookie(), accept: 'text/event-stream' } }, (res) => {
+    res.setEncoding('utf8');
+    res.on('data', (chunk) => { snapshotText += chunk; });
+  });
+  t.after(() => snapReq.destroy());
+  await waitFor(() => snapshotText.includes('"phase":"snapshot"') && snapshotText.includes('First private thought'), 'SSE thinking snapshot');
+  const snapFrame = parseFrames(snapshotText).find((f) => f.type === 'thinking' && f.phase === 'snapshot');
+  assert.equal(snapFrame.entries[0].chat_id, chatId);
+  assert.equal(snapFrame.entries[0].text, 'First private thought and more');
+
+  // Cap the relay buffer at 16 KiB and ignore further reasoning once capped.
+  const capped = await postThinking(dev.key, { block_id: 'b1', seq: 3, delta: 'x'.repeat(20000) });
+  assert.equal(capped.body.capped, true);
+  const cappedText = app.locals.liveThinking.forChat(1, chatId)[0].text;
+  assert.ok(Buffer.byteLength(cappedText, 'utf8') <= 16 * 1024, 'live thinking buffer is capped at 16 KiB');
+  assert.ok(Buffer.byteLength(cappedText, 'utf8') > 15 * 1024);
+  await postThinking(dev.key, { block_id: 'b1', seq: 4, delta: 'ignored' });
+  assert.equal(app.locals.liveThinking.forChat(1, chatId)[0].text, cappedText);
+
+  // Explicit clear folds the block away and frees memory.
+  const cleared = await postThinking(dev.key, { block_id: 'b1', clear: true, seq: 5 });
+  assert.equal(cleared.body.cleared, true);
+  assert.equal(app.locals.liveThinking.count(), 0);
+  await waitFor(() => parseFrames(streamText).some((f) => f.type === 'thinking' && f.phase === 'clear' && f.block_id === 'b1'), 'thinking clear SSE');
+  assert.equal(JSON.parse((await browser.request(`/chats/${chatId}/live`)).text).thinking.length, 0);
+
+  // A reply clears that agent’s live thinking and never stores reasoning in the message.
+  await postThinking(dev.key, { block_id: 'b2', seq: 1, delta: 'Thought before answer' });
+  const replied = await fetch(`${base}/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${dev.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Live thinking room', body: 'The answer' }),
+  });
+  assert.equal(replied.status, 201);
+  const repliedBody = await replied.json();
+  assert.equal(JSON.stringify(repliedBody).includes('Thought before answer'), false);
+  assert.equal(app.locals.liveThinking.count(), 0, 'reply clears live thinking');
+  const pageAfterReply = await browser.request(`/chats/${chatId}`);
+  assert.match(pageAfterReply.text, /<article class="msg[^"]*"[^>]*data-agent-key-id="\d+" data-message-id="\d+">/, 'agent messages expose their key id for reply matching');
+  assert.equal(pageAfterReply.text.includes('Thought before answer'), false);
+  assert.ok(parseFrames(streamText).some((f) => f.type === 'thinking' && f.phase === 'clear' && f.block_id === 'b2'));
+
+  // Presence idle clears a block after a turn failure or abandonment.
+  await postThinking(dev.key, { block_id: 'b3', seq: 1, delta: 'Thought before failure' });
+  assert.equal(app.locals.liveThinking.count(), 1);
+  const idle = await fetch(`${base}/api/presence`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${dev.key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ state: 'idle' }),
+  });
+  assert.equal(idle.status, 200);
+  assert.equal(app.locals.liveThinking.count(), 0, 'idle presence clears live thinking');
+
+  // Closing a chat also drops any live buffer.
+  await postThinking(dev.key, { block_id: 'b4', seq: 1, delta: 'Thought before close' });
+  await browser.request(`/chats/${chatId}/close`, { method: 'POST', form: { csrf } });
+  assert.equal(app.locals.liveThinking.count(), 0, 'closing a chat clears live thinking');
+  assert.equal((await postThinking(dev.key, { block_id: 'b5', seq: 1, delta: 'after close' })).status, 409);
+
+  // Static UI/contract guards for the approved visual and client behaviour.
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const views = fs.readFileSync(path.join(__dirname, 'views.js'), 'utf8');
+  const guideText = fs.readFileSync(path.join(__dirname, 'relay-guide.json'), 'utf8');
+  assert.match(js, /function handleThinkingEvent\(payload\)/);
+  assert.match(js, /if \(payload && payload\.type === 'thinking'\) \{\s*handleThinkingEvent\(payload\);\s*return;\s*\}/);
+  assert.match(js, /function syncThinkingSnapshot\(entries, chatId\)/);
+  assert.match(js, /function settleThinkingBeforeReply\(data, chatId\)/);
+  assert.match(js, /function autoScrollThinking\(block, immediate\)/);
+  assert.match(js, /body\.addEventListener\('touchstart', stopAuto/);
+  assert.match(js, /body\.addEventListener\('wheel', stopAuto/);
+  assert.match(js, /block\.userScrolled = true;/);
+  assert.match(js, /block\.userScrolled\) return;/);
+  assert.match(js, /function removeThinkingBlock\(keyId, blockId, animate\)/);
+  assert.match(js, /data-thinking-expanded/);
+  assert.match(js, /label\.textContent = 'Thinking'/);
+  assert.match(js, /function clearThinkingState\(\)/);
+  assert.match(css, /\.live-thinking \{[^}]*max-width:\s*100%;[^}]*color:\s*var\(--text-3\);/s);
+  assert.doesNotMatch(css, /\.live-thinking \{[^}]*(?:border:|background:)/s, 'thinking is not a card or boxy control');
+  assert.match(css, /\.thinking-toggle \{[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*appearance:\s*none;/s);
+  assert.match(css, /\.thinking-body \{[^}]*max-height:\s*min\(34dvh, 280px\);[^}]*overflow-y:\s*auto;[^}]*mask-image:\s*linear-gradient\(to bottom, transparent 0, #000 14px, #000 100%\);/s);
+  assert.match(css, /\.thinking-text \{[^}]*color:\s*var\(--text-3\);[^}]*font-style:\s*italic;/s);
+  assert.match(css, /\.thinking-collapse \{[^}]*grid-template-rows:\s*0fr;[^}]*transition:\s*grid-template-rows 0\.24s cubic-bezier\(0\.22, 1, 0\.36, 1\)/s);
+  assert.match(css, /\.live-thinking\[data-thinking-expanded="true"\] \.thinking-collapse \{\s*grid-template-rows:\s*1fr;/s);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.thinking-chevron,\s*\.thinking-collapse \{\s*transition:\s*none;/s);
+  assert.match(views, /Does Relay show what an agent is thinking\?/);
+  assert.match(views, /Thinking shows only while a Harness agent's model streams its reasoning\. External agents never show thinking\./);
+  assert.match(views, /Live thinking appears only when this model streams its reasoning\./);
+  assert.match(guideText, /Live thinking appears only while a Harness agent's model streams its reasoning/);
+  assert.equal(JSON.stringify(db.prepare('SELECT * FROM messages').all()).includes('First private thought'), false);
 });
 
 test('home-screen badge count definition matches saved-chat chat-list unread and is per owner', async (t) => {

@@ -10920,6 +10920,133 @@ body:not(.view-list):has([data-update-ready]:not([hidden])) .sidebar-sync-pill {
 }
 
 
+/* ---------- live Harness thinking (8.5.0) ---------- */
+.live-thinking {
+  flex: none;
+  align-self: stretch;
+  width: 100%;
+  max-width: 100%;
+  margin: 0 0 12px;
+  padding: 0 7px;
+  box-sizing: border-box;
+  color: var(--text-3);
+}
+.live-thinking.is-thinking-folding {
+  overflow: hidden;
+  pointer-events: none;
+}
+.thinking-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.thinking-toggle:hover {
+  color: var(--text-2);
+  background: transparent;
+}
+.thinking-toggle:focus-visible {
+  outline: 2px solid var(--text-3);
+  outline-offset: 2px;
+  color: var(--text-2);
+}
+.thinking-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  line-height: 0;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.thinking-chevron svg {
+  display: block;
+}
+.live-thinking[data-thinking-expanded="true"] .thinking-chevron {
+  transform: rotate(180deg);
+}
+.thinking-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+}
+.live-thinking[data-thinking-expanded="true"] .thinking-collapse {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.thinking-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+.thinking-body {
+  max-height: min(34dvh, 280px);
+  margin-top: 4px;
+  padding: 2px 4px 2px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  -webkit-overflow-scrolling: touch;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 100%);
+}
+.thinking-body::-webkit-scrollbar {
+  width: 6px;
+}
+.thinking-body::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--line);
+}
+.thinking-text {
+  margin: 0;
+  color: var(--text-3);
+  font-family: inherit;
+  font-size: 13px;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px), (hover: none) and (pointer: coarse) {
+  .live-thinking {
+    margin-bottom: 10px;
+    padding: 0 4px;
+  }
+  .thinking-toggle {
+    min-height: 32px;
+  }
+  .thinking-toggle::after {
+    content: '';
+    position: absolute;
+    inset: -6px -6px;
+  }
+  .thinking-body {
+    max-height: min(32dvh, 230px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thinking-chevron,
+  .thinking-collapse {
+    transition: none;
+  }
+}
+
 /* ---------- quick-add mentions from status chips (4.1.0) ---------- */
 
 button.move-status-chip {

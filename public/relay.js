@@ -30,6 +30,8 @@
     pending: false,
     pendingAway: false,
   };
+  var thinkingState = { blocks: {}, folds: {} };
+  var THINKING_FOLD_MS = 180;
   var LIVE_RETRY_MS = 2000;
   var LIVE_POLL_MS = 30000;
   var PRESENCE_POLL_MS = 30000;
@@ -6221,6 +6223,400 @@
     animation.oncancel = cleanup;
   }
 
+  function thinkingNow() {
+    return window.performance && typeof window.performance.now === 'function' ? window.performance.now() : Date.now();
+  }
+
+  function currentThinkingChatId() {
+    var main = document.querySelector('.app > .main');
+    return main ? main.getAttribute('data-chat-id') || '' : '';
+  }
+
+  function thinkingThread() {
+    return document.querySelector('.app > .main .thread');
+  }
+
+  function thinkingChevronMarkup() {
+    return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  }
+
+  function makeThinkingBlock(entry) {
+    var started = Date.parse(String((entry && entry.started_at) || ''));
+    return {
+      keyId: String((entry && entry.key_id) || ''),
+      agentName: String((entry && entry.agent_name) || ''),
+      blockId: String((entry && entry.block_id) || ''),
+      text: String((entry && entry.text) || ''),
+      startedAt: Number.isFinite(started) ? started : Date.now(),
+      expanded: true,
+      userScrolled: false,
+      programmaticUntil: 0,
+      node: null,
+      toggle: null,
+      collapse: null,
+      body: null,
+      textEl: null,
+      renderFrame: 0,
+    };
+  }
+
+  function autoScrollThinking(block, immediate) {
+    if (!block || !block.body || block.userScrolled) return;
+    var max = Math.max(0, block.body.scrollHeight - block.body.clientHeight);
+    if (max <= 0 || Math.abs(block.body.scrollTop - max) < 1) return;
+    var distance = max - block.body.scrollTop;
+    block.programmaticUntil = thinkingNow() + 500;
+    if (
+      !immediate &&
+      distance <= Math.max(160, Math.round(block.body.clientHeight * 0.75)) &&
+      !prefersReducedMotion() &&
+      typeof block.body.scrollTo === 'function'
+    ) {
+      try {
+        block.body.scrollTo({ top: max, behavior: 'smooth' });
+        return;
+      } catch (error) {
+        /* fall back to instant scroll */
+      }
+    }
+    block.body.scrollTop = max;
+  }
+
+  function setThinkingExpanded(block, expanded) {
+    if (!block) return;
+    block.expanded = Boolean(expanded);
+    if (!block.node) return;
+    block.toggle.setAttribute('aria-expanded', block.expanded ? 'true' : 'false');
+    block.node.setAttribute('data-thinking-expanded', block.expanded ? 'true' : 'false');
+    if (block.expanded && !block.userScrolled) {
+      window.setTimeout(function () {
+        if (block.node && block.node.isConnected) autoScrollThinking(block, false);
+      }, prefersReducedMotion() ? 0 : 240);
+    }
+  }
+
+  function createThinkingNode(block) {
+    var node = document.createElement('aside');
+    node.className = 'live-thinking';
+    node.setAttribute('data-live-thinking', '');
+    node.setAttribute('data-thinking-agent-key-id', block.keyId);
+    node.setAttribute('data-thinking-block-id', block.blockId);
+    node.setAttribute('data-thinking-expanded', 'false');
+    node.setAttribute('role', 'group');
+    node.setAttribute('aria-label', block.agentName ? block.agentName + ' thinking' : 'Thinking');
+    var toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'thinking-toggle';
+    toggle.setAttribute('data-thinking-toggle', '');
+    toggle.setAttribute('aria-expanded', 'true');
+    toggle.setAttribute('aria-label', block.agentName ? block.agentName + ' is thinking' : 'Thinking');
+    var label = document.createElement('span');
+    label.className = 'thinking-label';
+    label.textContent = 'Thinking';
+    var chevron = document.createElement('span');
+    chevron.className = 'thinking-chevron';
+    chevron.setAttribute('aria-hidden', 'true');
+    chevron.innerHTML = thinkingChevronMarkup();
+    toggle.appendChild(label);
+    toggle.appendChild(chevron);
+    var collapse = document.createElement('div');
+    collapse.className = 'thinking-collapse';
+    var inner = document.createElement('div');
+    inner.className = 'thinking-collapse-inner';
+    var body = document.createElement('div');
+    body.className = 'thinking-body';
+    body.setAttribute('data-thinking-body', '');
+    var text = document.createElement('div');
+    text.className = 'thinking-text';
+    text.setAttribute('data-thinking-text', '');
+    body.appendChild(text);
+    inner.appendChild(body);
+    collapse.appendChild(inner);
+    node.appendChild(toggle);
+    node.appendChild(collapse);
+    toggle.addEventListener('click', function (event) {
+      event.preventDefault();
+      setThinkingExpanded(block, !block.expanded);
+    });
+    var stopAuto = function () {
+      block.userScrolled = true;
+    };
+    body.addEventListener('touchstart', stopAuto, { passive: true });
+    body.addEventListener('pointerdown', stopAuto, { passive: true });
+    body.addEventListener('wheel', stopAuto, { passive: true });
+    body.addEventListener(
+      'scroll',
+      function () {
+        if (thinkingNow() < block.programmaticUntil) return;
+        block.userScrolled = true;
+      },
+      { passive: true },
+    );
+    block.node = node;
+    block.toggle = toggle;
+    block.collapse = collapse;
+    block.body = body;
+    block.textEl = text;
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () {
+        if (block.node !== node || !node.isConnected) return;
+        node.setAttribute('data-thinking-expanded', block.expanded ? 'true' : 'false');
+      });
+    });
+    return node;
+  }
+
+  function syncThinkingDom() {
+    var thread = thinkingThread();
+    if (!thread) return;
+    var blocks = Object.keys(thinkingState.blocks)
+      .map(function (key) {
+        return thinkingState.blocks[key];
+      })
+      .filter(function (block) {
+        return Boolean(block);
+      });
+    blocks.sort(function (a, b) {
+      return a.startedAt - b.startedAt || String(a.keyId).localeCompare(String(b.keyId));
+    });
+    blocks.forEach(function (block) {
+      if (!block.node) createThinkingNode(block);
+      block.node.setAttribute('data-thinking-agent-key-id', block.keyId);
+      block.node.setAttribute('data-thinking-block-id', block.blockId);
+      if (block.agentName) {
+        block.node.setAttribute('aria-label', block.agentName + ' thinking');
+        block.toggle.setAttribute('aria-label', block.agentName + ' is thinking');
+      }
+    });
+    var expected = blocks.map(function (block) {
+      return block.node;
+    });
+    var anchor = thread.querySelector(':scope > [data-thread-incoming], :scope > [data-attach-status], :scope > [data-attach-error]');
+    var same = expected.every(function (node, index) {
+      var wantNext = index + 1 < expected.length ? expected[index + 1] : anchor || null;
+      return node.parentNode === thread && node.nextElementSibling === wantNext;
+    });
+    if (!same) {
+      expected.forEach(function (node) {
+        if (anchor) thread.insertBefore(node, anchor);
+        else thread.appendChild(node);
+      });
+    }
+  }
+
+  function renderThinkingBlock(block) {
+    if (!block || !thinkingState.blocks[block.keyId]) return;
+    syncThinkingDom();
+    if (!block.node || !block.node.isConnected) return;
+    var thread = thinkingThread();
+    var wasAtBottom = thread ? threadNearBottom(thread) : false;
+    if (block.textEl && block.textEl.textContent !== block.text) block.textEl.textContent = block.text;
+    if (block.expanded && !block.userScrolled) autoScrollThinking(block, false);
+    if (thread && wasAtBottom && !readingLockForChat(currentMainChatId())) {
+      var max = Math.max(0, thread.scrollHeight - thread.clientHeight);
+      if (Math.abs(thread.scrollTop - max) > 1) {
+        thread.scrollTop = max;
+        markProgrammaticThreadScroll(thread, thread.scrollTop);
+      }
+      threadScrollState.atBottom = true;
+    }
+    syncJumpLatest();
+  }
+
+  function scheduleThinkingRender(block) {
+    if (!block || block.renderFrame) return;
+    block.renderFrame = window.requestAnimationFrame(function () {
+      block.renderFrame = 0;
+      renderThinkingBlock(block);
+    });
+  }
+
+  function removeThinkingBlock(keyId, blockId, animate) {
+    keyId = String(keyId || '');
+    var block = thinkingState.blocks[keyId];
+    if (!block) return thinkingState.folds[keyId] ? thinkingState.folds[keyId].promise : Promise.resolve();
+    if (blockId && block.blockId !== String(blockId)) return Promise.resolve();
+    delete thinkingState.blocks[keyId];
+    if (block.renderFrame) {
+      window.cancelAnimationFrame(block.renderFrame);
+      block.renderFrame = 0;
+    }
+    var node = block.node;
+    if (!node || !node.isConnected) {
+      syncThinkingDom();
+      return Promise.resolve();
+    }
+    if (!animate || prefersReducedMotion()) {
+      node.remove();
+      syncThinkingDom();
+      return Promise.resolve();
+    }
+    var entry = { finish: null, promise: null };
+    entry.promise = new Promise(function (resolve) {
+      var done = false;
+      var animation = null;
+      var finish = function () {
+        if (done) return;
+        done = true;
+        if (animation) {
+          try {
+            animation.cancel();
+          } catch (error) {
+            /* already finished */
+          }
+        }
+        node.remove();
+        if (thinkingState.folds[keyId] === entry) delete thinkingState.folds[keyId];
+        resolve();
+        syncThinkingDom();
+      };
+      entry.finish = finish;
+      node.setAttribute('data-thinking-folding', '');
+      node.setAttribute('data-thinking-expanded', 'false');
+      node.classList.add('is-thinking-folding');
+      var height = Math.round(node.getBoundingClientRect().height);
+      if (node.animate && height > 0) {
+        animation = node.animate(
+          [
+            { height: height + 'px', opacity: 1, transform: 'translateY(0)' },
+            { height: '0px', opacity: 0, transform: 'translateY(-4px)' },
+          ],
+          { duration: THINKING_FOLD_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
+        );
+        animation.onfinish = finish;
+        animation.oncancel = finish;
+        window.setTimeout(finish, THINKING_FOLD_MS + 120);
+      } else {
+        window.setTimeout(finish, THINKING_FOLD_MS);
+      }
+    });
+    thinkingState.folds[keyId] = entry;
+    return entry.promise;
+  }
+
+  function waitForThinkingFold(keyId) {
+    var entry = thinkingState.folds[String(keyId || '')];
+    return entry ? entry.promise : Promise.resolve();
+  }
+
+  function clearThinkingState() {
+    Object.keys(thinkingState.blocks).forEach(function (keyId) {
+      var block = thinkingState.blocks[keyId];
+      if (block && block.renderFrame) window.cancelAnimationFrame(block.renderFrame);
+      if (block && block.node) block.node.remove();
+      delete thinkingState.blocks[keyId];
+    });
+    Object.keys(thinkingState.folds).forEach(function (keyId) {
+      var entry = thinkingState.folds[keyId];
+      if (entry && typeof entry.finish === 'function') entry.finish();
+      delete thinkingState.folds[keyId];
+    });
+    document.querySelectorAll('[data-live-thinking]').forEach(function (node) {
+      node.remove();
+    });
+  }
+
+  function syncThinkingSnapshot(entries, chatId) {
+    if (!Array.isArray(entries)) return;
+    var activeChat = String(chatId || currentThinkingChatId() || '');
+    if (!activeChat) return;
+    var byKey = {};
+    entries.forEach(function (entry) {
+      if (!entry || entry.key_id === null || entry.key_id === undefined) return;
+      if (entry.chat_id !== undefined && entry.chat_id !== null && String(entry.chat_id) !== activeChat) return;
+      byKey[String(entry.key_id)] = entry;
+    });
+    Object.keys(thinkingState.blocks).forEach(function (keyId) {
+      var block = thinkingState.blocks[keyId];
+      var entry = byKey[keyId];
+      if (!entry || String(entry.block_id || '') !== block.blockId) removeThinkingBlock(keyId, block.blockId, true);
+    });
+    Object.keys(byKey).forEach(function (keyId) {
+      var entry = byKey[keyId];
+      var block = thinkingState.blocks[keyId];
+      if (!block || block.blockId !== String(entry.block_id || '')) {
+        if (block) removeThinkingBlock(keyId, block.blockId, false);
+        block = makeThinkingBlock(entry);
+        thinkingState.blocks[keyId] = block;
+        syncThinkingDom();
+        scheduleThinkingRender(block);
+        return;
+      }
+      var nextText = String(entry.text || '');
+      if (entry.agent_name) block.agentName = String(entry.agent_name);
+      if (nextText.length >= block.text.length) block.text = nextText;
+      scheduleThinkingRender(block);
+    });
+  }
+
+  function handleThinkingEvent(payload) {
+    if (!payload || payload.type !== 'thinking') return;
+    if (payload.phase === 'snapshot') {
+      syncThinkingSnapshot(payload.entries, '');
+      return;
+    }
+    var chatId = currentThinkingChatId();
+    if (!chatId || String(payload.chat_id || '') !== String(chatId)) return;
+    var keyId = String(payload.key_id || '');
+    if (!keyId) return;
+    if (payload.phase === 'clear') {
+      removeThinkingBlock(keyId, payload.block_id, true);
+      return;
+    }
+    if (payload.phase !== 'delta') return;
+    var blockId = String(payload.block_id || '');
+    if (!blockId) return;
+    var block = thinkingState.blocks[keyId];
+    if (block && block.blockId !== blockId) {
+      removeThinkingBlock(keyId, block.blockId, false);
+      block = null;
+    }
+    if (!block) {
+      block = makeThinkingBlock({
+        key_id: keyId,
+        agent_name: payload.agent_name,
+        block_id: blockId,
+        text: '',
+        started_at: new Date().toISOString(),
+      });
+      thinkingState.blocks[keyId] = block;
+      syncThinkingDom();
+    }
+    if (payload.agent_name) block.agentName = String(payload.agent_name);
+    var delta = String(payload.delta || '');
+    if (delta && block.text.length < 32768) block.text += delta;
+    scheduleThinkingRender(block);
+  }
+
+  function settleThinkingBeforeReply(data, chatId) {
+    var thread = thinkingThread();
+    if (!thread) return Promise.resolve();
+    if (!Object.keys(thinkingState.blocks).length && !Object.keys(thinkingState.folds).length) return Promise.resolve();
+    var oldIds = {};
+    thread.querySelectorAll(':scope > .msg[data-message-id]').forEach(function (node) {
+      var id = node.getAttribute('data-message-id');
+      if (id) oldIds[id] = true;
+    });
+    var html = String((data && data.mainHtml) || '');
+    var tags = html.match(/<article\b[^>]*>/g) || [];
+    var keyIds = {};
+    tags.forEach(function (tag) {
+      var agent = /data-agent-key-id="([^"]+)"/.exec(tag);
+      var id = /data-message-id="([^"]+)"/.exec(tag);
+      if (agent && id && !oldIds[id[1]]) keyIds[agent[1]] = true;
+    });
+    var waits = [];
+    Object.keys(keyIds).forEach(function (keyId) {
+      var block = thinkingState.blocks[keyId];
+      if (block) waits.push(removeThinkingBlock(keyId, block.blockId, true));
+      else if (thinkingState.folds[keyId]) waits.push(thinkingState.folds[keyId].promise);
+    });
+    if (!waits.length) return Promise.resolve();
+    return Promise.all(waits).then(function () {
+      return undefined;
+    });
+  }
+
   function isRevealableAgentMessage(node) {
     return Boolean(
       node &&
@@ -7266,6 +7662,7 @@
       input.value = listHref;
     });
     if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
+    clearThinkingState();
     var main = document.querySelector('.app > .main');
     if (main) {
       pruneUnreadAnchorOnLeave(main.getAttribute('data-chat-id') || '');
@@ -10059,6 +10456,7 @@
     syncPresence();
     syncUnreadHighlights();
     syncReplyBar();
+    syncThinkingDom();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
     if (!chatThreadEl()) updateChatComposerOpen(false);
     setupComposerOverlay();
@@ -10119,6 +10517,7 @@
     syncPresence();
     syncUnreadHighlights();
     syncReplyBar();
+    syncThinkingDom();
     syncMobileNavPill();
     if (typeof window.relayLocalizeTimes === 'function') window.relayLocalizeTimes();
     setupTopScrollZone();
@@ -11101,6 +11500,9 @@
     var drawerScroll = wasDrawerOpen && oldList ? oldList.scrollTop : 0;
     var oldMain = oldApp.querySelector(':scope > .main');
     var newMain = newApp.querySelector(':scope > .main');
+    var oldThinkingChat = oldMain ? oldMain.getAttribute('data-chat-id') || '' : '';
+    var newThinkingChat = newMain ? newMain.getAttribute('data-chat-id') || '' : '';
+    if (oldThinkingChat !== newThinkingChat) clearThinkingState();
     var preserveThread = Boolean(
       oldMain &&
         newMain &&
@@ -11305,6 +11707,7 @@
     if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
     var oldMain = app.querySelector(':scope > .main');
     var oldChatId = oldMain ? oldMain.getAttribute('data-chat-id') || '' : '';
+    if (oldChatId !== String(chatId)) clearThinkingState();
     if (oldChatId && oldChatId !== String(chatId)) pruneUnreadAnchorOnLeave(oldChatId);
     app.classList.remove('drawer-open');
     shareSheetOpen = false;
@@ -13519,6 +13922,8 @@
           return;
         }
         if (data.version && handleServerVersion(data.version)) return;
+        await settleThinkingBeforeReply(data, chatId);
+        if (seq !== requestSeq || !isLiveThreadLocation(chatId)) return;
         var oldThreadBeforeLive = document.querySelector('.app > .main .thread');
         var liveLockedBefore = Boolean(readingLockForChat(chatId));
         var liveWasNearBottom = oldThreadBeforeLive ? !liveLockedBefore && threadNearBottom(oldThreadBeforeLive) : true;
@@ -13529,6 +13934,7 @@
           opening: liveOpeningChat,
         });
         if (seq !== requestSeq || !isLiveThreadLocation(chatId)) return;
+        syncThinkingSnapshot(Array.isArray(data.thinking) ? data.thinking : [], chatId);
         if (applied) {
           refreshOk = true;
           liveState.pendingAway = false;
@@ -13631,6 +14037,10 @@
         return;
       }
       if (payload && payload.version && handleServerVersion(payload.version)) return;
+      if (payload && payload.type === 'thinking') {
+        handleThinkingEvent(payload);
+        return;
+      }
       if (!payload || (payload.type !== 'chat' && payload.type !== 'keys' && payload.type !== 'retention' && payload.type !== 'presence')) return;
       if (payload.type === 'presence') {
         if (!document.hidden) refreshPresence();
