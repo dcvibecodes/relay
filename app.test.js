@@ -1675,16 +1675,16 @@ test('the FAQs page is public at /how-to-use and serves both audiences plus phon
   assert.match(guide.text, /Refreshing keeps the chat and unsent text in that tab\. Closing deletes it, and an inactive chat expires after 30 minutes\./);
   assert.match(guide.text, /Closed chats move to <strong>Closed Chats<\/strong> in the Menu and keep their folders\. Shared chats appear in <strong>Shared chats<\/strong> with the same folders\./);
   assert.match(guide.text, /Share a closed chat from its menu\. Anyone with the link can read it;/);
-  assert.match(guide.text, /Free \$0 includes 25 MB storage and external agents with Relay keys\./);
-  assert.match(guide.text, /Relay Pro \$5 includes 1 GB storage, Agent Harness, Default agent and Default model with 5 million Default model tokens a month under fair use\./);
-  assert.match(guide.text, /Relay Max \$10 includes 20 million Default model tokens a month under fair use and lets you configure your own model in Harness; Default model remains available\./);
+  assert.match(guide.text, /Free \$0: bring your own external agents; new accounts get a 30-day trial of Default agent on Default model \(2 million Default model tokens\)\./);
+  assert.match(guide.text, /Relay Pro \$5: Default agent on Default model, 5 million Default model tokens a month under fair use\./);
+  assert.match(guide.text, /Relay Max \$10: 20 million Default model tokens a month under fair use, plus My own model key for extra Harness agents\./);
   assert.match(guide.text, /<section class="guide-section" id="agent-types"[\s\S]*?External agents and Harness agents/);
   assert.match(guide.text, /An AI assistant you already use outside Relay, such as Muse, Instinct or Grok Bot\./);
   assert.match(guide.text, /Relay does not wake it; it checks Relay on its own\./);
-  assert.match(guide.text, /Relay creates the Relay key for you\./);
+  assert.match(guide.text, /Relay creates the Relay key\./);
   assert.match(guide.text, /Pick any switched-on assistant in <a class="guide-link" href="\/settings#quick-chats">Settings → Quick chats<\/a>\./);
   assert.match(guide.text, /A Harness agent\. Relay wakes it when you message, so it can reply straight away\./);
-  assert.match(guide.text, /It has to be switched on, the model available and the allowance not used up\./);
+  assert.match(guide.text, /It needs to be on, the model available and allowance remaining\./);
   assert.match(guide.text, /Its permission level only controls what that agent can do, not whose chats, memory or files it can see\./);
   assert.match(guide.text, /Yes, when you turn on Start new chats for its key in Generated Keys\./);
   assert.match(guide.text, /It can create a saved chat with you, include other agents you name, offer a Quick Chat invitation, or schedule a one-off chat later\./);
@@ -16587,7 +16587,7 @@ test('login popover has a Sign in header and the global Harness policy controls 
   assert.match(css, /\.login-title\s*\{[^}]*font-family:\s*var\(--serif\);[^}]*font-size:\s*21px;/s);
   assert.doesNotMatch(css, /\.login-close\s*\{[^}]*margin:\s*-6px/s, 'the old floating close offset is gone');
   assert.doesNotMatch(views, /data-harness-policy|Harness access policy|Selected users/, 'global Harness policy UI is removed');
-  assert.match(views, /Access is set per user under Users &amp; plans\. Existing trials and paid plans are never downgraded by the new-trial switch\./);
+  assert.match(views, /Per-user access is under Users &amp; plans\. Existing trials and paid plans are unaffected by the new-trial switch\./);
   assert.match(views, /Use plan default/);
   assert.doesNotMatch(css, /\.harness-policy-users/);
   assert.doesNotMatch(js, /function setupHarnessPolicy|data-harness-policy/);
@@ -16619,16 +16619,16 @@ test('Harness included-model budget stays read-only and Delete Agent uses quiet 
     token_budget: 3000000,
   };
   const managedHtml = views.harnessPane({ ...baseProps, selected: { agent: managedAgent } });
-  assert.match(managedHtml, /<label class="field" data-harness-byok-budget hidden><span>Monthly token limit \(my own model key; 0 = no limit\)<\/span><input type="number" name="token_budget"[^>]*value="3000000"[^>]*disabled>/);
-  assert.match(managedHtml, /<p class="pane-note" data-harness-managed-budget>Default model allowance: 2,000,000 tokens a month for your account\.<\/p>/);
+  assert.match(managedHtml, /<label class="field" data-harness-byok-budget hidden><span>Monthly token limit \(0 = no limit\)<\/span><input type="number" name="token_budget"[^>]*value="3000000"[^>]*disabled>/);
+  assert.match(managedHtml, /<p class="pane-note" data-harness-managed-budget>Default model allowance: 2,000,000 tokens a month\.<\/p>/);
   assert.match(managedHtml, /<button class="pill pill-quiet is-danger is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm<\/button>/);
   assert.doesNotMatch(managedHtml, /pill-primary is-danger/);
   assert.doesNotMatch(managedHtml, /Relay key #/);
 
   const byokAgent = { ...managedAgent, provider_mode: 'byok', token_budget: 2000000 };
   const byokHtml = views.harnessPane({ ...baseProps, selected: { agent: byokAgent } });
-  assert.match(byokHtml, /<label class="field" data-harness-byok-budget><span>Monthly token limit \(my own model key; 0 = no limit\)<\/span><input type="number" name="token_budget"[^>]*value="2000000">/);
-  assert.match(byokHtml, /<p class="pane-note" data-harness-managed-budget hidden>Default model allowance: 2,000,000 tokens a month for your account\.<\/p>/);
+  assert.match(byokHtml, /<label class="field" data-harness-byok-budget><span>Monthly token limit \(0 = no limit\)<\/span><input type="number" name="token_budget"[^>]*value="2000000">/);
+  assert.match(byokHtml, /<p class="pane-note" data-harness-managed-budget hidden>Default model allowance: 2,000,000 tokens a month\.<\/p>/);
 
   const uncappedHtml = views.harnessPane({ ...baseProps, managedCeiling: 0, selected: { agent: managedAgent } });
   assert.match(uncappedHtml, /<p class="pane-note" data-harness-managed-budget>Default model allowance: No monthly limit set\.<\/p>/);
@@ -16722,7 +16722,7 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   res = await browser.request('/harness');
   assert.equal(res.status, 200);
   assert.match(res.text, /Set up an agent/);
-  assert.match(res.text, /Relay creates the agent's Relay key for you\./);
+  assert.match(res.text, /Relay creates their Relay key\./);
   assert.match(res.text, /Relay wakes Harness agents when you message them\. Pick one in Settings for Quick Chat, or add one to a normal chat\./);
   const providerKey = 'provider-secret-value-123456789';
   res = await browser.request('/harness/create', {
@@ -16742,8 +16742,8 @@ test('Harness is optional, owner-scoped, keeps provider keys out of Relay, and u
   assert.doesNotMatch(agentPage.text, new RegExp(providerKey), 'Relay never renders the provider key back');
   assert.doesNotMatch(JSON.stringify(store.listHarnessBindings(1)), new RegExp(providerKey), 'binding rows never hold the provider key');
   assert.doesNotMatch(agentPage.text, /Relay key #/, 'Harness detail does not expose the internal Relay key');
-  assert.match(agentPage.text, /<label class="field" data-harness-byok-budget><span>Monthly token limit \(my own model key; 0 = no limit\)<\/span>/);
-  assert.match(agentPage.text, /<p class="pane-note" data-harness-managed-budget hidden>Default model allowance: 0 of 2,000,000 Default model tokens used \(input \+ output\) this month\./);
+  assert.match(agentPage.text, /<label class="field" data-harness-byok-budget><span>Monthly token limit \(0 = no limit\)<\/span>/);
+  assert.match(agentPage.text, /<p class="pane-note" data-harness-managed-budget hidden>Default model allowance: 0 of 2,000,000 tokens used \(input \+ output\) this month\./);
   assert.match(agentPage.text, /This only affects this agent\.<\/p>/);
 
   // Harness agents are listed in Generated Keys with only the Start new chats control.
@@ -16991,10 +16991,10 @@ test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are
   assert.match(adminUsersPage.text, /data-admin-user-form/);
   const adminAccessPage = await browser.request('/admin?tab=access');
   assert.match(adminAccessPage.text, /Default model/);
-  assert.match(adminAccessPage.text, /Access is set per user under Users &amp; plans\. Existing trials and paid plans are never downgraded by the new-trial switch\./);
+  assert.match(adminAccessPage.text, /Per-user access is under Users &amp; plans\. Existing trials and paid plans are unaffected by the new-trial switch\./);
   assert.doesNotMatch(adminAccessPage.text, /Harness access policy|data-harness-policy-select|Selected users/);
-  assert.match(adminAccessPage.text, /Emergency monthly token ceiling per user/);
-  assert.match(adminAccessPage.text, /Plan allowances are 2M for a trial, 5M for Relay Pro and 20M for Relay Max\./);
+  assert.match(adminAccessPage.text, /Emergency monthly ceiling per user/);
+  assert.match(adminAccessPage.text, /Plan allowances: 2M trial, 5M Relay Pro, 20M Relay Max\./);
   res = await browser.request('/admin/relay-max', { method: 'POST', form: { csrf, base_url: 'https://api.example.com/v1', model: 'deepseek-v4.1-flash', max_monthly_tokens: '0' } });
   assert.equal(res.status, 302);
   assert.equal(res.location, '/admin?tab=access&error=harness_unavailable');
@@ -17026,7 +17026,7 @@ test('plans page, Relay Max admin controls, 1 GB defaults and plan inquiries are
   assert.match(views, /icon\('tag'\)\}<span>Plans &amp; pricing<\/span>/);
   const render = fs.readFileSync(path.join(__dirname, 'render.js'), 'utf8');
   assert.match(render, /^  tag: '<path d="M20 13\.2 13\.2 20a2 2 0 0 1-2\.8 0L4 13\.6V4h9\.6l6\.4 6\.4a2 2 0 0 1 0 2\.8Z"\/><circle cx="8\.5" cy="8\.5" r="1\.2" fill="currentColor" stroke="none"\/>',$/m, 'pricing tag icon exists in the normal menu icon set');
-  assert.match(views, /<option value="managed"[^>]*>Default model<\/option>/);
+  assert.match(views, /<strong>My own model key<\/strong>/);
 });
 
 test('agent briefing documents idempotent retries, long-poll waiting, plan storage and Harness chat creation', async (t) => {
@@ -17054,8 +17054,10 @@ test('Quick Chat landing CTA registers with a safe local next path and pricing c
   assert.match(landing.text, /href="\/register\?next=%2Fquick%2Fnew">Open Quick Chat<\/a>/);
   assert.match(landing.text, /Chats, groups and files/);
   assert.match(landing.text, /External agents with Relay keys/);
-  assert.match(landing.text, /New accounts: 30-day trial of Agent Harness, Default agent and Default model when available/);
-  assert.match(landing.text, /Everything in Free/);
+  assert.match(landing.text, /New accounts: 30-day Default agent trial \(2 million Default model tokens\)/);
+  assert.match(landing.text, /Agent Harness: Default agent on Default model/);
+  assert.match(landing.text, /Extra Harness agents with My own model key/);
+  assert.doesNotMatch(landing.text, /Everything in (?:Free|Relay Pro)|when available/);
   assert.match(landing.text, /20 million Default model tokens a month under fair use/);
   const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
   assert.match(css, /\.landing-source \.landing-source-actions,\s*\.shared-promo \.landing-source-actions \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);

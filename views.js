@@ -1445,12 +1445,23 @@ function quickNewChatPane({ agent = null, quick = null, keys = [], csrf = '', cl
   let prompt = '';
   if (!agent) {
     if (quick && quick.defaultUnavailable) {
-      const reasonText = quick.defaultUnavailableReason === 'trial_ended'
-        ? 'Your trial has ended. Default agent needs Relay Pro or Relay Max.'
-        : quick.defaultUnavailableReason === 'allowance_exhausted'
-          ? 'Default model allowance is used up for now. It resets at the start of the next month.'
-          : 'Default model is not available right now.';
-      prompt = `<p class="quick-settings-prompt" data-quick-settings-prompt>${reasonText} <a href="/plans">See plans</a> or pick another assistant in <a href="${settingsHref}">Settings</a>.</p>`;
+      const reason = quick.defaultUnavailableReason || '';
+      let message = 'Default agent is not available right now.';
+      let links = `Pick another assistant in <a href="${settingsHref}">Settings</a>.`;
+      if (reason === 'trial_ended') {
+        message = 'Trial ended. Default agent needs Relay Pro or Relay Max.';
+        links = `<a href="/plans">See plans</a> or pick another assistant in <a href="${settingsHref}">Settings</a>.`;
+      } else if (reason === 'allowance_exhausted') {
+        const reset = quick.defaultResetsAt
+          ? ` Resets <time datetime="${esc(quick.defaultResetsAt)}" data-local-time="moment">${esc(formatMoment(quick.defaultResetsAt))}</time>.`
+          : ' Resets at the start of next month.';
+        message = `Default model limit reached.${reset}`;
+        links = `<a href="/plans">See plans</a> or pick another assistant in <a href="${settingsHref}">Settings</a>.`;
+      } else if (reason === 'default_model_not_allowed') {
+        message = 'Default model needs Relay Pro or Relay Max.';
+        links = `<a href="/plans">See plans</a> or pick another assistant in <a href="${settingsHref}">Settings</a>.`;
+      }
+      prompt = `<p class="quick-settings-prompt" data-quick-settings-prompt>${message} ${links}</p>`;
     } else {
       prompt = `<p class="quick-settings-prompt" data-quick-settings-prompt>Pick an agent in <a href="${settingsHref}">Settings</a>.</p>`;
     }
@@ -1669,10 +1680,10 @@ function humanHarnessError(value) {
   }
   if (/timed out|timeout/i.test(raw)) return 'Relay did not respond in time. The next try is automatic.';
   if (/urlopen error|connection refused|connection reset|name or service not known|network/i.test(raw)) return 'Could not reach Relay. The next try is automatic.';
-  if (raw === 'trial_ended') return 'The free trial has ended. Upgrade to Relay Pro or Relay Max to use Default agent.';
+  if (raw === 'trial_ended') return 'Trial ended. Upgrade to Relay Pro or Relay Max to use Default agent.';
   if (raw.startsWith('default_model_allowance_reached')) {
     const resets = raw.includes(':') ? raw.split(':')[1].trim() : '';
-    return resets ? `Default model limit reached. It resets on ${resets.slice(0, 10)}.` : 'Default model limit reached.';
+    return resets ? `Default model limit reached. Resets on ${resets.slice(0, 10)}.` : 'Default model limit reached.';
   }
   if (raw === 'default_model_not_allowed') return 'Default model is not available on this plan.';
   if (raw === 'default_model_unavailable') return 'Default model is not available right now.';
@@ -1681,7 +1692,7 @@ function humanHarnessError(value) {
   return raw;
 }
 
-function harnessPane({ owner, csrf, version = '', notice = '', error = '', installed = false, health = null, agents = [], selectedId = '', selected = null, memory = null, managedReady = false, managedCeiling = 0, returnTo = '', entitlement = null, allowanceUsage = null, providerReady = false }) {
+function harnessPane({ owner, csrf, version = '', notice = '', error = '', installed = false, health = null, agents = [], selectedId = '', selected = null, memory = null, managedReady = false, managedCeiling = 0, returnTo = '', entitlement = null, allowanceUsage = null, providerReady = false, selectedIsDefault = false }) {
   const banner = notice
     ? `<p class="banner" role="status">${esc(notice)}</p>`
     : error
@@ -1720,22 +1731,17 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
   ];
   const permSelect = (current) => permissionOptions.map(([value, label]) => `<option value="${value}"${Number(current) === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
   const canOwnModel = entitlement ? Boolean(entitlement.ownModelAllowed) : Boolean(managedReady);
-  const canDefaultModel = entitlement ? Boolean(entitlement.defaultModelAllowed) : Boolean(managedReady);
   const managedLimit = Math.max(0, Number(managedCeiling) || 0);
   const managedLimitText = managedLimit > 0
-    ? `${planRules.formatTokenCount(managedLimit)} tokens a month for your account.`
+    ? `${planRules.formatTokenCount(managedLimit)} tokens a month.`
     : 'No monthly limit set.';
   const accountAllowanceText = entitlement
     ? entitlementUsageLine(entitlement, allowanceUsage)
     : `Default model allowance: ${managedLimitText}`;
-  const modeSelect = (current) => `<label class="field" data-harness-mode-field><span>AI model</span><span class="select-wrap"><select name="provider_mode" data-harness-provider-mode>
-    <option value="managed"${current === 'managed' ? ' selected' : ''}>Default model</option>
-    <option value="byok"${current === 'byok' ? ' selected' : ''}>My own model key</option>
-  </select>${icon('chevron')}</span></label>`;
   const budgetField = (mode, value) => {
     const managed = mode === 'managed';
     return `<div data-harness-budget-field>
-      <label class="field" data-harness-byok-budget${managed ? ' hidden' : ''}><span>Monthly token limit (my own model key; 0 = no limit)</span><input type="number" name="token_budget" min="0" step="1" value="${esc(String(value == null ? 2000000 : value))}"${managed ? ' disabled' : ''}></label>
+      <label class="field" data-harness-byok-budget${managed ? ' hidden' : ''}><span>Monthly token limit (0 = no limit)</span><input type="number" name="token_budget" min="0" step="1" value="${esc(String(value == null ? 2000000 : value))}"${managed ? ' disabled' : ''}></label>
       <p class="pane-note" data-harness-managed-budget${managed ? '' : ' hidden'}>${accountAllowanceText}</p>
     </div>`;
   };
@@ -1889,12 +1895,17 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
             <h2 class="card-title">Model and permissions</h2>
             <form method="post" action="/harness/agents/${esc(selectedId)}/update" class="harness-form">
               <input type="hidden" name="csrf" value="${esc(csrf)}">
-              ${canOwnModel ? modeSelect(a.provider_mode === 'byok' ? 'byok' : 'managed') : `<div class="field" data-harness-mode-field><span>AI model</span><strong>Default model</strong></div>`}
-              <div class="harness-byok-fields" data-harness-byok-fields${a.provider_mode === 'managed' ? ' hidden' : ''}>
-                <label class="field"><span>Model URL</span><input type="url" name="base_url" value="${esc(a.base_url || '')}" required${a.provider_mode === 'managed' ? ' disabled' : ''}></label>
-                <label class="field"><span>Model name</span><input type="text" name="model" value="${esc(a.provider_mode === 'managed' ? '' : a.model || '')}" required maxlength="160"${a.provider_mode === 'managed' ? ' disabled' : ''}></label>
-                <label class="field"><span>Replace model key</span><input type="password" name="provider_key" value="" placeholder="Leave blank to keep the current key" autocomplete="new-password"${a.provider_mode === 'managed' ? ' disabled' : ''}></label>
-              </div>
+              ${(() => {
+                const managed = a.provider_mode === 'managed';
+                const showOwn = !managed && canOwnModel;
+                const disabled = showOwn ? '' : ' disabled';
+                return `<div class="field" data-harness-mode-field><span>AI model</span><strong>${managed ? 'Default model' : 'My own model key'}</strong></div>
+              <div class="harness-byok-fields" data-harness-byok-fields${showOwn ? '' : ' hidden'}>
+                <label class="field"><span>Model URL</span><input type="url" name="base_url" value="${esc(a.base_url || '')}" required${disabled}></label>
+                <label class="field"><span>Model name</span><input type="text" name="model" value="${esc(managed ? '' : a.model || '')}" required maxlength="160"${disabled}></label>
+                <label class="field"><span>Replace model key</span><input type="password" name="provider_key" value="" placeholder="Leave blank to keep the current key" autocomplete="new-password"${disabled}></label>
+              </div>`;
+              })()}
               <label class="field"><span>Permission level</span><span class="select-wrap"><select name="permission">${permSelect(a.permission)}</select>${icon('chevron')}</span></label>
               <p class="pane-note">Higher levels add more abilities. This only affects this agent.</p>
               ${budgetField(a.provider_mode === 'managed' ? 'managed' : 'byok', a.token_budget)}
@@ -1923,7 +1934,7 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
             <h2 class="card-title">Recent actions</h2>
             <div class="harness-list">${auditHtml}</div>
           </section>
-          <section class="card settings-card settings-wide harness-danger">
+          ${selectedIsDefault ? '' : `<section class="card settings-card settings-wide harness-danger">
             <h2 class="card-title">Delete agent</h2>
             <p class="pane-note">Deletes the agent and removes its access. A backup is kept. Chat history stays in Relay.</p>
             <form method="post" action="/harness/agents/${esc(selectedId)}/delete" data-delete-form data-shared="false" class="settings-actions">
@@ -1931,7 +1942,7 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
               <button class="pill pill-quiet is-danger" type="submit" data-delete-trigger>Delete</button>
               <button class="pill pill-quiet is-danger is-confirm" type="submit" hidden data-delete-confirm data-busy-label="Deleting…">Confirm</button>
             </form>
-          </section>
+          </section>`}
         </div>
       </div>
     </main>`;
@@ -1947,7 +1958,7 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
           </a>`,
         )
         .join('')
-    : '<p class="pane-note">Default agent is not ready yet.</p>';
+    : '<p class="pane-note">No agents yet.</p>';
   return `<main class="main harness-main">
     ${threadHead({ title: 'Agent Harness', csrf, back: 'always', backHref: '/settings' })}
     <div class="pane-scroll">
@@ -1958,27 +1969,28 @@ function harnessPane({ owner, csrf, version = '', notice = '', error = '', insta
           <p class="pane-note">Relay wakes Harness agents when you message them. Pick one in Settings for Quick Chat, or add one to a normal chat.</p>
           <div class="harness-agent-list">${cards}</div>
         </section>
-        ${canDefaultModel || canOwnModel ? `<section class="card settings-card settings-wide" id="harness-create">
+        ${canOwnModel ? `<section class="card settings-card settings-wide" id="harness-create">
           <h2 class="card-title">Set up an agent</h2>
-          <p class="pane-note">${canDefaultModel ? 'Use Default model, or connect my own model key on Relay Max.' : 'Connect my own model key.'} Tools need a model that supports tool calls. Relay creates the agent's Relay key for you.</p>
+          <p class="pane-note">Default agent keeps Default model. Extra agents use My own model key with tool-call support. Relay creates their Relay key.</p>
           <form method="post" action="/harness/create" class="harness-form">
             <input type="hidden" name="csrf" value="${esc(csrf)}">
+            <input type="hidden" name="provider_mode" value="byok">
             <label class="field"><span>Agent name</span><input type="text" name="name" required maxlength="${AGENT_NAME_MAX}" autocomplete="off" placeholder="Example: Research partner"></label>
-            ${canOwnModel ? modeSelect('managed') : `<div class="field" data-harness-mode-field><span>AI model</span><strong>Default model</strong></div>`}
-            <div class="harness-byok-fields" data-harness-byok-fields hidden>
-              <label class="field"><span>Model URL</span><input type="url" name="base_url" required placeholder="https://api.example.com/v1" autocomplete="off" disabled></label>
-              <label class="field"><span>Model name</span><input type="text" name="model" required maxlength="160" placeholder="My model name" autocomplete="off" disabled></label>
-              <label class="field"><span>Model key</span><input type="password" name="provider_key" required autocomplete="new-password" disabled></label>
+            <div class="field" data-harness-mode-field><span>AI model</span><strong>My own model key</strong></div>
+            <div class="harness-byok-fields" data-harness-byok-fields>
+              <label class="field"><span>Model URL</span><input type="url" name="base_url" required placeholder="https://api.example.com/v1" autocomplete="off"></label>
+              <label class="field"><span>Model name</span><input type="text" name="model" required maxlength="160" placeholder="My model name" autocomplete="off"></label>
+              <label class="field"><span>Model key</span><input type="password" name="provider_key" required autocomplete="new-password"></label>
               <p class="pane-note">Harness stores the model key and never shows it again.</p>
             </div>
             <label class="field"><span>Permission level</span><span class="select-wrap"><select name="permission">${permSelect(1)}</select>${icon('chevron')}</span></label>
             <p class="pane-note">Higher levels add more abilities. This only affects this agent.</p>
-            ${budgetField('managed', 0)}
+            ${budgetField('byok', 2000000)}
             <label class="notifications-toggle"><input type="checkbox" name="quick_memory" value="1"><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Let Quick Chats save useful facts to the agent's memory</span></label>
             <label class="field"><span>About you (optional)</span><textarea name="about_owner" rows="3" maxlength="4000" placeholder="Only facts you want the agent to know from the start."></textarea></label>
             <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Creating…">Create agent</button></div>
           </form>
-        </section>` : '<section class="card settings-card settings-wide" id="harness-create"><h2 class="card-title">Set up an agent</h2><p class="pane-note">Default model is not available on this server.</p></section>'}
+        </section>` : `<section class="card settings-card settings-wide" id="harness-create"><h2 class="card-title">Set up an agent</h2><p class="pane-note">Default model is limited to Default agent. Extra agents need My own model key on Relay Max.</p>${entitlement && !entitlement.isAdmin ? '<div class="settings-actions"><a class="pill pill-quiet" href="/plans">See plans</a></div>' : ''}</section>`}
       </div>
     </div>
   </main>`;
@@ -1991,13 +2003,13 @@ function entitlementUsageLine(entitlement, allowanceUsage) {
   const used = allowanceUsage && allowanceUsage.used != null ? planRules.formatTokenCount(allowanceUsage.used) : null;
   const kind = entitlement.allowance.kind;
   const period = kind === 'trial' ? 'for this trial' : 'this month';
-  const usage = used == null ? `${limit} Default model tokens (input + output) ${period}.` : `${used} of ${limit} Default model tokens used (input + output) ${period}.`;
+  const usage = used == null ? `${limit} tokens (input + output) ${period}.` : `${used} of ${limit} tokens used (input + output) ${period}.`;
   let reset = '';
-  if (entitlement.allowance.resetsAt) {
+  if (kind !== 'trial' && entitlement.allowance.resetsAt) {
     const iso = entitlement.allowance.resetsAt;
-    reset = ` ${kind === 'trial' ? 'Ends' : 'Resets'} <time datetime="${esc(iso)}" data-local-time="moment">${esc(formatMoment(iso))}</time>.`;
+    reset = ` Resets <time datetime="${esc(iso)}" data-local-time="moment">${esc(formatMoment(iso))}</time>.`;
   }
-  const exhausted = allowanceUsage && allowanceUsage.exhausted ? ' Limit reached; replies are paused.' : '';
+  const exhausted = allowanceUsage && allowanceUsage.exhausted ? ' Limit reached.' : '';
   return `Default model allowance: ${usage}${reset}${exhausted}`;
 }
 
@@ -2011,9 +2023,7 @@ function planStatusCard({ entitlement = null, allowanceUsage = null, csrf = '' }
   } else if (entitlement.plan === 'free' && trial.hasTrial && trial.active) {
     title = 'Free trial';
     const end = `<time datetime="${esc(trial.endsAt)}" data-local-time="moment">${esc(formatMoment(trial.endsAt))}</time>`;
-    status = entitlement.providerReady
-      ? `Trial ends ${end}. Agent Harness, Default agent and Default model are included.`
-      : `Trial ends ${end}. Default model is not available on this server.`;
+    status = `Trial ends ${end}.`;
   } else if (entitlement.plan === 'free' && trial.hasTrial && trial.expired) {
     const end = `<time datetime="${esc(trial.endsAt)}" data-local-time="moment">${esc(formatMoment(trial.endsAt))}</time>`;
     status = `Trial ended ${end}. Agent Harness and Default agent are paused.`;
@@ -2022,16 +2032,14 @@ function planStatusCard({ entitlement = null, allowanceUsage = null, csrf = '' }
       ? 'Agent Harness and Default agent need Relay Pro or Relay Max.'
       : 'Bring your own external agents with Relay keys.';
   } else {
-    status = entitlement.plan === 'max'
-      ? 'Agent Harness, Default agent, Default model and My own model key are included.'
-      : 'Agent Harness, Default agent and Default model are included.';
+    status = '';
   }
   const usage = entitlement.isAdmin ? '' : entitlementUsageLine(entitlement, allowanceUsage);
   const plansLink = entitlement.plan === 'free' && !entitlement.isAdmin ? '<div class="settings-actions"><a class="pill pill-quiet" href="/plans">Plans &amp; pricing</a></div>' : '';
   return `<section class="card settings-card settings-wide plan-status-card" id="plan-status" data-plan-status="${esc(entitlement.plan)}">
       <h2 class="card-title">Plan</h2>
       <p class="plan-status-name"><strong>${esc(title)}</strong></p>
-      <p class="pane-note">${status}</p>
+      ${status ? `<p class="pane-note">${status}</p>` : ''}
       ${usage ? `<p class="pane-note" data-plan-allowance>${usage}</p>` : ''}
       ${plansLink}
     </section>`;
@@ -2054,8 +2062,8 @@ function harnessSettingsCard(owner, harness, entitlement = null) {
     const ended = trial && trial.hasTrial && trial.expired;
     const heading = entitlement && entitlement.plan === 'free' ? 'Relay Pro — $5/month' : 'Agent Harness';
     const body = ended
-      ? `Your trial ended ${trial.endsAt ? `<time datetime="${esc(trial.endsAt)}" data-local-time="moment">${esc(formatMoment(trial.endsAt))}</time>` : ''}. Agent Harness and Default agent are paused.`
-      : 'Agent Harness, Default agent and Default model are included in Relay Pro and Relay Max.';
+      ? 'Trial ended. Agent Harness and Default agent are paused.'
+      : 'Included in Relay Pro and Relay Max.';
     return `<section class="card settings-card harness-upsell-card" id="agent-harness">
         <h2 class="card-title">${heading}</h2>
         <p class="pane-note">${body}</p>
@@ -2072,7 +2080,7 @@ function harnessSettingsCard(owner, harness, entitlement = null) {
   const agents = Array.isArray(harness.agents) ? harness.agents : [];
   const enabled = agents.filter((agent) => agent.enabled).length;
   const providerReady = entitlement ? entitlement.providerReady : true;
-  let note = 'Set up an AI agent for chats and Quick Chat.';
+  let note = 'Default agent is ready.';
   if (!providerReady) note = 'Default model is not available on this server.';
   else if (agents.length > 0) note = `${agents.length} agent${agents.length === 1 ? '' : 's'} · ${enabled} enabled.`;
   return `<section class="card settings-card" id="agent-harness">
@@ -2156,7 +2164,7 @@ function settingsPane({ owner, csrf, notice, error, theme = 'auto', recoveryCode
             quickChats && quickChats.configuredMissing
               ? `<p class="form-error" data-quick-agent-warning role="alert">${esc(quickChats.configuredName)} ${quickChats.configuredRevoked ? 'was turned off' : 'no longer exists'}. Choose an active Quick Chat assistant below before starting a new quick chat.</p>`
               : quickChats && quickChats.defaultUnavailable
-                ? `<p class="form-error" data-quick-agent-warning role="status">Default agent is paused. Choose another assistant or <a href="/plans">see plans</a>.</p>`
+                ? `<p class="form-error" data-quick-agent-warning role="status">Default agent is paused. Pick another assistant or <a href="/plans">see plans</a>.</p>`
                 : ''
           }
           <label class="field"><span>Quick Chat assistant</span>
@@ -3062,7 +3070,7 @@ function plansPage({ signedIn = false } = {}) {
     bodyClass: 'view-landing view-guide view-plans',
     appScript: false,
     body: `<header class="landing-head"><a class="landing-brand" href="/"><span class="mark" aria-hidden="true">${markSvg()}</span><span class="wordmark">Relay</span></a><div class="landing-head-actions"><a class="landing-guide-link" href="/how-to-use">FAQs</a>${action}</div></header>
-    <main class="guide-body"><header class="guide-intro"><h1 class="guide-title">Plans &amp; pricing</h1><p class="guide-lede">Paid plans are activated after an inquiry. No online checkout.</p></header>
+    <main class="guide-body"><header class="guide-intro"><h1 class="guide-title">Plans &amp; pricing</h1><p class="guide-lede">Paid plans start after an inquiry. No online checkout.</p></header>
     ${pricingCards()}
     </main><footer class="landing-foot">Relay ${esc(VERSION)}</footer>`,
   });
@@ -3311,7 +3319,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">What is a Harness agent?</h3>
-            <p>An assistant in <a class="guide-link" href="/harness">Agent Harness</a>. Default agent is ready for new trial accounts and included in Relay Pro and Relay Max. Relay Max also lets you configure My own model key. Relay creates the Relay key for you.</p>
+            <p>An assistant in <a class="guide-link" href="/harness">Agent Harness</a>. New trial accounts get Default agent; Relay Pro and Relay Max include it. Relay Max adds extra agents with My own model key. Relay creates the Relay key.</p>
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">Can I use either one for Quick Chat?</h3>
@@ -3319,7 +3327,7 @@ function guidePage({ baseUrl = '', signedIn = false, marketing = false } = {}) {
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">Which is better for Quick Chat?</h3>
-            <p>A Harness agent. Relay wakes it when you message, so it can reply straight away. It has to be switched on, the model available and the allowance not used up. External agents only reply when they next check Relay.</p>
+            <p>A Harness agent. Relay wakes it when you message, so it can reply straight away. It needs to be on, the model available and allowance remaining. External agents reply only when they check Relay.</p>
           </article>
           <article class="guide-faq-item is-static">
             <h3 class="guide-faq-question">Can other people use my Harness agent?</h3>
@@ -4088,13 +4096,13 @@ function adminPane({
   const managed = managedProvider || {};
   const maxCard = `<section class="card settings-card settings-wide" id="admin-relay-max">
       <h2 class="card-title">Default model</h2>
-      <p class="pane-note">${managed.model ? `Configured model: ${esc(managed.model)}.` : 'No model configured yet.'} Used for Default agent and Default model allowance on trials, Relay Pro and Relay Max. The key is stored only by Harness.${harnessInstalled ? '' : ' Harness is not installed on this server.'}</p>
+      <p class="pane-note">${managed.model ? `Configured model: ${esc(managed.model)}. ` : 'No model configured yet. '}Used by Default agent and Default model allowance. Key stored only by Harness.${harnessInstalled ? '' : ' Harness is not installed on this server.'}</p>
       <form method="post" action="/admin/relay-max" class="harness-form">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <label class="field"><span>Model URL</span><input type="url" name="base_url" value="${esc(managed.base_url || '')}" placeholder="https://api.example.com/v1" required></label>
         <label class="field"><span>Model name</span><input type="text" name="model" value="${esc(managed.model || '')}" required maxlength="160"></label>
         <label class="field"><span>Model key</span><input type="password" name="api_key" value="" placeholder="${managed.has_key ? 'Saved — leave blank to keep the current key' : 'Enter model key'}" autocomplete="new-password"></label>
-        <label class="field"><span>Emergency monthly token ceiling per user (0 = use plan allowances)</span><input type="number" name="max_monthly_tokens" min="0" step="1" value="${esc(String(managed.max_monthly_tokens == null ? 0 : managed.max_monthly_tokens))}"><span class="field-hint">Caps each user across all Default model agents. Plan allowances are 2M for a trial, 5M for Relay Pro and 20M for Relay Max.</span></label>
+        <label class="field"><span>Emergency monthly ceiling per user (0 = plan allowances)</span><input type="number" name="max_monthly_tokens" min="0" step="1" value="${esc(String(managed.max_monthly_tokens == null ? 0 : managed.max_monthly_tokens))}"><span class="field-hint">Caps all Default model agents. Plan allowances: 2M trial, 5M Relay Pro, 20M Relay Max.</span></label>
         <label class="notifications-toggle"><input type="checkbox" name="enabled" value="1"${managed.enabled ? ' checked' : ''}><span class="notifications-toggle-track" aria-hidden="true"></span><span class="notifications-toggle-label">Enable Default model</span></label>
         <div class="settings-actions"><button class="pill pill-primary" type="submit" data-busy-label="Saving…">Save model</button></div>
       </form>
@@ -4105,14 +4113,14 @@ function adminPane({
     </section>`;
   const trialCard = `<section class="card settings-card settings-wide" id="admin-trials">
       <h2 class="card-title">New account trials</h2>
-      <p class="pane-note">${newTrialsEnabled ? 'New signups get a 30-day trial of Agent Harness, Default agent and Default model.' : 'New signup trials are off. Existing trials and paid plans are unchanged.'}</p>
+      <p class="pane-note">${newTrialsEnabled ? 'New signups get 30 days of Agent Harness, Default agent and Default model.' : 'Existing trials and paid plans are unchanged.'}</p>
       <form method="post" action="/admin/trials" class="settings-actions">
         <input type="hidden" name="csrf" value="${esc(csrf)}">
         <input type="hidden" name="new_trials_enabled" value="${newTrialsEnabled ? '0' : '1'}">
         <button class="pill ${newTrialsEnabled ? 'pill-quiet' : 'pill-primary'}" type="submit" data-busy-label="Saving…">${newTrialsEnabled ? 'Stop new trials' : 'Allow new trials'}</button>
       </form>
     </section>`;
-  const accessNote = `<p class="pane-note">Access is set per user under Users &amp; plans. Existing trials and paid plans are never downgraded by the new-trial switch.</p>`;
+  const accessNote = `<p class="pane-note">Per-user access is under Users &amp; plans. Existing trials and paid plans are unaffected by the new-trial switch.</p>`;
   const usersPanel = `<section id="admin-panel-users" role="tabpanel" aria-labelledby="admin-tab-users">
       <p class="pane-note">Message content is never shown here.</p>
       <ul class="key-list admin-user-list" aria-label="Registered users">${rows}</ul>

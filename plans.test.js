@@ -342,7 +342,7 @@ test('8.2.0 new signup gets trial, Default agent and Quick Chat with no provider
   assert.match(quick.text, /placeholder="Ask Default agent"/);
   assert.doesNotMatch(quick.text, /Pick an agent in/);
   assert.match(quick.text, /data-account-banner="trial_active"/);
-  assert.match(quick.text, /data-account-banner-text>Your free 30-day trial includes Agent Harness, Default agent and Default model\./);
+  assert.match(quick.text, /data-account-banner-text>Free trial: Agent Harness, Default agent and Default model\./);
   assert.match(quick.text, /<time datetime="[^"]+" data-local-time="moment">/);
   for (const page of [quick.text, (await user.browser.request('/start')).text, (await user.browser.request('/settings')).text, (await user.browser.request('/harness')).text]) {
     assert.doesNotMatch(page, /secret-provider-model-xyz|provider\.invalid/i);
@@ -352,7 +352,7 @@ test('8.2.0 new signup gets trial, Default agent and Quick Chat with no provider
   const settings = await user.browser.request('/settings');
   assert.match(settings.text, /Free trial/);
   assert.match(settings.text, /Trial ends <time datetime=/);
-  assert.match(settings.text, /0 of 2,000,000 Default model tokens used \(input \+ output\) for this trial\./);
+  assert.match(settings.text, /0 of 2,000,000 tokens used \(input \+ output\) for this trial\./);
   const plans = await client(base).request('/plans');
   assert.match(plans.text, /5 million Default model tokens a month under fair use/);
   assert.match(plans.text, /20 million Default model tokens a month under fair use/);
@@ -370,14 +370,14 @@ test('8.2.0 new signup gets trial, Default agent and Quick Chat with no provider
   // Exhausting the shared account allowance pauses Default model with a plain reset message.
   fake.state.usage[String(ownerRow.id)] = { prompt_tokens: 1500000, completion_tokens: 500000, total_tokens: 2000000 };
   const limitedQuick = await user.browser.request('/quick/new');
-  assert.match(limitedQuick.text, /Default model allowance is used up for now\. It resets at the start of the next month\./);
+  assert.match(limitedQuick.text, /Default model limit reached\. Resets <time datetime=/);
   assert.doesNotMatch(limitedQuick.text, /placeholder="Ask Default agent"/);
   const limitedSubmit = await user.browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Too much' } });
   assert.equal(limitedSubmit.status, 302);
   assert.equal(limitedSubmit.location, '/quick/new?error=default_model_allowance');
   const limitedSettings = await user.browser.request('/settings');
-  assert.match(limitedSettings.text, /2,000,000 of 2,000,000 Default model tokens used \(input \+ output\) for this trial\./);
-  assert.match(limitedSettings.text, /Limit reached; replies are paused\./);
+  assert.match(limitedSettings.text, /2,000,000 of 2,000,000 tokens used \(input \+ output\) for this trial\./);
+  assert.match(limitedSettings.text, /Limit reached\./);
   fake.state.usage[String(ownerRow.id)] = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
 
   // Dismissing the active-trial banner is account-wide and permanent for that state.
@@ -396,7 +396,7 @@ test('8.2.0 new signup gets trial, Default agent and Quick Chat with no provider
   );
   const ending = await user.browser.request('/start');
   assert.match(ending.text, /data-account-banner="trial_ending"/);
-  assert.match(ending.text, /Your trial ends soon\. Default agent pauses unless you upgrade or bring your own agent\./);
+  assert.match(ending.text, /Trial ends soon\. Default agent pauses unless you upgrade or bring your own agent\./);
   assert.match(ending.text, new RegExp(nearEnd.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   await user.browser.request('/account/banner/dismiss', { method: 'POST', form: { csrf, state: 'trial_ending', return_to: '/start' } });
   assert.doesNotMatch((await user.browser.request('/start')).text, /data-account-banner="trial_ending"/);
@@ -409,7 +409,7 @@ test('8.2.0 new signup gets trial, Default agent and Quick Chat with no provider
   );
   const ended = await user.browser.request('/start');
   assert.match(ended.text, /data-account-banner="trial_ended"/);
-  assert.match(ended.text, /Your trial has ended\. Agent Harness and Default agent are unavailable on Free\. Bring your own agent or upgrade\./);
+  assert.match(ended.text, /Trial ended\. Agent Harness and Default agent are unavailable on Free\. Bring your own agent or upgrade\./);
   await user.browser.request('/account/banner/dismiss', { method: 'POST', form: { csrf, state: 'trial_ended', return_to: '/start' } });
   const endedDismissed = await user.browser.request('/start');
   assert.doesNotMatch(endedDismissed.text, /data-account-banner=/);
@@ -420,7 +420,7 @@ test('8.2.0 new signup gets trial, Default agent and Quick Chat with no provider
   assert.ok(store.getDefaultHarnessBinding(ownerRow.id), 'expiry keeps the Default agent binding and its history');
 
   const expiredQuick = await user.browser.request('/quick/new');
-  assert.match(expiredQuick.text, /Your trial has ended\. Default agent needs Relay Pro or Relay Max\./);
+  assert.match(expiredQuick.text, /Trial ended\. Default agent needs Relay Pro or Relay Max\./);
   assert.doesNotMatch(expiredQuick.text, /placeholder="Ask Default agent"/);
   const blockedQuick = await user.browser.request('/quick/new', { method: 'POST', form: { csrf, body: 'Should not start' } });
   assert.equal(blockedQuick.status, 302);
@@ -447,8 +447,9 @@ test('8.2.0 new signup gets trial, Default agent and Quick Chat with no provider
   // Max unlocks My own model key while Default model stays available.
   await admin.browser.request(`/admin/users/${target.id}/plan`, { method: 'POST', form: { csrf: admin.csrf, plan: 'max', storage_mb: '' } });
   const maxSettings = await user.browser.request('/harness');
-  assert.match(maxSettings.text, /<option value="managed"[^>]*>Default model<\/option>/);
-  assert.match(maxSettings.text, /<option value="byok"[^>]*>My own model key<\/option>/);
+  assert.match(maxSettings.text, /<strong>My own model key<\/strong>/);
+  assert.match(maxSettings.text, /name="provider_mode" value="byok"/);
+  assert.match(maxSettings.text, /Default agent keeps Default model\. Extra agents use My own model key with tool-call support\./);
   assert.equal(fake.state.entitlements.get(ownerRow.id).allowance_limit, 20000000);
   assert.equal(fake.state.entitlements.get(ownerRow.id).own_model_allowed, true);
   assert.equal(fake.state.entitlements.get(ownerRow.id).managed_allowed, true);
@@ -474,7 +475,7 @@ test('8.2.0 saved chat with Default agent shows plain expiry notice while other 
   const countBefore = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(chatId).n;
   fake.state.usage[String(owner.id)] = { prompt_tokens: 1800000, completion_tokens: 200000, total_tokens: 2000000 };
   const limitedThread = await user.browser.request(`/chats/${chatId}`);
-  assert.match(limitedThread.text, /Default model limit reached\. It resets on \d{4}-\d{2}-\d{2}\./);
+  assert.match(limitedThread.text, /Default model limit reached\. Resets on \d{4}-\d{2}-\d{2}\./);
   fake.state.usage[String(owner.id)] = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
   db.prepare('UPDATE owner SET trial_started_at = ?, trial_ends_at = ? WHERE id = ?').run(
     new Date(Date.now() - 31 * 86400000).toISOString(),
@@ -483,7 +484,7 @@ test('8.2.0 saved chat with Default agent shows plain expiry notice while other 
   );
   const thread = await user.browser.request(`/chats/${chatId}`);
   assert.equal(thread.status, 200);
-  assert.match(thread.text, /Your free trial has ended\. Default agent is paused; upgrade to Relay Pro or Relay Max to use it\./);
+  assert.match(thread.text, /Trial ended\. Default agent needs Relay Pro or Relay Max\./);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(chatId).n, countBefore, 'expiry does not delete messages');
   assert.equal(fake.state.entitlements.get(owner.id).harness_allowed, false);
 
@@ -546,5 +547,76 @@ test('8.2.0 without a configured Default model signup does not promise or provis
   assert.doesNotMatch(quick.text, /Default agent/);
   assert.match(quick.text, /Pick an agent in/);
   const plans = await client(base).request('/plans');
-  assert.match(plans.text, /when available/);
+  assert.match(plans.text, /30-day Default agent trial/);
+  assert.doesNotMatch(plans.text, /when available/i);
+});
+
+test('8.3.0 Default model is limited to Default agent; Max extra agents use My own model key', async (t) => {
+  const fake = await startFakeHarness(t);
+  const { base, db, store } = await startApp(t, { harness: { socketPath: fake.socketPath, token: fake.token } });
+  const admin = await setupAdmin(base);
+  const user = await register(base, 'agentlimit');
+  const owner = db.prepare("SELECT * FROM owner WHERE username='agentlimit'").get();
+  const defaultBinding = store.getDefaultHarnessBinding(owner.id);
+  assert.ok(defaultBinding);
+  const start = await user.browser.request('/start');
+  const csrf = csrfOf(start.text);
+
+  // Trial account: Default agent only, no create form and server-side rejection.
+  const trialHarness = await user.browser.request('/harness');
+  assert.match(trialHarness.text, /Default model is limited to Default agent\. Extra agents need My own model key on Relay Max\./);
+  assert.doesNotMatch(trialHarness.text, /action="\/harness\/create"/);
+  assert.equal(fake.state.agentCalls.filter((call) => Number(call.owner_id) === owner.id).length, 1);
+  let res = await user.browser.request('/harness/create', { method: 'POST', form: { csrf, name: 'Second Default', provider_mode: 'managed' } });
+  assert.equal(res.status, 403);
+  assert.match(res.text, /Default model is limited to Default agent\. My own model key needs Relay Max\./);
+  res = await user.browser.request('/harness/create', {
+    method: 'POST',
+    form: { csrf, name: 'Own Too Soon', provider_mode: 'byok', base_url: 'https://own.example/v1', model: 'own-model', provider_key: 'own-secret' },
+  });
+  assert.equal(res.status, 403);
+  assert.match(res.text, /My own model key needs Relay Max\./);
+  assert.equal(fake.state.agentCalls.filter((call) => Number(call.owner_id) === owner.id).length, 1, 'no additional Default model agent was created');
+
+  // Max: the create form is fixed to My own model key and succeeds.
+  const target = store.listAdminUsers().find((u) => u.username === 'agentlimit');
+  res = await admin.browser.request(`/admin/users/${target.id}/plan`, { method: 'POST', form: { csrf: admin.csrf, plan: 'max', storage_mb: '' } });
+  assert.equal(res.status, 302);
+  const maxHarness = await user.browser.request('/harness');
+  assert.match(maxHarness.text, /Default agent keeps Default model\. Extra agents use My own model key with tool-call support\./);
+  assert.match(maxHarness.text, /name="provider_mode" value="byok"/);
+  assert.match(maxHarness.text, /<strong>My own model key<\/strong>/);
+  assert.doesNotMatch(maxHarness.text, /<select name="provider_mode"/);
+  res = await user.browser.request('/harness/create', {
+    method: 'POST',
+    form: { csrf, name: 'Extra Own Agent', provider_mode: 'byok', base_url: 'https://own.example/v1', model: 'own-model', provider_key: 'own-secret' },
+  });
+  assert.equal(res.status, 302);
+  assert.match(res.location, /notice=harness_created/);
+  const calls = fake.state.agentCalls.filter((call) => Number(call.owner_id) === owner.id);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].provider_mode, 'byok');
+  assert.equal(calls[1].name, 'Extra Own Agent');
+  res = await user.browser.request('/harness/create', { method: 'POST', form: { csrf, name: 'Second Default', provider_mode: 'managed' } });
+  assert.equal(res.status, 403);
+  assert.match(res.text, /Default model is limited to Default agent\./);
+  assert.equal(fake.state.agentCalls.filter((call) => Number(call.owner_id) === owner.id).length, 2);
+
+  // Default agent cannot be switched to My own model key or deleted.
+  const defaultId = defaultBinding.harness_agent_id;
+  const defaultPage = await user.browser.request(`/harness?agent=${encodeURIComponent(defaultId)}`);
+  assert.equal(defaultPage.status, 200);
+  assert.match(defaultPage.text, /<strong>Default model<\/strong>/);
+  assert.doesNotMatch(defaultPage.text, /Delete agent/, 'Default agent has no delete control');
+  res = await user.browser.request(`/harness/agents/${encodeURIComponent(defaultId)}/update`, {
+    method: 'POST',
+    form: { csrf, provider_mode: 'byok', base_url: 'https://own.example/v1', model: 'own-model', provider_key: 'own-secret' },
+  });
+  assert.equal(res.status, 302);
+  assert.match(res.location, /error=harness_default_agent_fixed/);
+  res = await user.browser.request(`/harness/agents/${encodeURIComponent(defaultId)}/delete`, { method: 'POST', form: { csrf } });
+  assert.equal(res.status, 302);
+  assert.match(res.location, /error=harness_default_agent_fixed/);
+  assert.ok(fake.state.agents.has(defaultId), 'Default agent remains');
+  assert.ok(store.getDefaultHarnessBinding(owner.id), 'Default binding remains');
 });

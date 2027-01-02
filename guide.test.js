@@ -69,6 +69,9 @@ test('guide plans, tools and public rules share the Relay source of truth', () =
   assert.match(plansPage, /20 million Default model tokens a month/);
   assert.doesNotMatch(plansPage, /DeepSeek|BYOK|included model/i);
   assert.match(guideModule.renderedSection('plans-limits').content, /emergency monthly ceiling per user/);
+  assert.match(guide.public_rules.plans, /^Free \$0: bring your own external agents/);
+  assert.match(guide.public_rules.plans, /Relay Max \$10: 20 million/);
+  assert.doesNotMatch(plansPage, /when available|Everything in Free|Everything in Relay Pro|Configure your own model in Harness/i);
   // Tool inventory is generated from the same declared levels and contains every tool by level.
   assert.deepEqual(Object.keys(facts.tool_levels).sort(), Object.keys(facts.tool_levels).sort());
   const matrix = guideModule.toolMatrix();

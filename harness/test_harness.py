@@ -160,6 +160,10 @@ class RelayMaxTests(unittest.TestCase):
         )
         h.set_entitlement(agent["owner_id"], "max", True)
         updated, error = h.agent_update(agent["id"], {"provider_mode": "managed", "token_budget": 3_000_000})
+        self.assertIsNotNone(error)
+        self.assertEqual(error[1]["error"], "default_model_agent_limit", "users cannot add another Default model agent")
+        h.DB.run("UPDATE agents SET provider_mode='managed', base_url='', model=?, provider_key='', token_budget=? WHERE id=?", ("deepseek-v4.1-flash", 3_000_000, agent["id"]))
+        updated, error = h.agent_update(agent["id"], {"token_budget": 3_000_000})
         self.assertIsNone(error)
         self.assertEqual(updated["token_budget"], 2_000_000)
         h.DB.run("UPDATE agents SET token_budget=? WHERE id=?", (3_000_000, agent["id"]))
@@ -172,6 +176,29 @@ class RelayMaxTests(unittest.TestCase):
         )
         self.assertIsNone(error)
         self.assertEqual(updated["token_budget"], 3_000_000, "own provider key agents still control their budget")
+
+    def test_only_one_default_model_agent_and_no_switching_into_default_model(self):
+        owner = int(h.uuid.uuid4().int % 900000000) + 1000
+        first = make_agent("Default agent")
+        h.DB.run("UPDATE agents SET owner_id=?, provider_mode='managed', base_url='', model='', provider_key='' WHERE id=?", (owner, first["id"]))
+        h.DB.run(
+            "INSERT INTO managed_provider(id,base_url,model,api_key,enabled,max_monthly_tokens,updated_at) VALUES(1,?,?,?,?,?,?) "
+            "ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url,model=excluded.model,api_key=excluded.api_key,enabled=excluded.enabled,max_monthly_tokens=excluded.max_monthly_tokens,updated_at=excluded.updated_at",
+            ("https://provider.example/v1", "m", "k", 1, 0, h.now_iso()),
+        )
+        h.set_entitlement(owner, "max", True, True, {"own_model_allowed": True, "harness_source": "plan", "default_source": "plan", "allowance_kind": "monthly", "allowance_limit": 20000000})
+        second = make_agent("Own Agent")
+        h.DB.run("UPDATE agents SET owner_id=? WHERE id=?", (owner, second["id"]))
+        updated, error = h.agent_update(second["id"], {"provider_mode": "managed"})
+        self.assertIsNotNone(error)
+        self.assertEqual(error[1]["error"], "default_model_agent_limit")
+        # Editing an existing legacy Default model agent remains allowed.
+        updated, error = h.agent_update(first["id"], {"provider_mode": "managed", "permission": 2, "token_budget": 1000})
+        self.assertIsNone(error)
+        self.assertEqual(updated["permission"], 2)
+        # Own-model agent keeps working and can be edited on Max.
+        updated, error = h.agent_update(second["id"], {"base_url": "https://own.example/v1", "model": "own", "permission": 2})
+        self.assertIsNone(error)
 
 
 class FakeRelay:
@@ -1386,6 +1413,57 @@ class HarnessOwnerEditAndControlTests(unittest.TestCase):
             h.SOCKET_PATH = old_socket
             h.CONTROL_TOKEN = old_token
 
+    def test_control_create_allows_system_default_and_blocks_extra_default_model_agents(self):
+        owner = int(h.uuid.uuid4().int % 900000000) + 1000
+        old_socket = h.SOCKET_PATH
+        old_token = h.CONTROL_TOKEN
+        socket_dir = tempfile.mkdtemp(prefix="harness-agent-limit-")
+        sock_path = os.path.join(socket_dir, "control.sock")
+        h.SOCKET_PATH = sock_path
+        h.CONTROL_TOKEN = "unit-limit-token"
+        server = h.ThreadingUnixHTTPServer(sock_path, h.ControlHandler)
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+        thread.start()
+        created_ids = []
+        try:
+            def post(path, body):
+                conn = UnixHTTPConnection(sock_path)
+                raw = h.json.dumps(body)
+                conn.request("POST", path, body=raw, headers={"Content-Type": "application/json", "X-Harness-Token": h.CONTROL_TOKEN, "Content-Length": str(len(raw))})
+                resp = conn.getresponse()
+                data = h.json.loads(resp.read().decode("utf-8"))
+                conn.close()
+                return resp.status, data
+
+            h.DB.run(
+                "INSERT INTO managed_provider(id,base_url,model,api_key,enabled,max_monthly_tokens,updated_at) VALUES(1,?,?,?,?,?,?) "
+                "ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url,model=excluded.model,api_key=excluded.api_key,enabled=excluded.enabled,max_monthly_tokens=excluded.max_monthly_tokens,updated_at=excluded.updated_at",
+                ("https://provider.example/v1", "default-model", "provider-key", 1, 0, h.now_iso()),
+            )
+            h.set_entitlement(owner, "max", True, True, {"own_model_allowed": True, "harness_source": "plan", "default_source": "plan", "allowance_kind": "monthly", "allowance_limit": 20000000})
+            base = {
+                "owner_id": owner, "relay_base": "http://127.0.0.1:1", "relay_key": "relay_test_secret",
+                "plan": "max", "harness_allowed": True, "managed_allowed": True, "own_model_allowed": True,
+                "allowance_kind": "monthly", "allowance_limit": 20000000, "permission": 1, "test": False,
+            }
+            status, data = post("/agents", {**base, "relay_key_id": 900001, "name": "Default agent", "provider_mode": "managed", "is_default": True})
+            self.assertEqual(status, 200, data)
+            created_ids.append(data["agent"]["id"])
+            status, data = post("/agents", {**base, "relay_key_id": 900002, "name": "Second Default", "provider_mode": "managed"})
+            self.assertEqual(status, 409, data)
+            self.assertEqual(data["error"], "default_model_agent_limit")
+            status, data = post("/agents", {**base, "relay_key_id": 900003, "name": "Own Agent", "provider_mode": "byok", "base_url": "https://api.example.com/v1", "model": "own-model", "provider_key": "own-key"})
+            self.assertEqual(status, 200, data)
+            created_ids.append(data["agent"]["id"])
+        finally:
+            for aid in created_ids:
+                h.stop_worker(aid)
+                h.DB.run("UPDATE agents SET enabled=0 WHERE id=?", (aid,))
+            server.shutdown()
+            server.server_close()
+            h.SOCKET_PATH = old_socket
+            h.CONTROL_TOKEN = old_token
+
     def test_duplicate_quick_chat_token_on_scheduled_retry_still_reports_once(self):
         agent = {**make_agent("Scheduled Duplicate Runner"), "permission": 3}
         h.DB.run("UPDATE agents SET permission=3 WHERE id=?", (agent["id"],))
@@ -1604,6 +1682,38 @@ class HarnessAgentWakeTests(unittest.TestCase):
             self.assertTrue(h.process_chat(agent, relay2, self._stat(chat_id=28, last_seen=7000, mode="turn", your_turn=True)))
         self.assertEqual(run_turn.call_count, 1)
         self.assertTrue(any(c["path"] == "/api/chats/28/messages" for c in relay2.calls))
+
+    def test_turn_based_handoff_wakes_next_holder_and_repairs_stuck_skipped_row(self):
+        other = self._agent("Free Agent")
+        agent = self._agent("Default agent")
+        chat = self._chat(agent, other_name=other["name"], other_key=other["relay_key_id"], mode="turn", chat_id=141)
+        owner_msg = self._msg(2318, author="Owner", author_key=None, author_kind="owner", body="Start the topic", via="web")
+        agent_msg = self._msg(
+            2319,
+            author=other["name"],
+            author_key=other["relay_key_id"],
+            body="The interesting question is X. Default agent — where do you land?",
+        )
+        detail = self._detail(chat, [owner_msg, agent_msg])
+        # Reproduce the live stuck state: owner pending, next-agent handoff skipped as completed with no reply.
+        stamp = h.now_iso()
+        h.DB.run("INSERT INTO message_queue(agent_id,chat_id,message_id,status,created_at,updated_at,completed_at) VALUES(?,?,?,'pending',?,?,NULL)", (agent["id"], 141, 2318, stamp, stamp))
+        h.DB.run("INSERT INTO message_queue(agent_id,chat_id,message_id,status,created_at,updated_at,completed_at) VALUES(?,?,?,'completed',?,?,?)", (agent["id"], 141, 2319, stamp, stamp, stamp))
+        h.DB.run("INSERT INTO chat_state(agent_id,chat_id,enqueued_owner_id,last_replied_id,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(agent_id,chat_id) DO UPDATE SET enqueued_owner_id=excluded.enqueued_owner_id, last_replied_id=excluded.last_replied_id", (agent["id"], 141, 2319, 0, stamp))
+        relay = self._relay(detail, posts=lambda body: (201, {"message": {"id": 2320}}), chat_id=141)
+        with mock.patch.object(h, "run_tools_and_reply", return_value=("I land on the floor.", None)) as run_mock:
+            result = h.process_chat(agent, relay, self._stat(chat_id=141, last_seen=2319, mode="turn", your_turn=True))
+        self.assertTrue(result)
+        self.assertEqual(run_mock.call_count, 1, "turn holder replies once without requiring @Name")
+        context = [m["id"] for m in run_mock.call_args.args[3]]
+        self.assertEqual(context, [2318, 2319], "owner message and handoff stay in the same turn batch")
+        posts = [c for c in relay.calls if c["path"] == "/api/chats/141/messages"]
+        self.assertEqual(len(posts), 1)
+        self.assertEqual(posts[0]["body"]["body"], "I land on the floor.")
+        rows = h.DB.run("SELECT message_id,status,reply_message_id FROM message_queue WHERE agent_id=? AND chat_id=141 ORDER BY message_id", (agent["id"],), commit=False, fetch="all")
+        self.assertEqual([(r["message_id"], r["status"], r["reply_message_id"]) for r in rows], [(2318, "completed", 2320), (2319, "completed", 2320)])
+        superseded = h.DB.run("SELECT COUNT(*) n FROM audit WHERE agent_id=? AND chat_id=141 AND tool='superseded'", (agent["id"],), commit=False, fetch="one")["n"]
+        self.assertEqual(superseded, 0, "no superseded loop")
 
     def test_non_participant_mentions_do_not_wake_or_leak_chat_content(self):
         agent = self._agent("Dev")
@@ -2665,7 +2775,7 @@ class RelayGuideTests(unittest.TestCase):
 
     def test_guide_structure_versions_rules_and_inventory_match_code(self):
         guide = h.RELAY_GUIDE
-        self.assertEqual(guide["relay_version"], "8.2.0")
+        self.assertEqual(guide["relay_version"], "8.3.0")
         self.assertTrue(guide["guide_version"])
         ids = [section["id"] for section in guide["sections"]]
         self.assertEqual(len(ids), len(set(ids)), "section IDs are unique and stable")
@@ -2920,7 +3030,7 @@ class PlanAllowanceTests(unittest.TestCase):
         with self.assertRaises(RuntimeError) as err:
             h.effective_provider(agent)
         self.assertIn("trial_ended", str(err.exception))
-        self.assertEqual(h.humanize_agent_error(str(err.exception)), "The free trial has ended. Upgrade to Relay Pro or Relay Max to use the Default agent and Agent Harness.")
+        self.assertEqual(h.humanize_agent_error(str(err.exception)), "Trial ended. Upgrade to Relay Pro or Relay Max to use Default agent and Agent Harness.")
         self.assertFalse(h.entitlement_allows(agent))
         paused = h.get_agent(agent["id"])
         self.assertEqual(paused["status"], "paused_plan")
@@ -2967,7 +3077,7 @@ class PlanAllowanceTests(unittest.TestCase):
             h.effective_provider(first)
         text = str(err.exception)
         self.assertTrue(text.startswith("default_model_allowance_reached:"), text)
-        self.assertIn("resets on", h.humanize_agent_error(text))
+        self.assertIn("Resets on", h.humanize_agent_error(text))
         self.assertIn("2027" if False else "-", h.humanize_agent_error(text))
         # Usage from an earlier period is outside the current monthly window.
         earlier = "2000-01-01T00:00:00.000Z"
@@ -2997,7 +3107,7 @@ class PlanAllowanceTests(unittest.TestCase):
         self.assertNotIn("provider-secret.invalid", blob)
         self.assertNotIn("shared-secret", blob)
         self.assertNotIn("provider=managed", blob)
-        self.assertIn("Default model limit reached. It resets on", h.humanize_agent_error("default_model_allowance_reached:2027-02-01T00:00:00.000Z"))
+        self.assertIn("Default model limit reached. Resets on", h.humanize_agent_error("default_model_allowance_reached:2027-02-01T00:00:00.000Z"))
         self.assertNotIn("deepseek", h.humanize_agent_error("provider_http_400: bad model deepseek-secret-model").lower())
         self.assertNotIn("provider-secret", h.humanize_agent_error("provider_error: https://provider-secret.invalid/v1 failed").lower())
         self._provider(enabled=0)

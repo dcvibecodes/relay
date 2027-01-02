@@ -747,10 +747,10 @@ function createApp(options = {}) {
     const defaultBinding = store.getDefaultHarnessBinding(req.owner.id);
     if (!notice && defaultBinding && keys.some((key) => Number(key.id) === Number(defaultBinding.relay_key_id))) {
       const blocked = defaultModelBlockedReason(req.entitlement, req.allowanceUsage || null);
-      if (blocked === 'trial_ended') notice = 'Your free trial has ended. Default agent is paused; upgrade to Relay Pro or Relay Max to use it.';
+      if (blocked === 'trial_ended') notice = 'Trial ended. Default agent needs Relay Pro or Relay Max.';
       else if (blocked === 'allowance_exhausted') {
         const reset = req.entitlement && req.entitlement.allowance && req.entitlement.allowance.resetsAt ? req.entitlement.allowance.resetsAt.slice(0, 10) : '';
-        notice = `Default model limit reached. It resets${reset ? ` on ${reset}` : ' at the start of next month'}.`;
+        notice = `Default model limit reached. Resets${reset ? ` on ${reset}` : ' at the start of next month'}.`;
       } else if (blocked === 'default_model_unavailable' || blocked === 'default_model_not_allowed' || blocked === 'harness_not_allowed') {
         notice = 'Default agent is not available right now.';
       }
@@ -1027,6 +1027,7 @@ function createApp(options = {}) {
             needsPick: false,
             defaultUnavailable: true,
             defaultUnavailableReason: blocked,
+            defaultResetsAt: blocked === 'allowance_exhausted' && entitlement && entitlement.allowance ? entitlement.allowance.resetsAt : '',
             configuredMissing: false,
             configuredName: active.name || 'Default agent',
             isDefaultAgent: true,
@@ -1056,6 +1057,7 @@ function createApp(options = {}) {
           needsPick: false,
           defaultUnavailable: true,
           defaultUnavailableReason: blocked,
+          defaultResetsAt: blocked === 'allowance_exhausted' && entitlement && entitlement.allowance ? entitlement.allowance.resetsAt : '',
           configuredMissing: false,
           configuredName: defaultKeyActive.name || 'Default agent',
           isDefaultAgent: true,
@@ -1462,6 +1464,7 @@ function createApp(options = {}) {
           relay_key: generated.key,
           provider: 'openai-compatible',
           provider_mode: 'managed',
+          is_default: true,
           permission: 1,
           quick_memory: false,
           token_budget: 0,
@@ -1991,7 +1994,7 @@ function createApp(options = {}) {
       return {
         state,
         tone: 'info',
-        body: 'Your free 30-day trial includes Agent Harness, Default agent and Default model.',
+        body: 'Free trial: Agent Harness, Default agent and Default model.',
         dateLabel: 'Ends',
         date: entitlement.banner.trialEndsAt,
       };
@@ -2000,7 +2003,7 @@ function createApp(options = {}) {
       return {
         state,
         tone: 'warning',
-        body: 'Your trial ends soon. Default agent pauses unless you upgrade or bring your own agent.',
+        body: 'Trial ends soon. Default agent pauses unless you upgrade or bring your own agent.',
         dateLabel: 'Ends',
         date: entitlement.banner.trialEndsAt,
       };
@@ -2008,7 +2011,7 @@ function createApp(options = {}) {
     return {
       state: 'trial_ended',
       tone: 'notice',
-      body: 'Your trial has ended. Agent Harness and Default agent are unavailable on Free. Bring your own agent or upgrade.',
+      body: 'Trial ended. Agent Harness and Default agent are unavailable on Free. Bring your own agent or upgrade.',
       dateLabel: 'Ended',
       date: entitlement.banner.trialEndsAt,
     };
@@ -4093,7 +4096,7 @@ function createApp(options = {}) {
   }
   function harnessError(code) {
     const messages = {
-      harness_not_allowed: 'Harness is not enabled for this account. Ask the Relay administrator.',
+      harness_not_allowed: 'Agent Harness is not available on this account. Ask the Relay administrator.',
       harness_not_installed: 'Harness is not installed on this Relay server yet.',
       harness_unavailable: 'The Harness service is not running right now.',
       harness_name: 'Choose an agent name that is not already used by another active key or Harness agent.',
@@ -4108,13 +4111,15 @@ function createApp(options = {}) {
       harness_reindex_failed: 'The search index could not be rebuilt. Existing sections were kept.',
       harness_disable_first: 'Pause the agent before deleting it.',
       harness_installed: 'Harness is not installed on this server.',
-      harness_max_required: 'Relay Max is needed for this model choice.',
+      harness_max_required: 'My own model key needs Relay Max.',
       harness_max_unavailable: 'Default model is not available right now.',
-      harness_trial_ended: 'Your trial has ended. Upgrade to Relay Pro or Relay Max to use Agent Harness and Default agent.',
+      harness_trial_ended: 'Trial ended. Upgrade to Relay Pro or Relay Max to use Agent Harness and Default agent.',
       harness_own_model_required: 'My own model key needs Relay Max.',
+      harness_default_agent_limit: 'Default model is limited to Default agent. My own model key needs Relay Max.',
+      harness_default_agent_fixed: 'Default agent uses Default model.',
       harness_default_required: 'Default model is not available on this plan.',
       harness_default_not_allowed: 'Default model is not available on this account.',
-      harness_default_unavailable: 'Default model is not set up or is turned off by the administrator.',
+      harness_default_unavailable: 'Default model is not available on this server.',
     };
     return messages[code] || code || '';
   }
@@ -4176,6 +4181,7 @@ function createApp(options = {}) {
       providerReady: Boolean(entitlement.providerReady),
       managedReady: Boolean(entitlement.defaultModelAllowed),
       managedCeiling: entitlement.allowance.limit || 0,
+      selectedIsDefault: Boolean(selected && store.getDefaultHarnessBinding(req.owner.id) && store.getDefaultHarnessBinding(req.owner.id).harness_agent_id === selectedId),
       returnTo: safeReturnTo(req.query.return_to, ''),
       hasAnyAgents: agents.length > 0,
     });
@@ -4226,11 +4232,10 @@ function createApp(options = {}) {
         ? 'byok'
         : (baseUrl || model || providerKey ? 'byok' : 'managed');
     const permission = Number(req.body.permission || 1);
-    if (providerMode === 'managed' && !req.entitlement.defaultModelAllowed) {
-      const code = req.entitlement.trial && req.entitlement.trial.expired ? 'harness_trial_ended' : req.entitlement.providerReady ? 'harness_default_required' : 'harness_default_unavailable';
-      return renderHarnessPage(req, res, { status: 403, error: code });
+    if (providerMode === 'managed') {
+      return renderHarnessPage(req, res, { status: 403, error: 'harness_default_agent_limit' });
     }
-    if (providerMode === 'byok' && !req.entitlement.ownModelAllowed) {
+    if (!req.entitlement.ownModelAllowed) {
       return renderHarnessPage(req, res, { status: 403, error: 'harness_own_model_required' });
     }
     if (providerMode === 'byok' && (!name || !baseUrl || !model || !providerKey || !/^https?:\/\//i.test(baseUrl))) {
@@ -4279,7 +4284,7 @@ function createApp(options = {}) {
         }
       }
       console.error('relay: harness create failed:', err.message);
-      const mapped = err.message === 'relay_max_plan_required' ? 'harness_default_required' : err.message === 'relay_max_model_unavailable' ? 'harness_default_unavailable' : err.message === 'relay_own_model_required' ? 'harness_own_model_required' : err.message === 'harness_timeout' ? 'harness_unavailable' : 'harness_save_failed';
+      const mapped = err.message === 'relay_max_plan_required' ? 'harness_default_required' : err.message === 'relay_max_model_unavailable' ? 'harness_default_unavailable' : err.message === 'relay_own_model_required' ? 'harness_own_model_required' : err.message === 'default_model_agent_limit' ? 'harness_default_agent_limit' : err.message === 'harness_timeout' ? 'harness_unavailable' : 'harness_save_failed';
       return renderHarnessPage(req, res, { status: 400, error: mapped });
     }
   });
@@ -4294,12 +4299,18 @@ function createApp(options = {}) {
     if (req.body.token_budget !== undefined) payload.token_budget = Math.max(0, Math.min(1_000_000_000, Number(req.body.token_budget || 0) || 0));
     if (req.body.quick_memory !== undefined) payload.quick_memory = req.body.quick_memory === '1' || req.body.quick_memory === 'on';
     if (providerMode === 'managed') {
+      if (!found.binding.is_default) {
+        return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_default_agent_limit`);
+      }
       if (!req.entitlement.defaultModelAllowed) {
         const code = req.entitlement.trial && req.entitlement.trial.expired ? 'harness_trial_ended' : 'harness_default_not_allowed';
         return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=${code}`);
       }
       payload.provider_mode = 'managed';
     } else {
+      if (providerMode === 'byok' && found.binding.is_default) {
+        return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_default_agent_fixed`);
+      }
       if (providerMode === 'byok' && !req.entitlement.ownModelAllowed) {
         return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_own_model_required`);
       }
@@ -4313,7 +4324,7 @@ function createApp(options = {}) {
       store.setHarnessBindingEnabled(req.owner.id, agentId, Boolean(result.agent.enabled));
       return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&notice=harness_saved`);
     } catch (err) {
-      const code = err.message === 'invalid_permission' ? 'harness_permission' : err.message === 'relay_max_plan_required' ? 'harness_default_required' : err.message === 'relay_max_model_unavailable' ? 'harness_default_unavailable' : err.message === 'relay_own_model_required' ? 'harness_own_model_required' : err.message === 'byok_fields_required' ? 'harness_fields' : 'harness_save_failed';
+      const code = err.message === 'invalid_permission' ? 'harness_permission' : err.message === 'relay_max_plan_required' ? 'harness_default_required' : err.message === 'relay_max_model_unavailable' ? 'harness_default_unavailable' : err.message === 'relay_own_model_required' ? 'harness_own_model_required' : err.message === 'default_model_agent_limit' ? 'harness_default_agent_limit' : err.message === 'byok_fields_required' ? 'harness_fields' : 'harness_save_failed';
       return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=${encodeURIComponent(code)}`);
     }
   });
@@ -4415,6 +4426,9 @@ function createApp(options = {}) {
     const agentId = String(req.params.id || '');
     const found = harnessAgentFor(req, agentId);
     if (!found) return res.redirect('/harness?error=harness_not_found');
+    if (found.binding.is_default) {
+      return res.redirect(`/harness?agent=${encodeURIComponent(agentId)}&error=harness_default_agent_fixed`);
+    }
     try {
       await harnessClient.updateAgent(agentId, { enabled: false });
       store.setHarnessBindingEnabled(req.owner.id, agentId, false);
@@ -5261,7 +5275,7 @@ function createApp(options = {}) {
       if (!apiEntitlement.harnessAllowed) {
         return res.status(403).json({
           error: apiEntitlement.trial && apiEntitlement.trial.expired ? 'trial_ended' : 'harness_not_allowed',
-          message: apiEntitlement.trial && apiEntitlement.trial.expired ? 'The free trial has ended. Upgrade to Relay Pro or Relay Max to use Agent Harness.' : 'Agent Harness is not enabled for this account, so a Quick Chat cannot be created.',
+          message: apiEntitlement.trial && apiEntitlement.trial.expired ? 'Trial ended. Upgrade to Relay Pro or Relay Max to use Agent Harness.' : 'Agent Harness is not available on this account, so a Quick Chat cannot be created.',
           agents_md: `${base}/agents.md`,
         });
       }
@@ -6111,7 +6125,7 @@ function noticeFor(code, owner = null) {
     case 'max_test_failed':
       return 'Default model connection test failed.';
     case 'trial_setting_saved':
-      return 'New trial setting saved.';
+      return 'Trial setting saved.';
     case 'max_fields':
       return 'Enter a model URL and model key.';
     case 'harness_unavailable':
@@ -6183,9 +6197,9 @@ function noticeFor(code, owner = null) {
     case 'quick_locked':
       return 'This quick chat always uses one agent in free mode. You can change chat and message deletion in Chat settings.';
     case 'trial_ended':
-      return 'Your free trial has ended. Upgrade to Relay Pro or Relay Max to use Default agent.';
+      return 'Trial ended. Upgrade to Relay Pro or Relay Max to use Default agent.';
     case 'default_model_allowance':
-      return 'Default model allowance is used up for now. It resets at the start of the next month.';
+      return 'Default model limit reached. Resets at the start of next month.';
     case 'default_model_unavailable':
       return 'Default model is not available right now.';
     case 'default_model_not_allowed':

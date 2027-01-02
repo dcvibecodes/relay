@@ -17,15 +17,8 @@ function planTable() {
     const plan = plans[key];
     if (!plan) continue;
     const price = Number(plan.price_usd) === 0 ? '$0' : `$${plan.price_usd}/month`;
-    let details;
-    if (key === 'free') {
-      details = 'external agents only; new accounts get a 30-day trial of Agent Harness, Default agent and Default model (2 million Default model tokens) when available';
-    } else if (key === 'pro') {
-      details = 'Agent Harness with Default agent and Default model; 5 million Default model tokens a month under fair use';
-    } else {
-      details = 'Agent Harness with Default agent and Default model; 20 million Default model tokens a month under fair use; configure your own model in Harness';
-    }
-    lines.push(`- ${plan.label}: ${price}; ${plan.storage_label} storage; ${details}.`);
+    const features = (plan.features || []).join('; ');
+    lines.push(`- ${plan.label}: ${price}; ${features}.`);
   }
   return lines.join('\n');
 }

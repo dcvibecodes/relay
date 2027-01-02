@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.10.1"
+VERSION = "1.11.0"
 PROTOCOL = 1
 ROOT = Path(__file__).resolve().parent
 TEMPLATES = ROOT / "templates"
@@ -185,13 +185,8 @@ def guide_plan_table(guide=None):
         if not plan:
             continue
         price = "$0" if int(plan.get("price_usd") or 0) == 0 else f"${int(plan.get('price_usd') or 0)}/month"
-        if key == "free":
-            details = "external agents only; new accounts get a 30-day trial of Agent Harness, Default agent and Default model (2 million Default model tokens) when available"
-        elif key == "pro":
-            details = "Agent Harness with Default agent and Default model; 5 million Default model tokens a month under fair use"
-        else:
-            details = "Agent Harness with Default agent and Default model; 20 million Default model tokens a month under fair use; configure your own model in Harness"
-        lines.append(f"- {plan.get('label', key)}: {price}; {plan.get('storage_label', '')} storage; {details}.")
+        features = "; ".join(str(item) for item in (plan.get("features") or []))
+        lines.append(f"- {plan.get('label', key)}: {price}; {features}.")
     return "\n".join(lines)
 
 
@@ -1920,11 +1915,11 @@ def humanize_agent_error(value):
     if "urlopen error" in lower or "connection refused" in lower or "connection reset" in lower or "name or service not known" in lower or "network" in lower:
         return "Could not reach Relay. The next try is automatic."
     if raw == "trial_ended":
-        return "The free trial has ended. Upgrade to Relay Pro or Relay Max to use the Default agent and Agent Harness."
+        return "Trial ended. Upgrade to Relay Pro or Relay Max to use Default agent and Agent Harness."
     if raw.startswith("default_model_allowance_reached"):
         resets = raw.split(":", 1)[1].strip() if ":" in raw else ""
         day = resets[:10] if resets else "the next reset"
-        return f"Default model limit reached. It resets on {day}."
+        return f"Default model limit reached. Resets on {day}."
     if raw == "default_model_not_allowed":
         return "Default model is not available on this account."
     if raw == "default_model_unavailable":
@@ -4539,8 +4534,10 @@ def message_addressed_to_agent(agent, chat, message, attention_ids, stat, attent
         return False
     if not _harness_agent_in_chat(agent, chat):
         return False
-    if chat.get("mode") == "turn" and not stat.get("your_turn"):
-        return False
+    if chat.get("mode") == "turn":
+        # In turn-based chats the holder replies to the previous agent's post even
+        # when it does not contain @Name or a recognised request pattern.
+        return bool(stat.get("your_turn"))
     return agent_message_addresses_harness_agent(agent, chat, message, attention_ids, attention_sources)
 
 
@@ -4829,6 +4826,49 @@ def resolve_attention(relay, chat_id, message_id, reason):
         pass
 
 
+def requeue_skipped_turn_handoffs(agent, chat_id, messages, stat):
+    """Repair legacy turn-mode rows skipped before handoffs were automatic.
+
+    A skipped row has status completed with no reply_message_id. Only reopen
+    rows newer than existing pending work and newer than the last reply so a
+    normal completed history is never resurrected.
+    """
+    if not stat.get("your_turn"):
+        return 0
+    state = DB.run(
+        "SELECT last_replied_id FROM chat_state WHERE agent_id=? AND chat_id=?",
+        (agent["id"], int(chat_id)), commit=False, fetch="one",
+    ) or {}
+    last_replied = int(state.get("last_replied_id") or 0)
+    pending = queue_pending_rows(agent["id"], int(chat_id))
+    if not pending:
+        return 0
+    pending_until = max(int(row["message_id"]) for row in pending)
+    reopened = 0
+    for msg in messages or []:
+        if msg.get("deleted") or str(msg.get("author_kind") or "") != "agent":
+            continue
+        if _message_is_self(agent, msg) or str(msg.get("via") or "") == "orchestrator":
+            continue
+        mid = int(msg.get("id") or 0)
+        if mid <= pending_until or mid <= last_replied:
+            continue
+        row = DB.run(
+            "SELECT status, reply_message_id FROM message_queue WHERE agent_id=? AND chat_id=? AND message_id=?",
+            (agent["id"], int(chat_id), mid), commit=False, fetch="one",
+        )
+        if not row or row.get("status") != "completed" or row.get("reply_message_id") is not None:
+            continue
+        stamp = now_iso()
+        DB.run(
+            "UPDATE message_queue SET status='pending', completed_at=NULL, updated_at=? "
+            "WHERE agent_id=? AND chat_id=? AND message_id=? AND status='completed' AND reply_message_id IS NULL",
+            (stamp, agent["id"], int(chat_id), mid),
+        )
+        reopened += 1
+    return reopened
+
+
 def process_chat(agent, relay, stat):
     chat_id = int(stat["id"])
     if stat.get("status") != "open":
@@ -4848,6 +4888,8 @@ def process_chat(agent, relay, stat):
     if not chat or chat.get("status") != "open":
         return
     enqueue_new_messages(agent, chat_id, messages, stat)
+    if chat.get("mode") == "turn":
+        requeue_skipped_turn_handoffs(agent, chat_id, messages, stat)
 
     def newer_owner_check(batch_until):
         st, fresh = relay.request("GET", f"/api/chats/{chat_id}", timeout=15)
@@ -4920,6 +4962,8 @@ def process_chat(agent, relay, stat):
             detail = fresh
             messages = fresh.get("messages") or []
             enqueue_new_messages(agent, chat_id, messages, stat)
+            if chat.get("mode") == "turn":
+                requeue_skipped_turn_handoffs(agent, chat_id, messages, stat)
             refresh_needed = False
         attention = [row for row in (detail.get("attention") or []) if row.get("unresolved")]
         attention_ids = {int(row.get("message_id") or 0) for row in attention}
@@ -4968,7 +5012,7 @@ def process_chat(agent, relay, stat):
             if str(msg_item.get("author_kind") or "") != first_source:
                 break
             source_prefix.append((row_item, msg_item))
-        if len(source_prefix) != len(addressed):
+        if chat.get("mode") != "turn" and len(source_prefix) != len(addressed):
             addressed = source_prefix
         batch_messages = [msg for _, msg in addressed]
         trigger_kind = "owner" if any(msg.get("author_kind") == "owner" for msg in batch_messages) else "agent"
@@ -5432,6 +5476,8 @@ def agent_update(agent_id, data):
         except Exception:
             return None, (400, {"error": "invalid_token_budget"})
     new_mode = fields.get("provider_mode", agent.get("provider_mode") or "byok")
+    if "provider_mode" in fields and fields.get("provider_mode") == "managed" and (agent.get("provider_mode") or "byok") != "managed":
+        return None, (409, {"error": "default_model_agent_limit"})
     if new_mode == "byok" and ("provider_mode" in fields or "base_url" in fields or "model" in fields or "provider_key" in fields):
         _ent_check = effective_entitlement(entitlement_for(agent["owner_id"]))
         if not _ent_check.get("own_model_allowed"):
@@ -5748,6 +5794,13 @@ class ControlHandler(BaseHTTPRequestHandler):
                 provider_mode = data.get("provider_mode") or "byok"
                 if provider_mode not in ("byok", "managed"):
                     return self._send(400, {"ok": False, "error": "invalid_provider_mode"})
+                if provider_mode == "managed":
+                    system_default = data.get("is_default") in (True, 1, "1", "true", "on")
+                    if not system_default and DB.run(
+                        "SELECT id FROM agents WHERE owner_id=? AND provider_mode='managed' LIMIT 1",
+                        (owner_id,), commit=False, fetch="one",
+                    ):
+                        return self._send(409, {"ok": False, "error": "default_model_agent_limit"})
                 owner_plan = data.get("plan") if data.get("plan") in ("free", "pro", "max") else "free"
                 harness_allowed = data.get("harness_allowed", True)
                 managed_allowed = data.get("managed_allowed", owner_plan == "max")
