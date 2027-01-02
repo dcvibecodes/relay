@@ -8041,7 +8041,9 @@
 
   function optimisticAttachmentChip(form, thread) {
     var tokenInput = form.querySelector('[data-attach-token]');
-    var status = thread.querySelector(':scope > [data-attach-status]:not([hidden])');
+    var status =
+      thread.querySelector(':scope > [data-attach-status]:not([hidden])') ||
+      (form && form.querySelector ? form.querySelector('[data-attach-status]:not([hidden])') : null);
     if (!tokenInput || !tokenInput.value || !status) return null;
     var kindBox = status.querySelector('[data-attach-kind]');
     var nameBox = status.querySelector('[data-attach-name]');
@@ -8545,12 +8547,15 @@
       }
       card.remove();
     }
-    var status = thread.querySelector(':scope > [data-attach-status][data-optimistic-hidden]');
+    thread.classList.remove('quick-first-sending');
+    var status =
+      thread.querySelector(':scope > [data-attach-status][data-optimistic-hidden]') ||
+      (form && form.querySelector ? form.querySelector('[data-attach-status][data-optimistic-hidden]') : null);
     if (status) {
       status.removeAttribute('data-optimistic-hidden');
       if (restorePending) {
         status.hidden = false;
-        thread.classList.add('has-pending-attachment');
+        if (status.parentNode === thread) thread.classList.add('has-pending-attachment');
       }
     }
     if (restorePending) {
@@ -8568,6 +8573,9 @@
   function showSendFailure(form) {
     if (!form || !form.closest) return;
     var composer = form.closest('.composer');
+    if (!composer && form.classList && form.classList.contains('quick-chat-form')) {
+      composer = form.querySelector(':scope > .composer');
+    }
     if (!composer) return;
     var banner = composer.querySelector('[data-send-error]');
     if (!banner) {
@@ -8598,7 +8606,7 @@
   }
 
   function setupOptimisticSend() {
-    document.querySelectorAll('form.composer-row').forEach(function (form) {
+    document.querySelectorAll('form.composer-row, form.quick-chat-form').forEach(function (form) {
       if (form._relayOptimisticBound) return;
       form._relayOptimisticBound = true;
       form.addEventListener('submit', function () {
@@ -8612,6 +8620,8 @@
         var glideSource = prefersReducedMotion() ? null : captureSendSource(field);
         var threadReflowBefore = captureThreadReflow(thread);
         var card = document.createElement('article');
+        var quickFirstForm = form.classList.contains('quick-chat-form');
+        if (quickFirstForm) thread.classList.add('quick-first-sending');
         card.className = 'msg is-mine is-sending';
         card.setAttribute('data-optimistic-message', '');
         card.setAttribute('aria-live', 'polite');
@@ -8726,7 +8736,9 @@
         body.innerHTML = optimisticRenderBodyHtml(bodyText, optimisticMentionNames(form));
         bubble.appendChild(body);
         var attachmentChip = optimisticAttachmentChip(form, thread);
-        var status = thread.querySelector(':scope > [data-attach-status]:not([hidden])');
+        var status =
+          thread.querySelector(':scope > [data-attach-status]:not([hidden])') ||
+          (quickFirstForm ? form.querySelector('[data-attach-status]:not([hidden])') : null);
         var loader = thread.querySelector('[data-thread-incoming]');
         if (loader) thread.insertBefore(card, loader);
         else thread.appendChild(card);
@@ -11050,6 +11062,14 @@
     });
   }
 
+  function isQuickThreadPath(pathname) {
+    return /^\/quick\/(?!new(?:\/|$))(?:invite\/)?[^/]+(?:\/continue)?$/.test(String(pathname || ''));
+  }
+
+  function isQuickNewDestination(pathname) {
+    return /^\/quick\/(?!new(?:\/|$))[^/]+$/.test(String(pathname || ''));
+  }
+
   function swapPage(doc, finalUrl, opts) {
     closeAttachmentPreview(false, { immediate: true });
     if (incomingReveal.active || incomingReveal.pending) finishIncomingRevealInstant();
@@ -11086,7 +11106,7 @@
         newMain &&
         oldMain.getAttribute('data-chat-id') &&
         oldMain.getAttribute('data-chat-id') === newMain.getAttribute('data-chat-id') &&
-        /^\/chats\/\d+$/.test(finalUrl.pathname),
+        (/^\/chats\/\d+$/.test(finalUrl.pathname) || isQuickThreadPath(finalUrl.pathname)),
     );
     var oldMainChatId = oldMain ? oldMain.getAttribute('data-chat-id') || '' : '';
     if (oldMainChatId && (!newMain || newMain.getAttribute('data-chat-id') !== oldMainChatId)) {
@@ -11822,7 +11842,8 @@
     if (record.kind === 'chat' && data && data.chat_id) {
       var newChatForm = document.querySelector('.new-chat-form');
       if (location.pathname === '/new' || newChatForm) {
-        navigateTo('/chats/' + data.chat_id);
+        var chatDestination = data.quick_token ? '/quick/' + encodeURIComponent(data.quick_token) : '/chats/' + data.chat_id;
+        navigateTo(chatDestination);
         return;
       }
     }
@@ -12287,7 +12308,7 @@
       }
       if (layoutBefore) swapOpts.layoutBefore = layoutBefore;
       if (isPasteForm) swapOpts.keepPaste = !failed;
-      if (isNewChatForm && /^\/chats\/\d+$/.test(finalUrl.pathname)) {
+      if (isNewChatForm && (/^\/chats\/\d+$/.test(finalUrl.pathname) || isQuickNewDestination(finalUrl.pathname))) {
         var nextValue = focusedField && focusedField.isConnected ? focusedField.value : '';
         swapOpts.transferFocus = { selector: '.composer-row .composer-input', value: nextValue };
       }
@@ -12295,6 +12316,7 @@
       applyUnreadBadgeFromDom();
       if (isNewChatForm && !failed) {
         var createdThread = document.querySelector('.app > .main .thread');
+        if (createdThread) adoptSendGlidesInThread(createdThread);
         var createdOwn = createdThread ? createdThread.querySelectorAll(':scope > .msg.is-mine[data-message-id]') : [];
         if (createdOwn.length) {
           var firstOwnMessage = createdOwn[createdOwn.length - 1];

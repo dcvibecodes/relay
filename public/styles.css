@@ -8143,6 +8143,14 @@ html, body { overscroll-behavior: none; }
 .quick-thread-empty {
   justify-content: center;
 }
+.quick-thread-empty.quick-first-sending {
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: calc(18px + var(--safe-top)) 24px 16px;
+}
+.quick-thread-empty.quick-first-sending > [data-quick-start] {
+  display: none;
+}
 .quick-empty-note {
   margin: 0;
   text-align: center;

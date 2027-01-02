@@ -2578,6 +2578,7 @@ function createApp(options = {}) {
           authorName: owner.display_name,
           body,
           via: 'web',
+          clientToken,
         });
         if (staged) attachStagedToMessage(owner.id, staged, id, message.id);
         if (file) {
@@ -2966,7 +2967,14 @@ function createApp(options = {}) {
     }
     if (kind === 'chat') {
       const chat = store.getChatByClientToken(req.owner.id, token);
-      return res.json({ ok: true, sent: Boolean(chat), kind, chat_id: chat ? chat.id : null, message_id: null });
+      let quickToken = null;
+      if (chat && chat.is_quick) {
+        const session = store.getQuickSessionByChatAndOwner(chat.id, req.owner.id);
+        if (session && (session.state === 'starting' || session.state === 'active')) quickToken = session.token;
+      }
+      const payload = { ok: true, sent: Boolean(chat), kind, chat_id: chat ? chat.id : null, message_id: null };
+      if (quickToken) payload.quick_token = quickToken;
+      return res.json(payload);
     }
     const message = store.getOwnerMessageByClientToken(req.owner.id, token);
     return res.json({

@@ -18480,6 +18480,73 @@ test('8.0.13 Quick Chat survives refresh, cannot be resurrected by stale tabs, a
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chats WHERE id = ?').get(third.chatId).n, 0, 'logout still closes the open Quick Chat');
 });
 
+test('8.4.9 Quick Chat keeps its composer focused and glides the first message', async (t) => {
+  const vm = require('node:vm');
+  const js = fs.readFileSync(path.join(__dirname, 'public', 'relay.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8');
+  const appSource = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+
+  // Path helpers separate Quick thread destinations from /quick/new and saved chats.
+  const helpers = /function isQuickThreadPath\(pathname\) \{[\s\S]*?\n  \}\n\n  function isQuickNewDestination\(pathname\) \{[\s\S]*?\n  \}/.exec(js);
+  assert.ok(helpers, 'Quick path helpers exist');
+  const sandbox = {};
+  vm.runInNewContext(helpers[0] + '\nthis.isQuickThreadPath = isQuickThreadPath; this.isQuickNewDestination = isQuickNewDestination;', sandbox);
+  assert.equal(sandbox.isQuickThreadPath('/quick/token'), true, 'Quick canonical thread path preserves the thread');
+  assert.equal(sandbox.isQuickThreadPath('/quick/token/continue'), true, 'Quick send continue path preserves the thread');
+  assert.equal(sandbox.isQuickThreadPath('/quick/new'), false, '/quick/new is not a thread to patch');
+  assert.equal(sandbox.isQuickThreadPath('/quick/invite/token'), true, 'Quick invite page is a Quick thread path');
+  assert.equal(sandbox.isQuickThreadPath('/chats/42'), false, 'saved chats keep their own path check');
+  assert.equal(sandbox.isQuickNewDestination('/quick/token'), true, 'first Quick send transfers focus to /quick/<token>');
+  assert.equal(sandbox.isQuickNewDestination('/quick/new'), false, '/quick/new error redirects never use transferFocus');
+  assert.equal(sandbox.isQuickNewDestination('/chats/42'), false);
+  assert.match(js, /function swapPage\(doc, finalUrl, opts\) \{[\s\S]*?var preserveThread = Boolean\([\s\S]*?\/\^\\\/chats\\\/\\d\+\$\/\.test\(finalUrl\.pathname\) \|\| isQuickThreadPath\(finalUrl\.pathname\)[\s\S]*?\);/s, 'preserveThread handles saved chats and Quick threads');
+  assert.match(js, /if \(isNewChatForm && \(\/\^\\\/chats\\\/\\d\+\$\/\.test\(finalUrl\.pathname\) \|\| isQuickNewDestination\(finalUrl\.pathname\)\)\) \{[\s\S]*?swapOpts\.transferFocus = \{ selector: '\.composer-row \.composer-input', value: nextValue \};/s, 'first Quick send reuses the new-chat focus transfer');
+  assert.match(js, /var importedMain = document\.importNode\(newMain, true\);[\s\S]*?transferredField\.focus\(\{ preventScroll: true \}\);[\s\S]*?oldMain\.remove\(\);/s, 'new composer is focused before the old page is removed');
+  assert.match(js, /document\.querySelectorAll\('form\.composer-row, form\.quick-chat-form'\)/, 'optimistic send binds Quick first-message form and normal composers');
+  assert.match(js, /var quickFirstForm = form\.classList\.contains\('quick-chat-form'\);[\s\S]*?if \(quickFirstForm\) thread\.classList\.add\('quick-first-sending'\);/, 'Quick first send hides the empty prompt while the optimistic bubble is pending');
+  assert.match(js, /thread\.classList\.remove\('quick-first-sending'\);/, 'failed Quick first send restores the empty prompt');
+  assert.match(js, /function showSendFailure\(form\) \{[\s\S]*?form\.classList\.contains\('quick-chat-form'\)[\s\S]*?form\.querySelector\(':scope > \.composer'\);/s, 'failed first Quick send shows its inline retry banner');
+  assert.match(js, /if \(createdThread\) adoptSendGlidesInThread\(createdThread\);[\s\S]*?animateEnteringMessage\(firstOwnMessage\);/, 'first Quick message adopts the active send glide before entering animation fallback');
+  assert.match(js, /if \(isNewChatForm && !failed\) \{[\s\S]*?animateEnteringMessage\(firstOwnMessage\);/, 'main new-chat entering animation path remains');
+  assert.match(css, /\.quick-thread-empty\.quick-first-sending \{\s*align-items:\s*stretch;\s*justify-content:\s*flex-start;\s*padding:\s*calc\(18px \+ var\(--safe-top\)\) 24px 16px;\s*\}/s);
+  assert.match(css, /\.quick-thread-empty\.quick-first-sending > \[data-quick-start\] \{\s*display:\s*none;\s*\}/s);
+  assert.match(js, /var chatDestination = data\.quick_token \? '\/quick\/' \+ encodeURIComponent\(data\.quick_token\) : '\/chats\/' \+ data\.chat_id;/);
+  assert.match(appSource, /const payload = \{ ok: true, sent: Boolean\(chat\), kind, chat_id: chat \? chat\.id : null, message_id: null \};[\s\S]*?if \(quickToken\) payload\.quick_token = quickToken;/);
+
+  const { base, db } = await startAppWith(t);
+  const { browser, csrf } = await signedIn(base, t);
+  const dev = await makeKey(browser, csrf, 'Dev');
+  await browser.request('/settings/quick-chats', { method: 'POST', form: { csrf, quick_agent_key_id: String(dev.id) } });
+
+  const created = await browser.request('/quick/new', {
+    method: 'POST',
+    form: { csrf, body: 'First glide line', client_token: 'quick-first-glide-token' },
+  });
+  assert.equal(created.status, 302);
+  assert.match(created.location, /^\/quick\/[A-Za-z0-9_-]+$/);
+  const quickToken = created.location.split('/').pop();
+  const quickChatId = Number(db.prepare('SELECT chat_id FROM quick_sessions WHERE token = ?').get(quickToken).chat_id);
+  const opened = await browser.request(created.location);
+  assert.equal(opened.status, 200);
+  assert.match(opened.text, /data-client-token="quick-first-glide-token"/, 'first Quick message carries the form client token for glide handoff');
+  assert.match(opened.text, new RegExp(`data-quick-token="${quickToken}"`));
+
+  const quickStatus = JSON.parse((await browser.request('/api/send-status?kind=chat&client_token=quick-first-glide-token')).text);
+  assert.equal(quickStatus.sent, true);
+  assert.equal(quickStatus.chat_id, quickChatId);
+  assert.equal(quickStatus.quick_token, quickToken, 'pending first Quick send reconciles back to the Quick URL, not /chats');
+
+  const second = await browser.request(`/chats/${quickChatId}/messages`, {
+    method: 'POST',
+    form: { csrf, body: 'Second quick line', client_token: 'quick-second-glide-token' },
+  });
+  assert.equal(second.status, 302);
+  assert.match(second.location, new RegExp(`^/quick/${quickToken}/continue\\?n=`));
+  const continued = await browser.request(second.location);
+  assert.equal(continued.status, 200);
+  assert.match(continued.text, /data-client-token="quick-second-glide-token"/);
+});
+
 test('home-screen badge count definition matches saved-chat chat-list unread and is per owner', async (t) => {
   const { base, db, store } = await startAppWith(t);
   const { browser, csrf } = await signedIn(base, t);
